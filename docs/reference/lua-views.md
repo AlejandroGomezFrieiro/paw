@@ -29,6 +29,7 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `render(self, buf, ctx)` | draws the view in cells. It reads the state of the view and changes none of it |
 | `settle(self, width, height, ctx)` | brings the state of the window in line with what the window can show, before each `render`, with the size of the window: a fit of the zoom to a new clip, or the scroll that keeps the cursor on screen. It's the one step of a draw that changes state |
 | `stamp(self, ctx)` | a text of what `render` reads that no event tells, so that a window without the keyboard keeps its cells while the text stays the same (see [A stamp for each window](#a-stamp-for-each-window)) |
+| `moved(self, buf, ctx)` | when only the cursor moved since the last whole frame and the window is the only one on the screen, with the keyboard: draw again on `buf` what shows the cursor, and give true. Give false for a whole frame. The arrange view has it. |
 | `operator_shown(self)` | true when the view draws something else while an operator such as `d` waits for its motion. Without it, paw draws only the status line and the command line after the operator key. |
 | `on_key(self, key)` | gets the keys that have no mapping |
 | `on_mouse(self, event)` | gets the pointer (see [The pointer](#the-pointer)) |

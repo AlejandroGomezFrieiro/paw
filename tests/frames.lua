@@ -62,6 +62,44 @@ local function same_as_whole(at, to, what)
   return moved
 end
 
+--- Check that each row of the frame `moved` is the row of `whole`.
+local function rows_same(moved, whole, h, what)
+  for row = 1, h do
+    eq(
+      moved.cells[row],
+      whole.cells[row],
+      what .. ", row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row]
+    )
+  end
+end
+
+test("frames: the frame of a move of the cursor alone is the frame drawn whole, at two sizes", function()
+  for _, size in ipairs({ { 120, 40 }, { 90, 20 } }) do
+    local w, h = size[1], size[2]
+    local parts = {}
+    for i = 1, 40 do
+      parts[i] = { name = "P" .. i, clips = { { name = "c" .. i, start = i % 8, length = 3 } } }
+    end
+    parts[1].clips[2] = { name = "far", start = 400, length = 2 }
+    T.start({ parts = parts })
+    for _, keys in ipairs({ "j", "l", "w", "e", "3h", "k", "b", "^", "0", "3j" }) do
+      api.ui_frame_snapshot(w, h)
+      T.keys(keys)
+      local moved = api.ui_move_snapshot(w, h)
+      local what = w .. "x" .. h .. " " .. keys
+      eq(moved ~= nil, true, what .. ": drawn as a move")
+      rows_same(moved, api.ui_frame_snapshot(w, h), h, what)
+    end
+    -- A move that scrolls the window is drawn whole: down past the last
+    -- row in sight, and to the far clip.
+    for _, keys in ipairs({ "G", "gg", "$" }) do
+      api.ui_frame_snapshot(w, h)
+      T.keys(keys)
+      eq(api.ui_move_snapshot(w, h), nil, w .. "x" .. h .. " " .. keys .. ": the window scrolls, drawn whole")
+    end
+  end
+end)
+
 --- Count the draws of the playhead while a test runs: the part is drawn
 --- again only when it is not kept.
 local function count_playhead_draws()

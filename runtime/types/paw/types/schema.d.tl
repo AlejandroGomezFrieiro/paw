@@ -1234,6 +1234,7 @@ local record schema
     key: integer
     modifier_jobs: integer
     mouse: integer
+    moved: integer
     operator: integer
     paste: integer
     pick_moved: integer
@@ -1491,6 +1492,12 @@ local record schema
   record ModifierScope
     from: number
     to: number
+  end
+
+  record MovedCursor
+    cursor: CursorCell
+    cursor_clip: integer
+    cursor_part: integer
   end
 
   record NameHit
@@ -2884,6 +2891,7 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MovedCursor = MovedCursor
     type NameHit = NameHit
     type Native = Native
     type NestExported = NestExported

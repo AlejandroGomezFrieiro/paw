@@ -747,7 +747,7 @@ impl<'a> Reactor<'a> {
     /// A turn asked for a frame: whole, or of its live parts.
     fn frame_asked(&self) -> bool {
         let screen = &self.shared.screen;
-        screen.dirty.get() || screen.live_dirty.get() || screen.kernel_live.get()
+        screen.dirty.get() || screen.live_dirty.get() || screen.kernel_live.get() || screen.moved.get().is_some()
     }
 
     /// The frame that a turn asked for, as the loop of the program draws
@@ -821,6 +821,7 @@ impl<'a> Reactor<'a> {
         let clients = self.showing();
         if clients.is_empty() {
             self.shared.screen.dirty.set(false);
+            self.shared.screen.moved.set(None);
             self.shared.screen.live_dirty.set(false);
             self.shared.screen.kernel_live.set(false);
             return;
@@ -863,7 +864,9 @@ impl<'a> Reactor<'a> {
     /// Draw the screen of each of `clients` from its own seat, and show it
     /// on its terminal when one shows the screen.
     fn render_on(&self, clients: Vec<ClientId>) {
-        let live_only = !self.shared.screen.dirty.get();
+        let dirty = self.shared.screen.dirty.get();
+        let moved = self.shared.screen.moved.take().filter(|_| !dirty);
+        let live_only = !dirty && moved.is_none();
         let lua_asked = self.shared.screen.live_dirty.get();
         self.shared.screen.dirty.set(false);
         self.shared.screen.live_dirty.set(false);
@@ -883,16 +886,28 @@ impl<'a> Reactor<'a> {
             }
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
             self.shared.screen.bars.swap(&kept.bars);
-            if self.shared.screen.seat.get() != client || !live_only {
+            let moves_here = moved == Some(client);
+            let entered = self.shared.screen.seat.get() != client || !(live_only || moves_here);
+            if entered {
                 self.enter(client);
             }
             let mut changed = true;
             let mut drawn_live = false;
+            let mut drawn_move = false;
             let can_live = {
                 let grid = self.shared.screen.grid.borrow();
                 live_only && !grid.live.is_empty() && grid.surfaces.is_empty()
             };
-            if crate::lua_heap::full(self.lua) {
+            if moves_here && !crate::lua_heap::full(self.lua) {
+                self.shared.screen.cursor.set(kept.cursor);
+                match api::move_frame(self.lua, self.shared) {
+                    Ok(done) => drawn_move = done,
+                    Err(err) => self.report("moved", err),
+                }
+                if !drawn_move && !entered {
+                    self.enter(client);
+                }
+            } else if crate::lua_heap::full(self.lua) {
                 self.shared.screen.cursor.set(kept.cursor);
                 api::bars_frame(self.shared);
                 drawn_live = true;
@@ -908,7 +923,9 @@ impl<'a> Reactor<'a> {
                 }
             }
             let mut frames = self.shared.screen.frames.get();
-            if drawn_live {
+            if drawn_move {
+                frames[3] += 1;
+            } else if drawn_live {
                 frames[if changed { 1 } else { 2 }] += 1;
             } else {
                 frames[0] += 1;

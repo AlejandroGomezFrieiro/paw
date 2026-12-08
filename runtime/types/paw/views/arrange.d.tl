@@ -7,12 +7,14 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type roles = require("paw.roles.arrange")
 local type DrawModule = require("paw.draw")
+local type FoldsModule = require("paw.folds")
 local type RolesModule = require("paw.roles")
 local type FrontendModule = require("paw.frontend")
 local type PartcolumnModule = require("paw.partcolumn")
 local type RulerModule = require("paw.ruler")
 local type Buf = contracts.Buf
 local type Hue = DrawModule.Hue
+local type TimeSpan = FoldsModule.TimeSpan
 local type Axis = axis.Axis
 local record Row
   kind: string
@@ -33,6 +35,7 @@ local record Layout
   places: {RulerModule.Place}
   time: contracts.RulerContext
   rows: {Row}
+  simple: boolean
   parts: {integer}
   used: integer
   master: Row
@@ -67,6 +70,7 @@ local record Arrange is contracts.ArrangeView
   rec_start: number
   kernel_paints: boolean
   kernel_declined: string
+  moves: Frame
   kernel_follows: boolean
   seen_index: integer
   seen_fit: integer
@@ -111,6 +115,34 @@ local record Arrange is contracts.ArrangeView
   )
   draw_tempo_row: function(self: Arrange, headers: Buf, timeline: Buf, y: integer, lines: {GridLine})
   current_axis: function(self: Arrange): Axis
+end
+local record Frame
+  buf: Buf
+  headers: Buf
+  headers_x: integer
+  lanes: Buf
+  ruler: Buf
+  L: Layout
+  ax: Axis
+  span: number
+  last: number
+  t: types.Transport
+  here: function(beat: number): number
+  spans: {TimeSpan}
+  lines: {GridLine}
+  cursor_part: integer
+  cursor_lane: integer
+  cursor_take: integer
+  cursor_source: integer
+  song_beat: number
+  cursor_beat: number
+  covered: {Row: {Span}}
+  names_of: {Row: {Span}}
+  map: types.RowMap
+  window: integer
+  master_painted: types.PaintedRow
+  kernel_band: {integer, integer}
+  two_rows: boolean
 end
 
 return Arrange

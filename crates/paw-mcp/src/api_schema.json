@@ -4618,6 +4618,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "moved": {
+        "description": "A frame of a move of the cursor alone: the window with the keyboard draws what shows the cursor again. True when it did, false for a whole frame.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "operator": {
         "description": "An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.",
         "format": "uint64",
@@ -4766,6 +4772,7 @@
       "modifier_jobs",
       "render",
       "render_live",
+      "moved",
       "render_view",
       "status",
       "heap_full",
@@ -6190,6 +6197,40 @@
       "from",
       "to"
     ],
+    "type": "object"
+  },
+  "MovedCursor": {
+    "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.arrange_moved`): its cell, its part and its clip, as the\nfields of the same names of [`PaintWindow`].",
+    "properties": {
+      "cursor": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CursorCell"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cursor_clip": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cursor_part": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
     "type": "object"
   },
   "NameHit": {

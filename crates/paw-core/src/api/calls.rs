@@ -171,6 +171,7 @@ entries! {
     ModifierJobs modifier_jobs Free "the modifiers of extensions" "The modifiers of extensions that a turn ran.";
     Render render Guarded "drawing the screen" "A whole frame of the screen.";
     RenderLive render_live Guarded "drawing what moves" "A frame of only the live parts of the screen.";
+    Moved moved Guarded "drawing a move of the cursor" "A frame of a move of the cursor alone: the window with the keyboard draws what shows the cursor again. True when it did, false for a whole frame.";
     RenderView render_view Guarded "drawing a view" "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
     Status status Guarded "the status line" "The segments of the status row that Lua gives again at an interval, when they are due in a frame.";
     HeapFull heap_full Reserved "the command row of a full Lua heap" "The Lua heap got full: Lua describes the command row, which the kernel draws from then on.";

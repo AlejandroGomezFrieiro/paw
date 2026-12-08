@@ -14,6 +14,16 @@ local function song()
   })
 end
 
+test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
+  for _, keys in ipairs({ "j", "k", "w", "b", "G", "gg", "l", "h", "3l", "e", "0", "$", "^" }) do
+    song()
+    T.input({})
+    local before = api.ui_frames().moved
+    local calls = T.input(keys)
+    eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, keys .. ": no whole frame, one frame of the move")
+  end
+end)
+
 test("the motions of the arrange view run in the kernel with no call of the key", function()
   song()
   local calls = T.input("jkwbGgg")
@@ -444,8 +454,8 @@ test("a key gives the same counts after an earlier frame of another view with li
   for _, case in ipairs({
     {
       "arrange",
-      { 0, 1, 1 },
-      "the kernel takes both keys: g waits and draws only the live parts, gg draws the whole frame",
+      { 0, 0, 1 },
+      "the kernel takes both keys: g waits and draws only the live parts, gg draws the move alone",
     },
     { "mixer", { 2, 1, 1 }, "Lua takes both keys in the mixer" },
   }) do

@@ -534,6 +534,7 @@ local record contracts
     settle: function(self: View, width: integer, height: integer, ctx?: RenderContext)
     render: function(self: View, buf?: Buf, ctx?: RenderContext)
     stamp: function(self: View, ctx?: RenderContext): string
+    moved: function(self: View, buf: Buf, ctx: RenderContext): boolean
     operator_shown: function(self: View): boolean
     on_key: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean

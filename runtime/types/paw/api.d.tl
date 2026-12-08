@@ -15,6 +15,7 @@ local record api
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
    arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+   arrange_moved: function(window: integer, moved: types.MovedCursor): types.PaintedWindow
    arrange_over: function(window: integer, labels: {{integer}}, follow: boolean, live: boolean): integer
    arrange_paint: function(window: types.PaintWindow, live: boolean): types.PaintedWindow
    arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
@@ -649,6 +650,8 @@ local record api
    ui_listening: function(listening: boolean)
    ui_live_lua: function(ask: boolean)
    ui_mouse: function(on: boolean)
+   ui_move_snapshot: function(width: integer, height: integer): types.FrameSnapshot
+   ui_moved: function()
    ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement
    ui_poke: function(ms?: number)
    ui_redraw: function()
@@ -661,6 +664,7 @@ local record api
    ui_snapshot: function(width: integer, height: integer): {string}
    ui_ticks: function(count: integer): types.KernelCalls
    ui_view_snapshot: function(name: string, width: integer, height: integer): types.ViewSnapshot
+   ui_whole_asked: function(): boolean
    undo: function(): boolean
    undo_adjust: function(before?: integer, label?: string): types.UndoAdjust
    undo_adjust_cancel: function()

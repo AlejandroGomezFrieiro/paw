@@ -37,9 +37,14 @@ pub(crate) struct Screen {
     /// Only the live parts of the screen need drawing again (the playhead,
     /// the meters, the status line): `paw.api.ui_redraw_live`.
     pub live_dirty: Cell<bool>,
-    /// Frames drawn: whole, live parts only, and live parts that changed
-    /// nothing and were not sent (`paw.api.ui_frames`).
-    pub frames: Cell<[u64; 3]>,
+    /// Frames drawn: whole, live parts only, live parts that changed
+    /// nothing and were not sent, and moves of the cursor alone
+    /// (`paw.api.ui_frames`).
+    pub frames: Cell<[u64; 4]>,
+    /// The seat whose cursor alone moved since the frame drawn last: its
+    /// next frame draws the window with the keyboard again from what the
+    /// kernel kept of it (`paw._kernel.moved`), not the whole screen.
+    pub moved: Cell<Option<u64>>,
     /// The frame `ui_frame_snapshot` drew last, for tests.
     pub snapshot: RefCell<Option<Grid>>,
     /// Areas of frames kept by name to be put back on later ones
@@ -61,6 +66,10 @@ pub(crate) struct Screen {
     /// painter drew in the frame that is drawn, until the view asks for it
     /// (`paw.api.arrange_over`).
     pub last_over: RefCell<HashMap<crate::view_state::WindowId, super::painter::LastOver>>,
+    /// What the view gave the painter for each window of the arrange view
+    /// that it drew with its live parts in the last whole frame: a move of
+    /// the cursor draws the window again from it (`paw.api.arrange_moved`).
+    pub kept_paint: RefCell<HashMap<crate::view_state::WindowId, super::painter::PaintWindow>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -93,7 +102,8 @@ impl Default for Screen {
             highlights: RefCell::default(),
             dirty: Cell::new(true),
             live_dirty: Cell::new(false),
-            frames: Cell::new([0; 3]),
+            frames: Cell::new([0; 4]),
+            moved: Cell::new(None),
             snapshot: RefCell::new(None),
             kept_cells: RefCell::default(),
             kept_windows: RefCell::default(),
@@ -101,6 +111,7 @@ impl Default for Screen {
             hues: RefCell::default(),
             holds: RefCell::default(),
             last_over: RefCell::default(),
+            kept_paint: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
@@ -276,11 +287,64 @@ pub(crate) fn ask_redraw(sh: &Shared) {
     sh.screen.redraws.set(sh.screen.redraws.get() + 1);
 }
 
+/// Ask for the frame of a move of the cursor of the seat whose turn it
+/// is, and nothing else: a whole frame when anything else asks for one.
+pub(crate) fn ask_move(sh: &Shared) {
+    sh.screen.moved.set(Some(sh.view_state.borrow().seat()));
+    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+}
+
 /// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).
 pub(crate) fn ask_redraw_line(sh: &Shared) {
     sh.screen.live_dirty.set(true);
     sh.screen.redraws.set(sh.screen.redraws.get() + 1);
     sh.screen.line_redraws.set(sh.screen.line_redraws.get() + 1);
+}
+
+/// How a snapshot of a frame draws on the frame drawn last.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Again {
+    /// The frame whole.
+    Whole,
+    /// Its live parts only.
+    Live,
+    /// A move of the cursor alone.
+    Moved,
+}
+
+/// A frame drawn off screen as a terminal is drawn, for tests
+/// (`paw.api.ui_frame_snapshot`, `paw.api.ui_move_snapshot`).
+fn snapshot(lua: &Lua, sh: &Shared, width: u16, height: u16, again: Again) -> mlua::Result<LuaValue> {
+    let mut frame = sh.screen.snapshot.take().filter(|g| (g.width, g.height) == (width, height));
+    if again != Again::Whole && frame.is_none() {
+        return Ok(LuaValue::Nil);
+    }
+    let screen = sh.screen.grid.replace(frame.take().unwrap_or_else(|| Grid::new(width, height)));
+    let (cursor, dirty) = (sh.screen.cursor.get(), sh.screen.dirty.get());
+    let drawn = match again {
+        Again::Live => render_live(lua, sh),
+        Again::Moved => super::move_frame(lua, sh),
+        Again::Whole => {
+            sh.screen.grid.borrow_mut().clear();
+            render(lua, sh).map(|()| true)
+        }
+    };
+    let grid = sh.screen.grid.replace(screen);
+    sh.screen.cursor.set(cursor);
+    // The runtime's list of live parts is of this drawing now: the
+    // screen is drawn whole next.
+    sh.screen.dirty.set(dirty || again == Again::Whole);
+    let drawn = drawn?;
+    if !drawn {
+        return Ok(LuaValue::Nil);
+    }
+    let (text, cells) = snapshot_rows(&grid);
+    let out = lua.create_table()?;
+    out.set("text", text)?;
+    out.set("cells", cells)?;
+    out.set("live", grid.live.len())?;
+    sh.screen.snapshot.replace(Some(grid));
+    Ok(LuaValue::Table(out))
 }
 
 #[expect(clippy::too_many_lines, reason = "one registration for each Lua function of the table, in a list")]
@@ -292,6 +356,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             ask_redraw(&sh);
             Ok(())
         }
+        // Ask for the frame of a move of the cursor alone: a command that
+        // only moved the cursor, in place of `ui_redraw`.
+        // @return nil
+        fn ui_moved(_, sh, () => ()) {
+            ask_move(&sh);
+            Ok(())
+        }
+        // Whether a whole frame is asked for since the frame drawn last.
+        // @return boolean
+        fn ui_whole_asked(_, sh, () => ()) { Ok(sh.screen.dirty.get()) }
         // @return integer
         fn ui_redraws(_, sh, () => ()) { Ok(sh.screen.redraws.get()) }
         // Draw the whole screen of the seat whose turn it is again, every
@@ -343,11 +417,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // no cell, which were not sent.
         // @return types.FrameCounts
         fn ui_frames(lua, sh, () => ()) {
-            let [full, live, unchanged] = sh.screen.frames.get();
+            let [full, live, unchanged, moved] = sh.screen.frames.get();
             let t = lua.create_table()?;
             t.set("full", full)?;
             t.set("live", live)?;
             t.set("unchanged", unchanged)?;
+            t.set("moved", moved)?;
             Ok(t)
         }
         // @return integer, integer
@@ -601,35 +676,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // row as its text and as its cells with their styles.
         // @return types.FrameSnapshot
         fn ui_frame_snapshot(lua, sh, (width, height, live) => (u16, u16, Option<bool>)) {
-            let mut frame = sh.screen.snapshot.take().filter(|g| (g.width, g.height) == (width, height));
-            let live = live.unwrap_or(false);
-            if live && frame.is_none() {
-                return Ok(LuaValue::Nil);
-            }
-            let screen = sh.screen.grid.replace(frame.take().unwrap_or_else(|| Grid::new(width, height)));
-            let (cursor, dirty) = (sh.screen.cursor.get(), sh.screen.dirty.get());
-            let drawn = if live {
-                render_live(lua, &sh)
-            } else {
-                sh.screen.grid.borrow_mut().clear();
-                render(lua, &sh).map(|()| true)
-            };
-            let grid = sh.screen.grid.replace(screen);
-            sh.screen.cursor.set(cursor);
-            // The runtime's list of live parts is of this drawing now: the
-            // screen is drawn whole next.
-            sh.screen.dirty.set(dirty || !live);
-            let drawn = drawn?;
-            if !drawn {
-                return Ok(LuaValue::Nil);
-            }
-            let (text, cells) = snapshot_rows(&grid);
-            let out = lua.create_table()?;
-            out.set("text", text)?;
-            out.set("cells", cells)?;
-            out.set("live", grid.live.len())?;
-            sh.screen.snapshot.replace(Some(grid));
-            Ok(LuaValue::Table(out))
+            snapshot(lua, &sh, width, height, if live.unwrap_or(false) { Again::Live } else { Again::Whole })
+        }
+        // The frame of a move of the cursor alone, drawn off screen on the
+        // frame that `ui_frame_snapshot` drew last, for tests: as
+        // `ui_frame_snapshot` with `live`, nil when the move must be drawn
+        // whole.
+        // @return types.FrameSnapshot
+        fn ui_move_snapshot(lua, sh, (width, height) => (u16, u16)) {
+            snapshot(lua, &sh, width, height, Again::Moved)
         }
         // @return types.ViewSnapshot
         fn ui_view_snapshot(lua, sh, (name, width, height) => (String, u16, u16)) {

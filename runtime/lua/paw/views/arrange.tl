@@ -84,6 +84,9 @@ local record Layout
   places: {RulerModule.Place}
   time: contracts.RulerContext
   rows: {Row}
+  --- The parts are placed one after the other, each `th` lines high,
+  --- from the part `top` on.
+  simple: boolean
   parts: {integer}
   used: integer
   master: Row
@@ -152,6 +155,9 @@ local record Arrange is contracts.ArrangeView
   --- Why the painter of the kernel did not draw the rows of the window
   --- last drawn, nil when it drew them.
   kernel_declined: string
+  --- The frame of the window drawn last, when a move of the cursor alone
+  --- can draw on it (`view:moved`).
+  moves: Frame
   --- Whether the kernel drew the playhead of the window last drawn, and
   --- follows it (`kernel_moving`).
   kernel_follows: boolean
@@ -519,7 +525,7 @@ function view:layout(w: integer, h: integer): Layout
     rows[#rows + 1] = {kind = "part", id = parts[index], index = index, y = y, h = th}
     y = y + th
   end
-  L.rows, L.used = rows, y
+  L.rows, L.used, L.simple = rows, y, true
   return L
 end
 
@@ -1749,6 +1755,8 @@ local record Frame
   --- The first line of the rows that the painter of the kernel drew, and
   --- the line after them.
   kernel_band: {integer, integer}
+  --- The window bar has two lines in the corner of the ruler.
+  two_rows: boolean
 end
 
 --- Keep the playhead in view while playing, and the cursor whenever it
@@ -1873,15 +1881,37 @@ end
 --- The ruler: the window bar in the corner; the rows of the ruler, with
 --- their marks placed by the compositor (paw/ruler.tl), which the view
 --- keeps for the pointer and `K`; the bands of extensions under them.
+--- No attribute of a cell: what a cell of a new frame has.
+local PLAIN: types.CellStyle = {
+  bold = false, dim = false, italic = false, underline = false, reverse = false, strike = false
+}
+
+--- Fill an area of `buf` in `style` as on the cells of a new frame, as a
+--- whole frame does it: a move draws on the cells of the frame before.
+local function blank(buf: Buf, x: integer, y: integer, w: integer, h: integer, style: string)
+  buf:fill(x, y, w, h, " ", "Normal")
+  buf:fill(x, y, w, h, nil, PLAIN)
+  buf:fill(x, y, w, h, " ", style)
+end
+
+--- The rows of the ruler of `comp` and the window bar in their corner, on
+--- the cells of the frame `F`.
+local function paint_ruler(F: Frame, comp: RulerModule.Composition)
+  local buf, L = F.buf, F.L
+  local hw, tw = L.hw, L.tw
+  blank(buf, 0, 0, hw - 1, L.ruler_rows, "PartHeader")
+  buf:fill(0, 0, hw - 1, L.ruler_rows, " ", "Ruler")
+  local area = buf:sub(hw, 0, tw, math.max(1, L.ruler_rows - L.bands.rows))
+  blank(area, 0, 0, tw, area.height, "Ruler")
+  window_bar(buf, hw, F.two_rows, F.cursor_beat)
+  paw.ruler.paint(area, F.headers:sub(0, 0, F.headers.width, area.height), comp)
+end
+
 local function draw_ruler(self: Arrange, F: Frame)
   local ax = F.ax
   local buf, L = F.buf, F.L
   local hw, tw = L.hw, L.tw
-  local rows = L.ruler_rows - L.bands.rows
-  buf:fill(0, 0, hw - 1, L.ruler_rows, " ", "Ruler")
   F.ruler = buf:sub(hw, 0, tw, 1)
-  local area = buf:sub(hw, 0, tw, math.max(1, rows))
-  area:fill(0, 0, tw, area.height, " ", "Ruler")
   F.lines = draw.grid_lines(ax, F.last)
   -- The window bar has two lines over the ruler's second line, unless a
   -- row that draws itself (the tempo lane) has its header there.
@@ -1892,7 +1922,7 @@ local function draw_ruler(self: Arrange, F: Frame)
     end
     corner = place.y + place.h
   end
-  window_bar(buf, hw, corner + L.bands.rows >= 2, F.cursor_beat)
+  F.two_rows = corner + L.bands.rows >= 2
   -- The time of the frame, with the window's axis and its folds.
   local ctx = L.time
   ctx.axis, ctx.left, ctx.right, ctx.cursor = ax, ax.scroll, F.last, F.cursor_beat
@@ -1906,8 +1936,8 @@ local function draw_ruler(self: Arrange, F: Frame)
     return false
   end
   local comp = paw.ruler.compose(L.places, ctx, tw)
-  paw.ruler.paint(area, F.headers:sub(0, 0, F.headers.width, area.height), comp)
   self.geometry.ruler = comp
+  paint_ruler(F, comp)
   draw_bands(F)
 end
 
@@ -2876,6 +2906,66 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   else
     draw_playhead(self, F)
   end
+  local plain = L.simple and not scope_from and #spans == 0 and #paw.folds.blocks() == 0 and not layered(self)
+  self.moves = F.kernel_band and plain and not paw.opt.relativebar and F or nil
+end
+
+--- Draw a move of the cursor alone on the frame drawn last
+--- (`contracts.View.moved`): the window bar and the ruler, the part
+--- column, and the rows that the kernel paints, with the cursor where it
+--- is now. False when the window must be drawn whole: the cursor left the
+--- parts that the window shows, the window scrolls, or the window draws
+--- something that a move alone cannot.
+function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
+  local F = self.moves
+  self.moves = nil
+  local win = ctx.win and ctx.win.id
+  if not F or F.buf ~= buf or F.window ~= win or paw.keymap.mode ~= "n" then
+    return false
+  end
+  if paw.cursor.lane_id() or paw.cursor.take() or paw.cursor.source() then
+    return false
+  end
+  local L = F.L
+  local index = paw.cursor.row() or 1
+  local fit = math.max(1, math.max(1, L.master.y - L.ruler_rows) // L.th)
+  if index < self.top or index >= self.top + fit then
+    return false
+  end
+  F.t = paw.ui.transport()
+  F.cursor_part, F.song_beat = paw.cursor.part_id(), paw.cursor.beat
+  F.cursor_beat = paw.scope.cursor_beat(ctx.win)
+  local scroll = self.scroll
+  follow(self, F, ctx.follower)
+  if self.scroll ~= scroll then
+    return false
+  end
+  self.seen_index = index
+  paint_ruler(F, self.geometry.ruler)
+  local cw = L.column.width
+  if cw > 0 then
+    local column = buf:sub(0, 0, cw, buf.height)
+    for _, row in ipairs(L.rows) do
+      blank(column, 0, row.y, cw, row.h, "PartHeader")
+    end
+    self:draw_column(column, L, F.cursor_part, nil, nil)
+  end
+  local cursor: types.CursorCell
+  if F.cursor_beat then
+    local x, cells, style = cursor_cells(F.ax, F.cursor_beat)
+    cursor = {x = x, w = cells, style = style}
+  end
+  local clip = paw.cursor.clip()
+  local painted = api.arrange_moved(
+    F.window, {cursor = cursor, cursor_part = F.cursor_part, cursor_clip = clip and clip.id}
+  )
+  if painted.declined then
+    return false
+  end
+  local caret = painted.caret
+  self.caret = caret and {x = caret.x, y = caret.y, w = caret.w, h = caret.h}
+  self.moves = F
+  return true
 end
 
 -- Scrolling ---------------------------------------------------------------------------
