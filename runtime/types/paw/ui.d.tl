@@ -192,6 +192,7 @@ local record M
   live_drawing: function(): boolean
   transport: function(): types.Transport
   live_values: function(): types.LiveFrame
+  kernel_live: function(count: integer)
   live: function(buf: Buf, draw_part: function(b: Buf), stamp?: Stamp)
   render_window: function(index: integer)
   live_stamp: function(bind: string): string

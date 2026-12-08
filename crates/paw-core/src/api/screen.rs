@@ -54,6 +54,13 @@ pub(crate) struct Screen {
     /// The shades of the colors of the parts that the kernel made
     /// (`crate::painter::hue`).
     pub hues: RefCell<crate::painter::Hues>,
+    /// The loudest peak of late of each meter, and the lights of full
+    /// scale (`crate::painter::MeterHolds`).
+    pub holds: RefCell<crate::painter::MeterHolds>,
+    /// What goes last over each window of the arrange view that the
+    /// painter drew in the frame that is drawn, until the view asks for it
+    /// (`paw.api.arrange_over`).
+    pub last_over: RefCell<HashMap<crate::view_state::WindowId, super::painter::LastOver>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -92,6 +99,8 @@ impl Default for Screen {
             kept_windows: RefCell::default(),
             painter: RefCell::default(),
             hues: RefCell::default(),
+            holds: RefCell::default(),
+            last_over: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),

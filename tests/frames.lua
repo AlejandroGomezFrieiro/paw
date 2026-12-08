@@ -105,6 +105,8 @@ test(
     T.fresh()
     T.tone("Lead", 8)
     T.tone("Bass", 4)
+    paw.ui.views:get("arrange").kernel_paints = false
+    T.after(function() paw.ui.views:get("arrange").kernel_paints = true end)
     paw.transport.position = 1.1
     paw.flush()
     api.ui_frame_snapshot(120, 40)
@@ -197,6 +199,36 @@ test("frames: while the song plays, the frames of a screen that the kernel draws
     "the playhead's place moves on the line"
   )
 end)
+
+test(
+  "frames: the kernel moves the playhead and the meters of a window of the arrange view with no call of Lua",
+  function()
+    still_screen()
+    T.tone("Lead", 64)
+    require("paw.layout").restore({ { layout = "arrange" } })
+    paw.flush()
+    T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices of the new part", 1000)
+    local cases = {
+      { "the playhead", play_settled },
+      {
+        "a meter that falls after the song stops",
+        function()
+          paw.transport.stop()
+          api.ui_ticks(1)
+        end,
+      },
+    }
+    for _, case in ipairs(cases) do
+      case[2]()
+      T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices after " .. case[1], 1000)
+      local before = api.ui_frames()
+      local calls = api.ui_ticks(30)
+      local after = api.ui_frames()
+      eq({ calls.render_live, calls.render, calls.timer, calls.status }, { 0, 0, 0, 0 }, case[1] .. ": no call of Lua")
+      eq(after.live - before.live > 0, true, case[1] .. ": frames that change cells")
+    end
+  end
+)
 
 test(
   "frames: while the song plays, a view that Lua draws each frame describes no bar again until its stamp changes",

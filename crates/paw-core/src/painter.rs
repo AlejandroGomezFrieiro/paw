@@ -12,6 +12,7 @@ mod canvas;
 mod clip;
 mod head;
 mod hue;
+mod overlay;
 #[cfg(test)]
 mod tests;
 mod time;
@@ -33,6 +34,7 @@ use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues};
+pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
@@ -116,6 +118,10 @@ pub(crate) struct Look {
     pub upper: String,
     pub lower: String,
     pub peak: String,
+    pub meter_full: char,
+    pub meter_half: char,
+    pub playhead: char,
+    pub cap: char,
     /// The eight blocks from the lowest.
     pub eighths: Vec<String>,
     pub hues: Vec<String>,
@@ -154,6 +160,10 @@ impl Look {
             upper: glyph("upper")?,
             lower: glyph("lower")?,
             peak: glyph("peak")?,
+            meter_full: one(&glyph("meter_full")?)?,
+            meter_half: one(&glyph("meter_half")?)?,
+            playhead: one(&glyph("playhead")?)?,
+            cap: one(&glyph("cap")?)?,
             eighths: eighths(&glyph("eighths")?)?,
             hues: description.hues.clone(),
             ascii: description.ascii,
@@ -173,6 +183,15 @@ impl Look {
             Some(colour) => colour,
             None => &self.hues[index.saturating_sub(1) % self.hues.len()],
         }
+    }
+}
+
+/// The one character of `text`.
+fn one(text: &str) -> Result<char, Decline> {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(glyph), None) => Ok(glyph),
+        _ => Err(Decline::NoLook),
     }
 }
 

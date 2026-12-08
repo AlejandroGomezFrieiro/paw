@@ -182,9 +182,19 @@ pub struct Live {
     over: Vec<(usize, Cell)>,
     /// Kept as it was ([`Grid::live_keep`]): what is over it is known.
     kept: bool,
-    /// The row along the bottom that the kernel draws in this part, or
-    /// none for a part that Lua draws.
-    pub(crate) bar: Option<crate::bars::Bar>,
+    /// What the kernel draws in this part, or none for a part that Lua
+    /// draws.
+    pub(crate) kernel: Option<KernelPart>,
+}
+
+/// A live part that the kernel draws itself.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum KernelPart {
+    /// A row along the bottom (`crate::bars`).
+    Bar(crate::bars::Bar),
+    /// What moves over a window that the painter drew
+    /// (`crate::painter::overlay`).
+    Overlay(std::sync::Arc<crate::painter::LiveOverlay>),
 }
 
 /// The rows of a grid that a frame wrote since a frontend took the frame
@@ -454,10 +464,10 @@ impl Grid {
     /// under it before it was drawn, and the cells that it drew. A window
     /// that the kernel keeps puts its live parts back from them
     /// (`crate::compose`).
-    pub fn live_part(&self, index: usize) -> Option<(KeptCells, KeptCells)> {
+    pub(crate) fn live_part(&self, index: usize) -> Option<(KeptCells, KeptCells, Option<KernelPart>)> {
         let part = self.live.get(index)?;
         let kept = |cells: &[Cell]| KeptCells { rect: part.rect, cells: cells.to_vec() };
-        Some((kept(&part.under), kept(&part.drawn)))
+        Some((kept(&part.under), kept(&part.drawn), part.kernel.clone()))
     }
 
     /// A live part is about to be drawn over `area`: keep what is under it.
@@ -471,36 +481,41 @@ impl Grid {
         let mut under = self.spare.take_cells();
         self.cells_into(rect, &mut under);
         let (drawn, over) = (self.spare.take_cells(), self.spare.over.pop().unwrap_or_default());
-        self.live.push(Live { rect, under, drawn, over, kept: false, bar: None });
+        self.live.push(Live { rect, under, drawn, over, kept: false, kernel: None });
         self.drawing = Some(rect);
         Some(self.live.len() - 1)
     }
 
-    /// [`Grid::live_begin`] for a row that the kernel draws itself.
-    pub(crate) fn live_begin_bar(&mut self, area: Rect, bar: crate::bars::Bar) -> Option<usize> {
+    /// [`Grid::live_begin`] for a part that the kernel draws itself.
+    pub(crate) fn live_begin_kernel(&mut self, area: Rect, part: KernelPart) -> Option<usize> {
         let index = self.live_begin(area)?;
-        self.live[index].bar = Some(bar);
+        self.live[index].kernel = Some(part);
         Some(index)
     }
 
     /// Whether the kernel draws each live part of the frame itself: a live
     /// frame then calls no Lua.
-    pub(crate) fn live_all_bars(&self) -> bool {
-        self.live.iter().all(|part| part.bar.is_some())
+    pub(crate) fn live_all_kernel(&self) -> bool {
+        self.live.iter().all(|part| part.kernel.is_some())
     }
 
-    /// The row and the area of the live part `index` of the frame before,
-    /// while the live parts are drawn again, when the kernel draws it.
-    pub(crate) fn live_bar_before(&self, index: usize) -> Option<(crate::bars::Bar, Rect)> {
+    /// What the kernel draws in the live parts of the frame drawn last.
+    pub(crate) fn live_kernel_parts(&self) -> impl Iterator<Item = &KernelPart> {
+        self.live.iter().filter_map(|part| part.kernel.as_ref())
+    }
+
+    /// What the kernel draws in the live part `index` of the frame before,
+    /// and its area, while the live parts are drawn again.
+    pub(crate) fn live_kernel_before(&self, index: usize) -> Option<(KernelPart, Rect)> {
         let part = self.live_before.get(index)?;
-        Some((part.bar?, part.rect))
+        Some((part.kernel.clone()?, part.rect))
     }
 
-    /// The rows and the areas of the live parts of the frame before, while
-    /// the live parts are drawn again: all of them, when the kernel draws
-    /// each.
-    pub(crate) fn live_bars_before(&self) -> Option<Vec<(crate::bars::Bar, Rect)>> {
-        self.live_before.iter().map(|part| Some((part.bar?, part.rect))).collect()
+    /// What the kernel draws in each live part of the frame before, and
+    /// their areas, while the live parts are drawn again: all of them, when
+    /// the kernel draws each.
+    pub(crate) fn live_kernel_parts_before(&self) -> Option<Vec<(KernelPart, Rect)>> {
+        self.live_before.iter().map(|part| Some((part.kernel.clone()?, part.rect))).collect()
     }
 
     /// The live part `index` is drawn. When it is drawn again by itself, what
@@ -555,7 +570,7 @@ impl Grid {
             drawn: std::mem::take(&mut before.drawn),
             over: std::mem::take(&mut before.over),
             kept: true,
-            bar: before.bar,
+            kernel: std::mem::take(&mut before.kernel),
         };
         let (width, w) = (self.width as usize, rect.w as usize);
         for (row, cells) in part.drawn.chunks(w).enumerate() {

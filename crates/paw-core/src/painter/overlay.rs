@@ -1,0 +1,358 @@
+//! What the kernel draws over the rows of a window that the painter drew
+//! (ADR 0140, decision 4): the cursor, the ranges of visual mode, the
+//! meters and the playhead. The arrange view and the piano roll use the
+//! same types (ADR 0153, decision 5).
+//!
+//! A [`Fill`] stays until the next whole frame. A [`LiveOverlay`] moves
+//! on its own: it is a live part of the screen that the kernel draws again
+//! in each frame of the live parts, with the values of now and no call
+//! into Lua.
+
+use std::collections::HashMap;
+
+use crate::grid::{Grid, Rect, Style};
+use crate::model::Id;
+
+use super::time::cell;
+
+/// Cells that take a style, and a glyph when it is given: the cursor, a
+/// range of visual mode.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fill {
+    pub rect: Rect,
+    pub glyph: Option<char>,
+    pub style: String,
+}
+
+impl Fill {
+    /// Draw the fill on `grid`, inside `clip`.
+    pub(crate) fn draw(&self, grid: &mut Grid, clip: Rect, styles: &dyn Fn(&str) -> Style) {
+        if self.rect.w > 0 && self.rect.h > 0 {
+            grid.fill(clip, self.rect, self.glyph, styles(&self.style));
+        }
+    }
+}
+
+/// A piece of the line of the playhead: the lines `y` to `y + h` of its
+/// column in `style`, with the glyph of the playhead or with the
+/// characters under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Piece {
+    pub y: i32,
+    pub h: i32,
+    pub style: &'static str,
+    pub glyph: bool,
+}
+
+/// A row that the playhead crosses: its lines, and the columns that its
+/// clips take, where the playhead shades the column and keeps its
+/// characters (below the name line of the clip).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Crossed {
+    pub y: i32,
+    pub h: i32,
+    pub covered: Vec<(i32, i32)>,
+}
+
+/// The playhead over the timeline of a window: a line in the column of
+/// the beat of the song that plays, with a cap on the ruler.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Playhead {
+    /// The cells of the timeline on the screen, from the top of the ruler
+    /// down to the master row, and the cells that it may draw on.
+    pub area: Rect,
+    pub clip: Rect,
+    /// The beat at the left edge, and the columns of a beat.
+    pub from: f64,
+    pub per: f64,
+    pub rows: Vec<Crossed>,
+    /// The columns of the ruler where a label is: the cap stays off them.
+    pub labels: Vec<(i32, i32)>,
+    pub glyph: char,
+    pub cap: char,
+    /// The window follows the playhead (`paw.opt.follow`): it scrolls when
+    /// the playhead leaves its time.
+    pub follow: bool,
+}
+
+impl Playhead {
+    /// Whether the window must scroll to follow the playhead at the beat
+    /// `at`: it follows, and `at` is out of the time that it shows.
+    pub(crate) fn left_behind(&self, at: f64) -> bool {
+        self.follow && (at < self.from || (at - self.from) * self.per >= f64::from(self.area.w))
+    }
+
+    /// The column of the window that the beat `at` is in, or none when it
+    /// is out of the window.
+    pub(crate) fn column(&self, at: f64) -> Option<i32> {
+        let x = cell((at - self.from) * self.per);
+        (x >= 0 && x < self.area.w && at >= 0.0).then_some(x)
+    }
+
+    /// The pieces of the line in the column `x`, as the arrange view
+    /// draws them: the cap first, then a piece for each row.
+    pub(crate) fn pieces(&self, x: i32) -> impl Iterator<Item = Piece> + '_ {
+        let on_label = self.labels.iter().any(|&(from, to)| x >= from && x < to);
+        let cap = Piece { y: 0, h: 1, style: "RulerPlayhead", glyph: !on_label };
+        std::iter::once(cap).chain(self.rows.iter().map(move |row| {
+            if row.covered.iter().any(|&(from, to)| x >= from && x < to) {
+                let skip = i32::from(row.h > 1);
+                Piece { y: row.y + skip, h: row.h - skip, style: "PlayheadShade", glyph: false }
+            } else {
+                Piece { y: row.y, h: row.h, style: "Playhead", glyph: true }
+            }
+        }))
+    }
+
+    /// Draw the playhead at the beat `at` on `grid`.
+    pub(crate) fn draw(&self, grid: &mut Grid, at: f64, styles: &dyn Fn(&str) -> Style) {
+        let Some(x) = self.column(at) else { return };
+        for piece in self.pieces(x) {
+            let glyph = match (piece.glyph, piece.y) {
+                (false, _) => None,
+                (true, 0) => Some(self.cap),
+                (true, _) => Some(self.glyph),
+            };
+            let rect = Rect { x: self.area.x + x, y: self.area.y + piece.y, w: 1, h: piece.h };
+            grid.fill(self.clip, rect, glyph, styles(piece.style));
+        }
+    }
+}
+
+/// The glyphs of a meter across a row.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MeterGlyphs {
+    pub full: char,
+    pub half: char,
+    pub off: char,
+    pub upper: char,
+    /// The meter of two sides is one level in plain text.
+    pub ascii: bool,
+}
+
+/// The meter of a part across a row of its head: lit from the left, with
+/// the peak held. The master's shows both sides in halves of cells.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Meter {
+    pub rect: Rect,
+    pub clip: Rect,
+    pub part: Id,
+    pub stereo: bool,
+    pub glyphs: MeterGlyphs,
+}
+
+/// The levels that a meter shows: both sides, linear, and the peak held.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Levels {
+    pub left: f32,
+    pub right: f32,
+    pub hold: f32,
+}
+
+/// How far up a meter a linear peak reaches, from 0 to 1 over 60 dB
+/// (`paw.draw.level`).
+fn level(peak: f32) -> f64 {
+    let db = 20.0 * f64::from(peak).max(1e-6).log10();
+    ((db + 60.0) / 60.0).clamp(0.0, 1.0)
+}
+
+/// The style of the cell at `at` (0 to 1) of a meter.
+fn meter_style(at: f64) -> &'static str {
+    if at > 0.92 {
+        "MeterHigh"
+    } else if at > 0.75 {
+        "MeterMid"
+    } else {
+        "MeterLow"
+    }
+}
+
+/// The highlight group of a cell of a meter of two sides: the style of the
+/// upper half (the left side) and of the lower half (the right side), or
+/// `off` for each that is not lit.
+pub(crate) fn stereo_group(up: &str, down: &str) -> String {
+    format!("MeterLR_{up}_{down}")
+}
+
+impl Meter {
+    /// Draw the meter with `levels` on `grid`.
+    pub(crate) fn draw(&self, grid: &mut Grid, levels: Levels, styles: &dyn Fn(&str) -> Style) {
+        let width = self.rect.w;
+        let (x, y) = (self.rect.x, self.rect.y);
+        let mut put = |cell: i32, glyph: char, style: &str| {
+            grid.fill(self.clip, Rect { x: x + cell, y, w: 1, h: 1 }, Some(glyph), styles(style));
+        };
+        let w = f64::from(width);
+        if self.stereo && !self.glyphs.ascii {
+            let (left, right) = (level(levels.left) * w, level(levels.right) * w);
+            for cell in 0..width {
+                let style = meter_style(f64::from(cell + 1) / w);
+                let up = if left - f64::from(cell) >= 0.5 { style } else { "off" };
+                let down = if right - f64::from(cell) >= 0.5 { style } else { "off" };
+                put(cell, self.glyphs.upper, &stereo_group(up, down));
+            }
+            return;
+        }
+        let peak = levels.left.max(levels.right);
+        let filled = level(peak) * w;
+        for cell in 0..width {
+            let amount = filled - f64::from(cell);
+            let style = meter_style(f64::from(cell + 1) / w);
+            if amount >= 0.75 {
+                put(cell, self.glyphs.full, style);
+            } else if amount >= 0.25 {
+                put(cell, self.glyphs.half, style);
+            } else {
+                put(cell, self.glyphs.off, "MeterOff");
+            }
+        }
+        if !self.stereo && levels.hold > 1e-5 {
+            let at = held_cell(levels.hold, width);
+            if f64::from(at) >= filled.floor() {
+                put(at, self.glyphs.half, "MeterPeak");
+            }
+        }
+    }
+}
+
+/// The cell of a meter `width` cells wide that the peak `hold` marks.
+#[expect(clippy::cast_possible_truncation, reason = "the level is from 0 to 1, times a width of cells")]
+fn held_cell(hold: f32, width: i32) -> i32 {
+    ((level(hold) * f64::from(width)).floor() as i32).min(width - 1)
+}
+
+/// What moves on its own over a window that the painter drew: a live part
+/// of the screen that the kernel draws.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum LiveOverlay {
+    Playhead(Playhead),
+    Meter(Meter),
+}
+
+impl LiveOverlay {
+    /// The cells that the part takes.
+    pub(crate) fn area(&self) -> Rect {
+        match self {
+            Self::Playhead(playhead) => playhead.area.intersect(&playhead.clip),
+            Self::Meter(meter) => meter.rect.intersect(&meter.clip),
+        }
+    }
+}
+
+/// How long a meter holds its loudest peak, in milliseconds.
+const HOLD_MS: f64 = 2000.0;
+
+/// A level from which a meter shows a part lit: -60 dB.
+const FLOOR: f32 = 0.001;
+
+/// The loudest peak of late of each part, and the parts that reached full
+/// scale since their light was put out: one state for the meters of the
+/// arrange view and of the mixer (`paw.draw.part_peak`).
+#[derive(Default)]
+pub(crate) struct MeterHolds {
+    held: HashMap<Id, (f32, f64)>,
+    clipped: HashMap<Id, bool>,
+}
+
+impl MeterHolds {
+    /// The peak that the meter of `part` holds after the levels `left` and
+    /// `right` at `now` (milliseconds), and whether its light is on.
+    pub(crate) fn read(&mut self, part: Id, left: f32, right: f32, now: f64) -> (f32, bool) {
+        let loudest = left.max(right);
+        if loudest >= 0.9999 {
+            self.clipped.insert(part, true);
+        }
+        let held = self.held.entry(part).or_insert((loudest, now));
+        if loudest >= held.0 || now - held.1 > HOLD_MS {
+            *held = (loudest, now);
+        }
+        (held.0, self.clipped.get(&part).copied().unwrap_or(false))
+    }
+
+    /// Put out the light of `part` and let its peak fall, or of each part.
+    pub(crate) fn clear(&mut self, part: Option<Id>) {
+        match part {
+            Some(part) => {
+                self.clipped.remove(&part);
+                self.held.remove(&part);
+            }
+            None => self.clipped.clear(),
+        }
+    }
+
+    /// Whether a part whose meter was read still shows a level, as
+    /// `levels` gives it.
+    pub(crate) fn falling(&self, levels: impl Fn(Id) -> (f32, f32)) -> bool {
+        self.held.keys().any(|&part| {
+            let (left, right) = levels(part);
+            left.max(right) >= FLOOR
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn playhead() -> Playhead {
+        let area = Rect { x: 10, y: 0, w: 20, h: 8 };
+        let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)] }, Crossed { y: 5, h: 1, covered: vec![(4, 8)] }];
+        Playhead { area, clip: area, from: 0.0, per: 2.0, rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true }
+    }
+
+    #[test]
+    fn the_playhead_shades_a_clip_below_its_name_line_and_keeps_its_cap_off_a_label() {
+        let cases: [(i32, &[Piece]); 3] = [
+            (
+                2,
+                &[
+                    Piece { y: 0, h: 1, style: "RulerPlayhead", glyph: true },
+                    Piece { y: 2, h: 3, style: "Playhead", glyph: true },
+                    Piece { y: 5, h: 1, style: "Playhead", glyph: true },
+                ],
+            ),
+            (
+                4,
+                &[
+                    Piece { y: 0, h: 1, style: "RulerPlayhead", glyph: true },
+                    Piece { y: 3, h: 2, style: "PlayheadShade", glyph: false },
+                    Piece { y: 5, h: 1, style: "PlayheadShade", glyph: false },
+                ],
+            ),
+            (
+                8,
+                &[
+                    Piece { y: 0, h: 1, style: "RulerPlayhead", glyph: false },
+                    Piece { y: 2, h: 3, style: "Playhead", glyph: true },
+                    Piece { y: 5, h: 1, style: "Playhead", glyph: true },
+                ],
+            ),
+        ];
+        let playhead = playhead();
+        for (x, want) in cases {
+            assert_eq!(playhead.pieces(x).collect::<Vec<_>>(), want, "the pieces at column {x}");
+        }
+    }
+
+    #[test]
+    fn the_playhead_shows_only_in_the_columns_of_its_window_and_a_window_that_follows_it_scrolls_after() {
+        let playhead = playhead();
+        let beats = [-0.5, 0.0, 2.2, 9.9, 10.0];
+        let columns: Vec<_> = beats.into_iter().map(|at| playhead.column(at)).collect();
+        assert_eq!(columns, [None, Some(0), Some(4), Some(19), None], "the columns of the beats");
+        let behind: Vec<_> = beats.into_iter().map(|at| playhead.left_behind(at)).collect();
+        assert_eq!(behind, [true, false, false, false, true], "where the window scrolls");
+    }
+
+    #[test]
+    fn a_meter_holds_its_loudest_peak_for_two_seconds_and_lights_at_full_scale() {
+        let mut holds = MeterHolds::default();
+        let part: Id = 1;
+        let reads = [(0.5, 0.0, (0.5, false)), (0.2, 1000.0, (0.5, false)), (0.2, 2500.0, (0.2, false)), (1.0, 2600.0, (1.0, true)), (0.1, 2700.0, (1.0, true))];
+        for (level, now, want) in reads {
+            assert_eq!(holds.read(part, level, 0.0, now), want, "the hold at {now} ms");
+        }
+        holds.clear(Some(part));
+        assert_eq!(holds.read(part, 0.1, 0.0, 2800.0), (0.1, false), "a cleared meter");
+    }
+}

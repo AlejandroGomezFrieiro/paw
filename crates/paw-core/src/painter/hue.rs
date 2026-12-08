@@ -45,6 +45,8 @@ pub(crate) struct HuePalette {
     shown_fg: HashMap<String, Shown>,
     #[serde(default)]
     shown_bg: HashMap<String, Shown>,
+    /// The colors of a meter: unlit, low, middle and high.
+    meter: [String; 4],
 }
 
 /// The shades of each color that the kernel made, and the palette that
@@ -71,6 +73,7 @@ impl Hues {
     /// Take a new palette, and make the shades of each color made before
     /// again with it. True when a group changed.
     pub(crate) fn set_palette(&mut self, palette: HuePalette, highlights: &mut Highlights) -> bool {
+        define_meters(&palette, highlights);
         self.palette = Some(palette);
         let made: Vec<Rgb> = self.made.iter().copied().collect();
         for colour in &made {
@@ -102,6 +105,28 @@ impl Hues {
             let group = format!("Hue_{name}_{}", &key[1..]);
             let full = Style { fg: Some(rgb_colour(shade.fg)), bg: shade.bg.map(rgb_colour), on: shade.on, off: 0 };
             let shown = Style { fg: Some(palette.shown(shade.fg, &palette.shown_fg)), bg: shade.bg.map(|bg| palette.shown(bg, &palette.shown_bg)), ..full };
+            highlights.set(&group, Highlight::Style(shown));
+            if shown != full {
+                highlights.set_full(&group, Highlight::Style(full));
+            }
+        }
+    }
+}
+
+/// The names of the levels of a meter in the groups of a meter of two
+/// sides, in the order of [`HuePalette::meter`].
+const LEVELS: [&str; 4] = ["off", "MeterLow", "MeterMid", "MeterHigh"];
+
+/// Make the groups of the cells of a meter of two sides: one for each
+/// level of the upper half (the left side) and of the lower half
+/// (`crate::painter::stereo_group`).
+fn define_meters(palette: &HuePalette, highlights: &mut Highlights) {
+    let colours: Vec<Rgb> = palette.meter.iter().map(|colour| parse(colour).unwrap_or((0, 0, 0))).collect();
+    for (up, fg) in LEVELS.iter().zip(&colours) {
+        for (down, bg) in LEVELS.iter().zip(&colours) {
+            let full = Style { fg: Some(rgb_colour(*fg)), bg: Some(rgb_colour(*bg)), on: 0, off: 0 };
+            let shown = Style { fg: Some(palette.shown(*fg, &palette.shown_fg)), bg: Some(palette.shown(*bg, &palette.shown_bg)), ..full };
+            let group = super::stereo_group(up, down);
             highlights.set(&group, Highlight::Style(shown));
             if shown != full {
                 highlights.set_full(&group, Highlight::Style(full));
@@ -247,7 +272,15 @@ mod tests {
     }
 
     fn palette(bg: &str) -> HuePalette {
-        HuePalette { bg: bg.into(), dim: "#808080".into(), line_hi: "#909090".into(), truecolor: true, shown_fg: HashMap::new(), shown_bg: HashMap::new() }
+        HuePalette {
+            bg: bg.into(),
+            dim: "#808080".into(),
+            line_hi: "#909090".into(),
+            truecolor: true,
+            shown_fg: HashMap::new(),
+            shown_bg: HashMap::new(),
+            meter: ["#202020".into(), "#00ff00".into(), "#ffff00".into(), "#ff0000".into()],
+        }
     }
 
     #[test]

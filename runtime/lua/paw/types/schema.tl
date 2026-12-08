@@ -1153,6 +1153,14 @@ local record schema
     want: integer
   end
 
+  --- The cell of the cursor in the columns of the timeline: its first
+  --- column, its columns, and its highlight group.
+  record CursorCell
+    style: string
+    w: integer
+    x: integer
+  end
+
   --- A device on a part.
   record Device
     bypass: boolean
@@ -1634,6 +1642,8 @@ local record schema
     dim: string
     --- The lines that are lit.
     line_hi: string
+    --- The colors of a meter: unlit, low, middle and high.
+    meter: {string}
     shown_bg: {string: integer | string}
     --- The colors of the palette that the terminal shows as its own, as a
     --- foreground and as a background (`paw.opt.termpalette`).
@@ -2500,6 +2510,8 @@ local record schema
     clip: PaintRect
     --- The columns of the part column, at the left of the heads.
     column: integer
+    --- The cell of the cursor, on the row of the part of the cursor.
+    cursor: CursorCell
     --- The clip that the cursor is on.
     cursor_clip: integer
     --- The part that the cursor is on.
@@ -2514,6 +2526,8 @@ local record schema
     master_colour: string
     --- A head of an extension or of the user draws a row of the window.
     other_heads: boolean
+    --- The ranges of visual mode.
+    ranges: {Range}
     --- A take is being made.
     recording: boolean
     --- The rows of the parts in order, in the lines of the window.
@@ -2527,19 +2541,19 @@ local record schema
   end
 
   --- What a row drawn by the painter gives the view, in the lines and the
-  --- columns of the window: the cells of its head that a press reaches, the
-  --- place of its meter, and the columns of the timeline that its clips
-  --- take.
+  --- columns of the window: the cells of its head that a press reaches.
   record PaintedRow
-    covered: {{integer}}
     hits: {HeadHit}
-    meter: PaintRect
   end
 
   --- The rows of a window that the painter drew, or why it drew none.
   record PaintedWindow
+    --- The cell of the cursor on the screen.
+    caret: PaintRect
     --- Why the painter did not draw the window: the view draws it.
     declined: string
+    --- How many live parts of the screen paw added: the meters.
+    live: integer
     --- The rows in the order of the call, the master last.
     rows: {PaintedRow}
   end
@@ -3154,6 +3168,17 @@ local record schema
     --- producer at its `from` end.
     store: boolean
     to: WireEnd
+  end
+
+  --- A range of visual mode: the rows from `r0` to `r1` (their numbers in
+  --- the scope), whole rows (`line`) or the beats from `c0` to `c1`.
+  record Range
+    c0: number
+    c1: number
+    line: boolean
+    primary: boolean
+    r0: integer
+    r1: integer
   end
 
   --- A line of a recipe that does not read, with why.
@@ -3935,9 +3960,11 @@ local record schema
     level: integer
   end
 
-  --- A row of a window: its part, its first line and its lines.
+  --- A row of a window: its part, its number in the scope, its first line
+  --- and its lines.
   record WindowRow
     h: integer
+    index: integer
     part: integer
     y: integer
   end
@@ -4075,6 +4102,7 @@ local record schema
     type CueState = CueState
     type Cues = Cues
     type Cursor = Cursor
+    type CursorCell = CursorCell
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
@@ -4210,6 +4238,7 @@ local record schema
     type ProjectFile = ProjectFile
     type ProjectGraph = ProjectGraph
     type ProjectWire = ProjectWire
+    type Range = Range
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region

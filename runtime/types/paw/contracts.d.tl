@@ -552,6 +552,7 @@ local record contracts
     bar: function(self: View, width: integer): types.Bar
     live_values: function(): LiveValues
     moving: function(self: View): boolean
+    kernel_moving: function(self: View): boolean
     redraw_every: number
     scene_key: function(self: View): string
     scene_roles: {string}

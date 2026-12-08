@@ -103,6 +103,9 @@ local record LivePart
   --- it, and its width.
   bar: View
   width: integer
+  --- A part that the kernel draws with no description (the playhead and
+  --- the meters of a window that its painter drew).
+  kernel: boolean
 end
 local record Live
   {LivePart}
@@ -1194,6 +1197,16 @@ local function live_part(part: LivePart, buf: Buf, draw_part: function(b: Buf), 
   if not ok then error(result, 0) end
 end
 
+--- List `count` live parts that the kernel added to the screen as it drew
+--- a window (`paw.api.arrange_paint`), in the order that it added them.
+--- The kernel draws them again by itself.
+function M.kernel_live(count: integer)
+  if not recording then return end
+  for _ = 1, count do
+    recording[#recording + 1] = { kernel = true }
+  end
+end
+
 --- Draw a live part on `buf`: `draw(buf)` draws it, now and each time it
 --- is drawn again by itself. With `stamp`, a function that gives a text of
 --- the values the part is drawn from (nil: unknown), the part is drawn
@@ -1429,7 +1442,9 @@ end
 local function views_still(): boolean
   local function still(name: string): boolean
     local view = M.views:get(name)
-    return not view or ((view.live_roles or view.still or view.live_part) and not view.moving) as boolean
+    if not view then return true end
+    local asked = view.moving and not (view.kernel_moving and view:kernel_moving())
+    return ((view.live_roles or view.still or view.live_part) and not asked) as boolean
   end
   for _, r in ipairs(M.rects) do
     if not still(r.name) then return false end
@@ -1471,14 +1486,17 @@ local function redraw_live(parts: Live, into: Live)
   recording = into
   for i, part in ipairs(parts) do
     local now = live_stamps[i]
-    if part.bar then
+    if part.kernel then
+      api.grid_live_kernel(i)
+      into[#into + 1] = part
+    elseif part.bar then
       -- The kernel draws a bar on each frame, as the values it binds move.
       -- It is described again only when what Lua gives it changes.
       if now == nil or now ~= part.last then
         part.last = now
         part.bar:bar(part.width)
       end
-      api.grid_live_bar(i)
+      api.grid_live_kernel(i)
       into[#into + 1] = part
     elseif now ~= nil and now == part.last and api.grid_live_keep(i) then
       into[#into + 1] = part
@@ -1514,7 +1532,7 @@ function M.render_live(buf: Buf): boolean
       now = fine and got or nil
     end
     live_stamps[i] = now
-    changed = changed or part.bar ~= nil or now == nil or now ~= part.last
+    changed = changed or part.bar ~= nil or part.kernel or now == nil or now ~= part.last
   end
   if not changed then
     refreshing, M.screen, frame_transport, frame_live = nil, false, nil, nil

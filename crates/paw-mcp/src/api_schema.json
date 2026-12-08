@@ -2553,6 +2553,28 @@
     ],
     "type": "object"
   },
+  "CursorCell": {
+    "description": "The cell of the cursor in the columns of the timeline: its first\ncolumn, its columns, and its highlight group.",
+    "properties": {
+      "style": {
+        "type": "string"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "w",
+      "style"
+    ],
+    "type": "object"
+  },
   "CustomContent": {
     "x-teal": "CustomContent"
   },
@@ -4271,6 +4293,15 @@
         "description": "The lines that are lit.",
         "type": "string"
       },
+      "meter": {
+        "description": "The colors of a meter: unlit, low, middle and high.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+      },
       "shown_bg": {
         "additionalProperties": {
           "$ref": "#/$defs/Shown"
@@ -4293,7 +4324,8 @@
       "bg",
       "dim",
       "line_hi",
-      "truecolor"
+      "truecolor",
+      "meter"
     ],
     "type": "object"
   },
@@ -7280,6 +7312,17 @@
         "format": "int32",
         "type": "integer"
       },
+      "cursor": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CursorCell"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The cell of the cursor, on the row of the part of the cursor."
+      },
       "cursor_clip": {
         "default": null,
         "description": "The clip that the cursor is on.",
@@ -7331,6 +7374,13 @@
         "default": false,
         "description": "A head of an extension or of the user draws a row of the window.",
         "type": "boolean"
+      },
+      "ranges": {
+        "description": "The ranges of visual mode.",
+        "items": {
+          "$ref": "#/$defs/Range"
+        },
+        "type": "array"
       },
       "recording": {
         "default": false,
@@ -7386,27 +7436,24 @@
     "type": "object"
   },
   "PaintedRow": {
-    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches, the\nplace of its meter, and the columns of the timeline that its clips\ntake.",
+    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches.",
     "properties": {
-      "covered": {
-        "items": {
-          "items": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "maxItems": 2,
-          "minItems": 2,
-          "type": "array"
-        },
-        "type": "array"
-      },
       "hits": {
         "items": {
           "$ref": "#/$defs/HeadHit"
         },
         "type": "array"
-      },
-      "meter": {
+      }
+    },
+    "required": [
+      "hits"
+    ],
+    "type": "object"
+  },
+  "PaintedWindow": {
+    "description": "The rows of a window that the painter drew, or why it drew none.",
+    "properties": {
+      "caret": {
         "anyOf": [
           {
             "$ref": "#/$defs/PaintRect"
@@ -7414,24 +7461,21 @@
           {
             "type": "null"
           }
-        ]
-      }
-    },
-    "required": [
-      "hits",
-      "covered"
-    ],
-    "type": "object"
-  },
-  "PaintedWindow": {
-    "description": "The rows of a window that the painter drew, or why it drew none.",
-    "properties": {
+        ],
+        "description": "The cell of the cursor on the screen."
+      },
       "declined": {
         "description": "Why the painter did not draw the window: the view draws it.",
         "type": [
           "string",
           "null"
         ]
+      },
+      "live": {
+        "description": "How many live parts of the screen paw added: the meters.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
       },
       "rows": {
         "description": "The rows in the order of the call, the master last.",
@@ -7442,7 +7486,8 @@
       }
     },
     "required": [
-      "rows"
+      "rows",
+      "live"
     ],
     "type": "object"
   },
@@ -9711,6 +9756,44 @@
       }
     ],
     "description": "What a part plays next: a clip of its cues, or a word (`stop`,\n`timeline`)."
+  },
+  "Range": {
+    "description": "A range of visual mode: the rows from `r0` to `r1` (their numbers in\nthe scope), whole rows (`line`) or the beats from `c0` to `c1`.",
+    "properties": {
+      "c0": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "c1": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "line": {
+        "default": false,
+        "type": "boolean"
+      },
+      "primary": {
+        "default": false,
+        "type": "boolean"
+      },
+      "r0": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "r1": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "r0",
+      "r1"
+    ],
+    "type": "object"
   },
   "RecipeError": {
     "description": "A line of a recipe that does not read, with why.",
@@ -12736,11 +12819,17 @@
     "type": "object"
   },
   "WindowRow": {
-    "description": "A row of a window: its part, its first line and its lines.",
+    "description": "A row of a window: its part, its number in the scope, its first line\nand its lines.",
     "properties": {
       "h": {
         "format": "uint16",
         "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "index": {
+        "default": 0,
+        "format": "uint32",
         "minimum": 0,
         "type": "integer"
       },
