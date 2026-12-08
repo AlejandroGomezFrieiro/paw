@@ -37,6 +37,10 @@ fn look() -> Look {
     }
 }
 
+fn sources(look: &Look) -> Sources<'_> {
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true }
+}
+
 fn session() -> Session {
     let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
     let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
@@ -60,10 +64,10 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 /// Paint the rows of `parts` and give how many the painter drew again.
 fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let look = look();
-    let sources = Sources { look: &look, look_revision: 1, full_colour: false, styles: &|_| Style::default(), known: &|_| true };
+    let sources = sources(&look);
     let before = painter.drawn;
     for part in parts {
-        let row = HeadRow { part: *part, height: 3, selected: false, fold: false };
+        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, fold: false };
         painter.head(row, 20, session, &sources).expect("a row that the painter draws");
     }
     painter.drawn - before
@@ -102,11 +106,11 @@ struct Frame {
     chosen: HashMap<Id, Member>,
 }
 
-/// Paint the timelines of `parts` as `frame` shows them and give how many
-/// the painter drew again.
-fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], frame: &Frame) -> u64 {
+/// Paint the timelines of `parts` in the window `window` as `frame` shows
+/// them and give how many the painter drew again.
+fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowId, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
-    let sources = Sources { look: &look, look_revision: 1, full_colour: false, styles: &|_| Style::default(), known: &|_| true };
+    let sources = sources(&look);
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
@@ -120,7 +124,7 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, parts: &[Id], f
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { part: *part, height: 3, selected: false, in_place: false };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, in_place: false };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -190,6 +194,25 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     ];
     for (what, change, want) in rows {
         change(&mut session, &mut frame);
-        assert_eq!(paint_bodies(&mut painter, &mut session, &all, &frame), want, "{what}");
+        assert_eq!(paint_bodies(&mut painter, &mut session, 1, &all, &frame), want, "{what}");
+    }
+}
+
+#[test]
+fn each_window_keeps_its_own_rows() {
+    let mut session = session();
+    let bass = add(&mut session, "Bass");
+    clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
+    let mut painter = RowPainter::default();
+    let frame = |left| Frame { axis: TimeAxis { left, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    let (a, b) = (frame(0.0), frame(8.0));
+    let draws = [
+        (1, &a, 1, "window A, the first time"),
+        (2, &b, 1, "window B at other beats, the first time"),
+        (1, &a, 0, "window A again"),
+        (2, &b, 0, "window B again"),
+    ];
+    for (window, frame, want, what) in draws {
+        assert_eq!(paint_bodies(&mut painter, &mut session, window, &[bass], frame), want, "{what}");
     }
 }

@@ -11,6 +11,8 @@ require("paw.heads.pieces")
 local heads = require("paw.heads")
 local type contracts = require("paw.contracts")
 
+heads.keep_core_pieces()
+
 -- A part: its badge and name, then the volume on one row, the bake, the
 -- automation and the chips; under them the input's button (or the word of
 -- a bus or a VCA) and the meter,

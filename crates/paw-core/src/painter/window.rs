@@ -1,0 +1,109 @@
+//! A whole window of the arrange view: whether the painter can draw all
+//! of its rows, and the cells of each row. The view draws a window that
+//! the painter declines whole, so a window never shows rows of both.
+
+use std::rc::Rc;
+
+use super::{BodyCells, BodyRow, Decline, HeadCells, HeadRow, RowPainter, Sources, Timeline};
+use crate::model::{Id, Project, Target};
+use crate::rows::{RowKind, RowMap};
+use crate::session::Session;
+use crate::view_state::WindowId;
+
+/// What only the view knows of a window: whether a head of an extension
+/// or of the user draws a row, and whether an extension draws a layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WindowFacts {
+    pub other_heads: bool,
+    pub layers: bool,
+}
+
+/// Why the painter does not draw the window that `map` tells, if it
+/// does not: it shows a row of a kind that the painter does not draw
+/// yet. The rows themselves can still decline (`RowPainter::window`).
+pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts) -> Option<Decline> {
+    let grouped = |part: &Id| project.part(*part).is_some_and(|p| p.parent.is_some()) || project.parts.iter().any(|p| p.parent == Some(*part));
+    if facts.other_heads {
+        Some(Decline::Head)
+    } else if facts.layers {
+        Some(Decline::Layers)
+    } else if map.rows.iter().any(|row| row.kind != RowKind::Part) {
+        Some(Decline::LaneRow)
+    } else if map.nest.is_some() {
+        Some(Decline::Nested)
+    } else if !map.places.is_empty() {
+        Some(Decline::InPlace)
+    } else if map.folds_time() {
+        Some(Decline::Folds)
+    } else if !map.fold_rows.is_empty() {
+        Some(Decline::Fold)
+    } else if map.parts.iter().any(grouped) {
+        Some(Decline::Group)
+    } else {
+        None
+    }
+}
+
+/// A row of a window in the lines of the view: its part, its first line
+/// and how many lines it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PlacedRow {
+    pub part: Id,
+    pub y: i32,
+    pub h: u16,
+}
+
+/// The rows of a window to draw: the window, the rows of its parts, the
+/// row of the master, the columns of the heads, and the part of the
+/// cursor.
+pub(crate) struct WindowPaint<'a> {
+    pub window: WindowId,
+    pub rows: &'a [PlacedRow],
+    pub master: Option<PlacedRow>,
+    pub head_width: u16,
+    pub cursor_part: Option<Id>,
+}
+
+/// The cells of a row of a window: its head, and its timeline (none on the
+/// row of the master, whose timeline stays empty).
+#[derive(Debug)]
+pub(crate) struct PaintedRow {
+    pub row: PlacedRow,
+    pub head: Rc<HeadCells>,
+    pub body: Option<Rc<BodyCells>>,
+}
+
+/// Whether the master draws a curve of its volume beside its head.
+fn master_curve(session: &Session, master: Id) -> bool {
+    let Some(part) = session.doc.project.part(master) else {
+        return false;
+    };
+    part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
+}
+
+impl RowPainter {
+    /// The cells of each row of `paint`, the rows of the parts first and
+    /// then the master, or why the painter does not draw the window.
+    ///
+    /// # Errors
+    ///
+    /// A row shows what the painter cannot draw.
+    pub(crate) fn window(&mut self, paint: &WindowPaint, timeline: &Timeline, session: &mut Session, sources: &Sources) -> Result<Vec<PaintedRow>, Decline> {
+        let mut painted = Vec::with_capacity(paint.rows.len() + 1);
+        for &row in paint.rows {
+            let selected = paint.cursor_part == Some(row.part);
+            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, fold: false }, paint.head_width, session, sources)?;
+            let body = self.body(BodyRow { window: paint.window, part: row.part, height: row.h, selected, in_place: false }, timeline, session, sources)?;
+            painted.push(PaintedRow { row, head, body: Some(body) });
+        }
+        if let Some(row) = paint.master {
+            if master_curve(session, row.part) {
+                return Err(Decline::MasterCurve);
+            }
+            let selected = paint.cursor_part == Some(row.part);
+            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, fold: false }, paint.head_width, session, sources)?;
+            painted.push(PaintedRow { row, head, body: None });
+        }
+        Ok(painted)
+    }
+}

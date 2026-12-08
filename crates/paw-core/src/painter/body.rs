@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use paw_scene::cells::{Cells, Rect};
@@ -17,6 +18,7 @@ use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, hue};
 use crate::model::{Clip, ClipContent, ControlKind, Id, Part, Target, Timebase};
 use crate::session::Session;
+use crate::view_state::WindowId;
 
 /// The place of a clip in the set of visual mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -26,11 +28,12 @@ pub(crate) enum Member {
     Primary,
 }
 
-/// The row of a part that a window shows: the part, its lines, whether
-/// the cursor is on the part or a row of its lanes, and whether a
-/// subproject shows the part in place under its return row.
+/// The row of a part that a window shows: the window, the part, its
+/// lines, whether the cursor is on the part or a row of its lanes, and
+/// whether a subproject shows the part in place under its return row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BodyRow {
+    pub window: WindowId,
     pub part: Id,
     pub height: u16,
     pub selected: bool,
@@ -150,6 +153,14 @@ fn draws_curve(part: &Part, row: &BodyRow) -> bool {
     row.selected && row.height >= 2 && part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
 }
 
+/// The cells of the timeline of a row, and the columns from and up to
+/// which each clip in view is (the playhead shades its column there).
+#[derive(Debug)]
+pub(crate) struct BodyCells {
+    pub cells: Cells,
+    pub covered: Vec<(i32, i32)>,
+}
+
 impl RowPainter {
     /// The cells of the timeline of `row`: the kept cells when what the
     /// row shows is the same, else new cells.
@@ -157,18 +168,19 @@ impl RowPainter {
     /// # Errors
     ///
     /// The row shows what the painter cannot draw.
-    pub(crate) fn body(&mut self, row: BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sources) -> Result<&Cells, Decline> {
+    pub(crate) fn body(&mut self, row: BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sources) -> Result<Rc<BodyCells>, Decline> {
         let stamp = stamp(&row, timeline, session, sources)?;
-        let place = Place { part: row.part, width: timeline.width, height: row.height, selected: row.selected };
+        let place = Place { window: row.window, part: row.part, width: timeline.width, height: row.height, selected: row.selected };
         if self.bodies.len() >= KEEP && !self.bodies.contains_key(&place) {
             self.bodies.clear();
         }
         match self.bodies.entry(place) {
-            Entry::Occupied(kept) if kept.get().0.same(&stamp) => Ok(&kept.into_mut().1),
+            Entry::Occupied(kept) if kept.get().0.same(&stamp) => Ok(Rc::clone(&kept.get().1)),
             entry => {
-                let cells = draw(&row, timeline, session, sources);
+                let cells = Rc::new(draw(&row, timeline, session, sources));
                 self.bodies_drawn += 1;
-                Ok(&entry.insert_entry((stamp, cells)).into_mut().1)
+                entry.insert_entry((stamp, Rc::clone(&cells)));
+                Ok(cells)
             }
         }
     }
@@ -238,7 +250,7 @@ fn in_view<'a>(part: &'a Part, timeline: &Timeline) -> Vec<&'a Arc<Clip>> {
 
 /// The cells of the timeline of `row`, which `stamp` found that the
 /// painter can draw.
-fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sources) -> Cells {
+fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sources) -> BodyCells {
     let (width, height) = (i32::from(timeline.width), i32::from(row.height));
     let look = sources.look;
     let mut cells = Cells::new(timeline.width, row.height);
@@ -270,7 +282,8 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
         clip_box.paint(&mut canvas, area, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
-    cells
+    let covered = boxes.iter().map(|(clip_box, _)| (clip_box.x, clip_box.x + clip_box.w)).collect();
+    BodyCells { cells, covered }
 }
 
 /// The ground of a row (the role `beats`) in the style `lane`: the loop

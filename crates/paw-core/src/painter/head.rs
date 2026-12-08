@@ -193,8 +193,52 @@ impl Piece {
     }
 }
 
+/// What a press on a cell of a head does (`paw.heads.gestures`): a switch
+/// of the part, the input menu, the volume, the clip light of the meter,
+/// the pan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Gesture {
+    Mute,
+    Solo,
+    Armed,
+    Monitor,
+    Input,
+    Volume,
+    Peak,
+    Pan,
+}
+
+impl From<Flag> for Gesture {
+    fn from(flag: Flag) -> Self {
+        match flag {
+            Flag::Mute => Gesture::Mute,
+            Flag::Solo => Gesture::Solo,
+            Flag::Armed => Gesture::Armed,
+            Flag::Monitor => Gesture::Monitor,
+        }
+    }
+}
+
+/// The cells of a head that a press reaches, in the columns and lines of
+/// the head after its stripe, and what the press does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Hit {
+    pub rect: Rect,
+    pub gesture: Gesture,
+}
+
+/// The heads that the painter draws: the default head of a part, and the
+/// head of the master (`runtime/lua/paw/heads/default.tl`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeadKind {
+    Part,
+    Master,
+}
+
 /// A head as `render` gets it, with what the core reads back: the flags
-/// that the pieces drawn show.
+/// that the pieces drawn show, the cells that a press reaches, and where
+/// the meter is.
 struct Head<'a> {
     facts: &'a HeadFacts,
     look: &'a Look,
@@ -202,11 +246,18 @@ struct Head<'a> {
     width: i32,
     height: i32,
     class: Class,
+    kind: HeadKind,
     selected: bool,
     shown: bool,
+    hits: Vec<Hit>,
+    meter: Option<Rect>,
 }
 
 impl Head<'_> {
+    fn hit(&mut self, x: i32, y: i32, w: i32, gesture: Gesture) {
+        self.hits.push(Hit { rect: Rect { x, y, w, h: 1 }, gesture });
+    }
+
     fn chips(&self) -> Vec<Flag> {
         let all = Flag::ALL.into_iter();
         match self.class {
@@ -221,10 +272,11 @@ impl Head<'_> {
 
     fn has(&self, piece: Piece) -> bool {
         match piece {
-            Piece::Name | Piece::Chips | Piece::Meter | Piece::Route => true,
+            Piece::Name | Piece::Meter | Piece::Route => true,
+            Piece::Chips => self.kind == HeadKind::Part,
             Piece::Volume => self.height == 1 && self.class != Class::Narrow,
             Piece::Automation => self.facts.automation != AutoMode::Read || self.facts.curves != Curves::None,
-            Piece::InputButton => self.class != Class::Narrow,
+            Piece::InputButton => self.kind == HeadKind::Part && self.class != Class::Narrow,
             Piece::Sends => !self.facts.sends.is_empty(),
             Piece::Input => self.facts.input != Inputs::None,
         }
@@ -301,16 +353,25 @@ impl Head<'_> {
         Ok(())
     }
 
-    /// `heads.compose` of the lines of the default head.
+    /// `heads.compose` of the lines of the default head, or of the head
+    /// of the master.
     fn render(&mut self, canvas: &mut Canvas) -> Result<(), Decline> {
-        self.line(canvas, 0, &[Piece::Name], &[Piece::Volume, Piece::Automation, Piece::Chips])?;
-        if self.height <= 1 {
-            return Ok(());
-        }
-        self.line(canvas, 1, &[Piece::InputButton, Piece::Meter], &[])?;
+        let (lines, mut y): (&[Piece], i32) = match self.kind {
+            HeadKind::Part => {
+                self.line(canvas, 0, &[Piece::Name], &[Piece::Volume, Piece::Automation, Piece::Chips])?;
+                if self.height <= 1 {
+                    return Ok(());
+                }
+                self.line(canvas, 1, &[Piece::InputButton, Piece::Meter], &[])?;
+                (&[Piece::Route, Piece::Sends, Piece::Input], 2)
+            }
+            HeadKind::Master => {
+                self.line(canvas, 0, &[Piece::Name], &[Piece::Volume, Piece::Automation])?;
+                (&[Piece::Meter, Piece::Route, Piece::Sends], 1)
+            }
+        };
         let indent = if self.class == Class::Narrow { 1 } else { 3 };
-        let mut y = 2;
-        for piece in [Piece::Route, Piece::Sends, Piece::Input] {
+        for &piece in lines {
             if y >= self.height {
                 return Ok(());
             }
@@ -340,7 +401,9 @@ impl Head<'_> {
                 let (list, gap) = (self.chips(), self.chip_gap());
                 for (i, flag) in list.iter().enumerate() {
                     let style = if flag.of(facts.flags) { flag.style() } else { "FlagOff" };
-                    canvas.text(area.sub(x + len_of(i) * (1 + gap), y, 1, 1), 0, 0, flag.letter(), style);
+                    let cx = x + len_of(i) * (1 + gap);
+                    canvas.text(area.sub(cx, y, 1, 1), 0, 0, flag.letter(), style);
+                    self.hit(cx, y, 1, (*flag).into());
                 }
                 let n = len_of(list.len());
                 if n > 0 { n + gap * (n - 1) } else { 0 }
@@ -348,6 +411,7 @@ impl Head<'_> {
             Piece::InputButton => {
                 let style = if facts.input == Inputs::Audio { "Input" } else { "PartIndex" };
                 canvas.text(area.sub(x, y, 2, 1), 0, 0, &fit("in", 2, &look.ellipsis), style);
+                self.hit(x, y, 2, Gesture::Input);
                 2
             }
             Piece::Meter => self.meter(canvas, x, y, w),
@@ -381,8 +445,9 @@ impl Head<'_> {
     }
 
     /// The meter at rest, the volume at its end. The levels are not drawn
-    /// here: a row that sounds is declined.
-    fn meter(&self, canvas: &mut Canvas, x: i32, y: i32, w: i32) -> i32 {
+    /// here: the view draws the meter over its place with the levels of
+    /// now.
+    fn meter(&mut self, canvas: &mut Canvas, x: i32, y: i32, w: i32) -> i32 {
         let volume = db_text(self.facts.volume);
         let at = x + w - len(&volume);
         if at - 1 > x {
@@ -390,14 +455,17 @@ impl Head<'_> {
             for cell in 0..rail.w {
                 canvas.text(rail, cell, 0, &self.look.meter_off, "MeterOff");
             }
+            self.meter = Some(Rect { x, y, w: at - 1 - x, h: 1 });
+            self.hit(x, y, at - x, Gesture::Volume);
         }
         canvas.text(self.area, at, y, &volume, if self.selected { "Bright" } else { "PartInfo" });
+        self.hit(at, y, len(&volume), Gesture::Peak);
         w
     }
 
     /// The pan, then the devices that the sound goes through, and the
     /// part that it goes out to at the right.
-    fn route(&self, canvas: &mut Canvas, x: i32, y: i32, w: i32) -> i32 {
+    fn route(&mut self, canvas: &mut Canvas, x: i32, y: i32, w: i32) -> i32 {
         let (area, facts, look) = (self.area, self.facts, self.look);
         let right = x + w;
         let narrow = self.class == Class::Narrow;
@@ -406,6 +474,7 @@ impl Head<'_> {
         if !(narrow && pan == "C") {
             let knob = area.sub(at, y, len(&pan).max(3), 1);
             canvas.text(knob, 0, 0, &fit(&pan, knob.w, &look.ellipsis), if pan == "C" { "PartIndex" } else { "PartInfo" });
+            self.hit(at, y, 4, Gesture::Pan);
             at += if narrow { len(&pan) + 1 } else { (len(&pan) + 1).max(4) };
         }
         let mut room = right - at;
@@ -441,11 +510,21 @@ fn len_of(count: usize) -> i32 {
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 
-/// The cells of the head of a part's row, `width` columns wide (the stripe
-/// and the head, without the rule) and `height` rows tall.
+/// The cells of a head, the cells that a press reaches, and the place
+/// of its meter, in the columns and lines of the head after its stripe.
+#[derive(Debug)]
+pub(crate) struct HeadCells {
+    pub cells: Cells,
+    pub hits: Vec<Hit>,
+    pub meter: Option<Rect>,
+}
+
+/// The cells of the head of a row, `width` columns wide (the stripe and
+/// the head, without the rule) and `height` rows tall.
 pub(crate) struct HeadPaint<'a> {
     pub facts: &'a HeadFacts,
     pub look: &'a Look,
+    pub kind: HeadKind,
     pub width: u16,
     pub height: u16,
     pub selected: bool,
@@ -453,13 +532,13 @@ pub(crate) struct HeadPaint<'a> {
 
 impl HeadPaint<'_> {
     /// Draw the cells as `paw.heads.draw` draws them: the ground of the
-    /// headers, the frame with the stripe, the default head, then the lit
-    /// flags of the switches that the head did not show.
+    /// headers, the frame with the stripe, the head, then the lit flags of
+    /// the switches that the head did not show.
     ///
     /// # Errors
     ///
     /// The head shows what the painter cannot draw.
-    pub(crate) fn cells(&self, styles: &dyn Fn(&str) -> Style) -> Result<Cells, Decline> {
+    pub(crate) fn cells(&self, styles: &dyn Fn(&str) -> Style) -> Result<HeadCells, Decline> {
         let mut cells = Cells::new(self.width, self.height);
         let mut canvas = Canvas { cells: &mut cells, styles };
         let (width, height) = (i32::from(self.width), i32::from(self.height));
@@ -477,8 +556,11 @@ impl HeadPaint<'_> {
             width: width - 1,
             height,
             class: Class::of(width - 1),
+            kind: self.kind,
             selected: self.selected,
             shown: false,
+            hits: Vec::new(),
+            meter: None,
         };
         head.render(&mut canvas)?;
         let lit: Vec<Flag> = Flag::ALL.into_iter().filter(|flag| flag.of(self.facts.flags) && !head.shown).collect();
@@ -486,6 +568,6 @@ impl HeadPaint<'_> {
         for (i, flag) in lit.iter().enumerate() {
             canvas.text(head.area.sub(at + len_of(i), 0, 1, 1), 0, 0, flag.letter(), flag.style());
         }
-        Ok(cells)
+        Ok(HeadCells { cells, hits: head.hits, meter: head.meter })
     }
 }
