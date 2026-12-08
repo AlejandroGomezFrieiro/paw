@@ -11,7 +11,7 @@ use super::Session;
 use super::clip_time::EPS;
 use super::cut::number;
 use crate::rows::{Lens, RowMap, WindowTime, lens, no_block, skipped_words};
-use super::words::{Notice, amount, say_pieces};
+use super::words::{NOTHING_TO_PASTE, Notice, amount, say_pieces};
 use crate::model::{Clip, Id, NestId, Project};
 
 /// Where a paste of the kernel puts a register: the view and the cursor
@@ -33,15 +33,24 @@ pub(crate) struct PastePlace<'a> {
     pub last: Option<LastPaste>,
 }
 
-/// Where a paste of a stretch of time put the cursor and where it ended,
-/// at a count of the edits of the project: a paste right after it goes on
-/// from its end.
+/// Where a paste of a stretch of time or of notes put the cursor and where
+/// it ended, at a count of the edits of the project: a paste right after
+/// it goes on from its end. A seat keeps one, for the arrange view and the
+/// piano roll.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LastPaste {
-    pub row: i64,
+    pub on: PastedOn,
     pub beat: f64,
     pub finish: f64,
     pub edits: u64,
+}
+
+/// What a paste was on: a row of the arrange view (from 1), or the active
+/// clip of the piano roll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PastedOn {
+    Row(i64),
+    Clip(Id),
 }
 
 /// Where a paste puts the cursor.
@@ -123,7 +132,7 @@ impl Session {
     /// the clip under the cursor, or at the cursor with `before`, or after
     /// the last paste when the cursor and the project did not change since.
     pub(crate) fn arrange_paste(&mut self, value: Option<&Value>, before: bool, count: u32, place: &PastePlace) -> Result<Pasted> {
-        let Some(value) = value else { return Ok(Pasted::said(Notice::warn("nothing to paste yet"))) };
+        let Some(value) = value else { return Ok(Pasted::said(Notice::warn(NOTHING_TO_PASTE))) };
         let count = count.max(1);
         let kind = value.get("kind").and_then(Value::as_str).unwrap_or("nothing");
         if kind == "parts" {
@@ -149,7 +158,7 @@ impl Session {
         let mut at = place.beat;
         if !before {
             match place.last {
-                Some(last) if last.row == row && (last.beat - at).abs() < EPS && last.edits == self.doc.changes() => at = last.finish,
+                Some(last) if last.on == PastedOn::Row(row) && (last.beat - at).abs() < EPS && last.edits == self.doc.changes() => at = last.finish,
                 _ => at = clip_shown(&self.doc.project, place.map, part, at).map_or(at, |(clip, shift)| clip.start + clip.length + shift),
             }
         }
@@ -183,7 +192,7 @@ impl Session {
         };
         let mut said = vec![said];
         said.extend(skipped.into_iter().map(|part| Notice::warn(skipped_words(&self.doc.project, part))));
-        let last = LastPaste { row, beat: start, finish: at, edits: self.doc.changes() };
+        let last = LastPaste { on: PastedOn::Row(row), beat: start, finish: at, edits: self.doc.changes() };
         Ok(Pasted { said, moved: Some(PasteMove::Beat(start)), last: Some(last) })
     }
 

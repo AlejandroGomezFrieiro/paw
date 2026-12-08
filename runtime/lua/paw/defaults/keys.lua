@@ -1177,7 +1177,7 @@ end
 -- Piano roll: operators. They act on every clip the roll edits.
 local function editing()
   local portions = roll:portions()
-  return #portions > 1 and portions or roll:clip()
+  return #portions > 0 and portions or roll:clip()
 end
 --- An operator of the piano roll: `fn(clip, region, ctx, only)` on each
 --- range of the selection, or on the span of a selection of notes with
@@ -1225,7 +1225,7 @@ keymap.operator("y", function(sel, ctx)
   )
   if not value then return end
   if value.kind == "pieces" then return paw.notify("yanked " .. selection.count_words(sel)) end
-  paw.notify(#value.notes == 1 and "yanked 1 note" or "yanked " .. #value.notes .. " notes")
+  paw.notify(api.taken_said("yanked", value))
 end, { view = "pianoroll", desc = "Yank" })
 pop_register("c", function(clip, region, ctx, only)
   local removed = edit.roll.delete(clip, region, only)

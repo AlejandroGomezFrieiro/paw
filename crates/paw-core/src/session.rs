@@ -44,6 +44,8 @@ mod sounds;
 mod modifier_jobs;
 mod played;
 mod roll_context;
+mod roll_notes;
+pub(crate) use roll_notes::{Chosen, ChosenNotes, Edited, Held, NoteRegion, NoteSpot, RollClip, RollPasteSpot};
 pub(crate) use roll_context::{ContextAsk, RollContext};
 pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};

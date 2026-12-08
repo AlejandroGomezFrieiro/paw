@@ -70,7 +70,7 @@ A window that is too small to show the grid, under 24 columns or 6 rows of pitch
 
 A note can have an articulation (its MIDI 2.0 attribute), and such a note shows a short tag of it (`pz` for pizzicato) in place of its pitch, and `K` names the articulation. The instrument of the part can name a key (a drum of a kit, a keyswitch of a sampler), and such a key shows its name on the keyboard, and `K` gives it.
 
-A clip with a `transpose` at the top of its stack (`:clip.override transpose=3`, see [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip)) shows each note at the pitch it plays at, 3 semitones above its stored pitch, and a note that you add or move there is stored 3 semitones lower. For example, a note that you add at E4 is stored as C#4, and the clips of its link get C#4 too. A `velocity` entry doesn't change the notes that the piano roll shows.
+A clip with a `transpose` at the top of its stack (`:clip.override transpose=3`, see [Modifiers of a clip](arrange-view.md#modifiers-of-a-clip)) shows each note at the pitch it plays at, 3 semitones above its stored pitch, and a note that you add or move there is stored 3 semitones lower. For example, a note that you add at E4 is stored as C#4, and the clips of its link get C#4 too. The keys `d`, `y`, `x`, `p` and `P` take and put the notes at the pitches they play too. A `velocity` entry doesn't change the notes that the piano roll shows.
 
 A dot on the keyboard marks the keys that sound at the cursor.
 
@@ -227,6 +227,8 @@ The piano roll edits the takes of a clip (see [Takes](takes.md)). The title name
 When the clip is a piece of a comp, the piano roll edits every piece of that comp, and a row `comp` over the notes shows the take of each piece. `w`, `b` and `e` stop at the edges of the pieces, as at notes. A note that goes across an edge plays whole from the take where it starts, with its own bends and other moves of the note, as the [comp rules](takes.md#comp) say.
 
 A derived take is a take that a producer made from other clips, with its provenance and a seed (see [Derived takes](takes.md#derived-takes)). Its notes show as `░`, and the title says `take s1 (derived) · read-only`, with `stale` or `absent` after it when its source changed or its producer isn't loaded. paw refuses an edit of it with a message, and `K` tells what made it, its seed, and whether its source changed since.
+
+When the roll shows several clips and one of them refuses edits, a delete or a paste that would change that clip changes no clip at all, and the message line gives the reason. A count, as in `3p`, and a register of pieces count as one paste, so nothing lands when any round or any piece reaches a clip that refuses edits.
 
 ## Lyrics and a singer
 

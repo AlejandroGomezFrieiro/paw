@@ -52,7 +52,7 @@ struct PasteSpot {
 /// A message of an edit, and whether it is a warning.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "EditNotice")]
-struct NoticeOut {
+pub(super) struct NoticeOut {
     text: String,
     warn: bool,
 }

@@ -247,6 +247,12 @@ local record schema
     "own"
   end
 
+  enum NoteShape
+    "char"
+    "line"
+    "block"
+  end
+
   enum NotifyLevel
     "info"
     "warn"
@@ -625,6 +631,11 @@ local record schema
   record ChosenClip
     clip: integer
     primary: boolean
+  end
+
+  record ChosenNotes
+    clip: integer
+    notes: {integer}
   end
 
   record Clip
@@ -1631,6 +1642,14 @@ local record schema
     to: number
   end
 
+  record NoteRegion
+    c0: number
+    c1: number
+    kind: NoteShape
+    r0: number
+    r1: number
+  end
+
   record NoteSelection
     clips: {integer}
     from: number
@@ -2155,6 +2174,13 @@ local record schema
     notes: integer
   end
 
+  record RollClip
+    clip: integer
+    offset: number
+    refusal: string
+    shift: integer
+  end
+
   record RollContext
     color: string
     key: integer
@@ -2217,6 +2243,26 @@ local record schema
   record RollNative
     grid: RollGrid
     velocity: number
+  end
+
+  record RollPasteSpot
+    beat: number
+    clips: {RollClip}
+    pitch: integer
+    step: number
+  end
+
+  record RollPasted
+    beat: number
+    refused: string
+    said: {EditNotice}
+  end
+
+  record RollPut
+    finish: number
+    pasted: integer
+    refused: string
+    said: EditNotice
   end
 
   record RollWindow
@@ -2742,6 +2788,7 @@ local record schema
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
+    type NoteShape = NoteShape
     type NotifyLevel = NotifyLevel
     type OpenKind = OpenKind
     type Origin = Origin
@@ -2793,6 +2840,7 @@ local record schema
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
+    type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
     type ClipEdits = ClipEdits
@@ -2908,6 +2956,7 @@ local record schema
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
     type NoteRange = NoteRange
+    type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
     type NoteSpan = NoteSpan
     type NotesEdit = NotesEdit
@@ -2963,6 +3012,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollClip = RollClip
     type RollContext = RollContext
     type RollContextAsk = RollContextAsk
     type RollContextNote = RollContextNote
@@ -2972,6 +3022,9 @@ local record schema
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollNative = RollNative
+    type RollPasteSpot = RollPasteSpot
+    type RollPasted = RollPasted
+    type RollPut = RollPut
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
