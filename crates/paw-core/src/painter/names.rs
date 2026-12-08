@@ -8,12 +8,7 @@ use std::collections::HashMap;
 
 use crate::model::{Id, Project};
 use crate::rows::RowMap;
-use crate::view_state::{Fold, ScopeKind, WindowFolds};
-
-/// Whether the folds of a window fold the group `group` into its row.
-pub(crate) fn group_folded(folds: &[Fold], group: Id) -> bool {
-    folds.iter().find(|fold| fold.kind == ScopeKind::Group && fold.id == Some(group)).is_some_and(|fold| fold.closed == Some(true))
-}
+use crate::view_state::{WindowFolds, group_folded};
 
 /// The name that the head of each row of `map` shows, for each row whose
 /// name is not the name of its part: `Verse +3` for the row of a closed

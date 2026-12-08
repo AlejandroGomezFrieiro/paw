@@ -120,7 +120,8 @@ end
 
 --- What a case does before its frame: a peak that a meter holds after a
 --- sound, the cursor on the master, two windows, a closed fold of two
---- parts in one window again, a bus group that is folded then linked, a
+--- parts in one window again, a bus group that a send feeds, folded then
+--- linked, the bus made a strip again with its members still in it, a
 --- folder, a part column without its folds, and a default head of an
 --- extension. Each stays for the cases after it.
 local befores = {
@@ -138,11 +139,16 @@ local befores = {
   master = function() paw.cursor.set_part(require("paw.songmaster").id()) end,
   bus = function()
     local list = paw.api.part_list()
-    paw.groups.make({ list[3], list[4] }, "Strings")
+    local strings = paw.groups.make({ list[3], list[4] }, "Strings")
+    paw.api.part_set(list[1], "sends", { { target = strings.id, level = -6 } })
     paw.cursor.set_part(list[3])
   end,
   folded = function() paw.groups.fold(paw.api.part_list()[3], true) end,
   linked = function() paw.groups.link(paw.api.part_list()[3], true) end,
+  strip = function()
+    local strings = paw.api.part_list()[3]
+    paw.api.node_set(require("paw.graph").head(strings), { role = "strip" })
+  end,
   folder = function()
     local list = paw.api.part_list()
     paw.api.part_set(list[1], "mute", true)
@@ -216,12 +222,10 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "master" },
     { width = 140, height = 3, before = "two" },
     { width = 100, height = 3, before = "fold" },
-    -- a bus with the word `bus`, open, then folded `Strings +2`, then
-    -- linked `Strings +2 ≡`
     { width = 140, height = 3, before = "bus" },
     { width = 100, height = 3, before = "folded" },
     { width = 100, height = 3, before = "linked" },
-    -- a folder `sum`, with `m` lower case: one of its parts is muted
+    { width = 100, height = 3, before = "strip" },
     { width = 140, height = 3, before = "folder" },
     { width = 60, height = 3 },
     { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
@@ -361,8 +365,10 @@ end
 --- it: the size, the zoom, the scroll, the glyphs, the scale of a
 --- waveform, the loop, a change of meter and tempo, the scope, the
 --- cursor, the set of visual mode, the keys of visual mode, the
---- playhead, and which group is folded. The groups stay from the first
---- case that names one, so those cases come last.
+--- playhead, which group is folded and the colors of the groups. The
+--- groups stay from the first case that names one, and the group Outer
+--- around Band from the first case that names it, so those cases come
+--- last.
 local function timeline_case(case, parts)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
@@ -379,9 +385,16 @@ local function timeline_case(case, parts)
     parts.Band = paw.groups.make({ parts.Notes, parts.Empty }, "Band")
     parts.Sound = paw.groups.make({ parts.Audio }, "Sound", true)
   end
+  if (case.group == "nested" or case.group == "outer") and not parts.Outer then
+    parts.Outer = paw.groups.make({ parts.Band }, "Outer")
+  end
   if parts.Band then
     paw.groups.fold(parts.Band, case.group == "folded")
     paw.groups.fold(parts.Sound, case.group == "sound")
+  end
+  if parts.Outer then paw.groups.fold(parts.Outer, case.group == "outer") end
+  for _, name in ipairs({ "Band", "Outer" }) do
+    if parts[name] then paw.api.part_set(parts[name].id, "color", (case.colours or {})[name]) end
   end
   paw.transport.loop_enabled = case.loop ~= nil
   if case.loop then
@@ -486,7 +499,6 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 140, height = 3, zoom = 4, lanes = true, cursor = { "Lanes", 2 }, visual = "j" },
     { width = 60, height = 3, zoom = 2, lanes = true, cursor = { "Lanes", 2 }, visual = "jj", playhead = 1.5 },
     { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "Vj" },
-    -- the armed `R` as off, the input of an audio lane without `in `
     { width = 140, height = 3, zoom = 2, lanes = true, arm = { armed = true, input = "1/2" } },
     { width = 120, height = 3, zoom = 2, takes = "Vox", declined = "a take of sound on a take lane" },
     {
@@ -524,12 +536,11 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       curve_head = true,
       declined = "a head of an extension or of the user",
     },
-    -- the overview `━` of a group, its folded members one a line, and
-    -- `+1 more`; a folded member with a sound declines
     { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 } },
+    { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 }, colours = { Band = "#3080c0" } },
+    { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Band", 2 } },
     { width = 120, height = 3, zoom = 2, group = "folded", cursor = { "Vox", 0 } },
     { width = 120, height = 2, zoom = 3, group = "folded", cursor = { "Vox", 0 }, ascii = true },
-    -- the overview drawn over the edges of the scope
     { width = 120, height = 3, zoom = 3, group = "folded", cursor = { "Vox", 4 }, scope = { 3, 14 } },
     {
       width = 120,
@@ -539,6 +550,9 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       cursor = { "Vox", 0 },
       declined = "a sound in a folded group",
     },
+    { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
+    { width = 120, height = 3, zoom = 2, group = "outer", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
+    { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Notes", 0 }, visual = "Vjzf" },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
@@ -559,9 +573,11 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "takes",
       "arm",
       "group",
+      "colours",
     }) do
       if case[key] then what = what .. ", " .. key end
     end
+    if case.group then what = what .. " " .. case.group end
     timeline_case(case, parts)
     local lua, kernel, declined = frames(case.width)
     eq(declined, case.declined, "what the painter declines at " .. what)

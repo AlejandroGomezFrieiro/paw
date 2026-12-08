@@ -40,7 +40,7 @@ use crate::keymap::Mode;
 use crate::model::Id;
 
 use folds::Folds;
-pub(crate) use folds::{Fold, WindowFolds};
+pub(crate) use folds::{Fold, WindowFolds, group_folded};
 pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};

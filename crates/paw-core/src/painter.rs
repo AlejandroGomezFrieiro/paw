@@ -34,14 +34,14 @@ use rustc_hash::FxHasher;
 use thiserror::Error;
 
 use crate::model::{Id, Part, Project};
-use crate::model::graph::Role;
+use crate::model::graph::{Role, Routes};
 use crate::session::Session;
 use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
-pub(crate) use names::{group_folded, shown_names};
+pub(crate) use names::shown_names;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
@@ -205,7 +205,7 @@ impl Look {
             if at.color.as_deref().is_some_and(is_colour) {
                 break;
             }
-            match at.parent.and_then(|group| project.part(group)) {
+            match at.parent.and_then(|group| project.part(group)).filter(|group| is_group(group)) {
                 Some(group) => at = group,
                 None => break,
             }
@@ -292,6 +292,9 @@ pub(crate) struct Sources<'a> {
     pub styles: &'a dyn Fn(&str) -> Style,
     /// Whether a highlight group is set.
     pub known: &'a dyn Fn(&str) -> bool,
+    /// Where the outputs and the sends of the project go, read once for
+    /// the frame.
+    pub routes: &'a Routes,
 }
 
 /// Where a row is kept: a part in a window at one size, with or without
@@ -354,7 +357,7 @@ impl RowPainter {
         let part = project.part(row.part).ok_or(Decline::NoPart)?;
         let master = row.part == project.master.id();
         let colour = if master { master_colour(part, sources)? } else { colour_of(session, part, sources)? };
-        let role = head_role(project, part);
+        let role = head_role(project, sources.routes, part);
         let shown = {
             let mut hash = FxHasher::default();
             (row.name, colour, role).hash(&mut hash);
@@ -378,7 +381,7 @@ impl RowPainter {
             Entry::Occupied(kept) if kept.get().0 == stamp => Ok(Rc::clone(&kept.get().1)),
             entry => {
                 let kind = if master { HeadKind::Master } else { HeadKind::Part };
-                let facts = head_facts(session, part, hue("fg", colour), row.name, role);
+                let facts = head_facts(session, sources.routes, part, hue("fg", colour), row.name, role);
                 let paint = HeadPaint { facts: &facts, look: sources.look, kind, width, height: row.height, selected: row.selected };
                 let cells = Rc::new(paint.cells(sources.styles)?);
                 self.drawn += 1;
@@ -471,14 +474,14 @@ fn folder_parts<'a>(project: &'a Project, folder: Id, out: &mut Vec<&'a Part>, d
 /// What `part` is to its head (`paw.head_kind`): a strip, a bus with the
 /// count of the sends that feed it, or a folder with how many of its parts
 /// are muted and soloed.
-fn head_role(project: &Project, part: &Part) -> HeadRole {
+fn head_role(project: &Project, routes: &Routes, part: &Part) -> HeadRole {
     if is_folder(part) {
         let id = part.id();
         return HeadRole::Folder { mute: share(project, id, Part::is_muted), solo: share(project, id, Part::solo) };
     }
     if part.role() == Some(Role::Bus) {
         let id = part.id();
-        let fed = project.parts.iter().map(|from| project.sends(from.id()).iter().filter(|send| send.target == id).count()).sum();
+        let fed = project.parts.iter().flat_map(|from| from.send_nodes()).filter(|&(node, _)| routes.send_target(node) == Some(id)).count();
         return HeadRole::Bus { fed };
     }
     HeadRole::Strip
@@ -486,7 +489,7 @@ fn head_role(project: &Project, part: &Part) -> HeadRole {
 
 /// What the head of `part` shows, in the color of the highlight group
 /// `hue`, with the name `name` in place of the name of the part.
-fn head_facts(session: &Session, part: &Part, hue: String, name: Option<&str>, role: HeadRole) -> HeadFacts {
+fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name: Option<&str>, role: HeadRole) -> HeadFacts {
     let project = &session.doc.project;
     let id = part.id();
     let name_of = |to: Id| project.part(to).map(|t| t.name.clone());
@@ -511,7 +514,7 @@ fn head_facts(session: &Session, part: &Part, hue: String, name: Option<&str>, r
             Curves::Still
         },
         output: project.output(id).filter(|to| *to != project.master.id()).and_then(name_of),
-        sends: project.sends(id).iter().filter_map(|send| Some((name_of(send.target)?, send.level))).collect(),
+        sends: routes.sends(part).iter().filter_map(|send| Some((name_of(send.target)?, send.level))).collect(),
         devices: part.devices().iter().map(|device| session.device_shown_name(device).to_string()).collect(),
         hue,
     }

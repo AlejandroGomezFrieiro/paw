@@ -9,10 +9,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::grid::{KernelPart, Rect, Style};
+use crate::model::graph::Routes;
 use crate::model::{Id, Project};
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, group_folded, row_colours, shown_names, window_decline};
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
-use crate::view_state::WindowId;
+use crate::view_state::{WindowId, group_folded};
 
 use super::Shared;
 use super::typed::{Data, Many};
@@ -321,8 +322,10 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let pixels = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default().pixels();
     let styles = |name: &str| highlights.get(name);
     let known = |name: &str| highlights.is_set(name);
-    let sources =
-        Sources { look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known };
+    let routes = Routes::of(&session.doc.project);
+    let sources = Sources {
+        look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes,
+    };
     let lines = axis.grid_lines(session.doc.project.tempo_map(), i32::from(paint.timeline_width));
     let transport = &session.transport;
     let looped = (transport.loop_enabled && transport.loop_end > transport.loop_start).then_some((transport.loop_start, transport.loop_end));

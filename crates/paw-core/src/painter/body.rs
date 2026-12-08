@@ -113,6 +113,9 @@ pub(super) struct Stamp {
     /// color of each part after it.
     song: u64,
     look: u64,
+    /// The color of the part as the row draws it: its own color, or the
+    /// color of a group above it, which no revision of the part follows.
+    colour: String,
     full_colour: bool,
     left: f64,
     zoom: f64,
@@ -206,7 +209,7 @@ impl RowPainter {
 fn stamp(row: &BodyRow, timeline: &Timeline, session: &Session, sources: &Sources) -> Result<Stamp, Decline> {
     let project = &session.doc.project;
     let part = project.part(row.part).ok_or(Decline::NoPart)?;
-    colour_of(session, part, sources)?;
+    let colour = colour_of(session, part, sources)?.to_owned();
     let grouped = super::is_group(part);
     if grouped && row.folded {
         group::check(project, row.part, timeline, sources.look)?;
@@ -239,6 +242,7 @@ fn stamp(row: &BodyRow, timeline: &Timeline, session: &Session, sources: &Source
         part: revisions.of(row.part),
         song: revisions.song(),
         look: sources.look_revision,
+        colour,
         full_colour: sources.full_colour,
         left: timeline.axis.left,
         zoom: timeline.axis.zoom,

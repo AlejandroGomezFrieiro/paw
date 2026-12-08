@@ -35,6 +35,13 @@ pub(crate) struct Fold {
     pub closed: Option<bool>,
 }
 
+/// Whether the folds `folds` of a window fold the group `group` into its
+/// row: the first fold of the group is closed, as `group_entry` of
+/// `paw.folds` reads it.
+pub(crate) fn group_folded(folds: &[Fold], group: Id) -> bool {
+    folds.iter().find(|fold| fold.kind == ScopeKind::Group && fold.id == Some(group)).is_some_and(|fold| fold.closed == Some(true))
+}
+
 /// The folds of a window, in the order that they were made, and how many
 /// levels of regions stay open (none: all of them).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

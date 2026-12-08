@@ -48,8 +48,8 @@ pub(super) fn look() -> Look {
     }
 }
 
-fn sources(look: &Look) -> Sources<'_> {
-    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true }
+fn sources<'a>(look: &'a Look, routes: &'a Routes) -> Sources<'a> {
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes }
 }
 
 fn session() -> Session {
@@ -75,7 +75,8 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 /// Paint the rows of `parts` and give how many the painter drew again.
 fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let look = look();
-    let sources = sources(&look);
+    let routes = Routes::of(&session.doc.project);
+    let sources = sources(&look, &routes);
     let before = painter.drawn;
     for part in parts {
         let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None };
@@ -121,7 +122,8 @@ struct Frame {
 /// them and give how many the painter drew again.
 fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowId, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
-    let sources = sources(&look);
+    let routes = Routes::of(&session.doc.project);
+    let sources = sources(&look, &routes);
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
@@ -211,6 +213,21 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
 }
 
 #[test]
+fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() {
+    let mut session = session();
+    let (drums, keys) = (add(&mut session, "Drums"), add(&mut session, "Keys"));
+    for (part, parent) in [(drums, keys), (keys, drums)] {
+        let at = session.doc.project.part_mut(part).expect("the part");
+        at.parent = Some(parent);
+        at.graph = std::sync::Arc::new(crate::model::graph::PartGraph::default());
+    }
+    session.flush();
+    let frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    assert_eq!(paint_bodies(&mut RowPainter::default(), &mut session, 1, &[drums, keys], &frame), 2, "the timelines of both folders");
+    assert_eq!(paint(&mut RowPainter::default(), &session, &[drums, keys]), 2, "the heads of both folders");
+}
+
+#[test]
 fn each_window_keeps_its_own_rows() {
     let mut session = session();
     let bass = add(&mut session, "Bass");
@@ -245,7 +262,8 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     }
     let look = look();
     let known = |_: &str| shown.known;
-    let sources = Sources { known: &known, ..sources(&look) };
+    let routes = Routes::of(&session.doc.project);
+    let sources = Sources { known: &known, ..sources(&look, &routes) };
     let chosen = HashMap::new();
     let timeline = Timeline {
         axis: TimeAxis { left: 0.0, zoom: 2.0 },

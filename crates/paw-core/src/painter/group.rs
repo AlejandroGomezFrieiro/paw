@@ -10,7 +10,7 @@ use rustc_hash::FxHasher;
 use super::body::Timeline;
 use super::canvas::{Area, Canvas};
 use super::clip::{self, Repeat, Timed};
-use super::{Decline, Look, hue, is_group};
+use super::{Decline, GROUP_DEPTH, Look, hue, is_group};
 use crate::model::{ClipContent, Id, Part, Project};
 use crate::session::Session;
 
@@ -19,13 +19,14 @@ fn members(project: &Project, group: Id) -> impl Iterator<Item = &Part> {
     project.parts.iter().filter(move |part| part.parent == Some(group)).map(AsRef::as_ref)
 }
 
-/// Every part inside `group`, at any depth: each member, then the parts
-/// inside it.
-fn inside(project: &Project, group: Id, out: &mut Vec<Id>) {
+/// Every part inside `group`, down to `depth` groups more: each member,
+/// then the parts inside it. The depth ends a cycle of parents that a
+/// file brought in.
+fn inside(project: &Project, group: Id, out: &mut Vec<Id>, depth: usize) {
     for member in members(project, group) {
         out.push(member.id());
-        if is_group(member) {
-            inside(project, member.id(), out);
+        if is_group(member) && depth > 0 {
+            inside(project, member.id(), out, depth - 1);
         }
     }
 }
@@ -34,7 +35,7 @@ fn inside(project: &Project, group: Id, out: &mut Vec<Id>) {
 /// ids and the revisions of their data.
 pub(super) fn stamp(session: &Session, group: Id) -> u64 {
     let mut parts = Vec::new();
-    inside(&session.doc.project, group, &mut parts);
+    inside(&session.doc.project, group, &mut parts, GROUP_DEPTH);
     let mut hash = FxHasher::default();
     for id in parts {
         (id, session.doc.revisions.of(id)).hash(&mut hash);
@@ -67,7 +68,7 @@ fn clip_columns(part: &Part, timeline: &Timeline, span: Option<(f64, f64)>) -> V
 /// The columns where a part inside `group` has clips in view.
 fn group_columns(project: &Project, group: Id, timeline: &Timeline) -> Vec<(i32, i32)> {
     let mut parts = Vec::new();
-    inside(project, group, &mut parts);
+    inside(project, group, &mut parts, GROUP_DEPTH);
     parts.iter().filter_map(|&id| project.part(id)).flat_map(|part| clip_columns(part, timeline, None)).collect()
 }
 
