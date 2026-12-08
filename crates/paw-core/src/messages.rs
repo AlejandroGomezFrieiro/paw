@@ -108,7 +108,9 @@ impl Messages {
     /// and `level`. True when it did.
     pub(crate) fn show_again(&mut self, text: &str, level: Level, now: ScheduleTime) -> bool {
         let Some(last) = self.list.back().filter(|m| m.text == text && m.level == level) else { return false };
-        self.shown = Some(Shown { serial: last.serial, until: now + self.show_for, goes_at_key: false });
+        let serial = last.serial;
+        let goes_at_key = self.shown.is_some_and(|shown| shown.serial == serial && shown.goes_at_key);
+        self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key });
         true
     }
 
@@ -244,6 +246,32 @@ mod tests {
         assert!(messages.unread_error(at(20)).is_none(), "read");
         messages.push("again".into(), Level::Error, at(30));
         assert_eq!(messages.unread_error(at(40)).map(|m| m.text.as_str()), Some("again"));
+    }
+
+    #[test]
+    fn the_next_key_takes_only_a_message_that_was_marked_and_is_still_shown() {
+        let mut messages = Messages::default();
+        let first = messages.push("one".into(), Level::Info, at(0)).serial;
+        assert!(!messages.key_came(), "nothing is marked");
+        assert!(messages.shown().is_some());
+        messages.clear_at_key(first);
+        messages.push("two".into(), Level::Info, at(0));
+        assert!(!messages.key_came(), "the mark was for the first, and a later message is shown");
+        let second = messages.shown().map(|m| m.serial).unwrap();
+        messages.clear_at_key(second);
+        assert!(messages.key_came());
+        assert!(messages.shown().is_none());
+    }
+
+    #[test]
+    fn a_message_shown_again_keeps_its_mark() {
+        let mut messages = Messages::default();
+        let serial = messages.push("full".into(), Level::Warn, at(0)).serial;
+        messages.clear_at_key(serial);
+        assert!(messages.show_again("full", Level::Warn, at(10)));
+        assert!(messages.key_came(), "marked before, marked after");
+        assert!(messages.show_again("full", Level::Warn, at(20)));
+        assert!(!messages.key_came(), "a message that was not shown has no mark");
     }
 
     #[test]

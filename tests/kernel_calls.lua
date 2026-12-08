@@ -96,6 +96,25 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   end
 end)
 
+test("a key after a message of the arrange view runs in the kernel and leaves the message", function()
+  local rows = {
+    { what = "an info", say = function() paw.notify("saved") end },
+    { what = "an error", say = function() paw.notify("broke", "error") end },
+    { what = "a message that a key made", say = function() T.input("dd") end },
+  }
+  for _, row in ipairs(rows) do
+    song()
+    row.say()
+    local text = paw.ui.message.text
+    local calls = T.input("j")
+    eq(
+      { calls.key, paw.ui.message and paw.ui.message.text },
+      { 0, text },
+      row.what .. ": no key call, the message stays"
+    )
+  end
+end)
+
 test("the motions of the arrange view run in the kernel with no call of the key", function()
   song()
   local calls = T.input("jkwbGgg")
