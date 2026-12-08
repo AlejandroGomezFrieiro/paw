@@ -2122,6 +2122,7 @@ local record schema
   end
 
   record RollContext
+    color: string
     key: integer
     notes: {RollContextNote}
     parts: {RollContextPart}
@@ -2133,8 +2134,10 @@ local record schema
     drums: boolean
     edited: {integer}
     from: number
+    group: boolean
     max: integer
     only: {integer}
+    theme: RollContextTheme
     to: number
     toggles: {RollContextToggle}
   end
@@ -2152,9 +2155,13 @@ local record schema
     color: string
     drums: boolean
     id: integer
-    index: integer
     name: string
     on: boolean
+  end
+
+  record RollContextTheme
+    hues: {string}
+    master: string
   end
 
   record RollContextToggle
@@ -2921,6 +2928,7 @@ local record schema
     type RollContextAsk = RollContextAsk
     type RollContextNote = RollContextNote
     type RollContextPart = RollContextPart
+    type RollContextTheme = RollContextTheme
     type RollContextToggle = RollContextToggle
     type RollFolds = RollFolds
     type RollGrid = RollGrid

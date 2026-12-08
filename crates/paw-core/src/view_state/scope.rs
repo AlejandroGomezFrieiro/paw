@@ -120,7 +120,7 @@ impl ScopeLevel {
 }
 
 /// Whether the part `id` is a group: a bus or a folder.
-fn is_group(project: &Project, id: Id) -> bool {
+pub(crate) fn is_group(project: &Project, id: Id) -> bool {
     project.part(id).is_some_and(|part| part.is_folder() || part.role() == Some(Role::Bus))
 }
 

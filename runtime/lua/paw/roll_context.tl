@@ -3,17 +3,16 @@
 -- clips. The kernel finds them in one call (`paw.api.roll_context`): the
 -- parts by `paw.opt.roll_context` and the toggles of the window, the MIDI
 -- clips of those parts in the span, and the notes that they play through
--- their stacks. This module turns the option into the choice of the
--- kernel, gives each part its colour, and keeps each context by its key,
--- so a frame with no change makes no notes.
+-- their stacks, with the colour of each part. This module turns the
+-- option into the choice of the kernel, and keeps each context by its
+-- key, so a frame with no change makes no notes.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local options = require("paw.options")
+local theme = require("paw.theme")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
-local type DrawModule = require("paw.draw")
-local type GroupsModule = require("paw.groups")
 
 -- What this module reads of `paw`, which paw/init.lua makes. paw/scope.tl
 -- names many types: this module declares only what it calls.
@@ -21,11 +20,7 @@ local record Scope
   parts: function(): {integer}
   breadcrumb: function(): string
 end
-local record Paw is partial.Paw
-  draw: DrawModule
-  groups: GroupsModule
-end
-local runtime = (_G as {string: Paw}).paw
+local runtime = (_G as {string: partial.Paw}).paw
 local opt = options.opt
 
 --- What the roll asks for: `id` names the request, `ask` is what the
@@ -79,39 +74,23 @@ local function scope(): Scope
   return rawget(runtime as {string: Scope}, "scope")
 end
 
---- The parts of the group of the active clip's part `part`, in the parts
---- `ids`: `paw.opt.roll_context = "group"`.
-local function group_parts(part: integer, ids: {integer}): {integer}
-  local groups = runtime.groups
-  local group = groups.of(part) or (groups.is_group(part) and part) or nil
-  local out: {integer} = {}
-  if not group then
-    return out
-  end
-  for _, id in ipairs(ids) do
-    if id == group or groups.of(id) == group then
-      out[#out + 1] = id
-    end
-  end
-  return out
-end
-
 --- The choice of the parts that `paw.opt.roll_context` gives: the parts
---- whose notes show (nil: each part), and whether drum parts show.
-local function choice(part: integer, among: {integer}): {integer}, boolean
+--- whose notes show (nil: each part), whether drum parts show, and
+--- whether the group of the active part shows in place of a list.
+local function choice(): {integer}, boolean, boolean
   local option = opt.roll_context
   if option is {string | number} then
     local listed: {integer} = {}
     for _, id in ipairs(option) do
       listed[#listed + 1] = math.tointeger(id)
     end
-    return listed, true
+    return listed, true, false
   elseif option == "group" then
-    return group_parts(part, among or api.part_list()), false
+    return nil, false, true
   elseif option == "none" then
-    return {}, false
+    return {}, false, false
   end
-  return nil, false
+  return nil, false, false
 end
 
 local function by_part(a: types.RollContextToggle, b: types.RollContextToggle): boolean
@@ -132,7 +111,7 @@ function M.request(active: types.Clip, ids: {integer}, from: number, to: number,
   end
   local s = scope()
   local among = s and s.parts() or nil
-  local only, drums = choice(active.part, among)
+  local only, drums, group = choice()
   local option = opt.roll_context
   local id = table.concat(
     {
@@ -155,35 +134,26 @@ function M.request(active: types.Clip, ids: {integer}, from: number, to: number,
     from = from,
     to = to,
     only = only,
+    group = group,
     drums = drums,
     toggles = toggles,
     among = among,
     max = math.tointeger(math.floor(opt.roll_context_max)),
+    theme = {hues = theme.hues, master = theme.palette.dim},
   }
   return {id = id, active = active, ask = ask}
 end
 
---- The colour of the part of the active clip.
-local function own_colour(part: integer): string
-  local ok, t = pcall(api.part_get, part)
-  return ok and runtime.draw.part_colour(t) or nil
-end
-
---- The context that the kernel gave, with the colour of each part.
+--- The context that the kernel gave, as the roll reads it.
 local function made(req: Request, got: types.RollContext): Kept
-  local colours: {integer: string} = {}
+  local colours: {integer: string} = {[req.active.part] = got.color}
   local parts: {Part} = {}
   for _, p in ipairs(got.parts) do
-    local c = runtime.draw.colour_of(p.id, p.color, false, p.index)
-    colours[p.id] = c
-    parts[#parts + 1] = {id = p.id, name = p.name, color = c, drums = p.drums, on = p.on}
+    colours[p.id] = p.color
+    parts[#parts + 1] = {id = p.id, name = p.name, color = p.color, drums = p.drums, on = p.on}
   end
-  local own = req.active.part
   local notes: {Note} = {}
   for _, n in ipairs(got.notes) do
-    if n.part == own and not colours[own] then
-      colours[own] = own_colour(own)
-    end
     notes[#notes + 1] = {
       pitch = n.pitch,
       start = n.start,

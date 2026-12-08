@@ -159,19 +159,17 @@ impl Look {
         })
     }
 
+    /// The color of a part in no group with the color `own` at place
+    /// `index` (from 1) of the part list.
+    fn colour<'a>(&'a self, own: Option<&'a str>, index: usize) -> &'a str {
+        colour_by_place(own, index, &self.hues).expect("a look has hues: `Look::of` refuses a view without them")
+    }
+
     /// The block of `n` eighths of a cell, from 1 to 8.
     fn eighth(&self, n: i32) -> &str {
         usize::try_from(n - 1).ok().and_then(|i| self.eighths.get(i)).map_or(" ", String::as_str)
     }
 
-    /// The color of a part with the color `own` at place `index` (from
-    /// 1) of the part list, as `paw.draw.colour_of` gives it.
-    fn colour<'a>(&'a self, own: Option<&'a str>, index: usize) -> &'a str {
-        match own.filter(|colour| is_colour(colour)) {
-            Some(colour) => colour,
-            None => &self.hues[index.saturating_sub(1) % self.hues.len()],
-        }
-    }
 }
 
 /// The eight blocks of `text`, one character each.
@@ -180,8 +178,15 @@ fn eighths(text: &str) -> Result<Vec<String>, Decline> {
     if blocks.len() == 8 { Ok(blocks) } else { Err(Decline::NoLook) }
 }
 
+/// The color of a part in no group, with the color `own`, at place
+/// `index` (from 1) of the part list, as `paw.draw.colour_of` gives it:
+/// its own color, else the hue of its place. None when `hues` is empty.
+pub(crate) fn colour_by_place<'a>(own: Option<&'a str>, index: usize, hues: &'a [String]) -> Option<&'a str> {
+    own.filter(|colour| is_colour(colour)).or_else(|| hues.get(index.saturating_sub(1) % hues.len().max(1)).map(String::as_str))
+}
+
 /// Whether `text` is a color as `#rrggbb`.
-fn is_colour(text: &str) -> bool {
+pub(crate) fn is_colour(text: &str) -> bool {
     text.len() == 7 && text.starts_with('#') && text[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 

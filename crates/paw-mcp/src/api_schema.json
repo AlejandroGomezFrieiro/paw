@@ -10118,6 +10118,13 @@
   "RollContext": {
     "description": "The context of a window of the roll.",
     "properties": {
+      "color": {
+        "description": "The color of the part of the active clip.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "key": {
         "description": "Another key is another context. It fits in a Lua number.",
         "format": "uint64",
@@ -10188,6 +10195,11 @@
         "format": "double",
         "type": "number"
       },
+      "group": {
+        "default": false,
+        "description": "True to show the group of the part of the active clip and the\nother members of that group, in place of `only`.",
+        "type": "boolean"
+      },
       "max": {
         "description": "The most notes to give.",
         "format": "uint",
@@ -10207,6 +10219,10 @@
           "null"
         ]
       },
+      "theme": {
+        "$ref": "#/$defs/RollContextTheme",
+        "description": "The colors that a part with no color of its own takes."
+      },
       "to": {
         "format": "double",
         "type": "number"
@@ -10223,7 +10239,8 @@
       "active",
       "from",
       "to",
-      "max"
+      "max",
+      "theme"
     ],
     "type": "object"
   },
@@ -10275,7 +10292,7 @@
     "description": "A part near the roll that has a MIDI clip.",
     "properties": {
       "color": {
-        "description": "Its own color, if it has one.",
+        "description": "Its color, as `paw.draw.colour_of` gives it.",
         "type": [
           "string",
           "null"
@@ -10286,12 +10303,6 @@
       },
       "id": {
         "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
-      },
-      "index": {
-        "description": "Its place in the list of all parts, from 1.",
-        "format": "uint",
         "minimum": 0,
         "type": "integer"
       },
@@ -10306,9 +10317,29 @@
     "required": [
       "id",
       "name",
-      "index",
       "drums",
       "on"
+    ],
+    "type": "object"
+  },
+  "RollContextTheme": {
+    "description": "The colors of the theme that a part takes when it has no color of its\nown: `paw.theme.hues` and the color of the master.",
+    "properties": {
+      "hues": {
+        "description": "A color for each part in turn, by its place in the part list.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "master": {
+        "description": "The color of the master.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "hues",
+      "master"
     ],
     "type": "object"
   },

@@ -3279,6 +3279,8 @@ local record schema
 
   --- The context of a window of the roll.
   record RollContext
+    --- The color of the part of the active clip.
+    color: string
     --- Another key is another context. It fits in a Lua number.
     key: integer
     --- The notes that sound behind the roll, at most `max`, the notes of
@@ -3301,11 +3303,16 @@ local record schema
     edited: {integer}
     --- The span of the clips edited, in beats of the song.
     from: number
+    --- True to show the group of the part of the active clip and the
+    --- other members of that group, in place of `only`.
+    group: boolean
     --- The most notes to give.
     max: integer
     --- The parts whose notes show before the toggles, or nil for each
     --- part that `drums` lets show.
     only: {integer}
+    --- The colors that a part with no color of its own takes.
+    theme: RollContextTheme
     to: number
     --- The toggles of the window, which win over `only` and `drums`.
     toggles: {RollContextToggle}
@@ -3323,15 +3330,22 @@ local record schema
 
   --- A part near the roll that has a MIDI clip.
   record RollContextPart
-    --- Its own color, if it has one.
+    --- Its color, as `paw.draw.colour_of` gives it.
     color: string
     drums: boolean
     id: integer
-    --- Its place in the list of all parts, from 1.
-    index: integer
     name: string
     --- True when its notes show behind the roll.
     on: boolean
+  end
+
+  --- The colors of the theme that a part takes when it has no color of its
+  --- own: `paw.theme.hues` and the color of the master.
+  record RollContextTheme
+    --- A color for each part in turn, by its place in the part list.
+    hues: {string}
+    --- The color of the master.
+    master: string
   end
 
   --- A toggle of the window over the choice of the parts.
@@ -4402,6 +4416,7 @@ local record schema
     type RollContextAsk = RollContextAsk
     type RollContextNote = RollContextNote
     type RollContextPart = RollContextPart
+    type RollContextTheme = RollContextTheme
     type RollContextToggle = RollContextToggle
     type RollFolds = RollFolds
     type RollGrid = RollGrid
