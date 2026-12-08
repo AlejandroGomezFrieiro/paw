@@ -603,7 +603,10 @@ local function nest_song(blocks)
   api.clip_add(parts.Piano, { name = "keys", start = 0, length = 4, notes = notes })
   api.clip_add(parts.Bass, { name = "low", start = 2, length = 6, notes = { { pitch = 36, start = 1, length = 3 } } })
   for _, block in ipairs(blocks or { { start = 4, length = 8 }, { start = 16, length = 6, offset = 2 } }) do
-    api.clip_add(parts.Row, { name = "Bridge", nest = parts.nest, start = block.start, length = block.length, offset = block.offset })
+    api.clip_add(
+      parts.Row,
+      { name = "Bridge", nest = parts.nest, start = block.start, length = block.length, offset = block.offset }
+    )
   end
   paw.flush()
   return parts
@@ -633,10 +636,23 @@ test("the painter of the kernel draws a subproject in place as the view draws it
     { width = 120, height = 3, zoom = 2, open = true, letter = true },
     { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 0.5 } } },
     { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 1 } } },
-    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 4 }, { start = 8, length = 4 } } },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      open = true,
+      blocks = { { start = 4, length = 4 }, { start = 8, length = 4 } },
+    },
     { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 2 } } },
     { width = 20, height = 3, zoom = 2, open = true, scroll = 6, blocks = { { start = 2, length = 16 } } },
-    { width = 120, height = 3, zoom = 2, open = true, wide_glyph = true, declined = "the view gives no glyphs and no hues" },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      open = true,
+      wide_glyph = true,
+      declined = "the view gives no glyphs and no hues",
+    },
     {
       width = 120,
       height = 3,
