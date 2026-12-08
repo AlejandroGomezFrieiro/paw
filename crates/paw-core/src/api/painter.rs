@@ -457,7 +457,7 @@ fn first(glyph: &str) -> char {
 /// Draw the cursor and the ranges of visual mode of `paint` over its
 /// timelines, then the time out of the scope again over them, then the
 /// cursor on the master. The row of a clip lane shows no cursor, as in
-/// Lua. Gives the cell of the cursor on a row of a part,
+/// Lua. Gives the cell of the cursor on a row of a part or a curve lane,
 /// on the screen, and the ranges of whole rows over the heads, which go
 /// over what the view draws on the heads after.
 fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, clip: Rect, styles: &dyn Fn(&str) -> Style) -> (Option<PaintRect>, Vec<Fill>) {
@@ -478,9 +478,7 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, c
                 fills.push(Fill { rect: lane(cursor.x, (y + 1, h - 1), cursor.w), glyph: None, style: "CursorTail".into() });
             }
             boxes.push(Rect { x: cursor.x, y, w: cursor.w, h });
-            if !matches!(cursor_row, RowKind::Lane { .. }) {
-                caret = Some(PaintRect { x: place.lanes_x + cursor.x.max(0), y: place.y + y, w: cursor.w, h: 1 });
-            }
+            caret = Some(PaintRect { x: place.lanes_x + cursor.x.max(0), y: place.y + y, w: cursor.w, h: 1 });
         }
     }
     for range in &paint.ranges {
