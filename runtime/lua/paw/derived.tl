@@ -254,6 +254,7 @@ local record Entry
 end
 
 local cores: {Core} = {}
+local options_read: integer
 local by_source: {string: {Entry: boolean}} = {} -- who read each source
 local queue: {Entry: boolean} = {} -- what the job makes, stale and wanted
 -- Stale entries of an `eager` node: the job makes them first, and only then
@@ -324,6 +325,20 @@ local function unlink(d: Entry, u: Entry)
   end
 end
 
+--- `e` no longer reads source `name`. When no entry reads an option, the
+--- listener of the options stops to hear it.
+local function drop_source(name: string, e: Entry)
+  local set = by_source[name]
+  if not set then
+    return
+  end
+  set[e] = nil
+  if next(set) == nil and name:sub(1, 7) == "option:" then
+    by_source[name] = nil
+    events.unhear(options_read, name:sub(8))
+  end
+end
+
 --- Forget what `e` read: it goes.
 local function forget(e: Entry)
   for i_d = 1, #e.deps do
@@ -334,10 +349,7 @@ local function forget(e: Entry)
   if e.sources then
     for i_name = 1, #e.sources do
       local name = e.sources[i_name]
-      local set = by_source[name]
-      if set then
-        set[e] = nil
-      end
+      drop_source(name, e)
     end
     e.sources = nil
   end
@@ -410,10 +422,7 @@ local function settle(e: Entry, deps: {Entry}, sources: {string})
     for i_name = 1, #sources do
       local name = sources[i_name]
       if not read[name] then
-        local set = by_source[name]
-        if set then
-          set[e] = nil
-        end
+        drop_source(name, e)
       end
     end
   end
@@ -860,9 +869,7 @@ function ctx:tempo(): integer
 end
 
 --- The listener of the options that an entry read with `ctx:option`.
-local options_read = events.on(
-  options.changed, function(e: options.Changed) mark("option:" .. e.name) end, {names = {}}
-)
+options_read = events.on(options.changed, function(e: options.Changed) mark("option:" .. e.name) end, {names = {}})
 
 function ctx:option(name: string)
   self:source("option:" .. name)
@@ -1240,6 +1247,11 @@ end
 function M.reset()
   stop_pass()
   slices.stop("derived")
+  for name in pairs(by_source) do
+    if name:sub(1, 7) == "option:" then
+      events.unhear(options_read, name:sub(8))
+    end
+  end
   by_source, queue, pending, changed_names, eager = {}, {}, {}, {}, {}
   started, label, done, todo = nil, nil, 0, 0
   for i_core = 1, #cores do
