@@ -1179,6 +1179,8 @@ end)
 
 --- The notes of the roll for the operators: C4 twice, a chord at beat 1,
 --- and a note between two lines of the grid.
+local LINE = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 2, length = 1 } }
+
 local ROLL_NOTES = {
   { pitch = 60, start = 0, length = 1 },
   { pitch = 64, start = 0.5, length = 0.5 },
@@ -1286,7 +1288,7 @@ for _, row in ipairs({
   { "yyp.", undo = false },
   { "yyP.", undo = false },
   { '"ayy"ap.', register = "a", undo = false },
-  { "yypp", what = "the paste that goes on from the last paste", undo = false },
+  { "y$pp", what = "the paste that goes on from the last paste", undo = false, calls = { 1, 0, 0 } },
   { '"ayy"ap', register = "a" },
   { "yyp", what = "a paste past the end of the clip", pitch = 48, beat = 3 },
   { "p", what = "a paste of a register of pieces", held = PIECES },
@@ -1298,6 +1300,7 @@ for _, row in ipairs({
   { "dan" },
   { "dan", what = "dan on the last note of its voice", pitch = 48, beat = 3 },
   { "yan" },
+  { "yan", what = "yan on a note with no note on the way to the next of its voice", notes = LINE },
   { "2yan", pitch = 62, beat = 1 },
   { "din.", undo = false },
   { "yan.", undo = false },
@@ -1307,7 +1310,7 @@ for _, row in ipairs({
   test("an operator of the piano roll runs in the kernel as in Lua: " .. what, function()
     local TPQ = paw.timegrid.TPQ
     local function ready()
-      local roll = roll_on_riff(false, ROLL_NOTES)
+      local roll = roll_on_riff(false, row.notes or ROLL_NOTES)
       roll.pitch = row.pitch or 60
       roll.tick = (4 + (row.beat or 0)) * TPQ
       roll.want = roll.tick
