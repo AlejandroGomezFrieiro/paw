@@ -30,7 +30,8 @@ end
 --- What a row of the moves does first, by its word: open the curve lanes
 --- of the first part, play the song, show the take lanes, add a sound on
 --- a clip lane, close a fold of the parts B and C, or make B and C a bus
---- group, open or folded, or show a subproject in place under B.
+--- group, open or folded, or show a subproject in place under B, or add
+--- a sound on B.
 local setups = {
   nest = in_place,
   lanes = function(parts)
@@ -63,6 +64,10 @@ local setups = {
     paw.cursor.set_part(parts[1].id)
   end,
   folded = function(parts) paw.groups.fold(parts.group, true) end,
+  sound = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
+    parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
+  end,
 }
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
@@ -90,6 +95,8 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "group folded", "j" }
   rows[#rows + 1] = { "group folded", "w" }
   rows[#rows + 1] = { "group folded j", "k" }
+  rows[#rows + 1] = { "sound group folded", "j" }
+  rows[#rows + 1] = { "sound group folded", "w" }
   rows[#rows + 1] = { "nest", "j" }
   rows[#rows + 1] = { "nest j", "j" }
   rows[#rows + 1] = { "nest jj", "k" }

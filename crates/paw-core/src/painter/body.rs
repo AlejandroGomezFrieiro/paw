@@ -221,9 +221,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
     let part = project.part(row.part).ok_or(Decline::NoPart)?;
     let colour = colour_of(session, part, sources)?.to_owned();
     let grouped = super::is_group(part);
-    if grouped && row.folded {
-        group::check(project, row.part, timeline, sources.look)?;
-    }
+    let group_sound = grouped && row.folded && group::check(project, row.part, timeline, sources.look)?;
     if timeline.recording && part.armed() {
         return Err(Decline::Recording);
     }
@@ -257,7 +255,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         left: timeline.axis.left,
         zoom: timeline.axis.zoom,
         ground: timeline.ground(),
-        keeps: !clips.iter().any(|shown| reads_file(&shown.clip)),
+        keeps: !group_sound && !clips.iter().any(|shown| reads_file(&shown.clip)),
         clips,
         group: grouped.then(|| (group::stamp(session, row.part), row.folded)),
         blocks: row.blocks.iter().map(|block| (block.from, block.to, block.shift)).collect(),
@@ -328,6 +326,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
             .collect();
         (boxes, colour)
     };
+    let sounds = row.folded.then(|| group::sounds(session, row.part, timeline, look));
     for (clip_box, sound) in &mut boxes {
         if let Some(id) = sound {
             let columns = f64::from(clip_box.w);
@@ -350,7 +349,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
     nest::edges(&mut canvas, area, timeline, row.blocks, look);
     let project = &session.doc.project;
     if project.part(row.part).is_some_and(|part| super::is_group(part)) {
-        group::paint(&mut canvas, area, project, row.part, row.folded, timeline, look);
+        group::paint(&mut canvas, area, project, row.part, sounds.as_ref(), timeline, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
     let covered = boxes.iter().map(|(clip_box, _)| (clip_box.x, clip_box.x + clip_box.w)).collect();

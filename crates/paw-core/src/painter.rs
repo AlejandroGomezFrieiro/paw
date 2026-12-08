@@ -68,8 +68,6 @@ pub(crate) enum Decline {
     InputLine,
     #[error("a color whose highlight group is not set")]
     NoHue,
-    #[error("a sound in a folded group")]
-    GroupSound,
     #[error("a part column without its folds")]
     BareNames,
     #[error("a window with time folds or folded blocks")]
