@@ -118,6 +118,29 @@ fn a_note_added_changes_only_the_window_that_it_sounds_in() {
 }
 
 #[test]
+fn an_edit_of_every_note_reads_the_song_whole_and_an_edit_of_one_clip_does_not() {
+    let up_a_tone = |c: &mut Clip| {
+        let ClipContent::Midi { notes, .. } = &mut c.content else { unreachable!("a MIDI clip") };
+        *notes = Notes::from(notes.iter().map(|n| Note { pitch: n.pitch + 2, ..n.clone() }).collect::<Vec<_>>());
+    };
+    let every_clip = [(0, 10), (0, 11), (0, 12), (0, 13), (1, 20), (1, 21), (1, 22), (1, 23)];
+    let table = [("every clip", &every_clip[..], true), ("one clip", &every_clip[..1], false)];
+    for (case, moved, reads_whole) in table {
+        let mut f = Fixture::new();
+        let mut parts = song_parts();
+        f.update(&parts);
+        let before = f.index.counts();
+        for &(at, id) in moved {
+            parts = with_clip(&parts, at, id, up_a_tone);
+        }
+        let reading = f.update(&parts);
+        assert_eq!(*reading, whole(&parts), "{case}");
+        let wholes = f.index.counts().wholes - before.wholes;
+        assert_eq!(wholes, usize::from(reads_whole), "{case}: readings of the whole song");
+    }
+}
+
+#[test]
 fn a_clip_moved_far_and_back_gives_back_the_room_of_its_windows() {
     let mut f = Fixture::new();
     let parts = song_parts();
