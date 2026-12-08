@@ -80,6 +80,11 @@ for name, remove in pairs({
   SHAPES[name] = { restore = function() remove(T.scratch .. "/boundary") end }
 end
 
+--- The stepped engine takes its messages only when a block plays, and a send into its full queue (16384) waits for ever.
+local function let_the_engine_take_its_messages()
+  if T.stepped() then T.next_block() end
+end
+
 local function first_line(text) return (tostring(text):match("^[^\n]*")) end
 
 -- paw runs the tests in the checkout. A call that can resolve a path
@@ -333,6 +338,7 @@ T.test("each paw.api function given wrong arguments gives an error that names it
     -- in Lua) gets three arguments of any type.
     local entry = kernel[name] or { params = { { name = "a" }, { name = "b" }, { name = "c" } } }
     calls = calls + walk(name, entry, problems)
+    let_the_engine_take_its_messages()
   end
   T.eq(#names > 300, true, "the walk finds the functions: " .. #names)
   T.eq(table.concat(problems, "\n"), "", #problems .. " of " .. calls .. " calls")
