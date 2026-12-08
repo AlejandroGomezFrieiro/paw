@@ -16,5 +16,3 @@
 # A line with no fix fails the run. tests/tools/quarantine.sh runs and
 # reports the Rust tests. The list only gets shorter: when the fix is
 # merged, remove the line.
-a delayed note plays as early live as it renders	the onset read from the engine, not by a poll of the playhead
-a long job runs in slices of at most its time, and a key comes in between	the slices counted by the manual clock, not by wall time
