@@ -354,6 +354,35 @@ function M.hear(id: integer, name: string)
   end
 end
 
+--- Stop the handler `id` from hearing the payloads named `name`: the
+--- opposite of `hear`. The kernel stops giving the name when no handler
+--- hears it. Nothing happens when the handler does not hear it.
+function M.unhear(id: integer, name: string)
+  local h = M.hooks:get(tostring(id))
+  local filter = h and filters[h]
+  if not (filter and filter.exact[name]) then
+    return
+  end
+  filter.exact[name] = nil
+  local star = name:find("*", 1, true)
+  if star then
+    local head, tail = name:sub(1, star - 1), name:sub(star + 1)
+    for i, s in ipairs(filter.starred) do
+      if s.head == head and s.tail == tail then
+        table.remove(filter.starred, i)
+        break
+      end
+    end
+  end
+  for i, n in ipairs(h.names) do
+    if n == name then
+      table.remove(h.names, i)
+      break
+    end
+  end
+  count_name(h.pattern, name, -1)
+end
+
 --- Listen for an event once: the handler is removed after its first call.
 function M.once<P>(event: M.Event<P>, fn: function(P, string)): integer
   return M.on(event, fn, {once = true})

@@ -30,6 +30,7 @@ local record M
   pattern: function(pattern: string): M.Event<Payload>
   on: function<P>(event: M.Event<P>, fn: function(P, string), opts?: OnOptions): integer
   hear: function(id: integer, name: string)
+  unhear: function(id: integer, name: string)
   once: function<P>(event: M.Event<P>, fn: function(P, string)): integer
   off: function(id: integer)
   listened: function(name: string): boolean
