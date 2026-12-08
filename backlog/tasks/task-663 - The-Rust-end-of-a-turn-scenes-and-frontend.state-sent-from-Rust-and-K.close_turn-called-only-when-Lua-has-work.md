@@ -3,10 +3,10 @@ id: TASK-663
 title: >-
   The Rust end of a turn: scenes and frontend.state sent from Rust, and
   K.close_turn called only when Lua has work
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T14:01:00Z'
-updated_date: '2026-12-08T14:34:00Z'
+updated_date: '2026-12-08T19:13:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -48,4 +48,6 @@ D3d of ADR 0127 (part 4, the end of a turn). The kernel sends the scenes of the 
 From TASK-637 (ADR 0131): a stamp for each kept window of its own cursor and scroll; today a scroll made during a frame reaches the listener at the end of the next turn.
 
 From the kernel bars merge: K.close_turn runs in each turn even with no work (about 57 k instructions in a dev build, 3 turns a frame on the manual clock); ADR 0127 says the Lua part runs only when it has work.
+
+12-08: merged (merge of part of TASK-663): close_turn only when Lua has work, and the kernel finds the key scope of the row; j -55 %, w -41 % warm instructions. The rest of D3d, frontend.state and the scenes from Rust while a connection watches, is TASK-722.
 <!-- SECTION:NOTES:END -->

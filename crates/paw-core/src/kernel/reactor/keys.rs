@@ -71,7 +71,8 @@ impl Reactor<'_> {
     fn take(&self, seat: SeatId, key: &str, source: Source) -> mlua::Result<Taken> {
         let now = self.shared.clock.now().as_ms();
         let mode = self.shared.view_state.borrow().mode();
-        let fed = self.shared.keymap.borrow_mut().feed(seat, Typed { key, now, mode });
+        let row = api::row_at(self.shared, seat);
+        let fed = self.shared.keymap.borrow_mut().feed(seat, Typed { key, now, mode }, row);
         match fed {
             Fed::Lua => Ok(Taken::Lua),
             Fed::Escapes => {

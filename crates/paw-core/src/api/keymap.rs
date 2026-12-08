@@ -11,12 +11,12 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat, Said,
-    Target, Typing, part_of, set_part, settle,
+    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
+    RowAt, Said, Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
 use crate::rows::RowMap;
-use crate::view_state::{AutoName, AutoPlace, Cursor, GrowShape, SelectionPlace, ViewCursor, VisualAt, beat_of};
+use crate::view_state::{AutoName, AutoPlace, Cursor, GrowShape, SelectionPlace, ViewCursor, VisualAt, WindowId, beat_of};
 
 use super::Shared;
 use super::arrange::{Acting, on_time};
@@ -56,6 +56,16 @@ impl Shape {
 pub(crate) fn shape(sh: &Shared, seat: crate::view_state::SeatId) -> Option<Shape> {
     let native = sh.keymap.borrow().seats.native(seat).cloned()?;
     Shape::of(sh, native)
+}
+
+/// The row of the arrange view that the cursor of `seat` is on, when the
+/// kernel takes the keys of the seat there: the scope of its keys comes
+/// first in the lookup of the next key.
+pub(crate) fn row_at(sh: &Shared, seat: crate::view_state::SeatId) -> Option<RowAt> {
+    let window = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_none())?.window;
+    let map = super::rows::row_map(sh, window);
+    let cursor = sh.view_state.borrow().cursor();
+    Some(RowAt::of_cursor(cursor, &map, &sh.session.borrow().doc.project))
 }
 
 /// Where the built-in action `action`, run `count` times in the view
@@ -437,6 +447,25 @@ functions! {
         let seat = sh.view_state.borrow().seat();
         sh.keymap.borrow_mut().seats.set_native(seat, native.map(|native| native.0));
         Ok(())
+    }
+    /// Keep the scopes of the keys of the heads of the arrange view in the
+    /// window `window`: a list of `{ part, scope }`, one for each part whose
+    /// head has keys. Only the runtime calls it (paw/heads.tl).
+    fn keymap_head_scopes(_, sh, window: WindowId, scopes: Data<Vec<HeadScope>>) -> () {
+        sh.keymap.borrow_mut().heads.tell(window, scopes.0);
+        Ok(())
+    }
+    /// The scope of the keys of the row of the arrange view in the window
+    /// `window` that the cursor of the seat is on, with `part` the part
+    /// that the cursor shows: "arrange.lane" on an automation lane row,
+    /// "arrange.take" on a take lane row, else the scope of the keys of
+    /// the head of `part`, or nil. The kernel finds its keys with the same
+    /// rule. Only the runtime calls it (`view:subscope()` of the arrange
+    /// view).
+    fn keymap_row_scope(_, sh, window: WindowId, part: Option<Id>) -> Option<String> {
+        let map = super::rows::row_map(&sh, window);
+        let row = RowAt::of(sh.view_state.borrow().cursor(), part, &map);
+        Ok(row.scope(&sh.keymap.borrow().heads, window).map(str::to_owned))
     }
     /// The keys that the seat whose turn it is typed and that wait in the
     /// kernel, or nil.

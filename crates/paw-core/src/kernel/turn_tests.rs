@@ -370,3 +370,21 @@ fn a_frame_of_the_live_parts_draws_the_rows_of_each_terminal_from_its_own_seat()
         "then a frame of the live parts of each terminal, which changed no cell of its row"
     );
 }
+
+/// An edit that no Lua made (as the engine or a MIDI input makes one)
+/// leaves change events for the listeners: the end of its turn calls Lua,
+/// and a turn with no work calls none.
+#[test]
+fn an_edit_that_no_lua_made_calls_the_end_of_its_turn_in_lua() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    kernel.lua.load("paw.api.turn_heap(0, 2 ^ 52)").exec().unwrap();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    log.take();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    let quiet = log.take();
+    kernel.shared.session.borrow_mut().doc.part_add(crate::session::PartOpts::default()).unwrap();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    assert_eq!((quiet, log.take()), (Vec::<String>::new(), vec!["close the turn".to_owned()]), "no work, then the change events of the edit");
+}

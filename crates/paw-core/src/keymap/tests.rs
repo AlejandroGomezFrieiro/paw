@@ -125,7 +125,7 @@ fn feed_all(map: &mut Keymap, typed: &[&str]) -> Vec<String> {
 fn feed_in(map: &mut Keymap, mode: Mode, typed: &[&str]) -> Vec<String> {
     typed
         .iter()
-        .map(|key| match map.feed(SEAT, Typed { key, now: 0.0, mode }) {
+        .map(|key| match map.feed(SEAT, Typed { key, now: 0.0, mode }, None) {
             Fed::Runs { action, .. } => {
                 let typed = map.seats.ran(SEAT);
                 format!("run {action:?} {:?} after {:?}", typed.count, typed.keys)
