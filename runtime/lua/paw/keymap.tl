@@ -2078,8 +2078,8 @@ function M.take_done()
   local moved = false
   for _, done in ipairs(api.keymap_done_take()) do
     moved = moved or done.moved
-    if done.edited then
-      marks.push_change(done.edited)
+    if done.edited or done.edited_cell then
+      marks.push_change(done.edited, done.edited_cell)
     end
     if done.message then
       paw.notify(done.message.text, done.message.level)

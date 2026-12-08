@@ -960,6 +960,7 @@ local record schema
 
   record Done
     edited: AutoPlace
+    edited_cell: {number, number}
     insert: integer
     message: Said
     moved: boolean
