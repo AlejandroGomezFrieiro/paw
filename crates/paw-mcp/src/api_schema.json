@@ -2600,6 +2600,26 @@
     ],
     "type": "object"
   },
+  "CurveGlyphs": {
+    "description": "How a curve is drawn in cells (`paw.draw.curve_glyphs`).",
+    "oneOf": [
+      {
+        "const": "sextant",
+        "description": "Sextants: a connected line, three steps a row.",
+        "type": "string"
+      },
+      {
+        "const": "braille",
+        "description": "Braille dots: a connected line, four steps a row.",
+        "type": "string"
+      },
+      {
+        "const": "line",
+        "description": "A line at one of three heights a row.",
+        "type": "string"
+      }
+    ]
+  },
   "CustomContent": {
     "x-teal": "CustomContent"
   },
@@ -6263,7 +6283,7 @@
     "type": "object"
   },
   "MovedCursor": {
-    "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.arrange_moved`): its cell, its part and its clip, as the\nfields of the same names of [`PaintWindow`].",
+    "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.arrange_moved`): its cell, its part, its clip, its lane and\nits beat, as the fields of the same names of [`PaintWindow`].",
     "properties": {
       "cursor": {
         "anyOf": [
@@ -6275,7 +6295,21 @@
           }
         ]
       },
+      "cursor_beat": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
       "cursor_clip": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cursor_lane": {
         "default": null,
         "format": "uint64",
         "minimum": 0,
@@ -6287,6 +6321,24 @@
       "cursor_part": {
         "default": null,
         "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cursor_source": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cursor_take": {
+        "default": null,
+        "format": "uint32",
         "minimum": 0,
         "type": [
           "integer",
@@ -7606,6 +7658,11 @@
   "PaintWindow": {
     "description": "A window of the arrange view, as the view lays it out: where its\nbuffer is on the screen, its columns, and its rows.",
     "properties": {
+      "bare_names": {
+        "default": false,
+        "description": "The part column leaves out its folds (`paw.partcolumn`).",
+        "type": "boolean"
+      },
       "buffer": {
         "$ref": "#/$defs/PaintRect",
         "description": "The buffer of the window on the screen, and the cells that it may\ndraw on."
@@ -7636,9 +7693,25 @@
         ],
         "description": "The cell of the cursor, on the row of the part of the cursor."
       },
+      "cursor_beat": {
+        "default": 0.0,
+        "description": "The beat of the cursor in the song, where the head of a curve lane\nreads its value.",
+        "format": "double",
+        "type": "number"
+      },
       "cursor_clip": {
         "default": null,
         "description": "The clip that the cursor is on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cursor_lane": {
+        "default": null,
+        "description": "The curve lane, the clip lane or the take lane (from 1) of the\npart of the cursor that the cursor is on, if any.",
         "format": "uint64",
         "minimum": 0,
         "type": [
@@ -7655,6 +7728,28 @@
           "integer",
           "null"
         ]
+      },
+      "cursor_source": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cursor_take": {
+        "default": null,
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "curve": {
+        "$ref": "#/$defs/CurveGlyphs",
+        "description": "How the curves of the window are drawn (`paw.draw.curve_glyphs`)."
       },
       "heads": {
         "description": "The columns of the heads, from the stripe up to the rule.",
@@ -13806,7 +13901,7 @@
     "type": "object"
   },
   "WindowRow": {
-    "description": "A row of a window: its part, its number in the scope, its first line\nand its lines.",
+    "description": "A row of a window: its part, its number in the scope, its first line,\nits lines, and the lane of the part that it shows.",
     "properties": {
       "h": {
         "format": "uint16",
@@ -13820,10 +13915,38 @@
         "minimum": 0,
         "type": "integer"
       },
+      "lane": {
+        "default": null,
+        "description": "The curve lane, the clip lane or the take lane (from 1) of the part\nthat the row shows: none for the row of the part itself.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "part": {
         "format": "uint64",
         "minimum": 0,
         "type": "integer"
+      },
+      "source": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "take": {
+        "default": null,
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
       },
       "y": {
         "format": "int32",
