@@ -39,6 +39,30 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   end
 end)
 
+test("the key after a message of the arrange view takes the message away with no Lua", function()
+  local rows = {
+    { what = "an info", say = function() paw.notify("saved") end },
+    { what = "a warning", say = function() paw.notify("careful", "warn") end },
+    { what = "an error", say = function() paw.notify("broke", "error") end },
+    { what = "a message that a key made", say = function() T.input("dd") end },
+  }
+  for _, row in ipairs(rows) do
+    song()
+    row.say()
+    assert(paw.ui.message, row.what .. ": shown")
+    local calls = T.input("j")
+    eq({ paw.ui.message, calls.key }, { nil, 0 }, row.what .. ": the kernel takes j and the message away")
+  end
+end)
+
+test("the key that makes a message does not take it away", function()
+  song()
+  T.input("dd")
+  eq(paw.ui.message.text, "deleted part A", "dd says what it took")
+  T.input("u")
+  eq(paw.ui.message and paw.ui.message.text, "undid Delete", "the message of u stays after u")
+end)
+
 test("the motions of the arrange view run in the kernel with no call of the key", function()
   song()
   local calls = T.input("jkwbGgg")
