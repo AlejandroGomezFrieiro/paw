@@ -39,6 +39,11 @@ impl HeadScopes {
         self.0.insert(window, scopes.into_iter().map(|head| (head.part, head.scope)).collect());
     }
 
+    /// Forget the scopes of the window `window`, which closed.
+    pub(crate) fn forget(&mut self, window: WindowId) {
+        self.0.remove(&window);
+    }
+
     fn of(&self, window: WindowId, part: Id) -> Option<&str> {
         self.0.get(&window)?.get(&part).map(String::as_str)
     }
