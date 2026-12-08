@@ -1064,21 +1064,51 @@ local function reader_hash(): string
   return api.text_hash(text or "")
 end
 
---- The shipped outlines by the hash of their page, from each root that has
---- the file and that this reader and width made.
+--- True when a page of the file of the shipped outlines has the shape of
+--- an outline: each heading a table with its line and text, and each
+--- anchor with its line and its text or names.
+local function well_formed(page: ShippedPage): boolean
+  if type(page) ~= "table" or type(page.headings) ~= "table" or type(page.anchors) ~= "table" then
+    return false
+  end
+  for _, heading in ipairs(page.headings) do
+    if type(heading) ~= "table" or math.type(heading.line) ~= "integer" or type(heading.text) ~= "string" then
+      return false
+    end
+  end
+  for _, a in ipairs(page.anchors) do
+    local named = type(a) == "table" and (type(a.text) == "string" or type(a.names) == "table")
+    if not named or math.type(a.line) ~= "integer" then
+      return false
+    end
+  end
+  return true
+end
+
+--- The shipped outlines by the hash of their page, from the file of the
+--- first root that has one, when this reader and width made it. A page of
+--- the file that has not the shape of an outline is left out, so it is
+--- scanned.
 local function shipped_outlines(): {string: md.Outline}
   local out: {string: md.Outline} = {}
-  local reader: string
   for _, root in ipairs(M.roots()) do
     local path = root .. "/" .. SHIPPED
     if exists(path) then
       local file = fs.read_json(path) as Shipped
-      reader = reader or reader_hash()
-      if file and file.form == FORM and file.reader == reader and file.width == M.width and file.pages then
+      if
+        type(file) == "table"
+        and file.form == FORM
+        and file.reader == reader_hash()
+        and file.width == M.width
+        and type(file.pages) == "table"
+      then
         for hash, page in pairs(file.pages) do
-          out[hash] = out[hash] or {headings = page.headings or {}, anchors = page.anchors or {}}
+          if well_formed(page) then
+            out[hash] = {headings = page.headings, anchors = page.anchors}
+          end
         end
       end
+      return out
     end
   end
   return out
@@ -1814,11 +1844,15 @@ function M.keyword()
   M.jump(tag)
 end
 
---- How `:helpgrep` compares the words with a line: case counts only when
---- the words have a capital, as with 'smartcase', and the marks of code and
---- bold are stepped over unless the words hold one.
+--- How `:helpgrep` compares the words with a page: case counts only when
+--- the words have a capital, as with 'smartcase', and the Markdown is read
+--- as the page shows it, unless the words hold a mark of code or bold.
 local function grep_query(words: string): types.TextQuery
-  return {words = words, fold = not words:find("%u"), skip = words:find("[`*]") and "" or "`*"}
+  local query: types.TextQuery = {words = words, fold = not words:find("%u"), read = "markdown"}
+  if words:find("[`*]") then
+    query.read = "lines"
+  end
+  return query
 end
 
 --- True when a line of the source shows no text in its page: a comment or
@@ -1875,9 +1909,10 @@ end
 
 --- The row and column of a page where the line `line` of its source shows
 --- the words `words`. A block of the source is made into rows that each
---- name the first line of the block, so the words found on the n-th line
---- of the block that holds them are on the n-th row of the block that
---- holds them. Else the first row of the block, or the top of the page.
+--- name the first line of the block. The words found on the line are the
+--- n-th of the block in its source, so they are the n-th in the rows of
+--- the block, read as one text. Else the first row of the block, or the
+--- top of the page.
 local function row_of_line(source: Source, line: integer, words?: string): integer, integer
   local doc = M.page(source)
   local block: integer
@@ -1889,31 +1924,37 @@ local function row_of_line(source: Source, line: integer, words?: string): integ
   if not block then
     return 1, 0
   end
-  local before = 0
-  if words and line > block then
-    local lines: {string} = {}
-    for text in (page_text(source) .. "\n"):gmatch("([^\n]*)\n") do
-      lines[#lines + 1] = text
-    end
-    local above = table.concat(lines, "\n", block, line - 1)
-    before = #api.text_find({{text = above}}, grep_query(words))
-  end
-  local fold = words and not words:find("%u")
-  local needle = words and (fold and words:lower() or words)
-  local first: integer
+  local rows: {integer} = {}
+  local texts: {string} = {}
   for row, l in ipairs(doc.lines) do
     if l.line == block then
-      first = first or row
-      local at = needle and (fold and l.text:lower() or l.text):find(needle, 1, true)
-      if at then
-        if before == 0 then
-          return row, md.width(l.text:sub(1, at - 1))
-        end
-        before = before - 1
-      end
+      rows[#rows + 1] = row
+      texts[#texts + 1] = l.text
     end
   end
-  return first, 0
+  if not words then
+    return rows[1], 0
+  end
+  local lines: {string} = {}
+  for text in (page_text(source) .. "\n"):gmatch("([^\n]*)\n") do
+    lines[#lines + 1] = text
+  end
+  local query = grep_query(words)
+  query.each = true
+  local before = 0
+  for _, found in ipairs(api.text_find({{text = table.concat(lines, "\n", block, line)}}, query)) do
+    if found.line < line - block + 1 then
+      before = before + 1
+    end
+  end
+  local shown = api.text_find(
+    {{text = table.concat(texts, "\n")}}, {words = words, fold = query.fold, read = "joined", each = true}
+  )
+  local found = shown[before + 1]
+  if not found then
+    return rows[1], 0
+  end
+  return rows[found.line], md.width(texts[found.line]:sub(1, found.col))
 end
 
 -- Help as a kind of text buffer, and where its entries in the quickfix list go.

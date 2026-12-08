@@ -341,6 +341,64 @@ test("the first look at help takes the outlines of the build and scans no page t
   eq(work.rendered, 0, "no page made into lines")
 end)
 
+test(
+  "help scans each page again when the file of the build is of another reader, width or form, or not JSON",
+  function()
+    start()
+    local real = paw.fs.read("runtime/help-index.json")
+    local keys_md
+    for hash, page in pairs(shipped_hashes()) do
+      if page.path == "docs/reference/keys.md" then keys_md = hash end
+    end
+    local function changed(change)
+      local file = api.json_decode(real)
+      change(file)
+      return api.json_encode(file)
+    end
+    local rows = {
+      { what = "the same file", text = real, all = false },
+      { what = "another reader", text = changed(function(f) f.reader = "other" end), all = true },
+      { what = "another width", text = changed(function(f) f.width = f.width - 1 end), all = true },
+      { what = "another form", text = changed(function(f) f.form = f.form + 1 end), all = true },
+      { what = "not JSON", text = "{ not json", all = true },
+      {
+        what = "a page of the wrong shape",
+        text = changed(function(f) f.pages[keys_md].headings = { { level = 1 } } end),
+        all = false,
+        page = "keys.md",
+      },
+    }
+    local roots = H.roots
+    T.after(function()
+      H.roots = roots
+      H.forget()
+    end)
+    for i, row in ipairs(rows) do
+      local root = T.scratch .. "/build-" .. i
+      os.execute("mkdir -p '" .. root .. "/runtime'")
+      T.write_file(root .. "/runtime/help-index.json", row.text)
+      H.roots = function()
+        local out = { root }
+        for _, dir in ipairs(roots()) do
+          out[#out + 1] = dir
+        end
+        return out
+      end
+      H.forget()
+      T.keys(":help gU<CR>")
+      eq(#H.scanned > 100, row.all, row.what .. ": each page scanned (" .. #H.scanned .. ")")
+      if row.page then
+        eq(
+          table.concat(H.scanned, " "):find(row.page, 1, true) ~= nil,
+          true,
+          row.what .. ": " .. row.page .. " scanned"
+        )
+      end
+      T.keys(":q<CR>")
+    end
+  end
+)
+
 test("help scans the page of an extension that paw does not ship, or that changed after the build", function()
   start()
   local bundled
@@ -534,6 +592,18 @@ test(":helpgrep makes no page into lines until a result opens", function()
   eq((here()), "help://" .. entries[1].location.uri:match("^paw://help/(.+)$"), "the first result is open")
 end)
 
+--- True when the first word of `words` starts at the column `col` of
+--- `line`, case aside.
+local function starts_at(line, col, words)
+  local word, from = words:match("^(%S+)"):lower(), 1
+  while true do
+    local at = line:lower():find(word, from, true)
+    if not at then return false end
+    if md.width(line:sub(1, at - 1)) == col then return true end
+    from = at + 1
+  end
+end
+
 test("a :helpgrep result opens its page on the row and column of the words", function()
   start()
   local dir = T.scratch .. "/helpgrepdemo"
@@ -553,6 +623,14 @@ test("a :helpgrep result opens its page on the row and column of the words", fun
       "",
       "- an item with **zebrafish** in bold",
       "",
+      "See [the quagga page](quagga-target.md) for an \\_escaped\\_ star.",
+      "",
+      "An _okapi_ walks on, and a line of words goes on so that the page wraps the gnu",
+      "antelope at the end.",
+      "",
+      "<!-- a comment",
+      "with a narwhal in it -->",
+      "",
     }, "\n")
   )
   H.add(dir .. "/demo.md", { tag = "helpgrepdemo" })
@@ -560,29 +638,42 @@ test("a :helpgrep result opens its page on the row and column of the words", fun
     table.remove(H.extra)
     H.dirty = true
   end)
+  local rows = {
+    { what = "a word on many lines", words = "zebrafish", lines = { 3, 4, 9, 11 } },
+    { what = "the text of a link", words = "quagga page", lines = { 13 } },
+    { what = "the target of a link", words = "quagga-target", lines = {} },
+    { what = "an escaped character", words = "an _escaped_ star", lines = { 13 } },
+    { what = "across italic marks", words = "okapi walks", lines = { 15 } },
+    { what = "across a line of the source and a row of the page", words = "the gnu antelope", lines = { 15 } },
+    { what = "a comment of many lines", words = "narwhal", lines = {} },
+  }
+  for _, row in ipairs(rows) do
+    paw.qf.set({}, { title = "none" })
+    T.keys(":helpgrep " .. row.words .. "<CR>")
+    local entries = paw.qf.current().entries
+    local got, at = {}, {}
+    for i = 1, #entries do
+      local name, line, cursor = here()
+      got[i] = tonumber(paw.qf.where(entries[i]):match(":(%d+)$"))
+      at[#at + 1] = name == "help://helpgrepdemo.md" and starts_at(line, cursor.col, row.words) and cursor.row
+      T.keys(")q")
+    end
+    eq(got, row.lines, row.what .. ": the lines of the source")
+    local distinct = {}
+    for i, place in ipairs(at) do
+      eq(place ~= false, true, row.what .. ": result " .. i .. " opens at the words")
+      distinct[place] = true
+    end
+    local count = 0
+    for _ in pairs(distinct) do
+      count = count + 1
+    end
+    eq(count, #row.lines, row.what .. ": a row for each result")
+    if #row.lines == 0 then eq(message():find("no help holds", 1, true) ~= nil, true, row.what .. ": " .. message()) end
+    T.keys("<Esc>")
+  end
   T.keys(":helpgrep zebrafish<CR>")
-  local entries = paw.qf.current().entries
-  local got, rows = {}, {}
-  for i = 1, #entries do
-    local name, line, s = here()
-    local at = line:find("zebrafish", 1, true)
-    local on = at and md.width(line:sub(1, at - 1)) == s.col and "zebrafish" or line
-    got[#got + 1] = name .. ":" .. paw.qf.where(entries[i]):match(":(%d+)$") .. ": " .. on
-    rows[s.row] = true
-    T.keys(")q")
-  end
-  eq(got, {
-    "help://helpgrepdemo.md:3: zebrafish",
-    "help://helpgrepdemo.md:4: zebrafish",
-    "help://helpgrepdemo.md:9: zebrafish",
-    "help://helpgrepdemo.md:11: zebrafish",
-  }, "each result at its words, named by the line of the source")
-  local count = 0
-  for _ in pairs(rows) do
-    count = count + 1
-  end
-  eq(count, 4, "four rows")
-  eq(entries[3].text, "zq  the zebrafish key", "a row of a table as the list shows it")
+  eq(paw.qf.current().entries[3].text, "zq  the zebrafish key", "a row of a table as the list shows it")
 end)
 
 test("the page of an extension that is not loaded says how to load it", function()

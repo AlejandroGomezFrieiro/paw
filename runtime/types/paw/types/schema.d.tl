@@ -420,6 +420,12 @@ local record schema
     "contains"
   end
 
+  enum TextReading
+    "lines"
+    "joined"
+    "markdown"
+  end
+
   enum Timebase
     "time"
     "beats"
@@ -2581,8 +2587,9 @@ local record schema
   end
 
   record TextQuery
+    each: boolean
     fold: boolean
-    skip: string
+    read: TextReading
     words: string
   end
 
@@ -2845,6 +2852,7 @@ local record schema
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
     type Unit = Unit

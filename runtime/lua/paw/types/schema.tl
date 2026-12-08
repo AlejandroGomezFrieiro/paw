@@ -487,6 +487,13 @@ local record schema
     "contains"
   end
 
+  --- How `text_find` reads a text.
+  enum TextReading
+    "lines"
+    "joined"
+    "markdown"
+  end
+
   --- What an audio clip keeps when the tempo changes. Either way it keeps its
   --- length in seconds, so that a recording plays every sample at the time
   --- it was recorded at: its end beat follows from the tempo map.
@@ -4007,7 +4014,7 @@ local record schema
   record TextFound
     --- The byte of the line where the words start, from 0.
     col: integer
-    --- The line, from 1.
+    --- The line, from 1, where the words start.
     line: integer
     --- The place, from 1, in the order that the caller gave them.
     place: integer
@@ -4021,14 +4028,18 @@ local record schema
     text: string
   end
 
-  --- What `text_find` looks for, and how it compares.
+  --- What `text_find` looks for, and how it reads the text.
   record TextQuery
+    --- Give each place where the words are, not only the first of a line.
+    each: boolean
     --- Upper and lower case ASCII letters are the same.
     fold: boolean
-    --- The characters of a line that the search steps over, as if they
-    --- were not there: `` "`*" `` for the marks of Markdown.
-    skip: string
-    --- The words to find, as they are written.
+    --- How the text is read: as it is written, line by line (`lines`, the
+    --- default), with each line going on into the next (`joined`), or as
+    --- its page shows the Markdown (`markdown`).
+    read: TextReading
+    --- The words to find. A run of spaces in them matches any run of
+    --- spaces in the text.
     words: string
   end
 
@@ -4407,6 +4418,7 @@ local record schema
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
     type Unit = Unit
