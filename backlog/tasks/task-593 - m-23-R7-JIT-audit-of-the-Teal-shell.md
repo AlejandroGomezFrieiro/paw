@@ -1,10 +1,10 @@
 ---
 id: TASK-593
 title: 'm-23 R7: JIT audit of the Teal shell'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T07:04:00Z'
-updated_date: '2026-12-06T07:59:00Z'
+updated_date: '2026-12-08T17:18:00Z'
 labels:
   - agent:worker
   - perf

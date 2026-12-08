@@ -147,10 +147,14 @@ The arrange view has its description in
 and the colors that the rows are drawn with, and whether the glyphs are
 ASCII and how tall a waveform draws a sound. The kernel can draw the head
 of a part's row and its timeline from it and from the project, cell for
-cell as the Lua code draws them, and a test compares the two. The
-timeline is the ground with the loop and the lines of the bars, the MIDI
+cell as the Lua code draws them, and a test compares the two.
+
+The timeline is the ground with the loop and the lines of the bars, the MIDI
 and audio clips with their names, notes and waveforms, and the edges of
-the scope. The kernel keeps what it drew until an edit, a scroll or a
+the scope. The kernel also draws the row of a group, with a line over
+the time where its parts have clips and, when the group is folded, a line
+for each of its parts, and the row that stands for a closed fold of
+parts. The kernel keeps what it drew until an edit, a scroll or a
 zoom changes what the row shows. The screen still comes from the Lua code
 for now.
 

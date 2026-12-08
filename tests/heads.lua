@@ -104,8 +104,26 @@ local states = {
   { name = "A name much too long for a head", devices = { "synth", "delay", "compressor", "eq" } },
 }
 
+--- Load the code `code` as the extension `name`, and unload it when the
+--- test ends.
+local function load_ext(name, code)
+  local dir = T.scratch .. "/heads/" .. name
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
+  T.write_file(dir .. "/init.lua", code)
+  local entry = paw.ext.load(dir)
+  eq(entry.ok, true, "the extension loads: " .. tostring(entry.error))
+  T.after(function()
+    if paw.ext.loaded[name] then paw.ext.unload(name) end
+  end)
+end
+
 --- What a case does before its frame: a peak that a meter holds after a
---- sound, a closed fold of two parts, and the cursor on the master.
+--- sound, the cursor on the master, two windows, a closed fold of two
+--- parts in one window again, a bus group that a send feeds, folded then
+--- linked, the bus made a strip again with its members still in it, a
+--- folder, a part column without its folds, and a default head of an
+--- extension. Each stays for the cases after it.
 local befores = {
   held = function()
     local meter = paw.api.part_meter
@@ -114,10 +132,37 @@ local befores = {
     paw.api.part_meter = meter
   end,
   fold = function()
+    paw.cmd("view.only")
     paw.cursor.set_part(paw.api.part_list()[7])
     T.keys("<Esc>Vjzf")
   end,
   master = function() paw.cursor.set_part(require("paw.songmaster").id()) end,
+  bus = function()
+    local list = paw.api.part_list()
+    local strings = paw.groups.make({ list[3], list[4] }, "Strings")
+    paw.api.part_set(list[1], "sends", { { target = strings.id, level = -6 } })
+    paw.cursor.set_part(list[3])
+  end,
+  folded = function() paw.groups.fold(paw.api.part_list()[3], true) end,
+  linked = function() paw.groups.link(paw.api.part_list()[3], true) end,
+  strip = function()
+    local strings = paw.api.part_list()[3]
+    paw.api.node_set(require("paw.graph").head(strings), { role = "strip" })
+  end,
+  folder = function()
+    local list = paw.api.part_list()
+    paw.api.part_set(list[1], "mute", true)
+    paw.groups.make({ list[1], list[2] }, "Rhythm", true)
+  end,
+  bare = function()
+    local column = paw.opt.partcolumn
+    paw.opt.partcolumn = { "number", "signs" }
+    T.after(function() paw.opt.partcolumn = column end)
+  end,
+  own = function()
+    paw.opt.partcolumn = { "number", "signs", "fold" }
+    load_ext("ownhead", [[paw.heads.define("default", { render = function(ctx) ctx:line(0, { "name" }, {}) end })]])
+  end,
   two = function()
     T.keys("<C-w>v")
     paw.ui.instance_of(paw.layout.current()).scroll = 3
@@ -176,7 +221,15 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "held" },
     { width = 100, height = 3, before = "master" },
     { width = 140, height = 3, before = "two" },
-    { width = 100, height = 3, before = "fold", declined = "the first row of a closed fold" },
+    { width = 100, height = 3, before = "fold" },
+    { width = 140, height = 3, before = "bus" },
+    { width = 100, height = 3, before = "folded" },
+    { width = 100, height = 3, before = "linked" },
+    { width = 100, height = 3, before = "strip" },
+    { width = 140, height = 3, before = "folder" },
+    { width = 60, height = 3 },
+    { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
+    { width = 100, height = 3, before = "own", declined = "a head of an extension or of the user" },
   }
   for _, case in ipairs(cases) do
     local what = case.width .. " columns, " .. case.height .. " rows, " .. (case.ascii and "ascii" or case.before or "")
@@ -188,8 +241,8 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
     eq(kernel.hits, lua.hits, "the cells of the heads that a press reaches at " .. what)
+    if case.before == "two" then eq(#head_hits(), 2, "two windows drew their heads") end
   end
-  eq(#head_hits(), 2, "two windows drew their heads")
 end)
 
 test("the painter of the kernel draws the first frame of a part of a color that nothing drew yet", function()
@@ -204,14 +257,51 @@ end)
 --- copy, a looped clip, a muted clip, a name too long, and the moves of a
 --- controller. Audio: a sound that starts loud after a silence and fades.
 --- Vox: a clip with takes and a warp marker, a clip whose file is gone,
---- and a clip that follows the tempo. Then an empty part. The playhead is
---- far after the view. Gives the parts by name.
+--- and a clip that follows the tempo. Then an empty part, and a part with
+--- a curve of its volume, a lane of its pan that is off and a lane of the
+--- level of its send. Lanes: a muted MIDI lane with two clips and an
+--- audio lane with a sound. Takes: a clip of two takes and a looped clip
+--- of three. The playhead is far after the view. Gives the parts and the
+--- lanes of the volume and the pan by name.
 local function timeline_song()
   fresh()
   paw.cmd("view.only")
   local parts = {}
-  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty" }) do
+  for _, name in ipairs({ "Notes", "Audio", "Vox", "Empty", "Auto", "Lanes", "Takes" }) do
     parts[name] = paw.add_part({ name = name })
+  end
+  local one = { { pitch = 60, start = 0, length = 1 }, { pitch = 67, start = 1.5, length = 0.5 } }
+  parts.Lanes:add_clip({ name = "left", start = 1, length = 3, notes = one })
+  parts.Lanes:add_clip({ name = "right", start = 8, length = 2 })
+  local first = parts.Takes:add_clip({ name = "first", start = 0, length = 4, notes = one })
+  paw.api.clip_takes_set(first.id, {
+    active = 2,
+    list = {
+      { name = "early", content = { kind = "midi", notes = { { pitch = 48, start = 2, length = 2 } } } },
+      { name = "late" },
+    },
+  })
+  local again =
+    parts.Takes:add_clip({ name = "again", start = 6, length = 6, loop = true, loop_length = 2, notes = one })
+  paw.api.clip_takes_set(again.id, {
+    active = 1,
+    list = {
+      { name = "one" },
+      { name = "two", content = { kind = "midi", notes = { { pitch = 72, start = 0, length = 1 } } } },
+      { name = "three", content = { kind = "midi", notes = { { pitch = 50, start = 1, length = 3 } } } },
+    },
+  })
+  parts.volume = paw.api.lane_add(parts.Auto.id, {
+    target = "volume",
+    points = { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } },
+  })
+  parts.pan = paw.api.lane_add(parts.Auto.id, { target = "pan" })
+  paw.api.lane_set(parts.pan, { enabled = false })
+  parts.Auto.sends = { { target = parts.Empty.id, level = -9 } }
+  for _, node in ipairs(paw.api.part_get(parts.Auto.id).graph.nodes) do
+    if node.level then
+      paw.api.lane_add(parts.Auto.id, { target = "send", node = node.id, points = { { 0, -100 }, { 6, 20 } } })
+    end
   end
   local notes = parts.Notes
   local chord = {}
@@ -250,6 +340,8 @@ local function timeline_song()
   end
   local wav = T.write_wav(T.scratch .. "/heads-wave.wav", samples)
   parts.Audio:add_clip({ name = "take", file = wav, start = 2, length = 4 })
+  parts.Lanes:add_clip({ name = "hum", file = wav, start = 4, length = 2 })
+  paw.api.lane_set(paw.lanes.clip_lanes(parts.Lanes.id)[1].id, { mute = true })
   local vox = parts.Vox:add_clip({ name = "vox", file = wav, start = 0, length = 4 })
   paw.api.clip_takes_set(vox.id, {
     active = 2,
@@ -272,11 +364,38 @@ end
 --- value or its default, so that a case does not depend on the one before
 --- it: the size, the zoom, the scroll, the glyphs, the scale of a
 --- waveform, the loop, a change of meter and tempo, the scope, the
---- cursor, the set of visual mode, the keys of visual mode and the
---- playhead.
+--- cursor, the set of visual mode, the keys of visual mode, the
+--- playhead, which group is folded and the colors of the groups. The
+--- groups stay from the first case that names one, and the group Outer
+--- around Band from the first case that names it, so those cases come
+--- last.
 local function timeline_case(case, parts)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
+  paw.opt.curve_glyphs = case.curve or "sextant"
+  paw.lanes.open(parts.Auto, case.lanes == true)
+  paw.lanes.open(parts.Lanes, case.lanes == true)
+  local audio_lane = paw.lanes.clip_lanes(parts.Lanes.id)[2]
+  parts.arm = parts.arm or audio_lane.arm
+  paw.api.lane_set(audio_lane.id, { arm = case.arm or parts.arm })
+  for _, name in ipairs({ "Takes", "Vox" }) do
+    paw.takes.show_lanes(parts[name].id, case.takes == name)
+  end
+  if case.group and not parts.Band then
+    parts.Band = paw.groups.make({ parts.Notes, parts.Empty }, "Band")
+    parts.Sound = paw.groups.make({ parts.Audio }, "Sound", true)
+  end
+  if (case.group == "nested" or case.group == "outer") and not parts.Outer then
+    parts.Outer = paw.groups.make({ parts.Band }, "Outer")
+  end
+  if parts.Band then
+    paw.groups.fold(parts.Band, case.group == "folded")
+    paw.groups.fold(parts.Sound, case.group == "sound")
+  end
+  if parts.Outer then paw.groups.fold(parts.Outer, case.group == "outer") end
+  for _, name in ipairs({ "Band", "Outer" }) do
+    if parts[name] then paw.api.part_set(parts[name].id, "color", (case.colours or {})[name]) end
+  end
   paw.transport.loop_enabled = case.loop ~= nil
   if case.loop then
     paw.transport.loop_start, paw.transport.loop_end = case.loop[1], case.loop[2]
@@ -299,9 +418,16 @@ local function timeline_case(case, parts)
   end
   T.keys("<Esc><Esc>")
   local cursor = case.cursor or { "Empty", 0 }
-  paw.cursor.set_part(parts[cursor[1]])
+  paw.cursor.set_part(parts[cursor[1]], cursor.lane and parts[cursor.lane])
   paw.cursor.set_beat(cursor[2])
   if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
+  if not case.curve_head and paw.ext.loaded.curvehead then paw.ext.unload("curvehead") end
+  if case.curve_head then
+    load_ext(
+      "curvehead",
+      [[paw.heads.define("curve", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "mine", "PartInfo") end })]]
+    )
+  end
   if case.visual then T.keys(case.visual) end
   paw.ui.views:get("arrange").scroll = case.scroll or 0
   paw.api.transport_seek(case.playhead or 400)
@@ -309,8 +435,8 @@ local function timeline_case(case, parts)
     for _, clip in ipairs(paw.api.clip_list(parts.Vox.id)) do
       if paw.api.clip_get(clip.id).stretching then return false end
     end
-    return true
-  end, "the sounds that follow the tempo are made", 60000)
+    return not require("paw.derived").busy()
+  end, "the sounds that follow the tempo and the derived lanes are made", 60000)
   paw.flush()
   T.settle()
 end
@@ -320,6 +446,10 @@ test("the painter of the kernel draws the timelines of a window as the view draw
   T.after(function()
     paw.scope.widen(true)
     paw.transport.loop_enabled = false
+    paw.lanes.open(parts.Auto, false)
+    paw.lanes.open(parts.Lanes, false)
+    paw.takes.show_lanes(parts.Takes.id, false)
+    paw.takes.show_lanes(parts.Vox.id, false)
     paw.ui.views:get("arrange").kernel_paints = true
   end)
   -- Each row names a change of the painter that fails it.
@@ -356,34 +486,105 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     -- off, the edges of the scope under a range
     { width = 120, height = 3, zoom = 2, cursor = { "Notes", 2 }, visual = "Vj" },
     { width = 120, height = 3, zoom = 3, scope = { 3, 14 }, cursor = { "Audio", 12 }, visual = "vllllj" },
+    { width = 120, height = 3, zoom = 2, lanes = true },
+    { width = 120, height = 3, zoom = 3, lanes = true, curve = "braille" },
+    { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
+    { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },
+    { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6 }, playhead = 5 },
+    { width = 120, height = 3, zoom = 2, takes = "Takes" },
+    { width = 120, height = 2, zoom = 3, takes = "Takes", ascii = true, scope = { 1, 9 } },
+    { width = 120, height = 1, zoom = 2, takes = "Takes", lanes = true },
+    { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "j" },
+    { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 7 }, visual = "jj", playhead = 6.5 },
+    { width = 140, height = 3, zoom = 4, lanes = true, cursor = { "Lanes", 2 }, visual = "j" },
+    { width = 60, height = 3, zoom = 2, lanes = true, cursor = { "Lanes", 2 }, visual = "jj", playhead = 1.5 },
+    { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "Vj" },
+    { width = 140, height = 3, zoom = 2, lanes = true, arm = { armed = true, input = "1/2" } },
+    { width = 120, height = 3, zoom = 2, takes = "Vox", declined = "a take of sound on a take lane" },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      takes = "Takes",
+      cursor = { "Takes", 2 },
+      visual = "jvl",
+      declined = "a range of time with the cursor on a lane",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      cursor = { "Auto", 4, lane = "volume" },
+      visual = "vll",
+      declined = "a range of time with the cursor on a lane",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      cursor = { "Auto", 4, lane = "volume" },
+      visual = "vm",
+      declined = "points of a lane chosen",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      curve_head = true,
+      declined = "a head of an extension or of the user",
+    },
+    { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 } },
+    { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 }, colours = { Band = "#3080c0" } },
+    { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Band", 2 } },
+    { width = 120, height = 3, zoom = 2, group = "folded", cursor = { "Vox", 0 } },
+    { width = 120, height = 2, zoom = 3, group = "folded", cursor = { "Vox", 0 }, ascii = true },
+    { width = 120, height = 3, zoom = 3, group = "folded", cursor = { "Vox", 4 }, scope = { 3, 14 } },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      group = "sound",
+      cursor = { "Vox", 0 },
+      declined = "a sound in a folded group",
+    },
+    { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
+    { width = 120, height = 3, zoom = 2, group = "outer", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
+    { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Notes", 0 }, visual = "Vjzf" },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
     if case.playhead then what = what .. ", the playhead at " .. case.playhead end
-    for _, key in ipairs({ "scroll", "ascii", "loop", "cursor", "chosen", "scope", "db", "meter", "visual" }) do
+    for _, key in ipairs({
+      "scroll",
+      "ascii",
+      "loop",
+      "cursor",
+      "chosen",
+      "scope",
+      "db",
+      "meter",
+      "visual",
+      "lanes",
+      "curve",
+      "curve_head",
+      "takes",
+      "arm",
+      "group",
+      "colours",
+    }) do
       if case[key] then what = what .. ", " .. key end
     end
+    if case.group then what = what .. " " .. case.group end
     timeline_case(case, parts)
     local lua, kernel, declined = frames(case.width)
-    eq(declined, nil, "what the painter declines at " .. what)
+    eq(declined, case.declined, "what the painter declines at " .. what)
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
   end
 end)
-
---- Load the code `code` as the extension `name`, and unload it when the
---- test ends.
-local function load_ext(name, code)
-  local dir = T.scratch .. "/heads/" .. name
-  os.execute("mkdir -p '" .. dir .. "'")
-  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
-  T.write_file(dir .. "/init.lua", code)
-  local entry = paw.ext.load(dir)
-  eq(entry.ok, true, "the extension loads: " .. tostring(entry.error))
-  T.after(function()
-    if paw.ext.loaded[name] then paw.ext.unload(name) end
-  end)
-end
 
 -- A kind of part whose head wishes for the rows of the test's state, has
 -- a key `\x` that writes in the state, and a line of text. The test gives

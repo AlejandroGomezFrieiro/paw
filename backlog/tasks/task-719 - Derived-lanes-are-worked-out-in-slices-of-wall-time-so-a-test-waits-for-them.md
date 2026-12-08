@@ -4,6 +4,7 @@ title: Derived lanes are worked out in slices of wall time, so a test waits for 
 status: To Do
 assignee: []
 created_date: '2026-12-08T13:11:00Z'
+updated_date: '2026-12-08T17:47:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -34,3 +35,9 @@ From the review of the kernel's clip lanes. The slices of paw.derived (slices.ru
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-08 (TASK-663): a second wall-clock read: runtime/lua/paw/derived.tl about line 1305 shows the job only after 1000 ms of api.real_ms. At load 45 one full suite run failed heads.lua 'the painter of the kernel draws the timelines ... cell for cell' (case meter): the Lua frame showed 'derived 100%' and the kernel frame did not. Take the time from the schedule clock.
+<!-- SECTION:NOTES:END -->

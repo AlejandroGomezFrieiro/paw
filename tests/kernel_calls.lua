@@ -14,27 +14,84 @@ local function song()
   })
 end
 
+--- What a row of the moves does first, by its word: open the curve lanes
+--- of the first part, play the song, show the take lanes, add a sound on
+--- a clip lane, close a fold of the parts B and C, or make B and C a bus
+--- group, open or folded.
+local setups = {
+  lanes = function(parts)
+    api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
+    api.lane_add(parts[1].id, { target = "pan" })
+    paw.lanes.open(parts[1].id, true)
+  end,
+  play = function()
+    paw.transport.play()
+    T.after(paw.transport.stop)
+  end,
+  takes = function(parts)
+    local clip = api.clip_list(parts[1].id)[1]
+    paw.takes.new(clip.id)
+    paw.takes.new(clip.id)
+    paw.takes.show_lanes(parts[1].id, true)
+  end,
+  sources = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-hum.wav", { 0, 0.5, -0.5, 0 })
+    parts[1]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
+    paw.lanes.open(parts[1].id, true)
+  end,
+  fold = function(parts)
+    paw.cursor.set_part(parts[2].id)
+    T.keys("<Esc>Vjzf")
+    paw.cursor.set_part(parts[1].id)
+  end,
+  group = function(parts)
+    parts.group = paw.groups.make({ parts[2], parts[3] }, "G")
+    paw.cursor.set_part(parts[1].id)
+  end,
+  folded = function(parts) paw.groups.fold(parts.group, true) end,
+}
+
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
   local rows = { "j", "k", "w", "b", "G", "gg", "l", "h", "3l", "e", "0", "$", "^" }
   rows[#rows + 1] = { "dd", "j" }
   rows[#rows + 1] = { "ddku", "j" }
   rows[#rows + 1] = { "play", "j" }
   rows[#rows + 1] = { "play", "l" }
+  rows[#rows + 1] = { "lanes", "j" }
+  rows[#rows + 1] = { "lanes j", "j" }
+  rows[#rows + 1] = { "lanes jj", "k" }
+  rows[#rows + 1] = { "lanes j", "w" }
+  rows[#rows + 1] = { "lanes play j", "j" }
+  rows[#rows + 1] = { "takes", "j" }
+  rows[#rows + 1] = { "takes j", "j" }
+  rows[#rows + 1] = { "takes jjj", "k" }
+  rows[#rows + 1] = { "takes j", "w" }
+  rows[#rows + 1] = { "takes j", "b" }
+  rows[#rows + 1] = { "sources", "j" }
+  rows[#rows + 1] = { "sources j", "j" }
+  rows[#rows + 1] = { "sources jj", "k" }
+  rows[#rows + 1] = { "fold", "j" }
+  rows[#rows + 1] = { "fold", "w" }
+  rows[#rows + 1] = { "group", "j" }
+  rows[#rows + 1] = { "group folded", "j" }
+  rows[#rows + 1] = { "group folded", "w" }
+  rows[#rows + 1] = { "group folded j", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
       first, keys = row[1], row[2]
     end
-    song()
-    if first == "play" then
-      paw.transport.play()
-      T.after(paw.transport.stop)
-    else
-      T.input(first)
+    local parts = song()
+    for word in first:gmatch("%S+") do
+      if setups[word] then
+        setups[word](parts)
+      else
+        T.input(word)
+      end
     end
     local before = api.ui_frames().moved
     local calls = T.input(keys)
-    local what = first .. keys .. ": no whole frame, one frame of the move"
+    local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
   end
 end)
