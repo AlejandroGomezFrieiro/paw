@@ -1,9 +1,10 @@
 ---
 id: TASK-712
 title: Two live frame tests of the arrange view call Lua under load
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T06:24:00Z'
+updated_date: '2026-12-08T09:42:00Z'
 labels:
   - agent:worker
 milestone: m-24
