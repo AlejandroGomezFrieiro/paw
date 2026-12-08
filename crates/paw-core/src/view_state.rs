@@ -267,6 +267,16 @@ fn name_matches(named: &str, name: &str) -> bool {
     }
 }
 
+/// What the view state tells at the end of a turn ([`ViewStates::take_heard`]).
+#[derive(Debug, Default)]
+pub(crate) struct Heard {
+    /// The events that a Lua listener hears.
+    pub events: Vec<KernelEvent>,
+    /// The kernel changed the mode of a seat or the scope of a window:
+    /// what Lua gives the kernel for the next keys can be different.
+    pub reshaped: bool,
+}
+
 /// The view state of each seat, the seat whose turn it is, and what Lua
 /// listens for.
 #[derive(Debug)]
@@ -780,6 +790,13 @@ impl ViewStates {
     /// changed (`mode.changed`). Lua is told of each change once, also of the
     /// changes that no listener hears.
     pub(crate) fn take_events(&mut self) -> Vec<KernelEvent> {
+        self.take_heard().events
+    }
+
+    /// The events of [`Self::take_events`], and whether the kernel changed
+    /// the mode of a seat or the scope of a window, which a listener hears
+    /// or not.
+    pub(crate) fn take_heard(&mut self) -> Heard {
         let moves = self.listened.hears(CURSOR_MOVED);
         let scrolls = self.listened.hears(VIEW_SCROLLED);
         let scopes = self.listened.hears(SCOPE_CHANGED);
@@ -787,11 +804,13 @@ impl ViewStates {
         let zooms = self.listened.hears_name(OPTION_CHANGED, OptionChanged::ZOOM);
         let modes = self.listened.hears(MODE_CHANGED);
         let mut events = Vec::new();
+        let mut reshaped = false;
         for (&id, seat) in &mut self.seats {
-            if let Some((old, mode)) = seat.mode.tell_change()
-                && modes
-            {
-                events.push(KernelEvent::ModeChanged(ModeChanged { seat: id, mode, old, insert: None }));
+            if let Some((old, mode)) = seat.mode.tell_change() {
+                reshaped = true;
+                if modes {
+                    events.push(KernelEvent::ModeChanged(ModeChanged { seat: id, mode, old, insert: None }));
+                }
             }
             if let Some(changed) = seat.selections.tell(id)
                 && selections
@@ -825,11 +844,12 @@ impl ViewStates {
                 })
             }));
             let shown = seat.scopes.tell(id);
+            reshaped |= !shown.is_empty();
             if scopes {
                 events.extend(shown.into_iter().map(KernelEvent::ScopeChanged));
             }
         }
-        events
+        Heard { events, reshaped }
     }
 }
 

@@ -470,6 +470,11 @@ impl Session {
         self.sounds.audio.upkeep.delivery_depth += 1;
     }
 
+    /// True when change events wait for [`Self::take_events`].
+    pub(crate) fn has_events(&self) -> bool {
+        !self.doc.events.is_empty()
+    }
+
     /// The events to deliver next (`paw.api.events_take`). Inside a
     /// delivery, when they hold the `project.loaded` of the project that
     /// opened, the changes from now until the outermost delivery ends are

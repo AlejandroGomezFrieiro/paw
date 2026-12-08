@@ -38,6 +38,26 @@ test("the window is told how many frames a second to draw while the song plays",
   paw.opt.window_cache = "auto"
 end, { tier = "window" })
 
+test("a move that the kernel takes reaches a connection that watches the state", function()
+  local parts = T.start({ parts = { { name = "a" }, { name = "b" } } })
+  local selected = {}
+  local push = api.rpc_push
+  api.rpc_push = function(_, name, payload)
+    local view = name == "frontend.state" and payload.sections and payload.sections.view
+    if view then selected[#selected + 1] = view.selected end
+    return true
+  end
+  T.after(function()
+    paw.remote.methods["frontend.unwatch"](77)
+    api.rpc_push = push
+  end)
+  paw.remote.methods["frontend.watch"](77, { seat = "instance", interval = 1000 })
+  advance(100)
+  eq(selected, { parts[1].id }, "the whole state at once")
+  local calls = T.input("j")
+  eq({ calls.key, selected[2] }, { 0, parts[2].id }, "j ran in the kernel, and its turn sent the part under the cursor")
+end)
+
 test("the frontend is told colours, chains, both meter sides and when notes change", function()
   local a, _, clip = song()
   local state = paw.frontend.state(-1)

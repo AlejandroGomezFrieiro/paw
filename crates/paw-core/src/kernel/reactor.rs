@@ -15,8 +15,10 @@
 //!    to the time of the turn.
 //! 3. Timers: the Lua timers due at the time of the turn, in due order.
 //! 4. Close: push the edits to the engine (the sync), run the jobs of
-//!    extensions (none yet), deliver the events, run the edit hooks, send
-//!    the scenes and the state, and close the undo step.
+//!    extensions (none yet), and close the undo step. Between the two,
+//!    when Lua has work there ([`crate::kernel::TurnEnd`]), deliver the
+//!    events, run the edit hooks, and send the scenes and the state. A
+//!    frame that made an event that a listener hears ends the turn again.
 //! 5. Agenda: what is ready now, what is in flight, and when the next
 //!    timer or delay is due.
 //!
@@ -138,7 +140,16 @@ pub(crate) struct Reactor<'a> {
 }
 
 impl<'a> Reactor<'a> {
+    /// The reactor of a Lua callback that turns the loop (`paw.api.step`,
+    /// `paw.api.wait`, `paw.api.input_keys`): Lua ran, so the next end of
+    /// a turn calls its part in Lua.
     pub(crate) fn new(shared: &'a Shared, lua: &'a Lua) -> Self {
+        shared.turn_end.lua_ran();
+        Self::of_kernel(shared, lua)
+    }
+
+    /// The reactor of the loop of the program.
+    pub(crate) fn of_kernel(shared: &'a Shared, lua: &'a Lua) -> Self {
         Self { shared, lua, _outside: crate::watchdog::nested_turn() }
     }
 
@@ -155,7 +166,7 @@ impl<'a> Reactor<'a> {
         let news = self.shared.session.borrow_mut().idle();
         self.note_missed_wakes(woken, news);
         self.fire_timers(now);
-        self.close_turn();
+        self.end_turn();
         self.watch_audio(now);
         self.tick(now);
         // What is played goes to the connections that listen.
@@ -237,21 +248,63 @@ impl<'a> Reactor<'a> {
         }
     }
 
-    /// Step 4: finish a turn. Push the edits to the engine, deliver the
-    /// events they caused, run the edit hooks, send the scenes, and close
-    /// the undo step.
+    /// Finish a turn in which Lua ran outside the entries of the kernel
+    /// (the start, a script, a request): [`Self::end_turn`] with its part
+    /// in Lua.
     pub(crate) fn close_turn(&self) {
+        self.shared.turn_end.lua_ran();
+        self.end_turn();
+    }
+
+    /// Step 4: finish a turn. Push the edits to the engine, and when Lua
+    /// has work ([`crate::kernel::TurnEnd`]) deliver the events they
+    /// caused, run the edit hooks, and send the scenes and the state.
+    /// Then close the undo step.
+    pub(crate) fn end_turn(&self) {
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
         self.shared.session.borrow_mut().push_edits();
         self.run_modifier_jobs();
-        // c to e. In Lua: deliver the events, the edit hooks, the scenes
-        // and the state of the connections.
-        if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
-            self.report("close_turn", err);
+        // c to e. In Lua, when it has work: deliver the events, the edit
+        // hooks, the scenes and the state of the connections.
+        if self.lua_has_work() {
+            let turn_end = &self.shared.turn_end;
+            turn_end.calling();
+            if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
+                self.report("close_turn", err);
+            }
+            turn_end.called(self.shared.screen.redraws.get());
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
+    }
+
+    /// The end of a frame: a frame that scrolled a window, or made
+    /// another event that a listener hears, ends the turn again, so that
+    /// the listener hears it at the end of the turn of the frame.
+    pub(crate) fn end_frame(&self) {
+        let heard = self.shared.view_state.borrow_mut().take_heard();
+        let more = !heard.events.is_empty() || heard.reshaped;
+        self.shared.turn_end.keep(heard);
+        if more {
+            self.end_turn();
+        }
+    }
+
+    /// True when the part in Lua of the end of a turn has work. Takes
+    /// what the view state tells into [`crate::kernel::TurnEnd`].
+    fn lua_has_work(&self) -> bool {
+        let shared = self.shared;
+        let told = shared.view_state.borrow_mut().take_heard();
+        shared.turn_end.keep(told);
+        let seat = shared.view_state.borrow().seat();
+        let found = crate::kernel::turn_end::Found {
+            events: shared.session.borrow().has_events(),
+            done: shared.keymap.borrow().seats.has_done(seat),
+            redraws: shared.screen.redraws.get(),
+            heap: crate::lua_heap::of(self.lua).map_or(0, |heap| heap.in_use()),
+        };
+        shared.turn_end.due(found)
     }
 
     /// Step 4b: the entries of modifier kinds of extensions that the sync
@@ -675,7 +728,7 @@ impl<'a> Reactor<'a> {
         // their undo step closes, and what they changed is pushed before the
         // answer.
         if method == SYNC_METHOD {
-            self.close_turn();
+            self.end_turn();
         }
         self.enter(client);
         // A command run over a connection may answer it (`:upload`, `:listen`).
@@ -695,7 +748,7 @@ impl<'a> Reactor<'a> {
         // The events are queued before the answer, so the client reads them
         // first.
         self.enter(0);
-        self.close_turn();
+        self.end_turn();
         result
     }
 
@@ -760,6 +813,7 @@ impl<'a> Reactor<'a> {
     pub(crate) fn frame(&self) {
         if self.frame_asked() {
             self.render();
+            self.end_frame();
         }
     }
 
@@ -783,6 +837,7 @@ impl<'a> Reactor<'a> {
             let agenda = self.turn(self.shared.clock.now());
             if self.frame_asked() {
                 self.render_on(self.showing_or_own());
+                self.end_frame();
             }
             if !agenda.ready {
                 return Ok(());
@@ -803,6 +858,7 @@ impl<'a> Reactor<'a> {
             self.advance(due.max(now) - now);
             if self.frame_asked() {
                 self.render_on(self.showing_or_own());
+                self.end_frame();
             }
         }
     }

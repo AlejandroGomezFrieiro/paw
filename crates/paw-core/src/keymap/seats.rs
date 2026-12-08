@@ -287,6 +287,11 @@ impl Seats {
         self.done.remove(&seat).unwrap_or_default()
     }
 
+    /// True when the commands of `seat` left something to Lua.
+    pub(crate) fn has_done(&self, seat: SeatId) -> bool {
+        self.done.get(&seat).is_some_and(|done| !done.is_empty())
+    }
+
     /// The registers of `seat`.
     pub(crate) fn registers(&mut self, seat: SeatId) -> &mut Registers {
         self.registers.entry(seat).or_default()

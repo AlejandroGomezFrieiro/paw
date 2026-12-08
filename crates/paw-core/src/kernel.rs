@@ -10,6 +10,8 @@
 mod audio_watch;
 pub(crate) use audio_watch::{AudioWatch, COUNTERS as AUDIO_COUNTERS};
 mod reactor;
+mod turn_end;
+pub(crate) use turn_end::TurnEnd;
 #[cfg(test)]
 mod turn_tests;
 #[cfg(test)]
@@ -236,6 +238,7 @@ impl Kernel {
             rows: RefCell::default(),
             cmdline_seats: Default::default(),
             messages: Default::default(),
+            turn_end: Default::default(),
             env: Env {
                 config_dir: opts.config_dir,
                 runtime_dir: opts.runtime_dir,
@@ -395,7 +398,7 @@ impl Kernel {
 
     /// The kernel's state and Lua state, for one piece of work.
     fn reactor(&self) -> Reactor<'_> {
-        Reactor::new(&self.shared, &self.lua)
+        Reactor::of_kernel(&self.shared, &self.lua)
     }
 
     /// One turn of the loop at `now` ([`Reactor::turn`]): the one turn that

@@ -120,6 +120,8 @@ pub(crate) struct Shared {
     pub(crate) cmdline_seats: crate::admission::CmdlineSeats,
     /// The messages of the program, and the one on the command row.
     pub(crate) messages: RefCell<crate::messages::Messages>,
+    /// When the end of a turn calls its part in Lua.
+    pub(crate) turn_end: crate::kernel::TurnEnd,
     pub env: Env,
 }
 

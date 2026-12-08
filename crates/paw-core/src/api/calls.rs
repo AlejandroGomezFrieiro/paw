@@ -100,6 +100,14 @@ macro_rules! entries {
                     $(Self::$variant => $label,)*
                 }
             }
+
+            /// True when a call can leave work for the part in Lua of
+            /// the end of a turn (`crate::kernel::TurnEnd`). The end of a
+            /// turn itself, a change of the seat and the calls that draw a
+            /// frame leave none.
+            const fn leaves_turn_work(self) -> bool {
+                !matches!(self, Self::CloseTurn | Self::Seat | Self::Render | Self::RenderLive | Self::Moved | Self::RenderView | Self::Status)
+            }
         }
 
         /// How many times the kernel called each entry point of
@@ -302,6 +310,9 @@ fn invoke<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl 
     let kernel: Table = paw.get("_kernel")?;
     let handler = kernel.get::<Function>(entry.name())?;
     *shared.calls.0.borrow_mut().slot(entry) += 1;
+    if entry.leaves_turn_work() {
+        shared.turn_end.lua_ran();
+    }
     let _scope = shared.watchdog.call_scope();
     let runner = match entry.kind() {
         Kind::Free => None,
@@ -384,6 +395,21 @@ functions! {
     /// to `paw._kernel.cmdline_key`, which the reserve of the heap runs.
     fn keys_to_cmdline(_, sh, on: bool) -> () {
         sh.cmdline_seats.set(sh.view_state.borrow().seat(), on);
+        Ok(())
+    }
+    /// Whether the module `name` of the runtime sends the screen to a
+    /// connection (`frontend.watch`, `scene.watch`). While one does, the
+    /// end of a turn in which a redraw was asked calls
+    /// `paw._kernel.close_turn`.
+    fn turn_on_redraw(_, sh, name: String, on: bool) -> () {
+        sh.turn_end.on_redraw(&name, on);
+        Ok(())
+    }
+    /// The bytes of the Lua heap under `low` and over `high` at which the
+    /// collector of `paw.collector` has work at the end of a turn. Until
+    /// the first call, each end of a turn calls `paw._kernel.close_turn`.
+    fn turn_heap(_, sh, low: u64, high: u64) -> () {
+        sh.turn_end.heap_bounds(low, high);
         Ok(())
     }
     /// The seats whose keys go to a prompt of the command line

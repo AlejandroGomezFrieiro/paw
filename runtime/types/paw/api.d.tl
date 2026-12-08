@@ -640,6 +640,8 @@ local record api
    trial_active: function(): boolean
    trial_begin: function()
    trial_end: function(keep?: boolean): boolean
+   turn_heap: function(low: integer, high: integer)
+   turn_on_redraw: function(name: string, on: boolean)
    ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
    ui_attached: function(): boolean
