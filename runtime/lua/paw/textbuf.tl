@@ -2449,11 +2449,21 @@ function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextEr
   return steps, err
 end
 
+--- The name of a buffer as the screen shows it: a folder under the home
+--- folder shows as `paw://files~/music`, not by its whole path.
+local function shown_name(buf: TextBuffer): string
+  local scheme, path = buf.name:match("^(paw://%a+)(/.*)$")
+  if scheme then
+    return scheme .. util.tilde(path)
+  end
+  return buf.name
+end
+
 --- Apply steps as one undo step, then read the buffer again.
 --- A step that fails takes back what the steps before it did, and the
 --- buffer keeps its changes.
 function M.apply(buf: TextBuffer, steps: {contracts.PlanStep}): boolean, string
-  api.undo_label("Write " .. buf.name)
+  api.undo_label("Write " .. shown_name(buf))
   local before = project_edits("edits")
   -- A step that changes something outside the project (a file) notes how
   -- to take it back in `state.undo`.
@@ -2533,7 +2543,7 @@ function confirm:on_key(key: string): boolean
     end
     local ok, err = M.apply(buf, steps)
     if ok then
-      paw.notify(string.format("%s written: %d change%s, one undo step", buf.name, n, n == 1 and "" or "s"))
+      paw.notify(string.format("%s written: %d change%s, one undo step", shown_name(buf), n, n == 1 and "" or "s"))
     else
       paw.notify(err, "error")
     end
@@ -2607,7 +2617,7 @@ function M.write(buf: TextBuffer, force: boolean)
   ui().open(
     "textbuf.plan",
     {
-      title = "Write " .. buf.name .. ": " .. #shown .. " change" .. (#shown == 1 and "" or "s"),
+      title = "Write " .. shown_name(buf) .. ": " .. #shown .. " change" .. (#shown == 1 and "" or "s"),
       width = math.min(w, 110),
       height = math.min(#shown + 3, 30),
     }
@@ -2697,7 +2707,7 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   local buf = ctx.buf as TextBuffer
   local st = buf and buf.state
   if not (st and st.text) then
-    ui().titlebar(canvas, {name = buf and buf.name or "text", focused = ctx.focused})
+    ui().titlebar(canvas, {name = buf and shown_name(buf) or "text", focused = ctx.focused})
     canvas:text(2, 2, "nothing to show", "Empty")
     return
   end
@@ -2711,7 +2721,7 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     right = "changed elsewhere · " .. right
   end
   ui().titlebar(
-    canvas, {name = buf.name, context = title ~= buf.name and title or nil, focused = ctx.focused, right = right}
+    canvas, {name = shown_name(buf), context = title ~= buf.name and title or nil, focused = ctx.focused, right = right}
   )
   local W, H = canvas.width, canvas.height
   local rows = H - 2
