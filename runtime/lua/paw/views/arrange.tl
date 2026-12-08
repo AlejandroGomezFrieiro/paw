@@ -2976,7 +2976,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   local F = self.moves
   self.moves = nil
   local win = ctx.win and ctx.win.id
-  if not F or F.buf ~= buf or F.window ~= win or not moves_alone(self, F) then
+  if not F or F.buf ~= buf or F.window ~= win or self.comp or not moves_alone(self, F) then
     return false
   end
   local L = F.L

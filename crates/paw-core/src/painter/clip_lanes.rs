@@ -95,11 +95,29 @@ fn lane_box(clip: &Clip, timeline: &Timeline, label: String, groups: (String, St
     })
 }
 
-/// Whether a producer may write the clip lane `lane` of `part`: the head
-/// of such a lane is the head of a lane of Lua (`paw.heads.draw_lane`).
+/// Whether a producer may write the clip lane `lane` of `part`: a producer
+/// is in its graph, or a clip on a take of the lane plays a derived take.
+/// The head of such a lane is the head of a lane of Lua (`paw.heads.draw_lane`).
 fn derived(part: &Part, lane: &ClipLane) -> bool {
     let produced = part.graph.nodes.values().any(|node| matches!(node.body, Body::Producer(_)));
-    produced || Session::clips_in(part, None).iter().any(|clip| clip.take == Some(lane.active) && clip.takes.as_ref().is_some_and(|takes| takes.list.get(takes.active).is_some_and(|take| take.provenance.is_some())))
+    let on_lane = |clip: &Clip| clip.take.is_some_and(|take| lane.takes.iter().any(|lane_take| lane_take.id == take));
+    let plays_derived = |clip: &Clip| clip.takes.as_ref().is_some_and(|takes| takes.list.get(takes.active).is_some_and(|take| take.provenance.is_some()));
+    produced || part.clips.iter().any(|clip| on_lane(clip) && plays_derived(clip))
+}
+
+/// Whether the painter draws the clip lane `lane` of `part`.
+///
+/// # Errors
+///
+/// A producer may write the lane, or a modifier of the lane is on.
+fn lane_decline(part: &Part, lane: &ClipLane) -> Result<(), Decline> {
+    if derived(part, lane) {
+        return Err(Decline::Derived);
+    }
+    if lane.stack.0.iter().any(|m| !m.off) {
+        return Err(Decline::Modifiers);
+    }
+    Ok(())
 }
 
 /// The switches of a clip lane, from the left, as letters and their
@@ -168,12 +186,7 @@ fn source_head(part: &Part, lane: &ClipLane, row: ClipRow, width: u16, stripe: &
 pub(crate) fn source_row(row: ClipRow, lane: Id, head_width: u16, timeline: &Timeline, session: &Session, sources: &Sources) -> Result<RowCells, Decline> {
     let (part, colour) = part_of(row, session, sources)?;
     let lane = part.clip_lanes().find(|l| l.id.get() == lane).ok_or(Decline::NoPart)?;
-    if derived(part, lane) {
-        return Err(Decline::Derived);
-    }
-    if lane.stack.0.iter().any(|m| !m.off) {
-        return Err(Decline::Modifiers);
-    }
+    lane_decline(part, lane)?;
     let head = source_head(part, lane, row, head_width, &hue("fg", colour), sources);
     let groups = || if lane.mute { ("TakeLaneName".to_owned(), "TakeLane".to_owned()) } else { (hue("title", colour), hue("body", colour)) };
     let boxes: Vec<ClipBox> = in_view(part, timeline)
@@ -276,7 +289,45 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+    use crate::model::{LaneId, Stack, Take, TakeId};
+    use crate::model::takes::ClipTakes;
+
+    /// A part with a clip lane of two takes, 1 that plays and 2, and a
+    /// clip on take 2 whose takes are `takes`.
+    fn lane_part(takes: serde_json::Value) -> Part {
+        let mut part = Part::new(100);
+        let mut lane = ClipLane::new(LaneId::new(130), TakeId::new(131), "midi".parse().expect("a kind"));
+        lane.takes.push(Take { id: TakeId::new(132), name: "2".into() });
+        part.lanes.push(lane.into());
+        let takes: ClipTakes = serde_json::from_value(takes).expect("takes");
+        let notes = ClipContent::Midi { notes: Default::default(), controls: Vec::new() };
+        part.clips.push(Arc::new(Clip { take: Some(TakeId::new(132)), takes: Some(Arc::new(takes)), ..Clip::new(140, notes) }));
+        part
+    }
+
+    #[test]
+    fn a_clip_lane_that_a_producer_writes_or_that_a_modifier_changes_declines() {
+        let derived = json!({ "active": 1, "list": [{ "name": "sung" }, { "name": "made", "provenance": { "producer": "test.up", "source": "b3:0000000000000000000000000000000000000000000000000000000000000000" } }] });
+        let source = json!({ "active": 0, "list": [{ "name": "sung" }, { "name": "made", "provenance": { "producer": "test.up", "source": "b3:0000000000000000000000000000000000000000000000000000000000000000" } }] });
+        let modifier = json!([{ "kind": "transpose", "params": { "semitones": 12 } }]);
+        let cases = [
+            ("a clip that plays a source take", source.clone(), None, Ok(())),
+            ("a clip on the take of the lane that does not play, which plays a derived take", derived, None, Err(Decline::Derived)),
+            ("a modifier of the lane that is on", source, Some(modifier), Err(Decline::Modifiers)),
+        ];
+        for (what, takes, stack, want) in cases {
+            let mut part = lane_part(takes);
+            if let Some(stack) = stack {
+                let stack: Stack = serde_json::from_value(stack).expect("a stack");
+                Arc::make_mut(part.clip_lanes_mut().next().expect("the lane")).stack = stack;
+            }
+            let lane = part.clip_lanes().next().expect("the lane");
+            assert_eq!(lane_decline(&part, lane), want, "{what}");
+        }
+    }
 
     #[test]
     fn the_head_of_a_take_lane_counts_its_pieces_in_the_longest_words_that_fit() {

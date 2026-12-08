@@ -333,6 +333,9 @@ local function timeline_case(case, parts)
   paw.opt.curve_glyphs = case.curve or "sextant"
   paw.lanes.open(parts.Auto, case.lanes == true)
   paw.lanes.open(parts.Lanes, case.lanes == true)
+  local audio_lane = paw.lanes.clip_lanes(parts.Lanes.id)[2]
+  parts.arm = parts.arm or audio_lane.arm
+  paw.api.lane_set(audio_lane.id, { arm = case.arm or parts.arm })
   for _, name in ipairs({ "Takes", "Vox" }) do
     paw.takes.show_lanes(parts[name].id, case.takes == name)
   end
@@ -438,6 +441,8 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 140, height = 3, zoom = 4, lanes = true, cursor = { "Lanes", 2 }, visual = "j" },
     { width = 60, height = 3, zoom = 2, lanes = true, cursor = { "Lanes", 2 }, visual = "jj", playhead = 1.5 },
     { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "Vj" },
+    -- the armed `R` as off, the input of an audio lane without `in `
+    { width = 140, height = 3, zoom = 2, lanes = true, arm = { armed = true, input = "1/2" } },
     { width = 120, height = 3, zoom = 2, takes = "Vox", declined = "a take of sound on a take lane" },
     {
       width = 120,
@@ -492,6 +497,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "curve",
       "curve_head",
       "takes",
+      "arm",
     }) do
       if case[key] then what = what .. ", " .. key end
     end
