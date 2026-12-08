@@ -3,10 +3,10 @@ id: TASK-718
 title: >-
   The GIF scenes of the config and the extensions: two broken scenes, the loop
   rule, and a path on screen
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T12:28:00Z'
-updated_date: '2026-12-08T13:41:00Z'
+updated_date: '2026-12-08T15:00:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -43,4 +43,6 @@ From the remake of the GIFs on 12-08 (check table: .orchestrator/reports/gifs-20
 
 <!-- SECTION:NOTES:BEGIN -->
 12-08: tui-config shows no bug of paw: the arrange view's own <leader>tS (lane.strip toggle) wins over a global paw.keymap.set; the scene now maps <leader>tn. tutor, loop rule of 10 extension scenes, rpp path (~/song.rpp, with a test) fixed in 053e31f. The sampler picker still showed a temp path: sent back.
+
+On main in merge 3f7b878926869 (2026-12-08), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

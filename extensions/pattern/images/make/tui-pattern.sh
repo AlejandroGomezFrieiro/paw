@@ -14,4 +14,6 @@ cap "\\tt again edits it: the clip follows the text"
 key backslash t t; pause 0.5; key ctrl+u; TYPE_DELAY=80 typ "a4 <c5 e5> e5*2 [g5 e5 d5] # legato 0.8"; pause 0.6
 key Return; pause 2.6
 key space space; pause 0.4
+cap "2u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "2"; key u; pause 1.0; keys 0.2 g s; pause 1.0
 rec_stop

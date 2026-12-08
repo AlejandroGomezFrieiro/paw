@@ -4,6 +4,14 @@ local command = paw.command
 
 local exists = paw.api.fs_exists
 
+local function tildes(paths)
+  local out = {}
+  for i, path in ipairs(paths) do
+    out[i] = paw.util.tilde(path)
+  end
+  return out
+end
+
 --- Whether words name a file rather than words to find an instrument by:
 --- a path, or a name with an instrument's extension.
 local function file_like(text)
@@ -49,7 +57,7 @@ function sampler.pick(part_id, query)
       return string.format("%-24s %-4s %s", i.name, i.format == "dspreset" and "DS" or "SFZ", i.folder)
     end,
     primary = function(i) return i.name end,
-    empty = "no instruments in " .. table.concat(roots, ", ") .. " (the folders are paw.opt.sampler_libraries)",
+    empty = "no instruments in " .. table.concat(tildes(roots), ", ") .. " (the folders are paw.opt.sampler_libraries)",
     on_choose = function(i) load(device, i.path) end,
     audition_key = "sampler.instrument",
     -- Reading a library takes a moment: wait a little longer before trying one.
@@ -60,21 +68,7 @@ function sampler.pick(part_id, query)
       paw.audition.phrase(part_id, sampler.phrase(d), { length = 4, label = d.name })
       return { label = sampler.summary(d), keep = function() loaded(d) end }
     end,
-    preview = function(i)
-      local lines = { { text = i.name, style = "Title" }, i.path }
-      local d = sampler.known(device)
-      if d and d.path == i.path then
-        if type(d.range) == "table" and d.range[1] then
-          lines[#lines + 1] = "plays " .. paw.music.name(d.range[1]) .. " to " .. paw.music.name(d.range[2])
-        end
-        for _, a in ipairs(d.articulations or {}) do
-          local ks = a.keyswitch and ("  keyswitch " .. paw.music.name(a.keyswitch)) or ""
-          lines[#lines + 1] = string.format("  %-24s %-6s%s", a.name, a.m2 or "", ks)
-        end
-        if #(d.warnings or {}) > 0 then lines[#lines + 1] = #d.warnings .. " things in the file are not played" end
-      end
-      return lines
-    end,
+    preview = function(i) return sampler.preview(device, i) end,
   })
 end
 

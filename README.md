@@ -141,7 +141,7 @@ mouse.
 
 ![The keys of a view, the leader's list, K on a clip, and :help](docs/images/tui-help.gif)
 
-![init.lua edited beside paw: :reload changes the playhead and adds a key](docs/images/tui-config.gif)
+![init.lua edited beside paw: :reload changes the playhead color and adds a key, Space tn adds a part with it, and u undoes the part](docs/images/tui-config.gif)
 
 </details>
 

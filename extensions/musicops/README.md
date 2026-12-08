@@ -15,7 +15,7 @@ paw.ext.load("/path/to/paw/extensions/musicops")   -- or link it into ~/.config/
 In the picture, `gzpie` arpeggiates every chord and `u` undoes it, and then
 `gzsie` strums the chords and `gzhie` humanizes them:
 
-![The demo song's chords in the piano roll: arpeggiated, undone, strummed, humanized, then played](images/tui-musicops.gif)
+![The demo song's chords in the piano roll: arpeggiated, undone, strummed, humanized, played, and the edits undone](images/tui-musicops.gif)
 
 All keys start with `gz`.
 

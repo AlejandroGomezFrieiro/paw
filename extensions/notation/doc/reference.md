@@ -813,7 +813,7 @@ the part that every key writes. No other state is necessary, because a move
 between staves is a move of the cursor, and an edit is an ordinary edit of
 the clip of that part (see [MIDI is the truth](#midi-is-the-truth)).
 
-![The quartet's score in the terminal: `((` and `))` go from instrument to instrument, the clarinet's staff marked and the others dimmed; a block over three staves, then gU on each](../images/tui-score.gif)
+![The quartet's score in the terminal: `((` and `))` go from instrument to instrument, the clarinet's staff marked and the others dimmed; a block over three staves, then gU on each, and u undoes it](../images/tui-score.gif)
 
 ![The score in the terminal, the clarinet's staff the one edited, the others dimmed](../images/tui-score-active.png)
 
