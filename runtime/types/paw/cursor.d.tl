@@ -6,6 +6,7 @@ local record M
   tick: integer
   want: integer
   set_tick: function(at: integer)
+  move_tick: function(at: integer)
   lens: function(): integer
   over: function(old: number, new: number): number
   stop: function(part: integer, beat: number): integer

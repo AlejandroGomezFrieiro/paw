@@ -11,7 +11,7 @@ use mlua::{Function, Table};
 
 use super::Reactor;
 use crate::api::{self, Entry, Operation};
-use crate::keymap::{Binding, Done, Edit, Fed, Grammar, Level, RegisterCommand, Said, Target, Typed, Typing, Undo};
+use crate::keymap::{Binding, Done, Edit, Fed, Grammar, Level, Mode, RegisterCommand, Said, Target, Typed, Typing, Undo};
 use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
@@ -92,11 +92,17 @@ impl Reactor<'_> {
                 Ok(Taken::Kernel)
             }
             Fed::Runs { action, binding } => {
+                let moves = action.moves_cursor_only() && mode == Mode::Normal;
                 if !api::run_action(self.shared, action, binding.jump) {
                     return Ok(Taken::Lua);
                 }
                 let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
-                self.ran(&binding, &typed, key, source);
+                self.noted(&binding, &typed, key, source);
+                if moves {
+                    api::ask_move(self.shared);
+                } else {
+                    api::ask_redraw(self.shared);
+                }
                 Ok(Taken::Kernel)
             }
             Fed::Operates { operator, target } => self.operate(seat, &operator, &target, key, source),
@@ -275,6 +281,12 @@ impl Reactor<'_> {
     /// when no key before it in the run named it, and the step keeps the
     /// keys that the seat typed.
     fn ran(&self, binding: &Rc<Binding>, typed: &Typing, key: &str, source: Source) {
+        self.noted(binding, typed, key, source);
+        api::ask_redraw(self.shared);
+    }
+
+    /// Keep the keys of `binding` that ran for its undo step and the log.
+    fn noted(&self, binding: &Rc<Binding>, typed: &Typing, key: &str, source: Source) {
         {
             let mut session = self.shared.session.borrow_mut();
             if binding.joins.undo == Undo::Own && binding.grammar != Grammar::Operator {
@@ -290,7 +302,6 @@ impl Reactor<'_> {
         if let Some(line) = &binding.log {
             self.shared.log(tracing::Level::DEBUG, line.clone());
         }
-        api::ask_redraw(self.shared);
     }
 
     /// The frame of a key that only waits: the lines that show the keys,

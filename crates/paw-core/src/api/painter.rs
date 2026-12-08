@@ -68,6 +68,32 @@ pub(crate) struct PaintWindow {
     ranges: Vec<Range>,
 }
 
+/// Where the cursor is after a move of the cursor alone
+/// (`paw.api.arrange_moved`): its cell, its part and its clip, as the
+/// fields of the same names of [`PaintWindow`].
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct MovedCursor {
+    #[serde(default)]
+    cursor: Option<CursorCell>,
+    #[serde(default)]
+    cursor_part: Option<Id>,
+    #[serde(default)]
+    cursor_clip: Option<Id>,
+}
+
+/// What a paint does with the meters and the playhead, the overlays of
+/// the kernel over a window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Overlays {
+    /// Live parts of the screen: the screen lists its live parts.
+    Live,
+    /// Cells of the frame.
+    Cells,
+    /// None: they are the live parts of the frame before, which the
+    /// kernel draws again over the window after (a move of the cursor).
+    Kept,
+}
+
 /// The cell of the cursor in the columns of the timeline: its first
 /// column, its columns, and its highlight group.
 #[derive(Deserialize, JsonSchema)]
@@ -150,6 +176,13 @@ pub(crate) struct PaintedWindow {
     live: u32,
 }
 
+impl PaintedWindow {
+    /// No rows: the painter declined the window for `reason`.
+    fn declined(reason: String) -> Self {
+        Self { declined: Some(reason), rows: Vec::new(), caret: None, live: 0 }
+    }
+}
+
 /// What a row drawn by the painter gives the view, in the lines and the
 /// columns of the window: the cells of its head that a press reaches.
 #[derive(Serialize, JsonSchema)]
@@ -198,8 +231,8 @@ impl WindowRow {
 
 /// Draw the rows of `paint` on the grid, or nothing when the painter
 /// declines the window.
-fn paint_window(sh: &Shared, paint: &PaintWindow, live: bool) -> PaintedWindow {
-    let declined = |decline: Decline| PaintedWindow { declined: Some(decline.to_string()), rows: Vec::new(), caret: None, live: 0 };
+fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> PaintedWindow {
+    let declined = |decline: Decline| PaintedWindow::declined(decline.to_string());
     let map = super::rows::row_map(sh, paint.window);
     let facts = WindowFacts { other_heads: paint.other_heads, layers: paint.layers };
     if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, facts) {
@@ -283,14 +316,16 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, live: bool) -> PaintedWindow {
     drop(grid);
     drop(highlights);
     drop(session);
-    let live = meters.into_iter().filter(|meter| show_live(sh, LiveOverlay::Meter(meter.clone()), live)).count();
+    let live = show_meters(sh, meters, overlays);
     let crossed = painted
         .iter()
         .filter_map(|row| Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered: row.body.as_ref()?.covered.clone() }))
         .collect();
     let timeline = Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) };
     let playhead = PlayheadBase { area: timeline, clip, from: axis.left, per: axis.zoom, rows: crossed, glyph: look.playhead, cap: look.cap };
-    sh.screen.last_over.borrow_mut().insert(paint.window, LastOver { heads: heads_over, playhead });
+    if overlays != Overlays::Kept {
+        sh.screen.last_over.borrow_mut().insert(paint.window, LastOver { heads: heads_over, playhead });
+    }
     PaintedWindow {
         declined: None,
         rows: painted.iter().map(|row| PaintedRowOut::of(row, paint.column)).collect(),
@@ -402,6 +437,17 @@ fn scope_fills(scope: Span, boxes: &[Rect], place: Place) -> Vec<Fill> {
     fills
 }
 
+/// Draw the meters of a window as `overlays` says, and give how many are
+/// live parts of the screen.
+fn show_meters(sh: &Shared, meters: Vec<Meter>, overlays: Overlays) -> usize {
+    match overlays {
+        Overlays::Kept => 0,
+        Overlays::Live | Overlays::Cells => {
+            meters.into_iter().filter(|meter| show_live(sh, LiveOverlay::Meter(meter.clone()), overlays == Overlays::Live)).count()
+        }
+    }
+}
+
 /// Draw `overlay` as a live part of the screen when the screen lists its
 /// live parts (`live`), else as cells. True when it is a live part.
 fn show_live(sh: &Shared, overlay: LiveOverlay, live: bool) -> bool {
@@ -457,6 +503,21 @@ fn draw_last_over(sh: &Shared, window: WindowId, labels: Vec<[i32; 2]>, follow: 
     u32::from(show_live(sh, LiveOverlay::Playhead(over.playhead.with_labels(labels, follow)), live))
 }
 
+/// Draw the window `window` kept from the last whole frame again with the
+/// cursor `moved` (`paw.api.arrange_moved`).
+fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWindow {
+    let Some(mut paint) = sh.screen.kept_paint.borrow_mut().remove(&window) else {
+        return PaintedWindow::declined("the last whole frame did not paint the window".to_owned());
+    };
+    let MovedCursor { cursor, cursor_part, cursor_clip } = moved;
+    (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
+    let painted = paint_window(sh, &paint, Overlays::Kept);
+    if painted.declined.is_none() {
+        sh.screen.kept_paint.borrow_mut().insert(window, paint);
+    }
+    painted
+}
+
 functions! {
     /// Draw the heads and the timelines of the rows of a window of the
     /// arrange view, and the head of the master, from the row map of the
@@ -468,7 +529,23 @@ functions! {
     /// does not draw, it draws nothing and says why (`declined`): then the
     /// view draws the whole window.
     fn arrange_paint(_, sh, window: Data<PaintWindow>, live: bool) -> PaintedWindow {
-        Ok(paint_window(&sh, &window.0, live))
+        let paint = window.0;
+        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells });
+        let mut kept = sh.screen.kept_paint.borrow_mut();
+        if live && painted.declined.is_none() {
+            kept.insert(paint.window, paint);
+        } else {
+            kept.remove(&paint.window);
+        }
+        Ok(painted)
+    }
+    /// Draw the window `window` that `arrange_paint` drew with its live
+    /// parts in the last whole frame again, with the cursor at `moved`: the
+    /// frame of a move of the cursor alone (`paw._kernel.moved`). The
+    /// meters and the playhead stay the live parts of the frame before.
+    /// Declines when the last whole frame did not paint the window so.
+    fn arrange_moved(_, sh, window: WindowId, moved: Data<MovedCursor>) -> PaintedWindow {
+        Ok(paint_moved(&sh, window, moved.0))
     }
     /// Draw what goes last over the window `window` that the painter drew
     /// in this frame: the ranges of whole rows of visual mode over the

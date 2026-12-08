@@ -1781,6 +1781,8 @@ local record schema
     modifier_jobs: integer
     --- A click, a drag or a scroll of the mouse.
     mouse: integer
+    --- A frame of a move of the cursor alone: the window with the keyboard draws what shows the cursor again. True when it did, false for a whole frame.
+    moved: integer
     --- An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.
     operator: integer
     --- Text pasted into a terminal.
@@ -2234,6 +2236,15 @@ local record schema
   record ModifierScope
     from: number
     to: number
+  end
+
+  --- Where the cursor is after a move of the cursor alone
+  --- (`paw.api.arrange_moved`): its cell, its part and its clip, as the
+  --- fields of the same names of [`PaintWindow`].
+  record MovedCursor
+    cursor: CursorCell
+    cursor_clip: integer
+    cursor_part: integer
   end
 
   --- A row of a view that a name matches: a part's name (no `start`), or the
@@ -4466,6 +4477,7 @@ local record schema
     type MidiPort = MidiPort
     type Modifier = Modifier
     type ModifierScope = ModifierScope
+    type MovedCursor = MovedCursor
     type NameHit = NameHit
     type Native = Native
     type NestExported = NestExported

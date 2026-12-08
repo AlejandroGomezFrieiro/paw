@@ -30,9 +30,9 @@ pub(crate) struct Moves {
     pub counting: bool,
 }
 
-/// The counts of frames (`paw.api.ui_frames`): whole, live, and live that
-/// changed no cell.
-pub(crate) type FrameCounts = [u64; 3];
+/// The counts of frames (`paw.api.ui_frames`): whole, live, live that
+/// changed no cell, and moves of the cursor alone.
+pub(crate) type FrameCounts = [u64; 4];
 
 /// The state of the ticker.
 #[derive(Debug)]
@@ -148,7 +148,7 @@ impl Ticker {
         }
         let unchanged = self.last_frames.replace(frames).is_some_and(|before| {
             let drawn = frames[1] - before[1];
-            frames[0] == before[0] && drawn > 0 && frames[2] - before[2] == drawn
+            frames[0] == before[0] && frames[3] == before[3] && drawn > 0 && frames[2] - before[2] == drawn
         });
         self.still = if unchanged { self.still + 1 } else { 0 };
         if self.still >= STILL_TICKS && self.only_poked(moves) {
@@ -179,8 +179,8 @@ mod tests {
         ticker.set_fps(50.0);
         ticker.look(PLAYING, at(0));
         assert_eq!(ticker.due(), Some(at(20)));
-        assert!(!ticker.tick(PLAYING, at(19), [1, 0, 0], || false), "not due yet");
-        assert!(ticker.tick(PLAYING, at(20), [1, 0, 0], || false));
+        assert!(!ticker.tick(PLAYING, at(19), [1, 0, 0, 0], || false), "not due yet");
+        assert!(ticker.tick(PLAYING, at(20), [1, 0, 0, 0], || false));
         assert_eq!(ticker.due(), Some(at(40)));
     }
 
@@ -199,14 +199,14 @@ mod tests {
         ticker.look(STOPPED, at(50));
         let mut now = 100;
         let mut frames = 0;
-        while ticker.tick(STOPPED, at(now), [1, frames, 0], || false) {
+        while ticker.tick(STOPPED, at(now), [1, frames, 0, 0], || false) {
             frames += 1;
             now += 100;
         }
         assert_eq!(now, 1600, "the frames end after the time of a stop");
         ticker.poke(Duration::from_millis(200), STOPPED, at(now));
-        assert!(ticker.tick(STOPPED, at(now + 100), [1, frames, 0], || true), "a poke wakes it");
-        assert!(ticker.tick(STOPPED, at(now + 200), [1, frames + 1, 0], || true), "a lit meter keeps it past its poke");
+        assert!(ticker.tick(STOPPED, at(now + 100), [1, frames, 0, 0], || true), "a poke wakes it");
+        assert!(ticker.tick(STOPPED, at(now + 200), [1, frames + 1, 0, 0], || true), "a lit meter keeps it past its poke");
     }
 
     #[test]
@@ -216,7 +216,7 @@ mod tests {
         ticker.listen(true, STOPPED, at(0));
         let mut now = 10;
         for n in 0..=STILL_TICKS {
-            assert!(ticker.tick(STOPPED, at(now), [1, u64::from(n), u64::from(n)], || false));
+            assert!(ticker.tick(STOPPED, at(now), [1, u64::from(n), u64::from(n), 0], || false));
             now += 10;
         }
         assert_eq!(ticker.due(), Some(at(now - 10) + SLOW), "a listening part goes on, slower");
@@ -225,7 +225,7 @@ mod tests {
         ticker.poke(Duration::from_secs(60), STOPPED, at(0));
         let mut now = 10;
         let mut n = 0;
-        while ticker.tick(STOPPED, at(now), [1, n, n], || false) {
+        while ticker.tick(STOPPED, at(now), [1, n, n, 0], || false) {
             n += 1;
             now += 10;
         }
