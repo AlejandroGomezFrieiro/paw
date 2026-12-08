@@ -173,6 +173,18 @@ test("files: a name changed is a rename, in the plan, and one `y` does it", func
   eq(row_of("kick-old.wav") > 0, true, "and the buffer reads it again")
 end)
 
+test("files: a folder under the home folder shows with a tilde in the message of :w", function()
+  start()
+  local dir = T.home() .. "/shown-" .. T.scratch_id
+  sh("mkdir -p '" .. dir .. "' && printf x > '" .. dir .. "/a.wav'")
+  after(function() sh("rm -rf '" .. dir .. "'") end)
+  open(dir)
+  edit(row_of("a.wav"), "b.wav")
+  write()
+  local all = paw.ui.messages()
+  eq(all[#all].text, "paw://files~/shown-" .. T.scratch_id .. " written: 1 change, one undo step", "the message")
+end)
+
 test("files: a path in the name moves the file, making the folders it needs", function()
   start()
   open(root)

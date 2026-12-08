@@ -92,6 +92,13 @@ test("sampler: an instrument is summed up by name, format and articulations", fu
   eq(s.summary({ path = "/x.sfz", error = "missing" }), "cannot read /x.sfz", "missing")
 end)
 
+test("sampler: a file in the home folder shows as ~ in the preview and in the error", function()
+  local s = load()
+  local file = T.home() .. "/lib/Piano.sfz"
+  eq(s.preview("none", { name = "Piano", path = file })[2], "~/lib/Piano.sfz", "the preview")
+  eq(s.summary({ path = file, error = "missing" }), "cannot read ~/lib/Piano.sfz", "the error")
+end)
+
 test("sampler: the phrase a picker plays stays inside the instrument's range", function()
   local s = load()
   for _, range in ipairs({ { 55, 105 }, { 36, 40 }, { 60, 60 } }) do

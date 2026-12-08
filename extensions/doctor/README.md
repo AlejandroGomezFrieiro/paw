@@ -11,7 +11,7 @@ report exists, the report also shows what changed.
 paw.ext.load("/path/to/paw/extensions/doctor")   -- config/init.lua has this line
 ```
 
-![:doctor on the null backend with a test signal: the page of checks, then :doctor unattended runs the checks of the sound system, input levels and dropouts](images/tui-doctor.gif)
+![:doctor on the null backend with a test signal: the page of checks, then :doctor unattended runs the checks of the sound system, input levels and dropouts. :doctor.close closes the page](images/tui-doctor.gif)
 
 ## Try it
 

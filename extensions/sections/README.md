@@ -14,7 +14,7 @@ applies to every part and is one undo step.
 paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
 ```
 
-![The demo song named Intro and Verse with \Sa, [[ and ]] going between them, \S& repeats the verse after itself on every part, and u](images/tui-sections.gif)
+![The demo song named Intro and Verse with \Sa, [[ and ]] going between them, \S& repeats the verse after itself on every part, and u undoes it, and 2u takes the names away](images/tui-sections.gif)
 
 ## Try it
 

@@ -71,10 +71,29 @@ function M.load(device, path)
   return d
 end
 
+--- The lines of the picker's preview for an instrument of the list: its
+--- name, where it is (a file in the home folder shows as `~/...`), and, for
+--- the one that is loaded, its range and articulations.
+function M.preview(device, i)
+  local lines = { { text = i.name, style = "Title" }, paw.util.tilde(i.path) }
+  local d = M.known(device)
+  if d and d.path == i.path then
+    if type(d.range) == "table" and d.range[1] then
+      lines[#lines + 1] = "plays " .. paw.music.name(d.range[1]) .. " to " .. paw.music.name(d.range[2])
+    end
+    for _, a in ipairs(d.articulations or {}) do
+      local ks = a.keyswitch and ("  keyswitch " .. paw.music.name(a.keyswitch)) or ""
+      lines[#lines + 1] = string.format("  %-24s %-6s%s", a.name, a.m2 or "", ks)
+    end
+    if #(d.warnings or {}) > 0 then lines[#lines + 1] = #d.warnings .. " things in the file are not played" end
+  end
+  return lines
+end
+
 --- A few words on an instrument: "Violins · SFZ · 3 articulations".
 function M.summary(d)
   if not d then return "not running" end
-  if d.error then return "cannot read " .. (d.path ~= "" and d.path or "the instrument") end
+  if d.error then return "cannot read " .. (d.path ~= "" and paw.util.tilde(d.path) or "the instrument") end
   if not d.name or d.name == "" then return "no instrument yet" end
   local words = { d.name, M.FORMATS[d.format] or d.format }
   local arts = d.articulations and #d.articulations or 0

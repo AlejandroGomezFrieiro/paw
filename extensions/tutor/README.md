@@ -14,7 +14,7 @@ beside the keyboard, [Keys, by idea](../../docs/reference/keys.md).
 paw.ext.load("/path/to/paw/extensions/tutor")   -- in ~/.config/paw/init.lua
 ```
 
-![:tutor! opens lesson 1 in a practice project: the introduction, then the panel along the bottom. It tells which key to press and sees each step done](images/tui-tutor.gif)
+![:tutor! opens lesson 1 in a practice project: the introduction, then the panel along the bottom. It tells which key to press and sees each step done, and the tutor closes again](images/tui-tutor.gif)
 
 ## Try it
 

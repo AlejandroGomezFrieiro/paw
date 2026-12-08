@@ -320,7 +320,7 @@ function M.register(spec: M.Spec): string
         string.format(
           "%s %s: %d parts, %d clips, %d plugins",
           opts.merge and "imported" or "opened",
-          path,
+          paw.util.tilde(path),
           #result.parts,
           result.clips,
           result.devices
@@ -330,7 +330,7 @@ function M.register(spec: M.Spec): string
   end
   if spec.export ~= false then
     f.export = function(path: string, opts: formats.Options): formats.Result
-      return M.said(module().export(path, words(opts.args)), "wrote " .. path) as formats.Said
+      return M.said(module().export(path, words(opts.args)), "wrote " .. paw.util.tilde(path)) as formats.Said
     end
   end
   return paw.formats.register(f)
