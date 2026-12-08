@@ -15,6 +15,7 @@ local record api
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
    arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+   arrange_paint: function(window: types.PaintWindow): types.PaintedWindow
    arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
    arrange_ripple: function(part: integer, from: number, by: number)
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
@@ -639,9 +640,7 @@ local record api
    ui_line_redraws: function(): integer
    ui_listening: function(listening: boolean)
    ui_live_lua: function(ask: boolean)
-   ui_meter_held: function(part: integer, held: boolean)
    ui_mouse: function(on: boolean)
-   ui_painted_snapshot: function(heads: types.PaintHeads): types.PaintedSnapshot
    ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement
    ui_poke: function(ms?: number)
    ui_redraw: function()

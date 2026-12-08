@@ -74,6 +74,9 @@ local record M
   draw_lane_row: function(row: LaneRow)
   scope: function(part: integer): string
   describe: function(part: integer): {string}
+  keep_core_pieces: function()
+  core_only: function(): boolean
+  kernel_hits: function(part: integer, map: types.RowMap, hits: {types.HeadHit}, out: {Hit})
   of_lane: function(part: integer, lane: types.ClipLane): Head
   draw_lane: function( buf: Buf, x: integer, y: integer, w: integer, part: types.Part, lane: types.ClipLane, selected: boolean )
 end

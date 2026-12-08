@@ -4,8 +4,8 @@
 //! of each row that it drew while what the row shows stays the same.
 //!
 //! The painter draws what the default head and the timeline of the Lua
-//! runtime draw, cell for cell. It declines a row that shows something
-//! that it cannot draw yet: then Lua draws the row.
+//! runtime draw, cell for cell. It declines a window that shows something
+//! that it cannot draw yet: then Lua draws the whole window.
 
 mod body;
 mod canvas;
@@ -15,21 +15,25 @@ mod head;
 mod tests;
 mod time;
 mod wave;
+mod window;
 
+use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use paw_scene::cells::{Cells, Style};
+use paw_scene::cells::Style;
 use paw_scene::description::{ViewDescription, WaveScale};
 use thiserror::Error;
 
 use crate::model::Id;
 use crate::model::graph::Role;
 use crate::session::Session;
+use crate::view_state::WindowId;
 
-pub(crate) use body::{BodyRow, Member, Timeline};
-pub(crate) use head::{Curves, Flags, HeadFacts, HeadPaint, Inputs};
+pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
+pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use time::TimeAxis;
+pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
 
 /// Why the painter does not draw a row: Lua draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
@@ -50,10 +54,6 @@ pub(crate) enum Decline {
     Frozen,
     #[error("the return row of a subproject")]
     Return,
-    #[error("a part that sounds")]
-    Sounds,
-    #[error("a meter that holds a peak")]
-    HeldPeak,
     #[error("the first row of a closed fold")]
     Fold,
     #[error("a head that names its input")]
@@ -84,6 +84,12 @@ pub(crate) enum Decline {
     Pixels,
     #[error("a clip whose sound is being made again")]
     Stretching,
+    #[error("a row of a lane, a take or a clip lane")]
+    LaneRow,
+    #[error("a head of an extension or of the user")]
+    Head,
+    #[error("the volume curve of the master")]
+    MasterCurve,
 }
 
 /// The glyphs and the colors of the description of the arrange view.
@@ -185,10 +191,12 @@ fn hue(name: &str, colour: &str) -> String {
     format!("Hue_{name}_{}", &colour[1..])
 }
 
-/// A row of a part that a window shows: the part, its lines, whether the
-/// cursor is on it, and whether it stands for a closed fold of parts.
+/// A row of a part that a window shows: the window, the part, its lines,
+/// whether the cursor is on it, and whether it stands for a closed fold of
+/// parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HeadRow {
+    pub window: WindowId,
     pub part: Id,
     pub height: u16,
     pub selected: bool,
@@ -196,11 +204,13 @@ pub(crate) struct HeadRow {
 }
 
 /// What the painter reads besides the row and the model: the look and its
-/// revision, the color mode, and the styles of the highlight groups by
-/// name.
+/// revision, the color of the master, the color mode, and the styles of
+/// the highlight groups by name.
 pub(crate) struct Sources<'a> {
     pub look: &'a Look,
     pub look_revision: u64,
+    /// The color of the master in the theme (`#rrggbb`).
+    pub master_colour: &'a str,
     /// The colors of the theme in 24 bits, whatever the terminal shows.
     pub full_colour: bool,
     pub styles: &'a dyn Fn(&str) -> Style,
@@ -208,9 +218,11 @@ pub(crate) struct Sources<'a> {
     pub known: &'a dyn Fn(&str) -> bool,
 }
 
-/// Where a row is kept: a part at one size, with or without the cursor.
+/// Where a row is kept: a part in a window at one size, with or without
+/// the cursor. Two windows keep their own rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Place {
+    window: WindowId,
     part: Id,
     width: u16,
     height: u16,
@@ -236,10 +248,8 @@ const KEEP: usize = 1024;
 /// cells of each row that it drew.
 #[derive(Default)]
 pub(crate) struct RowPainter {
-    kept: HashMap<Place, (Stamp, Cells)>,
-    bodies: HashMap<Place, (body::Stamp, Cells)>,
-    /// The parts whose meter holds a peak that Lua draws.
-    held: HashSet<Id>,
+    kept: HashMap<Place, (Stamp, Rc<HeadCells>)>,
+    bodies: HashMap<Place, (body::Stamp, Rc<BodyCells>)>,
     /// How many heads it drew, and did not take from the kept rows.
     pub drawn: u64,
     /// How many timelines of rows it drew, and did not take from the kept
@@ -254,32 +264,15 @@ impl RowPainter {
         self.bodies.clear();
     }
 
-    /// Whether the meter of `part` holds a peak, which Lua keeps and
-    /// draws: the painter does not draw the row of such a part.
-    pub(crate) fn hold(&mut self, part: Id, held: bool) {
-        if held {
-            self.held.insert(part);
-        } else {
-            self.held.remove(&part);
-        }
-    }
-
     /// The cells of the head of `row`, `width` columns wide: the kept
     /// cells when what the row shows is the same, else new cells.
     ///
     /// # Errors
     ///
     /// The row shows what the painter cannot draw.
-    pub(crate) fn head(&mut self, row: HeadRow, width: u16, session: &Session, sources: &Sources) -> Result<&Cells, Decline> {
+    pub(crate) fn head(&mut self, row: HeadRow, width: u16, session: &Session, sources: &Sources) -> Result<Rc<HeadCells>, Decline> {
         let project = &session.doc.project;
         let part = project.part(row.part).ok_or(Decline::NoPart)?;
-        let (left, right) = session.meter(row.part);
-        if left.max(right) > 1e-5 {
-            return Err(Decline::Sounds);
-        }
-        if self.held.contains(&row.part) {
-            return Err(Decline::HeldPeak);
-        }
         if row.fold {
             return Err(Decline::Fold);
         }
@@ -292,18 +285,23 @@ impl RowPainter {
             look: sources.look_revision,
             full_colour: sources.full_colour,
         };
-        let place = Place { part: row.part, width, height: row.height, selected: row.selected };
+        let place = Place { window: row.window, part: row.part, width, height: row.height, selected: row.selected };
         if self.kept.len() >= KEEP && !self.kept.contains_key(&place) {
             self.kept.clear();
         }
         match self.kept.entry(place) {
-            Entry::Occupied(kept) if kept.get().0 == stamp => Ok(&kept.into_mut().1),
+            Entry::Occupied(kept) if kept.get().0 == stamp => Ok(Rc::clone(&kept.get().1)),
             entry => {
-                let facts = facts(session, part, index, sources)?;
-                let paint = HeadPaint { facts: &facts, look: sources.look, width, height: row.height, selected: row.selected };
-                let cells = paint.cells(sources.styles)?;
+                let (facts, kind) = if row.part == project.master.id() {
+                    (master_facts(session, part, sources)?, HeadKind::Master)
+                } else {
+                    (facts(session, part, index, sources)?, HeadKind::Part)
+                };
+                let paint = HeadPaint { facts: &facts, look: sources.look, kind, width, height: row.height, selected: row.selected };
+                let cells = Rc::new(paint.cells(sources.styles)?);
                 self.drawn += 1;
-                Ok(&entry.insert_entry((stamp, cells)).into_mut().1)
+                entry.insert_entry((stamp, Rc::clone(&cells)));
+                Ok(cells)
             }
         }
     }
@@ -343,15 +341,34 @@ fn colour_of<'a>(session: &Session, part: &'a crate::model::Part, index: usize, 
     Ok(colour)
 }
 
+/// What the head of the master shows.
+///
+/// # Errors
+///
+/// The color of the master has no highlight group yet.
+fn master_facts(session: &Session, master: &crate::model::Part, sources: &Sources) -> Result<HeadFacts, Decline> {
+    let colour = master.color.as_deref().filter(|colour| is_colour(colour)).unwrap_or(sources.master_colour);
+    if !is_colour(colour) || !(sources.known)(&hue("fg", colour)) {
+        return Err(Decline::NoHue);
+    }
+    head_facts(session, master, hue("fg", colour))
+}
+
 /// What the head of `part` shows, at place `index` of the part list.
 ///
 /// # Errors
 ///
 /// The part is one that the painter cannot draw.
 fn facts(session: &Session, part: &crate::model::Part, index: usize, sources: &Sources) -> Result<HeadFacts, Decline> {
+    let hue = hue("fg", colour_of(session, part, index, sources)?);
+    head_facts(session, part, hue)
+}
+
+/// What the head of `part`, in the color of the highlight group `hue`,
+/// shows.
+fn head_facts(session: &Session, part: &crate::model::Part, hue: String) -> Result<HeadFacts, Decline> {
     let project = &session.doc.project;
     let id = part.id();
-    let hue = hue("fg", colour_of(session, part, index, sources)?);
     let name_of = |to: Id| project.part(to).map(|t| t.name.clone());
     let lanes: Vec<_> = part.curve_lanes().collect();
     Ok(HeadFacts {

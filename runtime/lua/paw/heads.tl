@@ -186,6 +186,9 @@ local record M
   draw_lane_row: function(row: LaneRow)
   scope: function(part: integer): string
   describe: function(part: integer): {string}
+  keep_core_pieces: function()
+  core_only: function(): boolean
+  kernel_hits: function(part: integer, map: types.RowMap, hits: {types.HeadHit}, out: {Hit})
 end
 M.draws = 0
 M.out = {}
@@ -322,6 +325,35 @@ local core: {Head: boolean} = setmetatable({}, {__mode = "k"})
 function M.builtin(name: string, spec: Head): Head
   core[spec] = true
   return M.define(name, spec)
+end
+
+--- The pieces of the core by name (paw/heads/pieces.tl), as they were
+--- when the heads of the core were defined.
+local core_pieces: {string: Piece} = {}
+
+--- Keep the pieces defined now as the pieces of the core
+--- (paw/heads/default.tl calls it once, after it loads them).
+function M.keep_core_pieces()
+  core_pieces = M.pieces:entries()
+end
+
+--- Whether the heads that the painter of the kernel draws are the heads
+--- of the core with the pieces of the core: no extension and no user
+--- replaced the default head, the head of the master or one of the
+--- pieces, and none of them is out.
+function M.core_only(): boolean
+  for _, name in ipairs({"default", "master"}) do
+    local head = M.heads:get(name)
+    if not (head and core[head]) or M.out[name] then
+      return false
+    end
+  end
+  for name, piece in pairs(core_pieces) do
+    if M.pieces:get(name) ~= piece then
+      return false
+    end
+  end
+  return true
 end
 
 --- Remove a head, so that the head it hid, if there's one, comes back.
@@ -792,6 +824,36 @@ function M.draw(row: Row): {Hit}
     }
   end
   return out
+end
+
+--- What a press on a cell of a head that the kernel drew does, by the
+--- gesture that the kernel names (`paw.api.arrange_paint`).
+local presses: {string: HeadAction} = {
+  mute = function(s: Subject, e: contracts.MouseEvent) M.gestures.flag(s, e, "mute") end,
+  solo = function(s: Subject, e: contracts.MouseEvent) M.gestures.flag(s, e, "solo") end,
+  armed = function(s: Subject, e: contracts.MouseEvent) M.gestures.flag(s, e, "armed") end,
+  monitor = function(s: Subject, e: contracts.MouseEvent) M.gestures.flag(s, e, "monitor") end,
+  input = function(s: Subject, e: contracts.MouseEvent) M.gestures.input(s, e) end,
+  volume = function(s: Subject, e: contracts.MouseEvent) M.gestures.volume(s, e) end,
+  peak = function(s: Subject, e: contracts.MouseEvent) M.gestures.peak(s, e) end,
+  pan = function(s: Subject, e: contracts.MouseEvent) M.gestures.pan(s, e) end,
+}
+
+--- Add to `out` the hits of the head of `part` that the kernel drew,
+--- as `M.draw` gives them. `map` is the row map of the window.
+function M.kernel_hits(part: integer, map: types.RowMap, hits: {types.HeadHit}, out: {Hit})
+  local subject = M.subject(part, map)
+  for _, h in ipairs(hits) do
+    out[#out + 1] = {
+      x = h.x,
+      y = h.y,
+      w = h.w,
+      h = h.h,
+      action = presses[h.gesture as string],
+      name = h.gesture as string,
+      subject = subject,
+    }
+  end
 end
 
 --- Draw the head of a lane's row: an automation lane or the tempo lane.

@@ -105,6 +105,17 @@ local record schema
     "closed"
   end
 
+  enum Gesture
+    "mute"
+    "solo"
+    "armed"
+    "monitor"
+    "input"
+    "volume"
+    "peak"
+    "pan"
+  end
+
   enum Grammar
     "key"
     "motion"
@@ -443,13 +454,6 @@ local record schema
     "notes"
     "control"
     "key"
-  end
-
-  record Area
-    h: integer
-    w: integer
-    x: integer
-    y: integer
   end
 
   record ArrangeRow
@@ -846,11 +850,6 @@ local record schema
     want: integer
   end
 
-  record DeclinedRow
-    part: integer
-    reason: string
-  end
-
   record Device
     bypass: boolean
     editor: EditorState
@@ -1154,6 +1153,14 @@ local record schema
     pitch: integer
     start: number
     velocity: integer
+  end
+
+  record HeadHit
+    gesture: Gesture
+    h: integer
+    w: integer
+    x: integer
+    y: integer
   end
 
   record HeardLanes
@@ -1646,46 +1653,42 @@ local record schema
     r1: integer
   end
 
-  record PaintHeads
-    bottom: integer
-    rows: {PaintRow}
-    timeline: PaintTimeline
-    top: integer
-    width: integer
-    x: integer
-  end
-
-  record PaintRow
-    cursor_below: boolean
-    fold: boolean
+  record PaintRect
     h: integer
-    in_place: boolean
-    part: integer
-    selected: boolean
+    w: integer
+    x: integer
     y: integer
   end
 
-  record PaintTimeline
-    caret: Area
+  record PaintWindow
+    buffer: PaintRect
     chosen: {ChosenClip}
+    clip: PaintRect
+    column: integer
     cursor_clip: integer
-    folds: boolean
+    cursor_part: integer
+    heads: integer
     layers: boolean
-    nested: boolean
+    master: WindowRow
+    master_colour: string
+    other_heads: boolean
     recording: boolean
+    rows: {WindowRow}
     scope: Span
-    width: integer
+    timeline_width: integer
+    timeline_x: integer
     window: integer
-    x: integer
   end
 
-  record PaintedSnapshot
-    bodies_declined: {DeclinedRow}
-    bodies_drawn: integer
-    cells: {string}
-    declined: {DeclinedRow}
-    drawn: integer
-    text: {string}
+  record PaintedRow
+    covered: {{integer}}
+    hits: {HeadHit}
+    meter: PaintRect
+  end
+
+  record PaintedWindow
+    declined: string
+    rows: {PaintedRow}
   end
 
   record ParamInfo
@@ -2585,6 +2588,12 @@ local record schema
     level: integer
   end
 
+  record WindowRow
+    h: integer
+    part: integer
+    y: integer
+  end
+
   record WindowTime
     clip: integer
     folds: boolean
@@ -2615,6 +2624,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type Gesture = Gesture
     type Grammar = Grammar
     type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
@@ -2663,7 +2673,6 @@ local record schema
     type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
-    type Area = Area
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
@@ -2705,7 +2714,6 @@ local record schema
     type CueState = CueState
     type Cues = Cues
     type Cursor = Cursor
-    type DeclinedRow = DeclinedRow
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
@@ -2742,6 +2750,7 @@ local record schema
     type HarmonyQuality = HarmonyQuality
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
+    type HeadHit = HeadHit
     type HeardLanes = HeardLanes
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
@@ -2803,10 +2812,10 @@ local record schema
     type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
-    type PaintHeads = PaintHeads
-    type PaintRow = PaintRow
-    type PaintTimeline = PaintTimeline
-    type PaintedSnapshot = PaintedSnapshot
+    type PaintRect = PaintRect
+    type PaintWindow = PaintWindow
+    type PaintedRow = PaintedRow
+    type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part
@@ -2907,6 +2916,7 @@ local record schema
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WindowFolds = WindowFolds
+    type WindowRow = WindowRow
     type WindowTime = WindowTime
     type WireEnd = WireEnd
   end

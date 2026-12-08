@@ -120,6 +120,20 @@ local record schema
     "closed"
   end
 
+  --- What a press on a cell of a head does (`paw.heads.gestures`): a switch
+  --- of the part, the input menu, the volume, the clip light of the meter,
+  --- the pan.
+  enum Gesture
+    "mute"
+    "solo"
+    "armed"
+    "monitor"
+    "input"
+    "volume"
+    "peak"
+    "pan"
+  end
+
   --- What a binding is in the grammar of keys.
   enum Grammar
     "key"
@@ -517,14 +531,6 @@ local record schema
     "notes"
     "control"
     "key"
-  end
-
-  --- A rectangle of cells of the screen.
-  record Area
-    h: integer
-    w: integer
-    x: integer
-    y: integer
   end
 
   --- A part's row of the arrange view between two beats: the fields of the
@@ -1164,12 +1170,6 @@ local record schema
     want: integer
   end
 
-  --- A row that the painter did not draw, and why.
-  record DeclinedRow
-    part: integer
-    reason: string
-  end
-
   --- A device on a part.
   record Device
     bypass: boolean
@@ -1636,6 +1636,15 @@ local record schema
     --- In beats of the song.
     start: number
     velocity: integer
+  end
+
+  --- The cells of a head that a press reaches, and what the press does.
+  record HeadHit
+    gesture: Gesture
+    h: integer
+    w: integer
+    x: integer
+    y: integer
   end
 
   --- The clip lanes whose inputs the strip of a part plays.
@@ -2487,75 +2496,67 @@ local record schema
     r1: integer
   end
 
-  --- The heads of the rows of a window of the arrange view, in the columns
-  --- and lines of the screen.
-  record PaintHeads
-    bottom: integer
-    rows: {PaintRow}
-    --- The timeline of the rows, which the painter draws too when it is
-    --- given.
-    timeline: PaintTimeline
-    --- The first line and the line after the last that the headers show.
-    top: integer
-    --- The columns of the headers, without the rule.
-    width: integer
-    --- The first column of the headers: the stripe of each row.
-    x: integer
-  end
-
-  --- The row of a part, in the lines of the screen.
-  record PaintRow
-    --- The cursor is on a row of a lane, a take or a source of the part:
-    --- its timeline is lit as on the part's own row.
-    cursor_below: boolean
-    --- The row stands for a closed fold of parts.
-    fold: boolean
+  --- A rectangle of cells.
+  record PaintRect
     h: integer
-    --- A subproject shows the part in place, under its return row.
-    in_place: boolean
-    part: integer
-    --- The cursor is on the row of the part.
-    selected: boolean
+    w: integer
+    x: integer
     y: integer
   end
 
-  --- The timeline of the rows of a window of the arrange view, and what
-  --- Lua knows of the frame that the painter does not read yet.
-  record PaintTimeline
-    --- The cells of the cursor, which Lua draws over its row: the painter
-    --- leaves them.
-    caret: Area
+  --- A window of the arrange view, as the view lays it out: where its
+  --- buffer is on the screen, its columns, and its rows.
+  record PaintWindow
+    --- The buffer of the window on the screen, and the cells that it may
+    --- draw on.
+    buffer: PaintRect
     --- The clips of the set of visual mode.
     chosen: {ChosenClip}
+    clip: PaintRect
+    --- The columns of the part column, at the left of the heads.
+    column: integer
     --- The clip that the cursor is on.
     cursor_clip: integer
-    --- The window has time folds or folded blocks.
-    folds: boolean
-    --- An extension paints a layer over the clips.
+    --- The part that the cursor is on.
+    cursor_part: integer
+    --- The columns of the heads, from the stripe up to the rule.
+    heads: integer
+    --- An extension draws a layer over the window.
     layers: boolean
-    --- The window shows the time of a subproject.
-    nested: boolean
+    --- The row of the master.
+    master: WindowRow
+    --- The color of the master in the theme (`#rrggbb`).
+    master_colour: string
+    --- A head of an extension or of the user draws a row of the window.
+    other_heads: boolean
     --- A take is being made.
     recording: boolean
+    --- The rows of the parts in order, in the lines of the window.
+    rows: {WindowRow}
     --- The beats of the scope of the window.
     scope: Span
-    width: integer
-    --- The window, whose scroll the kernel keeps.
-    window: integer
+    timeline_width: integer
     --- The first column of the timeline, and its columns.
-    x: integer
+    timeline_x: integer
+    window: integer
   end
 
-  --- The frame of `ui_frame_snapshot` with the heads and the timelines that
-  --- the painter drew, how many of them it drew again, and the rows that it
-  --- declined.
-  record PaintedSnapshot
-    bodies_declined: {DeclinedRow}
-    bodies_drawn: integer
-    cells: {string}
-    declined: {DeclinedRow}
-    drawn: integer
-    text: {string}
+  --- What a row drawn by the painter gives the view, in the lines and the
+  --- columns of the window: the cells of its head that a press reaches, the
+  --- place of its meter, and the columns of the timeline that its clips
+  --- take.
+  record PaintedRow
+    covered: {{integer}}
+    hits: {HeadHit}
+    meter: PaintRect
+  end
+
+  --- The rows of a window that the painter drew, or why it drew none.
+  record PaintedWindow
+    --- Why the painter did not draw the window: the view draws it.
+    declined: string
+    --- The rows in the order of the call, the master last.
+    rows: {PaintedRow}
   end
 
   --- A parameter of a device, as `param_info` lists it.
@@ -4022,6 +4023,13 @@ local record schema
     level: integer
   end
 
+  --- A row of a window: its part, its first line and its lines.
+  record WindowRow
+    h: integer
+    part: integer
+    y: integer
+  end
+
   --- How the window counts time, as `paw.time` does: the own map of the
   --- subproject that the block `clip` places, when it has one; else the
   --- song's map. `origin` is the beat of that map at beat 0 of the window. The
@@ -4067,6 +4075,7 @@ local record schema
     type ControlType = ControlType
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type Gesture = Gesture
     type Grammar = Grammar
     type GrowShape = GrowShape
     type HarmonyChordKind = HarmonyChordKind
@@ -4115,7 +4124,6 @@ local record schema
     type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
-    type Area = Area
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
@@ -4157,7 +4165,6 @@ local record schema
     type CueState = CueState
     type Cues = Cues
     type Cursor = Cursor
-    type DeclinedRow = DeclinedRow
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
@@ -4194,6 +4201,7 @@ local record schema
     type HarmonyQuality = HarmonyQuality
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
+    type HeadHit = HeadHit
     type HeardLanes = HeardLanes
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
@@ -4255,10 +4263,10 @@ local record schema
     type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
-    type PaintHeads = PaintHeads
-    type PaintRow = PaintRow
-    type PaintTimeline = PaintTimeline
-    type PaintedSnapshot = PaintedSnapshot
+    type PaintRect = PaintRect
+    type PaintWindow = PaintWindow
+    type PaintedRow = PaintedRow
+    type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo
     type ParamSchema = ParamSchema
     type Part = Part
@@ -4359,6 +4367,7 @@ local record schema
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WindowFolds = WindowFolds
+    type WindowRow = WindowRow
     type WindowTime = WindowTime
     type WireEnd = WireEnd
   end
