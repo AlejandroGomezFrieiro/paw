@@ -43,6 +43,7 @@ local record Spec
   ext: string
   ex: boolean
   items: boolean
+  previews: boolean
   adjust: {contracts.AdjustParam}
 end
 
@@ -96,9 +97,11 @@ end
 local sorted: {Spec}
 -- The kernel has the names of `M.specs` (`M.sync_names`).
 local synced = false
+local sync_open_prompt: function()
 local function forget()
   sorted = nil
   synced = false
+  sync_open_prompt()
 end
 M.specs = registry.new(
   "commands",
@@ -195,10 +198,16 @@ function M.sync_names()
   local names: {types.ExName} = {}
   for name, spec in pairs(specs:entries()) do
     local desc = spec.alias_of and "→ " .. spec.alias_of or spec.desc
-    names[#names + 1] = {name = name, desc = desc, completes = spec.complete ~= nil}
+    names[#names + 1] = {name = name, desc = desc, completes = spec.complete ~= nil, previews = spec.previews == true}
   end
   api.ex_names_set(names)
   synced = true
+end
+
+sync_open_prompt = function()
+  if api.cmdline_text() then
+    M.sync_names()
+  end
 end
 
 -- `paw.command(name, fn, opts)` is `define`.

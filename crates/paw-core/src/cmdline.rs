@@ -123,8 +123,13 @@ pub(crate) struct PromptState {
     pub before: String,
     pub after: String,
     pub selected: bool,
-    /// The candidates of completion, or none when they are not found yet.
+    /// The candidates in view, `VISIBLE_MATCHES` at most, the first at the
+    /// place `first` of the list. None when they are not found yet.
     pub matches: Option<Vec<Match>>,
+    /// The place of the first candidate in view, from 1.
+    pub first: usize,
+    /// How many candidates there are.
+    pub total: usize,
     /// The candidate chosen, from 1, or 0.
     pub chosen: usize,
     /// The few words that the preview of the text says, and "error" when
@@ -132,6 +137,10 @@ pub(crate) struct PromptState {
     pub note: Option<String>,
     pub level: Option<String>,
 }
+
+/// How many candidates a prompt shows at once, and so how many
+/// `PromptState` gives.
+pub(crate) const VISIBLE_MATCHES: usize = 10;
 
 /// What the kernel must ask of Lua after a key that it read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
@@ -196,13 +205,16 @@ impl Prompt {
     }
 
     pub(crate) fn state(&self) -> PromptState {
+        let first = self.chosen.saturating_sub(VISIBLE_MATCHES - 1).max(1);
         let (note, level) = self.note.clone().map_or((None, None), |(text, level)| (Some(text), level));
         PromptState {
             prompt: self.open.prompt.clone(),
             before: self.chars[..self.pos].iter().collect(),
             after: self.chars[self.pos..].iter().collect(),
             selected: self.selected,
-            matches: self.matches.clone(),
+            matches: self.matches.as_ref().map(|list| list[first - 1..list.len().min(first - 1 + VISIBLE_MATCHES)].to_vec()),
+            first,
+            total: self.matches.as_ref().map_or(0, Vec::len),
             chosen: self.chosen,
             note,
             level,
@@ -313,14 +325,15 @@ impl Prompt {
             "<End>" | "<C-e>" => self.pos = self.chars.len(),
             "<C-u>" => self.set_text(""),
             "<C-w>" => {
-                while self.pos > 0 && self.chars[self.pos - 1] == ' ' {
-                    self.pos -= 1;
-                    self.chars.remove(self.pos);
+                let mut start = self.pos;
+                while start > 0 && self.chars[start - 1] == ' ' {
+                    start -= 1;
                 }
-                while self.pos > 0 && self.chars[self.pos - 1] != ' ' {
-                    self.pos -= 1;
-                    self.chars.remove(self.pos);
+                while start > 0 && self.chars[start - 1] != ' ' {
+                    start -= 1;
                 }
+                self.chars.drain(start..self.pos);
+                self.pos = start;
             }
             "<Up>" | "<Down>" => {
                 let lines = self.open.history.len();
@@ -421,11 +434,11 @@ impl Prompt {
 }
 
 /// The preview of a command line shows something for `line`: a range, an
-/// error of the syntax of the range, or a pattern of `:s`, `:g` or `:v`
-/// (`paw.ex.preview`).
+/// error of the syntax of the range, or a command that previews its
+/// arguments (`ExName::previews`: `:s`, `:g`, `:v`).
 fn lights(line: &str, names: &Names) -> bool {
     match ex::range(line, 1, true) {
-        Ok(None) => ex::command(line, names).ok().flatten().is_some_and(|c| matches!(c.name.trim_end_matches('!'), "s" | "g" | "v")),
+        Ok(None) => ex::command(line, names).ok().flatten().and_then(|c| names.get(c.name.trim_end_matches('!')).map(|known| known.previews)).unwrap_or(false),
         Ok(Some(_)) | Err(_) => true,
     }
 }
@@ -438,18 +451,28 @@ pub(crate) fn complete_line(line: &str, names: &Names) -> Option<Vec<Match>> {
     if in_range_or_pattern(line) {
         return None;
     }
-    if let Ok(Some(range)) = ex::range(line, 1, true)
-        && range.stop > 1
-    {
-        let head = line.get(..range.stop - 1)?;
-        let mut found = complete_line(&line[range.stop - 1..], names)?;
+    let split = match ex::range(line, 1, true) {
+        Ok(Some(range)) if range.stop > 1 => line.floor_char_boundary(range.stop - 1),
+        _ => 0,
+    };
+    let (head, rest) = line.split_at(split);
+    if split > 0 && in_range_or_pattern(rest) {
+        return None;
+    }
+    let mut found = complete_name(rest, names)?;
+    if split > 0 {
         for entry in &mut found {
             entry.text.insert_str(0, head);
         }
-        return Some(found);
     }
+    Some(found)
+}
+
+/// The candidates for a line with no range: the names of commands, or
+/// none, or None when a command completes its own arguments in Lua.
+fn complete_name(line: &str, names: &Names) -> Option<Vec<Match>> {
     let Some(space) = line.find(|c: char| c.is_ascii_whitespace()).filter(|&at| at > 0) else {
-        return Some(names.completing(line).map(|(name, desc)| Match { text: name.to_owned(), label: name.to_owned(), desc: Some(desc) }).collect());
+        return Some(names.completing(line).map(|(name, desc)| Match { text: name.to_owned(), label: name.to_owned(), desc: Some(desc.to_owned()) }).collect());
     };
     match names.get(&line[..space]) {
         Some(entry) if entry.completes => None,
@@ -492,8 +515,12 @@ pub(crate) struct Prompts {
 }
 
 impl Prompts {
-    pub(crate) fn open(&mut self, seat: SeatId, open: PromptOpen) {
-        self.open.insert(seat, Prompt::new(open));
+    pub(crate) fn open(&mut self, seat: SeatId, open: PromptOpen, names: &Names) {
+        let mut prompt = Prompt::new(open);
+        if prompt.open.preview == Preview::Ex {
+            prompt.lit = lights(&prompt.text(), names);
+        }
+        self.open.insert(seat, prompt);
     }
 
     pub(crate) fn close(&mut self, seat: SeatId) {

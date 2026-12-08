@@ -1476,14 +1476,20 @@ local record schema
     --- What the command does, or `→ name` for another name of a command.
     desc: string
     name: string
+    --- The command line tells Lua about a line of this command as it is
+    --- typed, for a preview (`:s`, `:g`, `:v`).
+    previews: boolean
   end
 
   --- A move of an address or of a part, as typed: `+2`, `-`, `+`.
   record ExOffset
     --- The bars, beats or parts, with the sign.
     by: integer
-    --- The text of the address up to the end of this offset.
-    text: string
+    --- The byte from 1 where the address of this offset starts.
+    from: integer
+    --- The byte from 1 where this offset ends. The text of the address up
+    --- to this offset is the line from `from` to `to`.
+    to: integer
   end
 
   --- A part by its place in the parts of the scope (`2`, `.`, `$`), with
@@ -3540,14 +3546,19 @@ local record schema
     before: string
     --- The candidate chosen, from 1, or 0.
     chosen: integer
+    --- The place of the first candidate in view, from 1.
+    first: integer
     level: string
-    --- The candidates of completion, or none when they are not found yet.
+    --- The candidates in view, `VISIBLE_MATCHES` at most, the first at the
+    --- place `first` of the list. None when they are not found yet.
     matches: {PromptMatch}
     --- The few words that the preview of the text says, and "error" when
     --- they say what is wrong.
     note: string
     prompt: string
     selected: boolean
+    --- How many candidates there are.
+    total: integer
   end
 
   --- A range of visual mode: the rows from `r0` to `r1` (their numbers in

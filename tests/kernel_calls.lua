@@ -565,6 +565,85 @@ test("a key of the command line that the kernel cannot read goes to Lua", functi
   eq({ escaped.key, require("paw.views.cmdline").state() }, { 1, nil }, "Escape went to Lua and closed the line")
 end)
 
+test("the line that the kernel read is run again by @: and by the dot of the command", function()
+  local t = T.three_clips()
+  local b = t:clips()[2]
+  local runs = 0
+  local handle = paw.on("command.pre", function(e)
+    if e.command == "quantize" then runs = runs + 1 end
+  end)
+  T.after(function()
+    paw.off(handle)
+    paw.keymap.feed("<Esc><Esc>")
+    paw.ui.views:get("pianoroll").clip_id = nil
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(4)
+  T.keys("<CR>")
+  local function second_note_start() return b:notes()[2].start end
+  for _, again in ipairs({ "@:", "." }) do
+    b:set_note(2, { start = 1.3 })
+    T.input(":")
+    T.input("quantize 1/4<CR>")
+    local after_line = runs
+    b:set_note(2, { start = 1.3 })
+    T.input(again)
+    eq({ runs - after_line, second_note_start() }, { 1, 1 }, again .. " typed the line again")
+  end
+end)
+
+test("a range left lit by a start text is put out when the line is cleared", function()
+  song()
+  T.input("V")
+  T.input(":")
+  local function lit()
+    local s = paw.ex.shown()
+    return s ~= nil and (s.from ~= nil or s.parts ~= nil)
+  end
+  eq(lit(), true, "the range of the selection shows in the views")
+  T.input("<C-u>")
+  eq(lit(), false, "an empty line lights nothing")
+  T.input("<Esc>")
+end)
+
+test("a prompt with many candidates gives Lua only the ten in view", function()
+  local cmdline = require("paw.views.cmdline")
+  local list = {}
+  for n = 1, 5000 do
+    list[n] = string.format("item%04d", n)
+  end
+  cmdline.open({ prompt = "pick: ", complete = function() return list end }, function() end)
+  T.after(function() T.keys("<Esc>") end)
+  T.input("<Tab>")
+  local shown = api.cmdline_state()
+  eq({ #shown.matches, shown.total, shown.first, shown.chosen }, { 10, 5000, 1, 1 }, "the first candidate is chosen")
+  for _ = 1, 14 do
+    T.input("<Tab>")
+  end
+  shown = api.cmdline_state()
+  eq(
+    { #shown.matches, shown.first, shown.chosen, shown.matches[#shown.matches].text },
+    { 10, 6, 15, "item0015" },
+    "the window follows the chosen one"
+  )
+  eq(api.cmdline_text(), "item0015", "the text comes alone")
+end)
+
+test("a command defined while the command line is open completes at the next key", function()
+  song()
+  T.input(":")
+  T.after(function()
+    paw.commands.specs:remove("zzfresh")
+    T.keys("<Esc>")
+  end)
+  paw.command("zzfresh", function() end, { desc = "A command of this test" })
+  T.input("zzfr")
+  local shown = api.cmdline_state()
+  eq(shown.matches[1] and shown.matches[1].text, "zzfresh", "the kernel completes the new name")
+end)
+
 test("a key of the user wins over the key of an extension that loads after it", function()
   local dir = T.scratch .. "/keyorigin"
   os.execute("mkdir -p '" .. dir .. "'")

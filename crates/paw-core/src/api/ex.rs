@@ -1,6 +1,7 @@
 //! `paw.api`: the grammar of a command line (`crate::ex`). `paw.ex` and
 //! `paw.commands` read a line with it, and find what its range names.
 
+use crate::cmdline::Match;
 use crate::ex::{self, ExCommand, ExName, ExRange, ExWord};
 
 use super::typed::{Data, Many};
@@ -12,6 +13,17 @@ functions! {
     fn ex_names_set(_, sh, names: Data<Vec<ExName>>) -> () {
         sh.ex_names.borrow_mut().set(names.0);
         Ok(())
+    }
+    /// The names of commands that complete `typed`: those that start with
+    /// it, then those that hold it, case aside. The rule of the command
+    /// line and of `paw.commands.complete`.
+    fn ex_complete_names(_, sh, typed: String) -> Vec<Match> {
+        Ok(sh
+            .ex_names
+            .borrow()
+            .completing(&typed)
+            .map(|(name, desc)| Match { text: name.to_owned(), label: name.to_owned(), desc: Some(desc.to_owned()) })
+            .collect())
     }
     /// The range at the byte `from` (from 1) of `line`, after the spaces
     /// there, as syntax. With `parts` false it reads no range of parts. Nil

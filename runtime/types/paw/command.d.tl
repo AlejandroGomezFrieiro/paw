@@ -21,6 +21,7 @@ local record Spec
   ext: string
   ex: boolean
   items: boolean
+  previews: boolean
   adjust: {contracts.AdjustParam}
 end
 local record Entry

@@ -836,24 +836,10 @@ local function complete_line(line: string, range_text: string): {Entry}
   local out: {Entry} = {}
   local name, sep, rest = line:match("^(%S+)(%s+)(.*)$")
   if not name then
-    -- The command's name: those that start with it, then those that hold it.
-    local later: {Entry} = {}
-    local lower = line:lower()
-    for _, spec in ipairs(M.list()) do
-      local into: {Entry}
-      if starts(spec.name, line) then
-        into = out
-      elseif line ~= "" and spec.name:lower():find(lower, 1, true) then
-        into = later
-      end
-      if into then
-        into[#into + 1] = {
-          text = spec.name, label = spec.name, desc = spec.alias_of and "→ " .. spec.alias_of or spec.desc
-        }
-      end
-    end
-    for _, entry in ipairs(later) do
-      out[#out + 1] = entry
+    -- The command's name: the kernel's rule (paw.api.ex_complete_names).
+    M.sync_names()
+    for _, entry in ipairs(api.ex_complete_names(line)) do
+      out[#out + 1] = {text = entry.text, label = entry.label, desc = entry.desc}
     end
     return out
   end

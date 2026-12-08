@@ -1075,11 +1075,13 @@ local record schema
     completes: boolean
     desc: string
     name: string
+    previews: boolean
   end
 
   record ExOffset
     by: integer
-    text: string
+    from: integer
+    to: integer
   end
 
   record ExPart
@@ -2313,11 +2315,13 @@ local record schema
     after: string
     before: string
     chosen: integer
+    first: integer
     level: string
     matches: {PromptMatch}
     note: string
     prompt: string
     selected: boolean
+    total: integer
   end
 
   record Range

@@ -3466,6 +3466,11 @@
       },
       "name": {
         "type": "string"
+      },
+      "previews": {
+        "default": false,
+        "description": "The command line tells Lua about a line of this command as it is\ntyped, for a preview (`:s`, `:g`, `:v`).",
+        "type": "boolean"
       }
     },
     "required": [
@@ -3482,14 +3487,23 @@
         "format": "int64",
         "type": "integer"
       },
-      "text": {
-        "description": "The text of the address up to the end of this offset.",
-        "type": "string"
+      "from": {
+        "description": "The byte from 1 where the address of this offset starts.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "to": {
+        "description": "The byte from 1 where this offset ends. The text of the address up\nto this offset is the line from `from` to `to`.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
       "by",
-      "text"
+      "from",
+      "to"
     ],
     "type": "object"
   },
@@ -10966,6 +10980,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "first": {
+        "description": "The place of the first candidate in view, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
       "level": {
         "type": [
           "string",
@@ -10973,7 +10993,7 @@
         ]
       },
       "matches": {
-        "description": "The candidates of completion, or none when they are not found yet.",
+        "description": "The candidates in view, `VISIBLE_MATCHES` at most, the first at the\nplace `first` of the list. None when they are not found yet.",
         "items": {
           "$ref": "#/$defs/PromptMatch"
         },
@@ -10994,6 +11014,12 @@
       },
       "selected": {
         "type": "boolean"
+      },
+      "total": {
+        "description": "How many candidates there are.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -11001,6 +11027,8 @@
       "before",
       "after",
       "selected",
+      "first",
+      "total",
       "chosen"
     ],
     "type": "object"

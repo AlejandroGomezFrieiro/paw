@@ -32,16 +32,27 @@ pub(crate) struct ExName {
     /// Lua completes its arguments.
     #[serde(default)]
     pub completes: bool,
+    /// The command line tells Lua about a line of this command as it is
+    /// typed, for a preview (`:s`, `:g`, `:v`).
+    #[serde(default)]
+    pub previews: bool,
+}
+
+/// A command with its name in lower case, which the completion reads.
+#[derive(Debug)]
+struct Known {
+    command: ExName,
+    lower: String,
 }
 
 /// The names of the commands, sorted. A command name decides where the
 /// name of a command ends (`co16` is `co` with `16`).
 #[derive(Debug, Default)]
-pub(crate) struct Names(std::collections::BTreeMap<String, ExName>);
+pub(crate) struct Names(std::collections::BTreeMap<String, Known>);
 
 impl Names {
     pub(crate) fn set(&mut self, names: Vec<ExName>) {
-        self.0 = names.into_iter().map(|name| (name.name.clone(), name)).collect();
+        self.0 = names.into_iter().map(|command| (command.name.clone(), Known { lower: command.name.to_lowercase(), command })).collect();
     }
 
     pub(crate) fn has(&self, name: &str) -> bool {
@@ -49,17 +60,20 @@ impl Names {
     }
 
     pub(crate) fn get(&self, name: &str) -> Option<&ExName> {
-        self.0.get(name)
+        self.0.get(name).map(|known| &known.command)
     }
 
-    /// The names and what they do for `typed`: those that start with it,
-    /// then those that hold it, case aside, each part sorted.
-    pub(crate) fn completing<'a>(&'a self, typed: &str) -> impl Iterator<Item = (&'a str, String)> + 'a {
+    /// The rule of the completion of a name, for the command line and for
+    /// `paw.commands.complete`: the names that start with `typed`, then
+    /// those that hold it, case aside, each part sorted.
+    pub(crate) fn completing<'a>(&'a self, typed: &str) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
         let lower = typed.to_lowercase();
-        let starts: Vec<&ExName> = self.0.values().filter(|n| n.name.to_lowercase().starts_with(&lower)).collect();
-        let holds: Vec<&ExName> =
-            if typed.is_empty() { Vec::new() } else { self.0.values().filter(|n| !n.name.to_lowercase().starts_with(&lower) && n.name.to_lowercase().contains(&lower)).collect() };
-        starts.into_iter().chain(holds).map(|n| (n.name.as_str(), n.desc.clone()))
+        let (starts, holds): (Vec<&Known>, Vec<&Known>) = self
+            .0
+            .values()
+            .filter(|known| known.lower.contains(&lower))
+            .partition(|known| known.lower.starts_with(&lower));
+        starts.into_iter().chain(holds).map(|known| (known.command.name.as_str(), known.command.desc.as_str()))
     }
 }
 
@@ -68,8 +82,11 @@ impl Names {
 pub(crate) struct ExOffset {
     /// The bars, beats or parts, with the sign.
     pub by: i64,
-    /// The text of the address up to the end of this offset.
-    pub text: String,
+    /// The byte from 1 where the address of this offset starts.
+    pub from: usize,
+    /// The byte from 1 where this offset ends. The text of the address up
+    /// to this offset is the line from `from` to `to`.
+    pub to: usize,
 }
 
 /// A place of time (`5`, `5.3`, `.`, `$`, `'a`, `'<`), with its offsets.
@@ -244,15 +261,16 @@ impl<'a> Scan<'a> {
         (self.slice(close, close + 2) == "'>").then_some(close + 2)
     }
 
-    /// The offsets (`+`, `-3`) at `at`: each with the text from `start`,
-    /// and where they end.
+    /// The offsets (`+`, `-3`) at `at`: each with the place where the
+    /// address starts (`start`) and where the offset ends, and where they
+    /// all end.
     fn offsets(&self, start: usize, mut at: usize) -> Read<(Vec<ExOffset>, usize)> {
         let mut out = Vec::new();
         while let Some(sign @ (b'+' | b'-')) = self.byte(at) {
             let end = self.digits(at + 1);
             let n = if end == at + 1 { 1 } else { self.number(at + 1, end)? };
             let by = if sign == b'-' { -n } else { n };
-            out.push(ExOffset { by, text: self.slice(start, end).to_owned() });
+            out.push(ExOffset { by, from: start + 1, to: end });
             at = end;
         }
         Ok((out, at))

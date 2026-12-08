@@ -160,6 +160,7 @@ local record api
    cmdline_set: function(text: string)
    cmdline_settle: function(read: types.PromptRead): types.PromptHeard
    cmdline_state: function(): types.PromptState
+   cmdline_text: function(): string
    cmdline_unselect: function(key: string): types.PromptRead
    cmdrow_set: function(row: types.CommandRow)
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
@@ -216,6 +217,7 @@ local record api
    events_listen_name: function(pattern: string, name: string, on: boolean)
    events_take: function(): kernel_events.Changes
    ex_command: function(rest: string): types.ExCommand, string
+   ex_complete_names: function(typed: string): {types.PromptMatch}
    ex_names_set: function(names: {types.ExName})
    ex_range: function(line: string, from: integer, parts: boolean): types.ExRange, string
    ex_words: function(text: string): {types.ExWord}

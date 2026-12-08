@@ -405,19 +405,19 @@ local function mark_beat(name: string): number
 end
 
 --- An address moved by its offsets: by bars, or by beats after a beat.
-local function offset_by(span: Span, offsets: {types.ExOffset}): Span
+local function offset_by(span: Span, offsets: {types.ExOffset}, line: string): Span
   for _, offset in ipairs(offsets) do
     local n = math.tointeger(offset.by)
     if span.unit == "bar" then
       if span.bar + n < 1 then
-        fail("`%s`: before the first bar", offset.text)
+        fail("`%s`: before the first bar", line:sub(math.tointeger(offset.from), math.tointeger(offset.to)))
       end
       span = bar_span(span.bar + n)
     elseif span.unit == "beat" then
       local len = span.to - span.from
       span = {from = span.from + n * len, to = span.to + n * len, unit = "beat"}
       if span.from < -EPS then
-        fail("`%s`: before the start of the song", offset.text)
+        fail("`%s`: before the start of the song", line:sub(math.tointeger(offset.from), math.tointeger(offset.to)))
       end
     else
       local at = math.max(0, span.from + n * paw.time.bar(span.from))
@@ -429,7 +429,7 @@ end
 
 --- The span of time that an address names (crates/paw-core/src/ex.rs
 --- reads its syntax): a bar, a beat, or a point (a mark).
-local function address(a: types.ExAddress): Span
+local function address(a: types.ExAddress, line: string): Span
   local offset = a.song and paw.scope.bar_offset() or 0
   local span: Span
   if a.kind == "beat" then
@@ -451,7 +451,7 @@ local function address(a: types.ExAddress): Span
     local at = mark_beat(a.name)
     span = {from = at, to = at, unit = "point"}
   end
-  return offset_by(span, a.offsets)
+  return offset_by(span, a.offsets, line)
 end
 
 -- Ranges ---------------------------------------------------------------------------
@@ -583,15 +583,15 @@ local function part_range(p: types.ExParts): {integer}
 end
 
 --- The time that a range of time names.
-local function time_range(t: types.ExTime, count: integer): Range
+local function time_range(t: types.ExTime, count: integer, line: string): Range
   if t.kind == "whole" then
     return whole_range()
   end
   if t.kind == "selection" then
     return M.selection_range()
   end
-  local a = address(t.first)
-  local b = t.second and address(t.second) or a
+  local a = address(t.first, line)
+  local b = t.second and address(t.second, line) or a
   local from = a.from
   local to = b.unit == "point" and b.from or b.to
   if not t.second and a.unit == "point" then
@@ -637,7 +637,7 @@ local function read_range(line: string): Range, string
   end
   local syntax = range_syntax(line, j, not clips)
   local parts = syntax and syntax.parts and part_range(syntax.parts)
-  local time = syntax and syntax.time and time_range(syntax.time, syntax.count)
+  local time = syntax and syntax.time and time_range(syntax.time, syntax.count, line)
   local e = syntax and syntax.stop as integer or j
   if time and not parts and not clips and own then
     local after = line:match("^%s*()", e) as integer
@@ -1690,7 +1690,7 @@ local function destination(text: string, name: string): number
   if not t or t.kind ~= "span" or t.second or text:sub(syntax.stop as integer):match("%S") then
     fail("`%s`: not a place in the song (a bar, `5.3`, `'a`, `$`)", text)
   end
-  return address(t.first).from
+  return address(t.first, text).from
 end
 
 --- The notes of one clip that `co` or `m` takes: their new places, or new
@@ -2308,6 +2308,7 @@ end
 --- What `ex` takes besides the names and the function.
 local record ExOptions
   items: boolean
+  previews: boolean
   desc: string
   label: string
   adjust: {contracts.AdjustParam}
@@ -2315,6 +2316,8 @@ end
 
 --- Define an Ex command: a command that takes a range, as `:5,8d`.
 --- `opts.items` says it also works on the matches `:g` hands it.
+--- `opts.previews` says the command line hears a line of this command as it
+--- is typed (`M.preview`): the kernel asks Lua for a preview only then.
 local function ex(names: {string}, run: function(Context): Result, opts: ExOptions)
   for i, name in ipairs(names) do
     if i == 1 then
@@ -2324,6 +2327,7 @@ local function ex(names: {string}, run: function(Context): Result, opts: ExOptio
     end
     local spec = commands.get(name)
     spec.ex, spec.items = true, opts.items
+    spec.previews = i == 1 and opts.previews or nil
   end
 end
 
@@ -2571,6 +2575,7 @@ ex(
   function(ctx: Context): Result substitute(ctx) end,
   {
     items = true,
+    previews = true,
     desc = "Change what matches a pattern: `:%s/c4/d4/g`, `:s/vel>100/vel=90/`, `:%s/name:Verse/name:Chorus/`; flags g c n",
     label = "Substitute",
   }
@@ -2584,6 +2589,7 @@ ex(
   {"g", "g!"},
   function(ctx: Context): Result return global(ctx, bang(ctx)) end,
   {
+    previews = true,
     desc = "Run a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`; no command puts them in the quickfix list",
     label = "Global",
   }
@@ -2591,7 +2597,7 @@ ex(
 ex(
   {"v"},
   function(ctx: Context): Result return global(ctx, true) end,
-  {desc = "Run a command on every thing that does not match: `:v/c/d`", label = "Global, not matching"}
+  {previews = true, desc = "Run a command on every thing that does not match: `:v/c/d`", label = "Global, not matching"}
 )
 -- `normal` alone types keys; with a range, at each bar, part, clip or note of it.
 ex(
@@ -2826,7 +2832,8 @@ local function preview_of(text: string): string, string
     return r and M.describe(r) or nil
   end
   local base = name:gsub("!$", "")
-  if base == "s" or base == "g" or base == "v" then
+  local spec = commands.get(base)
+  if spec and spec.previews then
     local portions = delimited(args or "", base == "s" and 3 or 2)
     if not portions or (portions[1] == "" and not last.pattern) then
       return r and M.describe(r) or nil

@@ -20,7 +20,7 @@ fn with_prompt<R>(sh: &Shared, change: impl FnOnce(&mut Prompt) -> R) -> mlua::R
 functions! {
     /// Open the prompt of the seat, in place of the one it had.
     fn cmdline_open(_, sh, open: Data<PromptOpen>) -> () {
-        sh.prompts.borrow_mut().open(sh.view_state.borrow().seat(), open.0);
+        sh.prompts.borrow_mut().open(sh.view_state.borrow().seat(), open.0, &sh.ex_names.borrow());
         Ok(())
     }
     /// Close the prompt of the seat.
@@ -29,9 +29,14 @@ functions! {
         Ok(())
     }
     /// The prompt of the seat: what it asks, the text before and after the
-    /// cursor, the completions and the note. Nil when it has none.
+    /// cursor, the note, and the candidates in view (`matches`, from the
+    /// place `first` of `total`). Nil when it has none.
     fn cmdline_state(_, sh) -> Option<PromptState> {
         Ok(sh.prompts.borrow().get(sh.view_state.borrow().seat()).map(Prompt::state))
+    }
+    /// The text of the prompt of the seat, or nil when it has none.
+    fn cmdline_text(_, sh) -> Option<String> {
+        Ok(sh.prompts.borrow().get(sh.view_state.borrow().seat()).map(Prompt::text))
     }
     /// Put `text` in the prompt of the seat, with the cursor at its end.
     fn cmdline_set(_, sh, text: String) -> () {

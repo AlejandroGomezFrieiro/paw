@@ -222,17 +222,14 @@ end
 --- `{ label, desc }`. `chosen` is the place of the selected candidate among
 --- them (0 for none).
 function M.completions(prompt: Prompt): Completions
-  local all = prompt.matches
-  if not all or #all == 0 then
+  local shown = prompt.matches
+  if not shown or prompt.total == 0 then
     return nil
   end
-  local rows = 10
-  local first = math.max(1, math.min((prompt.match or 0) - rows + 1, #all - rows + 1))
   local list: Completions = {
-    total = #all, chosen = (prompt.match or 0) > 0 and prompt.match - first + 1 or 0, items = {}
+    total = prompt.total, chosen = (prompt.match or 0) > 0 and prompt.match - prompt.first + 1 or 0, items = {}
   }
-  for i = first, math.min(#all, first + rows - 1) do
-    local c = all[i]
+  for _, c in ipairs(shown) do
     list.items[#list.items + 1] = {
       label = c.label, desc = c.desc and (c.desc:match("^[^\n]*"):gsub(":? `.*$", "")) or ""
     }

@@ -10,10 +10,7 @@ local active -- { prompt, on_submit, complete, preview, history, history_name, o
 -- the prompt of each seat (crates/paw-core/src/cmdline.rs).
 paw.seats.keep("cmdline", function() return active end, function(a) active = a end, function() return nil end)
 
-local function text()
-  local s = api.cmdline_state()
-  return s and s.before .. s.after or ""
-end
+local function text() return api.cmdline_text() or "" end
 
 local function set_text(value) api.cmdline_set(value) end
 
@@ -202,13 +199,17 @@ function M.open(opts, on_submit)
     history = paw.cmdline.history.lines(name),
     history_name = name,
   }
+  local history = {}
+  for i = 1, #active.history do
+    history[i] = active.history[i]
+  end
   local start = opts.text or ""
   local preview_kind = not active.preview and "none" or opts.ex and "ex" or "each"
   active.open = {
     prompt = active.prompt,
     text = start,
     selected = start ~= "" and opts.select ~= false and opts.prompt ~= ":",
-    history = { unpack(active.history) },
+    history = history,
     reads = opts.on_key == nil,
     complete = not opts.complete and "none" or opts.ex and "ex" or "lua",
     preview = preview_kind,
@@ -264,6 +265,8 @@ function M.state()
     after = s.after,
     selected = s.selected or nil,
     matches = s.matches,
+    first = s.first,
+    total = s.total,
     match = s.chosen,
     note = s.note,
     note_level = s.level,
@@ -299,6 +302,10 @@ local MAX_ROWS = 10
 local draw_list
 local function brief(desc) return (desc:match("^[^\n]*"):gsub(":? `.*$", "")) end
 
+--- The candidate at the place `i` of the whole list, which the state holds
+--- only around the one chosen.
+local function candidate(v, i) return v.matches[i - v.first + 1] end
+
 --- The list of candidates, over the bottom of the screen immediately above
 --- the command line. It starts below the word that they complete.
 function M.draw_popup(buf)
@@ -317,15 +324,15 @@ end
 function draw_list(buf)
   local a = active
   local v = M.state()
-  if not (v and v.matches and #v.matches > 0) then return end
-  local n = #v.matches
+  if not (v and v.total > 0) then return end
+  local n = v.total
   local rows = math.min(MAX_ROWS, n, buf.y + buf.height - 1)
   if rows < 1 then return end
   local top = 1
   if v.match > rows then top = v.match - rows + 1 end
   local label_w, desc_w = 0, 0
   for i = top, top + rows - 1 do
-    local c = v.matches[i]
+    local c = candidate(v, i)
     label_w = math.max(label_w, api.str_width(c.label))
     if c.desc and c.desc ~= "" then desc_w = math.max(desc_w, api.str_width(brief(c.desc))) end
   end
@@ -335,7 +342,7 @@ function draw_list(buf)
   width = math.min(width, buf.width)
   desc_w = math.max(0, width - 2 - label_w - 2 - 2)
   -- Under the start of the word being completed.
-  local current = v.matches[math.max(1, v.match)]
+  local current = candidate(v, math.max(1, v.match))
   local offset = api.str_width(current.text) - api.str_width(current.label)
   if v.match == 0 then
     -- Nothing chosen yet: the typed text is a prefix of what it completes.
@@ -347,7 +354,7 @@ function draw_list(buf)
   a.popup = { x = x, y = buf.y + y, w = width, rows = rows, top = top }
   for row = 0, rows - 1 do
     local i = top + row
-    local c = v.matches[i]
+    local c = candidate(v, i)
     local sel = i == v.match
     buf:fill(x, y + row, width, 1, " ", sel and "PmenuSel" or "Pmenu")
     if sel then buf:text(x, y + row, "▶", "PmenuSel") end
@@ -405,7 +412,7 @@ function M.draw_anchored(buf, a, at)
   local before = v.before
   api.ui_cursor(x + 1 + used + api.str_width(before), y)
   a.popup = nil
-  local n = v.matches and #v.matches or 0
+  local n = v.total
   if n == 0 then return end
   local below = buf.height - y - 2
   local rows = math.min(MAX_ROWS, n, math.max(below, y))
@@ -414,7 +421,7 @@ function M.draw_anchored(buf, a, at)
   if v.match > rows then top = v.match - rows + 1 end
   local label_w, desc_w = 0, 0
   for i = top, top + rows - 1 do
-    local c = v.matches[i]
+    local c = candidate(v, i)
     label_w = math.max(label_w, api.str_width(c.label))
     if c.desc and c.desc ~= "" then desc_w = math.max(desc_w, api.str_width(brief(c.desc))) end
   end
@@ -425,7 +432,7 @@ function M.draw_anchored(buf, a, at)
   a.popup = { x = lx, y = ly, w = list_w, rows = rows, top = top }
   for row = 0, rows - 1 do
     local i = top + row
-    local c = v.matches[i]
+    local c = candidate(v, i)
     local sel = i == v.match
     buf:fill(lx, ly + row, list_w, 1, " ", sel and "PmenuSel" or "Pmenu")
     buf:text(lx + 1, ly + row, paw.util.fit(c.label, label_w), sel and "PmenuSel" or "Pmenu")
@@ -446,11 +453,11 @@ end
 paw.mouse.overlays[#paw.mouse.overlays + 1] = function(e)
   local a = active
   local v = M.state()
-  local p = v and v.matches and #v.matches > 0 and a.popup
+  local p = v and v.total > 0 and a.popup
   if not p or e.x < p.x or e.x >= p.x + p.w or e.y < p.y or e.y >= p.y + p.rows then return false end
   if e.kind == "down" then
     local i = p.top + e.y - p.y
-    if v.matches[i] then
+    if i >= 1 and i <= v.total then
       local again = i == v.match
       complete(i - v.match)
       if again or e.double then on_key("<CR>") end

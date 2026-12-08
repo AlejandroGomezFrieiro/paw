@@ -3,7 +3,7 @@ use super::*;
 fn names() -> Names {
     let mut names = Names::default();
     let names_of = ["d", "d!", "y", "co", "co!", "s", "g", "g!", "quantize", "part.add", "normal"];
-    names.set(names_of.map(|name| ExName { name: name.to_owned(), desc: String::new(), completes: false }).to_vec());
+    names.set(names_of.map(|name| ExName { name: name.to_owned(), desc: String::new(), completes: false, previews: false }).to_vec());
     names
 }
 
@@ -88,6 +88,15 @@ fn a_line_reads_as_its_range_its_command_and_its_arguments() {
         ("5;+2d", "5,.+2 | cmd d []"),
         ("-2,$d", ".-2,$ | cmd d []"),
         ("5,8y a", "5,8 | cmd y [ a] | reg a"),
+        ("y \"", "cmd y [ \"] | reg \""),
+        ("y _", "cmd y [ _] | reg _"),
+        ("y -", "cmd y [ -] | reg -"),
+        ("y 7", "cmd y [ 7] | reg 7"),
+        ("y Z", "cmd y [ Z] | reg Z"),
+        ("y ab", "cmd y [ ab]"),
+        ("y ;", "cmd y [ ;]"),
+        ("'< , '>d", "'<,'> | cmd d []"),
+        ("t'< , '> d", "t'<,'> | cmd d []"),
         ("5,8co16", "5,8 | cmd co [16]"),
         ("5,8co! 17", "5,8 | cmd co! [ 17]"),
         ("g!/c4/d", "cmd g! [/c4/d]"),
@@ -115,6 +124,8 @@ fn each_error_of_the_syntax_says_what_is_wrong_as_the_lua_parser_did() {
         ("5,8<>", "`<>`: `>` or `<`, not both"),
         ("5,8 /x/", "`/x/`: not a command"),
         ("99999999999999999999d", "`99999999999999999999`: the number is too large"),
+        ("t99999999999999999999 d", "`99999999999999999999`: the number is too large"),
+        ("5.99999999999999999999 d", "`99999999999999999999`: the number is too large"),
     ];
     let names = names();
     for (text, want) in rows {
@@ -143,4 +154,26 @@ fn the_words_of_the_arguments_keep_quoted_text_whole_and_read_named_words() {
             word("its", true, None),
         ]
     );
+}
+
+#[test]
+fn an_offset_gives_the_place_of_its_text_in_the_line_and_copies_none() {
+    let Ok(Some(ExRange { time: Some(ExTime::Span { first: ExAddress::Bar { offsets, .. }, .. }), .. })) = range("5+2-9d", 1, true) else { panic!("no range") };
+    let cut: Vec<&str> = offsets.iter().map(|o| &"5+2-9d"[o.from - 1..o.to]).collect();
+    assert_eq!(cut, ["5+2", "5+2-9"]);
+    assert!(std::mem::size_of::<ExOffset>() <= 24, "an offset holds numbers only, not the text so far");
+}
+
+#[test]
+fn a_line_of_seventy_thousand_pluses_reads_each_offset_once() {
+    let pluses = "+".repeat(70_000);
+    let Ok(Some(ExRange { time: Some(ExTime::Span { first: ExAddress::Cursor { offsets }, .. }), stop, .. })) = range(&pluses, 1, true) else {
+        panic!("no range")
+    };
+    assert_eq!((offsets.len(), stop, offsets[69_999].to), (70_000, 70_001, 70_000));
+    let parts = format!("t1{pluses}");
+    let Ok(Some(ExRange { parts: Some(ExParts::Span { first: ExPart::Number { by, .. }, .. }), .. })) = range(&parts, 1, true) else {
+        panic!("no parts")
+    };
+    assert_eq!(by, 70_000);
 }
