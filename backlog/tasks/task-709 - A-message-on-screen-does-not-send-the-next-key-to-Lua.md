@@ -1,0 +1,36 @@
+---
+id: TASK-709
+title: A message on screen does not send the next key to Lua
+status: To Do
+assignee: []
+created_date: '2026-12-08T01:58:00Z'
+labels:
+  - agent:worker
+milestone: m-23
+dependencies: []
+ordinal: 977000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+From the review of TASK-650 steps 1-3. After any message, runtime/lua/paw/ui.tl:1962 sends the next key to Lua so that the message clears. So the first key after a message never runs in the kernel, in the arrange view and in the roll (the bench's first j after Enter is the Lua path). The kernel already knows the message of now (the command row): let the kernel clear it on a key that it runs, so that a message costs no Lua key.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 After a message, T.input('j') in the arrange view and in the roll gives 0 key calls, and the message clears as today
+- [ ] #2 The message rules that stay (a message that waits for a key, a prompt) keep their tests
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->
