@@ -145,8 +145,9 @@ local record Arrange is contracts.ArrangeView
   rec: Recording
   rec_start: number
   --- Whether the painter of the kernel draws the rows of a window that it
-  --- can draw (`paw.api.arrange_paint`). A test turns it off to compare
-  --- the cells with those that the view draws.
+  --- can draw (`paw.api.arrange_paint`). Only the parity tests turn it
+  --- off, to compare the cells with those that the view draws, and a
+  --- fallback by hand. It goes when the view no longer draws rows.
   kernel_paints: boolean
   --- Why the painter of the kernel did not draw the rows of the window
   --- last drawn, nil when it drew them.
@@ -225,6 +226,7 @@ view.window_state = {
   "comp",
   "axis",
   "fold_ground",
+  "kernel_declined",
 }
 view.window_fresh = {"geometry", "head_hits"}
 view.window_scroll = {scroll = "left", top = "top"}
@@ -2129,6 +2131,10 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   if not (self.kernel_paints and F.window) or paw.ui.scene_drawing then
     return false
   end
+  if F.cursor_lane or F.cursor_take or F.cursor_source then
+    self.kernel_declined = "the cursor on a lane, a take or a source"
+    return false
+  end
   local L = F.L
   local rows: {types.WindowRow} = {}
   for i, row in ipairs(L.rows) do
@@ -2369,15 +2375,15 @@ end
 --- The time outside a scope. Before it (the rest of the bar it starts
 --- in), dimmed. At its end, a hard edge: `┃` on the ruler and down every
 --- row, nothing after it, and on the ruler what is there and the key to
---- see it (`end of Verse · zw: the song`).
+--- see it (`end of Verse · zw: the song`). On the rows that the painter
+--- of the kernel drew, which have their edges, they go only over what the
+--- view drew over the rows (`F.overlays`).
 local function draw_scope_edges(F: Frame, scope_from: number, scope_to: number)
   if not scope_from then
     return
   end
   local L = F.L
   local tw, top = L.tw, L.ruler_rows
-  -- The rows that the painter of the kernel drew have their edges: there
-  -- they go only over what the view drew over the rows.
   local skip = F.kernel_band or {0, 0}
   local function fill(x: integer, y0: integer, w: integer, y1: integer, glyph: string, style: string)
     for _, band in ipairs({{y0, math.min(y1, skip[1])}, {math.max(y0, skip[2]), y1}}) do
