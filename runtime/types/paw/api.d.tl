@@ -384,6 +384,13 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   mixer_moved: function(window: types.MixerWindow): types.PaintedMixer
+   mixer_paint: function(window: types.MixerWindow, live: boolean): types.PaintedMixer
+   mixer_row: function(window: integer): string
+   mixer_row_copy: function(from: integer, to: integer)
+   mixer_row_forget: function(window: integer)
+   mixer_row_set: function(window: integer, key: string)
+   mixer_rows: function(part: integer, returns: boolean): {types.MixerRow}
    mode_get: function(): types.Mode
    mode_set: function(mode: types.Mode): integer, integer
    modifier_jobs: function(): types.ModifierJobs

@@ -237,6 +237,10 @@ pub enum Content {
     Chips { items: Vec<String> },
     /// Time from left to right, with what the lane holds.
     Timeline { lane: String },
+    /// The strip of the head of the row, as a column of the mixer.
+    Strip,
+    /// The level meters of the head of the row.
+    Meter,
 }
 
 impl Content {
@@ -246,6 +250,8 @@ impl Content {
             Content::Stripe => "stripe",
             Content::Chips { .. } => "chips",
             Content::Timeline { .. } => "timeline",
+            Content::Strip => "strip",
+            Content::Meter => "meter",
         }
     }
 }
@@ -284,6 +290,12 @@ pub enum Widget {
     Chips,
     /// Time from left to right, with what `lane` holds.
     Timeline,
+    /// The strip of the head of the row in a column of the mixer: its
+    /// name, its devices and sends, the fader, the pan and the switches.
+    Strip,
+    /// The level meters of the head of the row and the loudest level of
+    /// late, beside its fader.
+    Meter,
 }
 
 /// A column as Lua writes it: a `field` or a `widget`, and the keys that
@@ -346,6 +358,8 @@ impl ViewColumn {
             (None, Some(Widget::Stripe)) => Content::Stripe,
             (None, Some(Widget::Chips)) => Content::Chips { items: self.items.take().ok_or(ContractError::NoChips)? },
             (None, Some(Widget::Timeline)) => Content::Timeline { lane: self.lane.take().ok_or(ContractError::NoLane)? },
+            (None, Some(Widget::Strip)) => Content::Strip,
+            (None, Some(Widget::Meter)) => Content::Meter,
         };
         let unused = [
             ("format", self.format.is_some(), "a `field`"),
@@ -442,6 +456,8 @@ impl From<Column> for ViewColumn {
             Content::Stripe => spec.widget = Some(Widget::Stripe),
             Content::Chips { items } => (spec.widget, spec.items) = (Some(Widget::Chips), Some(items)),
             Content::Timeline { lane } => (spec.widget, spec.lane) = (Some(Widget::Timeline), Some(lane)),
+            Content::Strip => spec.widget = Some(Widget::Strip),
+            Content::Meter => spec.widget = Some(Widget::Meter),
         }
         match column.size {
             Size::Fit => {}

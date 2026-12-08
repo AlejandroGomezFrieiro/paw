@@ -158,6 +158,18 @@ parts. The kernel keeps what it drew until an edit, a scroll or a
 zoom changes what the row shows. The screen still comes from the Lua code
 for now.
 
+The mixer has its description in
+`runtime/lua/paw/views/mixer_description.tl`, with a column of strips and a
+column of meters and the glyphs that both draw with. From it the kernel
+draws each strip of a part, a bus, a group and the master, cell for cell
+as `runtime/lua/paw/views/mixer_strip.tl` draws it, and a test compares
+the two. The kernel also moves the meters and the peaks while the song
+plays, and it runs `j`, `k`, `h` and `l` and draws their frame with no
+call of Lua. A strip that the kernel can't draw yet, for example the
+strip of a VCA, a folder or a lane, or a strip with a layer of an
+extension over it, still comes from the Lua code, and so does the whole
+mixer then.
+
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a
 surface that a view draws itself all end up as a scene. `paw-scene` also

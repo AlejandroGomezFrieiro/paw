@@ -58,13 +58,32 @@ local record Mixer is contracts.View
   --- that a move to another part forgets it (paw/mixer_rows.tl sets it).
   follow_lane: function()
   curve_uri: function(self: Mixer): string, string
+  --- The kernel may draw the body of a window (`paw.api.mixer_paint`).
+  --- Only the parity tests turn it off.
+  kernel_paints: boolean
+  --- Why the kernel did not draw the body of the window in the frame
+  --- drawn last, or nil.
+  kernel_declined: string
+  --- The kernel drew the body of the window in the frame drawn last: a
+  --- move of the cursor alone draws it again (`view:moved`).
+  kernel_painted: boolean
 end
 
 local view = Mixer
 view.scroll, view.row = 0, "volume"
-view.window_state = {"scroll", "geometry", "row"}
+view.kernel_paints = true
+view.window_state = {"scroll", "geometry", "row", "kernel_declined", "kernel_painted"}
 view.window_fresh = {"geometry"}
 view.window_scroll = {scroll = "left"}
+view.window_kept = {
+  fields = {"row"},
+  get = function(window: integer): contracts.KeptValue return api.mixer_row(window) as contracts.KeptValue end,
+  set = function(window: integer, _: string, value: contracts.KeptValue)
+    api.mixer_row_set(window, value as string)
+  end,
+  copy = api.mixer_row_copy,
+  forget = api.mixer_row_forget,
+}
 view.live_roles = {"meter", "peak"}
 view.fader_position, view.fader_volume, view.fader_row = strip.fader_position, strip.fader_volume, strip.fader_row
 
@@ -230,24 +249,123 @@ local function set_rows(focused: boolean): {integer: boolean}
   return out
 end
 
-function view:render(buf?: Buf, ctx?: contracts.RenderContext)
-  if view.follow_lane then
-    view.follow_lane()
+--- The roles that the painter of the kernel draws as paw/roles/widgets.lua
+--- defines them: Lua draws the strips when one is defined again.
+local KERNEL_ROLES: {string} = {"chip", "button", "switch", "knob", "fader", "meter", "peak", "label"}
+local core_roles: {string: contracts.Role<contracts.MarkProps>} = {}
+for _, name in ipairs(KERNEL_ROLES) do
+  core_roles[name] = paw.roles.registry:get(name)
+end
+
+--- Why Lua draws the strips of the body, or nil when the kernel may.
+local function lua_draws(self: Mixer, ctx: contracts.RenderContext): string
+  if not (self.kernel_paints and ctx and ctx.win) or paw.ui.scene_drawing then
+    return "the kernel does not draw here"
   end
-  local g = paw.draw.g
-  local list, lane_nodes = column_parts()
+  if self.lane_strip then
+    return "a strip of a lane"
+  end
+  if paw.ui.painting("mixer", "strip") or paw.ui.painting("mixer", "strip_foot") then
+    return "a layer of the strips"
+  end
+  for name, spec in pairs(core_roles) do
+    if paw.roles.registry:get(name) ~= spec then
+      return "the role " .. name .. " defined again"
+    end
+  end
+end
+
+--- The row under the cursor, its part, and the text of the title bar.
+local function cursor_row(focused: boolean): Row, integer, string
   local row, row_part: Row, integer
   if view.current then
     row, row_part = view.current()
   end
   local here: string
-  if row and ctx.focused then
+  if row and focused then
     local name, value = view.describe_row(row_part, row)
-    local lane = lane_nodes[row_part]
-    local owner = lane and lane.name or (api.part_get as function(integer, string): string)(row_part, "name")
+    local owner: string
+    if view.lane_strip then
+      local _, lane_nodes = column_parts()
+      local lane = lane_nodes[row_part]
+      owner = lane and lane.name
+    end
+    owner = owner or (api.part_get as function(integer, string): string)(row_part, "name")
     here = owner .. " " .. name .. " " .. value
   end
+  return row, row_part, here
+end
+
+--- What the painter of the kernel takes of the window: its rows, the
+--- body under the title bar, the cursor and the set of visual mode.
+local function kernel_window(self: Mixer, body: Buf, ctx: contracts.RenderContext, row: Row): types.MixerWindow
+  local b = body as {string: integer}
+  local chosen: {integer} = {}
+  for r in pairs(set_rows(ctx.focused)) do
+    chosen[#chosen + 1] = r
+  end
+  table.sort(chosen)
+  local win = paw.scope.window()
+  local here: types.MixerHere
+  if row and ctx.focused then
+    here = {kind = row.kind as types.MixerRowKind, index = row.index, field = row.field}
+  end
+  return {
+    rows = win and win.id or 0,
+    body = {x = b.x, y = b.y, w = body.width, h = body.height},
+    clip = {x = b.cx, y = b.cy, w = b.cw, h = b.ch},
+    cursor_part = paw.cursor.part_id(),
+    here = here,
+    chosen = chosen,
+    scroll = self.scroll or 0,
+    master_colour = paw.theme.palette.dim,
+  }
+end
+
+--- Take what the painter of the kernel drew of the body: its hits, its
+--- scroll and the places of its strips. False when it declined. A move
+--- of the cursor alone keeps the hits of the frame before (`moved`).
+local function kernel_took(self: Mixer, body: Buf, painted: types.PaintedMixer, moved?: boolean): boolean
+  if painted.declined then
+    self.kernel_declined = painted.declined
+    return false
+  end
+  for _, h in ipairs(painted.hits) do
+    if not moved then
+      body:hit(h.x, h.y, h.w, h.h, h.action as contracts.HitAction)
+    end
+  end
+  self.scroll = painted.scroll
+  self.geometry = {sw = painted.sw, shown = painted.shown, strips = painted.strips as {Placed}}
+  return true
+end
+
+--- The body drawn by the painter of the kernel: true when it drew it.
+local function kernel_body(self: Mixer, body: Buf, ctx: contracts.RenderContext, row: Row): boolean
+  self.kernel_declined, self.kernel_painted = lua_draws(self, ctx), false
+  if self.kernel_declined then
+    return false
+  end
+  local painted = api.mixer_paint(kernel_window(self, body, ctx, row), paw.ui.live_drawing())
+  if not kernel_took(self, body, painted) then
+    return false
+  end
+  paw.ui.kernel_live(painted.live)
+  self.kernel_painted = true
+  return true
+end
+
+function view:render(buf?: Buf, ctx?: contracts.RenderContext)
+  if view.follow_lane then
+    view.follow_lane()
+  end
+  local g = paw.draw.g
+  local row, row_part, here = cursor_row(ctx.focused)
   local body = paw.ui.titlebar(buf, {name = "Mixer", context = counts(), focused = ctx.focused, right = here})
+  if kernel_body(self, body, ctx, row) then
+    return
+  end
+  local list, lane_nodes = column_parts()
   local w, h = body.width, body.height
   body:fill(0, 0, w, h, " ", "PartHeader")
   local sw = view.strip_width(w + 1)
@@ -352,6 +470,18 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   end
   scale(body, master or block)
   self.geometry = {sw = sw, shown = shown, strips = strips}
+end
+
+--- A move of the cursor alone since the whole frame drawn last: the title
+--- bar again, and the body that the kernel drew again with its live
+--- parts kept. False when the frame must be whole.
+function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
+  if not self.kernel_painted or lua_draws(self, ctx) then
+    return false
+  end
+  local row, _, here = cursor_row(ctx.focused)
+  local body = paw.ui.titlebar(buf, {name = "Mixer", context = counts(), focused = ctx.focused, right = here})
+  return kernel_took(self, body, api.mixer_moved(kernel_window(self, body, ctx, row)), true)
 end
 
 --- What a window of the mixer shows besides what events announce (the

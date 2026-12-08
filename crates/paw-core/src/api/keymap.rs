@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
+    Action, Binding, BindingId, MixerMotion, Change, CursorPlace, Done, Edit, HeadScope, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
     RowAt, Said, Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
@@ -62,7 +62,7 @@ pub(crate) fn shape(sh: &Shared, seat: crate::view_state::SeatId) -> Option<Shap
 /// kernel takes the keys of the seat there: the scope of its keys comes
 /// first in the lookup of the next key.
 pub(crate) fn row_at(sh: &Shared, seat: crate::view_state::SeatId) -> Option<RowAt> {
-    let window = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_none())?.window;
+    let window = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_none() && native.mixer.is_none())?.window;
     let map = super::rows::row_map(sh, window);
     let cursor = sh.view_state.borrow().cursor();
     Some(RowAt::of_cursor(cursor, &map, &sh.session.borrow().doc.project))
@@ -179,6 +179,12 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: boo
 pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     let seat = sh.view_state.borrow().seat();
     let count = sh.keymap.borrow().seats.typing(seat).and_then(|typing| typing.count);
+    let action = match action {
+        Action::Mixer(MixerMotion::Right) => Action::Down,
+        Action::Mixer(MixerMotion::Left) => Action::Up,
+        Action::Mixer(motion) => return super::mixer::run(sh, motion, count),
+        action => action,
+    };
     if let Action::Roll(motion) = action {
         let native = sh.keymap.borrow().seats.native(seat).cloned();
         return native.is_some_and(|native| super::roll::run(sh, motion, count, &native));

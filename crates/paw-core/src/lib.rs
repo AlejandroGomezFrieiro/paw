@@ -60,6 +60,7 @@ mod measure;
 mod messages;
 mod monitor;
 mod names;
+mod mixer;
 mod painter;
 mod peaks;
 mod pick;

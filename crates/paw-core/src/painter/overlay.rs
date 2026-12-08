@@ -236,6 +236,8 @@ fn held_cell(hold: f32, width: i32) -> i32 {
 pub(crate) enum LiveOverlay {
     Playhead(Playhead),
     Meter(Meter),
+    /// A meter or a peak of a strip of the mixer.
+    Strip(crate::mixer::StripLive),
 }
 
 impl LiveOverlay {
@@ -244,6 +246,7 @@ impl LiveOverlay {
         match self {
             Self::Playhead(playhead) => playhead.area.intersect(&playhead.clip),
             Self::Meter(meter) => meter.rect.intersect(&meter.clip),
+            Self::Strip(part) => part.area(),
         }
     }
 }

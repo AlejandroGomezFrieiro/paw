@@ -1968,6 +1968,16 @@
         "const": "timeline",
         "description": "Time from left to right, with what `lane` holds.",
         "type": "string"
+      },
+      {
+        "const": "strip",
+        "description": "The strip of the head of the row in a column of the mixer: its\nname, its devices and sends, the fader, the pan and the switches.",
+        "type": "string"
+      },
+      {
+        "const": "meter",
+        "description": "The level meters of the head of the row and the loudest level of\nlate, beside its fader.",
+        "type": "string"
       }
     ]
   },
@@ -6193,6 +6203,350 @@
     ],
     "type": "object"
   },
+  "MixerHere": {
+    "description": "The row of a strip that the cursor is on, as the strips mark it: its\nkind, the place of its insert or its send (from 1), and the switch of\na toggle.",
+    "properties": {
+      "field": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "default": 0,
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "$ref": "#/$defs/MixerRowKind"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "type": "object"
+  },
+  "MixerHit": {
+    "description": "Cells of the mixer that a press reaches, in the lines and columns of\nits body.",
+    "properties": {
+      "action": {
+        "$ref": "#/$defs/MixerHitAction"
+      },
+      "h": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "y",
+      "w",
+      "h",
+      "action"
+    ],
+    "type": "object"
+  },
+  "MixerHitAction": {
+    "description": "What a press on cells of the mixer does: its kind (`strip`, `output`,\n`insert`, `send`, `fader`, `volume`, `pan`, `flag`, `peak`), the part,\nand the place of the insert or the send, or the switch.",
+    "properties": {
+      "flag": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "kind": {
+        "type": "string"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "part"
+    ],
+    "type": "object"
+  },
+  "MixerNative": {
+    "additionalProperties": false,
+    "description": "The window of the mixer whose keys the kernel takes.",
+    "properties": {
+      "window": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "window"
+    ],
+    "type": "object"
+  },
+  "MixerPlaced": {
+    "description": "Where each piece of a drawn column is, in the lines and columns of the\nbody of the mixer (`Placed` of `views/mixer_strip.tl`).",
+    "properties": {
+      "chip_gap": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "chips": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "compact": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "devices": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "fader": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "flags": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "output": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "pan": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "pan_w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "rows": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "sends": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "slots": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "vol": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "w",
+      "id",
+      "y",
+      "fader",
+      "rows",
+      "vol",
+      "pan",
+      "pan_w",
+      "chips",
+      "chip_gap",
+      "flags"
+    ],
+    "type": "object"
+  },
+  "MixerRect": {
+    "description": "A rectangle of cells.",
+    "properties": {
+      "h": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+    ],
+    "type": "object"
+  },
+  "MixerRow": {
+    "description": "A row of a strip: its key and what it is.",
+    "properties": {
+      "field": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "index": {
+        "default": 0,
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "key": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "#/$defs/MixerRowKind"
+      }
+    },
+    "required": [
+      "key",
+      "kind"
+    ],
+    "type": "object"
+  },
+  "MixerRowKind": {
+    "description": "What a row of a strip is.",
+    "enum": [
+      "insert",
+      "send",
+      "volume",
+      "pan",
+      "toggle"
+    ],
+    "type": "string"
+  },
+  "MixerWindow": {
+    "description": "A window of the mixer, as the view gives it to the painter.",
+    "properties": {
+      "body": {
+        "$ref": "#/$defs/MixerRect",
+        "description": "The body of the window under its title bar, on the screen, and the\ncells that it may draw on."
+      },
+      "chosen": {
+        "default": [],
+        "description": "The places (from 1) of the columns of the set of visual mode.",
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "clip": {
+        "$ref": "#/$defs/MixerRect"
+      },
+      "cursor_part": {
+        "default": null,
+        "description": "The part that the cursor is on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "here": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MixerHere"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The row of the strip that the cursor is on, when the window has the\nkeys."
+      },
+      "master_colour": {
+        "description": "The color of the master in the theme (`#rrggbb`).",
+        "type": "string"
+      },
+      "rows": {
+        "description": "The window of the arrange view whose rows the mixer shows\n(`paw.scope.window`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "scroll": {
+        "default": 0,
+        "description": "The first column that showed in the frame before, from 0.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "rows",
+      "body",
+      "clip",
+      "master_colour"
+    ],
+    "type": "object"
+  },
   "Mode": {
     "description": "A mode of the keymap.",
     "oneOf": [
@@ -6384,6 +6738,17 @@
         "description": "The time after the first key of a binding that waits when the keys\nthat can follow show (`paw.opt.hint_delay`), in milliseconds.",
         "format": "double",
         "type": "number"
+      },
+      "mixer": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MixerNative"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The view is the mixer: the kernel runs its motions along a strip\nand to the next column, and gives each other key to Lua."
       },
       "ripple": {
         "default": false,
@@ -7840,6 +8205,62 @@
       "timeline_width",
       "rows",
       "master_colour"
+    ],
+    "type": "object"
+  },
+  "PaintedMixer": {
+    "description": "What the painter drew of a window of the mixer, or why it drew\nnothing.",
+    "properties": {
+      "declined": {
+        "description": "Why the painter did not draw the window: the view draws it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hits": {
+        "description": "The cells that a press reaches, in the lines and columns of the\nbody.",
+        "items": {
+          "$ref": "#/$defs/MixerHit"
+        },
+        "type": "array"
+      },
+      "live": {
+        "description": "How many live parts of the screen paw added: the meters and the\npeaks.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "scroll": {
+        "description": "The first column that shows, from 0, how many show, and the columns\nof a strip with its gap.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "shown": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "strips": {
+        "description": "Where the pieces of each strip are, the master last.",
+        "items": {
+          "$ref": "#/$defs/MixerPlaced"
+        },
+        "type": "array"
+      },
+      "sw": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "hits",
+      "strips",
+      "scroll",
+      "shown",
+      "sw",
+      "live"
     ],
     "type": "object"
   },

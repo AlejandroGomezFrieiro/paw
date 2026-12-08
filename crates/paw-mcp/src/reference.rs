@@ -33,6 +33,7 @@ const API: &[(&str, &str)] = &[
     ("live.rs", include_str!("../../paw-core/src/api/live.rs")),
     ("messages.rs", include_str!("../../paw-core/src/api/messages.rs")),
     ("midi.rs", include_str!("../../paw-core/src/api/midi.rs")),
+    ("mixer.rs", include_str!("../../paw-core/src/api/mixer.rs")),
     ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
     ("painter.rs", include_str!("../../paw-core/src/api/painter.rs")),
     ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
