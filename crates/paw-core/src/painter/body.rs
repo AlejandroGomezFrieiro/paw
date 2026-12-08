@@ -290,11 +290,11 @@ fn draw(row: &BodyRow, timeline: &Timeline, session: &mut Session, sources: &Sou
     for (clip_box, _) in &boxes {
         clip_box.paint(&mut canvas, area, look);
     }
-    scope_edges(&mut canvas, area, timeline, look);
     let project = &session.doc.project;
     if project.part(row.part).is_some_and(|part| super::is_group(part)) {
         group::paint(&mut canvas, area, project, row.part, row.folded, timeline, look);
     }
+    scope_edges(&mut canvas, area, timeline, look);
     let covered = boxes.iter().map(|(clip_box, _)| (clip_box.x, clip_box.x + clip_box.w)).collect();
     BodyCells { cells, covered, names: Vec::new() }
 }

@@ -529,6 +529,8 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 } },
     { width = 120, height = 3, zoom = 2, group = "folded", cursor = { "Vox", 0 } },
     { width = 120, height = 2, zoom = 3, group = "folded", cursor = { "Vox", 0 }, ascii = true },
+    -- the overview drawn over the edges of the scope
+    { width = 120, height = 3, zoom = 3, group = "folded", cursor = { "Vox", 4 }, scope = { 3, 14 } },
     {
       width = 120,
       height = 3,
