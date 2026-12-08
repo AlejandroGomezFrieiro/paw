@@ -114,6 +114,17 @@ impl NoteRegion {
     }
 }
 
+/// What the region rule reads of a note: its id, its pitch and its start.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[schemars(rename = "NoteAt")]
+pub(crate) struct NoteAt {
+    /// The id of the note, 0 when it has none.
+    #[serde(default)]
+    pub id: u64,
+    pub pitch: u8,
+    pub start: f64,
+}
+
 /// The notes of a selection of notes, by the id of their clip.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

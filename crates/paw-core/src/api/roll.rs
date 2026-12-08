@@ -17,7 +17,7 @@ use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Nat
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
-use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot, VoiceNote};
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot, VoiceNote};
 use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -423,13 +423,14 @@ functions! {
         let shown = sh.session.borrow().roll_notes(&clip.0, region.0, chosen(only).as_ref()).lua()?;
         Ok(Many(shown.into_iter().map(|shown| (shown.note, shown.place + 1)).unzip()))
     }
-    /// Whether a note belongs to the region `region`: the note with id
-    /// `id`, at pitch `pitch`, starting at beat `start` of its clip. With
-    /// `only`, the note must also be one of those notes: of the clip `clip`,
-    /// or, without it, of any clip. A note belongs to the region it starts
-    /// in.
-    fn roll_inside(_, _sh, region: Data<NoteRegion>, id: u64, pitch: u8, start: f64, clip: Option<crate::model::Id>, only: Option<Data<Vec<ChosenNotes>>>) -> bool {
-        Ok(region.0.picks(chosen(only).as_ref(), clip, id, pitch, start))
+    /// For each note of `notes`, whether it belongs to the region `region`,
+    /// in the order of `notes`. A note has its id `id`, its pitch `pitch` and
+    /// its start `start` in beats of its clip. With `only`, a note must also
+    /// be one of those notes: of the clip `clip`, or, without it, of any
+    /// clip. A note belongs to the region it starts in.
+    fn roll_inside_each(_, _sh, region: Data<NoteRegion>, notes: Data<Vec<NoteAt>>, clip: Option<crate::model::Id>, only: Option<Data<Vec<ChosenNotes>>>) -> Vec<bool> {
+        let chosen = chosen(only);
+        Ok(notes.0.iter().map(|note| region.0.picks(chosen.as_ref(), clip, note.id, note.pitch, note.start)).collect())
     }
     /// The notes of the region `region` of the clips `clips` as a register
     /// value: `{ kind = "notes", shape, top, length, notes }`. Each note

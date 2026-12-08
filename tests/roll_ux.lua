@@ -1443,7 +1443,7 @@ test("roll stack: the legend shows the first three times, after \\m, and never w
   eq(legend(), false, "roll_legend never hides it")
 end)
 
-test("paw.edit.roll.inside answers from the kernel for each shape of region and selection of notes", function()
+test("paw.edit.roll.inside_each answers from the kernel for each shape of region and selection of notes", function()
   local c4 = { id = 7, pitch = 60, start = 1 }
   local e4 = { id = 9, pitch = 64, start = 2 }
   local function region(kind, r0, r1, c0, c1) return { kind = kind, r0 = r0, r1 = r1, c0 = c0, c1 = c1 } end
@@ -1463,6 +1463,22 @@ test("paw.edit.roll.inside answers from the kernel for each shape of region and 
     { "an empty selection chooses nothing", c4, region("char", 0, 0, 0, 4), 3, {}, false },
   }
   for _, row in ipairs(rows) do
-    eq(paw.edit.roll.inside(row[2], row[3], row[4], row[5]), row[6], row[1])
+    eq(paw.edit.roll.inside_each({ row[2] }, row[3], row[4], row[5])[1], row[6], row[1])
   end
+end)
+
+test("paw.edit.roll.inside_each answers for every note of a list in one call, in its order", function()
+  local notes = {
+    { id = 1, pitch = 60, start = 0 },
+    { id = 2, pitch = 62, start = 3 },
+    { id = 3, pitch = 64, start = 1 },
+  }
+  local region = { kind = "char", r0 = 0, r1 = 0, c0 = 0, c1 = 2 }
+  T.eq(
+    paw.edit.roll.inside_each(notes, region, 5, { [5] = { [1] = true, [2] = true } }),
+    { true, false, false },
+    "the chosen notes inside"
+  )
+  T.eq(paw.edit.roll.inside_each(notes, region), { true, false, true }, "every note inside")
+  T.eq(paw.edit.roll.inside_each({}, region), {}, "no notes")
 end)

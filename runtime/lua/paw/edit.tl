@@ -592,11 +592,12 @@ local function chosen(only?: Only): {types.ChosenNotes}
   return out
 end
 
---- Whether a note (of the clip `clip`, an id) belongs to a region, and to
---- the notes `only` when they are given (a selection of notes). The rule
---- is the kernel's (`NoteRegion::picks`).
-function R.inside(note: types.Note, region: Region, clip?: integer, only?: Only): boolean
-  return api.roll_inside(region as types.NoteRegion, note.id, note.pitch, note.start, clip, chosen(only))
+--- For each note of `notes`, in order, whether it belongs to a region (and
+--- to the notes `only` when they are given, a selection of notes). `clip`
+--- is the id of their clip. One call of the kernel answers for all of them.
+--- The rule is the kernel's (`NoteRegion::picks`).
+function R.inside_each(notes: {types.Note}, region: Region, clip?: integer, only?: Only): {boolean}
+  return api.roll_inside_each(region as types.NoteRegion, notes as {types.NoteAt}, clip, chosen(only))
 end
 
 --- A clip as the kernel's edits of notes take it: how many beats after the
