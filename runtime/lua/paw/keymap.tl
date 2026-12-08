@@ -2293,6 +2293,7 @@ end
 --- Type keys as if from the keyboard: `paw.keymap.feed("jj<Space>")`.
 function M.feed(keys: string)
   for _, key in ipairs(M.parse(keys)) do
+    api.message_key()
     paw.try(M.dispatch, key)
   end
 end

@@ -10,13 +10,12 @@
 --   objects.voice(notes, notes[3])      --> the notes of the line that note 3 is in
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local type edit = require("paw.edit")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 
 local EPS = 1e-9
--- A note that started before another and goes on sounding less than this
--- (beats) after it starts is legato, not a second voice under it.
-local LEGATO = 0.125
 
 --- A note of the roll: its start in the roll's beats, its id and the id of
 --- its clip (`paw.roll_clips.notes` gives these).
@@ -33,15 +32,6 @@ local record Phrase
   start: number
   finish: number
   notes: {Note}
-end
-
---- Where a note is in the texture: `rank` from the top (1 the highest of
---- the notes that sound when it starts), whether it is the lowest of two
---- or more (`bass`), and whether it sounds alone.
-local record Place
-  rank: integer
-  bass: boolean
-  alone: boolean
 end
 
 local record M
@@ -141,64 +131,26 @@ function M.chords(notes: {Note}, at: Note, beat: number, count: integer): {Note}
   return out
 end
 
---- Where each note is in the texture, by its place in `notes`.
-local function places(notes: {Note}): {Place}
-  local longest = 0.0
-  for _, n in ipairs(notes) do
-    longest = math.max(longest, n.length)
-  end
-  local out: {Place} = {}
-  local first = 1
-  for i, n in ipairs(notes) do
-    while first < i and notes[first].start + longest < n.start - EPS do
-      first = first + 1
-    end
-    local above, below = 0, 0
-    local j = first
-    while j <= #notes and notes[j].start <= n.start + EPS do
-      local m = notes[j]
-      local with = math.abs(m.start - n.start) < EPS or finish(m) > n.start + LEGATO
-      if j ~= i and with then
-        if m.pitch > n.pitch then
-          above = above + 1
-        elseif m.pitch < n.pitch then
-          below = below + 1
-        end
-      end
-      j = j + 1
-    end
-    out[i] = {rank = above + 1, bass = below == 0 and above > 0, alone = above == 0 and below == 0}
-  end
-  return out
-end
-
 --- The voice that `of` is in: the line of notes at its place in the
 --- texture. The lowest of the notes that sound together is the bass;
 --- else the n-th from the top is voice n, the top voice first. A note that
---- sounds alone is in the top voice and in the bass.
+--- sounds alone is in the top voice and in the bass. The rule is the
+--- kernel's (`paw.api.note_voice`), which the note objects of the roll use.
 function M.voice(notes: {Note}, of: Note): {Note}
-  local where = places(notes)
-  local mine: Place
+  local at: integer
+  local line: {types.VoiceNote} = {}
   for i, n in ipairs(notes) do
+    line[i] = {start = n.start, length = n.length, pitch = n.pitch}
     if n == of then
-      mine = where[i]
+      at = i
     end
   end
-  if not mine then
+  if not at then
     return {}
   end
   local out: {Note} = {}
-  for i, n in ipairs(notes) do
-    local p = where[i]
-    local yes: boolean
-    if mine.bass then
-      yes = p.bass or p.alone
-    else
-      yes = p.rank == mine.rank and not p.bass
-    end
-    if yes then
-      out[#out + 1] = n
-    end
+  for i, place in ipairs(api.note_voice(line, at)) do
+    out[i] = notes[place]
   end
   return out
 end
