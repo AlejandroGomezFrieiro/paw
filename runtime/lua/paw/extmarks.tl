@@ -184,13 +184,17 @@ function M.get(ns: integer | string): {Mark}
   return out
 end
 
+local function same_beat(beat: number): number
+  return beat
+end
+
 --- The marks of namespace `ns` that `paw.extmarks.set` put and whose time
 --- meets `lo` to `hi`, in the order of their beats. `here(beat)` gives a
 --- beat of the song in the beats of `lo` and `hi` and keeps their order
 --- (the beats of the song when not given).
 ---   paw.extmarks.within("cues", 0, 64)
 function M.within(ns: integer | string, lo: number, hi: number, here?: function(number): number): {Mark}
-  here = here or function(beat: number): number return beat end
+  here = here or same_beat
   local s = sorted_of(M.of(ns))
   local list = s.list
   -- The first mark whose stretch can reach `lo`.
