@@ -119,10 +119,10 @@ local function load_ext(name, code)
 end
 
 --- What a case does before its frame: a peak that a meter holds after a
---- sound, a closed fold of two parts, the cursor on the master, a bus
---- group that is folded then linked, a folder, a part column without its
---- folds, and a default head of an extension. Each stays for the cases
---- after it.
+--- sound, the cursor on the master, two windows, a closed fold of two
+--- parts in one window again, a bus group that is folded then linked, a
+--- folder, a part column without its folds, and a default head of an
+--- extension. Each stays for the cases after it.
 local befores = {
   held = function()
     local meter = paw.api.part_meter
@@ -131,6 +131,7 @@ local befores = {
     paw.api.part_meter = meter
   end,
   fold = function()
+    paw.cmd("view.only")
     paw.cursor.set_part(paw.api.part_list()[7])
     T.keys("<Esc>Vjzf")
   end,
@@ -236,8 +237,8 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
     eq(kernel.hits, lua.hits, "the cells of the heads that a press reaches at " .. what)
+    if case.before == "two" then eq(#head_hits(), 2, "two windows drew their heads") end
   end
-  eq(#head_hits(), 2, "two windows drew their heads")
 end)
 
 test("the painter of the kernel draws the first frame of a part of a color that nothing drew yet", function()
