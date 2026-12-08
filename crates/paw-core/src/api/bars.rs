@@ -14,7 +14,8 @@ use crate::bars::{self, Bar, CursorShown, Now};
 use crate::model::Project;
 use crate::session::clip_shown;
 use crate::view_state::beat_of;
-use crate::grid::Rect;
+use crate::grid::{Grid, Highlights, KernelPart, Rect};
+use crate::painter::{Levels, LiveOverlay};
 use crate::kernel::Reactor;
 use crate::ticker::Moves;
 
@@ -45,6 +46,17 @@ impl Shared {
             let (left, right) = session.meter(id);
             left.max(right) >= METER_FLOOR
         })
+    }
+
+    /// Whether the song plays and a window whose playhead the kernel draws
+    /// must scroll to follow it.
+    fn playhead_left_behind(&self) -> bool {
+        let (playing, position, ..) = self.session.borrow().playhead();
+        playing
+            && self.screen.grid.borrow().live_kernel_parts().any(|part| match part {
+                KernelPart::Overlay(overlay) => matches!(&**overlay, LiveOverlay::Playhead(playhead) if playhead.left_behind(position)),
+                KernelPart::Bar(_) => false,
+            })
     }
 
     /// What moves by itself now.
@@ -103,21 +115,46 @@ impl Shared {
 
     /// Draw the row `bar` along `area` as a live part of the screen.
     pub(crate) fn draw_bar(&self, bar: Bar, area: Rect) {
+        self.draw_kernel_part(KernelPart::Bar(bar), area);
+    }
+
+    /// Draw `part` along `area` as a live part of the screen, with the
+    /// values of now. False when `area` has no cell on the screen: then the
+    /// screen lists no live part for it.
+    pub(crate) fn draw_kernel_part(&self, part: KernelPart, area: Rect) -> bool {
         let mut grid = self.screen.grid.borrow_mut();
-        let Some(index) = grid.live_begin_bar(area, bar) else { return };
+        let Some(index) = grid.live_begin_kernel(area, part.clone()) else { return false };
         let highlights = self.screen.highlights.borrow();
-        match bar {
-            Bar::Status => bars::paint_status(&mut grid, &highlights, area, &self.status_now(area.w)),
-            Bar::Tabs => {
+        match part {
+            KernelPart::Bar(Bar::Status) => bars::paint_status(&mut grid, &highlights, area, &self.status_now(area.w)),
+            KernelPart::Bar(Bar::Tabs) => {
                 let right = self.tabs_right_now(area.w);
                 bars::paint_tabs(&mut grid, &highlights, area, &self.screen.bars.tabs.borrow(), right.as_ref());
             }
-            Bar::Command => {
+            KernelPart::Bar(Bar::Command) => {
                 let command = self.screen.bars.command.borrow();
                 bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now());
             }
+            KernelPart::Overlay(overlay) => self.draw_overlay(&mut grid, &highlights, &overlay),
         }
         grid.live_end(index);
+        true
+    }
+
+    /// Draw `overlay` with the playhead and the meters of now.
+    pub(crate) fn draw_overlay(&self, grid: &mut Grid, highlights: &Highlights, overlay: &LiveOverlay) {
+        let styles = |name: &str| highlights.get(name);
+        match overlay {
+            LiveOverlay::Playhead(playhead) => {
+                let position = self.session.borrow().playhead().1;
+                playhead.draw(grid, position, &styles);
+            }
+            LiveOverlay::Meter(meter) => {
+                let (left, right) = self.session.borrow().meter(meter.part);
+                let (hold, _) = self.screen.holds.borrow_mut().read(meter.part, left, right, self.clock.now().as_ms());
+                meter.draw(grid, Levels { left, right, hold }, &styles);
+            }
+        }
     }
 }
 
@@ -141,12 +178,16 @@ fn ask_status(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
 /// Draw the live parts of the frame drawn last again. The kernel draws
 /// them alone when it draws each of them, no view must be asked, and Lua
 /// did not ask for the frame (`lua_asked`). Else Lua draws the frame
-/// (`paw._kernel.render_live`). False when the frame must be drawn whole.
+/// (`paw._kernel.render_live`). False when the frame must be drawn whole:
+/// also when a window that follows the playhead must scroll.
 pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::Result<bool> {
     ask_status(lua, shared)?;
-    let by_kernel = !lua_asked && !shared.screen.bars.live_lua.get() && shared.screen.grid.borrow().live_all_bars();
+    let by_kernel = !lua_asked && !shared.screen.bars.live_lua.get() && shared.screen.grid.borrow().live_all_kernel();
     if !by_kernel {
         return super::render_live(lua, shared);
+    }
+    if shared.playhead_left_behind() {
+        return Ok(false);
     }
     bars_frame(shared);
     Ok(true)
@@ -162,18 +203,19 @@ pub(crate) fn poke(sh: &Shared, ms: Option<f64>) {
     sh.screen.ticker.borrow_mut().poke(time, moves, sh.clock.now());
 }
 
-/// Draw the rows that the kernel draws (the status row, the command row)
-/// again over the frame drawn last, with no call into Lua: the other live
-/// parts stay as that frame left them. The frame while the Lua heap is
+/// Draw the live parts that the kernel draws (the status row, the command
+/// row, the playhead and the meters of a window that it painted) again
+/// over the frame drawn last, with no call into Lua: the other live parts
+/// stay as that frame left them. The frame while the Lua heap is
 /// full ([`crate::lua_heap::LuaHeap::set_full`]) is drawn so.
 pub(crate) fn bars_frame(shared: &Shared) {
     let parts = {
         let mut grid = shared.screen.grid.borrow_mut();
         grid.live_restore();
-        grid.live_bars_before().unwrap_or_default()
+        grid.live_kernel_parts_before().unwrap_or_default()
     };
-    for (bar, area) in parts {
-        shared.draw_bar(bar, area);
+    for (part, area) in parts {
+        shared.draw_kernel_part(part, area);
     }
     shared.screen.grid.borrow_mut().live_seal();
 }
@@ -245,12 +287,13 @@ functions! {
         sh.draw_bar(bar.0, Rect { x, y, w, h: 1 });
         Ok(())
     }
-    /// While the live parts are drawn again: draw the row of the live part
-    /// `index` again, a row that paw draws itself.
-    fn grid_live_bar(_, sh, index: usize) -> () {
-        let part = sh.screen.grid.borrow().live_bar_before(index.wrapping_sub(1));
-        if let Some((bar, area)) = part {
-            sh.draw_bar(bar, area);
+    /// While the live parts are drawn again: draw the live part `index`
+    /// again, a part that paw draws itself (a row along the bottom, the
+    /// playhead or a meter of a window that paw painted).
+    fn grid_live_kernel(_, sh, index: usize) -> () {
+        let part = sh.screen.grid.borrow().live_kernel_before(index.wrapping_sub(1));
+        if let Some((part, area)) = part {
+            sh.draw_kernel_part(part, area);
         }
         Ok(())
     }

@@ -51,6 +51,16 @@ pub(crate) struct Screen {
     /// The heads of the rows of the arrange view that the kernel drew
     /// (`crate::painter`). A change of a highlight forgets them.
     pub painter: RefCell<RowPainter>,
+    /// The shades of the colors of the parts that the kernel made
+    /// (`crate::painter::hue`).
+    pub hues: RefCell<crate::painter::Hues>,
+    /// The loudest peak of late of each meter, and the lights of full
+    /// scale (`crate::painter::MeterHolds`).
+    pub holds: RefCell<crate::painter::MeterHolds>,
+    /// What goes last over each window of the arrange view that the
+    /// painter drew in the frame that is drawn, until the view asks for it
+    /// (`paw.api.arrange_over`).
+    pub last_over: RefCell<HashMap<crate::view_state::WindowId, super::painter::LastOver>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -88,6 +98,9 @@ impl Default for Screen {
             kept_cells: RefCell::default(),
             kept_windows: RefCell::default(),
             painter: RefCell::default(),
+            hues: RefCell::default(),
+            holds: RefCell::default(),
+            last_over: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
@@ -184,7 +197,8 @@ pub(super) fn snapshot_rows(grid: &Grid) -> (Vec<String>, Vec<String>) {
     (text, cells)
 }
 
-/// Draw the UI by calling the Lua runtime's `render(width, height)`.
+/// Draw the UI by calling the Lua runtime's `render(width, height)`. The
+/// held peaks of the meters of parts that are gone are dropped first.
 ///
 /// Lua draws through `api.grid_text` and `api.grid_fill`. There is deliberately
 /// no drawing-buffer object: `paw.api` only ever passes plain data, so nothing
@@ -201,6 +215,10 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
         let grid = shared.screen.grid.borrow();
         (grid.width, grid.height)
     };
+    {
+        let session = shared.session.borrow();
+        shared.screen.holds.borrow_mut().forget_gone(|part| session.doc.project.part(part).is_some());
+    }
     super::call_kernel(lua, shared, super::Entry::Render, (width, height))
 }
 

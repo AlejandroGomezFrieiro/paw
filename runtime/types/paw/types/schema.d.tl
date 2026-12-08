@@ -850,6 +850,12 @@ local record schema
     want: integer
   end
 
+  record CursorCell
+    style: string
+    w: integer
+    x: integer
+  end
+
   record Device
     bypass: boolean
     editor: EditorState
@@ -1178,6 +1184,16 @@ local record schema
   record HeardLanes
     audio: integer
     midi: integer
+  end
+
+  record HuePalette
+    bg: string
+    dim: string
+    line_hi: string
+    meter: {string}
+    shown_bg: {string: integer | string}
+    shown_fg: {string: integer | string}
+    truecolor: boolean
   end
 
   record InPlace
@@ -1677,6 +1693,7 @@ local record schema
     chosen: {ChosenClip}
     clip: PaintRect
     column: integer
+    cursor: CursorCell
     cursor_clip: integer
     cursor_part: integer
     heads: integer
@@ -1684,6 +1701,7 @@ local record schema
     master: WindowRow
     master_colour: string
     other_heads: boolean
+    ranges: {Range}
     recording: boolean
     rows: {WindowRow}
     scope: Span
@@ -1693,13 +1711,13 @@ local record schema
   end
 
   record PaintedRow
-    covered: {{integer}}
     hits: {HeadHit}
-    meter: PaintRect
   end
 
   record PaintedWindow
+    caret: PaintRect
     declined: string
+    live: integer
     rows: {PaintedRow}
   end
 
@@ -2082,6 +2100,15 @@ local record schema
     kind: WireKind
     store: boolean
     to: WireEnd
+  end
+
+  record Range
+    c0: number
+    c1: number
+    line: boolean
+    primary: boolean
+    r0: integer
+    r1: integer
   end
 
   record RecipeError
@@ -2654,6 +2681,7 @@ local record schema
 
   record WindowRow
     h: integer
+    index: integer
     part: integer
     y: integer
   end
@@ -2778,6 +2806,7 @@ local record schema
     type CueState = CueState
     type Cues = Cues
     type Cursor = Cursor
+    type CursorCell = CursorCell
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
@@ -2818,6 +2847,7 @@ local record schema
     type HarmonySongNote = HarmonySongNote
     type HeadHit = HeadHit
     type HeardLanes = HeardLanes
+    type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
     type Joins = Joins
@@ -2918,6 +2948,7 @@ local record schema
     type ProjectFile = ProjectFile
     type ProjectGraph = ProjectGraph
     type ProjectWire = ProjectWire
+    type Range = Range
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region

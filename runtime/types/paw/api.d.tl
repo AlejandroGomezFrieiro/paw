@@ -15,7 +15,8 @@ local record api
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
    arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
-   arrange_paint: function(window: types.PaintWindow): types.PaintedWindow
+   arrange_over: function(window: integer, labels: {{integer}}, follow: boolean, live: boolean): integer
+   arrange_paint: function(window: types.PaintWindow, live: boolean): types.PaintedWindow
    arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
    arrange_ripple: function(part: integer, from: number, by: number)
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
@@ -225,10 +226,10 @@ local record api
    grid_fill: function(x: number, y: number, w: number, h: number, fill?: string, style: integer | string | types.CellStyle, cx: number, cy: number, cw: number, ch: number)
    grid_image: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): boolean
    grid_keep: function(key: string, x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number)
-   grid_live_bar: function(index: integer)
    grid_live_begin: function(x: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number): integer
    grid_live_end: function(index: integer)
    grid_live_keep: function(index: integer): integer
+   grid_live_kernel: function(index: integer)
    grid_live_restore: function(): integer
    grid_live_seal: function()
    grid_live_still: function()
@@ -248,6 +249,8 @@ local record api
    harmony_revision: function(step: number): integer
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
+   hue_make: function(colour: string): {string: string}
+   hue_palette: function(palette: types.HuePalette)
    in_place_set: function(row: integer, nest?: integer): integer, integer
    inflate: function(data: string, format: string): string, integer | string
    input_keys: function(keys: {string | types.EventInput}, one_turn?: boolean): types.KernelCalls
@@ -354,9 +357,12 @@ local record api
    messages: function(): {types.Message}
    messages_forget: function()
    messages_read: function()
+   meter_clear: function(part?: integer)
+   meter_hold: function(part: integer, left: number, right: number): number, boolean
    meter_watch_clear: function(prefix: string, keep?: {string})
    meter_watch_set: function(who: string, part?: integer)
    meter_watches: function(): {string: integer}
+   meters_falling: function(): boolean
    midi2_read: function(path: string): types.Midi2Clip
    midi2_text: function(path: string): string
    midi2_write: function(path: string, clip: types.Midi2Clip)

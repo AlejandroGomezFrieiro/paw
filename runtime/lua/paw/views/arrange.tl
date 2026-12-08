@@ -152,6 +152,9 @@ local record Arrange is contracts.ArrangeView
   --- Why the painter of the kernel did not draw the rows of the window
   --- last drawn, nil when it drew them.
   kernel_declined: string
+  --- Whether the kernel drew the playhead of the window last drawn, and
+  --- follows it (`kernel_moving`).
+  kernel_follows: boolean
   --- What the window saw last, to scroll only when it changes: the
   --- cursor's row and lane, the parts that fit, the cursor's beat and
   --- the serial of the last jump.
@@ -1746,10 +1749,6 @@ local record Frame
   --- The first line of the rows that the painter of the kernel drew, and
   --- the line after them.
   kernel_band: {integer, integer}
-  --- What the view drew over the rows that the painter of the kernel
-  --- drew: the cursor and the selection, in the cells of `lanes`. The
-  --- edges of the scope go over them, as over the rows.
-  overlays: {{integer, integer, integer, integer}}
 end
 
 --- Keep the playhead in view while playing, and the cursor whenever it
@@ -1940,7 +1939,6 @@ local function cursor_cell(self: Arrange, F: Frame, y: integer, h: integer)
   end
   local x, cw, style = cursor_cells(F.ax, F.cursor_beat)
   self.caret = {x = F.lanes.x + math.max(0, x), y = F.lanes.y + y, w = cw, h = 1}
-  F.overlays[#F.overlays + 1] = {x, y, cw, h}
   F.lanes:fill(x, y, cw, 1, nil, style)
   if h > 1 then
     F.lanes:fill(x, y + 1, cw, h - 1, nil, "CursorTail")
@@ -2121,11 +2119,34 @@ local function layered(self: Arrange): boolean
   return paw.ui.painting("arrange", "clip") or paw.ui.painting("arrange", "header")
 end
 
+--- The ranges of the selection of visual mode, for the painter of the
+--- kernel.
+local function visual_ranges(): {types.Range}
+  local sel = selections.get()
+  local ranges: {types.Range} = {}
+  if not sel or sel.family ~= "ranges" then
+    return ranges
+  end
+  for i, member in ipairs(sel.members) do
+    local r = member.region
+    ranges[i] = {
+      r0 = math.floor(r.r0),
+      r1 = math.floor(r.r1),
+      c0 = r.c0,
+      c1 = r.c1,
+      line = r.kind == "line",
+      primary = #sel.members > 1 and i == sel.primary,
+    }
+  end
+  return ranges
+end
+
 --- Ask the painter of the kernel for the rows of the window, the heads
---- and the timelines of its parts and the head of the master. True when
---- it drew them: then the view puts the meters, the hits of the heads
---- and the cursor over them. False when the window shows a row that the
---- painter does not draw, and the view draws the whole window.
+--- and the timelines of its parts and the head of the master, with the
+--- meters, the cursor and the ranges of visual mode over them. True when
+--- it drew them: then the view takes the hits of the heads. False when
+--- the window shows a row that the painter does not draw, and the view
+--- draws the whole window.
 local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen: {integer: string}): boolean
   self.kernel_declined = nil
   if not (self.kernel_paints and F.window) or paw.ui.scene_drawing then
@@ -2142,7 +2163,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       self.kernel_declined = "a row of a lane, a take or a closing line"
       return false
     end
-    rows[i] = {part = row.id, y = row.y, h = row.h}
+    rows[i] = {part = row.id, index = row.index, y = row.y, h = row.h}
   end
   local master_id = songmaster.id()
   local set: {types.ChosenClip} = {}
@@ -2152,6 +2173,11 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   local scope_from, scope_to = paw.scope.span()
   local buf = F.buf
   local b = buf as Clipped
+  local cursor: types.CursorCell
+  if F.cursor_beat then
+    local x, cw, style = cursor_cells(F.ax, F.cursor_beat)
+    cursor = {x = x, w = cw, style = style}
+  end
   local painted = api.arrange_paint(
     {
       window = F.window,
@@ -2171,24 +2197,21 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       other_heads = not heads.core_only(),
       layers = layered(self),
       master_colour = paw.theme.palette.dim,
-    }
+      cursor = cursor,
+      ranges = visual_ranges(),
+    },
+    paw.ui.live_drawing()
   )
   if painted.declined then
     self.kernel_declined = painted.declined
     return false
   end
+  paw.ui.kernel_live(painted.live)
   for i, row in ipairs(L.rows) do
-    local out = painted.rows[i]
-    heads.kernel_hits(row.id, F.map, out.hits, self.head_hits)
-    if out.meter then
-      local m = out.meter
-      head_pieces.meter(buf, row.id, false, part_number(row.id, "volume"), m.x, m.y, m.w)
-    end
-    F.covered[row] = out.covered as {Span}
-    if row.id == F.cursor_part then
-      cursor_cell(self, F, row.y, row.h)
-    end
+    heads.kernel_hits(row.id, F.map, painted.rows[i].hits, self.head_hits)
   end
+  local caret = painted.caret
+  self.caret = caret and {x = caret.x, y = caret.y, w = caret.w, h = caret.h}
   F.master_painted = painted.rows[#L.rows + 1]
   F.kernel_band = {L.rows[1] and L.rows[1].y or L.used, L.used}
   return true
@@ -2347,13 +2370,11 @@ local function draw_range(F: Frame, selection: contracts.Region, member: string)
       if selection.kind == "line" then
         F.buf:mark("selection", 0, row.y, L.hw - 1, row.h, props)
         F.lanes:mark("selection", 0, row.y, L.tw, row.h, props)
-        F.overlays[#F.overlays + 1] = {0, row.y, L.tw, row.h}
       else
         local x0 = math.max(0, F.ax:x_of(selection.c0))
         local x1 = math.min(L.tw, F.ax:x_of(selection.c1))
         if x1 > x0 then
           F.lanes:mark("selection", x0, row.y, x1 - x0, row.h, props)
-          F.overlays[#F.overlays + 1] = {x0, row.y, x1 - x0, row.h}
         end
       end
     end
@@ -2364,7 +2385,7 @@ end
 --- shows on the clips.
 local function draw_selection(F: Frame)
   local sel = selections.get()
-  if not sel or sel.family ~= "ranges" or F.cursor_lane or F.cursor_take or F.cursor_source then
+  if F.kernel_band or not sel or sel.family ~= "ranges" or F.cursor_lane or F.cursor_take or F.cursor_source then
     return
   end
   for i, member in ipairs(sel.members) do
@@ -2375,9 +2396,9 @@ end
 --- The time outside a scope. Before it (the rest of the bar it starts
 --- in), dimmed. At its end, a hard edge: `┃` on the ruler and down every
 --- row, nothing after it, and on the ruler what is there and the key to
---- see it (`end of Verse · zw: the song`). On the rows that the painter
---- of the kernel drew, which have their edges, they go only over what the
---- view drew over the rows (`F.overlays`).
+--- see it (`end of Verse · zw: the song`). The rows that the painter of
+--- the kernel drew have their edges, also over the cursor and the ranges
+--- of visual mode.
 local function draw_scope_edges(F: Frame, scope_from: number, scope_to: number)
   if not scope_from then
     return
@@ -2389,13 +2410,6 @@ local function draw_scope_edges(F: Frame, scope_from: number, scope_to: number)
     for _, band in ipairs({{y0, math.min(y1, skip[1])}, {math.max(y0, skip[2]), y1}}) do
       if band[2] > band[1] then
         F.lanes:fill(x, band[1], w, band[2] - band[1], glyph, style)
-      end
-    end
-    for _, o in ipairs(skip[2] > skip[1] and F.overlays or {}) do
-      local ox0, oy0 = math.max(x, o[1]), math.max(y0, skip[1], o[2])
-      local ox1, oy1 = math.min(x + w, o[1] + o[3]), math.min(y1, skip[2], o[2] + o[4])
-      if ox1 > ox0 and oy1 > oy0 then
-        F.lanes:fill(ox0, oy0, ox1 - ox0, oy1 - oy0, glyph, style)
       end
     end
   end
@@ -2580,14 +2594,6 @@ local function draw_master(self: Arrange, F: Frame)
   local painted = F.master_painted
   if painted then
     heads.kernel_hits(master_id, F.map, painted.hits, self.head_hits)
-    if painted.meter then
-      local m = painted.meter
-      head_pieces.meter(F.buf, master_id, true, part_number(master_id, "volume"), m.x, m.y, m.w)
-    end
-    if on_master and F.cursor_beat then
-      local x, cw, style = cursor_cells(ax, F.cursor_beat)
-      F.lanes:fill(x, mst.y, cw, 1, nil, style)
-    end
     return
   end
   local master = api.part_get(master_id)
@@ -2760,6 +2766,28 @@ local function draw_playhead(self: Arrange, F: Frame)
   F.buf:mark("playhead", L.hw, 0, L.tw, L.master.y, playhead)
 end
 
+--- What goes last over a window whose rows the painter of the kernel
+--- drew: the ranges of whole parts over the heads, and the playhead, which
+--- the kernel moves as the song plays. Its cap keeps off the labels of
+--- the ruler, as in `draw_playhead`.
+local function kernel_over(self: Arrange, F: Frame)
+  local ruler = self.geometry.ruler
+  local labels: {{integer, integer}} = {}
+  local from: integer
+  for px = 0, F.L.tw do
+    local shown = px < F.L.tw and paw.ruler.at(ruler, 0, px)
+    local takes = shown and shown.label and px >= (shown.top and shown.x + 1 or shown.x0)
+    if takes and not from then
+      from = px
+    elseif not takes and from then
+      labels[#labels + 1] = {from, px}
+      from = nil
+    end
+  end
+  self.kernel_follows = true
+  paw.ui.kernel_live(api.arrange_over(F.window, labels, paw.opt.follow, paw.ui.live_drawing()))
+end
+
 --- With lanes open, the counts at the left count lane rows in normal mode
 --- and parts after an operator (`counted_lines`).
 function view:operator_shown(): boolean
@@ -2796,7 +2824,6 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     cursor_beat = paw.scope.cursor_beat(ctx.win),
     map = paw.groups.row_map(),
     window = ctx.win and ctx.win.id,
-    overlays = {},
   }
   follow(self, F, ctx.follower)
   -- In a scope with time, the view starts no earlier than the bar it starts in.
@@ -2843,7 +2870,12 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   draw_below(F)
   draw_master(self, F)
   draw_layers(self, F)
-  draw_playhead(self, F)
+  self.kernel_follows = false
+  if F.kernel_band then
+    kernel_over(self, F)
+  else
+    draw_playhead(self, F)
+  end
 end
 
 -- Scrolling ---------------------------------------------------------------------------
@@ -2950,6 +2982,18 @@ function view:moving(): boolean
   local position = paw.time.local_beat(at)
   local ax = axis_of(self)
   return playing and (position < self.scroll or ax:view(position) - ax.left >= g.span)
+end
+
+--- Whether the kernel follows the playhead in each window of the view on
+--- the screen: it drew the playhead of each, and draws the screen whole
+--- when the playhead leaves the time of one.
+function view:kernel_moving(): boolean
+  for _, win in ipairs(paw.layout.windows(paw.ui.layout)) do
+    if win.view == "arrange" and not (paw.ui.instance_of(win) as Arrange).kernel_follows then
+      return false
+    end
+  end
+  return true
 end
 
 paw.ui.view("arrange", view)

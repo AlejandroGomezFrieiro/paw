@@ -2,18 +2,19 @@
 //! (`crate::painter`). The arrange view asks it for the rows of a whole
 //! window, and draws the window itself when the painter declines it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::grid::Rect;
+use crate::grid::{KernelPart, Rect, Style};
 use crate::model::Id;
-use crate::painter::{Decline, Gesture, Look, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, window_decline};
+use crate::painter::{Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, window_decline};
 use crate::view_state::WindowId;
 
 use super::Shared;
-use super::typed::Data;
+use super::typed::{Data, Many};
 
 /// A window of the arrange view, as the view lays it out: where its
 /// buffer is on the screen, its columns, and its rows.
@@ -59,12 +60,46 @@ pub(crate) struct PaintWindow {
     layers: bool,
     /// The color of the master in the theme (`#rrggbb`).
     master_colour: String,
+    /// The cell of the cursor, on the row of the part of the cursor.
+    #[serde(default)]
+    cursor: Option<CursorCell>,
+    /// The ranges of visual mode.
+    #[serde(default)]
+    ranges: Vec<Range>,
 }
 
-/// A row of a window: its part, its first line and its lines.
+/// The cell of the cursor in the columns of the timeline: its first
+/// column, its columns, and its highlight group.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CursorCell {
+    x: i32,
+    w: i32,
+    style: String,
+}
+
+/// A range of visual mode: the rows from `r0` to `r1` (their numbers in
+/// the scope), whole rows (`line`) or the beats from `c0` to `c1`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct Range {
+    r0: u32,
+    r1: u32,
+    #[serde(default)]
+    c0: f64,
+    #[serde(default)]
+    c1: f64,
+    #[serde(default)]
+    line: bool,
+    #[serde(default)]
+    primary: bool,
+}
+
+/// A row of a window: its part, its number in the scope, its first line
+/// and its lines.
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 pub(crate) struct WindowRow {
     part: Id,
+    #[serde(default)]
+    index: u32,
     y: i32,
     h: u16,
 }
@@ -108,19 +143,19 @@ pub(crate) struct PaintedWindow {
     declined: Option<String>,
     /// The rows in the order of the call, the master last.
     rows: Vec<PaintedRowOut>,
+    /// The cell of the cursor on the screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    caret: Option<PaintRect>,
+    /// How many live parts of the screen paw added: the meters.
+    live: u32,
 }
 
 /// What a row drawn by the painter gives the view, in the lines and the
-/// columns of the window: the cells of its head that a press reaches, the
-/// place of its meter, and the columns of the timeline that its clips
-/// take.
+/// columns of the window: the cells of its head that a press reaches.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "PaintedRow")]
 pub(crate) struct PaintedRowOut {
     hits: Vec<HitOut>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    meter: Option<PaintRect>,
-    covered: Vec<[i32; 2]>,
 }
 
 /// The cells of a head that a press reaches, and what the press does.
@@ -139,9 +174,7 @@ impl PaintedRowOut {
     fn of(row: &PaintedRow, heads_x: i32) -> Self {
         let (x, y) = (heads_x + 1, row.row.y);
         let hits = row.head.hits.iter().map(|hit| HitOut { x: x + hit.rect.x, y: y + hit.rect.y, w: hit.rect.w, h: hit.rect.h, gesture: hit.gesture }).collect();
-        let meter = row.head.meter.map(|meter| PaintRect { x: x + meter.x, y: y + meter.y, w: meter.w, h: meter.h });
-        let covered = row.body.as_ref().map_or_else(Vec::new, |body| body.covered.iter().map(|&(a, b)| [a, b]).collect());
-        PaintedRowOut { hits, meter, covered }
+        PaintedRowOut { hits }
     }
 }
 
@@ -157,12 +190,16 @@ impl WindowRow {
     fn placed(self) -> PlacedRow {
         PlacedRow { part: self.part, y: self.y, h: self.h }
     }
+
+    fn lines(self) -> (i32, i32) {
+        (self.y, i32::from(self.h))
+    }
 }
 
 /// Draw the rows of `paint` on the grid, or nothing when the painter
 /// declines the window.
-fn paint_window(sh: &Shared, paint: &PaintWindow) -> PaintedWindow {
-    let declined = |decline: Decline| PaintedWindow { declined: Some(decline.to_string()), rows: Vec::new() };
+fn paint_window(sh: &Shared, paint: &PaintWindow, live: bool) -> PaintedWindow {
+    let declined = |decline: Decline| PaintedWindow { declined: Some(decline.to_string()), rows: Vec::new(), caret: None, live: 0 };
     let map = super::rows::row_map(sh, paint.window);
     let facts = WindowFacts { other_heads: paint.other_heads, layers: paint.layers };
     if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, facts) {
@@ -178,6 +215,13 @@ fn paint_window(sh: &Shared, paint: &PaintWindow) -> PaintedWindow {
         Err(decline) => return declined(decline),
     };
     let mut session = sh.session.borrow_mut();
+    let parts: Vec<Id> = paint.rows.iter().map(|row| row.part).collect();
+    {
+        let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
+        for colour in row_colours(&session, &look, &parts, &paint.master_colour) {
+            hues.make(colour, &mut highlights);
+        }
+    }
     let highlights = sh.screen.highlights.borrow();
     let pixels = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default().pixels();
     let styles = |name: &str| highlights.get(name);
@@ -224,18 +268,256 @@ fn paint_window(sh: &Shared, paint: &PaintWindow) -> PaintedWindow {
             grid.put_cells(&body.cells, lanes_x, y + row.row.y, lanes);
         }
     }
-    PaintedWindow { declined: None, rows: painted.iter().map(|row| PaintedRowOut::of(row, paint.column)).collect() }
+    let place = Place { x, y, lanes_x, timeline_width: i32::from(paint.timeline_width), heads_width: paint.timeline_x - 1, axis, scope_end: first(&look.scope_end) };
+    let (caret, heads_over) = draw_fills(&mut grid, paint, place, clip, &styles);
+    let glyphs = MeterGlyphs { full: look.meter_full, half: look.meter_half, off: first(&look.meter_off), upper: first(&look.upper), ascii: look.ascii };
+    let meters: Vec<Meter> = painted
+        .iter()
+        .filter_map(|row| {
+            let meter = row.head.meter?;
+            let rect = Rect { x: heads_x + 1 + meter.x, y: y + row.row.y + meter.y, w: meter.w, h: meter.h };
+            let stereo = paint.master.is_some_and(|master| master.part == row.row.part);
+            Some(Meter { rect, clip, part: row.row.part, stereo, glyphs: glyphs.clone() })
+        })
+        .collect();
+    drop(grid);
+    drop(highlights);
+    drop(session);
+    let live = meters.into_iter().filter(|meter| show_live(sh, LiveOverlay::Meter(meter.clone()), live)).count();
+    let crossed = painted
+        .iter()
+        .filter_map(|row| Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered: row.body.as_ref()?.covered.clone() }))
+        .collect();
+    let timeline = Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) };
+    let playhead = PlayheadBase { area: timeline, clip, from: axis.left, per: axis.zoom, rows: crossed, glyph: look.playhead, cap: look.cap };
+    sh.screen.last_over.borrow_mut().insert(paint.window, LastOver { heads: heads_over, playhead });
+    PaintedWindow {
+        declined: None,
+        rows: painted.iter().map(|row| PaintedRowOut::of(row, paint.column)).collect(),
+        caret,
+        live: u32::try_from(live).unwrap_or(u32::MAX),
+    }
+}
+
+/// Where a window is on the screen: its buffer, the first column of its
+/// timeline, the columns of the timeline and of the heads that a range of
+/// whole rows lights, its time axis, and the glyph of the end of a scope.
+#[derive(Clone, Copy)]
+struct Place {
+    x: i32,
+    y: i32,
+    lanes_x: i32,
+    timeline_width: i32,
+    heads_width: i32,
+    axis: TimeAxis,
+    scope_end: char,
+}
+
+/// The first character of `glyph`, or a space.
+fn first(glyph: &str) -> char {
+    glyph.chars().next().unwrap_or(' ')
+}
+
+/// Draw the cursor and the ranges of visual mode of `paint` over its
+/// timelines, then the time out of the scope again over them, then the
+/// cursor on the master. Gives the cell of the cursor on a row of a part,
+/// on the screen, and the ranges of whole rows over the heads, which go
+/// over what the view draws on the heads after.
+fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, clip: Rect, styles: &dyn Fn(&str) -> Style) -> (Option<PaintRect>, Vec<Fill>) {
+    let mut fills = Vec::new();
+    let mut heads = Vec::new();
+    let mut boxes = Vec::new();
+    let lanes = Rect { x: place.lanes_x, y: place.y, w: place.timeline_width, h: i32::MAX / 4 };
+    let lane = |x: i32, row: (i32, i32), w: i32| Rect { x: place.lanes_x + x, y: place.y + row.0, w, h: row.1 }.intersect(&lanes);
+    let mut caret = None;
+    if let Some(cursor) = &paint.cursor {
+        let on_part = paint.rows.iter().find(|row| Some(row.part) == paint.cursor_part);
+        if let Some(row) = on_part {
+            let (y, h) = row.lines();
+            fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });
+            if h > 1 {
+                fills.push(Fill { rect: lane(cursor.x, (y + 1, h - 1), cursor.w), glyph: None, style: "CursorTail".into() });
+            }
+            boxes.push(Rect { x: cursor.x, y, w: cursor.w, h });
+            caret = Some(PaintRect { x: place.lanes_x + cursor.x.max(0), y: place.y + y, w: cursor.w, h: 1 });
+        }
+    }
+    for range in &paint.ranges {
+        let style = if range.primary { "VisualPrimary" } else { "Visual" };
+        for row in paint.rows.iter().filter(|row| row.index >= range.r0 && row.index <= range.r1) {
+            let (y, h) = row.lines();
+            if range.line {
+                heads.push(Fill { rect: Rect { x: place.x, y: place.y + y, w: place.heads_width, h }, glyph: None, style: style.into() });
+                fills.push(Fill { rect: lane(0, (y, h), place.timeline_width), glyph: None, style: style.into() });
+                boxes.push(Rect { x: 0, y, w: place.timeline_width, h });
+            } else {
+                let from = place.axis.x_of(range.c0).max(0);
+                let to = place.axis.x_of(range.c1).min(place.timeline_width);
+                if to > from {
+                    fills.push(Fill { rect: lane(from, (y, h), to - from), glyph: None, style: style.into() });
+                    boxes.push(Rect { x: from, y, w: to - from, h });
+                }
+            }
+        }
+    }
+    if let Some(scope) = paint.scope {
+        fills.extend(scope_fills(scope, &boxes, place));
+    }
+    for fill in &fills {
+        fill.draw(grid, clip, styles);
+    }
+    let master_cursor = paint.master.filter(|master| Some(master.part) == paint.cursor_part);
+    if let (Some(cursor), Some(master)) = (&paint.cursor, master_cursor) {
+        Fill { rect: lane(cursor.x, (master.y, 1), cursor.w), glyph: None, style: cursor.style.clone() }.draw(grid, clip, styles);
+    }
+    (caret, heads)
+}
+
+/// The time out of the scope `scope` over the cells of `boxes` (in the
+/// columns of the timeline and the lines of the window), as the view draws
+/// it over what it puts over the rows: dimmed before the scope, blank
+/// after it, and its hard edge at its end.
+fn scope_fills(scope: Span, boxes: &[Rect], place: Place) -> Vec<Fill> {
+    let width = place.timeline_width;
+    let before = place.axis.x_of(scope.from).max(0);
+    let end = place.axis.x_of(scope.to);
+    let mut bands = Vec::new();
+    if before > 0 {
+        bands.push((0, before, None, "ScopeOutside"));
+    }
+    if end < width {
+        let end = end.max(0);
+        bands.push((end, width - end, Some(' '), "ScopeOutside"));
+        bands.push((end, 1, Some(place.scope_end), "ScopeEnd"));
+    }
+    let mut fills = Vec::new();
+    for (x, w, glyph, style) in bands {
+        for area in boxes {
+            let cut = area.intersect(&Rect { x, y: area.y, w, h: area.h });
+            if cut.w > 0 && cut.h > 0 {
+                fills.push(Fill { rect: Rect { x: place.lanes_x + cut.x, y: place.y + cut.y, ..cut }, glyph, style: style.into() });
+            }
+        }
+    }
+    fills
+}
+
+/// Draw `overlay` as a live part of the screen when the screen lists its
+/// live parts (`live`), else as cells. True when it is a live part.
+fn show_live(sh: &Shared, overlay: LiveOverlay, live: bool) -> bool {
+    let area = overlay.area();
+    if live {
+        return sh.draw_kernel_part(KernelPart::Overlay(Arc::new(overlay)), area);
+    }
+    let mut grid = sh.screen.grid.borrow_mut();
+    let highlights = sh.screen.highlights.borrow();
+    sh.draw_overlay(&mut grid, &highlights, &overlay);
+    false
+}
+
+/// What goes over a window that the painter drew in this frame after the
+/// view drew the rest of it (`paw.api.arrange_over`): the ranges of whole
+/// rows over the heads, and the playhead.
+pub(crate) struct LastOver {
+    heads: Vec<Fill>,
+    playhead: PlayheadBase,
+}
+
+/// The playhead of a window that the painter drew in this frame, but the
+/// columns of the labels of the ruler, which the view gives after.
+struct PlayheadBase {
+    area: Rect,
+    clip: Rect,
+    from: f64,
+    per: f64,
+    rows: Vec<Crossed>,
+    glyph: char,
+    cap: char,
+}
+
+impl PlayheadBase {
+    /// The playhead, with the columns of the labels of the ruler.
+    fn with_labels(self, labels: Vec<[i32; 2]>, follow: bool) -> Playhead {
+        let PlayheadBase { area, clip, from, per, rows, glyph, cap } = self;
+        Playhead { area, clip, from, per, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow }
+    }
+}
+
+/// Draw what goes last over the window `window` (`paw.api.arrange_over`), and
+/// give how many live parts paw added.
+fn draw_last_over(sh: &Shared, window: WindowId, labels: Vec<[i32; 2]>, follow: bool, live: bool) -> u32 {
+    let Some(over) = sh.screen.last_over.borrow_mut().remove(&window) else { return 0 };
+    {
+        let mut grid = sh.screen.grid.borrow_mut();
+        let highlights = sh.screen.highlights.borrow();
+        for fill in &over.heads {
+            fill.draw(&mut grid, over.playhead.clip, &|name| highlights.get(name));
+        }
+    }
+    u32::from(show_live(sh, LiveOverlay::Playhead(over.playhead.with_labels(labels, follow)), live))
 }
 
 functions! {
     /// Draw the heads and the timelines of the rows of a window of the
     /// arrange view, and the head of the master, from the row map of the
-    /// window, its description and the model. Gives what each row gives
-    /// the view: the cells of its head that a press reaches, the place of
-    /// its meter and the columns of its clips. When the window shows a row
-    /// that the painter does not draw, it draws nothing and says why
-    /// (`declined`): then the view draws the whole window.
-    fn arrange_paint(_, sh, window: Data<PaintWindow>) -> PaintedWindow {
-        Ok(paint_window(&sh, &window.0))
+    /// window, its description and the model, with the cursor and the
+    /// ranges of visual mode over the timelines, and the meters. The meters
+    /// are live parts of the screen when `live`. Gives the cells of the
+    /// heads that a press reaches, the cell of the cursor, and how many
+    /// live parts paw added. When the window shows a row that the painter
+    /// does not draw, it draws nothing and says why (`declined`): then the
+    /// view draws the whole window.
+    fn arrange_paint(_, sh, window: Data<PaintWindow>, live: bool) -> PaintedWindow {
+        Ok(paint_window(&sh, &window.0, live))
+    }
+    /// Draw what goes last over the window `window` that the painter drew
+    /// in this frame: the ranges of whole rows of visual mode over the
+    /// heads, then the playhead, off the columns `labels` of the top row
+    /// of its ruler (each from its first column, up to its last, not
+    /// included). The playhead is a live part of the screen when `live`,
+    /// and with `follow`, paw draws the screen whole when the playhead
+    /// leaves the time of the window, so that the window follows it.
+    /// Gives how many live parts paw added.
+    fn arrange_over(_, sh, window: WindowId, labels: Vec<[i32; 2]>, follow: bool, live: bool) -> u32 {
+        Ok(draw_last_over(&sh, window, labels, follow, live))
+    }
+    /// The peak that the meter of `part` holds after the levels `left` and
+    /// `right` now, and whether its light of full scale is on. The meters
+    /// of the arrange view that paw draws read the same state.
+    fn meter_hold(_, sh, part: Id, left: f32, right: f32) -> Many<(f32, bool)> {
+        let now = sh.clock.now().as_ms();
+        Ok(Many(sh.screen.holds.borrow_mut().read(part, left, right, now)))
+    }
+    /// Put out the light of full scale of `part` and let the peak that its
+    /// meter holds fall, or put out the light of each part.
+    fn meter_clear(_, sh, part: Option<Id>) -> () {
+        sh.screen.holds.borrow_mut().clear(part);
+        Ok(())
+    }
+    /// Whether a meter that was read still shows a level.
+    fn meters_falling(_, sh) -> bool {
+        let session = sh.session.borrow();
+        Ok(sh.screen.holds.borrow().falling(|part| session.meter(part)))
+    }
+    /// Take the colors of the palette that the shades of the colors of
+    /// the parts read, and how the terminal shows a color. The shades made
+    /// before are made again with them.
+    fn hue_palette(_, sh, palette: Data<HuePalette>) -> () {
+        let changed = sh.screen.hues.borrow_mut().set_palette(palette.0, &mut sh.screen.highlights.borrow_mut());
+        if changed {
+            sh.screen.kept_cells.borrow_mut().clear();
+            sh.screen.painter.borrow_mut().forget();
+            sh.screen.kept_windows.borrow_mut().clear();
+            super::ask_redraw(&sh);
+        }
+        Ok(())
+    }
+    /// The highlight groups of the shades of `colour` (`#rrggbb`), by the
+    /// name of each shade: `Hue_<shade>_<rrggbb>`. paw makes them now when
+    /// they are not made yet and the palette is given. Nil when `colour`
+    /// is not a color.
+    fn hue_make(_, sh, colour: String) -> Option<BTreeMap<String, String>> {
+        sh.screen.hues.borrow_mut().make(&colour, &mut sh.screen.highlights.borrow_mut());
+        Ok(hue_groups(&colour))
     }
 }

@@ -68,6 +68,7 @@ local record M
   term_def: function(def: Def, truecolor: boolean): Def
   use_glyphs: function()
   playhead_cap: function(): (string, string)
+  send_palette: function()
   hue: function(colour: string): Hue
   reset: function()
   colour_of: function(id: integer, color: string, master: boolean, index: integer): string
@@ -80,7 +81,6 @@ local record M
   vmeter: function(buf: Buf, x: integer, y: integer, height: integer, peak: number, hold?: number)
   stereo_meter: function(buf: Buf, x: integer, y: integer, width: integer, left: number, right: number)
   stereo_meter_shown: function(width: integer, left: number, right: number): string
-  hold: function(key: string, peak: number): number
   part_peak: function(id: integer): number, number, number, boolean
   meters_falling: function(): boolean
   clear_peak: function(id: integer)
