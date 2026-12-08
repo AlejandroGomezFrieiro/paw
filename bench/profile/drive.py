@@ -540,6 +540,7 @@ KEYS = [
     ("dd", b"dd", None), ("u", b"u", None),
     ("open piano roll (CR)", b"\r", None), ("j in roll", b"j", None), ("l in roll", b"l", None),
     ("dd in roll", b"dd", None), ("u", b"u", None), ("dd u in roll", b"ddu", None),
+    ("x in roll", b"x", None), ("u", b"u", None), ("p in roll", b"p", None), ("u", b"u", None),
     # Two writes: in one, paw joins the Esc to the `:` after it and reads the
     # `q` that is left as the start of a macro.
     ("close (Esc, :q)", [ESC, b":q\r"], None),
@@ -652,7 +653,7 @@ def scenario_keys(opts, project):
     emit(opts, {"scenario": "keys", "slow_at_start": slow_since(paw, {})})
     for name, data, _ in KEYS:
         # Moves are repeated: a key that changes the project is not.
-        repeated = name in ("j", "k", "w", "b", "l", "h", "C-d", "C-u", "j in roll", "l in roll", "dd in roll", "dd u in roll", "j in mixer")
+        repeated = name in ("j", "k", "w", "b", "l", "h", "C-d", "C-u", "j in roll", "l in roll", "dd in roll", "dd u in roll", "x in roll", "p in roll", "j in mixer")
         rec = key_reps(opts, paw, name, data, reps if repeated else 1)
         # The callbacks of this key (and of the timers after it) over the budget.
         slow = slow_since(paw, named)

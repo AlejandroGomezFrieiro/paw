@@ -63,11 +63,13 @@ pub(crate) struct Message {
     pub time: f64,
 }
 
-/// The message on the command row, and when it goes.
+/// The message on the command row, when it goes, and whether the next key
+/// takes it off too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Shown {
     serial: u64,
     until: ScheduleTime,
+    goes_at_key: bool,
 }
 
 /// The messages so far, the one shown, and the errors that were read.
@@ -97,7 +99,7 @@ impl Messages {
         }
         let serial = self.next;
         self.next += 1;
-        self.shown = Some(Shown { serial, until: now + self.show_for });
+        self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key: false });
         self.list.push_back(Message { serial, text, level, time: now.as_ms() });
         self.list.back().expect("a message was pushed")
     }
@@ -106,7 +108,7 @@ impl Messages {
     /// and `level`. True when it did.
     pub(crate) fn show_again(&mut self, text: &str, level: Level, now: ScheduleTime) -> bool {
         let Some(last) = self.list.back().filter(|m| m.text == text && m.level == level) else { return false };
-        self.shown = Some(Shown { serial: last.serial, until: now + self.show_for });
+        self.shown = Some(Shown { serial: last.serial, until: now + self.show_for, goes_at_key: false });
         true
     }
 
@@ -125,6 +127,24 @@ impl Messages {
     /// is that message. True when one went.
     pub(crate) fn clear(&mut self, serial: Option<u64>) -> bool {
         let goes = self.shown.is_some_and(|shown| serial.is_none_or(|serial| shown.serial == serial));
+        if goes {
+            self.shown = None;
+        }
+        goes
+    }
+
+    /// The next key takes the message `serial` off the command row, when
+    /// it is still the one shown.
+    pub(crate) fn clear_at_key(&mut self, serial: u64) {
+        if let Some(shown) = self.shown.as_mut().filter(|shown| shown.serial == serial) {
+            shown.goes_at_key = true;
+        }
+    }
+
+    /// A key came: the message that goes at a key leaves the command row.
+    /// True when one went.
+    pub(crate) fn key_came(&mut self) -> bool {
+        let goes = self.shown.is_some_and(|shown| shown.goes_at_key);
         if goes {
             self.shown = None;
         }

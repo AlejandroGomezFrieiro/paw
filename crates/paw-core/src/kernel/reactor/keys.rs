@@ -47,6 +47,7 @@ impl Reactor<'_> {
     /// Lua heap is full, each key goes to Lua, which runs the command line
     /// and refuses the others with a message (paw/limit.tl).
     pub(super) fn key(&self, key: String) -> mlua::Result<()> {
+        self.shared.key_came();
         let seat = self.shared.view_state.borrow().seat();
         let full = crate::lua_heap::of(self.lua).is_some_and(|heap| heap.still_full());
         if full || self.shared.view_state.borrow().listens(KEY_PRE) {

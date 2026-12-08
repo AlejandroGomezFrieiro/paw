@@ -2283,9 +2283,10 @@ local record schema
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
-    --- The view is the piano roll: the kernel runs its motions and the
-    --- operators `d` and `y` with the motions of the roll, and gives each
-    --- other key of a binding to Lua.
+    --- The view is the piano roll: the kernel runs its motions, the
+    --- operators `d` and `y` with the motions of the roll and the note
+    --- objects, and `x`, `p` and `P`. It gives each other key of a binding
+    --- to Lua.
     roll: RollNative
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
@@ -3507,6 +3508,9 @@ local record schema
     --- The note grid of the window, or none when the kernel cannot walk
     --- it (a grid of frames or of seconds): then `h` and `l` go to Lua.
     grid: RollGrid
+    --- The step of the note grid in beats (`view:grid_step`): a paste
+    --- grows a clip by whole steps.
+    step: number
     --- The velocity of a pitch that sounds (`paw.opt.velocity`).
     velocity: number
   end
@@ -4259,6 +4263,14 @@ local record schema
     to: number
   end
 
+  --- A note as the rule of the voices reads it: its start and length in
+  --- beats, and its pitch.
+  record VoiceNote
+    length: number
+    pitch: integer
+    start: number
+  end
+
   --- An operator that waits for its motion or text object: the mode `o`.
   record Waiting
     --- The count typed before the operator.
@@ -4653,6 +4665,7 @@ local record schema
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension
     type ViewMark = ViewMark
+    type VoiceNote = VoiceNote
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WindowFolds = WindowFolds

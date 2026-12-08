@@ -1236,6 +1236,8 @@ end)
 
 --- The notes of the roll for the operators: C4 twice, a chord at beat 1,
 --- and a note between two lines of the grid.
+local LINE = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 2, length = 1 } }
+
 local ROLL_NOTES = {
   { pitch = 60, start = 0, length = 1 },
   { pitch = 64, start = 0.5, length = 0.5 },
@@ -1276,6 +1278,35 @@ local function roll_after(roll, register)
   }
 end
 
+--- A register of two pieces: C4 at the first beat, and E4 two beats on.
+local PIECES = {
+  kind = "pieces",
+  pieces = {
+    {
+      beat = 0,
+      row = 0,
+      value = {
+        kind = "notes",
+        shape = "char",
+        top = 60,
+        length = 1,
+        notes = { { pitch = 60, start = 0, length = 1 } },
+      },
+    },
+    {
+      beat = 2,
+      row = 0,
+      value = {
+        kind = "notes",
+        shape = "char",
+        top = 64,
+        length = 1,
+        notes = { { pitch = 64, start = 0, length = 1 } },
+      },
+    },
+  },
+}
+
 for _, row in ipairs({
   { "dd" },
   { "3dd" },
@@ -1298,21 +1329,50 @@ for _, row in ipairs({
   { "yy", what = "on a row with no note", pitch = 70, undo = false },
   { "dj", what = "at the lowest pitch", pitch = 0, undo = false },
   { "yy", what = 'yy fills "0', register = "0", undo = false },
-  { "qaddq@a", undo = false, calls = { 2, 0, 0 } },
+  { "qaddq@a", undo = false },
   { '"adw', register = "a", calls = { 1, 0, 0 } },
   { '"ayw', register = "a", undo = false, calls = { 1, 0, 0 } },
-  { '"ayw"ap', register = "a", undo = false, calls = { 4, 0, 0 } },
+  { '"ayw"ap', register = "a", undo = false, calls = { 1, 0, 0 } },
+  { "x" },
+  { "3x" },
+  { "x.", undo = false },
+  { "3x.", undo = false },
+  { "x", what = "x on a row with no note", pitch = 70, undo = false },
+  { "yyp" },
+  { "yyP" },
+  { "yy3p" },
+  { "yy3P" },
+  { "yyp.", undo = false },
+  { "yyP.", undo = false },
+  { '"ayy"ap.', register = "a", undo = false },
+  { "y$pp", what = "the paste that goes on from the last paste", undo = false, calls = { 1, 0, 0 } },
+  { '"ayy"ap', register = "a" },
+  { "yyp", what = "a paste past the end of the clip", pitch = 48, beat = 3 },
+  { "p", what = "a paste of a register of pieces", held = PIECES },
+  { "p", what = "a paste of an empty register", undo = false },
+  { "din" },
+  { "din", what = "din on a note in a chord", pitch = 62, beat = 1 },
+  { "din", what = "din on an empty row", pitch = 70, undo = false },
+  { "2din" },
+  { "dan" },
+  { "dan", what = "dan on the last note of its voice", pitch = 48, beat = 3 },
+  { "yan" },
+  { "yan", what = "yan on a note with no note on the way to the next of its voice", notes = LINE },
+  { "2yan", pitch = 62, beat = 1 },
+  { "din.", undo = false },
+  { "yan.", undo = false },
 }) do
   local keys = row[1]
   local what = row.what or keys
   test("an operator of the piano roll runs in the kernel as in Lua: " .. what, function()
     local TPQ = paw.timegrid.TPQ
     local function ready()
-      local roll = roll_on_riff(false, ROLL_NOTES)
+      local roll = roll_on_riff(false, row.notes or ROLL_NOTES)
       roll.pitch = row.pitch or 60
       roll.tick = (4 + (row.beat or 0)) * TPQ
       roll.want = roll.tick
       paw.keymap.registers.a, paw.keymap.registers['"'], paw.keymap.registers["0"] = nil, nil, nil
+      if row.held then paw.keymap.registers['"'] = row.held end
       api.change_set({ kind = "keys", keys = { "h" } })
       paw.messages.last_text.info = nil
       return roll
@@ -1321,7 +1381,7 @@ for _, row in ipairs({
     T.keys(keys)
     local lua = roll_after(roll, row.register)
     local lua_undo
-    if row.undo ~= false and keys:find("d") then
+    if row.undo ~= false and keys:find("[dxpP]") then
       T.keys("u")
       lua_undo = paw.messages.last_text.info
     end
@@ -1329,13 +1389,13 @@ for _, row in ipairs({
     local before = roll_after(roll).notes
     roll = ready()
     local calls = T.input(keys)
+    eq(roll_after(roll, row.register), lua, what .. ": the kernel does what Lua does")
     eq(
       { calls.key, calls.operator or 0, calls.replay or 0 },
       row.calls or { 0, 0, 0 },
       what .. ": the calls of key, operator and replay into Lua"
     )
-    eq(roll_after(roll, row.register), lua, what .. ": the kernel does what Lua does")
-    if row.undo ~= false and keys:find("d") then
+    if row.undo ~= false and keys:find("[dxpP]") then
       T.input("u")
       eq(
         { roll_after(roll).notes, paw.messages.last_text.info },
@@ -1346,15 +1406,17 @@ for _, row in ipairs({
   end)
 end
 
-test("a delete in the piano roll that a clip refuses goes to Lua, which says why", function()
-  local roll = roll_on_riff(false, ROLL_NOTES)
-  roll.look = "played"
-  T.after(function() roll.look = nil end)
-  T.expect_error("the roll shows what plays")
-  local calls = T.input("dd")
-  eq(calls.key, 1, "the one key that Lua takes")
-  eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note went")
-end)
+for _, keys in ipairs({ "dd", "din", "x", "yyp", "yyP" }) do
+  test("an edit in the piano roll that a clip refuses goes to Lua, which says why: " .. keys, function()
+    local roll = roll_on_riff(false, ROLL_NOTES)
+    roll.look = "played"
+    T.after(function() roll.look = nil end)
+    T.expect_error("the roll shows what plays")
+    local calls = T.input(keys)
+    eq(calls.key, 1, "the one key that Lua takes")
+    eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note changed")
+  end)
+end
 
 test("a delete in the piano roll that an extension refuses goes to Lua, which says why", function()
   roll_on_riff(false, ROLL_NOTES)
@@ -1366,4 +1428,12 @@ test("a delete in the piano roll that an extension refuses goes to Lua, which sa
   local calls = T.input("dd")
   eq(calls.key, 1, "the one key that Lua takes")
   eq(#paw.parts()[1]:clips()[1]:notes(), #ROLL_NOTES, "no note went")
+end)
+
+test("the key after a message of the piano roll takes the message away with no Lua", function()
+  roll_on_riff(false, ROLL_NOTES)
+  T.input("z+")
+  eq(paw.ui.message.text, "piano roll: 2 rows per key", "z+ says what it did")
+  local calls = T.input("l")
+  eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
 end)

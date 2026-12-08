@@ -268,6 +268,7 @@ pub(super) fn object_region(object: Object, cursor: Cursor, row: u32, project: &
             let c0 = clip.start + shift;
             Some(Region { kind: RegionKind::Char, r0: row, r1: row, c0, c1: c0 + clip.length })
         }
+        Object::Note { .. } => None,
     }
 }
 
@@ -493,6 +494,7 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
             }
         }
         Edit::Paste | Edit::PasteBefore => Some(paste(sh, edit == Edit::PasteBefore, binding, typing, keys, &shape, cursor)),
+        Edit::DeleteNote => None,
     }
 }
 

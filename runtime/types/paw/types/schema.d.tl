@@ -2260,6 +2260,7 @@ local record schema
   record RollNative
     custom_refusal: boolean
     grid: RollGrid
+    step: number
     velocity: number
   end
 
@@ -2733,6 +2734,12 @@ local record schema
     to: number
   end
 
+  record VoiceNote
+    length: number
+    pitch: integer
+    start: number
+  end
+
   record Waiting
     count: integer
     id: integer
@@ -3100,6 +3107,7 @@ local record schema
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension
     type ViewMark = ViewMark
+    type VoiceNote = VoiceNote
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WindowFolds = WindowFolds

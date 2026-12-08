@@ -2030,10 +2030,11 @@ end
 
 --- @internal
 --- A message that came (paw/messages.tl): in the piano roll, the next key
---- takes it off the command row, when it is still the one shown.
+--- takes it off the command row, when it is still the one shown. The
+--- kernel does it, so that the next key can run with no Lua.
 messages.show = function(message: Message)
   if M.focused == "pianoroll" then
-    keymap().on_next_key(function() api.message_clear(message.serial) end)
+    api.message_clear_at_key(message.serial)
   end
 end
 
