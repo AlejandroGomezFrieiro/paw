@@ -238,14 +238,12 @@ fn paint_window(sh: &Shared, window: &MixerWindow, overlays: Overlays) -> Painte
     drop(highlights);
     drop(session);
     drop(views);
-    let live = match overlays {
-        Overlays::Kept => 0,
-        Overlays::Live | Overlays::Cells => painted.live.into_iter().filter(|part| show(sh, part.clone(), overlays == Overlays::Live)).count(),
-    };
+    let kept = overlays == Overlays::Kept;
+    let live = if kept { 0 } else { painted.live.into_iter().filter(|part| show(sh, part.clone(), overlays == Overlays::Live)).count() };
     PaintedMixer {
         declined: None,
-        hits: painted.hits,
-        strips: painted.strips,
+        hits: if kept { Vec::new() } else { painted.hits },
+        strips: if kept { Vec::new() } else { painted.strips },
         scroll: painted.scroll,
         shown: painted.shown,
         sw: painted.sw,
@@ -310,7 +308,8 @@ functions! {
     }
     /// Draw the body of a window of the mixer again after a move of the
     /// cursor alone, as `mixer_paint` does, with the live parts of the
-    /// frame before. It declines when the columns scroll.
+    /// frame before. It declines when the columns scroll. It gives no hits
+    /// and no strips: they are those of the frame before.
     fn mixer_moved(_, sh, window: Data<MixerWindow>) -> PaintedMixer {
         Ok(paint_window(&sh, &window.0, Overlays::Kept))
     }

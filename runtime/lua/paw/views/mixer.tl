@@ -324,16 +324,18 @@ end
 
 --- Take what the painter of the kernel drew of the body: its hits, its
 --- scroll and the places of its strips. False when it declined. A move
---- of the cursor alone keeps the hits of the frame before (`moved`).
+--- of the cursor alone (`moved`) keeps the hits, the scroll and the
+--- places of the frame before.
 local function kernel_took(self: Mixer, body: Buf, painted: types.PaintedMixer, moved?: boolean): boolean
   if painted.declined then
     self.kernel_declined = painted.declined
     return false
   end
+  if moved then
+    return true
+  end
   for _, h in ipairs(painted.hits) do
-    if not moved then
-      body:hit(h.x, h.y, h.w, h.h, h.action as contracts.HitAction)
-    end
+    body:hit(h.x, h.y, h.w, h.h, h.action as contracts.HitAction)
   end
   self.scroll = painted.scroll
   self.geometry = {sw = painted.sw, shown = painted.shown, strips = painted.strips as {Placed}}
