@@ -992,6 +992,7 @@ test("each entry point of paw._kernel has one row in the table of the kernel, wi
     modifier_jobs = "free",
     render = "guarded",
     render_live = "guarded",
+    moved = "guarded",
     render_view = "guarded",
     status = "guarded",
     heap_full = "reserved",
