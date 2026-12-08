@@ -13,7 +13,10 @@ of `keys`: heap.lua),
 scope-keys (the keys of --keys
 in the region Verse B of scope, --times rounds, each key on its own), and
 layers (the instructions and the kB of Lua of each layer of the kernel
-thread, for a list of keys and for playback: layers.lua).
+thread, for a list of keys and for playback: layers.lua),
+and hot (the keys that still run Lua, each warm: instructions, the share of
+the interpreter in the Lua, and the traces that LuaJIT stopped, with the
+reason and place of each).
 
 paw runs with --clean --no-plugins --audio null, its XDG_* folders and HOME
 in a scratch folder, and a control socket of its own. The driver plays the
@@ -90,6 +93,7 @@ Options (all optional):
 
 import json
 import os
+import re
 import pty
 import shutil
 import signal
@@ -748,11 +752,42 @@ _G.__paw_gc_cycles = function() return cycles end
 # The counts do not change with the load of the machine.
 JIT_TRACES_LUA = r"""
 local counts = { start = 0, stop = 0, abort = 0, flush = 0 }
-jit.attach(function(what)
+local aborts = {}
+local util = require("jit.util")
+local function place(func, pc)
+  local fi = func and util.funcinfo(func, pc)
+  if fi and fi.source then
+    return (fi.source:gsub("^@", "")) .. ":" .. tostring(fi.currentline)
+  end
+  return "?"
+end
+local function detail(info)
+  if type(info) == "function" then
+    local fi = util.funcinfo(info)
+    if fi.ffid then return "ffid " .. fi.ffid end
+    if fi.source then return place(info, 0) end
+    return "C function"
+  end
+  return tostring(info)
+end
+jit.attach(function(what, tr, func, pc, code, info)
   counts[what] = (counts[what] or 0) + 1
+  if what == "abort" then
+    local key = tostring(code) .. "\t" .. detail(info) .. "\t" .. place(func, pc)
+    aborts[key] = (aborts[key] or 0) + 1
+  end
 end, "trace")
 _G.__paw_jit_traces = function()
   return counts.start, counts.stop, counts.abort, counts.flush
+end
+_G.__paw_jit_aborts = function()
+  local rows = {}
+  for key, n in pairs(aborts) do
+    rows[#rows + 1] = n .. "\t" .. key
+  end
+  aborts = {}
+  table.sort(rows)
+  return table.concat(rows, "\n")
 end
 """
 
@@ -860,6 +895,7 @@ def key_probed(opts, paw, name, data):
         kb0 = paw.lua_allocated_kb()
     gc0 = paw.eval("return __paw_gc_cycles()")
     jit0 = paw.eval("return {__paw_jit_traces()}")
+    paw.eval("return __paw_jit_aborts()")
     if opts.luaprof:
         paw.eval(LUAPROF_START)
     vm = VmStates(opts, paw) if opts.vmstates else None
@@ -890,8 +926,37 @@ def key_probed(opts, paw, name, data):
     jit1 = paw.eval("return {__paw_jit_traces()}")
     rec["traces"] = dict(zip(("started", "compiled", "aborted", "flushes"),
                              (b - a for a, b in zip(jit0, jit1))))
+    rec["aborts"] = parse_aborts(paw.eval("return __paw_jit_aborts()"))
     rec["lua_kb"] = round(paw.lua_kb())
     return rec
+
+
+def trace_errors():
+    """(reasons, names of the fast functions) from jit/vmdef.lua of the
+    newest LuaJIT build under target/ ($LIBLUAJIT's folder has no vmdef)."""
+    files = glob.glob(os.path.join(REPO, "target/*/build/mlua-sys-*/out/luajit-build/src/jit/vmdef.lua"))
+    text = open(max(files, key=os.path.getmtime)).read() if files else ""
+    block = re.search(r"traceerr = \{(.*?)\n\}", text, re.S)
+    reasons = re.findall(r'"([^"]*)"', block.group(1)) if block else []
+    names = re.search(r'ffnames = \{(.*?)\n\}', text, re.S)
+    return reasons, re.findall(r'"([^"]*)"', names.group(1)) if names else []
+
+
+def parse_aborts(text):
+    """{"reason (detail) @ file:line": count} from __paw_jit_aborts."""
+    reasons, names = trace_errors()
+    out = {}
+    for line in (text or "").split("\n"):
+        if not line:
+            continue
+        n, code, info, where = line.split("\t", 3)
+        why = reasons[int(code)] if code.isdigit() and int(code) < len(reasons) else f"code {code}"
+        if info.startswith("ffid "):
+            ffid = int(info[5:])
+            info = names[ffid] if ffid < len(names) else info
+        why = why.replace("%s", info).replace("%d", info) if "%" in why else f"{why} ({info})"
+        out[f"{why} @ {where}"] = int(n)
+    return out
 
 
 def scenario_scope(opts, project):
@@ -1216,6 +1281,116 @@ def scenario_repeat(opts, project):
     paw.quit()
 
 
+# The keys that still run Lua, each in its view. (view, name, prep, press,
+# cleanup): prep and cleanup are bytes (or a list of writes) that are not
+# measured; press is the key.
+HOT_KEYS = [
+    ("arrange", "u after x", b"x", b"u", None),
+    ("arrange", "v", None, b"v", ESC),
+    ("arrange", "j in visual", b"v", b"j", ESC),
+    ("arrange", "Esc from visual", b"v", ESC, None),
+    ("arrange", "V", None, b"V", ESC),
+    ("arrange", "P", b"yl", b"P", b"u"),
+    ("arrange", "r", None, b"r", ESC),
+    ("arrange", "A", None, b"A", ESC),
+    ("roll", "u after x", b"x", b"u", None),
+    ("roll", "v", None, b"v", ESC),
+    ("roll", "j in visual", b"v", b"j", ESC),
+    ("roll", "d in visual", b"vj", b"d", b"u"),
+    ("roll", "Esc from visual", b"v", ESC, None),
+    ("roll", "V", None, b"V", ESC),
+    ("roll", "p", b"yw", b"p", b"u"),
+    ("roll", "+", None, b"+", b"u"),
+    ("roll", "-", None, b"-", b"u"),
+    ("roll", "[", None, b"[", b"u"),
+    ("roll", "]", None, b"]", b"u"),
+    ("roll", "~", None, b"~", b"u"),
+    ("roll", "C-a", None, b"\x01", b"u"),
+    ("roll", "r", None, b"r", ESC),
+    ("roll", "i", None, b"i", ESC),
+    ("roll", "o", None, b"o", ESC),
+    ("roll", "cw", None, b"cw", ESC),
+]
+HOT_WARM = 3
+
+
+def feed(paw, data):
+    """Write the bytes of one write, or each write of a list, and wait for a quiet screen."""
+    if data is None:
+        return
+    for part in (data if isinstance(data, list) else [data]):
+        paw.key(part)
+        time.sleep(APART_S)
+        paw.screen.wait_quiet(150, 10)
+
+
+def sum_states(runs):
+    out = {}
+    for run in runs:
+        for part, mcycles in run.items():
+            out[part] = out.get(part, 0) + mcycles
+    return out
+
+
+def scenario_hot(opts, project):
+    """Each key of HOT_KEYS that still runs Lua: the first press and the
+    median of --reps warm presses (instructions, kB of Lua, the share of the
+    interpreter in the Lua of the key: I / (I + N + J + G) of the cycles
+    that LuaJIT spends), and the traces that LuaJIT stopped, each with its
+    reason and place. A key that changes the project is undone after each
+    press."""
+    paw, first = start(opts, project)
+    paw.screen.wait_quiet(500, 30)
+    paw.eval(GC_CYCLES_LUA)
+    paw.eval(JIT_TRACES_LUA)
+    view = "arrange"
+    for what, name, prep, press, cleanup in HOT_KEYS:
+        if what != view:
+            if what == "roll":
+                feed(paw, b"\r")
+            else:
+                feed(paw, [ESC, b":q\r"])
+            view = what
+        rec = {"scenario": "hot", "view": what, "key": name}
+        warm, vms = [], []
+        for round_ in range(1 + HOT_WARM + opts.reps):
+            feed(paw, prep)
+            measured = round_ == 0 or round_ > HOT_WARM
+            if measured:
+                paw.eval("return __paw_jit_aborts()")
+                jit0 = paw.eval("return {__paw_jit_traces()}")
+                kb0 = paw.lua_allocated_kb()
+                vm = VmStates(opts, paw)
+                counters = Counters(opts, paw)
+            measure_key(paw, name, press)
+            if measured:
+                counts = counters.stop()
+                states = vm.stop()
+                jit1 = paw.eval("return {__paw_jit_traces()}")
+                one = {"instructions": counts.get("instructions", 0), "cycles": counts.get("cycles", 0),
+                       "lua_alloc_kb": round(paw.lua_allocated_kb() - kb0), "vm_states": states,
+                       "traces": dict(zip(("started", "compiled", "aborted", "flushes"),
+                                          (b - a for a, b in zip(jit0, jit1)))),
+                       "aborts": parse_aborts(paw.eval("return __paw_jit_aborts()"))}
+                if round_ == 0:
+                    rec["first"] = one
+                else:
+                    warm.append(one)
+            feed(paw, cleanup)
+        for field in ("instructions", "cycles", "lua_alloc_kb"):
+            vals = sorted(w[field] for w in warm)
+            rec[field] = vals[len(vals) // 2]
+            rec[field + "_min"], rec[field + "_max"] = vals[0], vals[-1]
+        rec["vm_states"] = sum_states(w["vm_states"] for w in warm)
+        rec["traces"] = {k: sum(w["traces"][k] for w in warm) for k in warm[0]["traces"]}
+        rec["aborts"] = {}
+        for w in warm:
+            for where, n in w["aborts"].items():
+                rec["aborts"][where] = rec["aborts"].get(where, 0) + n
+        emit(opts, rec)
+    paw.quit()
+
+
 class Opts:
     pass
 
@@ -1312,6 +1487,8 @@ def main():
         scenario_long(opts, project)
     elif s == "repeat":
         scenario_repeat(opts, project)
+    elif s == "hot":
+        scenario_hot(opts, project)
     elif s == "scope":
         scenario_scope(opts, project)
     elif s == "heap":

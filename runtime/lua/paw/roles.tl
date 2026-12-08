@@ -263,24 +263,32 @@ end
 --- Draw a role's cells. A mark bound to a live value on the terminal's
 --- screen is a live part of it, which paw draws again by itself as the
 --- value moves (`paw.ui.live`).
+--- Draw the cells of a role that is tied to a live value, again only when
+--- what it shows moves (a meter at rest, a playhead of a song that is
+--- stopped keep their cells). Its closures live here, so that `cells`, which
+--- runs for each mark, makes none: LuaJIT does not compile a return of a
+--- function that holds a closure.
+local function live_cells(
+  sub: Buf, spec: contracts.Role<contracts.MarkProps>, props: MarkProps, ctx: contracts.RoleContext, bind: string
+)
+  local u = paw.ui
+  local stamp: function(): string
+  if spec.stamp then
+    stamp = function(): string u.live_value(bind, props); return spec.stamp(sub, props) end
+  else
+    stamp = function(): string return u.live_stamp(bind) end
+  end
+  return u.live(sub, function(b: Buf) u.live_value(bind, props); spec.cells(b, props, ctx) end, stamp)
+end
+
 local function cells(sub: Buf, role: string, spec: contracts.Role<contracts.MarkProps>, props: MarkProps)
   local ctx = contexts[role]
   if not ctx then
     ctx = {role = role}
     contexts[role] = ctx
   end
-  local u = paw.ui
-  if props.bind and spec.bound and u.live_drawing() then
-    -- Drawn again only when what it shows moves (a meter at rest, a
-    -- playhead of a song that is stopped keep their cells).
-    local bind = props.bind
-    local stamp: function(): string
-    if spec.stamp then
-      stamp = function(): string u.live_value(bind, props); return spec.stamp(sub, props) end
-    else
-      stamp = function(): string return u.live_stamp(bind) end
-    end
-    return u.live(sub, function(b: Buf) u.live_value(bind, props); spec.cells(b, props, ctx) end, stamp)
+  if props.bind and spec.bound and paw.ui.live_drawing() then
+    return live_cells(sub, spec, props, ctx, props.bind)
   end
   return spec.cells(sub, props, ctx)
 end
