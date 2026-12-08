@@ -14,10 +14,13 @@ fn note() -> impl Strategy<Value = Tone> {
     (pitch, start, length).prop_map(|(pitch, start, length)| Tone { pitch, start, length })
 }
 
-/// A key of a sort: any number, or one of a few keys far apart, so that
-/// many items have one key and the keys share their low bits.
-fn key() -> impl Strategy<Value = u64> {
-    prop_oneof![any::<u64>(), (0..64u64).prop_map(|step| step << 18 | 1 << 63)]
+/// The keys of a sort: any numbers, or a few keys far apart, so that many
+/// items have one key and the keys share their low bits.
+fn keys() -> impl Strategy<Value = Vec<u64>> {
+    prop_oneof![
+        proptest::collection::vec(any::<u64>(), 0..300),
+        proptest::collection::vec((0..64u64).prop_map(|step| step << 18 | 1 << 63), 0..300),
+    ]
 }
 
 proptest! {
@@ -50,7 +53,7 @@ proptest! {
     }
 
     #[test]
-    fn a_sort_by_key_keeps_the_order_of_the_items_of_one_key(keys in proptest::collection::vec(key(), 0..300)) {
+    fn a_sort_by_key_keeps_the_order_of_the_items_of_one_key(keys in keys()) {
         let mut items: Vec<(u64, usize)> = keys.into_iter().zip(0..).collect();
         let mut stable = items.clone();
         stable.sort_by_key(|item| item.0);
