@@ -14,6 +14,8 @@ end
 local record M
   type ZoomRows = ZoomRows
   type OpenRows = OpenRows
+  frame_start: function()
+  frame_end: function()
   cursor: function(): integer, integer, integer, integer, integer, integer
   set_cursor: function(c: types.Cursor)
   scroll: function(window: integer, view: integer): number, integer

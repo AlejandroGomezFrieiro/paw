@@ -2028,9 +2028,17 @@ function view:move_row(drow: integer)
   end
 end
 
---- The lines of the note grid that the kernel gets on each side of the
---- cursor: `h` and `l` with a larger count go to Lua.
-local NATIVE_LINES = 32
+--- The note grid of the window for the kernel: nil for a grid of frames
+--- or of seconds, which Lua walks.
+local function native_grid(): types.RollGrid
+  local g = view:time_grid()
+  local s = g.setting
+  if s.kind == "note" then
+    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
+  elseif s.kind == "bar" then
+    return {meter = g.meter as {types.GridMeter}}
+  end
+end
 
 --- What the kernel needs of the focused window of the roll to run its
 --- motions (paw/keymap/native.tl): nil while a float, a hover or a grab
@@ -2045,30 +2053,7 @@ local function native_roll(): types.RollNative
   if not (win and view.clip_id) or #paw.scope.levels(win) > 0 then
     return nil
   end
-  local g = view:time_grid()
-  local lines: {integer} = {}
-  local first, last = false, false
-  local t = view.tick
-  for _ = 1, NATIVE_LINES do
-    local to = g:prev(t)
-    if to == t then
-      first = true
-      break
-    end
-    table.insert(lines, 1, to)
-    t = to
-  end
-  t = view.tick
-  for _ = 1, NATIVE_LINES do
-    local to = g:next(t)
-    if to == t then
-      last = true
-      break
-    end
-    lines[#lines + 1] = to
-    t = to
-  end
-  return {lines = lines, first = first, last = last, velocity = opt.velocity}
+  return {grid = native_grid(), velocity = opt.velocity}
 end
 native.roll = native_roll
 native.roll_window = function(): integer return roll_window.window().id end

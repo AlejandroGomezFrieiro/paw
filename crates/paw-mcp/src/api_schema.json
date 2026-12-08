@@ -3040,7 +3040,7 @@
     "type": "object"
   },
   "Done": {
-    "description": "What a command that the kernel ran leaves to Lua at the end of the\nturn, or before the next key that Lua takes: the place of the change\nlist and its message.",
+    "description": "What a command that the kernel ran leaves to Lua at the end of the\nturn, or before the next key that Lua takes: the place of the change\nlist, its message, and a move of the cursor of an editor.",
     "properties": {
       "edited": {
         "anyOf": [
@@ -3071,8 +3071,15 @@
             "type": "null"
           }
         ]
+      },
+      "moved": {
+        "description": "A motion moved the cursor of an editor of notes: Lua moves the\ncursor of each other window on its clip (`paw.editor.follow`).",
+        "type": "boolean"
       }
     },
+    "required": [
+      "moved"
+    ],
     "type": "object"
   },
   "EditNotice": {
@@ -3775,6 +3782,29 @@
     ],
     "type": "object"
   },
+  "GridMeter": {
+    "description": "A meter change: from the tick `tick`, bars of `num`/`den`.",
+    "properties": {
+      "den": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "num": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "tick": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "tick",
+      "num",
+      "den"
+    ],
+    "type": "object"
+  },
   "GridRegion": {
     "description": "An area of the grid of a view: rows `r0` to `r1`, columns `c0` to `c1`\n(`c1` not included). A view that places a thing on rows only gives no\ncolumns.",
     "properties": {
@@ -3833,6 +3863,24 @@
         ]
       }
     },
+    "type": "object"
+  },
+  "GridStep": {
+    "description": "A step of the grid: `num / den` ticks (`den` is 1 when the step is a\nwhole number of ticks).",
+    "properties": {
+      "den": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "num": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "num",
+      "den"
+    ],
     "type": "object"
   },
   "GrowShape": {
@@ -10090,24 +10138,52 @@
     ],
     "type": "object"
   },
+  "RollGrid": {
+    "description": "The note grid of a window (`paw.roll_window.grid`), when its setting is\na note value or the bar lines.",
+    "properties": {
+      "meter": {
+        "default": [],
+        "description": "The meter changes in order (4/4 from tick 0 when empty).",
+        "items": {
+          "$ref": "#/$defs/GridMeter"
+        },
+        "type": "array"
+      },
+      "step": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/GridStep"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The step of a line, or none for the bar lines alone."
+      },
+      "swing": {
+        "default": 0,
+        "description": "The ticks that the second line of each pair moves later.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
   "RollNative": {
     "description": "What the kernel needs of a window of the piano roll for its motions,\nbeside its pitch map: what only Lua knows.",
     "properties": {
-      "first": {
-        "description": "No line of the grid comes before the first of `lines`.",
-        "type": "boolean"
-      },
-      "last": {
-        "description": "No line of the grid comes after the last of `lines`.",
-        "type": "boolean"
-      },
-      "lines": {
-        "description": "The lines of the note grid of the window near its cursor, in ticks\nof the song, in order.",
-        "items": {
-          "format": "int64",
-          "type": "integer"
-        },
-        "type": "array"
+      "grid": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollGrid"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The note grid of the window, or none when the kernel cannot walk\nit (a grid of frames or of seconds): then `h` and `l` go to Lua."
       },
       "velocity": {
         "description": "The velocity of a pitch that sounds (`paw.opt.velocity`).",
@@ -10116,9 +10192,6 @@
       }
     },
     "required": [
-      "lines",
-      "first",
-      "last",
       "velocity"
     ],
     "type": "object"

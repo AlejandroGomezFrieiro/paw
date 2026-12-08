@@ -145,3 +145,23 @@ fn a_read_builds_the_map_again_only_when_its_inputs_change() {
     state.folds = folds(FoldMode::Bare, [1]);
     assert!(read(&project, &state), "a fold builds it");
 }
+
+/// A song of one part that holds the clip 10 with a note of `pitch`.
+fn lead(pitch: u8) -> Arc<Part> {
+    let mut lead = Part::new(1);
+    lead.clips = vec![clip(10, 4.0, &[pitch], json!([]))].into();
+    Arc::new(lead)
+}
+
+#[test]
+fn two_edits_of_a_clip_edited_between_two_reads_build_the_map_again() {
+    let mut project = Project::default();
+    project.parts.push(lead(90));
+    let mut maps = PitchMaps::default();
+    let state = roll(10, &[], folds(FoldMode::Bare, 0..=127), None);
+    let mut used = |project: &Project| maps.read(0, 1, &PitchInputs { project, roll: &state, levels: &[], played: &played }).map.used.clone();
+    assert_eq!(used(&project), [90], "the first read");
+    project.parts[0] = lead(91);
+    project.parts[0] = lead(92);
+    assert_eq!(used(&project), [92], "the second edit can take the memory of the clip of the first read");
+}

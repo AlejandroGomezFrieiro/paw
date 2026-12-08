@@ -81,10 +81,25 @@ pub(crate) struct RollWindow {
     pub look: Option<Look>,
 }
 
+/// The cursor of a window of the roll: the fields of [`RollWindow`] that a
+/// motion moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RollCursor {
+    pub pitch: i64,
+    pub tick: i64,
+    pub want: i64,
+}
+
 /// A window before its first clip: the cursor on C4, with the row of C5 at
 /// the top.
 pub(crate) static START: RollWindow =
     RollWindow { clip: None, edited: Vec::new(), pitch: 60, tick: 0, want: 0, scroll: 0.0, top: Some(72), folds: None, look: None };
+
+impl RollWindow {
+    pub(crate) const fn cursor(&self) -> RollCursor {
+        RollCursor { pitch: self.pitch, tick: self.tick, want: self.want }
+    }
+}
 
 impl Default for RollWindow {
     fn default() -> Self {
@@ -108,6 +123,18 @@ impl RollWindows {
             return false;
         }
         self.0.insert(window, roll);
+        true
+    }
+
+    /// Put the cursor of `window` at `cursor`. Gives whether it moved.
+    pub(super) fn set_cursor(&mut self, window: WindowId, cursor: RollCursor) -> bool {
+        if self.get(window).cursor() == cursor {
+            return false;
+        }
+        let roll = self.0.entry(window).or_insert_with(|| START.clone());
+        roll.pitch = cursor.pitch;
+        roll.tick = cursor.tick;
+        roll.want = cursor.want;
         true
     }
 

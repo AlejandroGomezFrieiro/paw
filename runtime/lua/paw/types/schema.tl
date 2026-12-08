@@ -1298,7 +1298,7 @@ local record schema
 
   --- What a command that the kernel ran leaves to Lua at the end of the
   --- turn, or before the next key that Lua takes: the place of the change
-  --- list and its message.
+  --- list, its message, and a move of the cursor of an editor.
   record Done
     --- Where the command changed the project: the part and the beat.
     edited: AutoPlace
@@ -1306,6 +1306,9 @@ local record schema
     --- editor of its kind (`paw.editor.open`) in insert mode.
     insert: integer
     message: Said
+    --- A motion moved the cursor of an editor of notes: Lua moves the
+    --- cursor of each other window on its clip (`paw.editor.follow`).
+    moved: boolean
   end
 
   --- A message of an edit, and whether it is a warning.
@@ -1531,6 +1534,13 @@ local record schema
     to: WireEnd
   end
 
+  --- A meter change: from the tick `tick`, bars of `num`/`den`.
+  record GridMeter
+    den: integer
+    num: integer
+    tick: integer
+  end
+
   --- An area of the grid of a view: rows `r0` to `r1`, columns `c0` to `c1`
   --- (`c1` not included). A view that places a thing on rows only gives no
   --- columns.
@@ -1542,6 +1552,13 @@ local record schema
     r0: number
     r1: number
     view: string
+  end
+
+  --- A step of the grid: `num / den` ticks (`den` is 1 when the step is a
+  --- whole number of ticks).
+  record GridStep
+    den: integer
+    num: integer
   end
 
   --- A chord that sounds: pitch classes 0 to 11.
@@ -3268,16 +3285,23 @@ local record schema
     mode: PitchFoldMode
   end
 
+  --- The note grid of a window (`paw.roll_window.grid`), when its setting is
+  --- a note value or the bar lines.
+  record RollGrid
+    --- The meter changes in order (4/4 from tick 0 when empty).
+    meter: {GridMeter}
+    --- The step of a line, or none for the bar lines alone.
+    step: GridStep
+    --- The ticks that the second line of each pair moves later.
+    swing: integer
+  end
+
   --- What the kernel needs of a window of the piano roll for its motions,
   --- beside its pitch map: what only Lua knows.
   record RollNative
-    --- No line of the grid comes before the first of `lines`.
-    first: boolean
-    --- No line of the grid comes after the last of `lines`.
-    last: boolean
-    --- The lines of the note grid of the window near its cursor, in ticks
-    --- of the song, in order.
-    lines: {integer}
+    --- The note grid of the window, or none when the kernel cannot walk
+    --- it (a grid of frames or of seconds): then `h` and `l` go to Lua.
+    grid: RollGrid
     --- The velocity of a pitch that sounds (`paw.opt.velocity`).
     velocity: number
   end
@@ -4191,7 +4215,9 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridMeter = GridMeter
     type GridRegion = GridRegion
+    type GridStep = GridStep
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -4310,6 +4336,7 @@ local record schema
     type RenderBaked = RenderBaked
     type Rendered = Rendered
     type RollFolds = RollFolds
+    type RollGrid = RollGrid
     type RollNative = RollNative
     type RollWindow = RollWindow
     type RowMap = RowMap

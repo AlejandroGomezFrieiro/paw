@@ -63,7 +63,9 @@ Options (all optional):
   --counters       keys and scope: `perf stat` the kernel thread over the
                    first time of each key: its instructions and cycles in
                    user space (the instructions do not change with the
-                   load of the machine); layers: `perf stat` the thread
+                   load of the machine), and for a key that repeats the
+                   median of the times after the first (`counters_warm`);
+                   layers: `perf stat` the thread
                    of the terminal over each key; needs perf
   --alloc          keys and scope: the kB of Lua that the first time of
                    each key allocates (`lua_alloc_kb`), from the count of
@@ -610,6 +612,33 @@ def measure_key(paw, name, data, quiet_ms=250):
     return rec
 
 
+def key_reps(opts, paw, name, data, reps):
+    """The key `reps` times: the first under the probes of key_probed, the
+    others as measure_key measures them. With more than one, the time and
+    the bytes are the median of all, and with --counters `counters_warm`
+    is the median of the counters of the reps after the first: the first
+    has the cold traces of the JIT, and the first key after a message goes
+    to Lua."""
+    rec = key_probed(opts, paw, name, data)
+    recs, warm = [rec], []
+    for _ in range(reps - 1):
+        counters = Counters(opts, paw) if opts.counters else None
+        recs.append(measure_key(paw, name, data))
+        if counters:
+            warm.append(counters.stop())
+    if len(recs) > 1:
+        for f in ("first_frame_ms", "kernel_cpu_ms", "bytes"):
+            vals = sorted(r.get(f, 0) for r in recs)
+            rec[f] = vals[len(vals) // 2]
+            rec[f + "_min"] = vals[0]
+            rec[f + "_max"] = vals[-1]
+        rec["reps"] = len(recs)
+    if warm:
+        rec["counters_warm"] = {event: sorted(c.get(event, 0) for c in warm)[len(warm) // 2]
+                                for event in warm[0]}
+    return rec
+
+
 def scenario_keys(opts, project):
     paw, first = start(opts, project)
     paw.screen.wait_quiet(500, 30)
@@ -621,19 +650,9 @@ def scenario_keys(opts, project):
     named = slow_counts(paw)
     emit(opts, {"scenario": "keys", "slow_at_start": slow_since(paw, {})})
     for name, data, _ in KEYS:
-        recs = [key_probed(opts, paw, name, data)]
         # Moves are repeated: a key that changes the project is not.
-        if name in ("j", "k", "w", "b", "l", "h", "C-d", "C-u", "j in roll", "l in roll", "j in mixer"):
-            for _ in range(reps - 1):
-                recs.append(measure_key(paw, name, data))
-        rec = recs[0]
-        if len(recs) > 1:
-            for f in ("first_frame_ms", "kernel_cpu_ms", "bytes"):
-                vals = sorted(r.get(f, 0) for r in recs)
-                rec[f] = vals[len(vals) // 2]
-                rec[f + "_min"] = vals[0]
-                rec[f + "_max"] = vals[-1]
-            rec["reps"] = len(recs)
+        repeated = name in ("j", "k", "w", "b", "l", "h", "C-d", "C-u", "j in roll", "l in roll", "j in mixer")
+        rec = key_reps(opts, paw, name, data, reps if repeated else 1)
         # The callbacks of this key (and of the timers after it) over the budget.
         slow = slow_since(paw, named)
         named = slow_counts(paw)
@@ -882,17 +901,7 @@ def scenario_scope(opts, project):
     frame_cost(opts, paw, "song")
     named = slow_counts(paw)
     for name, data, repeated in SCOPE_KEYS:
-        recs = [key_probed(opts, paw, name, data)]
-        for _ in range(opts.reps - 1 if repeated else 0):
-            recs.append(measure_key(paw, name, data))
-        rec = recs[0]
-        if len(recs) > 1:
-            for f in ("first_frame_ms", "kernel_cpu_ms", "bytes"):
-                vals = sorted(r.get(f, 0) for r in recs)
-                rec[f] = vals[len(vals) // 2]
-                rec[f + "_min"] = vals[0]
-                rec[f + "_max"] = vals[-1]
-            rec["reps"] = len(recs)
+        rec = key_reps(opts, paw, name, data, opts.reps if repeated else 1)
         slow = slow_since(paw, named)
         named = slow_counts(paw)
         if slow:

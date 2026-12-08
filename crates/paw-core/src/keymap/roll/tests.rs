@@ -27,9 +27,10 @@ fn song() -> Project {
     project
 }
 
-/// The grid lines of a beat from beat 4 to beat 8, all of the grid.
+/// A grid of a line each beat.
 fn grid() -> RollNative {
-    RollNative { lines: (4..=8).map(|beat| beat * BEAT).collect(), first: true, last: true, velocity: 100.0 }
+    let beats = NoteGrid { step: Some(grid::Step { num: BEAT, den: 1 }), swing: 0, meter: Vec::new() };
+    RollNative { grid: Some(beats), velocity: 100.0 }
 }
 
 fn at(pitch: i64, tick: i64, want: i64, folded: bool) -> RollWindow {
@@ -53,25 +54,25 @@ fn each_motion_of_the_roll_moves_the_cursor_as_its_command_does() {
         ("j from the last row that shows stays", RollMotion::Rows { up: false }, None, at(48, 4 * BEAT, 4 * BEAT, true), (48, 4 * BEAT, 4 * BEAT), None),
         ("the tick it wants stops at the end of the clip", RollMotion::Rows { up: true }, None, at(60, 8 * BEAT, 20 * BEAT, false), (61, 8 * BEAT, 20 * BEAT), Some(61)),
         ("l: the next line", RollMotion::Lines { later: true }, None, at(60, 4 * BEAT + 10, 0, false), (60, 5 * BEAT, 5 * BEAT), None),
-        ("9l stops at the last line", RollMotion::Lines { later: true }, Some(9), at(60, 4 * BEAT, 0, false), (60, 8 * BEAT, 8 * BEAT), None),
+        ("9l stops at the end of the clip and wants the ninth line", RollMotion::Lines { later: true }, Some(9), at(60, 4 * BEAT, 0, false), (60, 8 * BEAT, 13 * BEAT), None),
         ("Ctrl-d: an octave down", RollMotion::Octave { up: false }, None, at(60, 4 * BEAT, 4 * BEAT, true), (48, 4 * BEAT, 4 * BEAT), Some(48)),
     ];
     for (what, motion, count, roll, (pitch, tick, want), sounds) in rows {
         let map = build(&PitchInputs { project: &project, roll: &roll, levels: &[], played: &played });
         let moved = motion.run(count, &roll, &map, &grid()).expect(what);
-        assert_eq!((moved.roll.pitch, moved.roll.tick, moved.roll.want), (pitch, tick, want), "{what}");
+        assert_eq!((moved.cursor.pitch, moved.cursor.tick, moved.cursor.want), (pitch, tick, want), "{what}");
         assert_eq!(moved.sounds, sounds, "{what}: the pitch that sounds");
     }
 }
 
 #[test]
-fn a_motion_goes_to_lua_with_no_clip_or_past_the_lines_that_lua_gave() {
+fn a_motion_goes_to_lua_with_no_clip_or_a_grid_that_the_kernel_cannot_walk() {
     let project = song();
     let played = |_, _| Vec::new();
     let open = at(60, 4 * BEAT, 4 * BEAT, false);
     let map = build(&PitchInputs { project: &project, roll: &open, levels: &[], played: &played });
-    let short = RollNative { last: false, ..grid() };
-    assert_eq!(RollMotion::Lines { later: true }.run(Some(9), &open, &map, &short), None, "the grid has more lines");
+    let seconds = RollNative { grid: None, ..grid() };
+    assert_eq!(RollMotion::Lines { later: true }.run(None, &open, &map, &seconds), None, "a grid of seconds");
     let closed = RollWindow::default();
     let none = build(&PitchInputs { project: &project, roll: &closed, levels: &[], played: &played });
     assert_eq!(RollMotion::Rows { up: false }.run(None, &closed, &none, &grid()), None, "no clip open");

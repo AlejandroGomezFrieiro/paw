@@ -918,8 +918,6 @@ end
 local function move_row(drow)
   return function(ctx) roll:move_row(drow * (ctx.count or 1)) end
 end
--- The kernel runs these commands for their keys while no float, hover or
--- grab is on (paw/keymap/native.tl), as Lua runs them here.
 command("roll.left", move_time(-1), { desc = "Left to the grid line before" })
 command("roll.right", move_time(1), { desc = "Right to the next grid line" })
 command("roll.down", move_row(-1), { desc = "Down a row" })

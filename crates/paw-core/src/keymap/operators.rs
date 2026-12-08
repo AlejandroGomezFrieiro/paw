@@ -207,7 +207,7 @@ pub(crate) struct Said {
 
 /// What a command that the kernel ran leaves to Lua at the end of the
 /// turn, or before the next key that Lua takes: the place of the change
-/// list and its message.
+/// list, its message, and a move of the cursor of an editor.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct Done {
     /// Where the command changed the project: the part and the beat.
@@ -219,4 +219,8 @@ pub(crate) struct Done {
     /// editor of its kind (`paw.editor.open`) in insert mode.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub insert: Option<Id>,
+    /// A motion moved the cursor of an editor of notes: Lua moves the
+    /// cursor of each other window on its clip (`paw.editor.follow`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
 }

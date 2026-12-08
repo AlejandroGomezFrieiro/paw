@@ -95,7 +95,10 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
   that runs. Use `--record` for the share of Lua during playback.
 - `--counters` (`keys`, `scope` and `layers`): `perf stat` of the kernel
   thread for the first time of each key. The key gets its instructions
-  and cycles in user space (`counters`). In `layers`, `layers.lua`
+  and cycles in user space (`counters`). A key that repeats also gets the
+  median of the times after the first (`counters_warm`). The first time
+  has the cold traces of the JIT, and the first key after a message goes
+  to Lua. In `layers`, `layers.lua`
   counts the kernel thread, and this option counts the terminal thread
   (`writer_instructions`): the diff of the grid and the bytes that it
   writes. The load of the machine does not change the instructions.

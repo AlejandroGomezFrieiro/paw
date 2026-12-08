@@ -45,7 +45,7 @@ pub(crate) use jumps::{JumpList, JumpPlace};
 use jumps::Jumps;
 pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
-pub(crate) use roll::{FoldMode, Look, PitchFolds, RollWindow};
+pub(crate) use roll::{FoldMode, Look, PitchFolds, RollCursor, RollWindow};
 use roll::RollWindows;
 pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, parts_of};
 use scope::Scopes;
@@ -513,6 +513,13 @@ impl ViewStates {
     /// Give the window `window` of the piano roll the state `roll`.
     pub(crate) fn set_roll(&mut self, window: WindowId, roll: RollWindow) {
         if self.seat_mut().rolls.set(window, roll) {
+            self.view_revision += 1;
+        }
+    }
+
+    /// Put the cursor of the window `window` of the piano roll at `cursor`.
+    pub(crate) fn set_roll_cursor(&mut self, window: WindowId, cursor: RollCursor) {
+        if self.seat_mut().rolls.set_cursor(window, cursor) {
             self.view_revision += 1;
         }
     }

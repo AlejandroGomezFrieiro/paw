@@ -9,7 +9,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::keymap::{Mode, Native, RollMotion};
+use crate::keymap::{Done, Mode, Native, RollMotion};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::view_state::{RollWindow, WindowId, beat_of};
@@ -40,33 +40,39 @@ const AUDITION_MS: f64 = 180.0;
 
 /// Run the motion of the roll `motion` `count` times in the window of the
 /// roll that `native` describes. A new pitch sounds on the part of the
-/// clip under the cursor. Gives false when the kernel cannot run it:
-/// `native` is no roll, visual mode is on, no clip is open, or the note
-/// grid needs Lua.
+/// clip under the cursor, and Lua moves the other windows on the clip at
+/// the end of the turn. Gives false when the kernel cannot run it:
+/// `native` is no roll, visual mode is on, no clip is open, or Lua walks
+/// the note grid.
 pub(crate) fn run(sh: &Shared, motion: RollMotion, count: Option<u32>, native: &Native) -> bool {
     let Some(roll) = native.roll.as_ref() else { return false };
     if sh.view_state.borrow().mode() != Mode::Normal {
         return false;
     }
     let map: Rc<PitchMap> = read(sh, native.window).map;
-    let before = sh.view_state.borrow().roll(native.window).clone();
-    let Some(moved) = motion.run(count, &before, &map, roll) else { return false };
+    let Some(moved) = motion.run(count, sh.view_state.borrow().roll(native.window), &map, roll) else { return false };
     if let Some(pitch) = moved.sounds {
         let origin = map.clips.first().map_or(0.0, |clip| clip.start);
-        let beat = beat_of(moved.roll.tick) - origin;
+        let beat = beat_of(moved.cursor.tick) - origin;
         if let Some(clip) = map.target(beat) {
             audition(sh, clip.part, pitch, roll.velocity);
         }
     }
-    sh.view_state.borrow_mut().set_roll(native.window, moved.roll);
+    let seat = {
+        let mut states = sh.view_state.borrow_mut();
+        states.set_roll_cursor(native.window, moved.cursor);
+        states.seat()
+    };
+    sh.keymap.borrow_mut().seats.done(seat, Done { moved: true, ..Done::default() });
     super::ask_redraw(sh);
     true
 }
 
-/// Sound `pitch` on the part `part` for [`AUDITION_MS`].
+/// Sound `pitch` on the part `part` for [`AUDITION_MS`], and keep the
+/// frames of what moves going, as `Part:note_on` does: a meter shows it.
 fn audition(sh: &Shared, part: crate::model::Id, pitch: i64, velocity: f64) {
-    let Ok(pitch) = u8::try_from(pitch) else { return };
-    let velocity = (velocity / 127.0).clamp(0.0, 1.0) as f32;
+    let (Ok(pitch), Ok(velocity)) = (u8::try_from(pitch), super::midi::live_velocity(Some(velocity))) else { return };
+    super::bars::poke(sh, None);
     if sh.session.borrow_mut().live_note(part, pitch, velocity, paw_types::Attr::NONE).is_ok() {
         super::start_timer(sh, AUDITION_MS, super::Fire::NoteOff { part, pitch });
     }

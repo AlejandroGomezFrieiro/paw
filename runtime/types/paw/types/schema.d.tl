@@ -945,6 +945,7 @@ local record schema
     edited: AutoPlace
     insert: integer
     message: Said
+    moved: boolean
   end
 
   record EditNotice
@@ -1077,6 +1078,12 @@ local record schema
     to: WireEnd
   end
 
+  record GridMeter
+    den: integer
+    num: integer
+    tick: integer
+  end
+
   record GridRegion
     c0: number
     c1: number
@@ -1085,6 +1092,11 @@ local record schema
     r0: number
     r1: number
     view: string
+  end
+
+  record GridStep
+    den: integer
+    num: integer
   end
 
   record HarmonyChord
@@ -2114,10 +2126,14 @@ local record schema
     mode: PitchFoldMode
   end
 
+  record RollGrid
+    meter: {GridMeter}
+    step: GridStep
+    swing: integer
+  end
+
   record RollNative
-    first: boolean
-    last: boolean
-    lines: {integer}
+    grid: RollGrid
     velocity: number
   end
 
@@ -2740,7 +2756,9 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridMeter = GridMeter
     type GridRegion = GridRegion
+    type GridStep = GridStep
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -2859,6 +2877,7 @@ local record schema
     type RenderBaked = RenderBaked
     type Rendered = Rendered
     type RollFolds = RollFolds
+    type RollGrid = RollGrid
     type RollNative = RollNative
     type RollWindow = RollWindow
     type RowMap = RowMap

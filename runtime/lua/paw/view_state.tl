@@ -7,7 +7,8 @@
 --- view that the instance opens, the row map of each window, and the
 --- view state of each window of the piano roll. One key reads the cursor
 --- and the scroll many times, so a read asks the kernel only when
---- `paw.api.view_revision` changed since the copy was made. The kernel makes the revision go up at each change
+--- `paw.api.view_revision` changed since the copy was made, and a frame
+--- asks for the revision once. The kernel makes the revision go up at each change
 --- of a cursor, a scroll, a zoom, a mode, the folds or the open rows, at a
 --- change of the seat of the turn,
 --- when another project opens and when a new Lua state starts.
@@ -83,13 +84,35 @@ local function drop()
   cursor, lefts, tops, zooms, columns, folds, open_rows, mode, rolls = nil, {}, {}, {}, nil, {}, nil, nil, {}
 end
 
+--- True while a frame draws: then the copy asks the kernel for the
+--- revision once, at the start of the frame. A frame changes the view
+--- state only through the writes of this module, and a write keeps the
+--- copy current.
+local framed = false
+
 --- Drop the copy when the kernel changed since it was made.
 local function check()
+  if framed then
+    return
+  end
   local now = api.view_revision()
   if now ~= revision then
     revision = now
     drop()
   end
+end
+
+--- A frame starts to draw (paw/ui.tl): the copy is checked now and then
+--- kept until `frame_end`.
+function M.frame_start()
+  framed = false
+  check()
+  framed = true
+end
+
+--- The frame ends: each read checks the copy again.
+function M.frame_end()
+  framed = false
 end
 
 --- After a write: the copy stays only when it was current before.

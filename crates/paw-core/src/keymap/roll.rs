@@ -8,19 +8,18 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::pitch::PitchMap;
-use crate::view_state::{RollWindow, tick_of};
+
+pub(crate) use grid::NoteGrid;
+use crate::view_state::{RollCursor, RollWindow, tick_of};
 
 /// What the kernel needs of a window of the piano roll for its motions,
 /// beside its pitch map: what only Lua knows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct RollNative {
-    /// The lines of the note grid of the window near its cursor, in ticks
-    /// of the song, in order.
-    pub lines: Vec<i64>,
-    /// No line of the grid comes before the first of `lines`.
-    pub first: bool,
-    /// No line of the grid comes after the last of `lines`.
-    pub last: bool,
+    /// The note grid of the window, or none when the kernel cannot walk
+    /// it (a grid of frames or of seconds): then `h` and `l` go to Lua.
+    #[serde(default)]
+    pub grid: Option<NoteGrid>,
     /// The velocity of a pitch that sounds (`paw.opt.velocity`).
     pub velocity: f64,
 }
@@ -54,7 +53,7 @@ impl RollMotion {
 /// a move to a new pitch sounds it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RollMoved {
-    pub roll: RollWindow,
+    pub cursor: RollCursor,
     pub sounds: Option<i64>,
 }
 
@@ -66,51 +65,45 @@ fn bounds(map: &PitchMap) -> Option<(i64, i64)> {
     Some((origin + tick_of(lo), origin + tick_of(hi)))
 }
 
-/// The tick `count` lines of `lines` after `from` (before it when not
-/// `later`). None when the walk goes past the lines that Lua gave and the
-/// grid has more there.
-fn walk(native: &RollNative, from: i64, later: bool, count: u32) -> Option<i64> {
+/// The tick `count` lines of `grid` after `from` (before it when not
+/// `later`). It stops at tick 0.
+fn walk(grid: &NoteGrid, from: i64, later: bool, count: u32) -> i64 {
     let mut at = from;
     for _ in 0..count {
-        let next = if later {
-            native.lines.iter().copied().find(|&line| line > at)
-        } else {
-            native.lines.iter().rev().copied().find(|&line| line < at)
-        };
-        match next {
-            Some(line) => at = line,
-            None if (later && native.last) || (!later && native.first) => break,
-            None => return None,
+        let to = if later { grid.next(at) } else { grid.prev(at) };
+        if to == at {
+            break;
         }
+        at = to;
     }
-    Some(at)
+    at
 }
 
 impl RollMotion {
     /// Run the motion `count` times (once with no count) from the state
     /// `roll` of a window with the pitch map `map`. None when the kernel
-    /// cannot run it: no clip is open, or the grid needs Lua.
+    /// cannot run it: no clip is open, or Lua walks the grid.
     pub(crate) fn run(self, count: Option<u32>, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> Option<RollMoved> {
         let (lo, hi) = bounds(map)?;
         let n = i64::from(count.unwrap_or(1));
-        let mut moved = roll.clone();
         let pitch = match self {
             Self::Lines { later } => {
-                let at = walk(native, roll.tick, later, count.unwrap_or(1))?;
-                moved.want = at;
-                moved.tick = at.clamp(lo, hi);
-                return Some(RollMoved { roll: moved, sounds: None });
+                let grid = native.grid.as_ref().filter(|grid| grid.is_valid())?;
+                let at = walk(grid, roll.tick, later, count.unwrap_or(1));
+                let cursor = RollCursor { pitch: roll.pitch, tick: at.clamp(lo, hi), want: at };
+                return Some(RollMoved { cursor, sounds: None });
             }
             Self::Rows { up } if map.folded() => map.moved(roll.pitch, if up { -n } else { n }),
             Self::Rows { up } => roll.pitch + if up { n } else { -n },
             Self::Octave { up } => roll.pitch + if up { 12 * n } else { -12 * n },
         };
-        moved.tick = roll.want.clamp(lo, hi);
-        moved.pitch = pitch.clamp(0, 127);
-        let sounds = (moved.pitch != roll.pitch).then_some(moved.pitch);
-        Some(RollMoved { roll: moved, sounds })
+        let cursor = RollCursor { pitch: pitch.clamp(0, 127), tick: roll.want.clamp(lo, hi), want: roll.want };
+        let sounds = (cursor.pitch != roll.pitch).then_some(cursor.pitch);
+        Some(RollMoved { cursor, sounds })
     }
 }
+
+mod grid;
 
 #[cfg(test)]
 mod tests;

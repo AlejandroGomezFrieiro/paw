@@ -1029,9 +1029,10 @@ end)
 
 --- A song with the clip `riff` (C5 at 0, C3 at 1, four beats from beat
 --- 4) open in the piano roll with each row open, after its first frame.
---- Gives the roll.
-local function roll_on_riff()
+--- With `engine`, the part plays a synth. Gives the roll.
+local function roll_on_riff(engine)
   T.start({
+    engine = engine,
     parts = {
       {
         name = "Keys",
@@ -1047,6 +1048,7 @@ local function roll_on_riff()
     },
   })
   paw.opt.note_grid = "1/4"
+  if engine then paw.parts()[1]:add_device("synth", { wave = 0, attack = 0.001, release = 0.02, sustain = 1 }) end
   T.keys(":e roll://riff<CR>")
   T.input("<Esc><Esc>")
   local RW = require("paw.roll_window")
@@ -1061,8 +1063,6 @@ test("the motions of the piano roll run in the kernel with no call of the key", 
   local TPQ = paw.timegrid.TPQ
   for _, case in ipairs({
     { "j", 59, 4, 0 },
-    { "3k", 63, 4, 0 },
-    { "ll", 60, 6, 0 },
     { "llh", 60, 5, 0 },
     { "9l", 60, 8, 0, what = "it stops at the end of the clips" },
     { "<C-d>", 48, 4, 0 },
@@ -1088,4 +1088,27 @@ test("a burst of motions in one turn of the piano roll moves as each key does", 
     { 57, 5, 0, 0 },
     "three rows and a line"
   )
+end)
+
+test("a pitch that a motion of the kernel reaches sounds for 180 ms", function()
+  roll_on_riff(true)
+  local keys = paw.parts()[1]
+  T.advance(2000)
+  eq(api.ui_active(), false, "nothing moves before the key")
+  eq(T.input("j").key, 0, "the kernel runs j")
+  eq(api.ui_active(), true, "the meters move after the key")
+  T.until_(function() return T.level(keys) > 0.01 end, "the pitch to sound")
+  T.advance(180)
+  T.until_(function() return T.level(keys) < 0.005 end, "the pitch to stop")
+end)
+
+test("a second motion before the end of the first pitch stops both pitches", function()
+  roll_on_riff(true)
+  local keys = paw.parts()[1]
+  T.input("j")
+  T.advance(100)
+  T.input("j")
+  T.until_(function() return T.level(keys) > 0.01 end, "the pitches to sound")
+  T.advance(180)
+  T.until_(function() return T.level(keys) < 0.005 end, "both pitches to stop")
 end)

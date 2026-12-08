@@ -204,9 +204,12 @@ fn prefix(stack: &Stack) -> Prefix {
     out
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a transpose is in -127 to 127")]
+/// The semitones of a `transpose` entry: the whole semitone at or under
+/// its value, from -127 to 127.
 fn semitones(entry: &Modifier) -> i64 {
-    entry.params.get("semitones").and_then(serde_json::Value::as_f64).unwrap_or(0.0).floor() as i64
+    let value = entry.params.get("semitones").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+    let floor = (-127_i8..=127).rev().find(|&n| f64::from(n) <= value);
+    floor.map_or(if value < 0.0 { -127 } else { 0 }, i64::from)
 }
 
 /// True when the clip plays something other than its ink: an entry of its
@@ -294,16 +297,30 @@ pub(crate) fn build(inputs: &PitchInputs<'_>) -> PitchMap {
 }
 
 /// What a map was built from: the view state of its window, and each clip
-/// edited with its part (the stack of its lane), by pointer.
+/// edited with its part (the stack of its lane). The stamp holds the
+/// `Arc` of each, so that a new clip or part cannot take its address.
 struct Stamp {
     roll: RollWindow,
     levels: Vec<ScopeLevel>,
-    watched: Vec<(*const Clip, *const Part)>,
+    watched: Vec<Watched>,
+}
+
+/// A clip edited and its part as the project held them, or none when the
+/// project did not hold them.
+type Watched = (Option<Arc<Clip>>, Option<Arc<Part>>);
+
+fn same<T>(now: Option<&Arc<T>>, was: Option<&Arc<T>>) -> bool {
+    match (now, was) {
+        (Some(now), Some(was)) => Arc::ptr_eq(now, was),
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 impl Stamp {
     fn of(inputs: &PitchInputs<'_>) -> Self {
-        Self { roll: inputs.roll.clone(), levels: inputs.levels.to_vec(), watched: watched(inputs).collect() }
+        let watched = watched(inputs).map(|(clip, part)| (clip.cloned(), part.cloned())).collect();
+        Self { roll: inputs.roll.clone(), levels: inputs.levels.to_vec(), watched }
     }
 
     /// Whether the inputs are the ones the map was built from. A move of
@@ -311,17 +328,22 @@ impl Stamp {
     fn holds(&self, inputs: &PitchInputs<'_>) -> bool {
         let roll = inputs.roll;
         let same_view = self.roll.clip == roll.clip && self.roll.edited == roll.edited && self.roll.folds == roll.folds && self.roll.look == roll.look;
-        same_view && self.levels == inputs.levels && watched(inputs).eq(self.watched.iter().copied())
+        same_view && self.levels == inputs.levels && self.watches(watched(inputs))
+    }
+
+    /// Whether `now` gives the clips and parts of the stamp, in its order.
+    fn watches<'a>(&self, mut now: impl Iterator<Item = (Option<&'a Arc<Clip>>, Option<&'a Arc<Part>>)>) -> bool {
+        let kept = self.watched.iter().all(|(clip, part)| {
+            now.next().is_some_and(|(now_clip, now_part)| same(now_clip, clip.as_ref()) && same(now_part, part.as_ref()))
+        });
+        kept && now.next().is_none()
     }
 }
 
-fn watched<'a>(inputs: &'a PitchInputs<'a>) -> impl Iterator<Item = (*const Clip, *const Part)> + 'a {
+fn watched<'a>(inputs: &'a PitchInputs<'a>) -> impl Iterator<Item = (Option<&'a Arc<Clip>>, Option<&'a Arc<Part>>)> + 'a {
+    let project = inputs.project;
     let ids = inputs.roll.clip.into_iter().chain(inputs.roll.edited.iter().copied());
-    ids.map(|id| {
-        let clip = inputs.project.clip(id).map_or(std::ptr::null(), Arc::as_ptr);
-        let part = inputs.project.find_clip(id).and_then(|(part, _)| inputs.project.part(part)).map_or(std::ptr::null(), Arc::as_ptr);
-        (clip, part)
-    })
+    ids.map(move |id| (project.clip(id), project.find_clip(id).and_then(|(part, _)| project.part(part))))
 }
 
 struct Kept {
