@@ -38,34 +38,39 @@ test("the window is told how many frames a second to draw while the song plays",
   paw.opt.window_cache = "auto"
 end, { tier = "window" })
 
-test(
-  "a move that the kernel takes reaches a connection that watches the state, and calls no Lua after it stops",
-  function()
-    local parts = T.start({ parts = { { name = "a" }, { name = "b" } } })
-    local selected = {}
-    local push = api.rpc_push
-    api.rpc_push = function(_, name, payload)
-      local view = name == "frontend.state" and payload.sections and payload.sections.view
-      if view then selected[#selected + 1] = view.selected end
-      return true
-    end
-    T.after(function()
-      paw.remote.methods["frontend.unwatch"](77)
-      api.rpc_push = push
-    end)
-    paw.remote.methods["frontend.watch"](77, { seat = "instance", interval = 1000 })
-    advance(100)
-    eq(selected, { parts[1].id }, "the whole state at once")
-    local calls = T.input("j")
-    paw.remote.methods["frontend.unwatch"](77)
-    local after = T.input("k")
-    eq(
-      { calls.key, selected[2], after.close_turn },
-      { 0, parts[2].id, 0 },
-      "j ran in the kernel, its turn sent the part under the cursor, and k after the unwatch ran no Lua"
-    )
+--- Watch the state of the instance as connection 77. Gives the parts
+--- under the cursor that the pushes of `frontend.state` name.
+local function watch_state()
+  local selected = {}
+  local push = api.rpc_push
+  api.rpc_push = function(_, name, payload)
+    local view = name == "frontend.state" and payload.sections and payload.sections.view
+    if view then selected[#selected + 1] = view.selected end
+    return true
   end
-)
+  T.after(function()
+    paw.remote.methods["frontend.unwatch"](77)
+    api.rpc_push = push
+  end)
+  paw.remote.methods["frontend.watch"](77, { seat = "instance", interval = 1000 })
+  advance(100)
+  return selected
+end
+
+test("a move that the kernel takes reaches a connection that watches the state", function()
+  local parts = T.start({ parts = { { name = "a" }, { name = "b" } } })
+  local selected = watch_state()
+  eq(selected, { parts[1].id }, "the whole state at once")
+  local calls = T.input("j")
+  eq({ calls.key, selected[2] }, { 0, parts[2].id }, "j ran in the kernel, and its turn sent the part under the cursor")
+end)
+
+test("a move after a connection stopped to watch the state calls no Lua", function()
+  T.start({ parts = { { name = "a" }, { name = "b" } } })
+  watch_state()
+  paw.remote.methods["frontend.unwatch"](77)
+  eq(T.input("j").close_turn, 0, "j after the unwatch")
+end)
 
 test("the frontend is told colours, chains, both meter sides and when notes change", function()
   local a, _, clip = song()
