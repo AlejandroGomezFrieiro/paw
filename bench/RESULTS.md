@@ -9,6 +9,115 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-08: the interpreter share of the Lua that stays on the hot keys
+
+Base: main at 50d592f. New: the branch with three closures taken out of
+the hot paths (below). One dev build for both sides (the Rust is not
+optimized, so the share of Rust is larger than in a release build), the
+Lua of each side from `tools/dev-runtime.sh`, the large project of
+`bench/profile/project.lua`, terminal 187 by 56, `--audio null`.
+The machine had a load average of 23 to 61 during all runs and no core of
+its own, so only the counters count: the instructions in user space
+(`perf stat`, the kernel thread), the kB of Lua (the allocator of the
+kernel) and the traces that LuaJIT stopped (`jit.attach`). The share of
+the interpreter is `I / (I + N + J + G)` of the cycles of `perf record`
+(`--vmstates`), so it is a sample of cycles and it moves with the load.
+
+Which keys still run Lua: `tests/kernel_calls.lua` counts them
+(`paw.api.kernel_calls`). In the arrange view the motions, `x`, `p`, `dd`,
+`cc` and `yy` run in the kernel. In the piano roll the motions and `x`
+do. These keys call the Lua key handler (`key`), and Lua then draws a
+whole frame of the view (`render_view`): `u`, `v`, `V`, `P`, `r`, `A`,
+`i`, `o` and the keys of visual mode in both views, and in the roll also
+`dd`, `cw`, `p`, `+`, `-`, `[`, `]`, `~` and `Ctrl-a`. `drive.py hot`
+presses 25 of them.
+
+`bench/profile/run.sh hot --reps 5`, two runs of each side. Each cell is
+`run 1 / run 2`. The press is the median of 5 warm presses after 3 rounds
+that warm the traces. Instructions are millions. `I %` is the share of the
+interpreter. `Stopped` is the traces that LuaJIT stopped: the first press,
+then the mean of the 5 warm presses.
+
+| Key | Instr. before | Instr. after | kB of Lua before -> after | I % before | I % after | Stopped before | Stopped after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| arrange u after x | 63.7 / 58.5 | 65.1 / 63.6 | 1022 / 1063 -> 994 / 992 | 54 / 56 | 60 / 61 | 109 / 23 / 17.8 / 15.0 | 78 / 78 / 19.0 / 14.0 |
+| arrange v | 26.4 / 20.6 | 19.3 / 20.6 | 585 / 585 -> 579 / 581 | 34 / 54 | 38 / 39 | 16 / 10 / 8.0 / 5.4 | 12 / 14 / 4.0 / 6.0 |
+| arrange j in visual | 17.7 / 18.5 | 17.8 / 17.7 | 567 / 563 -> 557 / 556 | 52 / 39 | 35 / 46 | 8 / 2 / 2.4 / 4.2 | 4 / 6 / 4.2 / 3.6 |
+| arrange Esc from visual | 16.2 / 18.7 | 15.9 / 16.6 | 543 / 546 -> 537 / 539 | 54 / 50 | 55 / 65 | 4 / 7 / 2.2 / 3.6 | 2 / 2 / 1.4 / 4.0 |
+| arrange V | 17.7 / 18.9 | 17.5 / 18.0 | 555 / 558 -> 548 / 552 | 35 / 40 | 44 / 41 | 1 / 1 / 1.2 / 2.2 | 1 / 2 / 1.0 / 2.8 |
+| arrange P | 56.5 / 55.4 | 72.7 / 57.0 | 1502 / 1471 -> 1429 / 1478 | 49 / 50 | 47 / 54 | 7 / 7 / 7.6 / 6.2 | 5 / 12 / 4.8 / 5.6 |
+| arrange r | 42.9 / 37.6 | 48.1 / 37.1 | 911 / 893 -> 896 / 917 | 57 / 57 | 64 / 63 | 5 / 4 / 1.6 / 2.0 | 3 / 2 / 1.4 / 2.4 |
+| arrange A | 16.4 / 16.3 | 16.2 / 15.9 | 540 / 542 -> 534 / 534 | 52 / 60 | 52 / 58 | 3 / 2 / 3.6 / 1.2 | 1 / 3 / 2.2 / 1.8 |
+| roll u after x | 63.9 / 64.4 | 60.5 / 64.5 | 1315 / 1409 -> 1545 / 1458 | 47 / 47 | 49 / 49 | 53 / 45 / 20.6 / 18.4 | 50 / 27 / 18.2 / 19.0 |
+| roll v | 31.6 / 27.9 | 28.6 / 27.4 | 292 / 295 -> 287 / 292 | 42 / 42 | 42 / 47 | 4 / 3 / 6.6 / 5.2 | 6 / 6 / 3.4 / 4.0 |
+| roll j in visual | 36.1 / 41.2 | 35.1 / 35.6 | 514 / 569 -> 500 / 541 | 54 / 48 | 48 / 48 | 7 / 12 / 6.0 / 9.8 | 4 / 16 / 6.2 / 8.2 |
+| roll d in visual | 54.0 / 55.8 | 55.8 / 55.8 | 1078 / 1148 -> 942 / 944 | 53 / 51 | 62 / 55 | 14 / 14 / 7.8 / 5.6 | 5 / 16 / 5.4 / 5.4 |
+| roll Esc from visual | 26.5 / 30.4 | 26.7 / 26.4 | 262 / 272 -> 254 / 258 | 50 / 30 | 36 / 41 | 7 / 5 / 1.8 / 3.2 | 2 / 5 / 1.0 / 2.0 |
+| roll V | 26.4 / 26.9 | 26.0 / 26.8 | 274 / 278 -> 271 / 270 | 40 / 51 | 33 / 37 | 3 / 2 / 3.0 / 3.0 | 1 / 3 / 1.4 / 1.2 |
+| roll p | 78.0 / 79.7 | 51.5 / 50.3 | 1465 / 1473 -> 1504 / 1622 | 51 / 50 | 49 / 50 | 7 / 7 / 5.8 / 8.6 | 5 / 6 / 4.4 / 9.0 |
+| roll + | 48.0 / 49.7 | 49.0 / 45.5 | 1120 / 1121 -> 1098 / 1080 | 60 / 51 | 57 / 59 | 2 / 11 / 1.6 / 2.8 | 2 / 6 / 1.6 / 4.6 |
+| roll - | 26.1 / 26.8 | 26.3 / 25.9 | 276 / 280 -> 268 / 274 | 43 / 45 | 46 / 41 | 7 / 5 / 1.4 / 2.6 | 5 / 4 / 1.4 / 1.2 |
+| roll [ | 25.7 / 25.9 | 25.7 / 25.8 | 274 / 279 -> 268 / 276 | 54 / 45 | 38 / 49 | 3 / 3 / 1.8 / 2.2 | 1 / 2 / 0.8 / 2.2 |
+| roll ] | 25.7 / 25.7 | 25.5 / 25.6 | 276 / 278 -> 260 / 273 | 48 / 45 | 41 / 50 | 0 / 2 / 1.8 / 0.8 | 0 / 1 / 0.8 / 1.0 |
+| roll ~ | 25.7 / 26.1 | 25.6 / 25.4 | 274 / 276 -> 265 / 270 | 58 / 38 | 49 / 47 | 1 / 2 / 1.2 / 0.2 | 1 / 0 / 1.0 / 2.2 |
+| roll C-a | 26.4 / 26.6 | 26.3 / 25.9 | 277 / 279 -> 268 / 266 | 34 / 39 | 27 / 45 | 3 / 2 / 1.6 / 1.2 | 0 / 0 / 1.0 / 1.0 |
+| roll r | 25.4 / 25.6 | 25.3 / 25.8 | 273 / 276 -> 265 / 270 | 61 / 41 | 39 / 49 | 2 / 1 / 1.2 / 1.2 | 0 / 0 / 0.4 / 0.6 |
+| roll i | 26.2 / 27.4 | 26.7 / 26.3 | 288 / 292 -> 275 / 284 | 51 / 43 | 37 / 49 | 2 / 1 / 1.8 / 3.2 | 1 / 0 / 2.4 / 1.4 |
+| roll o | 25.5 / 26.2 | 25.4 / 25.5 | 273 / 277 -> 266 / 278 | 43 / 39 | 42 / 49 | 2 / 2 / 0.2 / 1.8 | 2 / 1 / 0.6 / 0.6 |
+| roll cw | 28.5 / 27.8 | 28.7 / 28.0 | 546 / 551 -> 530 / 531 | 54 / 46 | 44 / 40 | 24 / 12 / 2.0 / 2.2 | 12 / 11 / 2.2 / 1.8 |
+
+Total of the stopped traces over the 5 warm presses of all 25 keys: 553
+and 559 before, 451 and 528 after. The instructions of all 25 keys: 857
+and 859 million before, 841 and 813 after. The median share of the
+interpreter over the 25 keys: 51 and 46 % before, 44 and 49 % after. The
+first run and the second run of the same code differ by up to 20 % in one
+cell, so none of the changes of one key is a result. The whole `keys`
+list (42 keys, one press each, cold traces): 2 585 million instructions
+before and 2 353 after (one run each), the median share of the
+interpreter 43.6 and 44.2 %, 33 355 and 33 655 kB of Lua.
+
+The target (a share of the interpreter of at most 20 %) is not met, and
+local changes cannot meet it. What the audit found:
+
+- **A closure in a function stops every trace through it.** LuaJIT writes a
+  `UCLO` bytecode at each `return` of a function that holds a function
+  literal, and a trace cannot record `UCLO` or `FNEW` (it stops with `NYI:
+  bytecode UCLO`). It does not matter that the closure is made on a path
+  that the key does not take. The hot function of a turn must hold no
+  function literal: the closure goes to a function of its own, or to the
+  module. Five sites stopped traces on every key: `remote.turn` (29 stops
+  in 25 keys), `roles` `cells` (20), `extmarks.within` (16), `timegrid.new`
+  (9) and `keymap.expand` (17, `FNEW`). The branch fixes `roles`, `extmarks`
+  and `timegrid`: 45 stops before, 0 after, with the same output. The
+  other two files are in the work of the end of a turn: the patch is in the
+  report.
+- **What stays is not one function.** The profile of `jit.profile`
+  (`repeat --keys x,u,v,Esc,V,Esc --luaprof`, 60 rounds) puts 65 % of the
+  kernel thread in Rust and the seam, 15 % in compiled Lua, 10 % in the
+  interpreter, 6 % in the collector and 4 % in the compiler: the
+  interpreter is 30 % of the Lua. Its 725 samples are in more than 100
+  functions of the whole frame (`limit` 13 %, `ui.render_screen`, the
+  ruler and its builtin rows, `scope.shown`, `heads`, `statusline`,
+  `layout`). `perf` over the same keys puts 12 % of the interpreter time in
+  `lj_str_new` (strings that cross the seam and strings that Lua makes) and
+  45 % in the dispatch of bytecodes.
+- **The aborts that remain** are loops: `leaving loop in root trace` and
+  `inner loop in root trace` at the loops of `timegrid`, `scope`, `init`
+  (`close_turn`), `layout.find_id_in` (a recursion), `ruler` and `keymap`,
+  and `return to lower frame` at `limit.timed`. A trace that starts in a
+  callee and returns into `limit` or `ui` cannot link. Nothing in them is
+  an NYI built-in: `pairs`, `next`, `string.format`, `unpack` and `pcall`
+  did not stop a trace on these keys.
+- **The cost is the whole frame.** Each Lua key draws the whole view in Lua
+  (`render=1`, `render_view=1`): the ruler, the part column, the layers, the
+  status line. The cheapest of these keys costs 16 to 26 million
+  instructions in all (`A` in the arrange view, `V` and `r` in the roll),
+  and that is the key handler and this frame. The work is Lua only because
+  the kernel does not take the frame of a window after a Lua key. The painter of the arrange view in Rust
+  (the work of the arrange painter) and the keys `u`, `v`, `V`, `P`, `r`,
+  visual mode and `+ - [ ]` of the roll are the candidates to move to Rust.
+
+
 ## 2026-12-08: one sweep reads the chords of the whole song
 
 Base: main at 17596f1. New: the branch where the reader of the chords puts
