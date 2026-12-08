@@ -1,11 +1,13 @@
 ---
 id: TASK-693
 title: harmony_revision costs 164 M instructions on each edit of the large project
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T05:57:00Z'
+updated_date: '2026-12-08T06:46:00Z'
 labels:
   - agent:builder
+  - agent:worker
 milestone: m-23
 dependencies: []
 ordinal: 961000
@@ -16,6 +18,12 @@ ordinal: 961000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 From the change list merge: api:harmony_revision is now the largest area of an edit (:%quantize, u) in the layers bench. Make it incremental (per part revision) or lazy.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 An edit of one part on the large bench project costs api:harmony_revision at most 10% of its 164 M (layers bench, counters_warm)
+- [ ] #2 The revision changes exactly when the chord reading can change: a Rust table of edits (a note in one part, a part muted, a step change, an undo) and of no-ops
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
