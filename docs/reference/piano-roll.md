@@ -228,6 +228,8 @@ When the clip is a piece of a comp, the piano roll edits every piece of that com
 
 A derived take is a take that a producer made from other clips, with its provenance and a seed (see [Derived takes](takes.md#derived-takes)). Its notes show as `░`, and the title says `take s1 (derived) · read-only`, with `stale` or `absent` after it when its source changed or its producer isn't loaded. paw refuses an edit of it with a message, and `K` tells what made it, its seed, and whether its source changed since.
 
+When the roll shows several clips and one of them refuses edits, a delete or a paste that would change that clip changes no clip at all, and the message line gives the reason. A count, as in `3p`, and a register of pieces count as one paste, so nothing lands when any round or any piece reaches a clip that refuses edits.
+
 ## Lyrics and a singer
 
 <!-- tags: roll-lyrics roll-singer phoneme-row -->

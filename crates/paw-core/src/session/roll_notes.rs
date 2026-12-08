@@ -351,6 +351,32 @@ struct Landing {
     moves: Vec<Control>,
 }
 
+/// Where the notes of one put land, before any change: the notes for each
+/// clip of the roll, the beat that each clip must reach, and the beat
+/// where the paste ends. A put of a register that holds no notes says why.
+struct PutPlan {
+    landings: Vec<Vec<Landing>>,
+    finish: Vec<Option<f64>>,
+    end: Option<f64>,
+    said: Option<Notice>,
+}
+
+impl PutPlan {
+    fn nothing(said: Notice) -> Self {
+        Self { landings: Vec::new(), finish: Vec::new(), end: None, said: Some(said) }
+    }
+
+    /// How many notes land.
+    fn pasted(&self) -> usize {
+        self.landings.iter().map(Vec::len).sum()
+    }
+
+    /// The refusal of the first clip of `clips` that a note lands in.
+    fn refusal<'a>(&self, clips: &'a [RollClip]) -> Option<&'a String> {
+        clips.iter().zip(&self.landings).find_map(|(clip, landing)| clip.refusal.as_ref().filter(|_| !landing.is_empty()))
+    }
+}
+
 impl Session {
     /// The notes of `clip` that `region` holds, at the pitches that the
     /// roll shows, and only the notes of `chosen` when it is given
@@ -434,11 +460,21 @@ impl Session {
     /// left out. Nothing changes when a clip that a note lands in refuses
     /// the edit.
     pub(crate) fn roll_put(&mut self, clips: &[RollClip], held: &Held, at: NoteSpot, into: Option<Id>, step: f64) -> Result<Edited<NotesPut>> {
+        let plan = self.plan_put(clips, held, at, into)?;
+        if let Some(refusal) = plan.refusal(clips) {
+            return Ok(Edited::Refused(refusal.clone()));
+        }
+        Ok(Edited::Done(self.apply_put(clips, plan, step)?))
+    }
+
+    /// Where the notes of `held` land when `roll_put` puts them, with no
+    /// change.
+    fn plan_put(&self, clips: &[RollClip], held: &Held, at: NoteSpot, into: Option<Id>) -> Result<PutPlan> {
         let value = match held {
             Held::Notes(value) => value,
-            Held::Nothing => return Ok(Edited::Done(NotesPut::nothing(Notice::warn(NOTHING_TO_PASTE)))),
-            Held::Pieces(_) => return Ok(Edited::Done(NotesPut::nothing(not_notes("pieces")))),
-            Held::Other(kind) => return Ok(Edited::Done(NotesPut::nothing(not_notes(kind)))),
+            Held::Nothing => return Ok(PutPlan::nothing(Notice::warn(NOTHING_TO_PASTE))),
+            Held::Pieces(_) => return Ok(PutPlan::nothing(not_notes("pieces"))),
+            Held::Other(kind) => return Ok(PutPlan::nothing(not_notes(kind))),
         };
         if clips.is_empty() {
             bail!("no clip to paste into");
@@ -472,18 +508,44 @@ impl Session {
         {
             *reach = reach.max(at.beat - clips[into].offset + value.length);
         }
-        if let Some(refused) = clips.iter().zip(&landings).find_map(|(clip, landing)| clip.refusal.as_ref().filter(|_| !landing.is_empty())) {
-            return Ok(Edited::Refused(refused.clone()));
+        let end = if value.shape == NoteShape::Line { at.beat } else { at.beat + value.length };
+        Ok(PutPlan { landings, finish, end: Some(end), said: None })
+    }
+
+    /// Put the notes of `plan` into `clips`.
+    fn apply_put(&mut self, clips: &[RollClip], plan: PutPlan, step: f64) -> Result<NotesPut> {
+        if let Some(said) = plan.said {
+            return Ok(NotesPut::nothing(said));
         }
         let mut pasted = 0;
-        for ((clip, landing), reach) in clips.iter().zip(&landings).zip(&finish) {
+        for ((clip, landing), reach) in clips.iter().zip(&plan.landings).zip(&plan.finish) {
             if let Some(reach) = reach {
                 self.put_notes(clip, landing, *reach, step)?;
                 pasted += landing.len();
             }
         }
-        let end = if value.shape == NoteShape::Line { at.beat } else { at.beat + value.length };
-        Ok(Edited::Done(NotesPut { finish: Some(end), pasted, said: notes_pasted(pasted) }))
+        Ok(NotesPut { finish: plan.end, pasted, said: notes_pasted(pasted) })
+    }
+
+    /// The length of each clip of `clips` that `plan` grows in steps of
+    /// `step` beats goes into `lengths`.
+    fn grow(&self, clips: &[RollClip], plan: &PutPlan, step: f64, lengths: &mut HashMap<Id, f64>) -> Result<()> {
+        for (clip, reach) in clips.iter().zip(&plan.finish) {
+            let Some(reach) = reach else { continue };
+            let length = self.clip_length(clip.clip, lengths)?;
+            if *reach > length + EPS {
+                lengths.insert(clip.clip, grown(*reach, step));
+            }
+        }
+        Ok(())
+    }
+
+    /// The length of `clip`, or the length that `lengths` gives it.
+    fn clip_length(&self, clip: Id, lengths: &HashMap<Id, f64>) -> Result<f64> {
+        match lengths.get(&clip) {
+            Some(length) => Ok(*length),
+            None => Ok(self.doc.project.clip(clip).with_context(|| format!("no clip {clip}"))?.length),
+        }
     }
 
     /// Put `landing` into `clip`: the notes on a pitch that already sound
@@ -531,17 +593,20 @@ impl Session {
     /// project did not change since. A register of pieces puts each piece
     /// at its beat from the first, its top as far from the cursor as from
     /// the top of the first piece, each into the clip under its beat.
+    /// Nothing changes when a clip that a note of any piece or any round
+    /// lands in refuses the edit.
     pub(crate) fn roll_paste(&mut self, held: &Held, before: bool, count: u32, spot: &RollPasteSpot, last: Option<LastPaste>) -> Result<Edited<RollPasted>> {
         let Some(active) = spot.clips.first() else { return Ok(Edited::Done(RollPasted::default())) };
         let mut at = spot.beat;
         if !before {
             match last {
-                Some(last) if last.on == PastedOn::Clip(active.clip) && (last.beat - at).abs() < EPS && last.edits == self.doc.changes() => at = last.finish,
+                Some(last) if last.on == PastedOn::Clip(active.clip) && tick_of(last.beat) == tick_of(at) && last.edits == self.doc.changes() => at = last.finish,
                 _ => at = self.note_end(&spot.clips, spot.pitch, at)?.unwrap_or(at),
             }
         }
-        let mut said = Vec::new();
-        let (mut start, mut landed, mut total) = (at, 0, 0);
+        let mut lengths = HashMap::new();
+        let mut plans = Vec::new();
+        let (mut start, mut landed, mut total, mut stopped) = (at, 0, 0, false);
         for _ in 0..count.max(1) {
             start = at;
             match held {
@@ -550,30 +615,40 @@ impl Session {
                     for piece in pieces {
                         let pitch = spot.pitch + piece.value.top().map_or(top, whole_pitch) - top;
                         let here = at + piece.beat;
-                        let into = self.clip_at(&spot.clips, here)?;
-                        let put = match self.roll_put(&spot.clips, &piece.value, NoteSpot { pitch, beat: here }, into, spot.step)? {
-                            Edited::Done(put) => put,
-                            Edited::Refused(refusal) => return Ok(Edited::Refused(refusal)),
-                        };
-                        if put.finish.is_some() && put.pasted == piece.value.note_count() {
+                        let into = self.clip_at(&spot.clips, here, &lengths)?;
+                        let plan = self.plan_put(&spot.clips, &piece.value, NoteSpot { pitch, beat: here }, into)?;
+                        if plan.end.is_some() && plan.pasted() == piece.value.note_count() {
                             landed += 1;
                         }
-                        said.push(put.said);
+                        self.grow(&spot.clips, &plan, spot.step, &mut lengths)?;
+                        plans.push(plan);
                     }
                     total += pieces.len();
                     at += span(pieces);
                 }
                 _ => {
-                    let into = self.clip_at(&spot.clips, at)?;
-                    let put = match self.roll_put(&spot.clips, held, NoteSpot { pitch: spot.pitch, beat: at }, into, spot.step)? {
-                        Edited::Done(put) => put,
-                        Edited::Refused(refusal) => return Ok(Edited::Refused(refusal)),
+                    let into = self.clip_at(&spot.clips, at, &lengths)?;
+                    let plan = self.plan_put(&spot.clips, held, NoteSpot { pitch: spot.pitch, beat: at }, into)?;
+                    self.grow(&spot.clips, &plan, spot.step, &mut lengths)?;
+                    let end = plan.end;
+                    plans.push(plan);
+                    let Some(end) = end else {
+                        stopped = true;
+                        break;
                     };
-                    said.push(put.said);
-                    let Some(finish) = put.finish else { return Ok(Edited::Done(RollPasted { said, ..RollPasted::default() })) };
-                    at = finish;
+                    at = end;
                 }
             }
+        }
+        if let Some(refusal) = plans.iter().find_map(|plan| plan.refusal(&spot.clips)) {
+            return Ok(Edited::Refused(refusal.clone()));
+        }
+        let mut said = Vec::with_capacity(plans.len() + 1);
+        for plan in plans {
+            said.push(self.apply_put(&spot.clips, plan, spot.step)?.said);
+        }
+        if stopped {
+            return Ok(Edited::Done(RollPasted { said, ..RollPasted::default() }));
         }
         if let Held::Pieces(pieces) = held {
             said.push(say_pieces(landed, total, span(pieces)));
@@ -600,12 +675,11 @@ impl Session {
 
     /// The clip of `clips` under `beat` (`paw.roll_clips.target`): the
     /// active clip when the beat is in it, else the first clip that holds
-    /// the beat, else the active clip.
-    fn clip_at(&self, clips: &[RollClip], beat: f64) -> Result<Option<Id>> {
+    /// the beat, else the active clip. A clip of `lengths` has that length.
+    fn clip_at(&self, clips: &[RollClip], beat: f64, lengths: &HashMap<Id, f64>) -> Result<Option<Id>> {
         let mut spans = Vec::with_capacity(clips.len());
         for clip in clips {
-            let length = self.doc.project.clip(clip.clip).with_context(|| format!("no clip {}", clip.clip))?.length;
-            spans.push((clip.clip, clip.offset, length));
+            spans.push((clip.clip, clip.offset, self.clip_length(clip.clip, lengths)?));
         }
         let Some(&(active, _, active_length)) = spans.first() else { return Ok(None) };
         if beat >= -EPS && beat < active_length - EPS {

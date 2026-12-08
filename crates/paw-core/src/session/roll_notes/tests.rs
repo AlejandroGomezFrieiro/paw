@@ -3,13 +3,16 @@ use paw_engine::backend::{BackendChoice, BackendOptions};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::session::ClipOpts;
+use crate::model::ControlKind;
+use crate::rows::RowMap;
+use crate::session::{ClipOpts, PasteMove, PastePlace};
 use crate::session::document::PartOpts;
 
 /// The clip `a` (0+4: C4 at 0, E4 at 1, G4 at 2.5, each 1 beat) and the
 /// clip `b` (4+4: D4 at 0) of one part.
 struct Song {
     session: Session,
+    part: Id,
     a: Id,
     b: Id,
 }
@@ -33,7 +36,7 @@ fn song() -> Song {
     let a = clip(0.0, json!([note(60, 0.0), note(64, 1.0), note(67, 2.5)]));
     let b = clip(4.0, json!([note(62, 0.0)]));
     session.flush();
-    Song { session, a, b }
+    Song { session, part, a, b }
 }
 
 impl Song {
@@ -127,6 +130,7 @@ fn a_note_carries_the_moves_that_it_owns_through_the_register() {
         { "start": 0.5, "type": "cc", "number": 1, "value": 0.5 },
         { "start": 0.75, "type": "pressure", "value": 0.25, "key": 60 },
         { "start": 0.9, "type": "pressure", "value": 0.5, "key": 64 },
+        { "start": 1.0, "type": "assignable", "bank": 2, "index": 5, "value": 0.5, "key": 60 },
         { "start": 1.6, "type": "pressure", "value": 0.75, "key": 60 },
     ]))
     .expect("moves");
@@ -135,13 +139,18 @@ fn a_note_carries_the_moves_that_it_owns_through_the_register() {
     let value = song.session.roll_yank(&shifted, region(NoteShape::Char, (0.0, 0.0), (0.0, 2.0)), None).expect("a yank");
     let own: Vec<&Value> = (0..3).map(|i| &value["notes"][i]["controls"]).collect();
     let bend = json!([{ "start": 0.25, "type": "bend", "value": 0.5 }]);
-    let pressure = json!([{ "start": 0.25, "type": "pressure", "value": 0.25 }]);
+    let pressure = json!([
+        { "start": 0.25, "type": "pressure", "value": 0.25 },
+        { "start": 0.5, "type": "assignable", "bank": 2, "index": 5, "value": 0.5 },
+    ]);
     assert_eq!(own, [&bend, &pressure, &Value::Null], "each note its own moves, from its start; of two C4 the later owns the move in both");
     let put = song.session.roll_put(&shifted, &held(value), NoteSpot { pitch: 0, beat: 2.0 }, None, 1.0).expect("a paste");
     assert!(matches!(put, Edited::Done(NotesPut { pasted: 3, .. })), "{put:?}");
     let keyed: Vec<(f64, Option<u8>)> = song.session.doc.clip_controls(song.a).expect("moves").iter().map(|c| (c.start, c.key)).collect();
-    let want = [(0.25, Some(60)), (0.5, None), (0.75, Some(60)), (0.9, Some(64)), (1.6, Some(60)), (2.25, Some(60)), (2.75, Some(60))];
+    let want = [(0.25, Some(60)), (0.5, None), (0.75, Some(60)), (0.9, Some(64)), (1.0, Some(60)), (1.6, Some(60)), (2.25, Some(60)), (2.75, Some(60)), (3.0, Some(60))];
     assert_eq!(keyed, want, "the moves again, on the stored key");
+    let pasted = song.session.doc.clip_controls(song.a).expect("moves").last().map(|c| c.what);
+    assert_eq!(pasted, Some(ControlKind::Assignable { bank: 2, index: 5 }), "an assignable move keeps its bank and index");
 }
 
 #[test]
@@ -271,8 +280,49 @@ fn a_paste_right_after_a_paste_goes_on_from_its_end() {
     assert_eq!(song.notes(song.a), "60@0+1 64@1+1 67@2.5+1 72@3+0.5 72@3.5+0.5", "the second paste starts where the first ended");
     let stale = second.last.map(|last| LastPaste { edits: last.edits.saturating_sub(1), ..last });
     let moved = spot(song.only_a(), 60, 3.5);
-    let third = pasted(&mut song, value, false, 1, &moved, stale);
+    let third = pasted(&mut song, value.clone(), false, 1, &moved, stale);
     assert_eq!(third.beat, Some(3.5), "after another edit, the paste is at the cursor, not where the last paste ended");
+    let off_tick = Some(LastPaste { on: PastedOn::Clip(song.a), beat: 0.5 + 1e-7, finish: 4.5, edits: song.session.doc.changes() });
+    let on_tick = spot(song.only_a(), 72, 0.5);
+    let fourth = pasted(&mut song, value, false, 1, &on_tick, off_tick);
+    assert_eq!(fourth.beat, Some(4.5), "a last paste that started off the tick of the cursor still goes on");
+}
+
+#[test]
+fn a_paste_in_one_view_does_not_go_on_from_a_paste_in_the_other() {
+    let mut song = song();
+    let part = song.part;
+    let map = RowMap { parts: vec![part], scope_parts: vec![part], ..RowMap::default() };
+    let range = json!({ "kind": "range", "length": 1.0, "rows": [[]] });
+    let place = |last: Option<LastPaste>| PastePlace { map: &map, part: Some(part), on_master: false, beat: 12.0, ripple: false, last };
+    let arranged = song.session.arrange_paste(Some(&range), false, 1, &place(None)).expect("a paste in the arrange view");
+    assert_eq!(arranged.last.map(|last| (last.on, last.finish)), Some((PastedOn::Row(1), 13.0)), "the arrange paste");
+    let notes = json!({ "kind": "notes", "shape": "block", "top": 72, "length": 0.5, "notes": [short(72, 0.0)] });
+    let in_b = spot(vec![RollClip { clip: song.b, offset: 4.0, ..RollClip::default() }], 72, 12.0);
+    let rolled = pasted(&mut song, notes, false, 1, &in_b, arranged.last);
+    assert_eq!(rolled.beat, Some(12.0), "p in the roll at the cursor, not where the arrange paste ended");
+    let again = song.session.arrange_paste(Some(&range), false, 1, &place(rolled.last)).expect("a paste in the arrange view");
+    assert_eq!(again.moved, Some(PasteMove::Beat(13.0)), "p in the arrange view after the clip under the cursor, not where the roll paste ended");
+}
+
+#[test]
+fn a_paste_that_reaches_a_clip_that_refuses_edits_changes_nothing() {
+    let piece = |beat: f64, pitch: u8| {
+        json!({ "beat": beat, "row": 0, "value": { "kind": "notes", "shape": "block", "top": pitch, "length": 1.0, "notes": [note(pitch, 0.0)] } })
+    };
+    let rows = [
+        ("the second piece lands in the locked clip", json!({ "kind": "pieces", "pieces": [piece(0.0, 64), piece(4.0, 62)] }), 1, 0.0),
+        ("the second round of 3p lands in the locked clip", json!({ "kind": "notes", "shape": "block", "top": 70, "length": 2.0, "notes": [note(70, 0.0)] }), 3, 2.0),
+    ];
+    for (what, value, count, beat) in rows {
+        let mut song = song();
+        let mut clips = song.both(0);
+        clips[1].refusal = Some("s1 is a derived take".into());
+        let done = song.session.roll_paste(&held(value), true, count, &spot(clips, 70, beat), None).expect("a paste");
+        assert_eq!(done, Edited::Refused("s1 is a derived take".into()), "{what}");
+        let unchanged = ("60@0+1 64@1+1 67@2.5+1", "62@0+1", 4.0);
+        assert_eq!((song.notes(song.a).as_str(), song.notes(song.b).as_str(), song.length(song.a)), unchanged, "{what}: nothing changes");
+    }
 }
 
 #[test]
