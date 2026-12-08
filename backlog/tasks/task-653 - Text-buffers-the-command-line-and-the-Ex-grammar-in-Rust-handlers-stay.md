@@ -1,9 +1,10 @@
 ---
 id: TASK-653
 title: Text buffers, the command line and the Ex grammar in Rust; handlers stay
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
+updated_date: '2026-12-08T20:45:00Z'
 labels:
   - agent:builder
 milestone: m-23

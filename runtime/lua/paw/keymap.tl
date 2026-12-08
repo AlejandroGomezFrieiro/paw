@@ -477,13 +477,17 @@ local function leader_key(value: string): string
   return value == " " and "<Space>" or value
 end
 
+local function localleader_key(): string
+  return leader_key(opt.localleader)
+end
+
+local function leader_name(): string
+  return leader_key(opt.leader)
+end
+
 --- Write `<leader>` and `<localleader>` as the keys the options name.
 function M.expand(lhs: string): string
-  return (
-    lhs:gsub("<[Ll]ocal[Ll]eader>", function(): string return leader_key(opt.localleader) end):gsub(
-      "<[Ll]eader>", function(): string return leader_key(opt.leader) end
-    )
-  )
+  return (lhs:gsub("<[Ll]ocal[Ll]eader>", localleader_key):gsub("<[Ll]eader>", leader_name))
 end
 
 --- Split `gg<C-x>` into { "g", "g", "<C-x>" }.
