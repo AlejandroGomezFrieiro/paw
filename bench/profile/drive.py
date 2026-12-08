@@ -922,6 +922,16 @@ def scenario_scope(opts, project):
     paw.quit()
 
 
+# Why the painter of the kernel declined the arrange window at the last
+# frame, or nil when it drew its rows.
+KERNEL_DECLINED = r"""
+for _, win in ipairs(paw.layout.windows(paw.ui.layout)) do
+  local declined = win.view == "arrange" and paw.ui.instance_of(win).kernel_declined
+  if declined then return declined end
+end
+"""
+
+
 def scenario_scope_keys(opts, project):
     """The keys of --keys (as `repeat` takes them), --times rounds, in the
     scope Song › Verse B of `scope`: each key on its own, measured as
@@ -945,7 +955,8 @@ def scenario_scope_keys(opts, project):
                 warm[name].append(counters.stop())
     for name in names:
         rec = {"scenario": "scope-keys", "key": name, "times": opts.times,
-               "scope": paw.eval("return paw.scope.breadcrumb()")}
+               "scope": paw.eval("return paw.scope.breadcrumb()"),
+               "kernel_declined": paw.eval(KERNEL_DECLINED)}
         vals = sorted(r["kernel_cpu_ms"] for r in recs[name])
         rec["kernel_cpu_ms"], rec["kernel_cpu_ms_min"], rec["kernel_cpu_ms_max"] = (
             vals[len(vals) // 2], vals[0], vals[-1])

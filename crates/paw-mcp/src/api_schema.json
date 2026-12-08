@@ -6381,7 +6381,7 @@
           }
         ],
         "default": null,
-        "description": "The view is the piano roll: the kernel runs its motions and the\noperators `d` and `y` with the motions of the roll, and gives each\nother key of a binding to Lua."
+        "description": "The view is the piano roll: the kernel runs its motions, the\noperators `d` and `y` with the motions of the roll and the note\nobjects, and `x`, `p` and `P`. It gives each other key of a binding\nto Lua."
       },
       "scopes": {
         "description": "The scopes of the bindings, from the most specific (`paw.keymap.scopes`).",
@@ -10838,6 +10838,11 @@
         "default": null,
         "description": "The note grid of the window, or none when the kernel cannot walk\nit (a grid of frames or of seconds): then `h` and `l` go to Lua."
       },
+      "step": {
+        "description": "The step of the note grid in beats (`view:grid_step`): a paste\ngrows a clip by whole steps.",
+        "format": "double",
+        "type": "number"
+      },
       "velocity": {
         "description": "The velocity of a pitch that sounds (`paw.opt.velocity`).",
         "format": "double",
@@ -10845,7 +10850,8 @@
       }
     },
     "required": [
-      "velocity"
+      "velocity",
+      "step"
     ],
     "type": "object"
   },
@@ -13732,6 +13738,29 @@
         "type": "string"
       }
     ]
+  },
+  "VoiceNote": {
+    "description": "A note as the rule of the voices reads it: its start and length in\nbeats, and its pitch.",
+    "properties": {
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "pitch": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "start",
+      "length",
+      "pitch"
+    ],
+    "type": "object"
   },
   "Waiting": {
     "description": "An operator that waits for its motion or text object: the mode `o`.",
