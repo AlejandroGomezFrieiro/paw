@@ -14,6 +14,8 @@ end
 local record M
   type ZoomRows = ZoomRows
   type OpenRows = OpenRows
+  frame_start: function()
+  frame_end: function()
   cursor: function(): integer, integer, integer, integer, integer, integer
   set_cursor: function(c: types.Cursor)
   scroll: function(window: integer, view: integer): number, integer
@@ -32,6 +34,12 @@ local record M
   row_map: function(window: integer): types.RowMap
   forget_row_map: function(window: integer)
   set_in_place: function(row: integer, nest: integer)
+  roll: function(window: integer): types.RollWindow
+  set_roll: function(window: integer, state: types.RollWindow)
+  roll_folds: function(window: integer): types.RollFolds
+  set_roll_folds: function(window: integer, hidden: types.RollFolds)
+  copy_roll: function(from: integer, to: integer)
+  forget_roll: function(window: integer)
   mode: function(): types.Mode
   set_mode: function(now: types.Mode)
 end

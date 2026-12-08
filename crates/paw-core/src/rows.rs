@@ -25,6 +25,7 @@ use crate::view_state::GROUP_DEPTH;
 
 mod folds;
 mod lens;
+pub(crate) mod pitch;
 #[cfg(test)]
 mod tests;
 
@@ -520,6 +521,8 @@ struct Kept {
 pub(crate) struct RowMaps {
     kept: HashMap<(SeatId, WindowId), Kept>,
     serial: u64,
+    /// The pitch maps of the windows of the piano roll.
+    pub pitch: pitch::PitchMaps,
 }
 
 /// A row map, its serial (another serial means another map), and whether
@@ -550,10 +553,12 @@ impl RowMaps {
     /// Forget the maps of the window `window`, which closed, in each seat.
     pub(crate) fn forget(&mut self, window: WindowId) {
         self.kept.retain(|&(_, of), _| of != window);
+        self.pitch.forget(window);
     }
 
     /// Forget the maps of a seat that closed.
     pub(crate) fn close(&mut self, seat: SeatId) {
         self.kept.retain(|&(of, _), _| of != seat);
+        self.pitch.close(seat);
     }
 }

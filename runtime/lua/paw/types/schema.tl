@@ -227,6 +227,14 @@ local record schema
     "h"
   end
 
+  --- What a window of the roll shows of the modifier stack of its clips
+  --- (`\m`).
+  enum Look
+    "notes"
+    "notes+played"
+    "played"
+  end
+
   --- Where a mark sits in the cells of what it is on.
   enum MarkPlace
     "start"
@@ -336,6 +344,15 @@ local record schema
   enum PickRanker
     "kernel"
     "lua"
+  end
+
+  --- How the folds of the rows of pitch were made: `fit` (`zx` and the fit
+  --- when a clip opens), `zM` (every empty row hidden, with no gap row) or
+  --- `zK` (the rows of the scale of the key).
+  enum PitchFoldMode
+    "fit"
+    "zM"
+    "zK"
   end
 
   --- What a preview does now.
@@ -1289,7 +1306,7 @@ local record schema
 
   --- What a command that the kernel ran leaves to Lua at the end of the
   --- turn, or before the next key that Lua takes: the place of the change
-  --- list and its message.
+  --- list, its message, and a move of the cursor of an editor.
   record Done
     --- Where the command changed the project: the part and the beat.
     edited: AutoPlace
@@ -1297,12 +1314,28 @@ local record schema
     --- editor of its kind (`paw.editor.open`) in insert mode.
     insert: integer
     message: Said
+    --- A motion moved the cursor of an editor of notes: Lua moves the
+    --- cursor of each other window on its clip (`paw.editor.follow`).
+    moved: boolean
   end
 
   --- A message of an edit, and whether it is a warning.
   record EditNotice
     text: string
     warn: boolean
+  end
+
+  --- A clip that the window edits, on the part `part`: its start in the
+  --- song, its offset in beats from the start of the active clip, its
+  --- length, and the semitones that the top of its stack moves its notes
+  --- (a `transpose`).
+  record EditedClip
+    id: integer
+    length: number
+    offset: number
+    part: integer
+    shift: integer
+    start: number
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
@@ -1509,6 +1542,13 @@ local record schema
     to: WireEnd
   end
 
+  --- A meter change: from the tick `tick`, bars of `num`/`den`.
+  record GridMeter
+    den: integer
+    num: integer
+    tick: integer
+  end
+
   --- An area of the grid of a view: rows `r0` to `r1`, columns `c0` to `c1`
   --- (`c1` not included). A view that places a thing on rows only gives no
   --- columns.
@@ -1520,6 +1560,13 @@ local record schema
     r0: number
     r1: number
     view: string
+  end
+
+  --- A step of the grid: `num / den` ticks (`den` is 1 when the step is a
+  --- whole number of ticks).
+  record GridStep
+    den: integer
+    num: integer
   end
 
   --- A chord that sounds: pitch classes 0 to 11.
@@ -2196,6 +2243,9 @@ local record schema
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
+    --- The view is the piano roll: the kernel runs only its motions, and
+    --- gives each other key of a binding to Lua.
+    roll: RollNative
     --- The scopes of the bindings, from the most specific (`paw.keymap.scopes`).
     scopes: {string}
     --- The name of the view: its jump list takes the jumps of the
@@ -2925,6 +2975,33 @@ local record schema
     top: integer
   end
 
+  --- What a window of the roll shows in its rows.
+  record PitchMap
+    --- The clips edited, the active clip first. Empty with no clip open.
+    clips: {EditedClip}
+    --- The gap rows between two rows that show.
+    gaps: integer
+    --- The rows from pitch 127 down. Always one row at least.
+    rows: {PitchRow}
+    --- The pitches with a note in the clips edited, and with a note of
+    --- what they play when the look shows it, from the highest down.
+    used: {integer}
+  end
+
+  --- A pitch map as Lua reads it, with its serial.
+  record PitchMapRead
+    map: PitchMap
+    --- Another serial is another map.
+    serial: integer
+  end
+
+  --- A row of the roll: the pitch `pitch` (`count` 1), or a gap row of
+  --- `count` hidden pitches from `pitch` down.
+  record PitchRow
+    count: integer
+    pitch: integer
+  end
+
   --- A border between two children `a` and `b` of the split `node`: `h` a
   --- rule between windows side by side, which goes down from `(x, y)`, or `v`
   --- the top row of a window under another, which goes right from `(x, y)`.
@@ -3241,6 +3318,59 @@ local record schema
     modifiers: integer
     --- The notes of the clip after it.
     notes: integer
+  end
+
+  --- The folds of the rows of pitch of a window: the pitches that they hide.
+  --- A pitch with a note always shows.
+  record RollFolds
+    --- The hidden pitches, from the highest down.
+    hidden: {integer}
+    mode: PitchFoldMode
+  end
+
+  --- The note grid of a window (`paw.roll_window.grid`), when its setting is
+  --- a note value or the bar lines.
+  record RollGrid
+    --- The meter changes in order (4/4 from tick 0 when empty).
+    meter: {GridMeter}
+    --- The step of a line, or none for the bar lines alone.
+    step: GridStep
+    --- The ticks that the second line of each pair moves later.
+    swing: integer
+  end
+
+  --- What the kernel needs of a window of the piano roll for its motions,
+  --- beside its pitch map: what only Lua knows.
+  record RollNative
+    --- The note grid of the window, or none when the kernel cannot walk
+    --- it (a grid of frames or of seconds): then `h` and `l` go to Lua.
+    grid: RollGrid
+    --- The velocity of a pitch that sounds (`paw.opt.velocity`).
+    velocity: number
+  end
+
+  --- The view state of one window of the piano roll. It is no undo step.
+  record RollWindow
+    --- The active clip: new notes go into it, and the beats of the roll
+    --- count from its start. None before a clip opens.
+    clip: integer
+    --- The clips edited with the active clip, in the order they were added.
+    edited: {integer}
+    --- The folds of the rows of pitch, or none with each row open.
+    folds: RollFolds
+    --- What the window shows of the stack, or none for what the active
+    --- clip asks for.
+    look: Look
+    --- The pitch of the row of the cursor.
+    pitch: integer
+    --- The beat at the left edge, from the start of the active clip.
+    scroll: number
+    --- The tick of the song of the cursor.
+    tick: integer
+    --- The pitch of the top row, or none until the next draw places it.
+    top: integer
+    --- The tick that the last move of time asked for.
+    want: integer
   end
 
   --- What the arrange view shows in one window of one seat.
@@ -4025,6 +4155,7 @@ local record schema
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
     type LayoutDir = LayoutDir
+    type Look = Look
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
@@ -4040,6 +4171,7 @@ local record schema
     type PickChanged = PickChanged
     type PickMode = PickMode
     type PickRanker = PickRanker
+    type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
     type Quantize = Quantize
@@ -4115,6 +4247,7 @@ local record schema
     type DiffCount = DiffCount
     type Done = Done
     type EditNotice = EditNotice
+    type EditedClip = EditedClip
     type EventInput = EventInput
     type FieldTest = FieldTest
     type Fold = Fold
@@ -4128,7 +4261,9 @@ local record schema
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
     type GraphWire = GraphWire
+    type GridMeter = GridMeter
     type GridRegion = GridRegion
+    type GridStep = GridStep
     type HarmonyChord = HarmonyChord
     type HarmonyChordOptions = HarmonyChordOptions
     type HarmonyChordTime = HarmonyChordTime
@@ -4223,6 +4358,9 @@ local record schema
     type PickOpen = PickOpen
     type PickSet = PickSet
     type PickState = PickState
+    type PitchMap = PitchMap
+    type PitchMapRead = PitchMapRead
+    type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
     type PlacedWindow = PlacedWindow
@@ -4245,6 +4383,10 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollFolds = RollFolds
+    type RollGrid = RollGrid
+    type RollNative = RollNative
+    type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
     type Said = Said

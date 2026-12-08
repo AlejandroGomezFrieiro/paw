@@ -193,6 +193,16 @@ pub(crate) fn live_frame(lua: &Lua, shared: &Shared, lua_asked: bool) -> mlua::R
     Ok(true)
 }
 
+/// Keep the frames of what moves going for `ms` milliseconds (1500 when
+/// none), at most a minute: a meter shows the note that paw played.
+pub(crate) fn poke(sh: &Shared, ms: Option<f64>) {
+    let ms = ms.unwrap_or(crate::ticker::AFTER_STOP.as_secs_f64() * 1000.0);
+    let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, LONGEST_POKE_MS) };
+    let time = std::time::Duration::from_secs_f64(ms / 1000.0);
+    let moves = sh.moves();
+    sh.screen.ticker.borrow_mut().poke(time, moves, sh.clock.now());
+}
+
 /// Draw the live parts that the kernel draws (the status row, the command
 /// row, the playhead and the meters of a window that it painted) again
 /// over the frame drawn last, with no call into Lua: the other live parts
@@ -298,11 +308,7 @@ functions! {
     /// Keep the frames of what moves going for `ms` milliseconds (1500 when
     /// not given, a minute at most), for example after paw plays a note.
     fn ui_poke(_, sh, ms: Option<f64>) -> () {
-        let ms = ms.unwrap_or(crate::ticker::AFTER_STOP.as_secs_f64() * 1000.0);
-        let ms = if ms.is_nan() { 0.0 } else { ms.clamp(0.0, LONGEST_POKE_MS) };
-        let time = std::time::Duration::from_secs_f64(ms / 1000.0);
-        let moves = sh.moves();
-        sh.screen.ticker.borrow_mut().poke(time, moves, sh.clock.now());
+        poke(&sh, ms);
         Ok(())
     }
     /// A part listens to its audio input (armed or monitored), or the last

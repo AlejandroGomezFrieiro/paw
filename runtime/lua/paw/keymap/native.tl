@@ -4,7 +4,8 @@
 --- kernel can take its keys: then a count, the keys of a mapping that
 --- waits for more keys, a mapping to a built-in action (`j`, `k`, `gg`,
 --- `G`, `w`, `b`, `<C-o>`, `<C-i>`, `zl`, `zh`, `zi`, `zo` in the arrange
---- view), an operator with the motion or the text object after it (`dd`,
+--- view, `h`, `j`, `k`, `l`, `J`, `K` in the piano roll), an operator with
+--- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`) and the edits `x`, `p` and `P` run with no call into
 --- Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
@@ -33,7 +34,14 @@ local paw = (_G as {string: Paw}).paw
 
 local opt = options.opt
 
-local M = {}
+local record M
+  --- The roll of the focused window when the kernel can take its keys:
+  --- the lines of its grid near the cursor and the velocity of a pitch
+  --- that sounds (paw/views/pianoroll.tl sets it). Nil when it cannot.
+  roll: function(): types.RollNative
+  --- The window of that roll.
+  roll_window: function(): integer
+end
 
 --- True when the kernel can take the keys of the arrange view: it has
 --- the keyboard, with no float, no hover and no grab, no bound of time and
@@ -56,17 +64,22 @@ end
 --- the kernel cannot run them there.
 function M.shape(): types.Native
   local win = plain_arrange() and paw.scope.window()
-  if not win then
+  local roll: types.RollNative
+  if not win and M.roll then
+    roll = M.roll()
+  end
+  if not (win or roll) then
     return nil
   end
   local status = paw.statusline
   local focused = paw.ui.focused
   return {
+    roll = roll,
     scopes = keymap.scopes(),
     hint_delay = opt.hint_delay,
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,
-    window = win.id,
+    window = win and win.id or M.roll_window(),
     ripple = opt.ripple,
     clip_length = opt.clip_length,
   }

@@ -259,7 +259,7 @@ local record M
   default_tree: function(): Node
   windows: function(root?: Node, all?: boolean): {Node}
   instance_of: function(win: Node): Instance
-  instances: function<V>(name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side})
+  instances: function<V>( name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side}, kept?: contracts.WindowKept )
   per_window: function(name: string): boolean
   one_window: function(name: string): boolean
   bind: function(win: Node)

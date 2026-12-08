@@ -17,6 +17,7 @@ local api = require("paw.api")
 local L = require("paw.layout")
 local events = require("paw.events")
 local derived = require("paw.derived")
+local view_state = require("paw.view_state")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local theme = require("paw.theme")
@@ -554,7 +555,7 @@ seats.keep("ui",
 function M.view<V is contracts.View>(name: string, def: V): V
   def.name = name
   if def.window_state then
-    L.instances(name, def, def.window_state, def.window_fresh, def.window_scroll)
+    L.instances(name, def, def.window_state, def.window_fresh, def.window_scroll, def.window_kept)
   end
   M.views:put(name, def)
   return def
@@ -1522,6 +1523,7 @@ function M.render_live(buf: Buf): boolean
   end
   now_values.frame, now_values.position, now_values.views = now_values.frame + 1, nil, nil
   refreshing = now_values
+  view_state.frame_start()
   local parts, into = live, spare_live
   -- What each part is drawn from now: when none changed, the frame stays.
   local changed = false
@@ -1535,11 +1537,13 @@ function M.render_live(buf: Buf): boolean
     changed = changed or part.bar ~= nil or part.kernel or now == nil or now ~= part.last
   end
   if not changed then
+    view_state.frame_end()
     refreshing, M.screen, frame_transport, frame_live = nil, false, nil, nil
     api.grid_live_still()
     return true
   end
   local ok, err = pcall(redraw_live, parts, into) as (boolean, string)
+  view_state.frame_end()
   -- A part of a view with a state for each window bound that window's.
   L.settle()
   recording, refreshing, M.screen, frame_transport, frame_live = nil, nil, false, nil, nil
@@ -1556,7 +1560,9 @@ function M.render(buf: Buf)
   M.screen, frame_transport, frame_live = true, nil, nil
   recording = {}
   derived.frame_start()
+  view_state.frame_start()
   local ok, err = pcall(M.render_screen, buf) as (boolean, string)
+  view_state.frame_end()
   derived.frame_end()
   live, recording = recording, nil
   live.width, live.height = buf.width, buf.height

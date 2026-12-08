@@ -29,9 +29,13 @@ local record Map
 end
 local record M
   type Map = Map
+  kept: contracts.WindowKept
   window: function(): Window
   per: function(win?: Window): integer
-  map: function(win: Window, used: function(): {integer: boolean}, shown: integer, top?: integer, cursor?: integer): Map
+  folds: function(win: Window): contracts.PitchFolds
+  set_folds: function(win: Window, folds: contracts.PitchFolds)
+  used: function(win: Window): {integer: boolean}
+  map: function(win: Window, shown: integer, top?: integer, cursor?: integer): Map
   fit: function(used: {integer: boolean}, shown: integer): contracts.PitchFolds, integer
   zoom: function(win?: Window): number
   set_zoom: function(win: Window, zoom: number)
