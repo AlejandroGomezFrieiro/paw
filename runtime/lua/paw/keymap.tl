@@ -353,6 +353,9 @@ local record M
   --- (`paw.views.cmdline`), or the status line and the command line after
   --- a key that only waits for the next one. Else the key's frame is whole.
   screen_kept: boolean
+  --- True when this key only moved the cursor: its frame draws the move
+  --- alone (`paw.api.ui_moved`), not the whole screen.
+  screen_moved: boolean
   --- The registers by name.
   registers: {string: registers.Register}
   --- Every mapping by `"<mode> <scope> <lhs>"`, with the extension that
@@ -2187,6 +2190,7 @@ function M.dispatch(key: string)
   end
   key_serial = key_serial + 1
   M.screen_kept = false
+  M.screen_moved = false
   local recording = outer and registers.recording() ~= nil
   -- A key of insert mode, or of a prompt that holds the insert: its edits
   -- join the step the insert made first.
@@ -2236,8 +2240,11 @@ function M.dispatch(key: string)
   then
     M.screen_kept = true
     api.ui_redraw_line()
+  elseif M.screen_moved and not api.ui_whole_asked() then
+    api.ui_moved()
   elseif not M.screen_kept then
     -- Unless a prompt drew only its line (`paw.views.cmdline`), all of it.
+    M.screen_moved = false
     api.ui_redraw()
   end
   if outer and paw.editor then

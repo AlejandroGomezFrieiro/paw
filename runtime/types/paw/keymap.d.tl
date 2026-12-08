@@ -123,6 +123,7 @@ local record M
   motion_for: Map
   reach: Reach
   screen_kept: boolean
+  screen_moved: boolean
   registers: {string: registers.Register}
   mappings: registry.Registry<Map>
   group_registry: registry.Registry<LeaderGroup>

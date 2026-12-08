@@ -14,6 +14,31 @@ local function song()
   })
 end
 
+test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
+  local rows = { "j", "k", "w", "b", "G", "gg", "l", "h", "3l", "e", "0", "$", "^" }
+  rows[#rows + 1] = { "dd", "j" }
+  rows[#rows + 1] = { "ddku", "j" }
+  rows[#rows + 1] = { "play", "j" }
+  rows[#rows + 1] = { "play", "l" }
+  for _, row in ipairs(rows) do
+    local first, keys = "", row
+    if type(row) == "table" then
+      first, keys = row[1], row[2]
+    end
+    song()
+    if first == "play" then
+      paw.transport.play()
+      T.after(paw.transport.stop)
+    else
+      T.input(first)
+    end
+    local before = api.ui_frames().moved
+    local calls = T.input(keys)
+    local what = first .. keys .. ": no whole frame, one frame of the move"
+    eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
+  end
+end)
+
 test("the motions of the arrange view run in the kernel with no call of the key", function()
   song()
   local calls = T.input("jkwbGgg")
@@ -444,8 +469,8 @@ test("a key gives the same counts after an earlier frame of another view with li
   for _, case in ipairs({
     {
       "arrange",
-      { 0, 1, 1 },
-      "the kernel takes both keys: g waits and draws only the live parts, gg draws the whole frame",
+      { 0, 0, 1 },
+      "the kernel takes both keys: g waits and draws only the live parts, gg draws the move alone",
     },
     { "mixer", { 2, 1, 1 }, "Lua takes both keys in the mixer" },
   }) do
@@ -982,6 +1007,7 @@ test("each entry point of paw._kernel has one row in the table of the kernel, wi
     modifier_jobs = "free",
     render = "guarded",
     render_live = "guarded",
+    moved = "guarded",
     render_view = "guarded",
     status = "guarded",
     heap_full = "reserved",

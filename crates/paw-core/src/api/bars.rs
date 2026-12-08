@@ -220,6 +220,31 @@ pub(crate) fn bars_frame(shared: &Shared) {
     shared.screen.grid.borrow_mut().live_seal();
 }
 
+/// Draw the frame of a move of the cursor alone: the live parts come off,
+/// Lua draws again what of the window with the keyboard shows the cursor
+/// (`paw._kernel.moved`), and the kernel draws the live parts again over
+/// it, with no whole frame. False when the frame must be drawn whole: Lua
+/// draws a live part, or the view cannot draw the move alone.
+pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
+    let parts = {
+        let mut grid = shared.screen.grid.borrow_mut();
+        if !grid.surfaces.is_empty() || shared.screen.bars.live_lua.get() || !grid.live_all_kernel() {
+            return Ok(false);
+        }
+        grid.live_restore();
+        grid.live_kernel_parts_before().unwrap_or_default()
+    };
+    let drawn: Option<bool> = super::try_call_kernel(lua, shared, Entry::Moved, ())?;
+    if drawn != Some(true) {
+        return Ok(false);
+    }
+    for (part, area) in parts {
+        shared.draw_kernel_part(part, area);
+    }
+    shared.screen.grid.borrow_mut().live_seal();
+    Ok(true)
+}
+
 functions! {
     /// Describe the status row that paw draws along the bottom: the
     /// segments of each side, as `paw.statusline` makes them. A segment
