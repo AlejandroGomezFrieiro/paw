@@ -3,6 +3,7 @@ use std::sync::Arc;
 use paw_types::TempoMap;
 use serde_json::{Map, Value};
 
+use super::super::read::reference;
 use super::*;
 use crate::model::modifiers::{ChainKey, Midi};
 use crate::model::{Clip, ClipContent, ClipLane, LaneId, Note, Notes, Part, TakeId, Velocity};
@@ -311,5 +312,73 @@ fn each_song_gives_the_notes_that_sound() {
         let mut f = Fixture::new();
         f.update(&parts);
         assert_eq!(heard(&f.index), want, "{what}");
+    }
+}
+
+/// A part `name` with one clip of a triad for each root, a bar of four
+/// beats each, and the bass of each root an octave down in a part of its own.
+fn progression(name: &str, roots: &[u8]) -> Vec<Arc<Part>> {
+    let bar = |k: usize| 4.0 * f64::from(u32::try_from(k).unwrap());
+    let triads = roots.iter().enumerate().flat_map(|(k, &root)| [0, 4, 7].map(|step| note(root + step, bar(k), 4.0))).collect();
+    let bass = roots.iter().enumerate().map(|(k, &root)| note(root - 12, bar(k), 4.0)).collect();
+    let length = bar(roots.len());
+    vec![part(1, name, vec![clip(10, 0.0, length, triads)]), part(2, "Bass", vec![clip(20, 0.0, length, bass)])]
+}
+
+/// Six parts of four clips of a bar of three beats, 25 notes each on
+/// sixths of a beat, some cut at the end of their clip, many of one pitch
+/// in two parts at once.
+fn dense() -> Vec<Arc<Part>> {
+    let notes = |t: u32, c: u32| (0..25u32).map(|n| note(u8::try_from(36 + (t * 7 + c * 5 + n * 3) % 48).unwrap(), f64::from(n % 18) / 6.0, f64::from(1 + n % 4) / 3.0)).collect();
+    (0..6u32).map(|t| part(u64::from(t) + 1, "Strings", (0..4u32).map(|c| clip(u64::from(10 * t + c) + 100, f64::from(c) * 3.0, 3.0, notes(t, c))).collect())).collect()
+}
+
+/// A melody alone in thirds of a beat in two clips of one part that overlap,
+/// with a note that the grid of the weights gives no length.
+fn melody() -> Vec<Arc<Part>> {
+    let line = |from: u32| (0..12u32).map(|k| note(u8::try_from(60 + (from + k) * 5 % 12).unwrap(), f64::from(k) / 3.0, if k % 4 == 3 { 1e-9 } else { 1.0 / 3.0 })).collect();
+    vec![part(1, "Lead", vec![clip(10, 0.0, 4.0, line(0)), clip(11, 2.0, 4.0, line(7))])]
+}
+
+/// The parts of `song`, the drum part first.
+fn with_drums(mut song: Vec<Arc<Part>>) -> Vec<Arc<Part>> {
+    let hits = (0..32u32).map(|k| note([36, 38, 42][usize::try_from(k % 3).unwrap()], f64::from(k) / 2.0, 0.25)).collect();
+    song.insert(0, part(9, "Drum kit", vec![clip(90, 0.0, 16.0, hits)]));
+    song
+}
+
+/// The parts of `song` with a part that has no clip and a part whose clip
+/// has no notes.
+fn with_empty_parts(mut song: Vec<Arc<Part>>) -> Vec<Arc<Part>> {
+    song.push(part(7, "Empty", vec![]));
+    song.push(part(8, "Silent", vec![clip(80, 0.0, 8.0, vec![])]));
+    song
+}
+
+#[test]
+fn the_sweep_reads_each_song_as_the_reading_of_each_window_alone_to_the_last_bit() {
+    let songs: [(&str, Vec<Arc<Part>>, u32, f64); 8] = [
+        ("a key change from C to E flat", progression("Keys", &[48, 53, 55, 48, 51, 56, 58, 51]), 4, 0.5),
+        ("parts with no clip and with no notes", with_empty_parts(progression("Keys", &[57, 53, 48, 52])), 4, 0.5),
+        ("a drum part beside the chords", with_drums(progression("Keys", &[50, 55, 48, 57])), 4, 0.5),
+        ("a melody alone, its windows read their beat", melody(), 4, 0.25),
+        ("a dense song in 3/4", dense(), 3, 0.5),
+        ("the dense song at a step of a third", dense(), 3, 1.0 / 3.0),
+        ("the dense song at a step of a beat", dense(), 3, 1.0),
+        ("the dense song at a step of two beats", dense(), 3, 2.0),
+    ];
+    for (name, parts, beats, step) in songs {
+        let map = TempoMap::constant(120.0, beats, 4);
+        let mut index = Harmony::default();
+        index.update(&Song { parts: parts.iter(), stacks: Generations::default(), step, tempo: 0, map: &map, heard: None }, |_, _| None);
+        let (windows, bars, hist) = index.song.as_ref().expect("a reading of the song").evidence();
+        let mut notes: Vec<Tone> = index.notes_in(&SongRange::default()).iter().map(|n| Tone { pitch: n.pitch, start: n.start, length: n.length }).collect();
+        notes.sort_by(song::by_tone);
+        let alone = reference::evidence(&notes, windows.iter().map(|w| w.span(step)), step);
+        assert_eq!(windows.len(), alone.len(), "{name}: windows");
+        let first = windows.iter().zip(&alone).position(|(swept, alone)| swept != alone);
+        assert_eq!(first, None, "{name}: the first window that the sweep reads otherwise");
+        assert_eq!(hist, reference::bar_weights(&notes, bars), "{name}: the weights of the bars");
+        assert!(!index.reading().expect("a reading").chords.is_empty(), "{name}: the song has chords");
     }
 }

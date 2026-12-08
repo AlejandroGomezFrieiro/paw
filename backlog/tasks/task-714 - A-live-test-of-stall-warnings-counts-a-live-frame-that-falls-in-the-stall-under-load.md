@@ -3,10 +3,10 @@ id: TASK-714
 title: >-
   A live test of stall warnings counts a live frame that falls in the stall
   under load
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-08T09:05:00Z'
-updated_date: '2026-12-08T09:42:00Z'
+updated_date: '2026-12-08T12:05:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -23,7 +23,7 @@ Seen 12-08 in the merge check of the arrange move frames, under load. tests/live
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The cause is named: the test's wall-clock condition, or a stall rule that names a step that did not wait
+- [x] #1 The cause is named: the test's wall-clock condition, or a stall rule that names a step that did not wait
 - [ ] #2 The test passes 50 runs shuffled on 4 cores under load; the quarantine line is removed
 <!-- AC:END -->
 
@@ -43,4 +43,6 @@ Seen 12-08 in the merge check of the arrange move frames, under load. tests/live
 
 <!-- SECTION:NOTES:BEGIN -->
 12-08: bundled with TASK-712 (one worker, worktree task-712).
+
+12-08: the 0.0 s warning was a real 20 ms pause of a live frame, and the stall rule is right to name it; the test now counts only the warnings that name the key gS. Under load (4 cores, 8 busy loops) one run of 50 (seed 116) gave no warning for the key at all: its 400 ms sleep was not named (the watchdog thread starved?). Not proved. The test stays in quarantine with that fix line. Next: show whether the watchdog runs late under load, and make the test read the stall from the kernel's own record, not the warning time.
 <!-- SECTION:NOTES:END -->
