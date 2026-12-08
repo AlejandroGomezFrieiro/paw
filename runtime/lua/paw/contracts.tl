@@ -2182,7 +2182,8 @@ local record contracts
   --- A part of an address (paw/address.tl): a stretch of time `{ from,
   --- to }` in beats, notes by id, pitches `{ low, high }`, or a value; in
   --- a render, a stretch `{ from, to }` in seconds; in a page of help
-  --- (`paw://help/...`), a line and a column.
+  --- (`paw://help/...`), a line of its source, the byte of the line and
+  --- the words found there (`text`, from `:helpgrep`).
   record Selector
     time: {number}
     notes: {integer}
@@ -2191,6 +2192,7 @@ local record contracts
     seconds: {number}
     line: integer
     col: integer
+    text: string
   end
 
   --- A place: an address and, optionally, a part of it.

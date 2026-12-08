@@ -108,9 +108,6 @@ local record M
   record RenderOptions
     width: integer
     heading_tag: function(block: Block): string
-    --- Called before each block, and before each row of a table: where a
-    --- long render may stop for a while (help made at idle, paw/help.tl).
-    pause: function()
   end
 
   width: function(s: string): integer
@@ -119,6 +116,14 @@ local record M
   --- What `render` gives.
   record Document
     lines: {Line}
+    anchors: {Anchor}
+  end
+
+  --- What a scan of a page gives (`outline`): its headings, as blocks,
+  --- and its anchors, as `anchors` gives them. It depends only on the text
+  --- and the width.
+  record Outline
+    headings: {Block}
     anchors: {Anchor}
   end
 end
@@ -335,13 +340,10 @@ local function is_rule_row(line: string): boolean
 end
 
 --- Markdown as a list of blocks (headings, paragraphs, lists, code, tables)
---- for `render`. `pause()`, if given, is called for each line, where a
---- long parse may stop for a while (help made at idle, paw/help.tl).
-function M.parse(text: string, pause?: function()): {Block}
-  pause = pause or function() end
+--- for `render`.
+function M.parse(text: string): {Block}
   local lines: {string} = {}
   for line in (text:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do
-    pause()
     lines[#lines + 1] = (line:gsub("\t", "    "))
   end
   local blocks: {Block} = {}
@@ -363,7 +365,6 @@ function M.parse(text: string, pause?: function()): {Block}
   local i = 1
   local para: Block
   while i <= #lines do
-    pause()
     local start = i
     local line = lines[i]
     local indent = #line:match("^ *")
@@ -416,7 +417,6 @@ function M.parse(text: string, pause?: function()): {Block}
       local row_lines = {i}
       i = i + 2
       while i <= #lines and lines[i]:match("^%s*|") do
-        pause()
         rows[#rows + 1] = cells(lines[i])
         row_lines[#row_lines + 1] = i
         i = i + 1
@@ -697,11 +697,10 @@ end
 
 --- The runs of each cell of a table, and the width of each column in
 --- `w` characters, less the indent of the table.
-local function table_cells(block: Block, w: integer, pause: function()): {{{Run}}}, {integer}
+local function table_cells(block: Block, w: integer): {{{Run}}}, {integer}
   local rows: {{{Run}}} = {}
   local natural: {integer} = {}
   for r, row in ipairs(block.rows) do
-    pause()
     rows[r] = {}
     for c, cell in ipairs(row) do
       rows[r][c] = inline(cell)
@@ -745,10 +744,8 @@ end
 function M.anchors(blocks: {Block}, opts?: M.RenderOptions): {Anchor}
   opts = opts or {}
   local W = opts.width or 78
-  local pause = opts.pause or function() end
   local out: {Anchor} = {}
   for _, block in ipairs(blocks) do
-    pause()
     local t = block.type
     if t == "heading" then
       out[#out + 1] = {kind = "heading", level = block.level, text = M.plain(block.text), line = block.line}
@@ -763,7 +760,7 @@ function M.anchors(blocks: {Block}, opts?: M.RenderOptions): {Anchor}
     elseif t == "tags" then
       out[#out + 1] = {kind = "tags", names = block.names, line = block.line}
     elseif t == "table" then
-      local rows, widths = table_cells(block, W, pause)
+      local rows, widths = table_cells(block, W)
       for r, row in ipairs(rows) do
         local line = block.row_lines[r]
         for c = 1, #widths do
@@ -782,6 +779,20 @@ function M.anchors(blocks: {Block}, opts?: M.RenderOptions): {Anchor}
     end
   end
   return out
+end
+
+--- The headings and the anchors of the Markdown `text`, with no lines
+--- made: what paw/help.tl keeps of a page to find its tags. `opts` as
+--- `render` takes it.
+function M.outline(text: string, opts?: M.RenderOptions): M.Outline
+  local blocks = M.parse(text)
+  local headings: {Block} = {}
+  for _, block in ipairs(blocks) do
+    if block.type == "heading" then
+      headings[#headings + 1] = {type = "heading", level = block.level, text = block.text, line = block.line}
+    end
+  end
+  return {headings = headings, anchors = M.anchors(blocks, opts)}
 end
 
 --- The blocks as lines `opts.width` wide (78 by default). `opts.heading_tag(block)`
@@ -812,9 +823,7 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
       end
     end
   end
-  local pause = opts.pause or function() end
   for _, block in ipairs(blocks) do
-    pause()
     local from = #lines + 1
     local t = block.type
     if t == "blank" then
@@ -888,11 +897,10 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
       anchors[#anchors + 1] = {row = #lines + 1, kind = "tags", names = block.names, line = block.line}
     elseif t == "table" then
       local indent = string.rep(" ", (block.depth or 0) * 4)
-      local rows, widths = table_cells(block, W, pause)
+      local rows, widths = table_cells(block, W)
       local laid: {{{Line}}} = {}
       local tall = false
       for r, row in ipairs(rows) do
-        pause()
         laid[r] = {}
         for c = 1, #widths do
           laid[r][c] = fill(row[c] or {}, widths[c], "", "", r == 1 and "HelpTableHead" or nil, c == 1 and "all" or nil)
@@ -902,7 +910,6 @@ function M.render(blocks: {Block}, opts?: M.RenderOptions): M.Document
         end
       end
       for r = 1, #laid do
-        pause()
         if r > 2 and tall then
           push(new_line())
         end
