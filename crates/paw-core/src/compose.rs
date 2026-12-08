@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::bars::Bar;
-use crate::grid::{BOLD, DIM, Grid, Highlights, ITALIC, KeptCells, REVERSE, Rect, STRIKE, Style, UNDERLINE};
+use crate::grid::{BOLD, DIM, Grid, Highlights, ITALIC, KernelPart, KeptCells, REVERSE, Rect, STRIKE, Style, UNDERLINE};
 use paw_scene::layout::Edge;
 
 /// A window of a frame as Lua gives it ([`Window`] is the window that the
@@ -206,8 +206,8 @@ pub(crate) struct KeptWindow {
     stamp: String,
     cells: KeptCells,
     /// For each live part, in order: the cells under it before it was
-    /// drawn, and the cells that it drew.
-    parts: Vec<(KeptCells, KeptCells)>,
+    /// drawn, the cells that it drew, and what the kernel draws in it.
+    parts: Vec<(KeptCells, KeptCells, Option<KernelPart>)>,
 }
 
 /// The kept windows, by the key of each ([`Window::key`]). A change of
@@ -343,9 +343,13 @@ impl Frame<'_> {
         let kept = self.kept.borrow();
         let Some(window) = kept.get(key) else { return };
         let mut grid = self.grid.borrow_mut();
-        for (under, drawn) in &window.parts {
+        for (under, drawn, kernel) in &window.parts {
             grid.put_kept(under.rect(), under);
-            if let Some(index) = grid.live_begin(under.rect()) {
+            let begun = match kernel {
+                Some(part) => grid.live_begin_kernel(under.rect(), part.clone()),
+                None => grid.live_begin(under.rect()),
+            };
+            if let Some(index) = begun {
                 grid.put_kept(drawn.rect(), drawn);
                 grid.live_end(index);
             }
@@ -358,7 +362,7 @@ impl Frame<'_> {
 /// stamp. The cells of the live parts move on their own and are not
 /// compared.
 fn miss(view: &str, before: &KeptWindow, now: &KeptWindow) -> Option<String> {
-    let live: Vec<Rect> = before.parts.iter().chain(&now.parts).map(|(under, _)| under.rect()).collect();
+    let live: Vec<Rect> = before.parts.iter().chain(&now.parts).map(|(under, ..)| under.rect()).collect();
     let ((x, y), was, is) = before.cells.first_difference(&now.cells, &live)?;
     Some(format!(
         "paw.opt.check_stamps: the view {view} drew other cells with the same stamp: at column {x}, row {y}, `{}` and before `{}`",

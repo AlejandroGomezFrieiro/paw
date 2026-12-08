@@ -11,6 +11,8 @@ mod body;
 mod canvas;
 mod clip;
 mod head;
+mod hue;
+mod overlay;
 #[cfg(test)]
 mod tests;
 mod time;
@@ -31,6 +33,8 @@ use crate::session::Session;
 use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
+pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
+pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use head::{Curves, Flags, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
@@ -114,6 +118,10 @@ pub(crate) struct Look {
     pub upper: String,
     pub lower: String,
     pub peak: String,
+    pub meter_full: char,
+    pub meter_half: char,
+    pub playhead: char,
+    pub cap: char,
     /// The eight blocks from the lowest.
     pub eighths: Vec<String>,
     pub hues: Vec<String>,
@@ -152,6 +160,10 @@ impl Look {
             upper: glyph("upper")?,
             lower: glyph("lower")?,
             peak: glyph("peak")?,
+            meter_full: one(&glyph("meter_full")?)?,
+            meter_half: one(&glyph("meter_half")?)?,
+            playhead: one(&glyph("playhead")?)?,
+            cap: one(&glyph("cap")?)?,
             eighths: eighths(&glyph("eighths")?)?,
             hues: description.hues.clone(),
             ascii: description.ascii,
@@ -170,6 +182,15 @@ impl Look {
         usize::try_from(n - 1).ok().and_then(|i| self.eighths.get(i)).map_or(" ", String::as_str)
     }
 
+}
+
+/// The one character of `text`.
+fn one(text: &str) -> Result<char, Decline> {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(glyph), None) => Ok(glyph),
+        _ => Err(Decline::NoLook),
+    }
 }
 
 /// The eight blocks of `text`, one character each.
@@ -344,6 +365,21 @@ fn colour_of<'a>(session: &Session, part: &'a crate::model::Part, index: usize, 
         return Err(Decline::NoHue);
     }
     Ok(colour)
+}
+
+/// The colors that the rows of `parts` and the head of the master draw
+/// with, in the order of `parts`, the master's last: each a color that
+/// needs the groups of its shades.
+pub(crate) fn row_colours<'a>(session: &'a Session, look: &'a Look, parts: &'a [Id], master_colour: &'a str) -> impl Iterator<Item = &'a str> {
+    let project = &session.doc.project;
+    let master = project.master.color.as_deref().filter(|colour| is_colour(colour)).unwrap_or(master_colour);
+    parts
+        .iter()
+        .filter_map(move |id| {
+            let index = project.parts.iter().position(|p| p.id() == *id)?;
+            Some(look.colour(project.parts[index].color.as_deref(), index + 1))
+        })
+        .chain(std::iter::once(master))
 }
 
 /// What the head of the master shows.

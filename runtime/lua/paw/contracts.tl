@@ -843,6 +843,10 @@ local record contracts
     bar: function(self: View, width: integer): types.Bar
     live_values: function(): LiveValues
     moving: function(self: View): boolean
+    --- The kernel asks whether the view must be drawn again as it moves
+    --- (`moving`) in each of its windows now: then a frame of what moves
+    --- calls no Lua for the view.
+    kernel_moving: function(self: View): boolean
     redraw_every: number
     scene_key: function(self: View): string
     scene_roles: {string}

@@ -26,6 +26,10 @@ local GLYPHS: {string} = {
   "upper",
   "lower",
   "peak",
+  "meter_full",
+  "meter_half",
+  "playhead",
+  "cap",
 }
 
 --- The options whose change the description shows.

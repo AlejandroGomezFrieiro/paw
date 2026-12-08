@@ -192,6 +192,14 @@ test("the painter of the kernel draws the heads of a window as the view draws th
   eq(#head_hits(), 2, "two windows drew their heads")
 end)
 
+test("the painter of the kernel draws the first frame of a part of a color that nothing drew yet", function()
+  fresh()
+  paw.add_part({ name = "Teal" }).color = "#1b7a6e"
+  paw.flush()
+  paw.api.ui_frame_snapshot(100, 30)
+  eq(declined_now(), nil, "the kernel made the shades of the color")
+end)
+
 --- A song for the timelines of the rows. Notes: a riff and its linked
 --- copy, a looped clip, a muted clip, a name too long, and the moves of a
 --- controller. Audio: a sound that starts loud after a silence and fades.
@@ -264,7 +272,8 @@ end
 --- value or its default, so that a case does not depend on the one before
 --- it: the size, the zoom, the scroll, the glyphs, the scale of a
 --- waveform, the loop, a change of meter and tempo, the scope, the
---- cursor, the set of visual mode and the playhead.
+--- cursor, the set of visual mode, the keys of visual mode and the
+--- playhead.
 local function timeline_case(case, parts)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
@@ -293,6 +302,7 @@ local function timeline_case(case, parts)
   paw.cursor.set_part(parts[cursor[1]])
   paw.cursor.set_beat(cursor[2])
   if case.chosen then paw.commands.exec("select clip[name^=" .. case.chosen .. "]") end
+  if case.visual then T.keys(case.visual) end
   paw.ui.views:get("arrange").scroll = case.scroll or 0
   paw.api.transport_seek(case.playhead or 400)
   T.advance_until(function()
@@ -342,11 +352,15 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     -- last column of a clip, then on the gap just after it
     { width = 120, height = 3, zoom = 2, playhead = 21 },
     { width = 120, height = 3, zoom = 2, playhead = 21.5 },
+    -- a range of whole parts without its heads, a range of time one cell
+    -- off, the edges of the scope under a range
+    { width = 120, height = 3, zoom = 2, cursor = { "Notes", 2 }, visual = "Vj" },
+    { width = 120, height = 3, zoom = 3, scope = { 3, 14 }, cursor = { "Audio", 12 }, visual = "vllllj" },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
     if case.playhead then what = what .. ", the playhead at " .. case.playhead end
-    for _, key in ipairs({ "scroll", "ascii", "loop", "cursor", "chosen", "scope", "db", "meter" }) do
+    for _, key in ipairs({ "scroll", "ascii", "loop", "cursor", "chosen", "scope", "db", "meter", "visual" }) do
       if case[key] then what = what .. ", " .. key end
     end
     timeline_case(case, parts)

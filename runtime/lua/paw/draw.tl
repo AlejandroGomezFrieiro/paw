@@ -438,10 +438,29 @@ end
 -- Shades of a colour ----------------------------------------------------------
 
 local hues: {string: Hue} = {}
-local stereo_groups: {string: boolean} = {}
+--- Give the kernel the colors of the palette that the shades and the
+--- meters of two sides read, and how the terminal shows a color
+--- (`paw.api.hue_palette`). The kernel makes the shades it made before
+--- again with them.
+function M.send_palette()
+  local c = theme.palette
+  local fg, bg = theme.shown()
+  api.hue_palette(
+    {
+      bg = c.bg,
+      dim = c.dim,
+      line_hi = c.line_hi,
+      truecolor = M.truecolor(),
+      shown_fg = fg,
+      shown_bg = bg,
+      meter = {c.bg_hl, c.meter_low, c.meter_mid, c.meter_high},
+    }
+  )
+end
 
---- Highlight groups in the shades of one color (`#rrggbb`), made the first
---- time that a caller asks for the color:
+--- The highlight groups in the shades of one color (`#rrggbb`). The
+--- kernel makes them the first time that a caller or a frame of the
+--- painter asks for the color:
 ---   fg                  the colour itself, on whatever is behind it
 ---   title, body         a clip's name row and the rows under it
 ---   title_cur, body_cur the same for the clip under the cursor (or chosen)
@@ -458,39 +477,16 @@ function M.hue(colour: string): Hue
   if not (type(colour) == "string" and colour:match("^#%x%x%x%x%x%x$")) then
     return M.hue(theme.hues[1])
   end
-  local c, mix = theme.palette, M.mix
-  local key = colour:sub(2)
-  local dark = mix(colour, "#000000", 0.78)
-  local ink = theme.is_dark(c.bg) and "#ffffff" or "#000000"
-  local defs: {string: types.CellStyle} = {
-    fg = {fg = colour},
-    title = {fg = mix(colour, ink, 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
-    body = {fg = mix(c.bg, colour, 0.75), bg = mix(c.bg, colour, 0.20)},
-    title_cur = {fg = dark, bg = colour, bold = true},
-    body_cur = {fg = mix(colour, ink, 0.25), bg = mix(c.bg, colour, 0.34)},
-    title_off = {fg = c.dim, bg = mix(c.bg, colour, 0.10), italic = true},
-    body_off = {fg = mix(c.bg, colour, 0.30), bg = mix(c.bg, colour, 0.06)},
-    lane_sel = {fg = c.line_hi, bg = mix(c.bg, colour, 0.06)},
-    note = {fg = dark, bg = colour},
-    note_soft = {fg = dark, bg = mix(c.bg, colour, 0.82)},
-    note_faint = {fg = dark, bg = mix(c.bg, colour, 0.6)},
-    pill = {fg = dark, bg = colour, bold = true},
-    plate = {fg = mix(colour, ink, 0.85), bg = mix(c.bg, colour, 0.55), bold = true},
-  }
-  local names: {string: string} = {}
-  for name, def in pairs(defs) do
-    names[name] = "Hue_" .. name .. "_" .. key
-    paw.ui.hl(names[name], def)
-  end
-  local hue = names as Hue
+  local hue = api.hue_make(colour) as Hue
   hues[colour] = hue
   return hue
 end
 
---- Forget the shades made until now. Call it after the palette changes.
+--- Forget the shades made until now, and make them again with the
+--- palette of now. Call it after the palette changes.
 function M.reset()
   hues = {}
-  stereo_groups = {}
+  M.send_palette()
 end
 
 --- The color of the part `id` from its fields: its own `color`, whether it
@@ -622,20 +618,12 @@ function M.stereo_meter(buf: Buf, x: integer, y: integer, width: integer, left: 
     M.meter(buf, x, y, width, math.max(left, right))
     return
   end
-  local p = theme.palette
-  local colours: {string: string} = {
-    off = p.bg_hl, MeterLow = p.meter_low, MeterMid = p.meter_mid, MeterHigh = p.meter_high
-  }
   local lf, rf = M.level(left) * width, M.level(right) * width
   for cell = 0, width - 1 do
     local style = meter_style((cell + 1) / width)
     local up = lf - cell >= 0.5 and style or "off"
     local down = rf - cell >= 0.5 and style or "off"
     local name = "MeterLR_" .. up .. "_" .. down
-    if not stereo_groups[name] then
-      stereo_groups[name] = true
-      paw.ui.hl(name, {fg = colours[up], bg = colours[down]})
-    end
     buf:text(x + cell, y, g.upper, name)
   end
 end
@@ -652,67 +640,30 @@ function M.stereo_meter_shown(width: integer, left: number, right: number): stri
   return lit(left) .. " " .. lit(right)
 end
 
-local record Held
-  peak: number
-  time: number
-end
-local held: {string: Held} = {}
---- Peaks held for some time, by key. `hold(key, peak)` gives the loudest
---- peak of the last two seconds, which falls after that time.
-function M.hold(key: string, peak: number): number
-  local now = api.now()
-  local h = held[key]
-  if not h then
-    h = {peak = peak, time = now}
-    held[key] = h
-  elseif peak >= h.peak or now - h.time > 2000 then
-    h.peak, h.time = peak, now
-  end
-  return h.peak
-end
-
--- The parts whose meters reached full scale since their light was put out.
--- A light that came on in the last take is not news in the next: they go
--- out when the transport starts.
-local clipped: {integer: boolean} = {}
-events.on(kernel.transport_play, function() clipped = {} end)
+-- A light that came on in the last take is not news in the next: the
+-- lights of full scale go out when the transport starts.
+events.on(kernel.transport_play, function() api.meter_clear(nil) end)
 
 --- The meter of a part as the mixer shows it, in a terminal and in a
---- window (`scene.live`). It gives the two sides and the loudest recent
---- peak. It also tells if the part reached full scale after the last
---- `clear_peak` for it.
+--- window (`scene.live`). It gives the two sides and the loudest peak of
+--- the last two seconds. It also tells if the part reached full scale
+--- after the last `clear_peak` for it. The meters that the kernel draws
+--- read the same state.
 function M.part_peak(id: integer): number, number, number, boolean
   local left, right = api.part_meter(id)
-  local loudest = math.max(left, right)
-  if loudest >= 0.9999 then
-    clipped[id] = true
-  end
-  local hold = M.hold("mix" .. id, loudest)
-  return left, right, hold, clipped[id] == true
+  local hold, clipped = api.meter_hold(id, left, right)
+  return left, right, hold, clipped
 end
-
--- The meters' floor: a level below -60 dB lights no part of a meter.
-local floor = 0.001
 
 --- True while a part meter drawn lately (`part_peak`) still shows a
 --- level: it is not at rest yet.
 function M.meters_falling(): boolean
-  for key in pairs(held) do
-    local id = tonumber(key:match("^mix(%d+)$"))
-    if id then
-      local ok, left, right = pcall(api.part_meter, id as integer) as (boolean, number, number)
-      if ok and math.max(left or 0, right or 0) >= floor then
-        return true
-      end
-    end
-  end
-  return false
+  return api.meters_falling()
 end
 
 --- Put out a part's clip light and let its loudest of late fall.
 function M.clear_peak(id: integer)
-  clipped[id] = nil
-  held["mix" .. id] = nil
+  api.meter_clear(id)
 end
 
 --- A slider `width` cells wide with its knob `fraction` of the way along.
@@ -1239,5 +1190,6 @@ function M.keys(buf: Buf, x: integer, y: integer, entries: {KeyHint}, width: int
 end
 
 M.use_glyphs()
+M.send_palette()
 
 return M
