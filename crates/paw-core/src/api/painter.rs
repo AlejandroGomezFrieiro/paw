@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::grid::{KernelPart, Rect, Style};
 use crate::model::graph::Routes;
 use crate::model::{Id, Project};
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Member, PaintedRow, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
 use crate::view_state::{WindowId, group_folded};
 
@@ -79,6 +79,10 @@ pub(crate) struct PaintWindow {
     /// How the curves of the window are drawn (`paw.draw.curve_glyphs`).
     #[serde(default)]
     curve: CurveGlyphs,
+    /// The letter of each kind of subproject that an extension defines,
+    /// by the name of the kind.
+    #[serde(default)]
+    nest_letters: HashMap<String, String>,
 }
 
 impl PaintWindow {
@@ -175,6 +179,10 @@ pub(crate) struct WindowRow {
     source: Option<Id>,
     #[serde(default)]
     take: Option<u32>,
+    /// The row is the closing line under the parts that the return row
+    /// `part` shows in place.
+    #[serde(default)]
+    closing: bool,
 }
 
 /// A clip of the set of visual mode.
@@ -271,8 +279,13 @@ impl WindowRow {
         row_kind(self.lane, self.source, self.take)
     }
 
+    /// What the row shows: a closing line shows no row of the map.
+    fn line(self) -> Line {
+        if self.closing { Line::Closing } else { Line::Row(self.kind()) }
+    }
+
     fn placed(self) -> PlacedRow {
-        PlacedRow { part: self.part, kind: self.kind(), y: self.y, h: self.h }
+        PlacedRow { part: self.part, line: self.line(), y: self.y, h: self.h }
     }
 
     fn lines(self) -> (i32, i32) {
@@ -283,12 +296,35 @@ impl WindowRow {
 /// What the folds of the window `window` change on its rows: the names
 /// that heads show in place of the names of their parts, and the groups
 /// that are folded into their rows.
-fn folds_shown(sh: &Shared, window: WindowId, map: &RowMap, project: &Project, link: &str) -> (HashMap<Id, String>, Vec<Id>) {
+fn folds_shown(sh: &Shared, window: WindowId, map: &RowMap, project: &Project, look: &Look, places: &Places) -> (HashMap<Id, String>, Vec<Id>) {
     let states = sh.view_state.borrow();
     let folds = states.folds(window);
     let list = folds.map_or(&[][..], |folds| &folds.folds[..]);
     let folded = map.parts.iter().copied().filter(|&part| group_folded(list, part)).collect();
-    (shown_names(map, folds, project, link), folded)
+    (shown_names(map, folds, project, look, places), folded)
+}
+
+impl PaintWindow {
+    /// The rows of the window in the lines of the view, with what the
+    /// painter needs to know of them: `rows` placed, the parts with open
+    /// lanes, the names of the heads, the folded groups and the blocks of
+    /// `map`.
+    fn window_paint<'a>(&'a self, map: &'a RowMap, rows: &'a [PlacedRow], open_lanes: &'a [Id], names: &'a HashMap<Id, String>, folded: &'a [Id]) -> WindowPaint<'a> {
+        WindowPaint {
+            window: self.window,
+            rows,
+            master: self.master.map(WindowRow::placed),
+            head_width: self.heads,
+            cursor_part: self.cursor_part,
+            cursor_row: self.cursor_row(),
+            cursor_beat: self.cursor_beat,
+            open_lanes,
+            names,
+            folded,
+            places: &map.places,
+            place: map.nest,
+        }
+    }
 }
 
 /// Draw the rows of `paint` on the grid, or nothing when the painter
@@ -309,7 +345,8 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         Err(decline) => return declined(decline),
     };
     let mut session = sh.session.borrow_mut();
-    let (names, folded) = folds_shown(sh, paint.window, &map, &session.doc.project, &look.link);
+    let places = Places::default();
+    let (names, folded) = folds_shown(sh, paint.window, &map, &session.doc.project, &look, &places);
     let members = session.doc.project.parts.iter().filter(|part| part.parent.is_some_and(|group| folded.contains(&group))).map(|part| part.id());
     let parts: Vec<Id> = paint.rows.iter().map(|row| row.part).chain(members).collect();
     {
@@ -324,7 +361,7 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let known = |name: &str| highlights.is_set(name);
     let routes = Routes::of(&session.doc.project);
     let sources = Sources {
-        look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes,
+        look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes, places: &places,
     };
     let lines = axis.grid_lines(session.doc.project.tempo_map(), i32::from(paint.timeline_width));
     let transport = &session.transport;
@@ -341,21 +378,11 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         recording: paint.recording,
         pixels,
         curve: paint.curve,
+        letters: &paint.nest_letters,
     };
     let rows: Vec<PlacedRow> = paint.rows.iter().map(|row| row.placed()).collect();
     let open_lanes: Vec<Id> = map.rows.iter().filter(|row| matches!(row.kind, RowKind::Lane { .. })).map(|row| row.part).collect();
-    let window = WindowPaint {
-        window: paint.window,
-        rows: &rows,
-        master: paint.master.map(WindowRow::placed),
-        head_width: paint.heads,
-        cursor_part: paint.cursor_part,
-        cursor_row: paint.cursor_row(),
-        cursor_beat: paint.cursor_beat,
-        open_lanes: &open_lanes,
-        names: &names,
-        folded: &folded,
-    };
+    let window = paint.window_paint(&map, &rows, &open_lanes, &names, &folded);
     let painted = sh.screen.painter.borrow_mut().window(&window, &timeline, &mut session, &sources);
     let painted = match painted {
         Ok(painted) => painted,
@@ -403,7 +430,7 @@ fn crossed(painted: &[PaintedRow]) -> Vec<Crossed> {
         .filter_map(|row| {
             let body = row.body.as_ref()?;
             let (covered, names) = (body.covered.clone(), body.names.clone());
-            Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered, names, curve: matches!(row.row.kind, RowKind::Lane { .. }) })
+            Some(Crossed { y: row.row.y, h: i32::from(row.row.h), covered, names, curve: matches!(row.row.line, Line::Row(RowKind::Lane { .. })) })
         })
         .collect()
 }
@@ -443,7 +470,7 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, c
     if let Some(cursor) = &paint.cursor {
         let cursor_row = paint.cursor_row();
         let shows_cursor = !matches!(cursor_row, RowKind::Source { .. });
-        let on_row = paint.rows.iter().find(|row| shows_cursor && Some(row.part) == paint.cursor_part && row.kind() == cursor_row);
+        let on_row = paint.rows.iter().find(|row| shows_cursor && Some(row.part) == paint.cursor_part && row.line() == Line::Row(cursor_row));
         if let Some(row) = on_row {
             let (y, h) = row.lines();
             fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });
@@ -458,7 +485,7 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, c
     }
     for range in &paint.ranges {
         let style = if range.primary { "VisualPrimary" } else { "Visual" };
-        for row in paint.rows.iter().filter(|row| row.kind() == RowKind::Part && row.index >= range.r0 && row.index <= range.r1) {
+        for row in paint.rows.iter().filter(|row| row.line() == Line::Row(RowKind::Part) && row.index >= range.r0 && row.index <= range.r1) {
             let (y, h) = row.lines();
             if range.line {
                 heads.push(Fill { rect: Rect { x: place.x, y: place.y + y, w: place.heads_width, h }, glyph: None, style: style.into() });

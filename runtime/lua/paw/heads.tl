@@ -351,10 +351,11 @@ end
 
 --- Whether the heads that the painter of the kernel draws are the heads
 --- of the core with the pieces of the core: no extension and no user
---- replaced the default head, the head of the master, the head of a
---- curve lane or one of the pieces, and none of them is out.
+--- replaced the default head, the head of a return row, the head of the
+--- master, the head of a curve lane or one of the pieces, and none of them
+--- is out.
 function M.core_only(): boolean
-  for _, name in ipairs({"default", "master", "curve"}) do
+  for _, name in ipairs({"default", "nest", "master", "curve"}) do
     local head = M.heads:get(name)
     if not (head and core[head]) or M.out[name] then
       return false

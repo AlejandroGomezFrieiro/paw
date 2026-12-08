@@ -6,7 +6,6 @@ use std::hash::{Hash, Hasher};
 
 use rustc_hash::{FxHashMap, FxHasher};
 
-use crate::model::NestId;
 
 use super::*;
 
@@ -119,20 +118,5 @@ impl Session {
                 })
             })
             .collect()
-    }
-
-    /// The subproject that the first block on `part` plays whole (its
-    /// mix, not one part of it), in timeline order, or `None`.
-    pub(crate) fn nest_returned(&self, part: Id) -> Result<Option<NestId>> {
-        let part = self.doc.project.part(part).with_context(|| format!("no part {part}"))?;
-        Ok(part
-            .clips
-            .iter()
-            .filter_map(|clip| match clip.content {
-                ClipContent::Nest { nest, play: NestPlay::Master, .. } => Some((clip.start, nest)),
-                _ => None,
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, nest)| nest))
     }
 }
