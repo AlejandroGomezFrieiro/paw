@@ -2170,6 +2170,16 @@ local function visual_ranges(): {types.Range}
   return ranges
 end
 
+--- The letter of each kind of subproject that an extension defines, by
+--- the name of the kind, which the blocks of its subprojects show.
+local function nest_letters(): {string: string}
+  local out: {string: string} = {}
+  for name, kind in pairs(paw.nest.kinds:entries()) do
+    out[name] = kind.letter
+  end
+  return out
+end
+
 --- Ask the painter of the kernel for the rows of the window, the heads
 --- and the timelines of its parts and the head of the master, with the
 --- meters, the cursor and the ranges of visual mode over them. True when
@@ -2202,10 +2212,6 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   local L = F.L
   local rows: {types.WindowRow} = {}
   for i, row in ipairs(L.rows) do
-    if row.kind == "end" then
-      self.kernel_declined = "a closing line"
-      return false
-    end
     rows[i] = {
       part = row.id,
       index = row.index,
@@ -2214,6 +2220,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       lane = row.lane and row.lane.id,
       source = row.source and row.source.id,
       take = row.take,
+      closing = row.kind == "end" or nil,
     }
   end
   local master_id = songmaster.id()
@@ -2256,6 +2263,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       cursor_take = F.cursor_take,
       cursor_beat = F.song_beat,
       curve = draw.curve_glyphs() as types.CurveGlyphs,
+      nest_letters = nest_letters(),
     },
     paw.ui.live_drawing()
   )

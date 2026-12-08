@@ -15,6 +15,7 @@ mod group;
 mod head;
 mod hue;
 mod names;
+mod nest;
 mod overlay;
 mod rows;
 #[cfg(test)]
@@ -42,10 +43,11 @@ pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use names::shown_names;
+pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
-pub(crate) use window::{PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
+pub(crate) use window::{Line, PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
 
 /// Why the painter does not draw a row: Lua draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
@@ -62,8 +64,6 @@ pub(crate) enum Decline {
     Kind,
     #[error("a frozen part")]
     Frozen,
-    #[error("the return row of a subproject")]
-    Return,
     #[error("a head that names its input")]
     InputLine,
     #[error("a color whose highlight group is not set")]
@@ -78,8 +78,6 @@ pub(crate) enum Decline {
     Nested,
     #[error("a layer of an extension over the clips")]
     Layers,
-    #[error("a part that a subproject shows in place")]
-    InPlace,
     #[error("a take being made")]
     Recording,
     #[error("the volume curve of the cursor's part")]
@@ -138,6 +136,14 @@ pub(crate) struct Look {
     /// bus takes.
     pub overview: String,
     pub send_in: String,
+    /// The mark of a subproject, the mark of its places, the edges of its
+    /// blocks down a row in place, the closing line under its parts, and
+    /// the frame of a block.
+    pub nest: String,
+    pub places: String,
+    pub nest_guide: String,
+    pub nest_close: String,
+    pub frame: FrameGlyphs,
     pub meter_full: char,
     pub meter_half: char,
     pub playhead: char,
@@ -186,6 +192,18 @@ impl Look {
             play: glyph("play")?,
             overview: glyph("overview")?,
             send_in: glyph("send_in")?,
+            nest: glyph("nest")?,
+            places: glyph("places")?,
+            nest_guide: glyph("nest_guide")?,
+            nest_close: glyph("nest_close")?,
+            frame: FrameGlyphs {
+                top_left: glyph("tl")?,
+                top_right: glyph("tr")?,
+                bottom_left: glyph("bl")?,
+                bottom_right: glyph("br")?,
+                across: glyph("h")?,
+                down: glyph("v")?,
+            },
             meter_full: one(&glyph("meter_full")?)?,
             meter_half: one(&glyph("meter_half")?)?,
             playhead: one(&glyph("playhead")?)?,
@@ -219,6 +237,17 @@ impl Look {
         usize::try_from(n - 1).ok().and_then(|i| self.eighths.get(i)).map_or(" ", String::as_str)
     }
 
+}
+
+/// The corners and the lines of a frame of cells.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FrameGlyphs {
+    pub top_left: String,
+    pub top_right: String,
+    pub bottom_left: String,
+    pub bottom_right: String,
+    pub across: String,
+    pub down: String,
 }
 
 /// The one character of `text`.
@@ -268,8 +297,9 @@ fn hue(name: &str, colour: &str) -> String {
 }
 
 /// A row of a part that a window shows: the window, the part, its lines,
-/// whether the cursor is on it, and the name that its head shows in place
-/// of the name of the part (`painter::shown_names`).
+/// whether the cursor is on it, the name that its head shows in place
+/// of the name of the part (`painter::shown_names`), and the subproject
+/// that the window shows (none for the song).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HeadRow<'a> {
     pub window: WindowId,
@@ -277,6 +307,7 @@ pub(crate) struct HeadRow<'a> {
     pub height: u16,
     pub selected: bool,
     pub name: Option<&'a str>,
+    pub place: Option<Id>,
 }
 
 /// What the painter reads besides the row and the model: the look and its
@@ -295,6 +326,9 @@ pub(crate) struct Sources<'a> {
     /// Where the outputs and the sends of the project go, read once for
     /// the frame.
     pub routes: &'a Routes,
+    /// How many places the song plays each subproject in, counted once
+    /// for the frame.
+    pub places: &'a Places,
 }
 
 /// Where a row is kept: a part in a window at one size, with or without
@@ -357,7 +391,7 @@ impl RowPainter {
         let part = project.part(row.part).ok_or(Decline::NoPart)?;
         let master = row.part == project.master.id();
         let colour = if master { master_colour(part, sources)? } else { colour_of(session, part, sources)? };
-        let role = head_role(project, sources.routes, part);
+        let role = head_role(project, sources.routes, part, row.place);
         let shown = {
             let mut hash = FxHasher::default();
             (row.name, colour, role).hash(&mut hash);
@@ -411,9 +445,6 @@ fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> 
     }
     if session.freeze_played(id).is_some() {
         return Err(Decline::Frozen);
-    }
-    if session.nest_returned(id).ok().flatten().is_some() {
-        return Err(Decline::Return);
     }
     let colour = sources.look.colour(project, part);
     if !(sources.known)(&hue("fg", colour)) {
@@ -471,10 +502,11 @@ fn folder_parts<'a>(project: &'a Project, folder: Id, out: &mut Vec<&'a Part>, d
     }
 }
 
-/// What `part` is to its head (`paw.head_kind`): a strip, a bus with the
-/// count of the sends that feed it, or a folder with how many of its parts
-/// are muted and soloed.
-fn head_role(project: &Project, routes: &Routes, part: &Part) -> HeadRole {
+/// What `part` is to its head (`paw.head_kind`): a strip, the return row
+/// of a subproject in the place `place` that the window shows, a bus with
+/// the count of the sends that feed it, or a folder with how many of its
+/// parts are muted and soloed.
+fn head_role(project: &Project, routes: &Routes, part: &Part, place: Option<Id>) -> HeadRole {
     if is_folder(part) {
         let id = part.id();
         return HeadRole::Folder { mute: share(project, id, Part::is_muted), solo: share(project, id, Part::solo) };
@@ -483,6 +515,9 @@ fn head_role(project: &Project, routes: &Routes, part: &Part) -> HeadRole {
         let id = part.id();
         let fed = project.parts.iter().flat_map(|from| from.send_nodes()).filter(|&(node, _)| routes.send_target(node) == Some(id)).count();
         return HeadRole::Bus { fed };
+    }
+    if part.returned_nest().is_some() && crate::rows::shows_place(place, part) {
+        return HeadRole::Return;
     }
     HeadRole::Strip
 }

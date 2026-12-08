@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::rows::{BlockFold, FoldRow, InPlace, Row, RowKind, RowMap, TimeFold};
+use crate::rows::{BlockFold, FoldRow, Row, RowKind, RowMap, TimeFold};
 use crate::session::{ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
 pub(super) fn look() -> Look {
@@ -37,6 +37,18 @@ pub(super) fn look() -> Look {
         play: glyph("▶"),
         overview: glyph("━"),
         send_in: glyph("←"),
+        nest: glyph("⧉ "),
+        places: glyph("×"),
+        nest_guide: glyph("┆"),
+        nest_close: glyph("┄"),
+        frame: FrameGlyphs {
+            top_left: glyph("╭"),
+            top_right: glyph("╮"),
+            bottom_left: glyph("╰"),
+            bottom_right: glyph("╯"),
+            across: glyph("─"),
+            down: glyph("│"),
+        },
         meter_full: '=',
         meter_half: '-',
         playhead: '|',
@@ -48,8 +60,8 @@ pub(super) fn look() -> Look {
     }
 }
 
-fn sources<'a>(look: &'a Look, routes: &'a Routes) -> Sources<'a> {
-    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes }
+fn sources<'a>(look: &'a Look, routes: &'a Routes, places: &'a Places) -> Sources<'a> {
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes, places }
 }
 
 fn session() -> Session {
@@ -76,10 +88,11 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let look = look();
     let routes = Routes::of(&session.doc.project);
-    let sources = sources(&look, &routes);
+    let places = Places::default();
+    let sources = sources(&look, &routes, &places);
     let before = painter.drawn;
     for part in parts {
-        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None };
+        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None, place: None };
         painter.head(row, 20, session, &sources).expect("a row that the painter draws");
     }
     painter.drawn - before
@@ -123,7 +136,8 @@ struct Frame {
 fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowId, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
     let routes = Routes::of(&session.doc.project);
-    let sources = sources(&look, &routes);
+    let places = Places::default();
+    let sources = sources(&look, &routes, &places);
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
@@ -135,10 +149,11 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         recording: false,
         pixels: false,
         curve: CurveGlyphs::Sextant,
+        letters: &HashMap::new(),
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false, blocks: &[] };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -263,7 +278,8 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     let look = look();
     let known = |_: &str| shown.known;
     let routes = Routes::of(&session.doc.project);
-    let sources = Sources { known: &known, ..sources(&look, &routes) };
+    let places = Places::default();
+    let sources = Sources { known: &known, ..sources(&look, &routes, &places) };
     let chosen = HashMap::new();
     let timeline = Timeline {
         axis: TimeAxis { left: 0.0, zoom: 2.0 },
@@ -276,10 +292,11 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         recording: false,
         pixels: false,
         curve: CurveGlyphs::Sextant,
+        letters: &HashMap::new(),
     };
-    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, kind: RowKind::Part, y: i * 3, h: 3 }).collect();
-    let master = shown.map.master.map(|part| PlacedRow { part, kind: RowKind::Part, y: 6, h: 3 });
-    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[] };
+    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, line: Line::Row(RowKind::Part), y: i * 3, h: 3 }).collect();
+    let master = shown.map.master.map(|part| PlacedRow { part, line: Line::Row(RowKind::Part), y: 6, h: 3 });
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[], places: &[], place: None };
     RowPainter::default().window(&paint, &timeline, session, &sources).err()
 }
 
@@ -288,11 +305,10 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 9] = [
+    let cases: [(&str, Shows, Decline); 8] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
-        ("a row open in place", |_, shown| shown.map.places.push(InPlace::default()), Decline::InPlace),
         (
             "a closed fold of time",
             |_, shown| shown.map.time_folds.push(TimeFold { from: 0.0, to: 4.0, cells: 1, label: String::new(), fold: None, region: None }),

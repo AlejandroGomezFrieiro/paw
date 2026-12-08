@@ -586,6 +586,99 @@ test("the painter of the kernel draws the timelines of a window as the view draw
   end
 end)
 
+--- A song with a subproject: Lead, then Row, which plays the subproject
+--- Bridge in two blocks (the second from beat 2 of Bridge), then After.
+--- Bridge holds Piano and Bass, each with notes. Gives the parts by name.
+local function nest_song()
+  fresh()
+  paw.cmd("view.only")
+  local api = paw.api
+  local parts = {}
+  for _, name in ipairs({ "Lead", "Row", "After" }) do
+    parts[name] = paw.add_part({ name = name }).id
+  end
+  local notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 67, start = 2, length = 1 } }
+  api.clip_add(parts.Lead, { name = "lead", start = 0, length = 6, notes = notes })
+  parts.nest = api.nest_add({ name = "Bridge", length = 16 })
+  parts.Piano = api.part_add({ name = "Piano", nest = parts.nest })
+  parts.Bass = api.part_add({ name = "Bass", nest = parts.nest })
+  api.clip_add(parts.Piano, { name = "keys", start = 0, length = 4, notes = notes })
+  api.clip_add(parts.Bass, { name = "low", start = 2, length = 6, notes = { { pitch = 36, start = 1, length = 3 } } })
+  api.clip_add(parts.Row, { name = "Bridge", nest = parts.nest, start = 4, length = 8 })
+  api.clip_add(parts.Row, { name = "Bridge", nest = parts.nest, start = 16, length = 6, offset = 2 })
+  paw.flush()
+  return parts
+end
+
+test("the painter of the kernel draws a subproject in place as the view draws it, cell for cell", function()
+  local parts = nest_song()
+  T.after(function()
+    paw.scope.widen(true)
+    paw.ui.views:get("arrange").kernel_paints = true
+  end)
+  local cases = {
+    { width = 120, height = 3, zoom = 2 },
+    { width = 60, height = 2, zoom = 1.5, ascii = true },
+    { width = 120, height = 3, zoom = 2, open = true },
+    { width = 120, height = 3, zoom = 2, open = true, cursor = { "Piano", 5 } },
+    { width = 120, height = 4, zoom = 3, open = true, scroll = 6 },
+    { width = 120, height = 1, zoom = 2, open = true },
+    { width = 100, height = 2, zoom = 1.5, open = true, ascii = true },
+    { width = 120, height = 3, zoom = 2, open = true, scope = { 2, 14 } },
+    { width = 120, height = 3, zoom = 2, open = true, letter = true },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      open = true,
+      nest_head = true,
+      declined = "a head of an extension or of the user",
+    },
+  }
+  for _, case in ipairs(cases) do
+    local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
+    for _, key in ipairs({ "open", "ascii", "cursor", "scroll", "scope", "letter", "nest_head" }) do
+      if case[key] then what = what .. ", " .. key end
+    end
+    paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
+    paw.scope.widen(true)
+    if case.letter then
+      load_ext("nestkind", [[paw.nest.define_kind("pattern", { letter = "P" })]])
+      paw.api.nest_set(parts.nest, { kind = "pattern" })
+    end
+    if case.nest_head then
+      load_ext(
+        "nesthead",
+        [[paw.heads.define("nest", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "mine", "PartInfo") end })]]
+      )
+    end
+    if paw.nest.is_open(parts.Row) ~= (case.open == true) then
+      paw.cursor.set_part(parts.Row)
+      T.keys("za")
+    end
+    if case.scope then
+      paw.scope.enter({
+        kind = "range",
+        parts = paw.api.part_list(),
+        from = case.scope[1],
+        to = case.scope[2],
+        name = "Verse",
+      })
+    end
+    local cursor = case.cursor or { "Lead", 0 }
+    paw.cursor.set_part(parts[cursor[1]])
+    paw.cursor.set_beat(cursor[2])
+    paw.ui.views:get("arrange").scroll = case.scroll or 0
+    paw.flush()
+    T.settle()
+    local lua, kernel, declined = frames(case.width)
+    eq(declined, case.declined, "what the painter declines at " .. what)
+    eq(kernel.text, lua.text, "the text at " .. what)
+    eq(kernel.cells, lua.cells, "the cells at " .. what)
+    eq(kernel.hits, lua.hits, "the cells of the heads that a press reaches at " .. what)
+  end
+end)
+
 -- A kind of part whose head wishes for the rows of the test's state, has
 -- a key `\x` that writes in the state, and a line of text. The test gives
 -- the state in `package.loaded.heads_test`.

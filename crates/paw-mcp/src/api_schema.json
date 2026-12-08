@@ -6949,6 +6949,33 @@
     ],
     "type": "object"
   },
+  "NoteAt": {
+    "description": "What the region rule reads of a note: its id, its pitch and its start.",
+    "properties": {
+      "id": {
+        "default": 0,
+        "description": "The id of the note, 0 when it has none.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "pitch",
+      "start"
+    ],
+    "type": "object"
+  },
   "NoteAttr": {
     "additionalProperties": false,
     "description": "A note's MIDI 2.0 attribute: `{ \"type\": 17, \"data\": 40960 }`. Type 0\nmeans none, and a note never keeps it.",
@@ -7731,6 +7758,14 @@
       "master_colour": {
         "description": "The color of the master in the theme (`#rrggbb`).",
         "type": "string"
+      },
+      "nest_letters": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {},
+        "description": "The letter of each kind of subproject that an extension defines,\nby the name of the kind.",
+        "type": "object"
       },
       "other_heads": {
         "default": false,
@@ -13857,6 +13892,11 @@
   "WindowRow": {
     "description": "A row of a window: its part, its number in the scope, its first line,\nits lines, and the lane of the part that it shows.",
     "properties": {
+      "closing": {
+        "default": false,
+        "description": "The row is the closing line under the parts that the return row\n`part` shows in place.",
+        "type": "boolean"
+      },
       "h": {
         "format": "uint16",
         "maximum": 65535,
