@@ -64,9 +64,11 @@ functions! {
         let shown = session.doc.project.part(part).is_some_and(|row| shows_place(nest, row));
         Ok(if shown { session.nest_returned(part).ok().flatten() } else { None })
     }
-    /// Forget the row maps of the window `window`, which closed.
+    /// Forget the row maps of the window `window`, which closed, and the
+    /// paint that the painter kept of it for a move of the cursor.
     fn row_map_forget(_, sh, window: WindowId) -> () {
         sh.rows.borrow_mut().forget(window);
+        sh.screen.kept_paint.borrow_mut().remove(&window);
         Ok(())
     }
 }

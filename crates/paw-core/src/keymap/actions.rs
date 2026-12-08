@@ -62,6 +62,11 @@ pub(crate) struct Moved {
 }
 
 impl Action {
+    /// Whether the action only moves the cursor of the arrange view.
+    pub(crate) fn moves_cursor_only(&self) -> bool {
+        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip)
+    }
+
     /// The action of the command line `line`, if the kernel has it.
     pub(crate) fn named(line: &str) -> Option<Self> {
         let mut words = line.split_whitespace();

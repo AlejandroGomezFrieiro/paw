@@ -462,6 +462,7 @@ end
 local function typed(key, dispatch)
   if paw.remote and paw.remote.touch then paw.remote.touch() end
   paw.keymap.screen_kept = false
+  paw.keymap.screen_moved = false
   if paw.hooks.key(key) then
     -- The keys of a finished command (`dd`, `3>ic`) label the undo step it makes.
     -- Keys typed into a prompt are text, not commands.
@@ -475,7 +476,12 @@ local function typed(key, dispatch)
   -- The kernel draws no frame for a key by itself: the whole screen,
   -- unless the keymap drew only the lines (the key of a prompt, a key
   -- that only waits for the next one).
-  if not paw.keymap.screen_kept then api.ui_redraw() end
+  if paw.keymap.screen_kept then return end
+  if paw.keymap.screen_moved and not api.ui_whole_asked() then
+    api.ui_moved()
+  else
+    api.ui_redraw()
+  end
 end
 
 function K.key(key) typed(key, paw.keymap.dispatch) end
@@ -484,6 +490,9 @@ function K.cmdline_key(key) typed(key, typed_in_reserve) end
 
 --- The Lua heap got full: the kernel draws the command row from now on.
 function K.heap_full() tell_cmdline() end
+
+--- The cursor alone moved: draw the move in the window with the keyboard.
+function K.moved() return paw.ui.moved() end
 
 --- An operator on the region that the kernel found after it.
 function K.operator(spec)

@@ -198,6 +198,7 @@ local record M
   live_stamp: function(bind: string): string
   live_value: function(bind: string, props: contracts.MarkProps)
   render_live: function(buf: Buf): boolean
+  moved: function(): boolean
   render: function(buf: Buf)
   render_view: function(name: string, buf: Buf)
   render_scene: function(name: string, w: number, h: number, cell: types.Size, win?: Node)

@@ -9,19 +9,20 @@ local util = paw.util
 local command = paw.command
 local cursor, transport, motion, timegrid = paw.cursor, paw.transport, paw.motion, paw.timegrid
 
+--- The key only moved the cursor: its frame draws the move alone.
+local function moved() paw.keymap.screen_moved = true end
+
 command("cursor.down", function(ctx) cursor.move_part(ctx.count or 1) end, { desc = "Next part" })
 command("cursor.up", function(ctx) cursor.move_part(-(ctx.count or 1)) end, { desc = "Previous part" })
 -- From off the grid, the first step goes to the line next to the cursor.
-command(
-  "cursor.right",
-  function(ctx) cursor.set_tick(motion.grid(1, ctx.count or 1)) end,
-  { desc = "Right to the next grid line" }
-)
-command(
-  "cursor.left",
-  function(ctx) cursor.set_tick(motion.grid(-1, ctx.count or 1)) end,
-  { desc = "Left to the grid line before" }
-)
+command("cursor.right", function(ctx)
+  cursor.move_tick(motion.grid(1, ctx.count or 1))
+  moved()
+end, { desc = "Right to the next grid line" })
+command("cursor.left", function(ctx)
+  cursor.move_tick(motion.grid(-1, ctx.count or 1))
+  moved()
+end, { desc = "Left to the grid line before" })
 command(
   "cursor.next_bar",
   function(ctx) cursor.set_beat(paw.time.bar_start(paw.time.bar_of(cursor.beat) + (ctx.count or 1))) end,
@@ -32,7 +33,10 @@ command("cursor.prev_bar", function(ctx)
   local bar = paw.time.bar_of(cursor.beat) - (ctx.count or 1) + (paw.tempo.is_bar_line(cursor.beat) and 0 or 1)
   cursor.set_beat(paw.time.bar_start(math.max(1, bar)))
 end, { desc = "Start of the previous bar" })
-command("cursor.start", function() cursor.set_tick(0) end, { desc = "Start of the project" })
+command("cursor.start", function()
+  cursor.move_tick(0)
+  moved()
+end, { desc = "Start of the project" })
 
 --- Where the clips on the cursor's part start or end, in ticks, in order,
 --- where the window shows them: for a part open in place, the pieces of
@@ -57,13 +61,13 @@ end
 
 command("cursor.end", function()
   local ends = clip_edges("end")
-  cursor.set_tick(ends[#ends] or 0)
+  cursor.move_tick(ends[#ends] or 0)
+  moved()
 end, { desc = "End of the part's last clip" })
-command(
-  "cursor.first_clip",
-  function() cursor.set_tick(clip_edges("start")[1] or 0) end,
-  { desc = "Start of the part's first clip" }
-)
+command("cursor.first_clip", function()
+  cursor.move_tick(clip_edges("start")[1] or 0)
+  moved()
+end, { desc = "Start of the part's first clip" })
 command("cursor.next_clip", function(ctx)
   -- After the last clip there is only the end of it to go to.
   local ends = clip_edges("end")
@@ -101,8 +105,9 @@ command("cursor.clip_end", function(ctx)
     if cell.at == to then finish = math.max(finish or 0, cell.to) end
   end
   if not finish then return end
-  cursor.set_tick(to)
+  cursor.move_tick(to)
   reach(finish)
+  moved()
 end, { desc = "The last cell of the clip under the cursor, or of the next one" })
 command("cursor.bar_end", function(ctx)
   local function last_of(bar) return motion.grid(-1, 1, timegrid.tick(paw.time.bar_start(bar + 1))) end

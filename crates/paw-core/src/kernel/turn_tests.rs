@@ -366,7 +366,7 @@ fn a_frame_of_the_live_parts_draws_the_rows_of_each_terminal_from_its_own_seat()
     assert_eq!(log.take(), ["0: k seat0", "1: k seat1"], "the whole frame of each terminal, with the keys of its seat");
     assert_eq!(
         kernel.shared.screen.frames.get(),
-        [2, 0, 2],
+        [2, 0, 2, 0],
         "then a frame of the live parts of each terminal, which changed no cell of its row"
     );
 }

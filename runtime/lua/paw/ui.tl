@@ -1158,6 +1158,22 @@ end
 
 --- The windows of the frame that the kernel composes now, in order.
 local frame_windows: {FrameDraw} = {}
+
+--- What the whole frame drawn last gives a move of the cursor alone
+--- (`M.moved`): the one window, with the keyboard, whose view draws the
+--- move, and the rows along the bottom that the kernel draws.
+local record MoveBar
+  view: View
+  width: integer
+end
+local record Move
+  view: View
+  area: Buf
+  ctx: RenderContext
+  bars: {MoveBar}
+  seat: integer
+end
+local move: Move
 seats.keep("ui.live", function(): Live return live end, function(l: Live) live = l end, function(): Live return nil end)
 
 --- True if a live part drawn now is one of the terminal's screen.
@@ -1555,8 +1571,31 @@ function M.render_live(buf: Buf): boolean
   return true
 end
 
+--- A move of the cursor alone since the whole frame drawn last
+--- (`paw._kernel.moved`): the window with the keyboard draws again what
+--- shows the cursor (`View.moved`), and the rows that the kernel draws are
+--- described again. False, with nothing drawn, when the frame must be
+--- whole: the screen shows another window or a float, or the view cannot.
+function M.moved(): boolean
+  local w = move
+  if not (w and w.view and live and w.seat == seats.current) then return false end
+  M.screen = true
+  M.drawing_win = w.ctx.win as Node
+  L.bind(w.ctx.win as Node)
+  local own = L.instance_of(w.ctx.win as Node)
+  view_state.frame_start()
+  local ok, done = pcall(w.view.moved, own and own as View or w.view, w.area, w.ctx) as (boolean, boolean | string)
+  view_state.frame_end()
+  M.drawing_win, M.screen = nil, false
+  if not ok then error(done, 0) end
+  if done ~= true then return false end
+  for _, row in ipairs(w.bars) do row.view:bar(row.width) end
+  return true
+end
+
 --- Draw the whole screen. Called by the kernel.
 function M.render(buf: Buf)
+  move = nil
   M.screen, frame_transport, frame_live = true, nil, nil
   recording = {}
   derived.frame_start()
@@ -1702,7 +1741,10 @@ local function compose_overlays(buf: Buf)
     }
     frame_windows[i] = { key = plan[i].key, area = buf:sub(o.x, o.y, o.w, o.h), paint = o.paint, bar = false }
   end
-  if #plan > 0 then compose(plan) end
+  if #plan > 0 then
+    move.view = nil
+    compose(plan)
+  end
 end
 
 --- Draw the whole screen into `buf`: the tab's windows, floats, the status
@@ -1728,6 +1770,8 @@ function M.render_screen(buf: Buf)
   local sizes: {integer:string} = {}
   local resized: {integer} = {}
   local frame = frame_stamp()
+  local windows = 0
+  move = { bars = {}, seat = seats.current }
   local plan: {types.FrameWindow} = {}
   frame_windows = {}
   for _, r in ipairs(order) do
@@ -1751,14 +1795,19 @@ function M.render_screen(buf: Buf)
         border = edge == "box" and (focused and "BorderFocus" or "Border") or nil, background = background,
       }
       local kind = not win and view.bar and view:bar(r.w) or nil
+      if not kind then windows = windows + 1 end
       if kind then
         window.bar = kind
+        move.bars[#move.bars + 1] = { view = view, width = r.w }
       elseif win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
         window.small = util.fit("too small", r.w)
       elseif follower and not view.live_part then
         window.late_stamp = true
       elseif not view.live_part then
         window.stamp = window_stamp(view, area, ctx, background, frame)
+      end
+      if focused and win and view.moved and not window.small and not follower then
+        move.view, move.area, move.ctx = view, area, ctx
       end
       plan[#plan + 1] = window
       frame_windows[#plan] = {
@@ -1771,6 +1820,7 @@ function M.render_screen(buf: Buf)
       end
     end
   end
+  if windows ~= 1 then move.view = nil end
   if M.rects.tabline then
     plan[#plan + 1] = { key = window_key(nil, "tabline"), view = "tabline", x = 0, y = 0, w = buf.width, h = 1, bar = tabline_view:bar(buf.width) }
     frame_windows[#plan] = { key = plan[#plan].key, view = tabline_view, area = buf:sub(0, 0, buf.width, 1), bar = true }

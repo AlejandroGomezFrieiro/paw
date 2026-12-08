@@ -81,6 +81,9 @@ local record M
   --- sets it to where the cursor lands.
   want: integer
   set_tick: function(at: integer)
+  --- `set_tick` for a motion that only moves the cursor: the frame draws
+  --- the move alone, not the whole screen.
+  move_tick: function(at: integer)
   lens: function(): integer
   over: function(old: number, new: number): number
   stop: function(part: integer, beat: number): integer
@@ -107,9 +110,15 @@ end
 
 --- Put the cursor of the seat where the arguments say, and draw again. A
 --- cursor on no part goes to the first part, as `part_id` reads it.
-local function write(part: integer, tick: integer, want: integer, lane: integer, take: integer, source: integer)
+local function write(
+  part: integer, tick: integer, want: integer, lane: integer, take: integer, source: integer, quiet?: boolean
+)
   view_state.set_cursor({part = existing(part), lane = lane, take = take, source = source, tick = tick, want = want})
-  api.ui_redraw()
+  if quiet then
+    api.ui_moved()
+  else
+    api.ui_redraw()
+  end
 end
 
 -- `beat`, `tick` and `want` are read through the module's metatable, so
@@ -306,7 +315,7 @@ local function stops(lines: {Row}): {Row}
 end
 
 -- Moves the cursor to a tick without touching `want` (set below).
-local place: function(at: integer): boolean
+local place: function(at: integer, quiet?: boolean): boolean
 
 --- Move by rows. In normal mode, the rows of open automation lanes count.
 --- After an operator or in a selection, only parts count, as for `dj`.
@@ -373,7 +382,7 @@ M.over = nil
 --- (`paw.timegrid.bounds`), and over a fold as one step (`over`). It does
 --- not change `want`. Gives true when a fold moved the cursor to another
 --- tick than the scope allowed.
-place = function(at: integer): boolean
+place = function(at: integer, quiet?: boolean): boolean
   at = math.max(0, at)
   local from, to: number, number
   if timegrid.bounds then
@@ -389,7 +398,7 @@ place = function(at: integer): boolean
     hopped = over ~= at
     at = over
   end
-  write(part, at, want, lane, take, source)
+  write(part, at, want, lane, take, source, quiet)
   return hopped
 end
 
@@ -403,6 +412,15 @@ function M.set_tick(at: integer)
   local hopped = place(at)
   local part, tick, _, lane, take, source = read()
   write(part, tick, hopped and tick or at, lane, take, source)
+end
+
+--- `set_tick` by a motion that only moves the cursor: it asks for the
+--- frame of the move alone (`paw.api.ui_moved`), not a whole frame.
+function M.move_tick(at: integer)
+  at = timegrid.checked(at, "cursor.move_tick")
+  local hopped = place(at, true)
+  local part, tick, _, lane, take, source = read()
+  write(part, tick, hopped and tick or at, lane, take, source, true)
 end
 
 --- Put the cursor at a beat: the nearest tick, as `set_tick`.

@@ -791,6 +791,10 @@ local record contracts
     --- the cursor and the scroll of the window. A window without the
     --- keyboard whose text did not change keeps its cells.
     stamp: function(self: View, ctx?: RenderContext): string
+    --- The cursor alone moved since the last whole frame: draw again on
+    --- `buf`, the window drawn then, what shows the cursor. True when it
+    --- did, false (having drawn nothing) for a whole frame.
+    moved: function(self: View, buf: Buf, ctx: RenderContext): boolean
     --- True when the view now draws something else while an operator
     --- waits for its motion (mode "o") than in normal mode. Then the key
     --- of an operator draws the whole screen, not only the status line

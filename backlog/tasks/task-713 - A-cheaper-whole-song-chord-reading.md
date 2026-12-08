@@ -1,9 +1,10 @@
 ---
 id: TASK-713
 title: A cheaper whole-song chord reading
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T07:48:00Z'
+updated_date: '2026-12-08T08:40:00Z'
 labels:
   - agent:builder
 milestone: m-23
