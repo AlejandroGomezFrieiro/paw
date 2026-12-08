@@ -608,99 +608,87 @@ function R.inside(note: types.Note, region: Region, clip?: integer, only?: Only)
   return time
 end
 
---- The notes of a region and the place of each among the clip's notes.
---- Only the part of the clip the region covers is asked for.
-function R.notes(clip: objects.Clip, region: Region, only?: Only): {types.Note}, {integer}
-  local range: objects.NoteRangeInput = {}
-  if region.kind ~= "line" then
-    range.from, range.to = region.c0 - 2 * EPS, region.c1
-  end
-  if region.kind ~= "char" then
-    range.low, range.high = util.clamp(region.r0, 0, 127) as integer, util.clamp(region.r1, 0, 127) as integer
-  end
-  local notes, places: {types.Note}, {integer} = {}, {}
-  local found, at = clip:notes(range)
-  for i, n in ipairs(found) do
-    if R.inside(n, region, clip.id, only) then
-      notes[#notes + 1], places[#places + 1] = n, at[i]
-    end
-  end
-  return notes, places
+--- A clip as the kernel's edits of notes take it: how many beats after the
+--- first clip it starts, and the shift (`Clip:shifted`) and the refusal
+--- (`Clip:locked`) of its handle.
+local function roll_clip(clip: objects.Clip, offset: number): types.RollClip
+  return {
+    clip = clip.id,
+    offset = offset,
+    shift = rawget(clip as {string: integer}, "shift"),
+    refusal = rawget(clip as {string: string}, "refusal"),
+  }
 end
 
---- One clip, or the clips the roll edits, as a list of `{ clip, offset }`;
---- and whether it is one clip alone.
-local function portions_of(target: Target): {Portion}, boolean
+--- One clip, or the clips the roll edits, as a list of `{ clip, offset }`.
+local function portions_of(target: Target): {Portion}
   if target.id then
-    return {{clip = target as objects.Clip, offset = 0}}, true
+    return {{clip = target as objects.Clip, offset = 0}}
   end
-  return target as {Portion}, #target <= 1
+  return target as {Portion}
 end
 
---- A region in the beats of a clip `offset` beats after the first.
-local function shifted(region: Region, offset: number): Region
-  if offset == 0 or region.kind == "line" then
-    return region
+--- The clips of `target` (one clip, or the clips that the roll edits) as
+--- the kernel's edits of notes take them: `{ clip, offset, shift,
+--- refusal }` each.
+function R.clips(target: Target): {types.RollClip}
+  local out: {types.RollClip} = {}
+  for i, portion in ipairs(portions_of(target)) do
+    out[i] = roll_clip(portion.clip, portion.offset)
   end
-  return with(region, {c0 = (region.c0 - offset) as Value, c1 = (region.c1 - offset) as Value})
+  return out
+end
+
+--- The notes of a selection of notes as the kernel takes them.
+local function chosen(only?: Only): {types.ChosenNotes}
+  if not only then
+    return nil
+  end
+  local out: {types.ChosenNotes} = {}
+  for clip, ids in pairs(only) do
+    local notes: {integer} = {}
+    for id, on in pairs(ids) do
+      if on then
+        notes[#notes + 1] = id
+      end
+    end
+    out[#out + 1] = {clip = clip, notes = notes}
+  end
+  return out
+end
+
+--- The notes of a region and the place of each among the clip's notes,
+--- at the pitches the clip's handle shows (`Clip:shifted`).
+function R.notes(clip: objects.Clip, region: Region, only?: Only): {types.Note}, {integer}
+  return api.roll_notes(roll_clip(clip, 0), region as types.NoteRegion, chosen(only))
 end
 
 --- A region of a clip's notes as a value for a register. Taken from
---- several clips, each note says which it came from (`clip`).
+--- several clips, each note says which it came from (`clip`). Each note
+--- keeps its own controller moves (`controls`). The rule is the kernel's
+--- (crates/paw-core/src/session/roll_notes.rs).
 function R.yank(target: Target, region: Region, only?: Only): Yanked
-  local portions, single = portions_of(target)
-  local notes: {YankedNote} = {}
-  for _, portion in ipairs(portions) do
-    local controls = note_data.controls_of(portion.clip)
-    local owner_of = #controls > 0 and note_data.owners(portion.clip.id, controls) or {}
-    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset), only))) do
-      local start = n.start + portion.offset
-      local own = #controls > 0 and note_data.relative(controls, n, owner_of) or {}
-      -- Whole pitches keep their place in time; anything else counts from
-      -- where the region starts.
-      notes[#notes + 1] = with(
-        n as YankedNote,
-        {
-          start = (region.kind == "line" and start or start - region.c0) as Value,
-          clip = (not single and portion.clip.id or nil) as Value,
-          controls = (#own > 0 and own or nil) as Value,
-        }
-      )
-    end
-  end
-  if not single then
-    table.sort(
-      notes,
-      function(a: YankedNote, b: YankedNote): boolean
-        if math.abs(a.start - b.start) > EPS then
-          return a.start < b.start
-        end
-        return a.pitch < b.pitch
-      end
-    )
-  end
-  return {kind = "notes", shape = region.kind, top = region.r1, length = region.c1 - region.c0, notes = notes}
+  return api.roll_yank(R.clips(target), region as types.NoteRegion, chosen(only)) as Yanked
 end
 
---- Remove a region's notes (of `only`, when given) and return them.
+--- Remove a region's notes (of `only`, when given) and return them. A clip
+--- that refuses the edit (`Clip:locked`) stops it with its reason, and no
+--- note goes.
 function R.delete(target: Target, region: Region, only?: Only): Yanked
-  local value = R.yank(target, region, only)
-  for _, portion in ipairs((portions_of(target))) do
-    local _, places = R.notes(portion.clip, shifted(region, portion.offset), only)
-    if #places > 0 then
-      portion.clip:edit_notes({remove = places})
-    end
+  local value, refused = api.roll_delete(R.clips(target), region as types.NoteRegion, chosen(only))
+  if refused then
+    error(refused, 0)
   end
-  return value
+  return value as Yanked
 end
 
 --- Where the first note of a region starts, in the beats of the first
 --- clip, or nil when the region holds no note.
 function R.first(target: Target, region: Region, only?: Only): number
   local first: number
-  for _, portion in ipairs((portions_of(target))) do
-    for _, n in ipairs((R.notes(portion.clip, shifted(region, portion.offset), only))) do
-      local start = n.start + portion.offset
+  for _, clip in ipairs(R.clips(target)) do
+    for _, n in ipairs((api.roll_notes(clip, region as types.NoteRegion, chosen(only)))) do
+      local start = n.start + clip.offset
       if not first or start < first then
         first = start
       end
@@ -713,8 +701,9 @@ end
 --- in its own clip's beats, and `offset` how far its clip starts after the
 --- first clip.
 function R.each(target: Target, region: Region, fn: function(note: types.Note, offset: number), only?: Only)
-  for _, portion in ipairs((portions_of(target))) do
-    local notes, places = R.notes(portion.clip, shifted(region, portion.offset), only)
+  local ids = chosen(only)
+  for _, portion in ipairs(portions_of(target)) do
+    local notes, places = api.roll_notes(roll_clip(portion.clip, portion.offset), region as types.NoteRegion, ids)
     local set: {objects.NoteChangeInput} = {}
     for i, n in ipairs(notes) do
       fn(n, portion.offset)
@@ -733,45 +722,6 @@ function R.each(target: Target, region: Region, fn: function(note: types.Note, o
   end
 end
 
---- Put notes into a clip, where notes already sounding where they land give
---- way, growing it to reach `finish` (its own beats) in whole steps of
---- `note_grid` beats.
-local function put(clip: objects.Clip, add: {YankedNote}, finish: number, note_grid: number)
-  local remove: {integer} = {}
-  local olds, places = clip:notes()
-  for k, old in ipairs(olds) do
-    for _, new in ipairs(add) do
-      if
-        old.pitch == new.pitch and old.start < new.start + new.length - EPS and old.start + old.length > new.start + EPS
-      then
-        remove[#remove + 1] = places[k]
-        break
-      end
-    end
-  end
-  if finish > clip.length + EPS then
-    clip.length = math.ceil(finish / note_grid - EPS) * note_grid
-  end
-  local own: {types.Control} = {}
-  for _, n in ipairs(add) do
-    for _, c in ipairs(note_data.placed(n.controls, n.start, n.pitch)) do
-      own[#own + 1] = c
-    end
-    n.controls = nil
-  end
-  if #add > 0 or #remove > 0 then
-    clip:edit_notes({remove = remove, add = add as {objects.NoteInput}})
-  end
-  if #own > 0 then
-    local list = clip:controls()
-    for _, c in ipairs(own) do
-      list[#list + 1] = c
-    end
-    table.sort(list, function(a: types.Control, b: types.Control): boolean return a.start < b.start end)
-    clip:set_controls(list as {objects.ControlInput})
-  end
-end
-
 --- Put yanked notes into a clip at a beat. A stretch of time keeps its
 --- pitches; a block or whole pitches go with their top at `pitch`. Notes
 --- already sounding where the new ones land give way, and the clip grows if
@@ -780,57 +730,22 @@ end
 --- into it and the rest into `into` (one of them; the first by default).
 --- A clip grows in whole steps of `step` beats: the step of the editor's
 --- note grid (the grid of the note editors at `paw.opt.note_zoom` when
---- not given). The second result is the count of notes pasted.
+--- not given). The second result is the count of notes pasted. A clip
+--- that refuses the edit (`Clip:locked`) stops it with its reason.
 function R.paste(
   target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion, step?: number
 ): number, integer
-  if not value then
-    paw.notify("nothing to paste yet", "warn")
-    return
+  local put = api.roll_put(
+    R.clips(target), value as types.Meta, pitch, beat, into and into.clip.id, step or timegrid.step("note")
+  )
+  if put.refused then
+    error(put.refused, 0)
   end
-  if value.kind ~= "notes" then
-    paw.notify("that register holds " .. value.kind .. ", not notes", "warn")
-    return
+  paw.notify(put.said.text, put.said.warn and "warn" or nil)
+  if not put.finish then
+    return nil
   end
-  local portions, single = portions_of(target)
-  into = not single and into or portions[1]
-  local by_clip: {integer: Portion} = {}
-  for _, portion in ipairs(portions) do
-    by_clip[portion.clip.id] = portion
-  end
-  local adds: {Portion: {YankedNote}} = {}
-  local finish: {Portion: number} = {}
-  for _, n in ipairs(value.notes) do
-    local portion = not single and by_clip[n.clip] or into
-    local note = with(n, {})
-    -- What is pasted is a note of its own, whatever it was copied from.
-    note.clip, note.id = nil, nil
-    if value.shape ~= "line" then
-      note.start = beat + n.start
-    end
-    note.start = note.start - portion.offset
-    if value.shape ~= "char" then
-      note.pitch = (n.pitch + pitch - value.top) as integer
-    end
-    if note.pitch >= 0 and note.pitch <= 127 then
-      adds[portion] = adds[portion] or {}
-      table.insert(adds[portion], note)
-      finish[portion] = math.max(finish[portion] or 0, note.start + note.length)
-    end
-  end
-  -- Room for the whole stretch that was yanked, not only the notes in it.
-  if value.shape ~= "line" and adds[into] then
-    finish[into] = math.max(finish[into], beat - into.offset + value.length)
-  end
-  local pasted = 0
-  for _, portion in ipairs(portions) do
-    if adds[portion] then
-      put(portion.clip, adds[portion], finish[portion], step or timegrid.step("note"))
-      pasted = pasted + #adds[portion]
-    end
-  end
-  paw.notify(pasted == 1 and "pasted 1 note" or "pasted " .. pasted .. " notes")
-  return value.shape == "line" and beat or beat + value.length, pasted
+  return put.finish, put.pasted
 end
 
 return M

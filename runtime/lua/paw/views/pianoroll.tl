@@ -51,7 +51,6 @@ local type UiModule = require("paw.ui")
 local type Buf = contracts.Buf
 local type Portion = clips.Portion
 local opt = options.opt
-local project_edits = api.project_get as function(key: string): integer
 
 local KEYS = 5 -- columns for the note names on the left
 --- The lines of notes that the lanes under them leave at least.
@@ -2358,71 +2357,30 @@ end
 
 -- Editing ------------------------------------------------------------------------------
 
---- Where the last paste left the cursor (`clip` and `tick`), where it
---- ended in the roll's beats, and the project's edits then.
-local record LastPaste
-  clip: integer
-  tick: integer
-  finish: number
-  edits: integer
-end
-local last_paste: LastPaste
-
 --- Paste yanked notes `count` times one after another: after the note under
---- the cursor, or right at the cursor with `before`. Notes yanked from
---- clips that are edited now go back into them; the rest go into the clip
---- at the cursor.
+--- the cursor, or right at the cursor with `before`, or where the last paste
+--- ended when nothing changed since. Notes yanked from clips that are edited
+--- now go back into them; the rest go into the clip at the cursor. The rule
+--- and the place of the last paste are the kernel's (`paw.api.roll_paste`).
 function view:paste(value: EditModule.Yanked, before?: boolean, count?: integer)
-  local clip = self:clip()
-  if not clip then
+  if not self:clip() then
     return
   end
-  local at = self:beat()
-  if not before then
-    local edits = project_edits("edits")
-    if last_paste and last_paste.clip == clip.id and last_paste.tick == self.tick and last_paste.edits == edits then
-      -- Pasting again right after a paste carries on where that one ended.
-      at = last_paste.finish
-    else
-      local note = self:note_at(self.pitch, at)
-      if note then
-        at = note.start + note.length
-      end
-    end
+  local spot: types.RollPasteSpot = {
+    clips = paw.edit.roll.clips(clips.portions() as EditModule.Target),
+    beat = self:beat(),
+    pitch = self.pitch,
+    step = self:grid_step(),
+  }
+  local pasted = api.roll_paste(value as types.Meta, before or false, count or 1, spot)
+  if pasted.refused then
+    error(pasted.refused, 0)
   end
-  local start, landed = at, 0
-  for _ = 1, count or 1 do
-    start = at
-    local portions = clips.portions()
-    -- Several clips go as their list, one as the clip itself.
-    local target = #portions > 1 and portions as EditModule.Target or clip as EditModule.Target
-    if value and value.kind == "pieces" then
-      local pieces = (value as EditModule.Pieces).pieces
-      local top = pieces[1].value.top or 0
-      for _, piece in ipairs(pieces) do
-        local pitch = self.pitch + math.floor((piece.value.top or top) - top)
-        local here = at + piece.beat
-        local into = clips.target(here, portions) as EditModule.Portion
-        local _, pasted = paw.edit.roll.paste(target, piece.value, pitch, here, into, self:grid_step())
-        if pasted and pasted == #(piece.value.notes or {}) then
-          landed = landed + 1
-        end
-      end
-      at = at + paw.edit.pieces_span(value as EditModule.Pieces)
-    else
-      local into = clips.target(at, portions) as EditModule.Portion
-      local finish = paw.edit.roll.paste(target, value, self.pitch, at, into, self:grid_step())
-      if not finish then
-        return
-      end
-      at = finish
-    end
+  if pasted.beat then
+    self:set(nil, pasted.beat)
   end
-  self:set(nil, start)
-  last_paste = {clip = clip.id, tick = self.tick, finish = at, edits = project_edits("edits")}
-  if value and value.kind == "pieces" then
-    local pieces = value as EditModule.Pieces
-    paw.edit.say_pieces(landed, #pieces.pieces * (count or 1), paw.edit.pieces_span(pieces))
+  for _, said in ipairs(pasted.said) do
+    paw.notify(said.text, said.warn and "warn" or nil)
   end
 end
 
