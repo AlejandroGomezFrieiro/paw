@@ -263,6 +263,22 @@ pub(super) mod as_list {
     }
 }
 
+impl Part {
+    /// The subproject that the first block of the part plays whole (its
+    /// mix, not one part of it), in timeline order: the part is then the
+    /// return row of that subproject.
+    pub(crate) fn returned_nest(&self) -> Option<NestId> {
+        self.clips
+            .iter()
+            .filter_map(|clip| match clip.content {
+                ClipContent::Nest { nest, play: NestPlay::Master, .. } => Some((clip.start, nest)),
+                _ => None,
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, nest)| nest)
+    }
+}
+
 impl Project {
     pub(crate) fn nest(&self, id: NestId) -> Option<&Arc<Nest>> {
         self.nests.get(&id)

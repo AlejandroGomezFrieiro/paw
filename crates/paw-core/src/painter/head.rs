@@ -42,6 +42,9 @@ pub(crate) struct HeadFacts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum HeadRole {
     Strip,
+    /// A strip that is the return row of a subproject: its lane of blocks
+    /// does not record (`paw.head_kind.records`).
+    Return,
     Bus { fed: usize },
     Folder { mute: Share, solo: Share },
 }
@@ -285,7 +288,7 @@ impl Head<'_> {
     fn chips(&self) -> Vec<Flag> {
         let all = match self.facts.role {
             HeadRole::Strip => &Flag::ALL[..],
-            HeadRole::Bus { .. } | HeadRole::Folder { .. } => &Flag::ALL[..2],
+            HeadRole::Return | HeadRole::Bus { .. } | HeadRole::Folder { .. } => &Flag::ALL[..2],
         };
         match self.class {
             Class::Narrow => all.iter().copied().filter(|flag| self.on(*flag).0).collect(),
@@ -308,7 +311,7 @@ impl Head<'_> {
     /// two sends feed, `sum` for a folder.
     fn word(&self) -> Option<String> {
         match self.facts.role {
-            HeadRole::Strip => None,
+            HeadRole::Strip | HeadRole::Return => None,
             HeadRole::Bus { fed: 0 } => Some("bus".to_owned()),
             HeadRole::Bus { fed } => Some(format!("bus {}{fed}", self.look.send_in)),
             HeadRole::Folder { .. } => Some("sum".to_owned()),
