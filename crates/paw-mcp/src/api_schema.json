@@ -6916,6 +6916,33 @@
     ],
     "type": "object"
   },
+  "NoteAt": {
+    "description": "What the region rule reads of a note: its id, its pitch and its start.",
+    "properties": {
+      "id": {
+        "default": 0,
+        "description": "The id of the note, 0 when it has none.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "pitch",
+      "start"
+    ],
+    "type": "object"
+  },
   "NoteAttr": {
     "additionalProperties": false,
     "description": "A note's MIDI 2.0 attribute: `{ \"type\": 17, \"data\": 40960 }`. Type 0\nmeans none, and a note never keeps it.",
