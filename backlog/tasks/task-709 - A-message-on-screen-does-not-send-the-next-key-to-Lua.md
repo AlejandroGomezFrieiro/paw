@@ -1,10 +1,10 @@
 ---
 id: TASK-709
 title: A message on screen does not send the next key to Lua
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T01:58:00Z'
-updated_date: '2026-12-08T14:34:00Z'
+updated_date: '2026-12-08T16:17:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -40,4 +40,8 @@ From the review of TASK-650 steps 1-3. After any message, runtime/lua/paw/ui.tl:
 
 <!-- SECTION:NOTES:BEGIN -->
 12-08: the roll half is fixed by TASK-650 step 4c: the kernel clears a roll message at the next key (Messages::clear_at_key, Shared::key_came), with no Lua call. messages.show has no arrange branch, so the arrange half is open; clear_at_key is the tool for it.
+
+12-08: the arrange half had no gap: messages.show marks only roll messages, so outside the roll a message stays until paw.opt.message_time ends, and T.input('j') after it already gives 0 key calls. Decision: keep the time rule outside the roll (one rule for each view would change 8 golden and guide tests that read a message across keys, for example the hint after a second Escape). docs/reference/window.md now says so. A message shown again keeps its mark (Messages::show_again).
+
+On main in merge a6c882d68a8ac (2026-12-08), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -3,9 +3,10 @@ id: TASK-711
 title: >-
   The piano roll's Lua keeps a second copy of the region rule and of the span of
   a register
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T06:10:00Z'
+updated_date: '2026-12-08T15:13:00Z'
 labels:
   - agent:worker
 milestone: m-23
