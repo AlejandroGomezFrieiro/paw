@@ -38,7 +38,6 @@ fn file_from(path: &Path, parallel_min: u64) -> io::Result<Hash> {
 }
 
 /// The hash of `data`.
-#[cfg(test)]
 pub(crate) fn bytes(data: &[u8]) -> Hash {
     blake3::hash(data)
 }

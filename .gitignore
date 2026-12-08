@@ -22,3 +22,5 @@ __pycache__/
 # LuaLS meta file. tests/tools/env.sh, the dev shell and the flake make them.
 /docs/reference/api.md
 /runtime/meta/
+# The outlines of the help pages that paw ships (tools/help-index.lua).
+/runtime/help-index.json

@@ -16,9 +16,9 @@
 -- the link or look up the word under the cursor, `K` to look a word up,
 -- `Ctrl-o` and `Ctrl-t` to go back.
 --
--- Tags are made at idle after paw starts (see `M.prepare`), or the first
--- time help is asked for before that, from a scan of each page that keeps
--- only the tags. A page is made into lines only when it is shown. The tags
+-- Tags are made the first time help is asked for, from the outline of each
+-- page that the build of paw made (see "Shipped pages"), else from a scan
+-- of the page. A page is made into lines only when it is shown. The tags
 -- come from the headings (the page's name for its title, the heading's
 -- words joined by `-` below it, after the extension's name or `course-N` in
 -- theirs), from `<!-- tags: a b -->` comments, and from every key, command
@@ -34,11 +34,9 @@ local fs = require("paw.fs")
 local md = require("paw.markdown")
 local seats = require("paw.seats")
 local events = require("paw.events")
-local kernel = require("paw.events.kernel")
 local A = require("paw.address")
 local options = require("paw.options")
 local commands = require("paw.commands")
-local slices = require("paw.slices")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -236,6 +234,9 @@ local record M
   extra: {Source}
   --- True when the pages are read again at the next look.
   dirty: boolean
+  --- The names of the pages that the last build of the index scanned:
+  --- each page with no shipped outline.
+  scanned: {string}
   --- The manual's four kinds of page.
   kinds: {Kind}
   --- The topic of help of a view of the core, by the view's name.
@@ -245,6 +246,7 @@ local record M
 end
 M.width = 78
 M.extra = {}
+M.scanned = {}
 
 -- Files -------------------------------------------------------------------------
 
@@ -832,8 +834,8 @@ local function page_text(source: Source): string
   return fs.read(source.path) or ""
 end
 
---- The contents page, as Markdown. `pause()` as `build_now` says.
-local function index_text(sources: {Source}, pause: function()): string
+--- The contents page, as Markdown.
+local function index_text(sources: {Source}): string
   local out = {
     "# paw help",
     "",
@@ -867,7 +869,6 @@ local function index_text(sources: {Source}, pause: function()): string
   for _, group in ipairs(groups) do
     local any = false
     for _, source in ipairs(sources) do
-      pause()
       if source.group == group[1] then
         if not any then
           out[#out + 1] = ""
@@ -927,43 +928,6 @@ local function unloaded_note(source: Source): string
     },
     "\n"
   )
-end
-
---- Sort `list` by name, as `table.sort` does, with `pause()` between
---- pieces of the work: a merge sort from the bottom up. The thousands of
---- tags of the manual take some milliseconds to sort.
-local function sort_by_name(list: {Tag}, pause: function())
-  local n = #list
-  local from: {Tag} = list
-  local to: {Tag} = {}
-  local width = 1
-  while width < n do
-    -- Each pass merges the sorted runs of `width` tags in pairs, from
-    -- `from` into `to`.
-    local lo = 1
-    while lo <= n do
-      local mid, hi = math.min(lo + width, n + 1), math.min(lo + 2 * width, n + 1)
-      local a, b = lo, mid
-      for k = lo, hi - 1 do
-        if k % 256 == 0 then
-          pause()
-        end
-        if a < mid and (b >= hi or from[a].name <= from[b].name) then
-          to[k], a = from[a], a + 1
-        else
-          to[k], b = from[b], b + 1
-        end
-      end
-      lo = hi
-    end
-    from, to = to, from
-    width = width * 2
-  end
-  if from ~= list then
-    for k = 1, n do
-      list[k] = from[k]
-    end
-  end
 end
 
 --- Give each heading of a page its tag: the page's own name for its title,
@@ -1046,27 +1010,157 @@ local tags_of_anchor = M.tags_of_anchor
 --- of the source and its `prio`.
 local type AddTag = function(name: string, source: Source, line: integer, prio: integer)
 
---- Scan a page for its tags: name its headings, and give `add` its names
---- and the tags of its anchors. No line of the page is kept.
-local function scan(source: Source, used: {string: boolean | Source}, add: AddTag, pause: function())
-  local blocks = md.parse(page_text(source), pause)
-  name_headings(source, blocks, used)
+--- Give a page its tags from its outline (`paw.markdown.outline`): name
+--- its headings, and give `add` its names and the tags of its anchors.
+local function tag_page(source: Source, outline: md.Outline, used: {string: boolean | Source}, add: AddTag)
+  name_headings(source, outline.headings, used)
   for _, alias in ipairs(source.aliases) do
     add(alias, source, nil, 0)
   end
-  for _, a in ipairs(md.anchors(blocks, {width = M.width, pause = pause})) do
-    pause()
+  for _, a in ipairs(outline.anchors) do
     tags_of_anchor(source, a, function(name: string, prio: integer) add(name, source, a.line, prio) end)
   end
+end
+
+-- Shipped pages ---------------------------------------------------------------------
+--
+-- The build of paw scans the pages that it ships (the manual and the
+-- bundled extensions) and writes their outlines in `runtime/help-index.json`
+-- (`M.write_shipped`, tools/help-index.lua). Each outline is kept by the
+-- hash of the page's bytes, so a page that changed after the build, or that
+-- paw does not ship, is scanned at its first look. The tags come from the
+-- outlines then, as they depend on the keys, commands and options of the
+-- session. The file is read for each build of the index and not kept.
+
+--- The file of the shipped outlines, under a root (`M.roots`).
+local SHIPPED = "runtime/help-index.json"
+
+--- A page in the file of the shipped outlines: its path under the root,
+--- and its outline.
+local record ShippedPage
+  path: string
+  headings: {md.Block}
+  anchors: {md.Anchor}
+end
+--- What the file of the shipped outlines holds: the version of its form,
+--- the hash of the Markdown reader that made the outlines, the width, and
+--- each page by the hash of its bytes.
+local record Shipped
+  form: integer
+  reader: string
+  width: integer
+  pages: {string: ShippedPage}
+end
+local FORM = 1
+
+--- The hash of the Markdown reader that this paw runs (paw/markdown.tl):
+--- the source of the module that `require` finds on the disk, else the
+--- source that the program holds. An outline is kept only for this reader.
+local function reader_hash(): string
+  local lua = package.searchpath("paw.markdown", package.path)
+  local tl = lua and lua:gsub("%.lua$", ".tl")
+    or package.searchpath("paw.markdown", (package.path:gsub("%.lua", ".tl")))
+  local text = tl and fs.read(tl) or lua and fs.read(lua) or api.runtime_file("lua/paw/markdown.tl")
+  return api.text_hash(text or "")
+end
+
+--- True when a page of the file of the shipped outlines has the shape of
+--- an outline: each heading a table with its line and text, and each
+--- anchor with its line and its text or names.
+local function well_formed(page: ShippedPage): boolean
+  if type(page) ~= "table" or type(page.headings) ~= "table" or type(page.anchors) ~= "table" then
+    return false
+  end
+  for _, heading in ipairs(page.headings) do
+    if type(heading) ~= "table" or math.type(heading.line) ~= "integer" or type(heading.text) ~= "string" then
+      return false
+    end
+  end
+  for _, a in ipairs(page.anchors) do
+    local named = type(a) == "table" and (type(a.text) == "string" or type(a.names) == "table")
+    if not named or math.type(a.line) ~= "integer" then
+      return false
+    end
+  end
+  return true
+end
+
+--- The shipped outlines by the hash of their page, from the file of the
+--- first root that has one, when this reader and width made it. A page of
+--- the file that has not the shape of an outline is left out, so it is
+--- scanned.
+local function shipped_outlines(): {string: md.Outline}
+  local out: {string: md.Outline} = {}
+  for _, root in ipairs(M.roots()) do
+    local path = root .. "/" .. SHIPPED
+    if exists(path) then
+      local file = fs.read_json(path) as Shipped
+      if
+        type(file) == "table"
+        and file.form == FORM
+        and file.reader == reader_hash()
+        and file.width == M.width
+        and type(file.pages) == "table"
+      then
+        for hash, page in pairs(file.pages) do
+          if well_formed(page) then
+            out[hash] = {headings = page.headings, anchors = page.anchors}
+          end
+        end
+      end
+      return out
+    end
+  end
+  return out
+end
+
+--- The hash of each file of `sources`, by its path.
+local function hashes_of(sources: {Source}): {string: string}
+  local paths: {string} = {}
+  for _, source in ipairs(sources) do
+    if source.path and not source.text then
+      paths[#paths + 1] = source.path
+    end
+  end
+  return api.files_hash(paths)
+end
+
+--- Write the outlines of the pages under `root` (the manual and the
+--- extensions in that folder) to `path`, as the build of paw does. Returns
+--- the count of pages, or nil and a message.
+function M.write_shipped(path: string, root: string): integer, string
+  root = normalize(root) .. "/"
+  local sources: {Source} = {}
+  for _, source in ipairs(M.sources()) do
+    if source.path and not source.text and source.path:sub(1, #root) == root then
+      sources[#sources + 1] = source
+    end
+  end
+  local hashes = hashes_of(sources)
+  local outlines: {string: ShippedPage} = {}
+  local count = 0
+  for _, source in ipairs(sources) do
+    local hash = hashes[source.path]
+    if hash and not outlines[hash] then
+      local outline = md.outline(page_text(source), {width = M.width})
+      outlines[hash] = {path = source.path:sub(#root + 1), headings = outline.headings, anchors = outline.anchors}
+      count = count + 1
+    end
+  end
+  local file: Shipped = {form = FORM, reader = reader_hash(), width = M.width, pages = outlines}
+  local ok, why = util.write_file(path, api.json_encode(file) .. "\n")
+  if not ok then
+    return nil, path .. ": " .. tostring(why)
+  end
+  return count
 end
 
 --- What tells that the pages changed: the name, the file, when the file
 --- was written (or the made text) and whether the extension is loaded,
 --- of each page.
-local function signature_of(sources: {Source}, pause: function()): string
+local function signature_of(sources: {Source}): string
   local parts: {string} = {}
   for _, source in ipairs(sources) do
-    pause()
     if not source.index then
       source.loaded = not source.ext or ext_loaded(source.ext)
       local waits = source.ext and ext_waits(source.ext)
@@ -1085,12 +1179,10 @@ local function signature_of(sources: {Source}, pause: function()): string
   return table.concat(parts, "\n")
 end
 
---- Scan every page for its tags. Done again when a page changed, an
---- extension was loaded or a page was added. `pause()`, if given, is
---- called between pieces of the work, at most a few hundred microseconds
---- apart, where a build made at idle stops for a while.
-local function build_now(pause?: function()): Index
-  pause = pause or function() end
+--- Give every page its tags: from its shipped outline, else from a scan
+--- of the page. Done again when a page changed, an extension was loaded or
+--- a page was added.
+local function build_now(): Index
   -- The files are looked at again at most every two seconds.
   local names: {string} = {}
   for _, entry in ipairs(ext.list()) do
@@ -1101,7 +1193,7 @@ local function build_now(pause?: function()): Index
     return built
   end
   local sources = M.sources()
-  local signature = signature_of(sources, pause)
+  local signature = signature_of(sources)
   if built and built.signature == signature and not M.dirty then
     built.checked, built.loaded = api.now(), loaded
     return built
@@ -1145,6 +1237,17 @@ local function build_now(pause?: function()): Index
   end
   local by_name: {string: Source} = {}
   local by_path: {string: Source} = {}
+  local shipped = shipped_outlines()
+  local hashes = hashes_of(sources)
+  local scanned: {string} = {}
+  local function outline_of(source: Source): md.Outline
+    local outline = source.path and shipped[hashes[source.path] or ""]
+    if outline then
+      return outline
+    end
+    scanned[#scanned + 1] = source.name
+    return md.outline(page_text(source), {width = M.width})
+  end
   for i, source in ipairs(sources) do
     source.order = i
     by_name[source.name] = source
@@ -1155,27 +1258,28 @@ local function build_now(pause?: function()): Index
       by_path[source.readme] = source
     end
     if not source.index then
-      scan(source, used, add, pause)
+      tag_page(source, outline_of(source), used, add)
     end
   end
   local index = sources[1]
-  local contents = index_text(sources, pause)
+  local contents = index_text(sources)
   index.text = function(): string return contents end
   local index_used: {string: boolean | Source} = {}
   for _, alias in ipairs(index.aliases) do
     index_used[alias] = index
   end
-  scan(
+  tag_page(
     index,
+    outline_of(index),
     index_used,
-    function(name: string, source: Source, line: integer, prio: integer) put(name, source, line, prio, true) end,
-    pause
+    function(name: string, source: Source, line: integer, prio: integer) put(name, source, line, prio, true) end
   )
+  M.scanned = scanned
   local list: {Tag} = {}
   for _, tag in pairs(tags) do
     list[#list + 1] = tag
   end
-  sort_by_name(list, pause)
+  table.sort(list, function(a: Tag, b: Tag): boolean return a.name < b.name end)
   built = {
     checked = api.now(),
     loaded = loaded,
@@ -1308,109 +1412,16 @@ function M.place(tag: Tag): integer, integer
   return 1, 0
 end
 
--- Made at idle --------------------------------------------------------------------
---
--- To read and scan every page takes some hundred milliseconds of processor
--- time. An interactive session does it after it starts, in slices of a few
--- milliseconds between keys (the job `help` of `paw.slices`), so that the
--- first `:help` finds it done. A call that needs the index before then
--- finishes it at once.
---
--- The build is a coroutine: `build_now(pause)` yields in `pause()` when
--- the slice is over, deep inside a scan, and the next slice resumes it
--- there.
-
---- The name of the job in `paw.slices`.
-local JOB = "help"
-
---- The build being made at idle, and when its slice ends (`api.real_ms()`).
---- `slice_end` is `math.huge` outside a slice, so that `pause()` never
---- yields in a build made at once.
-local preparing: thread
-local slice_end = math.huge
-
-local function pause()
-  if api.real_ms() >= slice_end then
-    coroutine.yield()
-  end
-end
-
---- Resume the build being made at idle until it ends or its slice is over
---- (`ms` milliseconds; `math.huge` to finish it). Returns true when it ended.
-local function resume(co: thread, ms: number): boolean
-  slice_end = api.real_ms() + ms
-  local ok, err = coroutine.resume(co)
-  slice_end = math.huge
-  if ok and coroutine.status(co) == "suspended" then
-    return false
-  end
-  preparing = nil
-  if not ok then
-    api.log("help: the index made at idle failed: " .. tostring(err), "warn")
-  end
-  return true
-end
-
---- Finish the build being made at idle, now.
-local function finish_preparing()
-  local co = preparing
-  if not co then
-    return
-  end
-  slices.stop(JOB)
-  resume(co, math.huge)
-end
-
-local function build(): Index
-  finish_preparing()
-  return build_now()
-end
-
---- Make the index of help at idle, in slices (the job `help` of
---- `paw.slices`). A page that did not change since the last build is not
---- made again. Returns the job.
-function M.prepare(): slices.Job
-  if preparing then
-    return slices.job(JOB)
-  end
-  local co = coroutine.create(function() build_now(pause) end)
-  preparing = co
-  return slices(JOB, function(ms: number): boolean return resume(co, ms) end, {idle = true})
-end
-
---- True while paw makes the index of help at idle.
-function M.preparing(): boolean
-  return preparing ~= nil
-end
-
 --- Let go of the index of help and of the pages kept: the next look at
---- help scans the pages again.
+--- help gives the pages their tags again.
 function M.forget()
-  if preparing then
-    slices.stop(JOB)
-    preparing = nil
-  end
   built, pages, last_page = nil, {}, nil
 end
-
--- A second after paw starts, and after an extension is loaded or unloaded
--- (its pages change the index): not in a run of a script (`-l`), which
--- asks for help, if at all, when it needs it.
-local function prepare_soon()
-  if not api.env().scripted then
-    paw.defer(M.prepare, 1000)
-  end
-end
-local ext_loaded_event: events.Event<kernel.Nothing> = events.event("ext.loaded")
-local ext_unloaded: events.Event<kernel.Nothing> = events.event("ext.unloaded")
-events.on(events.startup, prepare_soon)
-events.on(ext_loaded_event, prepare_soon)
-events.on(ext_unloaded, prepare_soon)
 
 --- What help knows: `{ sources, tags = name -> { name, source, line, prio }, list }`.
 --- `paw.help.place(tag)` gives the row and column of a tag in its page.
 function M.index(): Index
-  return build()
+  return build_now()
 end
 
 -- Finding ---------------------------------------------------------------------------
@@ -1454,7 +1465,7 @@ end
 --- that contain it, and the tags that contain its letters in order. You can
 --- write keys in the two ways: `<C-w>o` finds `Ctrl-w o`.
 function M.find(given?: string, limit?: integer): {Tag}
-  local index = build()
+  local index = build_now()
   local topic = (given or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if topic == "" then
     return {index.tags.help}
@@ -1574,7 +1585,7 @@ local is_help = M.is_help
 
 local function source_of(buf: contracts.LayoutBuffer): Source
   local name = buf.name:match("^help://(.+)$")
-  return name and build().by_name[name]
+  return name and build_now().by_name[name]
 end
 
 --- The window showing help in this tab, if any.
@@ -1690,7 +1701,7 @@ end
 local function link_target(source: Source, target: string): Tag, string
   local tag = target:match("^help:(.+)$")
   if tag then
-    return build().tags[tag]
+    return build_now().tags[tag]
   end
   if target:match("^%a+:") then
     return nil, target
@@ -1701,7 +1712,7 @@ local function link_target(source: Source, target: string): Tag, string
     if not source.path then
       return nil
     end
-    dest = build().by_path[normalize(dir_of(source.path) .. "/" .. path)]
+    dest = build_now().by_path[normalize(dir_of(source.path) .. "/" .. path)]
     if not dest then
       return nil, path
     end
@@ -1742,7 +1753,7 @@ end
 
 --- Look a word up: as written, then without the punctuation around it.
 local function lookup_word(word: string): Tag
-  local tags = build().tags
+  local tags = build_now().tags
   local tries = {word, (word:gsub("[%.,;:!%?%)%]}]+$", "")), (word:gsub("^[%(%[{]+", ""):gsub("[%.,;:!%?%)%]}]+$", ""))}
   for _, w in ipairs(tries) do
     if tags[w] then
@@ -1805,7 +1816,7 @@ function M.follow()
   local tag: Tag
   if here.code then
     for _, name in ipairs(tags_of_code(text, true)) do
-      tag = tag or build().tags[name]
+      tag = tag or build_now().tags[name]
     end
   end
   tag = tag or lookup_word(text)
@@ -1833,30 +1844,58 @@ function M.keyword()
   M.jump(tag)
 end
 
---- `:helpgrep`: every line of help that holds the words, in the quickfix list.
+--- How `:helpgrep` compares the words with a page: case counts only when
+--- the words have a capital, as with 'smartcase', and the Markdown is read
+--- as the page shows it, unless the words hold a mark of code or bold.
+local function grep_query(words: string): types.TextQuery
+  local query: types.TextQuery = {words = words, fold = not words:find("%u"), read = "markdown"}
+  if words:find("[`*]") then
+    query.read = "lines"
+  end
+  return query
+end
+
+--- True when a line of the source shows no text in its page: a comment or
+--- the fence of a block of code.
+local function hidden(line: string): boolean
+  return line:match("^%s*<!%-%-") ~= nil or line:match("^%s*```") ~= nil
+end
+
+--- A line of the source as the quickfix list shows it: its words without
+--- the marks of Markdown.
+local function listed(line: string): string
+  local text = line:gsub("^%s*#+%s+", ""):gsub("^%s*[-*+]%s+", ""):gsub("^%s*%d+[.)]%s+", ""):gsub("^%s*>%s?", "")
+  if text:match("^%s*|") then
+    text = text:gsub("^%s*|%s*", ""):gsub("%s*|%s*$", ""):gsub("%s*|%s*", "  ")
+  end
+  return (md.plain(text):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- `:helpgrep`: every line of help that holds the words, in the quickfix
+--- list. The kernel searches the source of each page; a page is made into
+--- lines only when a result in it is opened.
 function M.grep(given?: string): {QfModule.Item}
   local pattern = (given or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if pattern == "" then
     paw.notify("usage: helpgrep words", "warn")
     return nil
   end
-  -- Case counts only when the words have a capital, as with 'smartcase'.
-  local fold = not pattern:find("%u")
-  local needle = fold and pattern:lower() or pattern
+  local index = build_now()
+  local places: {types.TextPlace} = {}
+  for i, source in ipairs(index.sources) do
+    places[i] = source.text and {text = source.text()} or {path = source.path}
+  end
   local entries: {QfModule.Item} = {}
-  for _, source in ipairs(build().sources) do
-    for row, line in ipairs(M.render(source).lines) do
-      local text = fold and line.text:lower() or line.text
-      local at = text:find(needle, 1, true)
-      if at then
-        entries[#entries + 1] = {
-          location = {
-            uri = "paw://help/" .. source.name, selector = {line = row, col = md.width(line.text:sub(1, at - 1))}
-          },
-          text = (line.text:gsub("^%s+", "")),
-          source = "helpgrep",
-        }
-      end
+  for _, found in ipairs(api.text_find(places, grep_query(pattern))) do
+    if not hidden(found.text) then
+      entries[#entries + 1] = {
+        location = {
+          uri = "paw://help/" .. index.sources[found.place].name,
+          selector = {line = found.line, col = found.col, text = pattern},
+        },
+        text = listed(found.text),
+        source = "helpgrep",
+      }
     end
   end
   if #entries == 0 then
@@ -1868,6 +1907,56 @@ function M.grep(given?: string): {QfModule.Item}
   return entries
 end
 
+--- The row and column of a page where the line `line` of its source shows
+--- the words `words`. A block of the source is made into rows that each
+--- name the first line of the block. The words found on the line are the
+--- n-th of the block in its source, so they are the n-th in the rows of
+--- the block, read as one text. Else the first row of the block, or the
+--- top of the page.
+local function row_of_line(source: Source, line: integer, words?: string): integer, integer
+  local doc = M.page(source)
+  local block: integer
+  for _, l in ipairs(doc.lines) do
+    if l.line and l.line <= line and (not block or l.line > block) then
+      block = l.line
+    end
+  end
+  if not block then
+    return 1, 0
+  end
+  local rows: {integer} = {}
+  local texts: {string} = {}
+  for row, l in ipairs(doc.lines) do
+    if l.line == block then
+      rows[#rows + 1] = row
+      texts[#texts + 1] = l.text
+    end
+  end
+  if not words then
+    return rows[1], 0
+  end
+  local lines: {string} = {}
+  for text in (page_text(source) .. "\n"):gmatch("([^\n]*)\n") do
+    lines[#lines + 1] = text
+  end
+  local query = grep_query(words)
+  query.each = true
+  local before = 0
+  for _, found in ipairs(api.text_find({{text = table.concat(lines, "\n", block, line)}}, query)) do
+    if found.line < line - block + 1 then
+      before = before + 1
+    end
+  end
+  local shown = api.text_find(
+    {{text = table.concat(texts, "\n")}}, {words = words, fold = query.fold, read = "joined", each = true}
+  )
+  local found = shown[before + 1]
+  if not found then
+    return rows[1], 0
+  end
+  return rows[found.line], md.width(texts[found.line]:sub(1, found.col))
+end
+
 -- Help as a kind of text buffer, and where its entries in the quickfix list go.
 paw.textbuf.kind(
   "help",
@@ -1877,7 +1966,7 @@ paw.textbuf.kind(
     gutter = false,
     static = true,
     read = function(ctx?: contracts.TextContext): {HelpLine}, string
-      local source = build().by_name[ctx.args[1]]
+      local source = build_now().by_name[ctx.args[1]]
       if not source then
         return nil, "no page of help " .. tostring(ctx.args[1])
       end
@@ -1890,7 +1979,7 @@ paw.textbuf.kind(
     format = function(item: HelpLine): {string} return {item.text} end,
     parse = function(): NoFields, string return {} end,
     title = function(ctx?: contracts.TextContext): string
-      local source = build().by_name[ctx.args[1]]
+      local source = build_now().by_name[ctx.args[1]]
       return "Help · " .. (source and source.title or tostring(ctx.args[1]))
     end,
     hint = "Ctrl-] follows a link or looks up the word · Ctrl-o back · K looks up · :helpgrep searches · - contents",
@@ -1928,7 +2017,7 @@ paw.textbuf.kind(
 
 -- The page of help a location names, or nil.
 local function page_of(uri: string): Source
-  return build().by_name[uri:match("^paw://help/([^#]+)") or ""]
+  return build_now().by_name[uri:match("^paw://help/([^#]+)") or ""]
 end
 
 --- The address of a tag: its page and its name, `paw://help/keys.md#gU`.
@@ -1954,13 +2043,17 @@ A.scheme(
       if not source then
         return false
       end
-      local tag = build().tags[loc.uri:match("#(.*)$") or ""]
+      local tag = build_now().tags[loc.uri:match("#(.*)$") or ""]
       if tag and tag.source == source then
         M.show(source, M.place(tag))
         return true
       end
       local sel = loc.selector or {}
-      M.show(source, sel.line or 1, sel.col or 0)
+      if not sel.line then
+        M.show(source, 1, 0)
+        return true
+      end
+      M.show(source, row_of_line(source, sel.line, sel.text))
       return true
     end,
   }
@@ -2063,7 +2156,7 @@ end
 --- Where the help of the first of `names` is: a tag, else where it is
 --- named. Nil when there is none.
 local function place_for(names: {string}): Tag
-  local index = build()
+  local index = build_now()
   for _, name in ipairs(names) do
     if index.tags[name] then
       return index.tags[name]

@@ -494,6 +494,13 @@ local record schema
     "contains"
   end
 
+  --- How `text_find` reads a text.
+  enum TextReading
+    "lines"
+    "joined"
+    "markdown"
+  end
+
   --- What an audio clip keeps when the tempo changes. Either way it keeps its
   --- length in seconds, so that a recording plays every sample at the time
   --- it was recorded at: its end beat follows from the tempo map.
@@ -4035,6 +4042,39 @@ local record schema
     truth: boolean
   end
 
+  --- A line that holds the words.
+  record TextFound
+    --- The byte of the line where the words start, from 0.
+    col: integer
+    --- The line, from 1, where the words start.
+    line: integer
+    --- The place, from 1, in the order that the caller gave them.
+    place: integer
+    --- The text of the line.
+    text: string
+  end
+
+  --- A text that `text_find` searches: the file at `path`, else `text`.
+  record TextPlace
+    path: string
+    text: string
+  end
+
+  --- What `text_find` looks for, and how it reads the text.
+  record TextQuery
+    --- Give each place where the words are, not only the first of a line.
+    each: boolean
+    --- Upper and lower case ASCII letters are the same.
+    fold: boolean
+    --- How the text is read: as it is written, line by line (`lines`, the
+    --- default), with each line going on into the next (`joined`), or as
+    --- its page shows the Markdown (`markdown`).
+    read: TextReading
+    --- The words to find. A run of spaces in them matches any run of
+    --- spaces in the text.
+    words: string
+  end
+
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
   --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
   --- among the folds of the window, from 1; none for a region that the
@@ -4416,6 +4456,7 @@ local record schema
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
     type Unit = Unit
@@ -4670,6 +4711,9 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextFound = TextFound
+    type TextPlace = TextPlace
+    type TextQuery = TextQuery
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges
