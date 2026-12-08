@@ -15,4 +15,6 @@ cap "\\S& repeats the section after itself, on every part, pushing the rest alon
 key backslash S ampersand; pause 1.8
 cap "u undoes it as one step"
 key u; pause 1.2
+cap "2u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "2"; key u; pause 1.0; keys 0.2 g s 3 G 0; pause 1.0
 rec_stop

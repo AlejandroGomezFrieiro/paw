@@ -19,4 +19,6 @@ still tui-notation.png
 key Return; pause 0.7
 cap "gp puts the playhead at the cursor; Space Space plays what is written"
 key g p; pause 0.2; key space space; pause 3.2; key space space; pause 0.4
+cap "2u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "2"; key u; pause 1.0; key backslash n; pause 0.5; keys 0.2 g s; pause 1.0
 rec_stop

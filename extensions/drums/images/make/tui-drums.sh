@@ -16,4 +16,6 @@ keys 0.3 minus minus minus; pause 0.6
 
 cap "& repeats the bar to the end of the clip; Space Space plays"
 key ampersand; pause 0.8; key space space; pause 3.0; key space space; pause 0.4
+cap "6u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "6"; key u; pause 1.0; key ctrl+w c; pause 0.5; keys 0.2 g s; pause 1.0
 rec_stop
