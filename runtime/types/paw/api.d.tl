@@ -351,6 +351,8 @@ local record api
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
    message_clear: function(serial?: integer): boolean
+   message_clear_at_key: function(serial: integer)
+   message_key: function(): boolean
    message_push: function(text: string, level?: types.MessageLevel): types.Message
    message_shown: function(): types.Message
    message_time: function(ms: number)
@@ -419,6 +421,7 @@ local record api
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
    note_span: function(selection: types.NoteSelection): types.NoteSpan
+   note_voice: function(notes: {types.VoiceNote}, of: integer): {integer}
    notes_chords: function(starts: {number}, together: number): {{integer}}
    notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)

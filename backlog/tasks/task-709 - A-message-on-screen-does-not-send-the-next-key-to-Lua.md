@@ -4,6 +4,7 @@ title: A message on screen does not send the next key to Lua
 status: To Do
 assignee: []
 created_date: '2026-12-08T01:58:00Z'
+updated_date: '2026-12-08T13:40:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -34,3 +35,9 @@ From the review of TASK-650 steps 1-3. After any message, runtime/lua/paw/ui.tl:
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-08: the roll half is fixed by TASK-650 step 4c: the kernel clears a roll message at the next key (Messages::clear_at_key, Shared::key_came), with no Lua call. messages.show has no arrange branch, so the arrange half is open; clear_at_key is the tool for it.
+<!-- SECTION:NOTES:END -->

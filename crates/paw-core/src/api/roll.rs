@@ -13,11 +13,11 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::keymap::{Action, Aimed, Binding, Change, Done, Level, Mode, Native, Operator, Repeat, RollMotion, RollNative, RollTarget, Said, Target, Typing};
+use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Native, Object, Operator, Repeat, RollMotion, RollNative, RollTarget, Said, Target, Typing};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
-use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot};
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot, VoiceNote};
 use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -87,20 +87,96 @@ fn refuses_edits(sh: &Shared, roll: &RollWindow, map: &PitchMap, native: &RollNa
     native.custom_refusal || roll.look == Some(Look::Played) || map.clips.iter().any(|clip| derived(clip.id))
 }
 
-/// Copy the notes of `region` of the clips of `map` for `y`, or take them
-/// out for `d` in one undo step that the description of `operator` names.
-fn take_notes(sh: &Shared, builtin: Operator, operator: &Binding, map: &PitchMap, region: NoteRegion) -> anyhow::Result<Value> {
-    let clips: Vec<RollClip> = map.clips.iter().map(|clip| RollClip { clip: clip.id, offset: clip.offset, shift: i32::try_from(clip.shift).unwrap_or(0), refusal: None }).collect();
+/// The clips of `map` as the rules of the cut and the paste take them.
+/// The kernel gives a clip that refuses an edit to Lua first
+/// ([`refuses_edits`]), so no clip has a refusal here.
+fn edited(map: &PitchMap) -> Vec<RollClip> {
+    map.clips.iter().map(|clip| RollClip { clip: clip.id, offset: clip.offset, shift: i32::try_from(clip.shift).unwrap_or(0), refusal: None }).collect()
+}
+
+/// Where an operator of the roll acts: the region, the notes of a
+/// selection of notes in it (`only`), the count of members of that set,
+/// and where the cursor goes first (none when it stays).
+struct Aim {
+    region: NoteRegion,
+    only: Option<Chosen>,
+    members: usize,
+    cursor: Option<RollCursor>,
+}
+
+/// What an operator finds after its keys.
+enum Found {
+    Lua,
+    Nothing(Option<RollCursor>),
+    At(Aim),
+}
+
+impl From<Aimed> for Found {
+    fn from(aimed: Aimed) -> Self {
+        match aimed {
+            Aimed::Lua => Self::Lua,
+            Aimed::Nothing(cursor) => Self::Nothing(Some(cursor)),
+            Aimed::At(aim) => Self::At(Aim { region: aim.region, only: None, members: 1, cursor: aim.cursor }),
+        }
+    }
+}
+
+/// What the note object `in` (`an` with `around`) names `count` times at
+/// the cursor of `roll`: the cursor goes to where it starts, on its pitch.
+fn note_object(sh: &Shared, map: &PitchMap, roll: &RollWindow, count: Option<u32>, around: bool) -> anyhow::Result<Found> {
+    let Some(active) = map.clips.first() else { return Ok(Found::Lua) };
+    let origin = tick_of(active.start);
+    let beat = beat_of(roll.tick - origin);
+    let object = sh.session.borrow().note_object(&edited(map), roll.pitch, beat, count.unwrap_or(1), around)?;
+    let Some(object) = object else { return Ok(Found::Nothing(None)) };
+    let cursor = crate::keymap::roll_cursor_at(map, roll.pitch, object.region.c0);
+    Ok(Found::At(Aim { region: object.region, only: object.only, members: object.members, cursor }))
+}
+
+/// What an operator of the roll does: `builtin` with the undo step
+/// `label`, the register that `"` named, and the keys that `.` types again
+/// when the change `repeats`.
+struct Take<'a> {
+    builtin: Operator,
+    label: Option<String>,
+    repeats: bool,
+    register: Option<&'a str>,
+    keys: Vec<String>,
+}
+
+/// The name of the undo step of `binding` on a set of `members`: with two
+/// or more, their count (`Delete 2 notes`).
+fn step_label(binding: &Binding, members: usize) -> Option<String> {
+    let desc = binding.desc.clone()?;
+    Some(if members < 2 { desc } else { format!("{desc} {members} notes") })
+}
+
+/// Copy the notes of `aim` in the clips of `map` for `y`, or take them out
+/// for `d` in one undo step that `label` names.
+fn take_notes(sh: &Shared, take: &Take, map: &PitchMap, aim: &Aim) -> anyhow::Result<Value> {
+    let clips = edited(map);
     let mut session = sh.session.borrow_mut();
-    if builtin != Operator::Delete {
-        return session.roll_yank(&clips, region, None);
+    if take.builtin != Operator::Delete {
+        return session.roll_yank(&clips, aim.region, aim.only.as_ref());
     }
     session.doc.undo_label(None);
-    session.doc.undo_label(operator.desc.clone());
-    match session.roll_delete(&clips, region, None)? {
+    session.doc.undo_label(take.label.clone());
+    match session.roll_delete(&clips, aim.region, aim.only.as_ref())? {
         Edited::Done(value) => Ok(value),
         Edited::Refused(refusal) => Err(anyhow::anyhow!(refusal)),
     }
+}
+
+/// The region and the cursor of an operator of the roll: what `target`
+/// gives after the keys of `typing`.
+fn aim_of(sh: &Shared, target: &Target, typing: &Typing, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> anyhow::Result<Found> {
+    let target = match target {
+        Target::Rows => RollTarget::Rows,
+        Target::Motion(Action::Roll(motion), binding) if !binding.inclusive => RollTarget::Motion { motion: *motion, linewise: binding.linewise },
+        Target::Object(Object::Note { around }, _) => return note_object(sh, map, roll, typing.times(), *around),
+        _ => return Ok(Found::Lua),
+    };
+    Ok(crate::keymap::aim(target, typing.times(), roll, map, native).into())
 }
 
 /// Run the built-in operator `operator` (`d` or `y`) on the notes that
@@ -113,11 +189,6 @@ fn take_notes(sh: &Shared, builtin: Operator, operator: &Binding, map: &PitchMap
 pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let Some(roll_native) = native.roll.as_ref() else { return Operation::Key };
     let Some(builtin) = operator.operator().filter(|builtin| builtin.edits_notes()) else { return Operation::Key };
-    let target = match target {
-        Target::Rows => RollTarget::Rows,
-        Target::Motion(Action::Roll(motion), binding) if !binding.inclusive => RollTarget::Motion { motion: *motion, linewise: binding.linewise },
-        _ => return Operation::Key,
-    };
     if sh.view_state.borrow().mode() != Mode::Normal {
         return Operation::Key;
     }
@@ -126,46 +197,164 @@ pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: 
     if builtin == Operator::Delete && refuses_edits(sh, &roll, &map, roll_native) {
         return Operation::Key;
     }
-    let aim = match crate::keymap::aim(target, typing.times(), &roll, &map, roll_native) {
-        Aimed::Lua => return Operation::Key,
-        Aimed::Nothing(cursor) => {
-            sh.view_state.borrow_mut().set_roll_cursor(native.window, cursor);
+    let aim = match aim_of(sh, target, typing, &roll, &map, roll_native) {
+        Ok(Found::Lua) => return Operation::Key,
+        Ok(Found::Nothing(cursor)) => {
+            if let Some(cursor) = cursor {
+                sh.view_state.borrow_mut().set_roll_cursor(native.window, cursor);
+            }
             return Operation::Nothing;
         }
-        Aimed::At(aim) => aim,
+        Ok(Found::At(aim)) => aim,
+        Err(err) => return Operation::Done(said(format!("{err:#}"), Level::Warn)),
     };
-    let Some(active) = map.clips.first() else { return Operation::Key };
+    let take = Take {
+        builtin,
+        label: step_label(operator, aim.members),
+        repeats: operator.joins.repeats == Repeat::Atom,
+        register: typing.register.as_deref(),
+        keys: typing.keys_typed(key),
+    };
+    Operation::Done(act(sh, native.window, &take, &map, &roll, &aim))
+}
+
+/// Run `take` on the notes of `aim` in the window `window` whose state is
+/// `roll`: the cursor and the marks `[` `]` first, then the notes, the
+/// register and the change of `.`.
+fn act(sh: &Shared, window: WindowId, take: &Take, map: &PitchMap, roll: &RollWindow, aim: &Aim) -> Done {
+    let Some(active) = map.clips.first() else { return Done::default() };
     let cursor = aim.cursor.unwrap_or(RollCursor { pitch: roll.pitch, tick: roll.tick, want: roll.want });
     let seat = {
         let mut states = sh.view_state.borrow_mut();
-        states.set_roll_cursor(native.window, cursor);
+        states.set_roll_cursor(window, cursor);
         let origin = beat_of(tick_of(active.start));
-        let (c0, c1) = (aim.region.c0, aim.region.c1);
         let marks = states.marks_mut();
-        marks.set(None, AutoName::ChangeStart, AutoPlace { beat: origin + c0, part: Some(active.part) });
-        marks.set(None, AutoName::ChangeEnd, AutoPlace { beat: origin + c1, part: Some(active.part) });
+        marks.set(None, AutoName::ChangeStart, AutoPlace { beat: origin + aim.region.c0, part: Some(active.part) });
+        marks.set(None, AutoName::ChangeEnd, AutoPlace { beat: origin + aim.region.c1, part: Some(active.part) });
         states.seat()
     };
-    let taken = take_notes(sh, builtin, operator, &map, aim.region);
-    let value = match taken {
+    let value = match take_notes(sh, take, map, aim) {
         Ok(value) => value,
-        Err(err) => return Operation::Done(said(format!("{err:#}"), Level::Warn)),
+        Err(err) => return said(format!("{err:#}"), Level::Warn),
     };
     let notes = value.get("notes").and_then(Value::as_array).map_or(0, Vec::len);
-    let message = (builtin == Operator::Yank).then(|| crate::session::taken(builtin.verb(), &value)).flatten();
+    let yank = take.builtin == Operator::Yank;
+    let message = yank.then(|| crate::session::taken(take.builtin.verb(), &value)).flatten();
     let mut keymap = sh.keymap.borrow_mut();
     let registers = keymap.seats.registers(seat);
-    registers.set(value, typing.register.as_deref(), builtin == Operator::Yank);
-    let edited = builtin == Operator::Delete && notes > 0;
-    if edited && operator.joins.repeats == Repeat::Atom {
-        registers.set_change(Change::Keys { keys: typing.keys_typed(key) });
+    registers.set(value, take.register, yank);
+    let edits = !yank && notes > 0;
+    if edits && take.repeats {
+        registers.set_change(Change::Keys { keys: take.keys.clone() });
     }
-    Operation::Done(Done {
-        edited_cell: edited.then(|| (f64::from(u8::try_from(cursor.pitch).unwrap_or_default()), beat_of(cursor.tick - tick_of(active.start)))),
+    Done {
+        edited_cell: edits.then(|| cell_of(cursor, active.start)),
         message: message.map(|text| Said { text, level: Level::Info }),
         moved: aim.cursor.is_some(),
         ..Done::default()
-    })
+    }
+}
+
+/// The place of `cursor` in the change list of a view whose grid gives
+/// cells: its pitch and its beat from `start`, the start of the active
+/// clip.
+fn cell_of(cursor: RollCursor, start: f64) -> (f64, f64) {
+    (f64::from(u8::try_from(cursor.pitch).unwrap_or_default()), beat_of(cursor.tick - tick_of(start)))
+}
+
+/// Run the built-in edit `edit` of `binding` (`x`, `p`, `P`) after the
+/// keys of `typing` and the last key `key`, in the window of the roll
+/// that `native` describes: what it leaves to Lua. None when Lua takes
+/// the key: visual mode, no clip is open, a clip refuses the edit, or `x`
+/// with a set open (the pointer chose controller moves or notes).
+pub(crate) fn edit(sh: &Shared, native: &Native, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
+    let roll_native = native.roll.as_ref()?;
+    if sh.view_state.borrow().mode() != Mode::Normal {
+        return None;
+    }
+    let map: Rc<PitchMap> = read(sh, native.window).map;
+    map.clips.first()?;
+    let roll = sh.view_state.borrow().roll(native.window).clone();
+    if refuses_edits(sh, &roll, &map, roll_native) {
+        return None;
+    }
+    let keys = typing.keys_typed(key);
+    match edit {
+        Edit::DeleteNote => delete_note(sh, native, binding, typing, keys, &map, &roll),
+        Edit::Paste | Edit::PasteBefore => Some(paste(sh, native.window, roll_native, edit == Edit::PasteBefore, binding, typing, keys, &map, &roll)),
+        Edit::DeleteClip => None,
+    }
+}
+
+/// `x`: the operator of the key `d` on the note under the cursor and the
+/// next notes of its voice, as many as the count (`3x` is `3din`). The
+/// change that `.` does again is `x`. None while a set is open: Lua takes
+/// the moves or the notes that the pointer chose.
+fn delete_note(sh: &Shared, native: &Native, binding: &Binding, typing: &Typing, keys: Vec<String>, map: &PitchMap, roll: &RollWindow) -> Option<Vec<Done>> {
+    if sh.view_state.borrow().selections().is_some_and(|sets| sets.open_set().is_some()) {
+        return None;
+    }
+    let found = note_object(sh, map, roll, typing.count, false);
+    let aim = match found {
+        Ok(Found::At(aim)) => aim,
+        Ok(Found::Lua) => return None,
+        Ok(Found::Nothing(_)) => return Some(Vec::new()),
+        Err(err) => return Some(vec![said(format!("{err:#}"), Level::Warn)]),
+    };
+    let take = Take {
+        builtin: Operator::Delete,
+        label: binding.desc.clone(),
+        repeats: binding.joins.repeats == Repeat::Atom,
+        register: typing.register.as_deref(),
+        keys,
+    };
+    Some(vec![act(sh, native.window, &take, map, roll, &aim)])
+}
+
+/// `p` and `P` in the roll: the paste of the register that `"` named, as
+/// many times as the count, after the note under the cursor, at the
+/// cursor, or on from the last paste (`paw.api.roll_paste`). One undo
+/// step that the description of `binding` names, and the change that `.`
+/// does again.
+#[expect(clippy::too_many_arguments, reason = "the parts of one key of the roll")]
+fn paste(sh: &Shared, window: WindowId, native: &RollNative, before: bool, binding: &Binding, typing: &Typing, keys: Vec<String>, map: &PitchMap, roll: &RollWindow) -> Vec<Done> {
+    let Some(active) = map.clips.first() else { return Vec::new() };
+    let seat = sh.view_state.borrow().seat();
+    let (value, last) = {
+        let mut keymap = sh.keymap.borrow_mut();
+        let last = keymap.seats.last_paste(seat);
+        (keymap.seats.registers(seat).get(typing.register.as_deref()).cloned(), last)
+    };
+    let pitch = i32::try_from(roll.pitch).unwrap_or_default();
+    let spot = RollPasteSpot { clips: edited(map), beat: beat_of(roll.tick - tick_of(active.start)), pitch, step: native.step };
+    let pasted = Held::of(value.as_ref()).and_then(|held| {
+        let mut session = sh.session.borrow_mut();
+        session.doc.undo_label(None);
+        session.doc.undo_label(binding.desc.clone());
+        session.roll_paste(&held, before, typing.count.unwrap_or(1), &spot, last)
+    });
+    let pasted = match pasted {
+        Ok(Edited::Done(pasted)) => pasted,
+        Ok(Edited::Refused(refusal)) => return vec![said(refusal, Level::Warn)],
+        Err(err) => return vec![said(format!("{err:#}"), Level::Warn)],
+    };
+    let mut out: Vec<Done> = pasted.said.into_iter().map(|notice| said(notice.text, if notice.warn { Level::Warn } else { Level::Info })).collect();
+    let Some(beat) = pasted.beat else { return out };
+    let grown = read(sh, window).map;
+    let cursor = crate::keymap::roll_cursor_at(&grown, roll.pitch, beat);
+    if let Some(cursor) = cursor {
+        sh.view_state.borrow_mut().set_roll_cursor(window, cursor);
+    }
+    let mut keymap = sh.keymap.borrow_mut();
+    keymap.seats.pasted(seat, pasted.last);
+    if binding.joins.repeats == Repeat::Atom {
+        keymap.seats.registers(seat).set_change(Change::Keys { keys });
+    }
+    if let (Some(done), Some(cursor)) = (out.last_mut(), cursor) {
+        done.edited_cell = Some(cell_of(cursor, active.start));
+        done.moved = true;
+    }
+    out
 }
 
 /// Sound `pitch` on the part `part` for [`AUDITION_MS`], and keep the
@@ -287,6 +476,16 @@ functions! {
             }
             Edited::Refused(refusal) => PastedOut { said: Vec::new(), beat: None, refused: Some(refusal) },
         })
+    }
+    /// The voice of the note at place `of` (from 1) of `notes`, which are
+    /// in the order that they start, lower pitches first in a chord: the
+    /// places (from 1) of the notes of its line in the texture. The lowest
+    /// of the notes that sound together is the bass, else the n-th from
+    /// the top is voice n. A note that sounds alone is in the top voice
+    /// and in the bass. Empty when `of` is no place of `notes`.
+    fn note_voice(_, _sh, notes: Data<Vec<VoiceNote>>, of: usize) -> Vec<usize> {
+        let voice = of.checked_sub(1).map(|of| crate::session::voice(&notes.0, of)).unwrap_or_default();
+        Ok(voice.into_iter().map(|place| place + 1).collect())
     }
     /// The view state of the window `window` of the piano roll in the
     /// seat: `clip` (the active clip), `edited` (the clips edited with

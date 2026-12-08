@@ -697,5 +697,8 @@ fn span(pieces: &[HeldPiece]) -> f64 {
 }
 
 
+mod objects;
+pub(crate) use objects::{VoiceNote, voice};
+
 #[cfg(test)]
 mod tests;

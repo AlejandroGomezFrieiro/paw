@@ -11,6 +11,16 @@ use super::Shared;
 use super::typed::Data;
 
 impl Shared {
+    /// A key came: the message that goes at a key leaves the command row,
+    /// and the row draws again. True when one went.
+    pub(crate) fn key_came(&self) -> bool {
+        let went = self.messages.borrow_mut().key_came();
+        if went {
+            self.screen.kernel_live.set(true);
+        }
+        went
+    }
+
     /// Give a message: keep it, write it to the log with the target `lua`,
     /// and show it on the command row. Without a terminal it also goes to
     /// stderr. A standard error that cannot be written cannot say so. A message of
@@ -61,6 +71,19 @@ functions! {
             sh.screen.kernel_live.set(true);
         }
         Ok(cleared)
+    }
+    /// Take the message `serial` off the command row at the next key that
+    /// comes, when it is still the one shown: the next key does not wait
+    /// for Lua to do it.
+    fn message_clear_at_key(_, sh, serial: u64) -> () {
+        sh.messages.borrow_mut().clear_at_key(serial);
+        Ok(())
+    }
+    /// A key came that the kernel did not see (`paw.keymap.feed`): the
+    /// message that goes at a key leaves the command row. True when one
+    /// went.
+    fn message_key(_, sh) -> bool {
+        Ok(sh.key_came())
     }
     /// Forget the messages that paw keeps, and take the one shown off the
     /// command row. The test runner calls it before each test.

@@ -54,9 +54,10 @@ pub(crate) struct Native {
     /// region with no length, in beats.
     #[serde(default)]
     pub clip_length: f64,
-    /// The view is the piano roll: the kernel runs its motions and the
-    /// operators `d` and `y` with the motions of the roll, and gives each
-    /// other key of a binding to Lua.
+    /// The view is the piano roll: the kernel runs its motions, the
+    /// operators `d` and `y` with the motions of the roll and the note
+    /// objects, and `x`, `p` and `P`. It gives each other key of a binding
+    /// to Lua.
     #[serde(default)]
     pub roll: Option<super::RollNative>,
 }
@@ -176,7 +177,7 @@ pub(crate) enum Fed {
     /// The keys still wait, as for [`Fed::Runs`].
     Register { command: RegisterCommand, binding: Rc<Binding>, name: Option<String> },
     /// The keys make a binding that runs a built-in edit of the arrange
-    /// view. The keys still wait, as for [`Fed::Runs`].
+    /// view or the piano roll. The keys still wait, as for [`Fed::Runs`].
     Edits { edit: Edit, binding: Rc<Binding> },
     /// Lua takes the key, after the keys that wait in the kernel.
     Lua,
@@ -425,11 +426,12 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
 }
 
 /// True when the kernel takes `binding` in the piano roll in the mode
-/// `mode` as it does in the arrange view: an operator on notes in normal
-/// mode, and a command of the registers (`q`, `@`, `.`).
+/// `mode` as it does in the arrange view: an operator on notes and a
+/// built-in edit (`x`, `p`, `P`) in normal mode, and a command of the
+/// registers (`q`, `@`, `.`).
 fn takes_in_roll(binding: &Binding, mode: Mode) -> bool {
-    let operator = mode == Mode::Normal && binding.operator().is_some_and(Operator::edits_notes);
-    operator || binding.register_command().is_some()
+    let normal = mode == Mode::Normal && (binding.operator().is_some_and(Operator::edits_notes) || binding.edit().is_some());
+    normal || binding.register_command().is_some()
 }
 
 /// What a binding of the mode `o` does after the operator that waits: a

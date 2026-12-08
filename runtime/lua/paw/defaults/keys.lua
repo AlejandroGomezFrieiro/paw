@@ -1013,7 +1013,9 @@ pmap("gp", "transport.to_cursor", "Playhead to the cursor")
 -- `iv` the voice, `i=` the pitch, then `ib` the bar, `ir` the region and
 -- `ie` everything. `a` takes in what surrounds the object. A count takes
 -- more of them, and the same object again in visual mode takes one more.
-local function pobject(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "pianoroll", desc = desc }) end
+local function pobject(lhs, fn, desc, action)
+  keymap.textobject(lhs, fn, { view = "pianoroll", desc = desc, action = action })
+end
 --- The region of `picked`. With `things`, and when the block holds other
 --- notes, the notes too: a selection of notes. Else a plain block.
 local function region_of(notes, picked, to, things)
@@ -1056,7 +1058,8 @@ for _, lhs in ipairs({ "in", "an" }) do
       return region_of(notes, picked, after and after.start, lhs == "in")
     end,
     lhs == "in" and "The note under the cursor (2in: and the next of its voice)"
-      or "The note and the rest after it, up to the next of its voice"
+      or "The note and the rest after it, up to the next of its voice",
+    lhs == "in" and "object.note" or "object.note_around"
   )
 end
 for _, lhs in ipairs({ "ic", "ac" }) do
@@ -1308,11 +1311,20 @@ pmap("I", function()
   paw.roll_draw.step_next()
   keymap.set_mode("i")
 end, "Step input: notes played on a MIDI keyboard go in at the cursor")
-pmap("x", function()
-  local clip = roll:clip()
-  local moves = clip and paw.controls.remove(clip.id) or 0
-  if moves == 0 then keymap.normal("din") end
-end, "Delete the note, or the controller moves chosen with the pointer")
+pmap(
+  "x",
+  function(ctx)
+    local clip = roll:clip()
+    local moves = clip and paw.controls.remove(clip.id) or 0
+    if moves > 0 then return end
+    local register = ctx.register and '"' .. ctx.register or ""
+    keymap.normal(register .. (ctx.count and tostring(ctx.count) or "") .. "din")
+  end,
+  "Delete the note, or the controller moves chosen with the pointer",
+  {
+    action = "edit.delete_note",
+  }
+)
 pmap("gA", function()
   local clip = roll:clip()
   if clip then paw.frontend.act.select_all_notes(clip.id) end
@@ -1370,8 +1382,18 @@ end, {
 pmap("D", function() keymap.normal("d$") end, "Delete to the end of the clip")
 pmap("C", function() keymap.normal("c$") end, "Change to the end of the clip")
 pmap("Y", function() keymap.normal("y$") end, "Yank to the end of the clip")
-pmap("p", function(ctx) roll:paste(keymap.getreg(ctx.register), false, ctx.count) end, "Paste after the note")
-pmap("P", function(ctx) roll:paste(keymap.getreg(ctx.register), true, ctx.count) end, "Paste at the cursor")
+pmap(
+  "p",
+  function(ctx) roll:paste(keymap.getreg(ctx.register), false, ctx.count) end,
+  "Paste after the note",
+  { action = "edit.paste" }
+)
+pmap(
+  "P",
+  function(ctx) roll:paste(keymap.getreg(ctx.register), true, ctx.count) end,
+  "Paste at the cursor",
+  { action = "edit.paste_before" }
+)
 --- The note under the cursor: where it starts and ends, in ticks of the song.
 local function note_ticks()
   local note = roll:note_at(roll.pitch, roll:beat())

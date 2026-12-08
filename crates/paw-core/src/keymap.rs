@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) use actions::{Action, Over, part_of, set_part, set_tick};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
 pub(crate) use registers::{Change, Registers};
-pub(crate) use roll::{Aimed, RollMotion, RollNative, RollTarget, aim};
+pub(crate) use roll::{Aimed, RollMotion, RollNative, RollTarget, aim, roll_cursor_at};
 pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
