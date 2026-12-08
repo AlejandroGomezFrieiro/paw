@@ -1,10 +1,10 @@
 ---
 id: TASK-625
 title: ':helpgrep searches the help sources in Rust'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-08T16:18:00Z'
+updated_date: '2026-12-08T19:51:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -36,3 +36,9 @@ ADR 0126 point 4 (TASK-615): :helpgrep searches the source files with the kernel
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge c2f3fba0782e4 (2026-12-08), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
