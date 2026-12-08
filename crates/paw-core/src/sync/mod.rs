@@ -66,7 +66,7 @@ pub(crate) use self::devices::{TakesClips, install, is_host};
 pub use self::mapper::Mapper;
 pub use self::mirror::Mirror;
 pub(crate) use self::mirror::{SyncTarget, World};
-pub(crate) use self::stacks::{Generations, Results};
+pub(crate) use self::stacks::{Generations, Reading, Results};
 pub(crate) use self::mapper::Follow;
 pub use crate::events::ModelEvent;
 

@@ -817,13 +817,7 @@ end
 
 --- The clip that covers `beat`, if any. Where two clips overlap, the later clip wins.
 function Part:clip_at(beat: number): Clip
-  local found: integer
-  for _, clip in ipairs(api.clip_list(self.id)) do
-    if beat >= clip.start and beat < clip.start + clip.length then
-      found = clip.id
-    end
-  end
-  return wrap(clip_mt, found)
+  return wrap(clip_mt, api.clip_under(self.id, beat))
 end
 
 --- Peak level as linear `left, right`.

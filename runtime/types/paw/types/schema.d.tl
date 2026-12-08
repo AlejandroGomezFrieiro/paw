@@ -2121,6 +2121,47 @@ local record schema
     notes: integer
   end
 
+  record RollContext
+    key: integer
+    notes: {RollContextNote}
+    parts: {RollContextPart}
+  end
+
+  record RollContextAsk
+    active: integer
+    among: {integer}
+    drums: boolean
+    edited: {integer}
+    from: number
+    max: integer
+    only: {integer}
+    to: number
+    toggles: {RollContextToggle}
+  end
+
+  record RollContextNote
+    clip: integer
+    length: number
+    part: integer
+    pitch: integer
+    start: number
+    velocity: integer
+  end
+
+  record RollContextPart
+    color: string
+    drums: boolean
+    id: integer
+    index: integer
+    name: string
+    on: boolean
+  end
+
+  record RollContextToggle
+    on: boolean
+    part: integer
+  end
+
   record RollFolds
     hidden: {integer}
     mode: PitchFoldMode
@@ -2876,6 +2917,11 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollContext = RollContext
+    type RollContextAsk = RollContextAsk
+    type RollContextNote = RollContextNote
+    type RollContextPart = RollContextPart
+    type RollContextToggle = RollContextToggle
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollNative = RollNative

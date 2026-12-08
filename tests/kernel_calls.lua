@@ -1112,3 +1112,40 @@ test("a second motion before the end of the first pitch stops both pitches", fun
   T.advance(180)
   T.until_(function() return T.level(keys) < 0.005 end, "both pitches to stop")
 end)
+
+test("Enter on a clip opens the piano roll with its context and no call of clip_played or clip_list", function()
+  T.start({
+    parts = {
+      {
+        name = "Keys",
+        clips = { { name = "riff", start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } } },
+      },
+      {
+        name = "Bass",
+        clips = { { name = "low", start = 0, length = 8, notes = { { pitch = 36, start = 1, length = 1 } } } },
+      },
+      {
+        name = "Pad",
+        clips = { { name = "pad", start = 2, length = 4, notes = { { pitch = 72, start = 0, length = 1 } } } },
+      },
+    },
+    cursor = { part = 1, beat = 0 },
+  })
+  T.input("<Esc>")
+  local counted = { clip_played = 0, clip_list = 0 }
+  for name in pairs(counted) do
+    local real = api[name]
+    api[name] = function(...)
+      counted[name] = counted[name] + 1
+      return real(...)
+    end
+    T.after(function() api[name] = real end)
+  end
+  T.input("<CR>")
+  eq(paw.ui.focused, "pianoroll", "Enter opened the roll")
+  local behind = {}
+  for _, n in ipairs(paw.roll_clips.context()) do
+    behind[#behind + 1] = n.pitch .. "@" .. n.start
+  end
+  eq({ counted.clip_played, counted.clip_list, table.concat(behind, " ") }, { 0, 0, "36@1 72@2" }, "the notes behind")
+end)
