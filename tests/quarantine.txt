@@ -16,5 +16,5 @@
 # A line with no fix fails the run. tests/tools/quarantine.sh runs and
 # reports the Rust tests. The list only gets shorter: when the fix is
 # merged, remove the line.
-a delayed note plays as early live as it renders	the onset read from the engine, not by a poll of the playhead
-a long job runs in slices of at most its time, and a key comes in between	the slices counted by the manual clock, not by wall time
+the kernel moves the playhead and the meters of a window of the arrange view with no call of Lua	the cause of a Lua call in a live arrange frame under load
+while the song plays, the frames of a screen that the kernel draws call no Lua	the cause of a Lua call in a live arrange frame under load

@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-08T01:20:00Z'
+updated_date: '2026-12-08T06:02:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -67,4 +67,6 @@ On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 12-08: 3a-2 at 7d37493: the kernel paints windows of plain part rows and the master head; groups, closing lines, fold rows, time and block folds, rows in place and nested windows still decline. Decided: the kernel makes the highlight groups of the part colors (3a-3).
 
 12-08: 3a-2 merged (4b3bb03). 3a-3 (kernel overlays) building.
+
+12-08: step 3a-3 merged (6ac3e3f): overlays, playhead, hues, meter holds in the kernel. The screen test fix: the check starts at the frame after the option change. 3a-4 building: no whole Lua frame for a cursor move.
 <!-- SECTION:NOTES:END -->

@@ -341,15 +341,18 @@ end)
 
 test("a delayed note plays as early live as it renders", function()
   local t = delayed()
+  local engine = api.engine_get()
+  local beats_per_block = (engine.buffer_size or 512) / (engine.sample_rate or 48000) * paw.project.tempo / 60
   paw.flush()
   paw.transport.seek(0)
   paw.transport.play()
-  -- The staccato's beat is 2; it should be heard from 1.8 on.
-  -- The playhead is read after the level, so it is at the onset or past it.
+  local first = api.blocks()
+  -- The staccato's beat is 2; it should be heard from 1.8 on. The blocks
+  -- that the engine played give the time, so a late poll changes nothing.
   local heard = T.until_(function()
     local on = T.level(t) > 0.2
-    local pos = paw.transport.position
-    return pos > 1.2 and on and pos
+    local elapsed = (api.blocks() - first) * beats_per_block
+    return elapsed > 1.2 and on and elapsed
   end, "the staccato to be heard")
   T.stop()
   eq(heard >= 1.75 and heard < 1.97, true, "heard before its beat, from about 1.8: " .. tostring(heard))
@@ -359,10 +362,11 @@ test("a delayed note plays as early live as it renders", function()
   T.after(function() paw.transport.loop_enabled = false end)
   paw.transport.seek(1)
   paw.transport.play()
+  first = api.blocks()
   local onsets, was = {}, false
   T.until_(function()
     local on = T.level(t) > 0.2
-    local pos = paw.transport.position
+    local pos = 1 + ((api.blocks() - first) * beats_per_block) % 2
     -- (What the meter still shows from before is passed over.)
     if on and not was and pos > 1.5 then onsets[#onsets + 1] = pos end
     was = on
