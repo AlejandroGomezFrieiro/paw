@@ -9,6 +9,46 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-08: one sweep reads the chords of the whole song
+
+Base: main at 17596f1. New: the branch where the reader of the chords puts
+each note on the grid once, sorts the notes and their ends by their step
+on the grid (a radix sort, one pass on this song), finds the lowest pitch
+over time in one sweep, and walks the bars with a cursor. The old reader
+sorted the notes of each window two times and found the lowest pitch of
+each piece again. The reading is the same to the last bit (a property and
+a table of songs compare it with the old reader). Release builds
+(`bench/build.sh`), the large project of `bench/profile/project.lua`
+(64 parts, 2 000 clips, 50 000 notes, 248 windows). Raw numbers:
+`results/whole-reading-2026-12-08.jsonl`.
+
+`run.sh layers --counters --reps 1`, three runs each, `api:harmony_revision`:
+
+| Key | Base | New |
+| --- | ---: | ---: |
+| `:%quantize 1/4` | 92.34 / 92.31 / 92.26 M | 45.11 / 45.02 / 45.06 M |
+| `u` after it | 109.01 / 109.12 / 108.98 M | 48.01 / 47.75 / 47.81 M |
+| `dd` | 13.93 / 13.93 / 13.93 M | 9.51 / 9.51 / 9.50 M |
+| `x` | 2.82 / 2.83 / 2.82 M | 2.62 / 2.61 / 2.61 M |
+
+Load (1 minute) 17.2 to 26.7 for the base and 35.6 to 38.7 for the new
+runs, on 24 cores. The counts are instructions, so the load does not
+change them (spread under 0.6 %).
+
+`valgrind --tool=callgrind` of `Harmony::update` (the reading of the whole song, then
+`path_of` and `key_path`):
+
+| Step | Base | New |
+| --- | ---: | ---: |
+| `SongReading::whole` after `harmony_reset` | 92.7 M | 27.5 M |
+| the same after `:%quantize 1/4` | 76.1 M | 25.1 M |
+| `path_of` + `key_path` | 1.9 M | 1.9 M |
+| `Harmony::update` of `u` | 114.6 M | 49.6 M |
+
+The rest of `u` and `:%quantize`: the changes of each note
+(`Changes::replace`, 7.4 M) and the sort of the notes of each clip
+(5.0 M), which the update does not use when it reads the song whole.
+
 ## 2026-12-08: a bar is described again only when its stamp changes
 
 Base: main at 7b991a3. New: the branch where a live frame describes the
