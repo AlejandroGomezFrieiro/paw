@@ -135,7 +135,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 }
                 let session = sh.session.borrow();
                 let project = &session.doc.project;
-                events.extend(views.take_events().into_iter().map(|mut event| {
+                let mut told = sh.turn_end.take_told();
+                told.extend(views.take_events());
+                events.extend(told.into_iter().map(|mut event| {
                     if let KernelEvent::ScopeChanged(changed) = &mut event {
                         changed.find_group(|id| project.part(id).is_some());
                     }

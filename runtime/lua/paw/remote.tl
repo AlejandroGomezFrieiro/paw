@@ -348,6 +348,7 @@ M.methods["frontend.watch"] = function(client: integer, opts: WatchOptions): boo
   end
   local interval = type(opts) == "table" and tonumber(opts.interval) or 33
   watchers[client] = {revision = -1, sent = {}, interval = math.max(16, interval)}
+  api.turn_on_redraw("frontend.state", true)
   -- A window has a seat of its own, unless it shares the instance's (one
   -- that started its kernel itself, and is the instance's only face).
   if not (type(opts) == "table" and opts.seat == "instance") then
@@ -394,6 +395,7 @@ end as Method
 
 M.methods["frontend.unwatch"] = function(client: integer): boolean
   watchers[client] = nil
+  api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
   retime()
   seats.close(client, "window")
   return true
@@ -406,6 +408,7 @@ function M.closed(client: integer)
   sequence[client] = nil
   if watchers[client] then
     watchers[client] = nil
+    api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
     retime()
     seats.close(client, "window")
   end

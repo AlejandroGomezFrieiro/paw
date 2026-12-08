@@ -593,6 +593,77 @@ test("a move gives Lua no event with no listener, and one event to a listener of
   eq(T.input("j").events, 0, "j after the listener went")
 end)
 
+--- Each row: what waits for Lua at the end of the turn, the keys, the
+--- calls of `close_turn` that they give, and whether the handler heard
+--- its event. A connection that watches the state is in tests/frontend.lua.
+test("the end of a turn calls Lua only for a listener, an edit hook, a key of Lua or a watched screen", function()
+  local rows = {
+    { what = "nothing", keys = "jkwb", calls = 0 },
+    { what = "a listener of cursor.moved", keys = "j", calls = 1, event = "cursor.moved", heard = true },
+    { what = "an edit hook", keys = "dd", calls = 1, event = "edit.after", heard = true },
+    { what = "a key that Lua takes", keys = "l", calls = 1 },
+    { what = "a connection that watches the scenes", keys = "j", calls = 1, scenes = true },
+    { what = "a connection that watched the scenes and stopped", keys = "j", calls = 0, scenes = true, stops = true },
+  }
+  local handle
+  local function stop()
+    if handle then paw.off(handle) end
+    handle = nil
+    paw.remote.methods["scene.unwatch"](77)
+  end
+  T.after(stop)
+  for _, row in ipairs(rows) do
+    song()
+    local heard = 0
+    if row.event then handle = paw.on(row.event, function() heard = heard + 1 end) end
+    if row.scenes then paw.remote.methods["scene.watch"](77, { cell = { 8, 16 } }) end
+    if row.stops then paw.remote.methods["scene.unwatch"](77) end
+    local calls = T.input(row.keys)
+    stop()
+    eq({ calls.close_turn, heard > 0 }, { row.calls, row.heard or false }, row.what .. ": " .. row.keys)
+  end
+end)
+
+test("w and x on the automation lane row that j moved onto in the kernel run the keys of the lane", function()
+  local parts = song()
+  local lane = parts[1]:automate("volume")
+  lane:add(2, -6)
+  lane:add(6, 0)
+  paw.lanes.open(parts[1], true)
+  T.input("jwx")
+  eq(
+    { paw.cursor.tick / paw.timegrid.TPQ, lane:points()[1][1], #lane:points(), #parts[1]:clips() },
+    { 2, 6, 1, 2 },
+    "w went to the next point, x took it away and left the clips"
+  )
+end)
+
+--- `w` is a motion of the kernel in the arrange view: a map of `w` in the
+--- scope of the take lane row must win there.
+test("a key on the take lane row that j moved onto in the kernel finds the keys of the take lane", function()
+  local parts = song()
+  paw.takes.new(parts[1]:clips()[1].id)
+  paw.takes.show_lanes(parts[1].id, true)
+  local ran = 0
+  paw.keymap.set("w", function() ran = ran + 1 end, { view = "arrange.take" })
+  T.after(function() paw.keymap.del("w", { view = "arrange.take" }) end)
+  T.input("jw")
+  eq(ran, 1, "w ran the map of the take lane")
+end)
+
+test("a scroll that a frame makes reaches its listener at the end of the turn of the frame", function()
+  local parts = {}
+  for i = 1, 60 do
+    parts[i] = { name = "P" .. i }
+  end
+  T.start({ parts = parts })
+  local heard = {}
+  local handle = paw.on("view.scrolled", function(scroll) heard[#heard + 1] = scroll.top end)
+  T.after(function() paw.off(handle) end)
+  T.input("G")
+  eq(#heard, 1, "G scrolled the arrange view to the last part")
+end)
+
 test("a scroll gives Lua no event with no listener, and one event to a listener of view.scrolled", function()
   two_parts()
   eq(T.input("zl").events, 0, "zl with no listener")

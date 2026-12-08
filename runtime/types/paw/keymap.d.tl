@@ -146,6 +146,7 @@ local record M
   shada_project: function(): marks.ProjectPlaces
   shada_set_project: function(data: marks.ProjectPlaces)
   scopes: function(): {string}
+  view_scopes: function(): {string}
 
   metamethod __call: function(M, lhs: string, rhs: Rhs, opts?: MapOptions)
   expand: function(lhs: string): string
