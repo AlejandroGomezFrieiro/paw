@@ -4382,6 +4382,25 @@
     ],
     "type": "string"
   },
+  "HeadScope": {
+    "additionalProperties": false,
+    "description": "The scope of the keys of the head that draws the row of one part.",
+    "properties": {
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "scope": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "part",
+      "scope"
+    ],
+    "type": "object"
+  },
   "HeardLanes": {
     "description": "The clip lanes whose inputs the strip of a part plays.",
     "properties": {
@@ -6332,7 +6351,7 @@
         "description": "The view is the piano roll: the kernel runs its motions, the\noperators `d` and `y` with the motions of the roll and the note\nobjects, and `x`, `p` and `P`. It gives each other key of a binding\nto Lua."
       },
       "scopes": {
-        "description": "The scopes of the bindings, from the most specific (`paw.keymap.scopes`).",
+        "description": "The scopes of the bindings, from the most specific\n(`paw.keymap.scopes`). In the arrange view (no `roll`) the scope of\nthe cursor's row is not in it: the kernel puts it first at each key\n(`RowAt`), so a move that the kernel takes changes it.",
         "items": {
           "type": "string"
         },

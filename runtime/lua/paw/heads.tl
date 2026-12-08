@@ -41,6 +41,8 @@ local folds = require("paw.folds")
 local kernel = require("paw.events.kernel")
 local lane_derive = require("paw.lane_derive")
 local producers = require("paw.producers")
+local native = require("paw.keymap.native")
+local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -227,6 +229,8 @@ local generation = 0
 --- `returns_folds` and the subproject `returns_nest` that the window shows.
 local returns: {integer: boolean} = {}
 local returns_folds, returns_nest = -1, -1
+--- The names of the heads that have keys.
+local keyed: {string: boolean} = {}
 local function changed()
   generation = generation + 1
   returns = {}
@@ -248,6 +252,7 @@ M.heads = registry.new(
           "<localleader>" .. key.lhs, key_runner(key), {view = scope_of(name), desc = key.desc, ext = head.ext}
         )
       end
+      keyed[name] = head and head.keys and #head.keys > 0 or nil
       M.out[name] = nil
       changed()
       api.ui_redraw()
@@ -930,6 +935,36 @@ function M.scope(part: integer): string
   local head = M.of(M.subject(part))
   return head and head.keys and #head.keys > 0 and scope_of(head.name) or nil
 end
+
+--- What the kernel was last told of the heads of each window: the
+--- generations and the row map that the scopes came from.
+local told: {integer: string} = {}
+
+--- Tell the kernel the scope of the keys of the head of each part of the
+--- arrange view in the window `window`, when a head, the project, a fold
+--- or the rows changed since the last time. The kernel puts the scope of
+--- the cursor's row first when it looks up a key (`paw.api.keymap_row_scope`).
+function M.tell_scopes(window: integer)
+  local map = view_state.row_map(window)
+  local stamp = string.format("%d %d %s", generation, folds.generation, tostring(map))
+  if told[window] == stamp then
+    return
+  end
+  told[window] = stamp
+  local list: {types.HeadScope} = {}
+  if next(keyed) and map then
+    local parts: {integer} = {table.unpack(map.parts)}
+    parts[#parts + 1] = map.master
+    for _, part in ipairs(parts) do
+      local scope = M.scope(part)
+      if scope then
+        list[#list + 1] = {part = part, scope = scope}
+      end
+    end
+  end
+  api.keymap_head_scopes(window, list)
+end
+native.head_scopes = M.tell_scopes
 
 --- The lines that `K` shows about the head of a part's row. When no
 --- extension here defines the head that the row asks for, or the head is

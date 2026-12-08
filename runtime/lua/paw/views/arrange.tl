@@ -1679,14 +1679,10 @@ end
 --- take lane row the take's. On a part's row the keys of its head come
 --- first (paw/heads.tl).
 function view:subscope(): string | {string}
-  if paw.cursor.lane_id() then
-    return "arrange.lane"
-  end
-  if paw.cursor.take() then
-    return "arrange.take"
-  end
-  local part = paw.cursor.part_id()
-  return part and heads.scope(part) or nil
+  local win = paw.scope.window()
+  local window = win and win.id or 0
+  heads.tell_scopes(window)
+  return api.keymap_row_scope(window, paw.cursor.part_id())
 end
 
 --- What a window of the arrange view shows besides what events announce

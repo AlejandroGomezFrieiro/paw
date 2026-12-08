@@ -42,6 +42,10 @@ local record M
   roll: function(): types.RollNative
   --- The window of that roll.
   roll_window: function(): integer
+  --- Tell the kernel the scopes of the keys of the heads of the arrange
+  --- view in the window `window`, when they changed (paw/heads.tl sets
+  --- it): the kernel puts the scope of the cursor's row first.
+  head_scopes: function(window: integer)
 end
 
 --- True when the kernel can take the keys of the arrange view: it has
@@ -72,11 +76,14 @@ function M.shape(): types.Native
   if not (win or roll) then
     return nil
   end
+  if win and M.head_scopes then
+    M.head_scopes(win.id)
+  end
   local status = paw.statusline
   local focused = paw.ui.focused
   return {
     roll = roll,
-    scopes = keymap.scopes(),
+    scopes = win and keymap.view_scopes() or keymap.scopes(),
     hint_delay = opt.hint_delay,
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,

@@ -546,6 +546,37 @@ test("the end of a turn calls Lua only for a listener, an edit hook, a key of Lu
   end
 end)
 
+test("w and x on the automation lane row that j moved onto in the kernel run the keys of the lane", function()
+  local parts = song()
+  local lane = parts[1]:automate("volume")
+  lane:add(2, -6)
+  lane:add(6, 0)
+  paw.lanes.open(parts[1], true)
+  local moved = T.input("j")
+  T.input("w")
+  local beat = paw.cursor.tick / paw.timegrid.TPQ
+  T.input("x")
+  eq(
+    { moved.close_turn, beat, #lane:points(), #parts[1]:clips() },
+    { 0, 2, 1, 2 },
+    "j ran no Lua, w went to the next point, x took it away and left the clips"
+  )
+end)
+
+--- `w` is a motion of the kernel in the arrange view: a map of `w` in the
+--- scope of the take lane row must win there.
+test("a key on the take lane row that j moved onto in the kernel finds the keys of the take lane", function()
+  local parts = song()
+  paw.takes.new(parts[1]:clips()[1].id)
+  paw.takes.show_lanes(parts[1].id, true)
+  local ran = 0
+  paw.keymap.set("w", function() ran = ran + 1 end, { view = "arrange.take" })
+  T.after(function() paw.keymap.del("w", { view = "arrange.take" }) end)
+  local moved = T.input("j")
+  T.input("w")
+  eq({ moved.close_turn, ran }, { 0, 1 }, "j ran no Lua, and w ran the map of the take lane")
+end)
+
 test("a scroll that a frame makes reaches its listener at the end of the turn of the frame", function()
   local parts = {}
   for i = 1, 60 do

@@ -272,6 +272,7 @@ local record api
    keymap_get: function(mode: types.Mode, scope: string, keys: string): integer
    keymap_group: function(scope: string, keys: {string}, name?: string)
    keymap_groups: function(): {string: {string: string}}
+   keymap_head_scopes: function(window: integer, scopes: {types.HeadScope})
    keymap_held: function(mode: types.Mode, scopes: {string}, key: string): boolean
    keymap_ids: function(mode?: types.Mode, scope?: string): {integer}
    keymap_leaders: function(leader: {string}, local_: {string})
@@ -279,6 +280,7 @@ local record api
    keymap_native: function(native?: types.Native)
    keymap_put: function(mode: types.Mode, scope: string, origin: types.Origin, binding: types.Binding)
    keymap_remove: function(mode: types.Mode, scope: string, origin: types.Origin, keys: {string})
+   keymap_row_scope: function(window: integer, part?: integer): string
    keymap_typing: function(): types.Typing
    keymap_typing_take: function(): types.Typing
    keys_reader_set: function(view?: string)

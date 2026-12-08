@@ -1193,6 +1193,11 @@ local record schema
     y: integer
   end
 
+  record HeadScope
+    part: integer
+    scope: string
+  end
+
   record HeardLanes
     audio: integer
     midi: integer
@@ -2910,6 +2915,7 @@ local record schema
     type HarmonyReading = HarmonyReading
     type HarmonySongNote = HarmonySongNote
     type HeadHit = HeadHit
+    type HeadScope = HeadScope
     type HeardLanes = HeardLanes
     type HuePalette = HuePalette
     type InPlace = InPlace

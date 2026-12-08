@@ -386,6 +386,7 @@ local record M
   shada_project: function(): marks.ProjectPlaces
   shada_set_project: function(data: marks.ProjectPlaces)
   scopes: function(): {string}
+  view_scopes: function(): {string}
 
   metamethod __call: function(M, lhs: string, rhs: Rhs, opts?: MapOptions)
 end
@@ -1116,11 +1117,17 @@ function M.scopes(): {string}
       out[#out + 1] = sub as string
     end
   end
-  if name then
-    out[#out + 1] = name
+  for _, s in ipairs(M.view_scopes()) do
+    out[#out + 1] = s
   end
-  out[#out + 1] = "global"
   return out
+end
+
+--- The scopes of `scopes()` without the part of the view at the cursor:
+--- the focused view, then all views.
+function M.view_scopes(): {string}
+  local name = paw.ui.focused
+  return name and {name, "global"} or {"global"}
 end
 
 --- Every mapping that can be typed while `view` has focus, each once:
