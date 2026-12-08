@@ -5,16 +5,15 @@
 #
 # Needs the plugin: `nix build .#paw-sampler -o target/paw-sampler` (or
 # SAMPLER pointing at such a build). The library is made from the plugin's
-# own test sounds (sines), under names that read as a library would, in a
-# directory of its own in /tmp, so that the path the picker shows is short.
+# own test sounds (sines), under names that read as a library would, in the
+# scratch home, so that the path the picker shows is short and neutral.
 . "$MAKE/rig.sh"
 SAMPLER=${SAMPLER:-$ROOT/target/paw-sampler}
 if [ ! -x "$SAMPLER/bin/paw-sampler" ]; then
   echo "tui-sampler: skipped: needs the plugin (nix build .#paw-sampler -o target/paw-sampler)"
   exit 0
 fi
-TOP=$(mktemp -d)
-LIB=$TOP/instruments
+LIB=$D/home/instruments
 "$SAMPLER/bin/paw-sampler" fixtures "$LIB/fx" >/dev/null || exit 1
 mkdir -p "$LIB/Strings" "$LIB/Keys" "$LIB/Pads" "$LIB/Plucks"
 cp "$LIB/fx/ks.sfz" "$LIB/Strings/Violins KS.sfz"
@@ -43,5 +42,6 @@ cap "Typing narrows the list; Enter keeps the instrument, as one undo step"
 TYPE_DELAY=180 typ "viol"; pause 1.8; key Return; pause 1.0
 cap ":sampler.info says what it plays: its range and articulations"
 key colon; TYPE_DELAY=90 typ "sampler.info"; key Return; pause 2.0
+cap "2u undoes the edits, and the scene starts again"
+TYPE_DELAY=150 typ "2"; key u; pause 1.0; keys 0.2 4 G; pause 1.0
 rec_stop
-rm -rf "$TOP"

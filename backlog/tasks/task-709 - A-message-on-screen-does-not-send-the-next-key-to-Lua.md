@@ -1,10 +1,10 @@
 ---
 id: TASK-709
 title: A message on screen does not send the next key to Lua
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T01:58:00Z'
-updated_date: '2026-12-08T13:40:00Z'
+updated_date: '2026-12-08T14:34:00Z'
 labels:
   - agent:worker
 milestone: m-23

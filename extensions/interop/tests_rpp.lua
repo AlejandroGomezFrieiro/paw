@@ -87,6 +87,20 @@ test("rpp: a file parses and writes back byte for byte", function()
   eq(fmt.write(fmt.parse(odd)), odd, "odd spacing")
 end)
 
+test("rpp: the messages name a file in the home folder with a tilde", function()
+  load()
+  local home = T.home()
+  T.write_file(home .. "/tilde-song.rpp", T.read_file(FIXTURES .. "song.rpp"))
+  local function said()
+    local all = paw.ui.messages()
+    return all[#all].text
+  end
+  paw.formats.import(home .. "/tilde-song.rpp")
+  eq(said():match("^opened (%S+):"), "~/tilde-song.rpp", "the import message")
+  paw.formats.export(home .. "/tilde-out.rpp")
+  eq(said(), "wrote ~/tilde-out.rpp", "the export message")
+end)
+
 test("rpp: tokens, quotes and numbers", function()
   local fmt = load().format
   local doc = fmt.parse(T.read_file(FIXTURES .. "format.rpp"))

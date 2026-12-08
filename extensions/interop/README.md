@@ -17,7 +17,7 @@ made](#how-a-format-is-made) describes it.
 paw.ext.load("/path/to/paw/extensions/interop")   -- or link it into ~/.config/paw/extensions
 ```
 
-![A REAPER project opened with :e and the list of what could not be carried over, then the project itself, and :w writes it back as .rpp](images/tui-rpp.gif)
+![A REAPER project is open. :w writes it back as .rpp, and :e! reads it again, with the list of what could not be carried over](images/tui-rpp.gif)
 
 ## Try it
 
