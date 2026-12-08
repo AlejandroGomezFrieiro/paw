@@ -272,14 +272,14 @@ impl Frame<'_> {
             return Ok(true);
         }
         self.background(window);
-        let (surfaces, live) = {
+        let (strips, live) = {
             let grid = self.grid.borrow();
-            (grid.surfaces.len(), grid.live.len())
+            (grid.strips.len(), grid.live.len())
         };
         views.draw(index)?;
         let grid = self.grid.borrow();
         let mut kept = self.kept.borrow_mut();
-        let cells = stamp.filter(|_| grid.surfaces.len() == surfaces).and_then(|stamp| Some((stamp, grid.keep(area)?)));
+        let cells = stamp.filter(|_| grid.strips.len() == strips).and_then(|stamp| Some((stamp, grid.keep(area)?)));
         match cells {
             Some((stamp, cells)) => {
                 let parts: Vec<_> = (live..grid.live.len()).filter_map(|i| grid.live_part(i)).collect();
@@ -396,7 +396,7 @@ mod tests {
             let mut grid = self.grid.borrow_mut();
             grid.text(area, area.x, area.y, self.text, Style::default());
             if self.pixels {
-                grid.surface("pixels", area, (1, 1), true);
+                grid.strip("pixels", area, (1, 1), true);
             }
             Ok(())
         }

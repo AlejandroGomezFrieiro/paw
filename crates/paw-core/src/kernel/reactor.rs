@@ -955,7 +955,7 @@ impl<'a> Reactor<'a> {
             let mut drawn_move = false;
             let can_live = {
                 let grid = self.shared.screen.grid.borrow();
-                live_only && !grid.live.is_empty() && grid.surfaces.is_empty()
+                live_only && !grid.live.is_empty() && grid.strips.is_empty()
             };
             if moves_here && !crate::lua_heap::full(self.lua) {
                 self.shared.screen.cursor.set(kept.cursor);

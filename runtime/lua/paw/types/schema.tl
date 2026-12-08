@@ -1758,6 +1758,13 @@ local record schema
     row: integer
   end
 
+  --- The place in the window where the `info` of the box of the cursor
+  --- shows, and its style.
+  record InfoSlot
+    rect: {number}
+    style: SceneStyle
+  end
+
   --- How a binding joins the dot repeat and the undo steps. Lua declares it
   --- for each binding; the kernel and a test read it from the binding.
   record Joins
@@ -3655,6 +3662,9 @@ local record schema
   record SceneNode
     --- A live value the frontend moves it by (`position`, `meter:12`).
     bind: string
+    --- Or the content key of a drawing too big to send each time, which a
+    --- frontend asks for once (`scene.blob`).
+    blob: string
     ch: string
     --- What it is cut to, in its parent's space; its parent's cut without.
     clip: {number}
@@ -3663,13 +3673,22 @@ local record schema
     --- Its name, unique in the scene: what it is kept and diffed by.
     k: string
     kids: {string}
+    --- The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
+    --- big, which a frontend scales to the node's.
+    ops: base.PictureOps
     props: base.SceneProps
+    px: {number}
     --- Where it is, in units of its parent's space.
     r: {number}
     role: string
     s: SceneStyle
     t: SceneNodeT
     text: string
+    --- Under the cells drawn in its rectangle (their backgrounds under it,
+    --- their text over it), as `buf:strip` with `under` keeps it; else over.
+    under: boolean
+    x: SceneAxis
+    y: SceneAxis
   end
 
   --- A drawing over a node's rectangle.
@@ -3903,34 +3922,64 @@ local record schema
 
   --- The drawing of a surface and its boxes.
   record Surface
+    --- The boxes in the order of the page: the only order of the motions.
     boxes: {SurfaceBox}
+    --- Where the kernel writes the `info` of the box of the cursor, in
+    --- cells of the window.
+    info: InfoSlot
+    --- The links between boxes (the wires of a graph).
+    links: {SurfaceLink}
     --- The nodes of the drawing, each with the keys of its kids.
     nodes: {SceneNode}
+    --- The keys of the nodes at the top that do not scroll (a title bar),
+    --- drawn after `root`, in cells of the window.
+    pinned: {string}
     --- The axes of the view when the surface uses its plane: then the
     --- rectangles of the nodes and the boxes are in the domain of the
     --- plane (beats along x, and pitch or rows along y).
     plane: ScenePlane
-    --- The keys of the nodes at the top, in the order of drawing.
+    --- The keys of the nodes at the top that scroll, in the order of
+    --- drawing.
     root: {string}
     --- The size in cell units.
     size: {number}
+    --- The rectangle of the window where the part that scrolls shows, in
+    --- cells of the window. The whole window when it is not given.
+    viewport: {number}
   end
 
   --- An object of a surface that a cursor or a pointer can reach: a note
-  --- head, a measure, a handle of a curve.
+  --- head, a measure, a handle of a curve, a card. The first box of an id in
+  --- the order of the page is the stop of the id. A later box of the same id
+  --- is an echo: the cursor shows on it, but a motion does not stop on it.
   record SurfaceBox
     --- The beat of the object, for the motions to a beat and the playhead.
     beat: number
     --- The id of the object, which the view knows it by.
     id: integer
+    --- A short text that shows in the `info` slot while the cursor is on
+    --- the box, and that `K` shows.
+    info: string
     --- The kind of the object: the motions over boxes go to the next box
     --- of a kind (`note`, `rest`, `measure`).
     kind: string
+    --- More rectangles of the same box, in the space of the surface (a
+    --- wire over many cells).
+    more: {{number}}
     --- Where the box is, in the space of the surface.
     rect: {number}
     --- The row of the object (a line of a staff, a pitch), for the motions
     --- up and down.
     row: number
+  end
+
+  --- A link from one box to another, by their ids.
+  record SurfaceLink
+    from: integer
+    --- What the link is (`audio`, `master`): the motions along links can
+    --- take only one kind.
+    kind: string
+    to: integer
   end
 
   --- The tab line as Lua describes it.
@@ -4551,6 +4600,7 @@ local record schema
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
+    type InfoSlot = InfoSlot
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -4701,6 +4751,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent

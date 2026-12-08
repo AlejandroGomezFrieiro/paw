@@ -222,7 +222,7 @@ pub(crate) fn bars_frame(shared: &Shared) {
 pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
     let parts = {
         let mut grid = shared.screen.grid.borrow_mut();
-        if !grid.surfaces.is_empty() || shared.screen.bars.live_lua.get() || !grid.live_all_kernel() {
+        if !grid.strips.is_empty() || shared.screen.bars.live_lua.get() || !grid.live_all_kernel() {
             return Ok(false);
         }
         grid.live_restore();

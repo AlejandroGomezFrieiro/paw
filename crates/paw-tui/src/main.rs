@@ -366,7 +366,7 @@ enum Incoming {
 /// there, the drawing names them by key.
 fn fetch_pixels(connection: &mut rpc::Connection, grid: &paw_core::grid::Grid) {
     use paw_raster::pixels;
-    for surface in &grid.surfaces {
+    for surface in &grid.strips {
         for key in pixels::keys_in(&surface.ops) {
             if pixels::get(key).is_none()
                 && let Some(pixmap) = connection.call("scene.pixels", serde_json::json!([key])).ok().as_ref().and_then(pixels::from_blob)

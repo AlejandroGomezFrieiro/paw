@@ -1239,6 +1239,11 @@ local record schema
     row: integer
   end
 
+  record InfoSlot
+    rect: {number}
+    style: SceneStyle
+  end
+
   record Joins
     repeats: Repeat
     undo: Undo
@@ -2345,17 +2350,23 @@ local record schema
 
   record SceneNode
     bind: string
+    blob: string
     ch: string
     clip: {number}
     hit: base.Hit
     k: string
     kids: {string}
+    ops: base.PictureOps
     props: base.SceneProps
+    px: {number}
     r: {number}
     role: string
     s: SceneStyle
     t: SceneNodeT
     text: string
+    under: boolean
+    x: SceneAxis
+    y: SceneAxis
   end
 
   record ScenePicture
@@ -2514,18 +2525,30 @@ local record schema
 
   record Surface
     boxes: {SurfaceBox}
+    info: InfoSlot
+    links: {SurfaceLink}
     nodes: {SceneNode}
+    pinned: {string}
     plane: ScenePlane
     root: {string}
     size: {number}
+    viewport: {number}
   end
 
   record SurfaceBox
     beat: number
     id: integer
+    info: string
     kind: string
+    more: {{number}}
     rect: {number}
     row: number
+  end
+
+  record SurfaceLink
+    from: integer
+    kind: string
+    to: integer
   end
 
   record TabRowIn
@@ -2972,6 +2995,7 @@ local record schema
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
+    type InfoSlot = InfoSlot
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -3122,6 +3146,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent

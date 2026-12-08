@@ -4561,6 +4561,28 @@
     ],
     "type": "object"
   },
+  "InfoSlot": {
+    "additionalProperties": false,
+    "description": "The place in the window where the `info` of the box of the cursor\nshows, and its style.",
+    "properties": {
+      "rect": {
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+      },
+      "style": {
+        "$ref": "#/$defs/SceneStyle"
+      }
+    },
+    "required": [
+      "rect"
+    ],
+    "type": "object"
+  },
   "InsertEdge": {
     "description": "What a change of the mode did to an insert: it began or ended, or a\nprompt that opened from insert mode held it, or closed and resumed it.",
     "enum": [
@@ -12275,8 +12297,27 @@
     "properties": {
       "boxes": {
         "default": [],
+        "description": "The boxes in the order of the page: the only order of the motions.",
         "items": {
           "$ref": "#/$defs/SurfaceBox"
+        },
+        "type": "array"
+      },
+      "info": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/InfoSlot"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Where the kernel writes the `info` of the box of the cursor, in\ncells of the window."
+      },
+      "links": {
+        "description": "The links between boxes (the wires of a graph).",
+        "items": {
+          "$ref": "#/$defs/SurfaceLink"
         },
         "type": "array"
       },
@@ -12285,6 +12326,13 @@
         "description": "The nodes of the drawing, each with the keys of its kids.",
         "items": {
           "$ref": "#/$defs/SceneNode"
+        },
+        "type": "array"
+      },
+      "pinned": {
+        "description": "The keys of the nodes at the top that do not scroll (a title bar),\ndrawn after `root`, in cells of the window.",
+        "items": {
+          "type": "string"
         },
         "type": "array"
       },
@@ -12301,7 +12349,7 @@
       },
       "root": {
         "default": [],
-        "description": "The keys of the nodes at the top, in the order of drawing.",
+        "description": "The keys of the nodes at the top that scroll, in the order of\ndrawing.",
         "items": {
           "type": "string"
         },
@@ -12316,6 +12364,19 @@
         "maxItems": 2,
         "minItems": 2,
         "type": "array"
+      },
+      "viewport": {
+        "description": "The rectangle of the window where the part that scrolls shows, in\ncells of the window. The whole window when it is not given.",
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": [
+          "array",
+          "null"
+        ]
       }
     },
     "required": [
@@ -12325,7 +12386,7 @@
   },
   "SurfaceBox": {
     "additionalProperties": false,
-    "description": "An object of a surface that a cursor or a pointer can reach: a note\nhead, a measure, a handle of a curve.",
+    "description": "An object of a surface that a cursor or a pointer can reach: a note\nhead, a measure, a handle of a curve, a card. The first box of an id in\nthe order of the page is the stop of the id. A later box of the same id\nis an echo: the cursor shows on it, but a motion does not stop on it.",
     "properties": {
       "beat": {
         "description": "The beat of the object, for the motions to a beat and the playhead.",
@@ -12341,9 +12402,29 @@
         "minimum": 0,
         "type": "integer"
       },
+      "info": {
+        "description": "A short text that shows in the `info` slot while the cursor is on\nthe box, and that `K` shows.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "kind": {
         "description": "The kind of the object: the motions over boxes go to the next box\nof a kind (`note`, `rest`, `measure`).",
         "type": "string"
+      },
+      "more": {
+        "description": "More rectangles of the same box, in the space of the surface (a\nwire over many cells).",
+        "items": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "type": "array"
       },
       "rect": {
         "description": "Where the box is, in the space of the surface.",
@@ -12368,6 +12449,34 @@
       "id",
       "kind",
       "rect"
+    ],
+    "type": "object"
+  },
+  "SurfaceLink": {
+    "additionalProperties": false,
+    "description": "A link from one box to another, by their ids.",
+    "properties": {
+      "from": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "description": "What the link is (`audio`, `master`): the motions along links can\ntake only one kind.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "from",
+      "to"
     ],
     "type": "object"
   },
