@@ -2,7 +2,7 @@
 //! lowest pitch: each window sorted its notes and cut its pieces itself.
 //! The parity tests compare the reading of today with it, to the last bit.
 
-use super::{EPS, Evidence, Heard, Portion, Span, Tone, Weights, add, beat_of, classes, on_grid, share, weights_of};
+use super::{EPS, Evidence, GRID, Heard, Portion, Span, Tone, Weights, add, beat_of, classes, weights_of};
 
 /// The notes that can sound in a stretch that moves forward in time: the
 /// notes start in order, and each stretch starts at or after the one before.
@@ -171,4 +171,15 @@ pub(in crate::session::harmony) fn bar_weights(notes: &[Tone], bars: &[f64]) -> 
         }
     }
     hist
+}
+
+/// What a beat of `n` weighs, as the reading weighed it before.
+fn share(n: &Tone) -> f64 {
+    let off_beat = (n.start - (n.start + 0.5).floor()).abs() > 1e-6;
+    if off_beat && n.length < 0.5 { 0.5 } else { 1.0 }
+}
+
+/// `beat` on the grid of the weights, as the reading put it before.
+fn on_grid(beat: f64) -> f64 {
+    (beat * GRID).round() / GRID
 }

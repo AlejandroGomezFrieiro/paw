@@ -41,6 +41,16 @@ proptest! {
     }
 
     #[test]
+    fn the_rounding_is_the_rounding_of_the_standard_library(x in prop_oneof![
+        any::<f64>(),
+        (-1000..1000i32).prop_map(|halves| f64::from(halves) / 2.0),
+        (-1000..1000i32, -2..=2i32).prop_map(|(halves, ulps)| f64::from_bits((f64::from(halves) / 2.0).to_bits().wrapping_add_signed(i64::from(ulps)))),
+        -1.0..1.0f64,
+    ]) {
+        prop_assert_eq!(round(x).to_bits(), x.round().to_bits(), "{}", x);
+    }
+
+    #[test]
     fn a_sort_by_time_keeps_the_order_of_the_items_of_one_time(times in proptest::collection::vec(time(), 0..300)) {
         let mut items: Vec<(f64, usize)> = times.into_iter().zip(0..).collect();
         let mut stable = items.clone();

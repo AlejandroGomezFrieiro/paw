@@ -274,7 +274,7 @@ impl GridTone {
 
 /// What a beat of `n` weighs: a short note off the beat weighs half.
 fn share(n: &Tone) -> f64 {
-    let off_beat = (n.start - (n.start + 0.5).floor()).abs() > 1e-6;
+    let off_beat = (n.start - round(n.start)).abs() > 1e-6;
     if off_beat && n.length < 0.5 { 0.5 } else { 1.0 }
 }
 
@@ -289,22 +289,17 @@ fn order_of(x: f64) -> u64 {
 /// of the times that differs between them. Times on the grid of a song differ
 /// in few bytes.
 pub(super) fn sort_by_time<T: Copy>(items: &mut Vec<T>, time: impl Fn(&T) -> f64) {
-    let mut counts = [[0usize; 256]; 8];
-    for item in items.iter() {
-        for (count, byte) in counts.iter_mut().zip(order_of(time(item)).to_le_bytes()) {
-            count[usize::from(byte)] += 1;
-        }
-    }
+    let Some(first) = items.first().map(|item| order_of(time(item))) else { return };
+    let differ = items.iter().fold(0, |differ, item| differ | (order_of(time(item)) ^ first)).to_le_bytes();
     let mut sorted = items.clone();
-    for (place, count) in counts.iter().enumerate() {
-        if count.contains(&items.len()) {
-            continue;
-        }
+    for place in (0..8).filter(|&place| differ[place] != 0) {
         let mut next = [0usize; 256];
+        for item in items.iter() {
+            next[usize::from(order_of(time(item)).to_le_bytes()[place])] += 1;
+        }
         let mut sum = 0;
-        for (at, &n) in next.iter_mut().zip(count) {
-            *at = sum;
-            sum += n;
+        for at in &mut next {
+            (*at, sum) = (sum, sum + *at);
         }
         for item in items.iter() {
             let byte = usize::from(order_of(time(item)).to_le_bytes()[place]);
@@ -698,7 +693,8 @@ impl WindowReader {
     /// order and hold each note that sounds in the windows to read and in
     /// their beats.
     pub(crate) fn new(notes: &[Tone], step: f64) -> Self {
-        let tones: Vec<GridTone> = notes.iter().filter_map(GridTone::of).collect();
+        let mut tones = Vec::with_capacity(notes.len());
+        tones.extend(notes.iter().filter_map(GridTone::of));
         let lowest = Lowest::of(&tones);
         Self { tones, lowest, sweep: Sweep::default(), beats: Sweep::default(), step }
     }
@@ -969,7 +965,27 @@ const GRID: f64 = 1_048_576.0;
 
 /// `beat` on the grid of the weights of bars.
 fn on_grid(beat: f64) -> f64 {
-    (beat * GRID).round() / GRID
+    round(beat * GRID) / GRID
+}
+
+/// `x` rounded as [`f64::round`] rounds it, to the last bit, but with no
+/// call into the C library: the reading rounds each note three times.
+fn round(x: f64) -> f64 {
+    const WHOLE: f64 = 4_503_599_627_370_496.0;
+    if x.is_nan() || x.abs() >= WHOLE {
+        return x;
+    }
+    #[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "under 2^52 the cast is exact")]
+    let whole = x as i64 as f64;
+    let fraction = x - whole;
+    let rounded = if fraction >= 0.5 {
+        whole + 1.0
+    } else if fraction <= -0.5 {
+        whole - 1.0
+    } else {
+        whole
+    };
+    rounded.copysign(x)
 }
 
 /// Add pitch class `pc` from `s` to `e` to the bars it sounds in, times
@@ -1006,15 +1022,16 @@ fn weigh_bars(tones: &[GridTone], bars: &[f64]) -> Vec<Weights> {
     }
     let edges: Vec<f64> = bars.iter().map(|&b| on_grid(b)).collect();
     for n in tones {
-        let first = edges[1..].partition_point(|&end| end <= n.from);
-        for (weights, bar) in hist.iter_mut().zip(edges.windows(2)).skip(first) {
-            if bar[0] >= n.to {
+        let mut bar = edges[1..].partition_point(|&end| end <= n.from);
+        while let (Some(weights), Some(&[from, to])) = (hist.get_mut(bar), edges.get(bar..bar + 2)) {
+            if from >= n.to {
                 break;
             }
-            let amount = n.to.min(bar[1]) - n.from.max(bar[0]);
+            let amount = n.to.min(to) - n.from.max(from);
             if amount > 0.0 {
                 weights[usize::from(n.pitch % 12)] += amount;
             }
+            bar += 1;
         }
     }
     hist
