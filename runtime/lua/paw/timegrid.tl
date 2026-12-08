@@ -518,6 +518,14 @@ local function auto(zoom: number): Setting
   return note(beats, "auto")
 end
 
+local function default_seconds(tick: integer): number
+  return tick / TPQ / 2
+end
+
+local function default_tick_at(seconds: number): number
+  return seconds * 2 * TPQ
+end
+
 --- A grid from a spec. A setting that is no setting is an error.
 function M.new(spec: Spec): Grid
   local setting, why = M.parse(spec.setting)
@@ -544,8 +552,8 @@ function M.new(spec: Spec): Grid
     folds = spec.folds or {},
     lo = scope and scope.from or 0,
     hi = scope and scope.to or math.huge as integer,
-    seconds = spec.seconds or function(t: integer): number return t / TPQ / 2 end,
-    tick_at = spec.tick_at or function(s: number): number return s * 2 * TPQ end,
+    seconds = spec.seconds or default_seconds,
+    tick_at = spec.tick_at or default_tick_at,
   }
   return setmetatable(g, GridMeta)
 end

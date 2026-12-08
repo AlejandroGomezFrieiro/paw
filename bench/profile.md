@@ -64,6 +64,7 @@ The scratch folders of a run go to `$TMPDIR` (`/tmp` when it is not set).
 | `scope` | Adds regions (Intro, Verse with Verse A and Verse B in it, Chorus, End) and a group Strings of the first 16 parts after the start. The project file does not change. Then the keys of a scope in order: `znar`, moves, `zfar`, `zm`, `zr`, `znn`, `zw`, `)z`, `:%quantize 1/4` and `u`, the piano roll, `zW`, `znag`, moves, `zw`. | As `keys`, with the path of the scope after each key. Also the time of a full frame (`paw.api.ui_snapshot`, 40 frames after `j` or `k`) in the song, in the region and in the group: the median, smallest and largest value. |
 | `scope-keys` | The regions and the group of `scope`, with the window in Verse B. Then the keys of `--keys` one after another, `--times` rounds. Give a key that changes the project with the key that takes the change back, for example `--keys ':%quantize 1/4\r,u'`. `--after` runs Lua in the scope before the keys: a fold, a group, the cursor. | For each key: the processor time of the kernel thread, the median, smallest and largest value, and why the painter of the kernel declined the window, if it did (`kernel_declined`). With `--budget`, the callbacks over it at the end. |
 | `layers` | Loads the probe [profile/layers.lua](profile/layers.lua) after `--setup`. Each key of a list in the large project: moves, `G` and `gg`, an edit and its undo, the piano roll. Then the project plays for `--secs` seconds. | For each key and for the playback: the instructions in user space, the kB of Lua and the calls of each layer of the kernel thread (the probe names the layers). A move is measured `--reps` times, and each layer is the median. The first line gives the cost of one probe (`probe_cost`): take away one cost for each call of a layer. The load of the machine does not change these counts. |
+| `hot` | The keys that still run Lua (`HOT_KEYS` in `drive.py`): the arrange view and the piano roll, with `u`, visual mode, `p`, `P`, `r`, `+ - [ ]` and others. A key that changes the project is undone after each press. The first press and then `--reps` presses (5) after three warm-up rounds, each under `perf`. | For each key: the instructions (median, smallest and largest value), the kB of Lua, the cycles of each part of LuaJIT (`vm_states`; the interpreter share is `I / (I + N + J + G)`), the traces that LuaJIT started, compiled and stopped, and each stopped trace with its reason and place in the Lua file (`aborts`). The load of the machine does not change the kB, and changes the instructions and the aborts a little (see the spread). |
 
 The thread named `kernel` is the main thread: Lua, the views, the
 drawing and the terminal output. The thread of the null backend
@@ -126,7 +127,10 @@ These options add a probe to `idle`, `idle-armed`, `play`, `record` and
 - `scope` always gives the work of the trace compiler during each key
   (`traces`): the traces that LuaJIT started, compiled and stopped
   (`aborted`), and its flushes of all traces. The load does not change
-  these counts.
+  these counts. `keys`, `scope` and `hot` also name each stopped trace
+  with its reason and its place in the Lua file (`aborts`: the reason, then
+  `@ file:line`; the file is the Lua that the build makes from the Teal
+  module, so read the line in `target/dev-runtime/lua` or `luajit -bl`).
 - `--wrap "heaptrack -o <file>"`: runs paw under `heaptrack`. To get the
   allocations of the steady state, run the scenario twice with different
   `--secs`, and give both files to
