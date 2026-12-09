@@ -12320,6 +12320,46 @@
     },
     "type": "object"
   },
+  "RollLane": {
+    "description": "A lane under the grid of the roll: its kind, its cells on the screen\nfrom the left edge of the window, the text of its name, and whether it\nhas the keys. A lane of velocity also has the notes of the active clip\nthat visual mode chose, and the text of their velocities.",
+    "properties": {
+      "chosen": {
+        "default": [],
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "chosen_text": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "focused": {
+        "default": false,
+        "type": "boolean"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "place": {
+        "$ref": "#/$defs/PaintRect"
+      }
+    },
+    "required": [
+      "kind",
+      "place",
+      "name"
+    ],
+    "type": "object"
+  },
   "RollMoved": {
     "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.roll_moved`), as the fields of [`RollPaint`].",
     "properties": {
@@ -12406,6 +12446,13 @@
       "keys": {
         "format": "int32",
         "type": "integer"
+      },
+      "lanes": {
+        "description": "The lanes under the grid, from the top.",
+        "items": {
+          "$ref": "#/$defs/RollLane"
+        },
+        "type": "array"
       },
       "lo": {
         "description": "The beats of the clips edited, from the start of the active clip.",

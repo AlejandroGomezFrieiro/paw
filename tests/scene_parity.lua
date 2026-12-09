@@ -275,7 +275,10 @@ test(
     api.ui_view_snapshot("pianoroll", 100, 30)
     for _, zoom in ipairs({ 1, 2, 5 }) do
       roll:set_note_zoom(zoom)
-      eq(all_checked({ "pianoroll" }, written), "", "at " .. zoom .. " columns a beat, drawn through its buffer")
+      roll.kernel_paints = false
+      local through = all_checked({ "pianoroll" }, written)
+      roll.kernel_paints = true
+      eq(through, "", "at " .. zoom .. " columns a beat, the view's own drawing is through its buffer")
       eq(roll.geometry.zoom, zoom, "the window at " .. zoom .. " columns a beat")
       eq(all_checked({ "pianoroll" }, lowered), "", "at " .. zoom .. " columns a beat, its scene is its drawing")
     end

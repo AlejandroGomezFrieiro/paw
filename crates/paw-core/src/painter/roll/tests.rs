@@ -6,7 +6,7 @@ use super::*;
 
 /// The look in plain text.
 fn look() -> RollLook {
-    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v")];
+    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("eighths", "12345678")];
     let glyphs: BTreeMap<String, String> = glyphs.into_iter().map(|(name, glyph)| (name.to_owned(), glyph.to_owned())).collect();
     let description = ViewDescription { rows: Rows::Pitches, columns: Vec::new(), layers: Vec::new(), status: Vec::new(), glyphs, hues: Vec::new(), ascii: true, wave_scale: WaveScale::Linear, bands: Vec::new() };
     RollLook::of(&description).expect("a look")
@@ -15,7 +15,7 @@ fn look() -> RollLook {
 /// Each highlight group as a colour of its own: the cells then name their
 /// group.
 fn styles(name: &str) -> Style {
-    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor"]
+    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor", "VelocityLane", "RollKeyCursor", "Visual", "Bright", "fg"]
         .iter()
         .position(|known| *known == name)
         .map_or(99, |at| u8::try_from(at).unwrap_or(99));
@@ -132,4 +132,22 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     painter.forget();
     painter.grid(1, first, || base.cells(&notes, &look(), &styles));
     assert_eq!(painter.made, 5, "a change of the colors takes each grid");
+}
+
+#[test]
+fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
+    let note = |x: i32, velocity: u8| LaneNote { x, velocity, style: "fg".into(), chosen: false, under: false };
+    let notes = [note(1, 127), note(1, 40), note(3, 64), LaneNote { chosen: true, ..note(5, 100) }, LaneNote { under: true, ..note(7, 16) }, note(-2, 127), note(12, 127)];
+    let bars = [(0, true), (4, false), (6, true)];
+    let lane = VelocityLane { names: 4, width: 9, total: 14, rows: 2, bars: &bars, notes: &notes, name: "vel>", focused: true, chosen: None };
+    let cells = lane.cells(&look(), &styles);
+    assert_eq!(text(&cells), ["vel>|8   4v16 ", "    |8 8 8|2  "], "the tallest bar of a chord, a bar cut at the edges, the velocity at the cursor");
+    let fg = |x: usize, y: usize| cells.cells[y * 14 + x].fg;
+    let index = |name: &str| styles(name).fg.expect("a colour");
+    let rows = [(0, 0, "RollKeyCursor"), (5, 1, "fg"), (9, 1, "Visual"), (11, 1, "Bright"), (12, 0, "Bright"), (4, 0, "RollBar"), (6, 0, "VelocityLane")];
+    for (x, y, group) in rows {
+        assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
+    }
+    let chosen = VelocityLane { focused: false, chosen: Some("v1-9"), ..lane }.cells(&look(), &styles);
+    assert_eq!(text(&chosen)[0], "vel>|8   v1-9 ", "the velocities of the chosen notes, in place of the one at the cursor");
 }

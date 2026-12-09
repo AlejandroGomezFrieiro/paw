@@ -3936,6 +3936,19 @@ local record schema
     swing: integer
   end
 
+  --- A lane under the grid of the roll: its kind, its cells on the screen
+  --- from the left edge of the window, the text of its name, and whether it
+  --- has the keys. A lane of velocity also has the notes of the active clip
+  --- that visual mode chose, and the text of their velocities.
+  record RollLane
+    chosen: {integer}
+    chosen_text: string
+    focused: boolean
+    kind: string
+    name: string
+    place: PaintRect
+  end
+
   --- Where the cursor is after a move of the cursor alone
   --- (`paw.api.roll_moved`), as the fields of [`RollPaint`].
   record RollMoved
@@ -3971,6 +3984,8 @@ local record schema
     grid: PaintRect
     hi: number
     keys: integer
+    --- The lanes under the grid, from the top.
+    lanes: {RollLane}
     --- The beats of the clips edited, from the start of the active clip.
     lo: number
     --- What the instrument calls its keys, and the keys that sound at the
@@ -5185,6 +5200,7 @@ local record schema
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGrid = RollGrid
+    type RollLane = RollLane
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint

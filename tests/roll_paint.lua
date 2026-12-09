@@ -4,15 +4,16 @@ local test, eq = T.test, T.eq
 local RW = require("paw.roll_window")
 
 --- A roll on the clip `riff` (four beats from beat 4) with `notes`, the
---- note grid `grid` and no lanes under it: a roll that the kernel paints.
-local function roll_on(notes, grid)
+--- note grid `grid` and the lanes `lanes` under it (none when nil, the
+--- lanes that a roll opens with when "default").
+local function roll_on(notes, grid, lanes)
   T.start({ parts = { { name = "Keys", clips = { { name = "riff", start = 4, length = 4, notes = notes } } } } })
   paw.opt.note_grid = grid or "1/4"
   T.keys(":e roll://riff<CR>")
   T.input("<Esc><Esc>")
   local win = RW.window()
   RW.set_folds(win, nil)
-  win.lanes = { list = {}, focus = 0, custom = true }
+  if lanes ~= "default" then win.lanes = lanes or { list = {}, focus = 0, custom = true } end
   local roll = paw.ui.views:get("pianoroll")
   T.after(function() roll.kernel_paints = true end)
   local start = 4 * paw.timegrid.TPQ
@@ -89,8 +90,42 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     },
     { what = "the notes of a selection", keys = "vll<Esc>" },
   }
+  local lane = { kind = "velocity" }
+  local lanes = {
+    { what = "a lane of velocity", lanes = "default" },
+    { what = "an empty lane", notes = {}, lanes = "default" },
+    {
+      what = "a lane of loud and soft notes and a chord",
+      notes = {
+        { pitch = 64, start = 0, length = 1, velocity = 127 },
+        { pitch = 60, start = 0, length = 1, velocity = 20 },
+        { pitch = 62, start = 1, length = 1, velocity = 1 },
+        { pitch = 60, start = 2.5, length = 1, velocity = 64 },
+        { pitch = 67, start = 3.75, length = 0.25, velocity = 100 },
+      },
+      lanes = "default",
+    },
+    { what = "a lane with the cursor on a note", pitch = 64, lanes = "default" },
+    {
+      what = "a lane with notes past both edges",
+      notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 3.5, length = 0.5 } },
+      scroll = 1,
+      zoom = 24,
+      lanes = "default",
+    },
+    { what = "a lane with the notes of a selection", keys = "vll", lanes = "default" },
+    { what = "a lane after a selection", keys = "vll<Esc>", lanes = "default" },
+    { what = "a tall lane", lanes = { list = { { kind = "velocity", height = 7 } }, focus = 0, custom = true } },
+    { what = "a lane that has the keys", lanes = { list = { lane }, focus = 1, custom = true } },
+    { what = "a lane in plain text", opts = { ascii = true }, lanes = "default" },
+    { what = "a lane in the palette of paw", opts = { termpalette = false }, lanes = "default" },
+    { what = "a lane in 256 colours", opts = { termcolors = "256" }, lanes = "default" },
+  }
+  for _, case in ipairs(lanes) do
+    cases[#cases + 1] = case
+  end
   for _, case in ipairs(cases) do
-    local roll, win = roll_on(case.notes or RIFF, case.grid)
+    local roll, win = roll_on(case.notes or RIFF, case.grid, case.lanes)
     paw.api.ui_frame_snapshot(80, 24)
     local before = {}
     for name, value in pairs(case.opts or {}) do
@@ -145,7 +180,10 @@ end
 
 test("a roll that shows what the painter does not draw is drawn whole by the view", function()
   for _, case in ipairs({
-    { what = "lanes under the grid", setup = function(_, win) win.lanes = nil end },
+    {
+      what = "a lane that the painter does not draw",
+      setup = function(_, win) win.lanes = { list = { { kind = "cc", number = 1 } }, focus = 0, custom = true } end,
+    },
     { what = "a clip that plays a derived take", setup = play_a_derived_take },
   }) do
     local roll, win = roll_on(RIFF)
@@ -157,7 +195,7 @@ test("a roll that shows what the painter does not draw is drawn whole by the vie
 end)
 
 test("a move of the cursor in a roll draws the frame that the view draws whole", function()
-  local roll = roll_on(RIFF)
+  local roll = roll_on(RIFF, nil, "default")
   paw.api.transport_seek(5.5)
   T.after(function() paw.api.transport_seek(0) end)
   for _, keys in ipairs({ "j", "k", "l", "h", "w", "kk" }) do

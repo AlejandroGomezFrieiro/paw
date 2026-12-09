@@ -26,12 +26,14 @@ local SHOWN: {string} = {"ascii"}
 --- them, and the glyphs that it is drawn with.
 local function describe(): types.ViewDescription
   local ascii = options.opt.ascii == true
-  local set = (ascii and draw.glyphs.ascii or draw.glyphs.unicode) as {string: string}
+  local sets = ascii and draw.glyphs.ascii or draw.glyphs.unicode
+  local set = sets as {string: string}
   local glyphs: {string: string} = {}
   for _, name in ipairs(GLYPHS) do
     glyphs[name] = set[name]
   end
   glyphs.key_line = ascii and "_" or "▁"
+  glyphs.eighths = table.concat(sets.eighths)
   return {
     rows = "pitches",
     columns = {

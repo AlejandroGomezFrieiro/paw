@@ -18,6 +18,7 @@ local type Context = lanes.Context
 local record M
   bar: function(buf: Buf, x: integer, rows: integer, level: number, style: string)
   tick: function(buf: Buf, x: integer, rows: integer, level: number, style: string)
+  chosen_range: function(chosen: {types.Note}): string
 end
 
 --- A bar from the bottom of `rows` rows of `buf` in column `x`, `level`
@@ -52,7 +53,7 @@ end
 
 --- The velocities of the chosen notes as "v75-85" (one value when they
 --- agree), or nil when none is chosen.
-local function chosen_range(chosen: {types.Note}): string
+function M.chosen_range(chosen: {types.Note}): string
   local low, high: integer, integer = nil, nil
   for _, note in ipairs(chosen or {}) do
     low = math.min(low or note.velocity, note.velocity)
@@ -132,7 +133,7 @@ local function paint(ctx: Context): string
   end
   local plays = under and plays_at(under_played, under)
   local here = under and "v" .. under.velocity .. (plays and tick_glyph() .. plays or "")
-  return chosen_range(ctx.chosen) or here
+  return M.chosen_range(ctx.chosen) or here
 end
 
 lanes.define(

@@ -185,7 +185,17 @@ end
 --- the lane that has the focus, `describe` what `K` says there, and `grid`
 --- the grid that the keys of a selection use there (nil: the roll's own).
 local record LaneHost
-  draw: function(view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine})
+  draw: function(view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
+  kernel: function(
+    view: PianoRoll,
+    clip: objects.Clip,
+    placed: {lanes.Placed},
+    names: integer,
+    focused: boolean,
+    x: integer,
+    top: integer,
+    width: integer
+  ): {types.RollLane}
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
   grid: function(view: PianoRoll): contracts.Grid
@@ -1809,7 +1819,7 @@ local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
   if f.legend > 0 or #f.bands > 0 then
     return "a band or a legend"
   end
-  if f.geometry.vel > 0 then
+  if f.geometry.vel > 0 and not self.lane_host then
     return "lanes under the grid"
   end
   if #clips.context() > 0 then
@@ -1914,7 +1924,13 @@ local record Clipped
 end
 
 local function kernel_roll(
-  self: PianoRoll, buf: Buf, f: Frame, c: types.Clip, ctx: contracts.RenderContext, sounding: {integer}
+  self: PianoRoll,
+  buf: Buf,
+  f: Frame,
+  clip: objects.Clip,
+  c: types.Clip,
+  ctx: contracts.RenderContext,
+  sounding: {integer}
 ): {types.NoteDrawn}
   self.kernel_declined = nil
   local win = roll_window.window()
@@ -1959,6 +1975,10 @@ local function kernel_roll(
       cursor = cursor,
       names = names,
       sounding = sounding,
+      lanes = self.lane_host
+        and self.lane_host.kernel(
+          self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width
+        ),
     },
     paw.ui.live_drawing()
   )
@@ -1996,7 +2016,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   draw_title(self, buf, f, clip, c, ctx)
   local lines = draw_ruler(self, buf, f, clip, c)
   local roll = buf:sub(g.keys, g.head, f.tw, g.lines)
-  local drawn = kernel_roll(self, buf, f, c, ctx, sounding)
+  local drawn = kernel_roll(self, buf, f, clip, c, ctx, sounding)
   if not drawn then
     draw_rows(self, buf, roll, f, c, lines, sounding)
     draw_playhead(self, buf, f, c)
@@ -2062,7 +2082,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   end
 
   if self.lane_host then
-    self.lane_host.draw(self, buf, L, lines)
+    self.lane_host.draw(self, buf, L, lines, drawn ~= nil)
   end
   if f.legend > 0 then
     self.stack_host.draw_legend(self, buf:sub(0, f.h - 1, f.w, 1))

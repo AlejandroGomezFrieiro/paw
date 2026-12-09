@@ -12,7 +12,7 @@ use crate::grid::Rect;
 use crate::keymap::NoteGrid;
 use crate::model::nest::Timing;
 use crate::model::{Id, Project};
-use crate::painter::{Crossed, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLook, Spot, TimeAxis, draw_note, hue_groups, part_colour, roll_stamp};
+use crate::painter::{Crossed, LaneNote, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLook, Spot, TimeAxis, VelocityLane, draw_note, hue_groups, part_colour, roll_stamp};
 use crate::rows::pitch::PitchRow;
 use crate::session::Session;
 use crate::session::notes::NoteRange;
@@ -63,7 +63,31 @@ pub(crate) struct RollPaint {
     names: Vec<KeyName>,
     #[serde(default)]
     sounding: Vec<u8>,
+    /// The lanes under the grid, from the top.
+    #[serde(default)]
+    lanes: Vec<LanePaint>,
 }
+
+/// A lane under the grid of the roll: its kind, its cells on the screen
+/// from the left edge of the window, the text of its name, and whether it
+/// has the keys. A lane of velocity also has the notes of the active clip
+/// that visual mode chose, and the text of their velocities.
+#[derive(Clone, Deserialize, JsonSchema)]
+#[schemars(rename = "RollLane")]
+pub(crate) struct LanePaint {
+    kind: String,
+    place: PaintRect,
+    name: String,
+    #[serde(default)]
+    focused: bool,
+    #[serde(default)]
+    chosen: Vec<u64>,
+    #[serde(default)]
+    chosen_text: Option<String>,
+}
+
+/// The kinds of lane that the painter draws.
+const LANE_KINDS: [&str; 1] = ["velocity"];
 
 /// Where the cursor of the roll is: its pitch, the first line of its row
 /// in the grid, its cells along the grid, their highlight group, whether
@@ -207,6 +231,26 @@ fn notes_of(session: &Session, paint: &RollPaint, grid: &RollGrid<'_>, styles: &
     Ok((placed, drawn))
 }
 
+/// The notes of the lanes of velocity of `paint`: each note of its clips
+/// that starts in the beats that `axis` shows on `width` columns, at the
+/// column of its start, in the color of its part. `chosen` holds the notes
+/// of the active clip that visual mode chose.
+fn lane_notes(session: &Session, paint: &RollPaint, axis: TimeAxis<'_>, width: i32, chosen: &HashSet<u64>, styles: &dyn Fn(Id) -> Option<String>) -> Result<Vec<LaneNote>, &'static str> {
+    let span = axis.beats(f64::from(width));
+    let mut out = Vec::new();
+    for (index, portion) in paint.portions.iter().enumerate() {
+        let range = NoteRange { from: Some(paint.scroll - portion.offset), to: Some(paint.scroll + span - portion.offset), low: None, high: None };
+        let notes = session.doc.clip_notes_in(portion.clip, &range).map_err(|_| "a clip whose notes cannot be read")?;
+        let style = styles(portion.clip).ok_or("a clip of no part")?;
+        for (place, note) in notes {
+            let under = paint.cursor.note == Some(NoteKey { clip: portion.clip, place: place + 1 });
+            let chosen = index == 0 && chosen.contains(&note.id);
+            out.push(LaneNote { x: axis.x_of(note.start + portion.offset), velocity: note.velocity.0, style: style.clone(), chosen, under });
+        }
+    }
+    Ok(out)
+}
+
 /// The highlight group of a note of the velocity `velocity` in the shades
 /// `groups` of its part (`paw.draw.note_style`).
 fn note_style(groups: &std::collections::BTreeMap<String, String>, velocity: u8) -> Option<String> {
@@ -249,6 +293,9 @@ fn steps_of(time: Option<&NoteGrid>, axis: TimeAxis<'_>, width: i32, start: f64)
 fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted {
     let read = super::roll::read(sh, paint.window);
     let map = &read.map;
+    if paint.lanes.iter().any(|lane| !LANE_KINDS.contains(&lane.kind.as_str())) {
+        return RollPainted::declined("a lane that the painter does not draw");
+    }
     let Some(rows) = shown_rows(&map.rows, map.near(i64::from(paint.top)), paint.top, paint.rows) else {
         return RollPainted::declined("the rows of the window changed");
     };
@@ -277,6 +324,14 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         Ok(notes) => notes,
         Err(reason) => return RollPainted::declined(reason),
     };
+    let fg = |clip: Id| groups.get(&clip).and_then(|groups| groups.get("fg").cloned());
+    let chosen: HashSet<u64> = paint.lanes.iter().flat_map(|lane| lane.chosen.iter().copied()).collect();
+    let lane_notes = if paint.lanes.is_empty() { Vec::new() } else {
+        match lane_notes(&session, paint, axis, width, &chosen, &fg) {
+            Ok(notes) => notes,
+            Err(reason) => return RollPainted::declined(reason),
+        }
+    };
     drop(session);
     let highlights = sh.screen.highlights.borrow();
     let styles = |name: &str| highlights.get(name);
@@ -293,11 +348,16 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         let mut over = screen.cells_at(area.x, area.y, u16::try_from(area.w.max(0)).unwrap_or(0), u16::try_from(area.h.max(0)).unwrap_or(0));
         cursor_over(&mut over, paint, &notes, &look, &styles);
         screen.put_cells(&over, area.x, area.y, clip.intersect(&area));
+        for lane in &paint.lanes {
+            let place = Rect::from(lane.place);
+            let velocity = VelocityLane { names: paint.keys, width, total: place.w, rows: place.h, bars: &bars, notes: &lane_notes, name: &lane.name, focused: lane.focused, chosen: lane.chosen_text.as_deref() };
+            screen.put_cells(&velocity.cells(&look, &styles), place.x, place.y, clip);
+        }
     }
     drop(highlights);
     let live = match overlays {
         Overlays::Kept => false,
-        Overlays::Live | Overlays::Cells => show_live(sh, LiveOverlay::Playhead(playhead(paint, &look, area, clip, &notes)), overlays == Overlays::Live),
+        Overlays::Live | Overlays::Cells => show_live(sh, LiveOverlay::Playhead(playhead(paint, &look, area, clip, &notes, overlays == Overlays::Live)), overlays == Overlays::Live),
     };
     RollPainted { declined: None, notes: drawn, live: u32::from(live) }
 }
@@ -341,9 +401,15 @@ fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[P
 
 /// The playhead of `paint`: a line in the column of the song's beat, from
 /// the ruler down the grid, over the clips edited alone, under the notes.
-fn playhead(paint: &RollPaint, look: &RollLook, grid: Rect, clip: Rect, notes: &[PlacedNote]) -> Playhead {
+/// In cells, it is also under the ranges of visual mode and the cursor; a
+/// live playhead goes over them, as the view draws each.
+fn playhead(paint: &RollPaint, look: &RollLook, grid: Rect, clip: Rect, notes: &[PlacedNote], live: bool) -> Playhead {
     let area = Rect { x: grid.x, y: paint.ruler, w: grid.w, h: grid.y + grid.h - paint.ruler };
-    let under = notes.iter().map(|note| Rect { x: note.x, y: note.y + grid.y - paint.ruler, w: note.w, h: paint.per }).collect();
+    let cursor = &paint.cursor;
+    let shown = (cursor.shown && !live).then_some(Rect { x: cursor.x, y: cursor.line, w: cursor.w, h: paint.per });
+    let ranges = cursor.ranges.iter().filter(|_| !live).map(|range| Rect { x: range.x, y: range.y, w: range.w, h: range.h });
+    let notes = notes.iter().map(|note| Rect { x: note.x, y: note.y, w: note.w, h: paint.per });
+    let under = notes.chain(ranges).chain(shown).map(|cell| Rect { y: cell.y + grid.y - paint.ruler, ..cell }).collect();
     let rows = vec![Crossed { y: 1, h: area.h - 1, covered: Vec::new(), names: Vec::new(), curve: false }];
     let (from, bounds) = (paint.start + paint.scroll, Some((paint.start + paint.lo, paint.start + paint.hi)));
     Playhead { area, clip, from, per: paint.zoom, jumps: Vec::new(), rows, labels: Vec::new(), glyph: look.playhead, cap: look.cap, follow: false, timing: Timing::Shift(0.0), bounds, under }

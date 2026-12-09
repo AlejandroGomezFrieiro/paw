@@ -25,6 +25,9 @@ use crate::view_state::WindowId;
 use super::Decline;
 use super::time::{TimeAxis, cell};
 
+mod lane;
+pub(crate) use lane::{LaneNote, VelocityLane};
+
 /// The glyphs of the description of the piano roll.
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub(crate) struct RollLook {
@@ -39,6 +42,8 @@ pub(crate) struct RollLook {
     pub ellipsis: String,
     pub playhead: char,
     pub cap: char,
+    /// The eight glyphs of a bar from one eighth of a row to a whole row.
+    pub eighths: Vec<String>,
 }
 
 impl RollLook {
@@ -64,8 +69,15 @@ impl RollLook {
             ellipsis: glyph("ellipsis")?,
             playhead: one("playhead")?,
             cap: one("cap")?,
+            eighths: eighths(&glyph("eighths")?)?,
         })
     }
+}
+
+/// The eight glyphs of `text`, one for each eighth of a row.
+fn eighths(text: &str) -> Result<Vec<String>, Decline> {
+    let glyphs: Vec<String> = text.chars().map(String::from).collect();
+    if glyphs.len() == 8 { Ok(glyphs) } else { Err(Decline::NoLook) }
 }
 
 /// True for the pitch of a black key.

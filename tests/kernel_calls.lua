@@ -1501,8 +1501,7 @@ end)
 
 test("a motion in a roll that the kernel paints draws a frame of the move alone", function()
   local roll = roll_on_riff()
-  require("paw.roll_window").window().lanes = { list = {}, focus = 0, custom = true }
-  api.ui_redraw()
+  eq(#require("paw.roll_window").window().lanes.list, 1, "the roll opens with its lane of velocity")
   T.input("<Esc>jk")
   local before = api.ui_frames().moved
   local calls = T.input("jklh")

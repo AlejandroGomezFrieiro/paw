@@ -5,6 +5,7 @@ local mouse = require("paw.mouse")
 local timegrid = require("paw.timegrid")
 local lanes = require("paw.editor.lanes")
 local strip = require("paw.views.pianoroll_strip")
+local velocity_kind = require("paw.editor.velocity")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -224,12 +225,54 @@ local function chosen_notes(clip: objects.Clip): {types.Note}
   return out
 end
 
+--- The lanes under the notes for the painter of the kernel
+--- (`paw.api.roll_paint`): each lane of `placed`, its cells on the screen
+--- from the column `x` and the line `top`, `width` columns wide, and its
+--- name in the column of names, `names` wide. A lane of velocity also has
+--- the notes that visual mode chose in `clip`.
+local function kernel_lanes(
+  self: PianoRoll,
+  clip: objects.Clip,
+  placed: {lanes.Placed},
+  names: integer,
+  focused: boolean,
+  x: integer,
+  top: integer,
+  width: integer
+): {types.RollLane}
+  local _, focus = lanes.focused(self:lanes(clip))
+  local out: {types.RollLane} = {}
+  for _, p in ipairs(placed) do
+    local has = focused and focus == p.index
+    local lane: types.RollLane = {
+      kind = p.lane.kind,
+      place = {x = x, y = top + p.top, w = width, h = p.rows},
+      name = lanes.name_text(p.lane, names, has),
+      focused = has,
+    }
+    if p.lane.kind == "velocity" then
+      local chosen = chosen_notes(clip) or {}
+      local ids: {integer} = {}
+      for i, note in ipairs(chosen) do
+        ids[i] = note.id
+      end
+      lane.chosen, lane.chosen_text = ids, velocity_kind.chosen_range(chosen)
+    end
+    out[#out + 1] = lane
+  end
+  return out
+end
+
 --- The lanes under the notes, drawn by the lane host (`paw.editor.lanes`),
---- and what a drag on a lane is about to do.
-local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine})
+--- and what a drag on a lane is about to do. When the kernel `painted`
+--- the lanes, only their hit regions.
+local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
   local g = self.geometry
   local placed = g.lanes or {}
-  if #placed > 0 then
+  if #placed > 0 and painted then
+    local _, focus = lanes.focused(self:lanes(L.clip))
+    lanes.hits(buf, {placed = placed, top = g.head + g.lines, names = g.keys, focus = focus or 0, focused = L.focused})
+  elseif #placed > 0 then
     local _, focus = lanes.focused(self:lanes(L.clip))
     local info = api.clip_get(L.clip.id)
     lanes.paint(
@@ -372,7 +415,7 @@ local function grid(_: PianoRoll): contracts.Grid
   return nil
 end
 
-view.lane_host = {draw = draw, scopes = scopes, describe = describe, grid = grid}
+view.lane_host = {draw = draw, kernel = kernel_lanes, scopes = scopes, describe = describe, grid = grid}
 
 --- Show or hide the lanes, by name or number: velocity, each controller,
 --- the pitch wheel, the pressure, the program, the takes. A lane that

@@ -2575,6 +2575,15 @@ local record schema
     swing: integer
   end
 
+  record RollLane
+    chosen: {integer}
+    chosen_text: string
+    focused: boolean
+    kind: string
+    name: string
+    place: PaintRect
+  end
+
   record RollMoved
     cursor: RollCursorAt
     sounding: {integer}
@@ -2594,6 +2603,7 @@ local record schema
     grid: PaintRect
     hi: number
     keys: integer
+    lanes: {RollLane}
     lo: number
     names: {KeyName}
     per: integer
@@ -3468,6 +3478,7 @@ local record schema
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGrid = RollGrid
+    type RollLane = RollLane
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint
