@@ -1,5 +1,5 @@
-▌ Graph  Bass  strip #NNNN, 1 lane, 2 inserts, 1 send          Bass gain 0.0 dB
- Bass › strip #NNNN  ↯ key from @Kick  ◆ Rhythm  → @Master
+▌ Graph  Bass  strip #NNNN, 1 lane, 2 inserts, 1 send
+ Bass › strip #NNNN  ↯ key from @Kick  ◆ Rhythm  → @Master     Bass gain 0.0 dB
 in                                                       out
 ♩ Notes   ────▶ ▌Bass         strip #NNNN  ──┬─────────▶ @Master
                   Synth             #NNNN    │

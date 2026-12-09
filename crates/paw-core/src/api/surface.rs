@@ -54,14 +54,20 @@ pub(crate) struct Placed<'a> {
 /// first when the window needs a new surface.
 pub(crate) fn draw_whole(lua: &Lua, sh: &Shared, placed: &Placed<'_>) {
     let key = key_of(sh, placed.window);
-    let size = (placed.area.w, placed.area.h);
-    let needs_make = sh.surfaces.borrow().needs_make(key, placed.view, size);
-    if needs_make {
-        sh.surfaces.borrow_mut().making(key, placed.view);
-        let made = make(lua, sh, placed.view, placed.window, size);
-        sh.surfaces.borrow_mut().made(key, placed.view, size, made);
-    }
+    made_for(lua, sh, placed.window, placed.view, (placed.area.w, placed.area.h));
     draw(sh, key, placed);
+}
+
+/// Call the maker of `view` for the window `window` of `size` cells when
+/// the window needs a new surface of that size.
+fn made_for(lua: &Lua, sh: &Shared, window: WindowId, view: &str, size: (i32, i32)) {
+    let key = key_of(sh, window);
+    let needs_make = sh.surfaces.borrow().needs_make(key, view, size);
+    if needs_make {
+        sh.surfaces.borrow_mut().making(key, view);
+        let made = make(lua, sh, view, window, size);
+        sh.surfaces.borrow_mut().made(key, view, size, made);
+    }
 }
 
 /// Draw the window `placed` of `key` from what the kernel keeps: the
@@ -72,7 +78,7 @@ pub(crate) fn draw_whole(lua: &Lua, sh: &Shared, placed: &Placed<'_>) {
 fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>) {
     let area = placed.area;
     let highlights = sh.screen.highlights.borrow();
-    let drawn = sh.surfaces.borrow_mut().draw(key, placed.view, area, highlights.get(placed.background.unwrap_or("Normal")));
+    let drawn = sh.surfaces.borrow_mut().draw(key, placed.view, area, highlights.get(placed.background.unwrap_or("Normal")), &highlights);
     let mut grid = sh.screen.grid.borrow_mut();
     if let Some(cells) = &drawn.cells {
         grid.put_cells(cells, area.x, area.y, area);
@@ -262,6 +268,14 @@ functions! {
             Acted::Still | Acted::Moved => BoxActed { ran: true, says: None },
             Acted::Says(text) => BoxActed { ran: true, says: Some(text) },
         })
+    }
+    /// Make the surface of the window `window` of the view `view` at
+    /// `width` by `height` cells now, when the window has none of that
+    /// size. A key that Lua runs before the first frame of the window then
+    /// finds its boxes, and the frame of that size does not make it again.
+    fn surface_make(lua, sh, window: WindowId, view: String, width: i32, height: i32) -> () {
+        made_for(lua, &sh, window, &view, (width, height));
+        Ok(())
     }
     /// The id of the box of the cursor of the window `window`, or nil.
     fn surface_cursor(_, sh, window: WindowId) -> Option<u64> {

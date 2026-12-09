@@ -28,13 +28,18 @@ local function line_of(ctx: Context): string
   return table.concat(words, " ")
 end
 
---- Run the action of `ctx` in the window that has the keyboard.
+--- Run the action of `ctx` in the window that has the keyboard. Before
+--- the first frame of the window, its surface is made first.
 local function act(ctx: Context): commands.Result
   local win = layout.current()
   if not (win and win.view and surface.shows(win.view)) then
     error("the window shows no surface", 0)
   end
   local acted = api.surface_act(win.id, line_of(ctx), ctx.count)
+  if not acted.ran then
+    surface.ready(win)
+    acted = api.surface_act(win.id, line_of(ctx), ctx.count)
+  end
   if not acted.ran then
     return
   end

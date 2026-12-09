@@ -1,5 +1,5 @@
-▌ Graph  Pad  strip #NNNN, 2 lanes, 0 inserts, 0 sends          Pad gain 0.0 dB
- Pad › strip #NNNN  → @Master
+▌ Graph  Pad  strip #NNNN, 2 lanes, 0 inserts, 0 sends
+ Pad › strip #NNNN  → @Master                                   Pad gain 0.0 dB
 in
 ♩ Notes  ──┬─────────────────────────────────┬─▶ ▌Pad          strip #NNNN  ────
            └─▶ ▌⚙ test.up ────▶ ♩ Voicing  ──┘     fader 0.0 dB    pan C

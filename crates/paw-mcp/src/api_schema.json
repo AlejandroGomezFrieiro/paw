@@ -5213,6 +5213,13 @@
     "additionalProperties": false,
     "description": "The place in the window where the `info` of the box of the cursor\nshows, and its style.",
     "properties": {
+      "hl": {
+        "description": "The name of a highlight group: the slot takes the style of the\ngroup, and `style` goes over it, as for a node.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "rect": {
         "items": {
           "format": "float",
@@ -13229,6 +13236,13 @@
         "description": "Makes its rectangle a hit region: what a press there is on.",
         "x-teal": "Hit"
       },
+      "hl": {
+        "description": "The name of a highlight group (`Dim`, `Warn`): the node takes the\nstyle of the group, and `style` goes over it. Only a node of a\nsurface reads it: the kernel finds the style of the group when it\ndraws the surface, and a scene that goes to a frontend has none.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "k": {
         "description": "Its name, unique in the scene: what it is kept and diffed by.",
         "type": "string"
@@ -14149,6 +14163,15 @@
           "$ref": "#/$defs/SurfaceBox"
         },
         "type": "array"
+      },
+      "focus": {
+        "description": "The id of the stop where the cursor of a window goes when the\nwindow has no cursor yet, or when the box of its cursor is gone. A\ncursor that has its box stays where it is.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
       },
       "info": {
         "anyOf": [

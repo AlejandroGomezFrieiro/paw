@@ -1440,6 +1440,7 @@ local record schema
   end
 
   record InfoSlot
+    hl: string
     rect: {number}
     style: SceneStyle
   end
@@ -2769,6 +2770,7 @@ local record schema
     ch: string
     clip: {number}
     hit: base.Hit
+    hl: string
     k: string
     kids: {string}
     ops: base.PictureOps
@@ -2940,6 +2942,7 @@ local record schema
 
   record Surface
     boxes: {SurfaceBox}
+    focus: integer
     info: InfoSlot
     links: {SurfaceLink}
     nodes: {SceneNode}

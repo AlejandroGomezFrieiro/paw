@@ -117,6 +117,12 @@ pub struct Node {
     pub clip: Option<Units>,
     #[serde(rename = "s", default, skip_serializing_if = "Style::is_plain")]
     pub style: Style,
+    /// The name of a highlight group (`Dim`, `Warn`): the node takes the
+    /// style of the group, and `style` goes over it. Only a node of a
+    /// surface reads it: the kernel finds the style of the group when it
+    /// draws the surface, and a scene that goes to a frontend has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hl: Option<String>,
     /// Makes its rectangle a hit region: what a press there is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "Hit")))]
@@ -130,7 +136,7 @@ pub struct Node {
 
 impl Node {
     pub fn new(key: impl Into<String>, kind: Kind, rect: Units) -> Node {
-        Node { key: key.into(), kind, rect, clip: None, style: Style::default(), hit: None, bind: None, kids: Vec::new() }
+        Node { key: key.into(), kind, rect, clip: None, style: Style::default(), hl: None, hit: None, bind: None, kids: Vec::new() }
     }
 }
 

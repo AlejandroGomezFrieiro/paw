@@ -8,7 +8,9 @@
 --- The cursor is on a node, or on a wire after `)w`. The wire mode
 --- (`\w`, `\s`, `\k`) moves the other end of a new wire with the motions,
 --- marks with `×` each node that refuses it, and `Enter` joins it.
+local api = require("paw.api")
 local graph = require("paw.graph")
+local kernel = require("paw.events.kernel")
 local layout = require("paw.graph_layout")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -56,6 +58,9 @@ local record Line
   --- The row of the card of its end that it goes into: an insert for a
   --- key wire, the fader for a control wire.
   port: integer
+  --- The id of the box of the wire on the surface, or nil when the layout
+  --- drew no cell of it.
+  box: integer
 end
 
 --- The two wires of a send node: the node that feeds it, the node it
@@ -76,6 +81,8 @@ local record Model
   vcas: {Item}
   --- The VCAs that move each node's gain, by node.
   moved_by: {integer: {string}}
+  --- The line of the box of each wire, by the id of the box.
+  wire_of: {integer: Line}
 end
 
 --- The wire mode: what the new wire is and where it starts.
@@ -95,17 +102,18 @@ end
 local record Graph is contracts.View
   --- The part whose graph the window shows, or nil for the project graph.
   scope: integer
-  --- The id of the node under the cursor.
+  --- The node of the cursor: the node of the box of the cursor, or the
+  --- node whose wire the cursor is on (`)w`).
   cursor: integer
-  --- The index of the wire of the cursor node that the cursor is on, or nil.
-  wire: integer
+  --- The node that `go` gave before the window had a surface: the maker
+  --- gives it as the `focus`, and it goes when the window has a cursor.
+  focus: integer
   --- `mix` or `all`.
   filter: graph.Filter
   --- Whether the control wires of the VCAs show as lines.
   control: boolean
   --- Whether the text pane shows, at 120 columns and wider.
   pane: boolean
-  scroll: integer
   --- The width of the last draw.
   width: integer
   mode: Mode
@@ -133,12 +141,13 @@ local view: Graph = {
   filter = "mix",
   control = false,
   pane = true,
-  scroll = 0,
-  window_state = {
-    "scope", "cursor", "wire", "filter", "control", "pane", "scroll", "mode", "model", "zoomed", "width"
-  },
+  window_state = {"scope", "cursor", "focus", "filter", "control", "pane", "mode", "model", "zoomed", "width"},
   window_fresh = {"model"},
 }
+
+--- The first id of the boxes of the wires: the box of line `i` of the
+--- model is `WIRE + i`, far over the ids of nodes and lanes.
+local WIRE = 1073741824
 
 local function width_of(text: string): integer
   return utf8.len(text) or #text
@@ -607,6 +616,13 @@ function view:build(w: integer): Model
     }
   end
   m.laid = layout.lay(nodes, wires, {margin = scope and 0 or (self.control and 4 or 2), keys_in_margin = scope == nil})
+  m.wire_of = {}
+  for i, line in ipairs(m.lines) do
+    if #(m.laid.paths[i] or {}) > 0 then
+      line.box = WIRE + i
+      m.wire_of[line.box] = line
+    end
+  end
   m.stops = {}
   for _, column in ipairs(m.laid.columns) do
     for _, id in ipairs(column) do
@@ -628,18 +644,66 @@ function view:build(w: integer): Model
   return m
 end
 
---- The item under the cursor: the cursor node, else the head of the part
---- under the cursor of the song, else the first stop.
+--- The window that shows the graph: the window with the keyboard, else
+--- the first window of the graph.
+local function graph_window(): contracts.Window
+  local current = paw.layout.current()
+  if current and current.view == "graph" then
+    return current
+  end
+  for _, win in ipairs(paw.layout.windows()) do
+    if win.view == "graph" then
+      return win
+    end
+  end
+  return nil
+end
+
+--- Where the cursor of a new window goes: the node that `view:go` gave
+--- before the first frame, else the head of the part under the cursor of
+--- the song, else the head of the part of a part graph, else the first
+--- stop.
+local function focus_of(self: Graph, m: Model): integer
+  if self.focus and (m.items[self.focus] or m.wire_of[self.focus]) then
+    return self.focus
+  end
+  local part = paw.cursor.part_id()
+  local head = part and graph.head(shown_as(part))
+  if head and m.items[head] then
+    return head
+  end
+  return (self.scope and graph.head(self.scope)) or m.stops[1]
+end
+
+--- The id of the box of the cursor of the window of the graph, or nil
+--- before the window has a surface.
+local function cursor_box(): integer
+  local win = graph_window()
+  return win and api.surface_cursor(win.id)
+end
+
+--- The item under the cursor: the node of its box, or the node of the
+--- wire that it is on. Before the window has a surface: the node that
+--- `go` gave, else the node where the cursor of a new window goes.
 function view:item(): Item
   local m = self:build(self.width or 80)
-  if not (self.cursor and m.items[self.cursor]) then
-    local part = paw.cursor.part_id()
-    local head = part and graph.head(shown_as(part))
-    self.cursor = (head and m.items[head]) and head or (self.scope and graph.head(self.scope)) or m.stops[1]
+  local id = cursor_box()
+  if id then
+    self.focus = nil
+  end
+  local line = id and m.wire_of[id]
+  if line then
+    local mine = self.cursor and (line.from == self.cursor or line.to == self.cursor or line.send == self.cursor)
+    self.cursor = mine and self.cursor or line.from
+  elseif id and m.items[id] then
+    self.cursor = id
+  else
+    local focus = focus_of(self, m)
+    local wire = m.wire_of[focus]
+    self.cursor = wire and wire.from or focus
   end
   return m.items[self.cursor]
 end
-
 --- The wires that start or end at node `id`: the ones out first.
 function view:lines_of(id: integer): {Line}
   local out, into: {Line}, {Line} = {}, {}
@@ -658,17 +722,28 @@ end
 
 --- The wire under the cursor, or nil.
 function view:line(): Line
-  if not self.wire then
-    return nil
-  end
-  local item = self:item()
-  return item and self:lines_of(item.id)[self.wire]
+  local id = cursor_box()
+  return id and self:build(self.width or 80).wire_of[id]
 end
 
---- Put the cursor on node `id`, off any wire.
+--- Put the cursor on the node or the wire of the box `id`. Before the
+--- window has a surface, the maker gives it as the first cursor.
 function view:go(id: integer)
-  if id and self:build(self.width or 80).items[id] then
-    self.cursor, self.wire = id, nil
+  local m = self:build(self.width or 80)
+  if not (id and (m.items[id] or m.wire_of[id])) then
+    return
+  end
+  local win = graph_window()
+  if m.items[id] then
+    self.cursor = id
+  end
+  local set = win and api.surface_cursor_set(win.id, id)
+  if win and not set then
+    paw.surface.ready(win)
+    set = api.surface_cursor_set(win.id, id)
+  end
+  if not set then
+    self.focus = id
   end
 end
 
@@ -766,18 +841,13 @@ local function counts(self: Graph, m: Model): string
   return "project  " .. table.concat(words, ", ")
 end
 
---- The second row: the path of the cursor and what reaches it, or in the
---- wire mode what the end under the cursor says.
-local function crumb(self: Graph, m: Model): string
-  local item = self:item()
-  if not item then
-    return ""
-  end
+--- The second row with the cursor on `item`, or on the wire `line` of it:
+--- the path and what reaches it, or in the wire mode what the end says.
+local function crumb(self: Graph, m: Model, item: Item, line: Line): string
   if self.mode then
     local why = self.mode.refused[item.id]
     return string.format("to %s: %s", item.name, why and ("× " .. why) or "Enter joins")
   end
-  local line = self:line()
   if line then
     local from = m.items[line.from]
     local to = m.items[line.to]
@@ -866,90 +936,120 @@ local function headings(self: Graph, m: Model, body: Buf, y: integer)
   end
 end
 
---- Draw the graph from row `top` of the model, `rows` rows.
-local function draw_graph(self: Graph, m: Model, body: Buf, y0: integer, top: integer, rows: integer, focused: boolean)
-  local laid = m.laid
-  local line = self:line()
-  local on: {integer: boolean} = {}
-  if line then
-    for index, l in ipairs(m.lines) do
-      if l == line then
-        for _, cell in ipairs(laid.paths[index] or {}) do
-          on[cell[2] * 65536 + cell[1]] = true
-        end
-      end
-    end
+--- The rows of the window over the part that scrolls: the title bar and
+--- the second row, where paw writes the `info` of the box of the cursor.
+local TOP = 2
+
+--- Writes what the graph draws as the nodes of a surface. A text is a
+--- run and a fill is a fill, each cut to the area of the writer, with the
+--- highlight group of its style, and named by its order. The title bar of
+--- `paw.ui.titlebar` draws through it as through a buffer.
+local record Writer is contracts.Buf
+  nodes: {types.SceneNode}
+  keys: {string}
+  put: function(self: Writer, node: types.SceneNode, style: contracts.Style)
+end
+local writer_meta: metatable<Writer> = {__index = Writer}
+
+--- A writer over the area `x, y, w, h` that adds its nodes to `nodes` and
+--- their keys to `keys`.
+local function writer(nodes: {types.SceneNode}, keys: {string}, x: integer, y: integer, w: integer, h: integer): Writer
+  local out: Writer = {nodes = nodes, keys = keys, x = x, y = y, width = w, height = h}
+  return setmetatable(out, writer_meta)
+end
+
+function Writer:put(node: types.SceneNode, style: contracts.Style)
+  node.k = "n" .. (#self.nodes + 1)
+  node.clip = {self.x, self.y, self.width, self.height}
+  if style is string then
+    node.hl = style
   end
-  for y = top, top + rows - 1 do
-    for x, cell in pairs(laid.cells[y] or {}) do
-      if x < body.width then
-        local lit = on[y * 65536 + x]
-        body:text(x, y0 + y - top, cell.glyph, lit and "Selected" or cell.dim and "Faint" or "Normal")
-      end
-    end
+  self.nodes[#self.nodes + 1] = node
+  self.keys[#self.keys + 1] = node.k
+end
+
+function Writer:text(x: number, y: number, text: string, style?: contracts.Style): integer
+  if text == "" or x >= self.width or y < 0 or y >= self.height then
+    return 0
   end
-  for _, label in ipairs(laid.labels) do
-    local y = label.row - top
-    if y >= 0 and y < rows then
-      local selected = focused and label.id ~= nil and label.id == self.cursor and not self.wire
-      local wire = m.lines[label.wire]
-      local text = label.text
-      local send = label.id and graph.node(label.id)
-      if send and send.level then
-        text = "◇" .. db(send.level)
-      end
-      body:mark(
-        "graph-wire",
-        label.x,
-        y0 + y,
-        width_of(text),
-        1,
-        {
-          text = text,
-          style = "Normal",
-          selected = selected or (wire ~= nil and wire == line) or nil,
-          id = label.id,
-          kind = wire and wire.kind,
-          default = wire and wire.default,
-        } as contracts.MarkProps
-      )
-    end
-  end
-  local items = m.items
-  for id, at in pairs(laid.nodes) do
-    local item = items[id]
-    local text = card(self, m, item, at.width)
-    for i, row in ipairs(text) do
-      local y = at.row + i - 1 - top
-      if y >= 0 and y < rows then
-        local selected = focused and id == self.cursor and not self.wire and i == 1
-        body:mark(
-          i == 1 and "graph-node" or "graph-port",
-          at.x,
-          y0 + y,
-          math.min(at.width, body.width - at.x),
-          1,
-          {
-            text = row,
-            style = (item.kind == "outside" or item.kind == "lane") and "Dim" or "Normal",
-            selected = selected or nil,
-            id = id,
-            role = item.role,
-            node = item.node,
-            port = i - 1,
-            side = "in",
-            bind = item.node and ("meter:" .. item.node) or nil,
-          } as contracts.MarkProps
-        )
-      end
-    end
+  local width = api.str_width(text)
+  self:put({t = "run", text = text, r = {self.x + x, self.y + y, width, 1}}, style)
+  return width
+end
+
+function Writer:fill(x: number, y: number, w: number, h: number, char?: string, style?: contracts.Style)
+  if w > 0 and h > 0 then
+    self:put({t = "fill", ch = char, r = {self.x + x, self.y + y, w, h}}, style)
   end
 end
 
---- The band of the VCAs and the legend, from row `y`.
-local function band(self: Graph, m: Model, body: Buf, y: integer, focused: boolean): integer
+function Writer:sub(x: number, y: number, w: number, h: number): Buf
+  local x0, y0 = math.floor(self.x + x), math.floor(self.y + y)
+  local right = math.min(x0 + math.floor(w), self.x + self.width)
+  local bottom = math.min(y0 + math.floor(h), self.y + self.height)
+  return writer(self.nodes, self.keys, x0, y0, math.max(0, right - x0), math.max(0, bottom - y0))
+end
+
+--- Draw the cells of the wires of row `row` of the layout at row `y` of
+--- `page`: one run for each stretch of cells of one style.
+local function wire_row(page: Buf, row: {integer: layout.Cell}, y: integer)
+  local xs: {integer} = {}
+  for x in pairs(row) do
+    if x < page.width then
+      xs[#xs + 1] = x
+    end
+  end
+  table.sort(xs)
+  local i = 1
+  while i <= #xs do
+    local style = row[xs[i]].dim and "Faint" or "Normal"
+    local glyphs = {row[xs[i]].glyph}
+    local j = i + 1
+    while j <= #xs and xs[j] == xs[j - 1] + 1 and (row[xs[j]].dim and "Faint" or "Normal") == style do
+      glyphs[#glyphs + 1] = row[xs[j]].glyph
+      j = j + 1
+    end
+    page:text(xs[i], y, table.concat(glyphs), style)
+    i = j
+  end
+end
+
+--- Draw the graph from row `y0` of `page`: the wires, the labels of the
+--- sends and the cards. Gives where the label of each send is.
+local function draw_graph(self: Graph, m: Model, page: Buf, y0: integer): {integer: {number}}
+  local laid = m.laid
+  for y, row in pairs(laid.cells) do
+    wire_row(page, row, y0 + y)
+  end
+  local labels: {integer: {number}} = {}
+  for _, label in ipairs(laid.labels) do
+    local text = label.text
+    local send = label.id and graph.node(label.id)
+    if send and send.level then
+      text = "◇" .. db(send.level)
+    end
+    local width = width_of(text)
+    page:sub(label.x, y0 + label.row, width, 1):text(0, 0, text, "Normal")
+    if label.id then
+      labels[label.id] = {label.x, y0 + label.row, math.max(0, math.min(width, page.width - label.x)), 1}
+    end
+  end
+  for id, at in pairs(laid.nodes) do
+    local item = m.items[id]
+    local style = (item.kind == "outside" or item.kind == "lane") and "Dim" or "Normal"
+    for i, row in ipairs(card(self, m, item, at.width)) do
+      page:sub(at.x, y0 + at.row + i - 1, math.min(at.width, page.width - at.x), 1):text(0, 0, row, style)
+    end
+  end
+  return labels
+end
+
+--- The band of the VCAs and the legend, from row `y` of `page`. Gives
+--- where the row of each VCA is, and the row after the legend.
+local function band(m: Model, page: Buf, y: integer): {integer: {number}}, integer
+  local rows: {integer: {number}} = {}
   if #m.vcas > 0 then
-    body:text(0, y, "VCAs " .. string.rep("─", math.max(0, body.width - 6)), "Dim")
+    page:text(0, y, "VCAs " .. string.rep("─", math.max(0, page.width - 6)), "Dim")
     y = y + 1
     for _, vca in ipairs(m.vcas) do
       local node = graph.node(vca.id)
@@ -963,99 +1063,177 @@ local function band(self: Graph, m: Model, body: Buf, y: integer, focused: boole
       local text = string.format(
         "◆ %s vca %6s   moves %s", util.fit(vca.name, 8), db(node and node.gain), table.concat(members, ", ")
       )
-      body:mark(
-        "graph-node",
-        0,
-        y,
-        math.min(width_of(text), body.width),
-        1,
-        {
-          text = text,
-          style = "Normal",
-          selected = focused and self.cursor == vca.id or nil,
-          id = vca.id,
-          role = "vca",
-        } as contracts.MarkProps
-      )
+      local width = math.min(width_of(text), page.width)
+      page:sub(0, y, width, 1):text(0, 0, text, "Normal")
+      rows[vca.id] = {0, y, width, 1}
       y = y + 1
     end
   end
   y = y + 1
-  body:text(0, y, "─ audio   ┄ key   ◇ send   ◆ VCA   ▶ port   a default wire is dim", "Dim")
-  return y + 1
+  page:text(0, y, "─ audio   ┄ key   ◇ send   ◆ VCA   ▶ port   a default wire is dim", "Dim")
+  return rows, y + 1
 end
 
-function view:render(buf?: Buf, ctx?: contracts.RenderContext)
-  local focused = ctx and ctx.focused
-  self.width = buf.width
-  local m = self:build(buf.width)
-  local item = self:item()
-  local context = counts(self, m)
-  if self.mode then
-    context = "project  WIRE from " .. (m.items[self.mode.from] and m.items[self.mode.from].name or "?")
+--- The text of the second row with the cursor on `item` (on its wire
+--- `line`), `width` cells wide: the path, and the value at the right end.
+local function info_of(self: Graph, m: Model, item: Item, line: Line, width: integer): string
+  local text = crumb(self, m, item, line)
+  local value = not self.mode and self:value_text(item) or nil
+  local room = value and width - width_of(value) - 2 or 0
+  if room < 4 then
+    return util.fit(text, width)
   end
-  local body = paw.ui.titlebar(
-    buf,
+  return util.fit(text, room) .. "  " .. value
+end
+
+--- The boxes of the cards, the sends, the VCAs and the wires in the order
+--- of the page, then the rows of the text pane as echoes of their nodes;
+--- and the links of the signal between them.
+local function boxes_of(
+  self: Graph,
+  m: Model,
+  gw: integer,
+  labels: {integer: {number}},
+  vcas: {integer: {number}},
+  pane_rows: {{number}},
+  pane_text: {string},
+  width: integer
+): {types.SurfaceBox}, {types.SurfaceLink}
+  local boxes: {types.SurfaceBox} = {}
+  local has: {integer: string} = {}
+  local function add(box: types.SurfaceBox)
+    boxes[#boxes + 1] = box
+    has[box.id] = box.kind
+  end
+  local last = m.laid.columns[#m.laid.columns]
+  local sink = last and last[1]
+  for _, id in ipairs(m.stops) do
+    local item = m.items[id]
+    local at = m.laid.nodes[id]
+    local info = item and info_of(self, m, item, nil, width)
+    if at and at.x < gw then
+      local rect = {at.x, at.row + 1, math.min(at.width, gw - at.x), at.height}
+      add({id = id, kind = id == sink and "sink" or "card", rect = rect, row = -at.row, info = info})
+    elseif labels[id] then
+      add({id = id, kind = "send", rect = labels[id], info = info})
+    elseif vcas[id] then
+      add({id = id, kind = "vca", rect = vcas[id], info = info})
+    end
+  end
+  for index, line in ipairs(m.lines) do
+    local cells: {{number}} = {}
+    for _, cell in ipairs(m.laid.paths[index] or {}) do
+      if cell[1] < gw then
+        cells[#cells + 1] = {cell[1], cell[2] + 1, 1, 1}
+      end
+    end
+    local from = m.items[line.from]
+    if line.box and #cells > 0 and from then
+      local first = table.remove(cells, 1)
+      add({id = line.box, kind = "wire", rect = first, more = cells, info = info_of(self, m, from, line, width)})
+    end
+  end
+  for _, vca in ipairs(m.vcas) do
+    if has[vca.id] and has[vca.id] ~= "vca" and vcas[vca.id] then
+      boxes[#boxes + 1] = {id = vca.id, kind = "vca", rect = vcas[vca.id]}
+    end
+  end
+  for i, text in ipairs(pane_text) do
+    for id, item in pairs(m.items) do
+      if has[id] and item.node and text:find("#" .. item.node .. "%f[^%w]") then
+        boxes[#boxes + 1] = {id = id, kind = "text", rect = pane_rows[i]}
+      end
+    end
+    for _, line in ipairs(m.lines) do
+      local word = line.send and line.box and has[line.box] and graph.send_word(line.send)
+      if word and text:find(word .. "%f[^%w]") then
+        boxes[#boxes + 1] = {id = line.box, kind = "text", rect = pane_rows[i]}
+      end
+    end
+  end
+  local links: {types.SurfaceLink} = {}
+  local function link(from: integer, to: integer, kind: string)
+    if from and to and has[from] and has[to] then
+      links[#links + 1] = {from = from, to = to, kind = kind}
+    end
+  end
+  for _, line in ipairs(m.lines) do
+    if line.send then
+      link(line.from, line.send, line.kind)
+      link(line.send, line.to, line.kind)
+    elseif line.kind == "audio" then
+      link(line.from, line.to, line.kind)
+    end
+    link(line.from, line.box, line.kind)
+    link(line.box, line.to, line.kind)
+  end
+  return boxes, links
+end
+
+--- The maker of the surface of a window: the title bar and the second
+--- row stay, and the headings, the graph, the band of the VCAs and the
+--- text pane of a part graph scroll. It does not read the cursor: each
+--- box gives the second row for the cursor on it.
+view.surface = function(_: contracts.View, ctx: contracts.SurfaceContext): types.Surface
+  local w, h = ctx.width, ctx.height
+  view.width = w
+  local m = view:build(w)
+  local win = paw.layout.current()
+  local nodes: {types.SceneNode} = {}
+  local pinned: {string} = {}
+  local root: {string} = {}
+  local context = counts(view, m)
+  if view.mode then
+    context = "project  WIRE from " .. (m.items[view.mode.from] and m.items[view.mode.from].name or "?")
+  end
+  paw.ui.titlebar(
+    writer(nodes, pinned, 0, 0, w, h),
     {
       name = "Graph",
       context = context,
-      focused = focused,
-      right = self.mode and "Enter joins · Esc cancels" or self:value_text(item),
+      focused = win ~= nil and win.id == ctx.window,
+      right = view.mode and "Enter joins · Esc cancels" or nil,
     }
   )
-  local w, h = body.width, body.height
-  body:fill(0, 0, w, h, " ", "Normal")
-  body:text(1, 0, util.fit(crumb(self, m), math.max(1, w - 2)), self.mode and "Warn" or "Dim")
-  local pane = self.scope and self.pane and w >= 120
+  local pane = view.scope and view.pane and w >= 120
   local gw = pane and w - 44 or w
-  local area = body:sub(0, 0, gw, h)
-  headings(self, m, area, 1)
-  local extra = self.scope and 2 or (#m.vcas > 0 and #m.vcas + 3 or 2)
-  local rows = math.max(1, h - 2 - extra - 1)
-  local at = item and m.laid.nodes[item.id]
-  if at then
-    if at.row < self.scroll then
-      self.scroll = at.row
-    elseif at.row + at.height > self.scroll + rows then
-      self.scroll = at.row + at.height - rows
-    end
+  local page = writer(nodes, root, 0, 0, gw, 65536)
+  headings(view, m, page, 0)
+  local labels = draw_graph(view, m, page, 1)
+  local vcas: {integer: {number}} = {}
+  local bottom = m.laid.height + 1
+  if not view.scope then
+    vcas, bottom = band(m, page, m.laid.height + 2)
   end
-  self.scroll = math.tointeger(util.clamp(self.scroll or 0, 0, math.max(0, m.laid.height - rows))) or 0
-  draw_graph(self, m, area, 2, self.scroll, rows, focused)
-  if not self.scope then
-    band(self, m, area, 2 + math.min(rows, m.laid.height) + 1, focused)
-  end
+  local pane_rows: {{number}} = {}
+  local pane_text: {string} = {}
   if pane then
-    local x = gw + 1
-    body:fill(gw, 1, 1, h - 1, "│", "Rule")
-    local wanted = item and item.node and ("#" .. item.node)
-    local line = self:line()
-    if line and line.send then
-      wanted = graph.send_word(line.send)
+    local text_page = writer(nodes, root, gw + 1, 0, 43, 65536)
+    for text in (graph.export(view.scope) .. "\n"):gmatch("([^\n]*)\n") do
+      text_page:text(0, #pane_text, " " .. util.fit(text, 42), "Dim")
+      pane_rows[#pane_rows + 1] = {gw + 1, #pane_text, 43, 1}
+      pane_text[#pane_text + 1] = text
     end
-    local lines: {string} = {}
-    for text in (graph.export(self.scope) .. "\n"):gmatch("([^\n]*)\n") do
-      lines[#lines + 1] = text
-    end
-    for i, text in ipairs(lines) do
-      if i + 1 >= h then
-        break
-      end
-      local mark = wanted and text:find(wanted .. "%f[^%w]") and "▸" or " "
-      body:text(x, i, mark .. util.fit(text, 42), mark == "▸" and "Bright" or "Dim")
-    end
+    bottom = math.max(bottom, #pane_text)
+    writer(nodes, root, 0, 0, w, 65536):fill(gw, 0, 1, math.max(bottom, h - TOP), "│", "Rule")
   end
+  local boxes, links = boxes_of(view, m, gw, labels, vcas, pane_rows, pane_text, math.max(1, w - 2))
+  return {
+    size = {w, math.max(bottom, h - TOP)},
+    root = root,
+    pinned = pinned,
+    nodes = nodes,
+    viewport = {0, TOP, w, math.max(0, h - TOP)},
+    info = {rect = {1, 1, math.max(1, w - 2), 1}, hl = view.mode and "Warn" or "Dim"},
+    boxes = boxes,
+    links = links,
+    focus = focus_of(view, m),
+  }
 end
 
-function view:stamp(_?: contracts.RenderContext): string
-  return string.format(
-    "%s %s %s %s %s",
-    tostring(self.cursor),
-    tostring(self.wire),
-    tostring(self.scope),
-    tostring(self.scroll),
-    tostring(self.mode ~= nil)
-  )
+--- A press on a box puts the cursor of the window on it: the kernel does
+--- that, and the graph has nothing to add.
+function view:on_box(_id: integer, _e: contracts.MouseEvent)
 end
 
 function view:title_of(): string
@@ -1163,8 +1341,9 @@ local function open(part?: integer)
       view.zoomed = true
     end
   end
-  view.scope, view.mode, view.wire = part, nil, nil
-  view.cursor = nil
+  view.scope, view.mode, view.cursor, view.focus = part, nil, nil, nil
+  view:go(focus_of(view, view:build(view.width or 80)))
+  paw.surface.changed("graph")
 end
 
 --- Close the view: the window shows what it showed before.
@@ -1181,6 +1360,18 @@ function view:on_hide()
 end
 
 paw.ui.view("graph", view)
+
+--- A change of what the graph shows (a part, a wire, a value, an undo),
+--- another project, or another window with the keyboard makes the
+--- surface of the graph again while a window shows it.
+local function remake()
+  if graph_window() then
+    paw.surface.changed("graph")
+  end
+end
+paw.on(kernel.changed, remake)
+paw.on(kernel.project_loaded, function() remake() end)
+paw.on(paw.ui.view_focused, function() remake() end)
 
 local record M
   type Graph = Graph
