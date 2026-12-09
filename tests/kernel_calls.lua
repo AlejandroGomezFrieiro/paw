@@ -61,7 +61,8 @@ end
 --- group, open or folded, or show a subproject in place under B, or add
 --- a sound on B, or close a fold of the beats 2 to 10, or close a block
 --- of B and C, or enter a subproject that B plays (`inside`), or a
---- subproject inside it (`inner`).
+--- subproject inside it (`inner`), or add a sound stretched and shifted
+--- in pitch on A, or a modifier on the first clip of A, or freeze A.
 local setups = {
   nest = in_place,
   inside = inside,
@@ -115,6 +116,21 @@ local setups = {
   end,
   curve = function(parts)
     api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 }, { 16, -30 } } })
+  end,
+  stretched = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-slow.wav", { 0, 0.5, -0.5, 0 })
+    local clip = parts[1]:add_clip({ name = "slow", file = wav, start = 0, length = 2 })
+    paw.stretch.set(clip.id, 1.5)
+    paw.stretch.pitch(clip.id, 2)
+    T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretched sound is made", 60000)
+  end,
+  modifiers = function(parts)
+    local clip = api.clip_list(parts[1].id)[1].id
+    api.clip_set(clip, { modifiers = { { kind = "transpose", params = { semitones = 3 } } } })
+  end,
+  frozen = function(parts)
+    paw.freeze.freeze(parts[1], { wait = true })
+    T.after(function() paw.freeze.unfreeze(parts[1]) end)
   end,
   kind = function(parts)
     paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })
@@ -174,6 +190,12 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "curve", "w" }
   rows[#rows + 1] = { "curve", "j" }
   rows[#rows + 1] = { "curve j", "k" }
+  rows[#rows + 1] = { "stretched", "j" }
+  rows[#rows + 1] = { "stretched", "w" }
+  rows[#rows + 1] = { "modifiers", "j" }
+  rows[#rows + 1] = { "modifiers", "w" }
+  rows[#rows + 1] = { "frozen", "j" }
+  rows[#rows + 1] = { "frozen j", "k" }
   rows[#rows + 1] = { "kind", "j" }
   rows[#rows + 1] = { "kind j", "k" }
   for _, row in ipairs(rows) do

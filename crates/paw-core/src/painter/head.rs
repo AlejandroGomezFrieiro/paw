@@ -36,6 +36,27 @@ pub(crate) struct HeadFacts {
     pub input_label: Option<String>,
     /// What the head shows of the kind of the part.
     pub kind: Option<KindShown>,
+    /// How the part is frozen (`paw.freeze.state`).
+    pub frozen: Option<Frozen>,
+}
+
+/// How a part is frozen: it plays its own file, or it is held inside a
+/// frozen group (`paw.freeze.state`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Frozen {
+    Frozen,
+    Held,
+}
+
+impl Frozen {
+    /// The state that `freeze_played` gives, as a word.
+    pub(crate) fn of(word: &str) -> Option<Self> {
+        match word {
+            "frozen" => Some(Self::Frozen),
+            "held" => Some(Self::Held),
+            _ => None,
+        }
+    }
 }
 
 /// What a part is to its head (`paw.head_kind`): a strip, a bus that
@@ -186,6 +207,8 @@ enum Piece {
     Badge,
     Name,
     Volume,
+    /// `F` on a frozen part, `f` on a part held inside a frozen group.
+    Bake,
     Automation,
     Chips,
     InputButton,
@@ -205,6 +228,7 @@ impl Piece {
             Piece::Badge => 90,
             Piece::Chips => 80,
             Piece::Meter => 70,
+            Piece::Bake => 60,
             Piece::Route => 50,
             Piece::Input => 45,
             Piece::Automation | Piece::Sends => 40,
@@ -349,6 +373,7 @@ impl Head<'_> {
             Piece::Automation => self.facts.automation != AutoMode::Read || self.facts.curves != Curves::None,
             Piece::InputButton => self.kind == HeadKind::Part && self.class != Class::Narrow && self.facts.role == HeadRole::Strip,
             Piece::Sends => !self.facts.sends.is_empty(),
+            Piece::Bake => self.facts.frozen.is_some(),
             Piece::Input => self.facts.input_label.is_some(),
         }
     }
@@ -357,7 +382,7 @@ impl Head<'_> {
     fn width_of(&self, piece: Piece) -> i32 {
         match piece {
             Piece::Volume => len(&db_text(self.facts.volume)),
-            Piece::Automation => 1,
+            Piece::Automation | Piece::Bake => 1,
             Piece::Chips => {
                 let n = len_of(self.chips().len());
                 if n > 0 { n + self.chip_gap() * (n - 1) } else { 0 }
@@ -431,7 +456,7 @@ impl Head<'_> {
     fn render(&mut self, canvas: &mut Canvas) -> Result<(), Decline> {
         let (lines, mut y): (&[Piece], i32) = match self.kind {
             HeadKind::Part => {
-                self.line(canvas, 0, &[Piece::Badge, Piece::Name], &[Piece::Volume, Piece::Automation, Piece::Chips])?;
+                self.line(canvas, 0, &[Piece::Badge, Piece::Name], &[Piece::Volume, Piece::Bake, Piece::Automation, Piece::Chips])?;
                 if self.height <= 1 {
                     return Ok(());
                 }
@@ -486,6 +511,11 @@ impl Head<'_> {
                 len(&volume)
             }
             Piece::Automation => self.automation(canvas, x, y),
+            Piece::Bake => {
+                let letter = if facts.frozen == Some(Frozen::Held) { "f" } else { "F" };
+                canvas.text(area, x, y, letter, "PartInfo");
+                1
+            }
             Piece::Chips => {
                 let (list, gap) = (self.chips(), self.chip_gap());
                 for (i, flag) in list.iter().enumerate() {

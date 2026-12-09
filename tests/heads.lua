@@ -127,8 +127,9 @@ end
 --- sound, the cursor on the master, two windows, a closed fold of two
 --- parts in one window again, a bus group that a send feeds, folded then
 --- linked, the bus made a strip again with its members still in it, a
---- folder, a part column without its folds, and a default head of an
---- extension. Each stays for the cases after it.
+--- folder, a frozen group with its parts held and then not frozen, a
+--- part column without its folds, and a default head of an extension. Each stays for the cases
+--- after it.
 local befores = {
   held = function()
     local meter = paw.api.part_meter
@@ -173,6 +174,21 @@ local befores = {
       paw.kinds.define("part", "pad", { title = "Pad part", letter = "P", head = "pad" })]]
     )
     paw.part_kinds.set(paw.api.part_list()[6], "pad")
+  end,
+  frozen = function()
+    local by = {}
+    for _, id in ipairs(paw.api.part_list()) do
+      by[paw.api.part_get(id, "name")] = id
+    end
+    paw.api.clip_add(by.Vocal, { start = 0, length = 4 })
+    paw.freeze.freeze(by.Strings, { wait = true })
+    T.settle()
+  end,
+  thaw = function()
+    for _, id in ipairs(paw.api.part_list()) do
+      if paw.freeze.frozen(id) then paw.freeze.unfreeze(id) end
+    end
+    T.settle()
   end,
   bare = function()
     local column = paw.opt.partcolumn
@@ -250,6 +266,9 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "kinds" },
     { width = 140, height = 1 },
     { width = 60, height = 3 },
+    { width = 140, height = 3, before = "frozen" },
+    { width = 60, height = 3 },
+    { width = 100, height = 3, before = "thaw" },
     { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
     { width = 100, height = 3, before = "kindhead", declined = "a head of an extension or of the user" },
     { width = 100, height = 3, before = "own", declined = "a head of an extension or of the user" },
@@ -405,7 +424,7 @@ local function timeline_song()
   end
   local riff = notes:add_clip({ name = "riff", start = 0, length = 4, notes = chord })
   paw.api.clip_link(riff.id)
-  notes:add_clip({
+  local ring = notes:add_clip({
     name = "ring",
     start = 9,
     length = 7,
@@ -416,6 +435,10 @@ local function timeline_song()
   local muted =
     notes:add_clip({ name = "muted", start = 17, length = 2, notes = { { pitch = 70, start = 0, length = 1 } } })
   muted.muted = true
+  local up = { kind = "transpose", params = { semitones = 3 } }
+  local grid = { kind = "quantize", params = { strength = 0.6, grid = 0.25 } }
+  paw.api.clip_set(riff.id, { modifiers = { up, { kind = "transpose", params = { semitones = 1 }, off = true } } })
+  paw.api.clip_set(ring.id, { modifiers = { up, grid, up, grid } })
   notes:add_clip({ name = "a name much too long", start = 20, length = 1.5 })
   notes:add_clip({
     name = "moves",
@@ -448,6 +471,9 @@ local function timeline_song()
   os.remove(gone)
   local tempo = parts.Vox:add_clip({ name = "tempo", file = wav, start = 10, length = 4 })
   tempo.timebase = "stretch"
+  local slow = parts.Vox:add_clip({ name = "slow", file = wav, start = 16, length = 4 })
+  paw.stretch.set(slow.id, 1.5)
+  paw.stretch.pitch(slow.id, -2)
   paw.api.transport_seek(400)
   T.after(function() paw.api.transport_seek(0) end)
   paw.flush()
@@ -623,10 +649,13 @@ test("the painter of the kernel draws the timelines of a window as the view draw
   local cases = {
     -- `cell` without its EDGE; the half blocks of `wave::cells` as full
     -- blocks; no link mark, no `offline ·`, no mark of the takes, no warp
-    -- tick, no `♩` badge
+    -- tick, no `♩` badge, no `×1.5 -2st` badge, no `+3` or `ƒ4` of the
+    -- modifiers
     { width = 120, height = 3, zoom = 2 },
     -- `LaneLoop` drawn as `Lane`; `LaneBeat` from 2 columns a beat
     { width = 120, height = 4, zoom = 4, loop = { 4, 9 } },
+    -- the modifiers of a clip left out of its title
+    { width = 140, height = 3, zoom = 8 },
     -- `ascii` of the description ignored in `wave::cells`
     { width = 100, height = 2, zoom = 1.5, scroll = 3, ascii = true },
     -- `along` without `max(1)`

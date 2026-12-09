@@ -48,7 +48,7 @@ pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
-pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
+pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, Frozen, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{Line, PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
@@ -64,8 +64,6 @@ pub(crate) enum Decline {
     Master,
     #[error("a part that is not a strip")]
     NotStrip,
-    #[error("a frozen part")]
-    Frozen,
     #[error("a color whose highlight group is not set")]
     NoHue,
     #[error("a part column without its folds")]
@@ -80,8 +78,6 @@ pub(crate) enum Decline {
     ClipKind,
     #[error("a clip with modifiers")]
     Modifiers,
-    #[error("a clip that is stretched or shifted in pitch")]
-    Stretched,
     #[error("a waveform in pixels")]
     Pixels,
     #[error("a clip whose sound is being made again")]
@@ -414,7 +410,7 @@ impl RowPainter {
         let shown_kind = sources.kinds.get(&row.part);
         let shown = {
             let mut hash = FxHasher::default();
-            (row.name, colour, role, shown_kind).hash(&mut hash);
+            (row.name, colour, role, shown_kind, session.freeze_played(row.part)).hash(&mut hash);
             hash.finish()
         };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
@@ -460,9 +456,6 @@ fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> 
     }
     if !matches!(part.role(), Some(Role::Strip | Role::Bus)) && !is_folder(part) {
         return Err(Decline::NotStrip);
-    }
-    if session.freeze_played(id).is_some() {
-        return Err(Decline::Frozen);
     }
     let colour = sources.look.colour(project, part);
     if !(sources.known)(&hue("fg", colour)) {
@@ -571,5 +564,6 @@ fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name
         hue,
         input_label: session.input_label(part.input().map(|input| input.to_string()).as_deref(), part.midi_input()),
         kind: None,
+        frozen: session.freeze_played(id).and_then(Frozen::of),
     }
 }

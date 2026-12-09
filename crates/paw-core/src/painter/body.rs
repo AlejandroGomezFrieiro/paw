@@ -18,9 +18,10 @@ use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
 use super::rows::CurveGlyphs;
 use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, group, hue, nest};
+use crate::model::modifiers::{Builtin, ModImpl};
 use crate::model::{Clip, ClipContent, ControlKind, Id, Lane, Part, Target, Timebase};
 use crate::rows::InPlace;
-use crate::session::Session;
+use crate::session::{Session, general_number};
 use crate::view_state::WindowId;
 
 /// The place of a clip in the set of visual mode.
@@ -164,18 +165,40 @@ fn reads_file(clip: &Clip) -> bool {
 ///
 /// # Errors
 ///
-/// It is of a kind that a look of Lua draws, it has modifiers, or it is
-/// stretched.
-fn check(clip: &Clip) -> Result<(), Decline> {
+/// It is of a kind that a look of Lua draws, or a modifier of an
+/// extension names it.
+fn check(clip: &Clip, session: &Session) -> Result<(), Decline> {
     match &clip.content {
-        ClipContent::Audio { .. } if (clip.stretch.0 - 1.0).abs() > EPS || clip.pitch.abs() > EPS => return Err(Decline::Stretched),
         ClipContent::Midi { .. } | ClipContent::Audio { .. } | ClipContent::Nest { .. } => {}
         ClipContent::Custom(_) => return Err(Decline::ClipKind),
     }
-    if clip.stack.0.iter().any(|m| !m.off) {
-        return Err(Decline::Modifiers);
+    stack_label(clip, session).map(|_| ())
+}
+
+/// The modifiers that are on and that a title names one by one; more
+/// show as their count (`LABEL_ENTRIES` of `paw.modifiers`).
+const LABEL_ENTRIES: usize = 3;
+
+/// The modifiers of `clip` that are on, in a few words after its name
+/// (`paw.modifiers.label`): `+3 v-10`, or `ƒ4` for more than
+/// [`LABEL_ENTRIES`]. A built-in entry whose values do not read shows `?`.
+///
+/// # Errors
+///
+/// A kind of an extension names an entry: its words come from Lua.
+fn stack_label(clip: &Clip, session: &Session) -> Result<Option<String>, Decline> {
+    let on: Vec<_> = clip.stack.0.iter().filter(|m| !m.off).collect();
+    if on.is_empty() {
+        return Ok(None);
     }
-    Ok(())
+    if on.len() > LABEL_ENTRIES {
+        return Ok(Some(format!("ƒ{}", on.len())));
+    }
+    let words = on.iter().map(|m| match session.doc.kinds.modifiers.get(&m.kind) {
+        Some(ModImpl::Builtin(which)) => Ok(Builtin::read(*which, &m.params).map_or_else(|_| "?".to_owned(), |builtin| builtin.short())),
+        _ => Err(Decline::Modifiers),
+    });
+    Ok(Some(words.collect::<Result<Vec<_>, _>>()?.join(" ")))
 }
 
 /// The volume lanes whose curve the timeline of `part` draws over its
@@ -242,7 +265,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
     }
     let mut clips = Vec::new();
     for InView { clip, .. } in in_blocks(part, timeline, row.blocks) {
-        check(clip)?;
+        check(clip, session)?;
         if timeline.pixels && row.height >= 2 && matches!(clip.content, ClipContent::Audio { .. }) {
             return Err(Decline::Pixels);
         }
@@ -524,18 +547,27 @@ pub(super) fn scope_edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, 
     canvas.paint(area, Rect { x: b, y: 0, w: 1, h }, look.scope_end.chars().next(), "ScopeEnd");
 }
 
-/// The text before the name of a clip that tells how it plays: following
-/// the tempo, looped (`paw.stretch.badge`). A clip whose sound is being
-/// made again is declined.
+/// The text before the name of a clip that tells how it plays: stretched,
+/// shifted in pitch, following the tempo, looped (`paw.stretch.badge`). A
+/// clip whose sound is being made again is declined.
 fn badge(clip: &Clip, ascii: bool) -> Option<String> {
     let audio = matches!(clip.content, ClipContent::Audio { .. });
-    let parts: Vec<&str> = [
+    let mut parts = Vec::new();
+    if (clip.stretch.0 - 1.0).abs() > EPS {
+        parts.push(format!("{}{}", if ascii { "x" } else { "×" }, general_number(clip.stretch.0, 3)));
+    }
+    if clip.pitch.abs() > EPS {
+        let sign = if clip.pitch > 0.0 { "+" } else { "" };
+        parts.push(format!("{sign}{}st", general_number(clip.pitch, 3)));
+    }
+    for (on, text) in [
         (audio && clip.timebase == Some(Timebase::Stretch), if ascii { "bpm" } else { "♩" }),
         (clip.looped, if ascii { "loop" } else { "↻" }),
-    ]
-    .into_iter()
-    .filter_map(|(on, text)| on.then_some(text))
-    .collect();
+    ] {
+        if on {
+            parts.push(text.to_owned());
+        }
+    }
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
@@ -599,6 +631,9 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
     }
     if shown.linked {
         label = format!("{label} {}", look.link);
+    }
+    if let Ok(Some(stack)) = stack_label(clip, session) {
+        label = format!("{label} {stack}");
     }
     if let ClipContent::Nest { nest, .. } = clip.content {
         label = nest::block_label(&session.doc.project, nest, &label, timeline, sources);
