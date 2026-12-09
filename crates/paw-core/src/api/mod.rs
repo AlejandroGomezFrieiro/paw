@@ -133,6 +133,8 @@ pub(crate) struct Shared {
     pub(crate) messages: RefCell<crate::messages::Messages>,
     /// When the end of a turn calls its part in Lua.
     pub(crate) turn_end: crate::kernel::TurnEnd,
+    /// The state of the frontend that each connection that watches it has.
+    pub(crate) frontend: RefCell<crate::frontend_state::FrontendState>,
     pub env: Env,
 }
 
@@ -781,6 +783,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         keymap::signatures,
         live::signatures,
         messages::signatures,
+        frontend::signatures,
         midi::signatures,
         mixer::signatures,
         painter::signatures,
@@ -855,6 +858,7 @@ mod formats;
 mod calls;
 mod bars;
 mod messages;
+mod frontend;
 mod chain;
 mod kinds;
 mod system;
@@ -863,6 +867,7 @@ mod typed;
 
 pub(crate) use screen::{ask_move, ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
+pub(crate) use rows::row_map as row_map_of;
 pub(crate) use timers::{Fire, Timers, due_timers, held_timers_ready, hold_timer, release_held_timers, start_timer};
 pub(crate) use keymap::{Operate, Operation, edit, escape_visual, operate, row_at, run_action};
 pub(crate) use screen::Screen;
@@ -924,6 +929,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     calls::install(lua, &api, shared)?;
     bars::install(lua, &api, shared)?;
     messages::install(lua, &api, shared)?;
+    frontend::install(lua, &api, shared)?;
 
     crate::measure::install(lua, &api, shared)?;
     crate::tempo_api::install(lua, &api, shared)?;

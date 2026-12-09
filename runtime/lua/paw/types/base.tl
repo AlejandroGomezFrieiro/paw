@@ -10,6 +10,12 @@ local record base
   --- The kernel keeps it and does not look in it.
   type Meta = {string: any}
 
+  --- A value of the state of the frontend that `paw.frontend.state`
+  --- builds (its record `State` and its sections), which the kernel keeps
+  --- and sends as it is (`frontend_push`, `frontend_parts`).
+  record FrontendPayload
+  end
+
   --- `midi`, `audio`, `nest`, or the name of a clip kind that an
   --- extension defines (`paw.kinds.define("clip", ...)`).
   type ClipKind = string
@@ -96,6 +102,7 @@ local record base
   --- Each type of this file, as `paw.types` gives it.
   interface Types
     type Meta = Meta
+    type FrontendPayload = FrontendPayload
     type ClipKind = ClipKind
     type StreamProps = StreamProps
     type AttrArt = AttrArt

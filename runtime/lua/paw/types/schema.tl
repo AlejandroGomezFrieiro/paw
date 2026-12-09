@@ -1754,6 +1754,18 @@ local record schema
     path: {integer}
   end
 
+  --- The sections of the state of a part when it is the part of the cursor:
+  --- its devices and where its sound goes, as `paw.frontend.state` gives
+  --- them.
+  record FrontendPart
+    --- The `devices` section.
+    devices: base.FrontendPayload
+    --- The part.
+    id: integer
+    --- The `routing` section.
+    routing: base.FrontendPayload
+  end
+
   --- What `paw.api.part_graph_apply` did.
   record GraphApplied
     --- True when the project changed.
@@ -5345,6 +5357,7 @@ local record schema
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
+    type FrontendPart = FrontendPart
     type GraphApplied = GraphApplied
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode

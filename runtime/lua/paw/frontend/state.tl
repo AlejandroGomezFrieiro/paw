@@ -109,6 +109,16 @@ local function device_state(id: integer): DeviceState
   }
 end
 
+--- The cards of the devices of a part, as the state gives them for the
+--- part of the cursor.
+local function part_devices(part: integer): {DeviceState}
+  local out: {DeviceState} = {}
+  for i, id in ipairs(api.part_get(part).devices) do
+    out[i] = device_state(id)
+  end
+  return out
+end
+
 --- What paw and extensions add to the frontend's right-click menus: on a clip, on a
 --- part's header, on an empty stretch of the timeline.
 ---
@@ -640,9 +650,21 @@ local function still_key(): string
   )
 end
 
+--- What the project section reads of the engine, as one text: the engine
+--- tells no change of its threads or its xruns, so the state raises its
+--- revision when the text changes.
+local engine_read: string
+
 local function state_of(known: integer): State
   M.polled = api.now() -- someone is looking: see `paw.fx.interactive`
   local t, e = api.transport_get(), api.engine_get()
+  local engine = table.concat(
+    {e.backend, e.sample_rate, e.threads, e.xruns, e.device or "", e.lost and e.lost.device or ""}, " "
+  )
+  if engine ~= engine_read then
+    engine_read = engine
+    M.bump()
+  end
   local key = still_key()
   local seat = seats.current
   local same = key and kept[seat] and kept[seat].key == key and kept[seat]
@@ -883,9 +905,7 @@ local function state_of(known: integer): State
     end
   end
   if out.selected >= 0 then
-    for i, id in ipairs(api.part_get(out.selected).devices) do
-      out.devices[i] = device_state(id)
-    end
+    out.devices = part_devices(out.selected)
     out.routing = M.routing(out.selected)
   end
   if known < 0 then
@@ -906,6 +926,41 @@ local option_reads = options.watch({"threads"}, M.bump)
 --- now, and the next `state` hears them again.
 function M.forget_reads()
   option_reads:forget()
+end
+
+--- True when the kernel can make the state after a move of the cursor
+--- from the state built now, with no Lua (`paw.api.frontend_push`): the
+--- arrange view has the keys in normal mode with nothing half typed, and
+--- no part of the state that only Lua builds reads the cursor (a band of
+--- an extension, a status line set up in Lua, a pinned part, a render).
+--- Then, while the transport is stopped, the kernel gets the devices and
+--- the routing of each part: it makes no state of a move while the song
+--- plays, so nothing is built then.
+function M.kernel_moves(): boolean
+  local ui, keymap = paw.ui, paw.keymap
+  local lens = paw.cursor.lens
+  local moves = ui.focused == "arrange"
+    and not ui.float
+    and not (lens and lens())
+    and keymap.mode == "n"
+    and keymap.pending() == ""
+    and next(M.bands:entries()) == nil
+    and not paw.statusline.customized()
+    and not api.render_status()
+  if moves and not api.transport_get().playing and api.frontend_parts_stale() then
+    local views: {types.FrontendPart} = {}
+    local ids = api.part_list({all = true})
+    ids[#ids + 1] = songmaster.id()
+    for i, id in ipairs(ids) do
+      views[i] = {
+        id = id,
+        devices = part_devices(id) as types.FrontendPayload,
+        routing = M.routing(id) as types.FrontendPayload,
+      }
+    end
+    api.frontend_parts(views)
+  end
+  return moves
 end
 
 --- The data that paw sends to a graphical frontend: transport, parts,
