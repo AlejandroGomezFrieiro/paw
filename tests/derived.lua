@@ -74,3 +74,27 @@ test("derived: an error deep in the job leaves no value half made: the next read
   broken = false
   eq(total:get(0, true), direct(), "then the reading is the one of the notes")
 end)
+
+test("derived: the status component shows a job after one second of the clock of the kernel, and not before", function()
+  fresh()
+  T.after(derived.reset)
+  local clip = paw.add_part({ name = "Slow" }):add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1, velocity = 90 } },
+  })
+  total:get(0, true)
+  clip:set_notes({ { pitch = 61, start = 0, length = 1, velocity = 90 } })
+  paw.flush()
+  total:get(0)
+  paw.slices.stop("derived")
+  eq(derived.busy(), true, "the job has work and no timer")
+  local function text()
+    local pieces = paw.status.components:get("derived").fn()
+    return pieces and pieces[1][1]
+  end
+  T.advance(999)
+  eq(text(), nil, "999 ms of the clock: no text")
+  T.advance(1)
+  eq(text(), "test.total 0%", "1000 ms of the clock: the label and the share")
+end)
