@@ -158,7 +158,8 @@ impl Surfaces {
         Ok(Good { surface: Rc::new(surface), index, revision: self.revision })
     }
 
-    /// True when the view `view` has a surface that `paw.surface.set` gave.
+    /// True when the view `view` has a good surface that `paw.surface.set`
+    /// gave. A wrong value with no good surface before it gives none.
     pub(crate) fn is_pushed(&self, view: &str) -> bool {
         self.pushed.contains_key(view)
     }
@@ -170,15 +171,15 @@ impl Surfaces {
     ///
     /// The error of a value that the kernel did not keep.
     pub(crate) fn push(&mut self, view: &str, given: Result<Surface, String>) -> Result<(), String> {
-        let good = given.and_then(|surface| self.good(surface));
-        let entry = self.pushed.entry(view.to_owned()).or_default();
-        match good {
+        match given.and_then(|surface| self.good(surface)) {
             Ok(good) => {
-                *entry = Given { good: Some(good), note: None };
+                self.pushed.insert(view.to_owned(), Given { good: Some(good), note: None });
                 Ok(())
             }
             Err(error) => {
-                entry.note = Some(error.clone());
+                if let Some(entry) = self.pushed.get_mut(view) {
+                    entry.note = Some(error.clone());
+                }
                 Err(error)
             }
         }

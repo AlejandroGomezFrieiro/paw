@@ -204,3 +204,8 @@ test("a key that a view maps wins over the same key of its surface", function()
   T.input("j")
   eq({ ran, api.surface_cursor(win) }, { 1, 1 }, "the map of the view ran, and the cursor stayed")
 end)
+
+test("a wrong paw.surface.set on a view with no surface gives the view no surface", function()
+  T.fails(function() paw.surface.set("arrange", { size = { 0 / 0, 1 } }) end, "the size is not a finite number", "the error")
+  eq(paw.surface.shows("arrange"), false, "the arrange view still draws itself")
+end)
