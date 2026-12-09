@@ -1052,6 +1052,7 @@ local record schema
     h: integer
     key: string
     late_stamp: boolean
+    overlay: boolean
     small: string
     stamp: string
     surface: integer

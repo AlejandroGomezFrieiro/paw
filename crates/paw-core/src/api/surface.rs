@@ -56,6 +56,7 @@ pub(crate) fn draw_whole(lua: &Lua, sh: &Shared, placed: &Placed<'_>) {
     let size = (placed.area.w, placed.area.h);
     let needs_make = sh.surfaces.borrow().needs_make(key, placed.view, size);
     if needs_make {
+        sh.surfaces.borrow_mut().making(key, placed.view);
         let made = make(lua, sh, placed.view, placed.window, size);
         sh.surfaces.borrow_mut().made(key, placed.view, size, made);
     }
@@ -97,13 +98,14 @@ fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>) {
 
 /// Keep a window of the whole frame of the seat whose turn it is, in the
 /// order of the screen: what a frame of a move and the pointer read.
-pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window) {
+/// `overlay` tells that the window is a box over the others.
+pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bool) {
     let seat = sh.view_state.borrow().seat();
     let (surface, focused) = match window.content {
         crate::compose::Content::Surface { window, focused } => (Some(window), focused),
         _ => (None, false),
     };
-    let shown = Shown { area: window.area, view: window.view.clone(), background: window.background.clone(), surface, focused };
+    let shown = Shown { area: window.area, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay };
     sh.surfaces.borrow_mut().composed(seat, shown);
 }
 
@@ -115,9 +117,11 @@ pub(crate) fn frame_start(sh: &Shared) {
 
 /// Draw again the windows of surfaces of the seat whose turn it is whose
 /// view state changed, over the frame drawn last, with no call into Lua.
-/// The live parts stay as they are: no live part is over such a window.
-/// False when the frame must be whole: no window of a surface moved, or a
-/// window that moved is covered, gone from the frame, or under a live part.
+/// Then the kernel draws its own live parts again: the rows along the
+/// bottom show the keys that wait no more. False when the frame must be
+/// whole: no window of a surface moved, a window that moved is covered,
+/// gone from the frame, or under a live part, Lua draws a live part, or
+/// the frame has a box over the windows.
 pub(crate) fn move_frame(sh: &Shared) -> bool {
     let seat = sh.view_state.borrow().seat();
     let moved = sh.surfaces.borrow_mut().take_moved(seat);
@@ -126,10 +130,13 @@ pub(crate) fn move_frame(sh: &Shared) -> bool {
     }
     let shown: Option<Vec<(SurfaceKey, Shown)>> = moved.iter().map(|&key| Some((key, sh.surfaces.borrow().uncovered(seat, key.window)?.clone()))).collect();
     let Some(shown) = shown else { return false };
+    if sh.surfaces.borrow().overlaid(seat) {
+        return false;
+    }
     {
         let grid = sh.screen.grid.borrow();
         let under_live = |area: Rect| grid.live.iter().any(|live| live.rect.intersect(&area).w > 0 && live.rect.intersect(&area).h > 0);
-        if !grid.strips.is_empty() || shown.iter().any(|(_, at)| under_live(at.area)) {
+        if !grid.strips.is_empty() || sh.screen.bars.live_lua.get() || !grid.live_all_kernel() || shown.iter().any(|(_, at)| under_live(at.area)) {
             return false;
         }
     }
@@ -137,6 +144,7 @@ pub(crate) fn move_frame(sh: &Shared) -> bool {
         let placed = Placed { window: key.window, view: &at.view, area: at.area, background: at.background.as_deref(), focused: at.focused };
         draw(sh, *key, &placed);
     }
+    super::bars_frame(sh);
     true
 }
 
@@ -159,12 +167,17 @@ pub(crate) fn act(sh: &Shared, window: WindowId, action: BoxAction, line: &str, 
 
 /// Run the action `action` of the binding `line` in the window of a
 /// surface that has the keys of the seat whose turn it is, and ask the
-/// frame that shows what it did. False when the kernel cannot: the
+/// frame of a move: it shows what the action did, and takes the keys
+/// that waited off the bottom rows. False when the kernel cannot: the
 /// window shows no good surface.
 pub(crate) fn run_keyed(sh: &Shared, window: WindowId, action: BoxAction, line: &str, count: Option<u32>) -> bool {
     match act(sh, window, action, line, count) {
         Acted::NoSurface => false,
-        Acted::Still => true,
+        Acted::Still => {
+            sh.surfaces.borrow_mut().touch(key_of(sh, window));
+            super::ask_move(sh);
+            true
+        }
         Acted::Moved => {
             super::ask_move(sh);
             true
@@ -196,6 +209,13 @@ functions! {
         let pushed = sh.surfaces.borrow_mut().push(&view, surface_of(lua, surface.0));
         super::ask_redraw(&sh);
         pushed.map_err(|error| mlua::Error::runtime(format!("the surface of {view}: {error}")))
+    }
+    /// The window `window` of the seat whose turn it is closed: its
+    /// surface and its view state go.
+    fn surface_window_closed(_, sh, window: WindowId) -> () {
+        let seat = sh.view_state.borrow().seat();
+        sh.surfaces.borrow_mut().close_window(seat, window);
+        Ok(())
     }
     /// The maker of the view `view` makes the surface of each of its
     /// windows again at the next frame.

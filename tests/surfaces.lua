@@ -36,6 +36,7 @@ paw.ui.view("surface_probe", {
   surface = function(_, ctx)
     probe.made = probe.made + 1
     if probe.fail then error(probe.fail, 0) end
+    if probe.none then return nil end
     local surface = page("made for " .. ctx.width .. "x" .. ctx.height, 3)
     if probe.huge then
       for i = #surface.boxes + 1, 65537 do
@@ -51,7 +52,7 @@ paw.ui.view("surface_pushed", { title = "Pushed" })
 --- test ends.
 local function shown(name)
   T.start({})
-  probe.made, probe.fail, probe.huge = 0, nil, nil
+  probe.made, probe.fail, probe.huge, probe.none = 0, nil, nil, nil
   L.restore({ { layout = name } })
   paw.ui.focus(name)
   T.after(function()
@@ -104,6 +105,7 @@ test("a maker that fails, or a surface over the caps, keeps the last good surfac
       function() probe.huge = true end,
       "surface_probe: the surface has 65537 boxes, more than 65536",
     },
+    { "a maker that gives nothing", function() probe.none = true end, "surface_probe: the maker gave no surface" },
   }
   for _, case in ipairs(cases) do
     shown("surface_probe")
@@ -212,4 +214,59 @@ test("a wrong paw.surface.set on a view with no surface gives the view no surfac
     "the error"
   )
   eq(paw.surface.shows("arrange"), false, "the arrange view still draws itself")
+end)
+
+test("a window of a surface that closes takes its view state", function()
+  shown("surface_keys")
+  local win = L.current().id
+  T.input("j")
+  eq(api.surface_cursor(win), 2, "the cursor of the open window")
+  L.restore({ { layout = L.default_tree() } })
+  eq(api.surface_cursor(win), nil, "no cursor of the closed window")
+end)
+
+test("a key of a surface in a window with no good surface says nothing", function()
+  shown("surface_probe")
+  probe.fail = "no data"
+  paw.surface.changed("surface_probe")
+  frame()
+  T.input("j")
+  eq(api.message_shown(), nil, "no message")
+end)
+
+test("a move over a surface draws the whole frame when the hints of the keys showed over another window", function()
+  shown("surface_keys")
+  L.restore({ { layout = { dir = "v", L.leaf("surface_keys", { size = 3 }), L.leaf("arrange") } } })
+  paw.ui.focus("surface_keys")
+  paw.opt.hint_delay = 0
+  T.input("j")
+  T.input("g")
+  T.advance(2)
+  local moved = api.ui_frames().moved
+  local calls = T.input("g")
+  eq({ api.ui_frames().moved - moved, calls.render }, { 0, 1 }, "a whole frame, not a frame of a move")
+  eq(table.concat(api.ui_screen_snapshot().text, "\n"):find("First box", 1, true), nil, "the hints went")
+end)
+
+test("a move over a surface takes the keys that waited off the bottom rows", function()
+  shown("surface_keys")
+  paw.opt.hints = false
+  T.input("j")
+  T.input("g")
+  local moved = api.ui_frames().moved
+  T.input("g")
+  local text = api.ui_screen_snapshot().text
+  eq({ api.ui_frames().moved - moved, text[#text]:match("g%s*$") }, { 1, nil }, "a frame of a move with no g")
+end)
+
+test("an operator with a motion of a surface moves the cursor and edits nothing", function()
+  shown("surface_keys")
+  local win = L.current().id
+  local step = api.undo_current()
+  T.input("dj")
+  eq(
+    { api.surface_cursor(win), api.undo_current() },
+    { 2, step },
+    "the motion moves the cursor, and makes no undo step"
+  )
 end)

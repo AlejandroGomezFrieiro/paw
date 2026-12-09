@@ -102,6 +102,7 @@ impl Reactor<'_> {
                 }
                 let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
                 self.noted(&binding, &typed, key, source);
+                self.no_keys_wait(seat);
                 Ok(Taken::Kernel)
             }
             Fed::Runs { action, binding } => {
@@ -314,6 +315,15 @@ impl Reactor<'_> {
         }
         if let Some(line) = &binding.log {
             self.shared.log(tracing::Level::DEBUG, line.clone());
+        }
+    }
+
+    /// No key of `seat` waits after an action that the kernel ran: the
+    /// command row of its terminal shows none. Lua describes the row again
+    /// at its next frame.
+    fn no_keys_wait(&self, seat: SeatId) {
+        if let Some(kept) = self.shared.desk.borrow().kept.get(&seat) {
+            kept.bars.command.borrow_mut().pending.clear();
         }
     }
 

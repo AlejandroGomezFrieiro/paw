@@ -3526,6 +3526,11 @@
         "description": "The stamp of the window comes from Lua when the windows before it\nare composed (`stamp_of`): the window takes its time from one of\nthem.",
         "type": "boolean"
       },
+      "overlay": {
+        "default": false,
+        "description": "The window is a box over the windows of the screen (a float, a\nhover, the hints of the keys, a menu).",
+        "type": "boolean"
+      },
       "small": {
         "default": null,
         "description": "The window is too small for its view: this text shows in its place.",

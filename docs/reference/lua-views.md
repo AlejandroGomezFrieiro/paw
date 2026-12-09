@@ -150,6 +150,21 @@ In a window of a surface, these keys move the cursor over the boxes:
 
 Each motion takes `kind=` to go only to the boxes of one kind, for example `box.next kind=note`. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
 
+Some commands over the boxes have no key of their own:
+
+| Command | What it does |
+| --- | --- |
+| `box.follow` | Goes along a link from the box of the cursor, for example `box.follow link=audio` |
+| `box.back` | Goes back along a link to the box of the cursor |
+| `box.at` | Goes to the box at a beat on the row of the cursor, for example `box.at beat=4` |
+
+Two more functions change what a view shows:
+
+| Function | What it does |
+| --- | --- |
+| `paw.surface.forget(view)` | Takes the surfaces of the view away: what `paw.surface.set` gave, and what its maker gave each window |
+| `paw.api.surface_select(window, ids)` | Shows the boxes `ids` of the window as selected |
+
 ### Pictures
 
 Where the terminal shows pictures, a view can keep a rectangle of its buffer for pixels under its cells, and it draws cells there only when it cannot show pixels.

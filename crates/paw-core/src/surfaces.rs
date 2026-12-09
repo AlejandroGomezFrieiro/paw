@@ -48,8 +48,17 @@ struct Lowering {
     revision: u64,
     size: (i32, i32),
     lowered: Lowered,
-    /// The cells at the scroll `at`.
-    cells: Option<([f64; 2], Cells)>,
+    /// The cells at the scroll `at` over the style `ground`.
+    cells: Option<Drawing>,
+}
+
+/// The cells of a lowered surface, and what they were drawn at: a scroll
+/// and the style of the blank cells under the surface.
+#[derive(Debug)]
+struct Drawing {
+    at: [f64; 2],
+    ground: Style,
+    cells: Cells,
 }
 
 /// The surface of one window of a seat, and its view state.
@@ -91,6 +100,8 @@ pub(crate) struct Shown {
     pub surface: Option<WindowId>,
     /// The window has the keyboard.
     pub focused: bool,
+    /// The window is a box over the windows of the screen.
+    pub overlay: bool,
 }
 
 /// What an action over the boxes did.
@@ -210,12 +221,17 @@ impl Surfaces {
         self.windows.get(&key).is_none_or(|window| window.view != view || window.stale || window.made_for != Some(size))
     }
 
+    /// The maker of `view` starts for the window `key`: a
+    /// `paw.surface.changed` from now on asks for one more call.
+    pub(crate) fn making(&mut self, key: SurfaceKey, view: &str) {
+        self.window_mut(key, view).stale = false;
+    }
+
     /// Keep what the maker of `view` gave the window `key` at `size`.
     pub(crate) fn made(&mut self, key: SurfaceKey, view: &str, size: (i32, i32), given: Result<Surface, String>) {
         let good = given.and_then(|surface| self.good(surface));
         let window = self.window_mut(key, view);
         window.made_for = Some(size);
-        window.stale = false;
         match good {
             Ok(good) => window.made = Given { good: Some(good), note: None },
             Err(error) => window.made.note = Some(error),
@@ -264,10 +280,10 @@ impl Surfaces {
         }
         let scroll = window.scroll;
         let Some(lowering) = window.lowering.as_mut() else { return Drawn { cells: None, note: given.note, overlays: Vec::new(), info: None } };
-        if !lowering.cells.as_ref().is_some_and(|(at, _)| same_scroll(*at, scroll)) {
-            lowering.cells = Some((scroll, lowering.lowered.cells(scroll, ground)));
+        if !lowering.cells.as_ref().is_some_and(|drawing| same_scroll(drawing.at, scroll) && drawing.ground == ground) {
+            lowering.cells = Some(Drawing { at: scroll, ground, cells: lowering.lowered.cells(scroll, ground) });
         }
-        let cells = lowering.cells.as_ref().map(|(_, cells)| cells.clone());
+        let cells = lowering.cells.as_ref().map(|drawing| drawing.cells.clone());
         let lowered = &lowering.lowered;
         let at = |rect: Rect| Rect { x: rect.x + area.x, y: rect.y + area.y, ..rect };
         let mut overlays = Vec::new();
@@ -308,6 +324,12 @@ impl Surfaces {
         window.put_cursor(&good, id);
         self.moved.insert(key);
         true
+    }
+
+    /// Draw the window `key` again in the next frame of a move, with no
+    /// change of its view state.
+    pub(crate) fn touch(&mut self, key: SurfaceKey) {
+        self.moved.insert(key);
     }
 
     /// The id of the stop of the cursor of the window `key`.
@@ -397,6 +419,20 @@ impl Surfaces {
         (!covered).then_some(&list[at])
     }
 
+    /// The window `window` of `seat` closed: its surface and its view
+    /// state go.
+    pub(crate) fn close_window(&mut self, seat: SeatId, window: WindowId) {
+        let key = SurfaceKey { seat, window };
+        self.windows.remove(&key);
+        self.moved.remove(&key);
+    }
+
+    /// True when the last whole frame of `seat` has a box over its
+    /// windows: a frame of a move cannot take it away.
+    pub(crate) fn overlaid(&self, seat: SeatId) -> bool {
+        self.shown.get(&seat).is_some_and(|list| list.iter().any(|shown| shown.overlay))
+    }
+
     /// A seat that closed takes its windows away.
     pub(crate) fn close_seat(&mut self, seat: SeatId) {
         self.windows.retain(|key, _| key.seat != seat);
@@ -457,3 +493,6 @@ impl WindowSurface {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

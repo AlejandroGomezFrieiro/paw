@@ -1747,7 +1747,7 @@ local function compose_overlays(buf: Buf)
     plan[i] = {
       key = "overlay:" .. seats.current .. ":" .. o.key, view = o.key, x = o.x, y = o.y, w = o.w, h = o.h,
       edge = o.box and "box" or nil, border = o.box and (o.border or "Border") or nil, title = o.box and o.title or nil,
-      stamp = o.stamp,
+      stamp = o.stamp, overlay = true,
     }
     frame_windows[i] = { key = plan[i].key, area = buf:sub(o.x, o.y, o.w, o.h), paint = o.paint, bar = false }
   end

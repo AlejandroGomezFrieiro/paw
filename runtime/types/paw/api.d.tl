@@ -616,6 +616,7 @@ local record api
    surface_pushed: function(view: string): boolean
    surface_select: function(window: integer, ids: {integer})
    surface_set: function(view: string, surface: types.Surface)
+   surface_window_closed: function(window: integer)
    tabrow_set: function(row: types.TabRowIn)
    taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number

@@ -24,6 +24,7 @@
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local events = require("paw.events")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -92,7 +93,16 @@ function M.make(name: string, window: integer, width: integer, height: integer):
   if not ok then
     return tostring(result)
   end
+  if result == nil then
+    return "the maker gave no surface"
+  end
   return result
 end
+
+local record WinEvent
+  win: integer
+end
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
+events.on(win_closed, function(e: WinEvent) api.surface_window_closed(e.win) end)
 
 return M

@@ -36,7 +36,7 @@ local function act(ctx: Context): commands.Result
   end
   local acted = api.surface_act(win.id, line_of(ctx), ctx.count)
   if not acted.ran then
-    error("the window shows no surface", 0)
+    return
   end
   if acted.says then
     paw.notify(acted.says)

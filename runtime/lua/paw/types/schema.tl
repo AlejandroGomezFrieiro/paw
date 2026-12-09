@@ -1474,6 +1474,9 @@ local record schema
     --- are composed (`stamp_of`): the window takes its time from one of
     --- them.
     late_stamp: boolean
+    --- The window is a box over the windows of the screen (a float, a
+    --- hover, the hints of the keys, a menu).
+    overlay: boolean
     --- The window is too small for its view: this text shows in its place.
     small: string
     --- A text of all that the drawing of the window reads. A window

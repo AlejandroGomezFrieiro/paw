@@ -68,6 +68,10 @@ pub(crate) struct FrameWindow {
     /// terminal on the box of the cursor of its surface.
     #[serde(default)]
     pub focused: bool,
+    /// The window is a box over the windows of the screen (a float, a
+    /// hover, the hints of the keys, a menu).
+    #[serde(default)]
+    pub overlay: bool,
 }
 
 /// A window of a frame that is not possible.
@@ -140,7 +144,7 @@ impl TryFrom<FrameWindow> for Window {
     type Error = WindowError;
 
     fn try_from(window: FrameWindow) -> Result<Self, WindowError> {
-        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused } = window;
+        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused, overlay: _ } = window;
         let edge = match (edge, border, title) {
             (None, None, None) => WindowEdge::None,
             (Some(Edge::Rule), None, None) => WindowEdge::Rule,
@@ -563,6 +567,7 @@ mod tests {
             bar: None,
             surface: None,
             focused: false,
+            overlay: false,
         };
         let cases = [
             (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::EdgeWithoutBox("v".into())),
