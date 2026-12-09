@@ -33,6 +33,7 @@ pub(crate) struct TimeAxis<'a> {
     origin: f64,
 }
 
+#[cfg(test)]
 impl TimeAxis<'static> {
     /// An axis with no time fold.
     pub(crate) const fn plain(left: f64, zoom: f64) -> Self {

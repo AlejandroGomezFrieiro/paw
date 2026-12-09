@@ -293,9 +293,9 @@ mod input_tests {
 pub(crate) enum LiveOverlay {
     Playhead(Playhead),
     Meter(Meter),
-    Input(InputLevel),
     /// A meter or a peak of a strip of the mixer.
     Strip(crate::mixer::StripLive),
+    Input(InputLevel),
 }
 
 impl LiveOverlay {
@@ -304,8 +304,8 @@ impl LiveOverlay {
         match self {
             Self::Playhead(playhead) => playhead.area.intersect(&playhead.clip),
             Self::Meter(meter) => meter.rect.intersect(&meter.clip),
-            Self::Input(input) => input.rect.intersect(&input.clip),
             Self::Strip(part) => part.area(),
+            Self::Input(input) => input.rect.intersect(&input.clip),
         }
     }
 }

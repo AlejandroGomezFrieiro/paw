@@ -3,10 +3,10 @@ id: TASK-723
 title: >-
   The keys that still call Lua run in the kernel, with no whole Lua frame after
   them
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T18:34:00Z'
-updated_date: '2026-12-08T23:51:00Z'
+updated_date: '2026-12-09T06:04:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -37,3 +37,9 @@ From the JIT audit. The interpreter share of the Lua that stays on hot keys is 4
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-09: merged (undo, redo and the note value keys in the kernel, ADR 0155). Follow-ups: visual operators (TASK-741), a kernel frame after an edit (TASK-742); the roll frame is TASK-650 step 6.
+<!-- SECTION:NOTES:END -->
