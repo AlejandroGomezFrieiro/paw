@@ -221,7 +221,7 @@ mod tests {
     fn first_line(layers: &[MarkLayer], after: i32) -> String {
         let blank = || Cells::new(20, 1);
         let head = HeadCells { cells: blank(), hits: Vec::new(), meter: None, input: None, name_at: Some(3) };
-        let body = BodyCells { cells: blank(), covered: Vec::new(), names: Vec::new(), clips: vec![(7, (2, after)), (8, (14, 17))] };
+        let body = BodyCells { cells: blank(), covered: Vec::new(), names: Vec::new(), clips: vec![(7, (2, after)), (8, (14, 17))], pictures: Vec::new() };
         let row = PaintedRow { row: PlacedRow { part: 1, line: Line::Row(RowKind::Part), y: 0, h: 1 }, head: Rc::new(head), body: Some(Rc::new(body)) };
         let rows = [row];
         let place = MarksPlace { rows: &rows, heads_x: 0, lanes_x: 20, y: 0, axis: TimeAxis::plain(0.0, 1.0), width: 20, height: 3 };

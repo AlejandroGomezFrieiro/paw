@@ -3060,6 +3060,9 @@ local record schema
     cursor_take: integer
     --- How the curves of the window are drawn (`paw.draw.curve_glyphs`).
     curve: CurveGlyphs
+    --- The screen shows pixels under the cells (`paw.ui.can_picture`): the
+    --- view draws the waveforms in pixels, and their cells stay blank.
+    pixels: boolean
     --- The columns of the heads, from the stripe up to the rule.
     heads: integer
     --- Each kind of part that an extension defines, by the name of the
@@ -3112,10 +3115,26 @@ local record schema
     sw: integer
   end
 
+  --- A waveform that the view draws in pixels under the body of a box on a
+  --- row, where the terminal shows pixels: the clip, the take of a take
+  --- lane, the first column of the box on the timeline and its width in
+  --- cells, how far into its first cell the clip begins, the color of its
+  --- part, and whether it is faint (a muted clip, a take that does not play).
+  record PaintedPicture
+    clip: integer
+    colour: string
+    faint: boolean
+    phase: number
+    take: integer
+    w: integer
+    x: integer
+  end
+
   --- What a row drawn by the painter gives the view, in the lines and the
   --- columns of the window: the cells of its head that a press reaches.
   record PaintedRow
     hits: {HeadHit}
+    pictures: {PaintedPicture}
   end
 
   --- The rows of a window that the painter drew, or why it drew none.
@@ -5402,6 +5421,7 @@ local record schema
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
     type PaintedMixer = PaintedMixer
+    type PaintedPicture = PaintedPicture
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo

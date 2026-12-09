@@ -26,6 +26,7 @@ local draw = paw.draw
 
 local record M
   places_text: function(nest: integer): string
+  picture: function(box: Buf, picture: types.PaintedPicture, ax: Axis)
 end
 
 --- Small piano rolls and waveforms drawn inside clips. A waveform is kept
@@ -227,10 +228,16 @@ local function waveform(box: Buf, key: string, colour: string, peaks: function(n
   end
 end
 
---- The colour that the cells draw a body in (`paw.draw.hue`'s body):
---- fainter for a clip that is muted or a take that does not play.
+--- The colour that the cells draw a body of the colour `colour` in
+--- (`paw.draw.hue`'s body): fainter for a clip that is muted or a take that
+--- does not play.
+local function faded(colour: string, faint: boolean): string
+  return draw.mix(require("paw.theme").palette.bg, colour, faint and 0.30 or 0.75)
+end
+
+--- The colour of the body of the box of `ctx`, as `faded` gives it.
 local function body_colour(ctx: Context): string
-  return draw.mix(require("paw.theme").palette.bg, ctx.color, ctx.faint and 0.30 or 0.75)
+  return faded(ctx.color, ctx.faint)
 end
 
 --- Rows of text in a body, from its row 1.
@@ -288,6 +295,25 @@ local function take_wave_body(box: Buf, ctx: Context)
     return wave_in(ctx.content, sound, n, box.width, phase, ax)
   end
   waveform(box, "arrange:take:" .. clip.id .. ":" .. take, body_colour(ctx), peaks)
+end
+
+--- The waveform of a box that the painter of the kernel drew, on the
+--- cells of `box`, as `wave_body` and `take_wave_body` draw it: in pixels
+--- under the cells where the terminal shows them, else in cells.
+function M.picture(box: Buf, picture: types.PaintedPicture, ax: Axis)
+  local clip, take, width, phase = picture.clip, picture.take, picture.w, picture.phase
+  local colour = faded(picture.colour, picture.faint)
+  local function peaks(n: integer): {types.Peak}
+    if not take then
+      return wave_peaks({id = clip} as Clip, n, width, phase, ax)
+    end
+    local function sound(m: integer, from: number, to: number): {types.Peak}
+      return paw.takes.peaks(clip, take, m, from, to)
+    end
+    return wave_in(string.format("%d:%d", clip, take), sound, n, width, phase, ax)
+  end
+  local key = take and string.format("arrange:take:%d:%d", clip, take) or "arrange:wave:" .. clip
+  waveform(box, key, colour, peaks)
 end
 
 --- A take's notes as a small piano roll, on its take lane.

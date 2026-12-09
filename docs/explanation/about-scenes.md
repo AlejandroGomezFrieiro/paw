@@ -159,7 +159,13 @@ the time where its parts have clips and, when the group is folded, a line
 for each of its parts, and the row that stands for a closed fold of
 parts. It draws a subproject in place too: the return row with its
 blocks, the rows of the parts inside the subproject under it, and the
-line that closes them. The kernel keeps what it drew until an edit, a scroll or a
+line that closes them.
+
+On a take lane, the kernel draws the waveform of each take of sound, also
+of a take that does not play. When the terminal shows pixels, the kernel
+leaves the body of each waveform blank, and the Lua code draws the
+waveform in pixels under it. With pixels, a move of the cursor then draws
+the whole frame. The kernel keeps what it drew until an edit, a scroll or a
 zoom changes what the row shows. The screen still comes from the Lua code
 for now.
 

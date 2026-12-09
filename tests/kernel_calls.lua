@@ -57,7 +57,7 @@ end
 
 --- What a row of the moves does first, by its word: open the curve lanes
 --- of the first part, play the song, show the take lanes, add a sound on
---- a clip lane, close a fold of the parts B and C, or make B and C a bus
+--- a clip lane, show the take lanes of a sound of two takes, close a fold of the parts B and C, or make B and C a bus
 --- group, open or folded, or show a subproject in place under B, or add
 --- a sound on B, or close a fold of the beats 2 to 10, or close a block
 --- of B and C, or enter a subproject that B plays (`inside`), or a
@@ -79,6 +79,12 @@ local setups = {
   takes = function(parts)
     local clip = api.clip_list(parts[1].id)[1]
     paw.takes.new(clip.id)
+    paw.takes.new(clip.id)
+    paw.takes.show_lanes(parts[1].id, true)
+  end,
+  soundtakes = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-takes.wav", { 0, 0.5, -0.5, 0 })
+    local clip = parts[1]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
     paw.takes.new(clip.id)
     paw.takes.show_lanes(parts[1].id, true)
   end,
@@ -155,6 +161,8 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "takes jjj", "k" }
   rows[#rows + 1] = { "takes j", "w" }
   rows[#rows + 1] = { "takes j", "b" }
+  rows[#rows + 1] = { "soundtakes", "j" }
+  rows[#rows + 1] = { "soundtakes j", "j" }
   rows[#rows + 1] = { "sources", "j" }
   rows[#rows + 1] = { "sources j", "j" }
   rows[#rows + 1] = { "sources jj", "k" }
@@ -243,30 +251,51 @@ test("a change of the marks of a layer, or of the name of a part of a kind, draw
   end
 end)
 
-test("the screen after a change of how the volume curve shows is the frame that Lua draws whole", function()
-  local changes = {
-    glyphs = function() paw.opt.curve_glyphs = "braille" end,
-    lanes = function(parts) paw.lanes.open(parts[1].id, true) end,
-  }
-  local view = paw.ui.views:get("arrange")
-  T.after(function() view.kernel_paints = true end)
-  for _, word in ipairs({ "glyphs", "lanes" }) do
-    local parts = song()
-    setups.curve(parts)
-    T.input({})
-    changes[word](parts)
-    T.input("l")
-    T.input("h")
-    local shown = api.ui_screen_snapshot()
-    local width, height = api.ui_size()
-    view.kernel_paints = false
-    local whole = api.ui_frame_snapshot(width, height)
-    view.kernel_paints = true
-    for row = 1, height do
-      eq(shown.text[row], whole.text[row], word .. ", row " .. row)
+test(
+  "the screen after a change of how the volume curve or a waveform shows is the frame that Lua draws whole",
+  function()
+    local changes = {
+      glyphs = function() paw.opt.curve_glyphs = "braille" end,
+      lanes = function(parts) paw.lanes.open(parts[1].id, true) end,
+      graphics = function() paw.opt.graphics = false end,
+      pixels = function() paw.opt.graphics = true end,
+    }
+    local before = {
+      glyphs = setups.curve,
+      lanes = setups.curve,
+      graphics = function(parts)
+        setups.soundtakes(parts)
+        api.ui_caps_set({ graphics = true, cell = { w = 8, h = 16 }, under = true })
+      end,
+      pixels = function(parts)
+        setups.soundtakes(parts)
+        api.ui_caps_set({ graphics = true, cell = { w = 8, h = 16 }, under = true })
+        paw.opt.graphics = false
+      end,
+    }
+    local view = paw.ui.views:get("arrange")
+    T.after(function()
+      view.kernel_paints = true
+      api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
+    end)
+    for _, word in ipairs({ "glyphs", "lanes", "graphics", "pixels" }) do
+      local parts = song()
+      before[word](parts)
+      T.input({})
+      changes[word](parts)
+      T.input("l")
+      T.input("h")
+      local shown = api.ui_screen_snapshot()
+      local width, height = api.ui_size()
+      view.kernel_paints = false
+      local whole = api.ui_frame_snapshot(width, height)
+      view.kernel_paints = true
+      for row = 1, height do
+        eq(shown.text[row], whole.text[row], word .. ", row " .. row)
+      end
     end
   end
-end)
+)
 
 test("a kind of part that is defined or removed between keys asks for a whole frame", function()
   song()

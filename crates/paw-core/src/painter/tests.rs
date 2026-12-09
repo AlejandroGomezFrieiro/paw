@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::rows::{FoldRow, Row, RowKind, RowMap};
+use crate::rows::{FoldRow, Row, RowKind, RowMap, WindowTime};
 use crate::rows::InPlace;
 use crate::session::{NestOpts, ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
@@ -174,6 +174,7 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         chosen: &frame.chosen,
         recording: false,
         pixels: false,
+        time: WindowTime::default(),
         curve: frame.curve,
         letters: &frame.letters,
     };
@@ -397,6 +398,7 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         chosen: &chosen,
         recording: false,
         pixels: false,
+        time: WindowTime::default(),
         curve: CurveGlyphs::Sextant,
         letters: &HashMap::new(),
     };

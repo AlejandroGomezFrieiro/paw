@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use paw_scene::cells::{Cells, Rect, fit, text_width};
 
-use super::body::{BodyCells, Timeline, columns, ground, in_view, scope_cuts, scope_edges};
+use super::body::{BodyCells, Picture, Timeline, columns, ground, in_view, scope_cuts, scope_edges};
 use super::canvas::{Area, Canvas};
 use super::clip::{self, ClipBox, Content, Repeat, Timed};
 use super::head::HeadCells;
@@ -56,7 +56,7 @@ fn head_ground(width: u16, height: u16, style: &str, stripe: &str, sources: &Sou
 
 /// The timeline of a lane of a part: its ground, the boxes of `boxes`
 /// and the edges of the scope over them.
-fn lane_body(timeline: &Timeline, height: u16, boxes: &[ClipBox], names: Vec<(i32, i32)>, sources: &Sources) -> BodyCells {
+fn lane_body(timeline: &Timeline, height: u16, boxes: &[ClipBox], names: Vec<(i32, i32)>, pictures: Vec<Picture>, sources: &Sources) -> BodyCells {
     let look = sources.look;
     let mut cells = Cells::new(timeline.width, height);
     let area = Area::of(&cells);
@@ -67,7 +67,7 @@ fn lane_body(timeline: &Timeline, height: u16, boxes: &[ClipBox], names: Vec<(i3
     }
     scope_edges(&mut canvas, area, timeline, look);
     let covered = boxes.iter().map(|clip_box| (clip_box.x, clip_box.x + clip_box.w)).collect();
-    BodyCells { cells, covered, names, clips: Vec::new() }
+    BodyCells { cells, covered, names, clips: Vec::new(), pictures }
 }
 
 /// The box of `clip` on a lane: its name row and a body that `content`
@@ -202,20 +202,75 @@ pub(crate) fn source_row(row: ClipRow, lane: Id, head_width: u16, timeline: &Tim
         .into_iter()
         .filter_map(|clip| lane_box(clip, timeline, clip.name.clone(), groups(), Content::Nothing))
         .collect();
-    let body = lane_body(timeline, row.height, &boxes, Vec::new(), sources);
+    let body = lane_body(timeline, row.height, &boxes, Vec::new(), Vec::new(), sources);
     Ok((Rc::new(head), Rc::new(body)))
 }
 
-/// The notes that take `take` (from 1) of `clip` plays, as the clip plays
-/// them: none for a take that the clip does not have.
-fn take_notes(clip: &Clip, take: usize) -> Result<Vec<Timed>, Decline> {
+/// What take `take` (from 1) of `clip` holds as a take lane draws it.
+enum TakeShows {
+    /// The notes that it plays, as the clip plays them: none for a take
+    /// that the clip does not have.
+    Notes(Vec<Timed>),
+    /// A sound: its waveform.
+    Sound,
+}
+
+/// What take `take` (from 1) of `clip` holds.
+///
+/// # Errors
+///
+/// It is a kind of an extension or a subproject.
+fn take_shows(clip: &Clip, take: usize) -> Result<TakeShows, Decline> {
     let takes = clip.takes.as_ref().ok_or(Decline::NoPart)?;
     let content = if takes.active + 1 == take { Some(&clip.content) } else { takes.list.get(take - 1).and_then(|entry| entry.content.as_ref()) };
     match content {
-        Some(ClipContent::Midi { notes, .. }) => Ok(notes.iter().map(|n| Timed { start: n.start, length: n.length, value: f64::from(n.pitch) }).collect()),
-        Some(ClipContent::Audio { .. }) => Err(Decline::TakeSound),
+        Some(ClipContent::Midi { notes, .. }) => Ok(TakeShows::Notes(notes.iter().map(|n| Timed { start: n.start, length: n.length, value: f64::from(n.pitch) }).collect())),
+        Some(ClipContent::Audio { .. }) => Ok(TakeShows::Sound),
         Some(ClipContent::Nest { .. } | ClipContent::Custom(_)) => Err(Decline::ClipKind),
-        None => Ok(Vec::new()),
+        None => Ok(TakeShows::Notes(Vec::new())),
+    }
+}
+
+/// A take on a take lane: the take (from 1), the color of its part, and
+/// whether it plays.
+struct LaneTake<'a> {
+    take: usize,
+    colour: &'a str,
+    on: bool,
+}
+
+/// The body of the box of a take of `clip` on a take lane of `rows`
+/// lines: the notes of the take as a small piano roll, or its waveform
+/// (`take_wave_body` of `paw.views.clip_looks`). Where the terminal shows
+/// pixels, the body of a waveform is blank and the view draws the
+/// picture that this gives under it.
+///
+/// # Errors
+///
+/// The take is of a kind that the painter does not draw.
+fn take_content(clip: &Clip, of: &LaneTake, rows: u16, timeline: &Timeline, session: &mut Session, look: &Look) -> Result<(Content, Option<Picture>), Decline> {
+    let take = of.take;
+    if rows < 2 {
+        return Ok((Content::Nothing, None));
+    }
+    let phase = timeline.axis.phase_at(clip.start);
+    let (_, w) = columns(timeline, clip).unwrap_or_default();
+    match take_shows(clip, take)? {
+        TakeShows::Notes(notes) => {
+            let repeat = clip.loop_length.map(|length| Repeat { start: clip.loop_start, length }).filter(|_| clip.looped);
+            let notes = clip::sounding(notes, repeat, clip.length);
+            Ok((Content::Notes(clip::miniroll(&notes, w, i32::from(rows) - 1, phase, timeline.axis.zoom(), look)), None))
+        }
+        TakeShows::Sound if timeline.pixels => {
+            let (x, w) = columns(timeline, clip).unwrap_or_default();
+            let picture = Picture { clip: clip.id, take: Some(take), x, w, phase, colour: of.colour.to_owned(), faint: !of.on };
+            Ok((Content::Wave(Vec::new()), Some(picture)))
+        }
+        TakeShows::Sound => {
+            let (from, to) = (timeline.axis.beats(-phase), timeline.axis.beats(f64::from(w) - phase));
+            let n = usize::try_from(w).unwrap_or(0) * 2;
+            Ok((Content::Wave(session.take_peaks(clip.id, take, n, Some(from), Some(to), timeline.time).unwrap_or_default()), None))
+        }
     }
 }
 
@@ -245,13 +300,15 @@ fn take_lines(take: usize, plays: usize, of: usize, under: bool, width: u16, row
 ///
 /// The part is gone, or a clip with the take holds what the painter
 /// cannot draw on a take lane: a sound, or a kind of an extension.
-pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u16, timeline: &Timeline, session: &Session, sources: &Sources) -> Result<RowCells, Decline> {
+pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u16, timeline: &Timeline, session: &mut Session, sources: &Sources) -> Result<RowCells, Decline> {
     let look = sources.look;
     let (part, colour) = part_of(row, session, sources)?;
+    let colour = colour.to_owned();
     let take = usize::try_from(take).map_err(|_| Decline::NoPart)?;
-    let clips: Vec<&Arc<Clip>> = in_view(part, timeline).into_iter().filter(|clip| clip.takes.as_ref().is_some_and(|takes| takes.list.len() >= take)).collect();
+    let clips: Vec<Arc<Clip>> = in_view(part, timeline).into_iter().filter(|clip| clip.takes.as_ref().is_some_and(|takes| takes.list.len() >= take)).cloned().collect();
     let mut boxes = Vec::with_capacity(clips.len());
     let mut names = Vec::with_capacity(clips.len());
+    let mut pictures = Vec::new();
     let (mut plays, mut under) = (0, false);
     for clip in &clips {
         whole(clip, timeline)?;
@@ -265,16 +322,9 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
         }
         let name = takes.list.get(take - 1).map_or("", |entry| entry.name.as_str());
         let label = if on { format!("{} {name}", look.play) } else { name.to_owned() };
-        let content = if row.height >= 2 {
-            let repeat = clip.loop_length.map(|length| Repeat { start: clip.loop_start, length }).filter(|_| clip.looped);
-            let phase = timeline.axis.phase_at(clip.start);
-            let (_, w) = columns(timeline, clip).unwrap_or_default();
-            let notes = clip::sounding(take_notes(clip, take)?, repeat, clip.length);
-            Content::Notes(clip::miniroll(&notes, w, i32::from(row.height) - 1, phase, timeline.axis.zoom(), look))
-        } else {
-            Content::Nothing
-        };
-        let groups = if on { (hue("title", colour), hue("body", colour)) } else { ("TakeLaneName".to_owned(), "TakeLane".to_owned()) };
+        let (content, picture) = take_content(clip, &LaneTake { take, colour: &colour, on }, row.height, timeline, session, look)?;
+        pictures.extend(picture);
+        let groups = if on { (hue("title", &colour), hue("body", &colour)) } else { ("TakeLaneName".to_owned(), "TakeLane".to_owned()) };
         let Some(clip_box) = lane_box(clip, timeline, label, groups, content) else {
             continue;
         };
@@ -282,7 +332,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
         names.push((clip_box.x + at, (clip_box.x + clip_box.w).min(clip_box.x + at + text_width(&clip_box.label))));
         boxes.push(clip_box);
     }
-    let mut cells = head_ground(head_width, row.height, "PartHeader", &hue("fg", colour), sources);
+    let mut cells = head_ground(head_width, row.height, "PartHeader", &hue("fg", &colour), sources);
     let area = Area::of(&cells);
     let mut canvas = Canvas { cells: &mut cells, styles: sources.styles };
     for (y, line) in (0..).zip(take_lines(take, plays, clips.len(), under, head_width, row.height, look)) {
@@ -292,7 +342,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
         canvas.paint(area, Rect { x: 1, y: 0, w: i32::from(head_width) - 1, h: 1 }, None, "PartHeaderSel");
     }
     let head = HeadCells { cells, hits: Vec::new(), meter: None, input: None, name_at: None };
-    let body = lane_body(timeline, row.height, &boxes, names, sources);
+    let body = lane_body(timeline, row.height, &boxes, names, pictures, sources);
     Ok((Rc::new(head), Rc::new(body)))
 }
 

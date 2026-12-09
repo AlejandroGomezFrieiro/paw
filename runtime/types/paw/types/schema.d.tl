@@ -2056,6 +2056,7 @@ local record schema
     cursor_source: integer
     cursor_take: integer
     curve: CurveGlyphs
+    pixels: boolean
     heads: integer
     kinds: {string: KindLook}
     layers: boolean
@@ -2083,8 +2084,19 @@ local record schema
     sw: integer
   end
 
+  record PaintedPicture
+    clip: integer
+    colour: string
+    faint: boolean
+    phase: number
+    take: integer
+    w: integer
+    x: integer
+  end
+
   record PaintedRow
     hits: {HeadHit}
+    pictures: {PaintedPicture}
   end
 
   record PaintedWindow
@@ -3591,6 +3603,7 @@ local record schema
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
     type PaintedMixer = PaintedMixer
+    type PaintedPicture = PaintedPicture
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo
