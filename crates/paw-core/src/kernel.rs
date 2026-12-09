@@ -173,6 +173,8 @@ pub struct Kernel {
 impl Drop for Kernel {
     fn drop(&mut self) {
         self.shared.watchdog.detach();
+        #[cfg(target_os = "linux")]
+        crate::jit_profile::release();
     }
 }
 
@@ -303,6 +305,8 @@ impl Kernel {
         // takes over.
         let lua = unsafe { Lua::unsafe_new() };
         crate::lua_heap::install(&lua).map_err(lua_error)?;
+        #[cfg(target_os = "linux")]
+        crate::jit_profile::install(&lua).map_err(lua_error)?;
         // In a BrowserPod pod the Lua is PUC Lua 5.2: LuaJIT's globals first.
         #[cfg(target_vendor = "browserpod")]
         lua.load(include_str!("../../../runtime/lua/paw/portable.lua"))
@@ -320,6 +324,8 @@ impl Kernel {
             .map_err(lua_error)?;
         // The old state must not be interrupted once it is gone.
         self.shared.watchdog.detach();
+        #[cfg(target_os = "linux")]
+        crate::jit_profile::release();
         self.lua = lua;
         self.shared.watchdog.attach(&self.lua).map_err(lua_error)?;
         if startuptime::is_on() {
