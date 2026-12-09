@@ -905,6 +905,12 @@ end
 --- change of it.
 local option_reads = options.watch({"threads"}, M.bump)
 
+--- Stop to hear the options that `state` read: nothing reads the state
+--- now, and the next `state` hears them again.
+function M.forget_reads()
+  option_reads:forget()
+end
+
 --- The data that paw sends to a graphical frontend: transport, parts,
 --- clips, devices and the modal state, as plain data. `known` is a list of
 --- the data that the frontend has already.

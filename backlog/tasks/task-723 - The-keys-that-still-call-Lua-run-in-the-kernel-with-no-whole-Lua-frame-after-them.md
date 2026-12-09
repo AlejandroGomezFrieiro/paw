@@ -3,9 +3,10 @@ id: TASK-723
 title: >-
   The keys that still call Lua run in the kernel, with no whole Lua frame after
   them
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T18:34:00Z'
+updated_date: '2026-12-08T23:51:00Z'
 labels:
   - agent:builder
 milestone: m-23
