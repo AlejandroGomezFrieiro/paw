@@ -671,6 +671,35 @@ local record schema
     "key"
   end
 
+  --- A head that the view draws itself on a row of a window of the arrange
+  --- view (`paw.api.arrange_heads`): the part of the row, the curve lane
+  --- that the row shows (none for the row of the part or of the master), the
+  --- key of all that the head reads, and the place of the head on the
+  --- screen, from its stripe up to the rule.
+  record ArrangeHead
+    at: PaintRect
+    key: string
+    lane: integer
+    part: integer
+  end
+
+  --- What the view drew of a head of [`ArrangeHead`] in one state of its row
+  --- (`paw.api.arrange_head_keep`): the row, whether the cursor is on it,
+  --- the place of the meter and of the level at the input in the cells of
+  --- the head after its stripe, the column of the marks on the part in the
+  --- cells of the head, whether the head shows pixels, and whether its draw
+  --- read the cursor or a level.
+  record ArrangeHeadDrawn
+    input: PaintRect
+    lane: integer
+    meter: PaintRect
+    moving: boolean
+    name_at: integer
+    part: integer
+    pictured: boolean
+    selected: boolean
+  end
+
   --- A part's row of the arrange view between two beats: the fields of the
   --- part that its head and its color need, and a stamp of its clips there.
   --- The view keeps the cells of a row while its stamp is the same, and
@@ -2188,10 +2217,8 @@ local record schema
   end
 
   --- What the head of a part shows of a kind that an extension defines: its
-  --- letter, and whether the kind names a head of its own that a registry
-  --- holds (then Lua draws the head).
+  --- letter.
   record KindLook
-    head: boolean
     letter: string
   end
 
@@ -3118,8 +3145,6 @@ local record schema
     --- The letter of each kind of subproject that an extension defines,
     --- by the name of the kind.
     nest_letters: {string: string}
-    --- A head of an extension or of the user draws a row of the window.
-    other_heads: boolean
     --- The kind of each part of a row that has one (`paw.part_kinds.of`).
     part_kinds: {PartOfKind}
     --- The screen shows pixels under the cells (`paw.ui.can_picture`): the
@@ -5361,6 +5386,8 @@ local record schema
     type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
+    type ArrangeHead = ArrangeHead
+    type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
