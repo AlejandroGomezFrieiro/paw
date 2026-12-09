@@ -14,11 +14,26 @@ local function song()
   })
 end
 
+--- Show a subproject of one part (Piano, a clip at 0+4) in place under the
+--- part B, which plays it in a block at beat 8. The cursor stays on A.
+local function in_place(parts)
+  local nest = api.nest_add({ name = "Ballad", length = 32 })
+  local piano = api.part_add({ name = "Piano", nest = nest })
+  api.clip_add(piano, { start = 0, length = 4 })
+  api.clip_add(parts[2].id, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(parts[2].id)
+  T.keys("za")
+  paw.cursor.set_part(parts[1].id)
+end
+
 --- What a row of the moves does first, by its word: open the curve lanes
 --- of the first part, play the song, show the take lanes, add a sound on
 --- a clip lane, close a fold of the parts B and C, or make B and C a bus
---- group, open or folded.
+--- group, open or folded, or show a subproject in place under B, or add
+--- a sound on B.
 local setups = {
+  nest = in_place,
   lanes = function(parts)
     api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
     api.lane_add(parts[1].id, { target = "pan" })
@@ -49,6 +64,10 @@ local setups = {
     paw.cursor.set_part(parts[1].id)
   end,
   folded = function(parts) paw.groups.fold(parts.group, true) end,
+  sound = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
+    parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
+  end,
 }
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
@@ -76,6 +95,14 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "group folded", "j" }
   rows[#rows + 1] = { "group folded", "w" }
   rows[#rows + 1] = { "group folded j", "k" }
+  rows[#rows + 1] = { "sound group folded", "j" }
+  rows[#rows + 1] = { "sound group folded", "w" }
+  rows[#rows + 1] = { "nest", "j" }
+  rows[#rows + 1] = { "nest j", "j" }
+  rows[#rows + 1] = { "nest jj", "k" }
+  rows[#rows + 1] = { "nest jj", "w" }
+  rows[#rows + 1] = { "nest jj", "b" }
+  rows[#rows + 1] = { "nest jj", "j" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -177,19 +204,6 @@ test("the motions of the arrange view run in the kernel with no call of the key"
   eq(calls.events, 0, "a motion changes no data")
   eq(paw.cursor.part().name, "A", "gg went back to the first part")
 end)
-
---- Show a subproject of one part (Piano, a clip at 0+4) in place under the
---- part B, which plays it in a block at beat 8. The cursor stays on A.
-local function in_place(parts)
-  local nest = api.nest_add({ name = "Ballad", length = 32 })
-  local piano = api.part_add({ name = "Piano", nest = nest })
-  api.clip_add(piano, { start = 0, length = 4 })
-  api.clip_add(parts[2].id, { nest = nest, start = 8 })
-  paw.flush()
-  paw.cursor.set_part(parts[2].id)
-  T.keys("za")
-  paw.cursor.set_part(parts[1].id)
-end
 
 --- Close the region from beat `from` to beat `to` with `za` on it, and put
 --- the cursor back at beat 0.

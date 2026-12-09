@@ -324,6 +324,11 @@ end
 
 M.touches = 0
 
+local function push_pending()
+  pending = nil
+  push_all()
+end
+
 --- After each turn of the kernel: push now what its input or its edits
 --- changed, at most once in 8 ms.
 function M.turn()
@@ -339,7 +344,7 @@ function M.turn()
   if wait <= 0 then
     return push_all()
   end
-  pending = paw.defer(function() pending = nil; push_all() end, wait)
+  pending = paw.defer(push_pending, wait)
 end
 
 M.methods["frontend.watch"] = function(client: integer, opts: WatchOptions): boolean
@@ -396,6 +401,9 @@ end as Method
 M.methods["frontend.unwatch"] = function(client: integer): boolean
   watchers[client] = nil
   api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
+  if not next(watchers) then
+    paw.frontend.forget_reads()
+  end
   retime()
   seats.close(client, "window")
   return true
@@ -409,6 +417,9 @@ function M.closed(client: integer)
   if watchers[client] then
     watchers[client] = nil
     api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
+    if not next(watchers) then
+      paw.frontend.forget_reads()
+    end
     retime()
     seats.close(client, "window")
   end

@@ -6,8 +6,9 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::rows::{BlockFold, FoldRow, InPlace, Row, RowKind, RowMap, TimeFold};
-use crate::session::{ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
+use crate::rows::{BlockFold, FoldRow, Row, RowKind, RowMap, TimeFold};
+use crate::rows::InPlace;
+use crate::session::{NestOpts, ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
 pub(super) fn look() -> Look {
     let glyph = |text: &str| text.to_string();
@@ -37,6 +38,18 @@ pub(super) fn look() -> Look {
         play: glyph("▶"),
         overview: glyph("━"),
         send_in: glyph("←"),
+        nest: glyph("⧉ "),
+        places: glyph("×"),
+        nest_guide: '┆',
+        nest_close: '┄',
+        frame: FrameGlyphs {
+            top_left: glyph("╭"),
+            top_right: glyph("╮"),
+            bottom_left: glyph("╰"),
+            bottom_right: glyph("╯"),
+            across: glyph("─"),
+            down: glyph("│"),
+        },
         meter_full: '=',
         meter_half: '-',
         playhead: '|',
@@ -48,8 +61,8 @@ pub(super) fn look() -> Look {
     }
 }
 
-fn sources<'a>(look: &'a Look, routes: &'a Routes) -> Sources<'a> {
-    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes }
+fn sources<'a>(look: &'a Look, routes: &'a Routes, places: &'a Places) -> Sources<'a> {
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes, places }
 }
 
 fn session() -> Session {
@@ -76,10 +89,11 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
     let look = look();
     let routes = Routes::of(&session.doc.project);
-    let sources = sources(&look, &routes);
+    let places = Places::default();
+    let sources = sources(&look, &routes, &places);
     let before = painter.drawn;
     for part in parts {
-        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None };
+        let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None, place: None };
         painter.head(row, 20, session, &sources).expect("a row that the painter draws");
     }
     painter.drawn - before
@@ -116,6 +130,8 @@ struct Frame {
     scope: Option<(f64, f64)>,
     cursor_clip: Option<Id>,
     chosen: HashMap<Id, Member>,
+    blocks: Vec<InPlace>,
+    letters: HashMap<String, String>,
 }
 
 /// Paint the timelines of `parts` in the window `window` as `frame` shows
@@ -123,7 +139,8 @@ struct Frame {
 fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowId, parts: &[Id], frame: &Frame) -> u64 {
     let look = look();
     let routes = Routes::of(&session.doc.project);
-    let sources = sources(&look, &routes);
+    let places = Places::default();
+    let sources = sources(&look, &routes, &places);
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
@@ -135,10 +152,12 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         recording: false,
         pixels: false,
         curve: CurveGlyphs::Sextant,
+        letters: &frame.letters,
     };
     let before = painter.bodies_drawn;
     for part in parts {
-        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false };
+        let blocks: Vec<InPlace> = frame.blocks.iter().filter(|block| block.part == *part).copied().collect();
+        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false, blocks: &blocks };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -159,7 +178,7 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     session.flush();
     let mut painter = RowPainter::default();
     let all = [bass, keys];
-    let mut frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    let mut frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     let rows: Vec<(&str, Change, u64)> = vec![
         ("the first paint", Box::new(|_, _| {}), 2),
         ("nothing changed, with a clip file that is not there", Box::new(|_, _| {}), 0),
@@ -213,6 +232,74 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
 }
 
 #[test]
+fn a_subproject_in_a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
+    let mut session = session();
+    let bridge = session.doc.nest_add(NestOpts { name: Some("Bridge".into()), length: Some(16.0), ..NestOpts::default() }).expect("a subproject");
+    let inner = session.doc.part_add(PartOpts { name: Some("Inner".into()), nest: Some(bridge), ..PartOpts::default() }).expect("a part");
+    let note = clip(&mut session, inner, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 60, "start": 0, "length": 1 }] }));
+    let (host, other) = (add(&mut session, "Song"), add(&mut session, "Other"));
+    let block = clip(&mut session, host, json!({ "start": 8, "length": 8, "nest": bridge }));
+    let mut painter = RowPainter::default();
+    let mut frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    frame.blocks.push(InPlace { part: inner, row: host, from: 8.0, to: 16.0, shift: 8.0, clip: block });
+    let rows: Vec<(&str, Change, [u64; 2])> = vec![
+        ("the first paint", Box::new(|_, _| {}), [1, 1]),
+        ("nothing changed", Box::new(|_, _| {}), [0, 0]),
+        (
+            "a note edited inside the subproject",
+            Box::new(move |session, _| {
+                let clip = session.doc.project.clip_mut(note).expect("the clip");
+                let crate::model::ClipContent::Midi { notes, .. } = &mut clip.content else { panic!("a clip of notes") };
+                *notes = notes.map_runs(|run| run.iter().map(|n| crate::model::Note { pitch: n.pitch + 2, ..n.clone() }).collect());
+                session.flush();
+            }),
+            [1, 1],
+        ),
+        ("a new shift of the block", Box::new(|_, frame| frame.blocks[0].shift = 9.0), [0, 1]),
+        ("a new length of the block", Box::new(|_, frame| frame.blocks[0].to = 14.0), [0, 1]),
+        (
+            "a part more in the subproject",
+            Box::new(move |session, _| {
+                session.doc.part_add(PartOpts { name: Some("Second".into()), nest: Some(bridge), ..PartOpts::default() }).expect("a part");
+                session.flush();
+            }),
+            [1, 1],
+        ),
+        ("a part of the subproject changed", Box::new(move |session, _| patch(session, inner, json!({ "volume": -6 }))), [1, 1]),
+        (
+            "the name of the subproject",
+            Box::new(move |session, _| session.doc.nest_set(bridge, "name", json!("Coda")).expect("a name")),
+            [1, 0],
+        ),
+        (
+            "a new place of the subproject",
+            Box::new(move |session, _| {
+                clip(session, other, json!({ "start": 24, "length": 8, "nest": bridge }));
+            }),
+            [1, 0],
+        ),
+        (
+            "a place that differs by less than a billionth of a beat",
+            Box::new(move |session, _| {
+                clip(session, other, json!({ "start": 24.000_000_000_1, "length": 8, "nest": bridge }));
+            }),
+            [0, 0],
+        ),
+        (
+            "a kind that no letter names",
+            Box::new(move |session, _| session.doc.nest_set(bridge, "kind", json!("drums")).expect("a kind")),
+            [1, 0],
+        ),
+        ("a letter for the kind", Box::new(|_, frame| _ = frame.letters.insert("drums".into(), "D".into())), [1, 0]),
+    ];
+    for (what, change, want) in rows {
+        change(&mut session, &mut frame);
+        let got = [paint_bodies(&mut painter, &mut session, 1, &[host], &frame), paint_bodies(&mut painter, &mut session, 1, &[inner], &frame)];
+        assert_eq!(got, want, "{what} (the row of the block, the row of the part in place)");
+    }
+}
+
+#[test]
 fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() {
     let mut session = session();
     let (drums, keys) = (add(&mut session, "Drums"), add(&mut session, "Keys"));
@@ -222,7 +309,7 @@ fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() 
         at.graph = std::sync::Arc::new(crate::model::graph::PartGraph::default());
     }
     session.flush();
-    let frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    let frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     assert_eq!(paint_bodies(&mut RowPainter::default(), &mut session, 1, &[drums, keys], &frame), 2, "the timelines of both folders");
     assert_eq!(paint(&mut RowPainter::default(), &session, &[drums, keys]), 2, "the heads of both folders");
 }
@@ -233,7 +320,7 @@ fn each_window_keeps_its_own_rows() {
     let bass = add(&mut session, "Bass");
     clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
     let mut painter = RowPainter::default();
-    let frame = |left| Frame { axis: TimeAxis { left, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new() };
+    let frame = |left| Frame { axis: TimeAxis { left, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     let (a, b) = (frame(0.0), frame(8.0));
     let draws = [
         (1, &a, 1, "window A, the first time"),
@@ -263,7 +350,8 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     let look = look();
     let known = |_: &str| shown.known;
     let routes = Routes::of(&session.doc.project);
-    let sources = Sources { known: &known, ..sources(&look, &routes) };
+    let places = Places::default();
+    let sources = Sources { known: &known, ..sources(&look, &routes, &places) };
     let chosen = HashMap::new();
     let timeline = Timeline {
         axis: TimeAxis { left: 0.0, zoom: 2.0 },
@@ -276,10 +364,11 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         recording: false,
         pixels: false,
         curve: CurveGlyphs::Sextant,
+        letters: &HashMap::new(),
     };
-    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, kind: RowKind::Part, y: i * 3, h: 3 }).collect();
-    let master = shown.map.master.map(|part| PlacedRow { part, kind: RowKind::Part, y: 6, h: 3 });
-    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[] };
+    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, line: Line::Row(RowKind::Part), y: i * 3, h: 3 }).collect();
+    let master = shown.map.master.map(|part| PlacedRow { part, line: Line::Row(RowKind::Part), y: 6, h: 3 });
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[], places: &[], place: None };
     RowPainter::default().window(&paint, &timeline, session, &sources).err()
 }
 
@@ -288,11 +377,10 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 9] = [
+    let cases: [(&str, Shows, Decline); 8] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
-        ("a row open in place", |_, shown| shown.map.places.push(InPlace::default()), Decline::InPlace),
         (
             "a closed fold of time",
             |_, shown| shown.map.time_folds.push(TimeFold { from: 0.0, to: 4.0, cells: 1, label: String::new(), fold: None, region: None }),

@@ -1,9 +1,10 @@
 ---
 id: TASK-715
 title: The cursor on a lane row of the arrange view shows no caret
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08T11:05:00Z'
+updated_date: '2026-12-09T00:17:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -34,3 +35,9 @@ From the review of the kernel's lane rows. In the arrange view, a lane row (volu
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge e21b4c0ac8f556 (2026-12-09), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

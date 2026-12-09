@@ -190,9 +190,7 @@ local record Arrange is contracts.ArrangeView
   rows_with_lanes: function(
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
-  draw_lane_row: function(
-    self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
-  )
+  draw_lane_row: function(self: Arrange, headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer)
   draw_source_row: function(
     self: Arrange,
     headers: Buf,
@@ -1166,11 +1164,10 @@ local function draw_points(timeline: Buf, ax: Axis, lane: integer, y: integer, l
 end
 
 --- One automation lane row: its head (`curve`, paw/heads.tl) in the
---- header; the timeline has its curve and points. `cursor_lane` and `beat`
---- are the lane row and the beat of the cursor, read once for the frame.
-function view:draw_lane_row(
-  headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer, beat: number
-)
+--- header; the timeline has its curve and points. `cursor_lane` is the lane
+--- row of the cursor, read once for the frame. The cursor cell is not drawn
+--- here: `cursor_cell` draws it, as it does on the other rows.
+function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridLine}, cursor_lane: integer)
   local l, y, lh = row.lane, row.y, row.h
   local ax = self.axis
   local tw = timeline.width
@@ -1244,9 +1241,6 @@ function view:draw_lane_row(
       timeline:fill(x0, y, x1 - x0, lh, nil, "Visual")
     end
   end
-  local x, cw, cursor_style = cursor_cells(ax, beat)
-  timeline:fill(x, y, cw, 1, nil, cursor_style)
-  timeline:fill(x, y + 1, cw, lh - 1, nil, "CursorTail")
 end
 
 --- The key of a row among the lines that `j` and `k` count: its part,
@@ -2166,6 +2160,16 @@ local function visual_ranges(): {types.Range}
   return ranges
 end
 
+--- The letter of each kind of subproject that an extension defines, by
+--- the name of the kind, which the blocks of its subprojects show.
+local function nest_letters(): {string: string}
+  local out: {string: string} = {}
+  for name, kind in pairs(paw.nest.kinds:entries()) do
+    out[name] = kind.letter
+  end
+  return out
+end
+
 --- Ask the painter of the kernel for the rows of the window, the heads
 --- and the timelines of its parts and the head of the master, with the
 --- meters, the cursor and the ranges of visual mode over them. True when
@@ -2198,10 +2202,6 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   local L = F.L
   local rows: {types.WindowRow} = {}
   for i, row in ipairs(L.rows) do
-    if row.kind == "end" then
-      self.kernel_declined = "a closing line"
-      return false
-    end
     rows[i] = {
       part = row.id,
       index = row.index,
@@ -2210,6 +2210,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       lane = row.lane and row.lane.id,
       source = row.source and row.source.id,
       take = row.take,
+      closing = row.kind == "end" or nil,
     }
   end
   local master_id = songmaster.id()
@@ -2252,6 +2253,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       cursor_take = F.cursor_take,
       cursor_beat = F.song_beat,
       curve = draw.curve_glyphs() as types.CurveGlyphs,
+      nest_letters = nest_letters(),
     },
     paw.ui.live_drawing()
   )
@@ -2316,7 +2318,10 @@ local function draw_rows(self: Arrange, F: Frame)
   end
   for _, row in ipairs(L.rows) do
     if row.kind == "lane" then
-      self:draw_lane_row(F.headers, F.lanes, row, F.lines, F.cursor_lane, F.song_beat)
+      self:draw_lane_row(F.headers, F.lanes, row, F.lines, F.cursor_lane)
+      if row.lane.id == F.cursor_lane then
+        cursor_cell(self, F, row.y, row.h)
+      end
     end
     if row.kind == "source" then
       F.covered[row] = self:draw_source_row(F.headers, F.lanes, row, F.lines, F.cursor_part, F.cursor_source)

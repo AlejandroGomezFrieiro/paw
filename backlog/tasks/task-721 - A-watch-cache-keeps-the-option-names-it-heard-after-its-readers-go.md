@@ -1,9 +1,10 @@
 ---
 id: TASK-721
 title: A watch cache keeps the option names it heard after its readers go
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08T17:47:00Z'
+updated_date: '2026-12-08T23:12:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -34,3 +35,9 @@ From TASK-663. paw.events.hear (options.tl Watch:finish, derived.tl ctx:option) 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge c7f5306e2b1541 (2026-12-09), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

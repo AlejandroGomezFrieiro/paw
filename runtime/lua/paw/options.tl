@@ -66,6 +66,8 @@ local record Watch
   handle: integer
   --- The names that the listener hears.
   heard: {string: boolean}
+  --- The names that it was given, which `forget` keeps.
+  given: {string: boolean}
   --- The options read since `start`: empty outside a record.
   read: {string: boolean}
 end
@@ -637,6 +639,18 @@ function Watch:finish(outer: {string: boolean})
   end
 end
 
+--- Stop to hear each option that a read taught, and keep the names that
+--- `watch` was given. The cache that the listener keeps must be made
+--- again by the next `run`, which learns the names again.
+function Watch:forget()
+  for name in pairs(self.heard) do
+    if not self.given[name] then
+      self.heard[name] = nil
+      events.unhear(self.handle, name)
+    end
+  end
+end
+
 --- Run `fn`, and hear each option that it reads.
 function Watch:run(fn: function())
   local outer = self:start()
@@ -656,11 +670,13 @@ local watch_meta: metatable<Watch> = {__index = Watch}
 ---   seen:run(function() draw(row) end)
 function M.watch(names: {string}, fn: function(Changed)): Watch
   local heard: {string: boolean} = {}
+  local given: {string: boolean} = {}
   for _, name in ipairs(names) do
     heard[name] = true
+    given[name] = true
   end
   local handle = events.on(M.changed, fn, {names = names})
-  return setmetatable({handle = handle, heard = heard, read = {}} as Watch, watch_meta)
+  return setmetatable({handle = handle, heard = heard, given = given, read = {}} as Watch, watch_meta)
 end
 
 M.opt = opt
