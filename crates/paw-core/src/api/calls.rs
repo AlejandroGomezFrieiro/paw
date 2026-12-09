@@ -30,11 +30,12 @@ pub(crate) enum Typed {
 }
 
 /// An event that `input_keys` types, as the terminal sends it: an event
-/// of the mouse, or text pasted (`kind` "paste").
+/// of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
+/// that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct EventInput {
     /// "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    /// "scroll_left", "scroll_right", or "paste".
+    /// "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
     pub kind: String,
     /// "left", "middle" or "right", or "" for a move or a scroll.
     #[serde(default)]
@@ -58,6 +59,7 @@ impl From<Typed> for InputEvent {
         match typed {
             Typed::Key(key) => InputEvent::Key(key),
             Typed::Event(EventInput { kind, text, .. }) if kind == "paste" => InputEvent::Paste(text),
+            Typed::Event(EventInput { kind, .. }) if kind == "focus_lost" || kind == "focus_gained" => InputEvent::Focus(kind == "focus_gained"),
             Typed::Event(EventInput { kind, button, x, y, mods, .. }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
         }
     }
@@ -106,7 +108,7 @@ macro_rules! entries {
             /// turn itself, a change of the seat and the calls that draw a
             /// frame leave none.
             const fn leaves_turn_work(self) -> bool {
-                !matches!(self, Self::CloseTurn | Self::Seat | Self::Render | Self::RenderLive | Self::Moved | Self::RenderView | Self::Status)
+                !matches!(self, Self::CloseTurn | Self::Seat | Self::Render | Self::RenderLive | Self::Moved | Self::RenderView | Self::Surface | Self::Animate | Self::Status)
             }
         }
 
@@ -174,6 +176,7 @@ entries! {
     Paste paste Input "pasting" "Text pasted into a terminal.";
     CmdlinePaste cmdline_paste Reserved "pasting into the command line" "Text pasted into the command line while the Lua heap is over its cap.";
     Mouse mouse Input "the mouse" "A click, a drag or a scroll of the mouse.";
+    BoxPress box_press Input "a box of a surface" "A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.";
     Resize resize Free "a new size of the screen" "A new size of a terminal.";
     Focus focus Free "the focus of the desktop" "A terminal that got or lost the focus of the desktop.";
     Timer timer Guarded "a timer" "A timer of Lua that fired.";
@@ -183,6 +186,8 @@ entries! {
     RenderLive render_live Guarded "drawing what moves" "A frame of only the live parts of the screen.";
     Moved moved Guarded "drawing a move of the cursor" "A frame of a move of the cursor alone: the window with the keyboard draws what shows the cursor again. True when it did, false for a whole frame.";
     RenderView render_view Guarded "drawing a view" "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
+    Animate animate Guarded "the animation of a view" "A frame of the animation of a view over a window of its surface.";
+    Surface surface Guarded "the surface of a view" "The maker of a view that shows a surface, for a window that needs a new one.";
     Status status Guarded "the status line" "The segments of the status row that Lua gives again at an interval, when they are due in a frame.";
     HeapFull heap_full Reserved "the command row of a full Lua heap" "The Lua heap got full: Lua describes the command row, which the kernel draws from then on.";
     Rpc rpc Request "a request" "A request of a connection.";

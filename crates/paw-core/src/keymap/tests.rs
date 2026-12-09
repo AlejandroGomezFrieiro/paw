@@ -537,3 +537,27 @@ fn the_keys_of_a_text_are_split_as_paw_keymap_parse_splits_them() {
     }
     assert_eq!(Bindings::default().parse("<leader>x"), keys("<Space> x"), "a leader is the keys of its option");
 }
+
+#[test]
+fn the_kernel_reads_an_action_over_boxes_only_with_the_arguments_it_takes() {
+    use paw_scene::surface::Motion;
+    let rows = [
+        ("a motion", "box.down", Some(BoxAction::Motion(Motion::Down))),
+        ("a motion of a kind", "box.next kind=note", Some(BoxAction::Motion(Motion::Next))),
+        ("a walk along links of a kind", "box.follow link=audio", Some(BoxAction::Motion(Motion::Follow))),
+        ("a link on a motion that takes none", "box.down link=audio", None),
+        ("a beat", "box.at beat=4", Some(BoxAction::Motion(Motion::At(4.0)))),
+        ("no beat", "box.at", None),
+        ("a beat that is no number", "box.at beat=x", None),
+        ("a scroll by rows", "surface.scroll by=-1", Some(BoxAction::Scroll { rows: -1.0, columns: 0.0, pages: 0.0 })),
+        ("a scroll by pages", "surface.scroll page=0.5", Some(BoxAction::Scroll { rows: 0.0, columns: 0.0, pages: 0.5 })),
+        ("a scroll by nothing", "surface.scroll", None),
+        ("a scroll by no number", "surface.scroll by=inf", None),
+        ("info", "box.info", Some(BoxAction::Info)),
+        ("an unknown action", "box.jump", None),
+    ];
+    for (what, line, want) in rows {
+        assert_eq!(BoxAction::named(line), want, "{what}: {line}");
+        assert_eq!(Action::named(line), want.map(Action::Box), "{what} as an action: {line}");
+    }
+}

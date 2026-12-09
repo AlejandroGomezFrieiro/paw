@@ -574,6 +574,26 @@
       }
     ]
   },
+  "BoxActed": {
+    "description": "What an action over the boxes did (`paw.api.surface_act`).",
+    "properties": {
+      "ran": {
+        "description": "The kernel ran it: the window shows a surface.",
+        "type": "boolean"
+      },
+      "says": {
+        "description": "The text that `box.info` shows.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "ran"
+    ],
+    "type": "object"
+  },
   "ChainApplied": {
     "description": "What `paw.api.chain_apply` did.",
     "properties": {
@@ -3252,7 +3272,7 @@
     "type": "string"
   },
   "EventInput": {
-    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, or text pasted (`kind` \"paste\").",
+    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, text pasted (`kind` \"paste\"), or the focus of the desktop\nthat the terminal lost or got (`kind` \"focus_lost\" or \"focus_gained\").",
     "properties": {
       "button": {
         "default": "",
@@ -3260,7 +3280,7 @@
         "type": "string"
       },
       "kind": {
-        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", or \"paste\".",
+        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", \"paste\", \"focus_lost\" or \"focus_gained\".",
         "type": "string"
       },
       "mods": {
@@ -4030,6 +4050,11 @@
         "default": null,
         "description": "What goes along the edge of the window, out of where its view\ndraws: a rule in the column on its left, or a box around it."
       },
+      "focused": {
+        "default": false,
+        "description": "The window has the keyboard: the kernel puts the cursor of the\nterminal on the box of the cursor of its surface.",
+        "type": "boolean"
+      },
       "h": {
         "format": "int32",
         "type": "integer"
@@ -4041,6 +4066,15 @@
       "late_stamp": {
         "default": false,
         "description": "The stamp of the window comes from Lua when the windows before it\nare composed (`stamp_of`): the window takes its time from one of\nthem.",
+        "type": "boolean"
+      },
+      "mouse": {
+        "$ref": "#/$defs/SurfaceMouse",
+        "description": "Who takes the mouse of a window that shows a surface: the kernel\n(the default), the kernel and `on_box` of the view, or the view."
+      },
+      "overlay": {
+        "default": false,
+        "description": "The window is a box over the windows of the screen (a float, a\nhover, the hints of the keys, a menu).",
         "type": "boolean"
       },
       "small": {
@@ -4056,6 +4090,16 @@
         "description": "A text of all that the drawing of the window reads. A window\nwithout one is drawn in each frame.",
         "type": [
           "string",
+          "null"
+        ]
+      },
+      "surface": {
+        "default": null,
+        "description": "The window shows the surface of its view (`paw.surface`): the\nnumber of the window, whose surface the kernel keeps and draws.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
           "null"
         ]
       },
@@ -5103,6 +5147,28 @@
     ],
     "type": "object"
   },
+  "InfoSlot": {
+    "additionalProperties": false,
+    "description": "The place in the window where the `info` of the box of the cursor\nshows, and its style.",
+    "properties": {
+      "rect": {
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+      },
+      "style": {
+        "$ref": "#/$defs/SceneStyle"
+      }
+    },
+    "required": [
+      "rect"
+    ],
+    "type": "object"
+  },
   "InsertEdge": {
     "description": "What a change of the mode did to an insert: it began or ended, or a\nprompt that opened from insert mode held it, or closed and resumed it.",
     "enum": [
@@ -5177,6 +5243,18 @@
   "KernelCalls": {
     "description": "How many times the kernel called each entry point of\n`paw._kernel`, how many calls the cap of the Lua heap refused,\nand how many change events it gave to Lua.",
     "properties": {
+      "animate": {
+        "description": "A frame of the animation of a view over a window of its surface.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "box_press": {
+        "description": "A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "close_turn": {
         "description": "The end of a turn: the events, the hooks and the scenes.",
         "format": "uint64",
@@ -5375,6 +5453,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "surface": {
+        "description": "The maker of a view that shows a surface, for a window that needs a new one.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "timer": {
         "description": "A timer of Lua that fired.",
         "format": "uint64",
@@ -5404,6 +5488,7 @@
       "paste",
       "cmdline_paste",
       "mouse",
+      "box_press",
       "resize",
       "focus",
       "timer",
@@ -5413,6 +5498,8 @@
       "render_live",
       "moved",
       "render_view",
+      "animate",
+      "surface",
       "status",
       "heap_full",
       "rpc",
@@ -7392,6 +7479,11 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "surface": {
+        "default": false,
+        "description": "The window shows a surface (`paw.surface`): the kernel runs the\nactions over its boxes (`box.*`, `surface.scroll`), and gives each\nother key of a binding to Lua.",
+        "type": "boolean"
       },
       "text": {
         "anyOf": [
@@ -13638,8 +13730,27 @@
     "properties": {
       "boxes": {
         "default": [],
+        "description": "The boxes in the order of the page: the only order of the motions.",
         "items": {
           "$ref": "#/$defs/SurfaceBox"
+        },
+        "type": "array"
+      },
+      "info": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/InfoSlot"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Where the kernel writes the `info` of the box of the cursor, in\ncells of the window."
+      },
+      "links": {
+        "description": "The links between boxes (the wires of a graph).",
+        "items": {
+          "$ref": "#/$defs/SurfaceLink"
         },
         "type": "array"
       },
@@ -13648,6 +13759,13 @@
         "description": "The nodes of the drawing, each with the keys of its kids.",
         "items": {
           "$ref": "#/$defs/SceneNode"
+        },
+        "type": "array"
+      },
+      "pinned": {
+        "description": "The keys of the nodes at the top that do not scroll (a title bar),\ndrawn after `root`, in cells of the window.",
+        "items": {
+          "type": "string"
         },
         "type": "array"
       },
@@ -13664,7 +13782,7 @@
       },
       "root": {
         "default": [],
-        "description": "The keys of the nodes at the top, in the order of drawing.",
+        "description": "The keys of the nodes at the top that scroll, in the order of\ndrawing.",
         "items": {
           "type": "string"
         },
@@ -13679,6 +13797,19 @@
         "maxItems": 2,
         "minItems": 2,
         "type": "array"
+      },
+      "viewport": {
+        "description": "The rectangle of the window where the part that scrolls shows, in\ncells of the window. The whole window when it is not given.",
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": [
+          "array",
+          "null"
+        ]
       }
     },
     "required": [
@@ -13688,7 +13819,7 @@
   },
   "SurfaceBox": {
     "additionalProperties": false,
-    "description": "An object of a surface that a cursor or a pointer can reach: a note\nhead, a measure, a handle of a curve.",
+    "description": "An object of a surface that a cursor or a pointer can reach: a note\nhead, a measure, a handle of a curve, a card. The first box of an id in\nthe order of the page is the stop of the id. A later box of the same id\nis an echo: the cursor shows on it, but a motion does not stop on it.",
     "properties": {
       "beat": {
         "description": "The beat of the object, for the motions to a beat and the playhead.",
@@ -13704,9 +13835,29 @@
         "minimum": 0,
         "type": "integer"
       },
+      "info": {
+        "description": "A short text that shows in the `info` slot while the cursor is on\nthe box, and that `K` shows.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "kind": {
         "description": "The kind of the object: the motions over boxes go to the next box\nof a kind (`note`, `rest`, `measure`).",
         "type": "string"
+      },
+      "more": {
+        "description": "More rectangles of the same box, in the space of the surface (a\nwire over many cells).",
+        "items": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "type": "array"
       },
       "rect": {
         "description": "Where the box is, in the space of the surface.",
@@ -13719,7 +13870,7 @@
         "type": "array"
       },
       "row": {
-        "description": "The row of the object (a line of a staff, a pitch), for the motions\nup and down.",
+        "description": "The row of the object (a line of a staff, a pitch), for the motions\nup and down. A larger row is higher on the page, as a pitch is: a\nmotion down goes to a smaller row. Two boxes with a row are on one\nrow when their rows are equal.",
         "format": "double",
         "type": [
           "number",
@@ -13733,6 +13884,54 @@
       "rect"
     ],
     "type": "object"
+  },
+  "SurfaceLink": {
+    "additionalProperties": false,
+    "description": "A link from one box to another, by their ids.",
+    "properties": {
+      "from": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "description": "What the link is (`audio`, `master`): the motions along links can\ntake only one kind.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
+  "SurfaceMouse": {
+    "description": "Who takes the mouse of a window of a surface.",
+    "oneOf": [
+      {
+        "const": "kernel",
+        "description": "The kernel: the wheel scrolls, a move puts the hover on a box, and\na press puts the cursor on a box.",
+        "type": "string"
+      },
+      {
+        "const": "box",
+        "description": "The kernel, and a press on a box calls `on_box` of the view once,\nand each move of a drag after it once.",
+        "type": "string"
+      },
+      {
+        "const": "view",
+        "description": "The view: each event goes to its `on_mouse`.",
+        "type": "string"
+      }
+    ]
   },
   "TabRowIn": {
     "additionalProperties": false,

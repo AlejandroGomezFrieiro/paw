@@ -262,7 +262,11 @@ end
 local record Panes
   cells: function(): types.Size
 end
+local record SurfaceShows
+  shows: function(name: string): boolean
+end
 local record Paw is partial.Paw
+  surface: SurfaceShows
   keymap: KeymapModule
   roles: Roles
   canvas: Canvas
@@ -1426,10 +1430,16 @@ end
 -- window's state by `fits`, to put back when there are any.
 local rebound = false
 
+--- True when the view `name` draws nothing that moves outside its live
+--- parts: it says so, or the kernel draws its surface.
+local function draws_still(view: View, name: string): boolean
+  return (view.live_roles or view.still or view.live_part or (paw.surface and paw.surface.shows(name))) as boolean
+end
+
 local function fits(name: string, win?: Node): boolean
   local view = M.views:get(name)
   if not view then return true end
-  if not (view.live_roles or view.still or view.live_part) then return false end
+  if not draws_still(view, name) then return false end
   if view.moving then
     if win and L.bound(name) ~= win then
       L.bind(win)
@@ -1449,7 +1459,7 @@ local function views_still(): boolean
     local view = M.views:get(name)
     if not view then return true end
     local asked = view.moving and not (view.kernel_moving and view:kernel_moving())
-    return ((view.live_roles or view.still or view.live_part) and not asked) as boolean
+    return draws_still(view, name) and not asked
   end
   for _, r in ipairs(M.rects) do
     if not still(r.name) then return false end
@@ -1726,7 +1736,7 @@ local function compose_overlays(buf: Buf)
     plan[i] = {
       key = "overlay:" .. seats.current .. ":" .. o.key, view = o.key, x = o.x, y = o.y, w = o.w, h = o.h,
       edge = o.box and "box" or nil, border = o.box and (o.border or "Border") or nil, title = o.box and o.title or nil,
-      stamp = o.stamp,
+      stamp = o.stamp, overlay = true,
     }
     frame_windows[i] = { key = plan[i].key, area = buf:sub(o.x, o.y, o.w, o.h), paint = o.paint, bar = false }
   end
@@ -1790,6 +1800,10 @@ function M.render_screen(buf: Buf)
         move.bars[#move.bars + 1] = { view = view, width = r.w }
       elseif win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
         window.small = util.fit("too small", r.w)
+      elseif win and paw.surface and paw.surface.shows(r.name) then
+        window.surface = win.id
+        window.focused = focused or nil
+        window.mouse = view.on_mouse and "view" or view.on_box and "box" or nil
       elseif follower and not view.live_part then
         window.late_stamp = true
       elseif not view.live_part then
@@ -2002,6 +2016,23 @@ local function route(event: MouseEvent)
   -- A press on a window's top row that the window did not hold drags the
   -- border above it.
   if border and not paw.mouse.gesture() then hold_border(event, border, true) end
+end
+
+--- @internal
+--- A press on the box `id` of the window `win` of a surface, which the
+--- kernel took, or a move of a drag after it (`paw._kernel.box_press`): the
+--- window gets the keyboard, and the view hears the box in `on_box`. A
+--- drag off the boxes gives no `id`.
+function M.box_pressed(win: integer, id: integer, event: MouseEvent)
+  local w = L.find_id(M.layout, win)
+  if not w then return end
+  if event.kind == "down" and focusable(w.view) and not M.float then L.enter(w) end
+  local view = M.views:get(w.view)
+  if view and view.on_box then
+    L.bind(w)
+    view:on_box(id, event)
+  end
+  L.settle()
 end
 
 --- Send a mouse event to the view under the pointer, with coordinates

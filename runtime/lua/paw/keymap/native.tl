@@ -9,7 +9,9 @@
 --- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
 --- piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
 --- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
---- and `Ctrl-r` run with no call into Lua. In a text buffer, so do its
+--- and `Ctrl-r`, and the actions over the boxes of a window that shows a
+--- surface (`box.*`, `surface.scroll`; paw/defaults/surface.tl) run with
+--- no call into Lua. In a text buffer, so do its
 --- motions (`w`, `b`, `e`, `j`, `k`), the edits of normal mode (`x`, `X`,
 --- `J`, `~`, `p`, `P`, `u`, `<C-r>`, `<C-a>`, `<C-x>`) and `dd`, `yy`.
 --- Each other key goes to Lua, which goes on from the keys that wait in
@@ -26,6 +28,8 @@ local type CursorModule = require("paw.cursor")
 local type ScopeModule = require("paw.scope")
 local type StatuslineModule = require("paw.statusline")
 local type UiModule = require("paw.ui")
+local layout = require("paw.layout")
+local surface = require("paw.surface")
 
 local record Paw is partial.Paw
   cursor: CursorModule
@@ -71,9 +75,32 @@ local function plain_arrange(): boolean
   return not (paw.cursor.lens and paw.cursor.lens())
 end
 
+--- The window that has the keyboard when it shows a surface, with no
+--- float, no hover and no grab: the kernel runs the actions over its
+--- boxes.
+local function surface_window(): integer
+  local ui = paw.ui
+  local name = ui.focused
+  if not name or ui.float or ui.hovered or ui.grabber or not surface.shows(name) then
+    return nil
+  end
+  local win = layout.current()
+  return win and win.view == name and win.id or nil
+end
+
 --- The shape of the focused view for the built-in actions, or nil when
 --- the kernel cannot run them there.
 function M.shape(): types.Native
+  local boxes = surface_window()
+  if boxes then
+    return {
+      scopes = keymap.scopes(),
+      hint_delay = opt.hint_delay,
+      view = paw.ui.focused,
+      window = boxes,
+      surface = true,
+    }
+  end
   local win = plain_arrange() and paw.scope.window()
   local roll: types.RollNative
   if not win and M.roll then

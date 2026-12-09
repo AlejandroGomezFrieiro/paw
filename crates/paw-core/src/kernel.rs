@@ -230,6 +230,7 @@ impl Kernel {
             looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
             views: RefCell::default(),
+            surfaces: RefCell::default(),
             view_state: RefCell::default(),
             keymap: RefCell::default(),
             control_reads: RefCell::default(),
@@ -288,6 +289,7 @@ impl Kernel {
         self.shared.timers.queue.borrow_mut().clear();
         self.shared.timers.held.borrow_mut().clear();
         *self.shared.views.borrow_mut() = crate::views::Views::default();
+        *self.shared.surfaces.borrow_mut() = crate::surfaces::Surfaces::default();
         self.shared.view_state.borrow_mut().lua_started();
         self.shared.seats.entered.set(None);
         self.shared.texts.borrow_mut().clear();
@@ -555,7 +557,7 @@ fn install_loader(lua: &Lua, env: &Env) -> mlua::Result<()> {
 /// What went wrong in a call on the control socket, as its caller is told
 /// it (docs/reference/protocol.md): the message alone, without the way it came
 /// through Lua and Rust.
-fn told(err: &mlua::Error) -> String {
+pub(crate) fn told(err: &mlua::Error) -> String {
     let whole = match err {
         mlua::Error::CallbackError { cause, .. } => return told(cause),
         mlua::Error::RuntimeError(message) => message.clone(),
