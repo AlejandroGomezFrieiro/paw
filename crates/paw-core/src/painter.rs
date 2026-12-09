@@ -15,6 +15,7 @@ mod folds;
 mod group;
 mod head;
 mod hue;
+mod lua_heads;
 mod marks;
 mod names;
 mod nest;
@@ -46,6 +47,7 @@ pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use marks::MarksPlace;
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
+pub(crate) use lua_heads::{LuaDrawn, LuaHeadAsk, LuaHeads, LuaRow};
 pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
@@ -84,8 +86,10 @@ pub(crate) enum Decline {
     Stretching,
     #[error("a clip lane that a producer writes")]
     Derived,
-    #[error("a head of an extension or of the user")]
+    #[error("a head that Lua draws, whose cells for the state or the size of its row are not kept")]
     Head,
+    #[error("a head of an extension or of the user that shows pixels")]
+    HeadPicture,
     #[error("the volume curve of the master")]
     MasterCurve,
     #[error("a lane of a parameter, a macro, states or the mute of a send")]
@@ -382,6 +386,8 @@ const KEEP: usize = 1024;
 pub(crate) struct RowPainter {
     kept: HashMap<Place, (Stamp, Rc<HeadCells>)>,
     bodies: HashMap<Place, (body::Stamp, Rc<BodyCells>)>,
+    /// The heads that Lua draws, and their cells.
+    pub lua: LuaHeads,
     /// How many heads it drew, and did not take from the kept rows.
     pub drawn: u64,
     /// How many timelines of rows it drew, and did not take from the kept
@@ -394,6 +400,7 @@ impl RowPainter {
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
         self.bodies.clear();
+        self.lua.forget();
     }
 
     /// The cells of the head of `row`, `width` columns wide: the kept

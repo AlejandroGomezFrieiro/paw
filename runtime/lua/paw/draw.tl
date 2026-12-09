@@ -13,6 +13,7 @@ local api = require("paw.api")
 local theme = require("paw.theme")
 local axis = require("paw.axis")
 local options = require("paw.options")
+local reads = require("paw.reads")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -640,6 +641,7 @@ events.on(kernel.transport_play, function() api.meter_clear(nil) end)
 --- after the last `clear_peak` for it. The meters that the kernel draws
 --- read the same state.
 function M.part_peak(id: integer): number, number, number, boolean
+  reads.note("level")
   local left, right = api.part_meter(id)
   local hold, clipped = api.meter_hold(id, left, right)
   return left, right, hold, clipped

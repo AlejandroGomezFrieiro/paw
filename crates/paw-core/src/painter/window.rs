@@ -11,21 +11,18 @@ use serde::Deserialize;
 use super::clip_lanes::{self, ClipRow};
 use super::nest;
 use super::rows::LaneRow;
-use super::{BodyCells, BodyRow, Decline, HeadCells, HeadRow, RowPainter, Sources, Timeline};
+use super::{BodyCells, BodyRow, Decline, HeadCells, HeadRow, LuaRow, RowPainter, Sources, Timeline};
 use crate::model::{Id, Project, Target};
 use crate::rows::{InPlace, RowKind, RowMap};
 use crate::session::Session;
 use crate::view_state::WindowId;
 
-/// What only the view knows of a window: whether a head of an extension
-/// or of the user draws a row, whether an extension draws a layer, and
-/// whether the part column leaves out its folds (then a head marks the
-/// groups and the folds before their names).
+/// What only the view knows of a window: whether an extension draws a
+/// layer, and whether the part column leaves out its folds (then a head
+/// marks the groups and the folds before their names).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(default)]
 pub(crate) struct WindowFacts {
-    /// A head of an extension or of the user draws a row of the window.
-    pub other_heads: bool,
     /// An extension draws a layer over the window.
     pub layers: bool,
     /// The part column leaves out its folds (`paw.partcolumn`).
@@ -37,9 +34,7 @@ pub(crate) struct WindowFacts {
 /// yet. The rows themselves can still decline (`RowPainter::window`).
 pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts) -> Option<Decline> {
     let grouped = |part: &Id| project.part(*part).is_some_and(|p| p.parent.is_some() || super::is_group(p));
-    if facts.other_heads {
-        Some(Decline::Head)
-    } else if facts.layers {
+    if facts.layers {
         Some(Decline::Layers)
     } else if facts.bare_names && (!map.fold_rows.is_empty() || map.parts.iter().any(grouped)) {
         Some(Decline::BareNames)
@@ -115,6 +110,20 @@ fn master_curve(session: &Session, master: Id) -> bool {
 }
 
 impl RowPainter {
+    /// The cells of the head of `row`: the cells that Lua drew when Lua
+    /// draws its head, else the cells of the head of the core.
+    ///
+    /// # Errors
+    ///
+    /// The row shows what the painter cannot draw, or Lua draws its head
+    /// and its cells are not kept.
+    fn head_of(&mut self, row: HeadRow, width: u16, session: &Session, sources: &Sources) -> Result<Rc<HeadCells>, Decline> {
+        match self.lua.cells(row.window, LuaRow { part: row.part, lane: None }, width, row.height, row.selected) {
+            Some(drawn) => drawn,
+            None => self.head(row, width, session, sources),
+        }
+    }
+
     /// The cells of each row of `paint`, the rows of the parts first and
     /// then the master, or why the painter does not draw the window.
     ///
@@ -138,7 +147,7 @@ impl RowPainter {
                     let selected = on_part && paint.cursor_row == RowKind::Part;
                     let name = paint.names.get(&row.part).map(String::as_str);
                     let head_row = HeadRow { window: paint.window, part: row.part, height: row.h, selected, name, place: paint.place };
-                    let head = self.head(head_row, paint.head_width, session, sources)?;
+                    let head = self.head_of(head_row, paint.head_width, session, sources)?;
                     let lanes_open = paint.open_lanes.contains(&row.part);
                     let folded = paint.folded.contains(&row.part);
                     let blocks = in_place(paint.places, row.part);
@@ -147,7 +156,9 @@ impl RowPainter {
                 }
                 RowKind::Lane { lane } => {
                     let lane_row = LaneRow { part: row.part, lane, height: row.h, on: on_part && paint.cursor_row == kind, beat: paint.cursor_beat };
-                    super::rows::lane_row(lane_row, paint.head_width, timeline, session, sources)?
+                    let (head, body) = super::rows::lane_row(lane_row, paint.head_width, timeline, session, sources)?;
+                    let drawn = self.lua.cells(paint.window, LuaRow { part: row.part, lane: Some(lane) }, paint.head_width, row.h, lane_row.on);
+                    (drawn.transpose()?.unwrap_or(head), body)
                 }
                 RowKind::Source { lane } => {
                     let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == kind };
@@ -166,7 +177,8 @@ impl RowPainter {
                 return Err(Decline::MasterCurve);
             }
             let selected = paint.cursor_part == Some(row.part);
-            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, name: None, place: paint.place }, paint.head_width, session, sources)?;
+            let head_row = HeadRow { window: paint.window, part: row.part, height: row.h, selected, name: None, place: paint.place };
+            let head = self.head_of(head_row, paint.head_width, session, sources)?;
             painted.push(PaintedRow { row, head, body: None });
         }
         Ok(painted)

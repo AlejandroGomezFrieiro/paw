@@ -15,6 +15,8 @@ local record api
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
    arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+   arrange_head_keep: function(window: integer, drawn: types.ArrangeHeadDrawn): boolean
+   arrange_heads: function(window: integer, clip: types.PaintRect, heads: {types.ArrangeHead}): {integer}
    arrange_moved: function(window: integer, moved: types.MovedCursor): types.PaintedWindow
    arrange_over: function(window: integer, labels: {{integer}}, follow: boolean, live: boolean): integer
    arrange_paint: function(window: types.PaintWindow, live: boolean): types.PaintedWindow
