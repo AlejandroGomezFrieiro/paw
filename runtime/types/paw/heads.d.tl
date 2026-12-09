@@ -51,10 +51,19 @@ local record LaneRow
   selected: boolean
   stripe: string
 end
+local record KernelRow
+  id: integer
+  y: integer
+  h: integer
+  index: integer
+  lane: types.Lane
+  selected: boolean
+end
 local record M
   type Hit = Hit
   type Row = Row
   type LaneRow = LaneRow
+  type KernelRow = KernelRow
   heads: registry.Registry<Head>
   pieces: registry.Registry<Piece>
   draws: integer
@@ -76,8 +85,10 @@ local record M
   scope: function(part: integer): string
   describe: function(part: integer): {string}
   keep_core_pieces: function()
-  core_only: function(): boolean
+  live_place: function(ctx: contracts.HeadContext, name: string, x: integer, y: integer, w: integer, h: integer): boolean
   kernel_hits: function(part: integer, map: types.RowMap, hits: {types.HeadHit}, out: {Hit})
+  kernel_heads: function(window: integer, buf: Buf, x: integer, clip: types.PaintRect, rows: {KernelRow}, map: types.RowMap): {Hit}
+  kernel_moved_hits: function(window: integer, x: integer, rows: {KernelRow}): {Hit}
   of_lane: function(part: integer, lane: types.ClipLane): Head
   draw_lane: function( buf: Buf, x: integer, y: integer, w: integer, part: types.Part, lane: types.ClipLane, selected: boolean )
   tell_scopes: function(window: integer)

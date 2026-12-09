@@ -139,20 +139,25 @@ local function load_ext(name, code)
   end)
 end
 
+--- Make the meter of `part` hold a peak, as after a sound.
+local function hold_peak(part)
+  local meter = paw.api.part_meter
+  paw.api.part_meter = function() return 0.5, 0.5 end
+  paw.draw.part_peak(part)
+  paw.api.part_meter = meter
+end
+
 --- What a case does before its frame: a peak that a meter holds after a
 --- sound, the cursor on the master, two windows, a closed fold of two
 --- parts in one window again, a bus group that a send feeds, folded then
 --- linked, the bus made a strip again with its members still in it, a
 --- folder, a frozen group with its parts held and then not frozen, a
---- part column without its folds, and a default head of an extension. Each stays for the cases
---- after it.
+--- part column without its folds, a kind of part with a head of an
+--- extension on two parts, one with a held peak and a mark, the cursor
+--- on that part, a piece of an extension in place of a piece of paw, and
+--- a default head of an extension. Each stays for the cases after it.
 local befores = {
-  held = function()
-    local meter = paw.api.part_meter
-    paw.api.part_meter = function() return 0.5, 0.5 end
-    paw.draw.part_peak(paw.api.part_list()[6])
-    paw.api.part_meter = meter
-  end,
+  held = function() hold_peak(paw.api.part_list()[6]) end,
   fold = function()
     paw.cmd("view.only")
     paw.cursor.set_part(paw.api.part_list()[7])
@@ -186,10 +191,30 @@ local befores = {
     paw.opt.partcolumn = { "number", "signs", "fold" }
     load_ext(
       "padhead",
-      [[paw.heads.define("pad", { render = function(ctx) ctx:line(0, { "name" }, {}) end })
+      [[paw.heads.define("pad", { render = function(ctx)
+        ctx:line(0, { "badge", "name" }, { "chips" })
+        ctx:line(1, { "meter" }, {})
+        ctx:piece("input", 1, 2, ctx.width - 2)
+      end })
       paw.kinds.define("part", "pad", { title = "Pad part", letter = "P", head = "pad" })]]
     )
-    paw.part_kinds.set(paw.api.part_list()[6], "pad")
+    local list = paw.api.part_list()
+    paw.part_kinds.set(list[1], "pad")
+    paw.part_kinds.set(list[6], "pad")
+    hold_peak(list[6])
+    paw.view.set_marks("arrange", "heads", { marks = { { part = list[6], text = "◆", style = "ExMatch" } } })
+    T.after(function() paw.view.set_marks("arrange", "heads", nil) end)
+  end,
+  padcursor = function() paw.cursor.set_part(paw.api.part_list()[6]) end,
+  piece = function()
+    paw.ext.unload("padhead")
+    load_ext(
+      "chipspiece",
+      [[paw.heads.piece("chips", { width = function() return 2 end, draw = function(ctx, x, y)
+        ctx.buf:text(x, y, "ch", "PartInfo")
+        return 2
+      end })]]
+    )
   end,
   frozen = function()
     local by = {}
@@ -286,8 +311,13 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 60, height = 3 },
     { width = 100, height = 3, before = "thaw" },
     { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
-    { width = 100, height = 3, before = "kindhead", declined = "a head of an extension or of the user" },
-    { width = 100, height = 3, before = "own", declined = "a head of an extension or of the user" },
+    { width = 100, height = 3, before = "kindhead" },
+    { width = 60, height = 3 },
+    { width = 140, height = 4, before = "padcursor" },
+    { width = 100, height = 3, before = "piece" },
+    { width = 100, height = 3, before = "own" },
+    { width = 60, height = 3 },
+    { width = 140, height = 3 },
   }
   for _, case in ipairs(cases) do
     local what = case.width .. " columns, " .. case.height .. " rows, " .. (case.ascii and "ascii" or case.before or "")
@@ -801,7 +831,14 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       zoom = 2,
       lanes = true,
       curve_head = true,
-      declined = "a head of an extension or of the user",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      lanes = true,
+      curve_head = true,
+      cursor = { "Auto", 4, lane = "volume" },
     },
     { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 } },
     { width = 120, height = 3, zoom = 2, group = "open", cursor = { "Vox", 0 }, colours = { Band = "#3080c0" } },
@@ -981,7 +1018,6 @@ test("the painter of the kernel draws a subproject in place as the view draws it
       zoom = 2,
       open = true,
       nest_head = true,
-      declined = "a head of an extension or of the user",
     },
   }
   for _, case in ipairs(cases) do
@@ -1474,26 +1510,46 @@ paw.heads.define("nest", { render = function(ctx) ctx:line(0, { "name" }, {}) ct
   expect_screen("lane_heads", 100, 20, { rows = { 1, 9 }, cols = { 1, 25 } })
 end)
 
-test("a window with a head of an extension is drawn whole by the view until the extension goes", function()
-  fresh()
-  paw.cmd("view.only")
-  paw.opt.head_limit = 0
-  local first = paw.add_part({ name = "First" })
-  paw.add_part({ name = "Second" })
-  T.keys("<Esc><Esc>")
-  paw.cursor.set_part(first)
-  T.screen(100, 20)
-  eq(declined_now(), nil, "the painter draws a window of the heads of the core")
-  load_ext(
-    "headdefault",
-    [[paw.heads.define("default", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "my head", "PartInfo") end })]]
-  )
-  T.keys("j")
-  local _, heads_shown = T.screen(100, 20):gsub("my head", "")
-  eq(declined_now(), "a head of an extension or of the user", "the painter declines the window")
-  eq(heads_shown, 2, "the view draws the head of the extension on each part")
-  paw.ext.unload("headdefault")
-  T.keys("k")
-  T.screen(100, 20)
-  eq(declined_now(), nil, "the painter draws the window again")
-end)
+test(
+  "a head of an extension shows in the window that the kernel draws, with a new stamp on the next whole frame",
+  function()
+    fresh()
+    paw.cmd("view.only")
+    paw.opt.head_limit = 0
+    local file = T.scratch .. "/heads-stamp.txt"
+    T.write_file(file, "one")
+    local first = paw.add_part({ name = "First" })
+    paw.add_part({ name = "Second" })
+    T.keys("<Esc><Esc>")
+    paw.cursor.set_part(first)
+    load_ext(
+      "headdefault",
+      string.format(
+        [[local function word()
+        local f = io.open(%q)
+        local text = f:read("*a")
+        f:close()
+        return text
+      end
+      paw.heads.define("default", {
+        stamp = word,
+        render = function(ctx) ctx:text(1, 0, ctx.width - 2, "my head " .. word(), "PartInfo") end,
+      })]],
+        file
+      )
+    )
+    local function shown(word)
+      local _, count = table.concat(paw.api.ui_screen_snapshot().text, "\n"):gsub("my head " .. word, "")
+      return count
+    end
+    T.input("j")
+    eq({ declined_now(), shown("one") }, { nil, 2 }, "the kernel draws the head of the extension on each part")
+    T.write_file(file, "two")
+    paw.ui.redraw()
+    T.input({})
+    eq({ declined_now(), shown("two") }, { nil, 2 }, "the whole frame shows the new stamp")
+    paw.ext.unload("headdefault")
+    T.input({})
+    eq({ declined_now(), shown("two") }, { nil, 0 }, "the heads of paw come back")
+  end
+)

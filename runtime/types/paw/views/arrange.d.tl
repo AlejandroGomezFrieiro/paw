@@ -140,6 +140,7 @@ local record Frame
   window: integer
   master_painted: types.PaintedRow
   kernel_band: {integer, integer}
+  lua_hits: {heads.Hit}
   two_rows: boolean
 end
 

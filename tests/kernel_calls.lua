@@ -2,6 +2,24 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
+--- The file whose text the head `pad` of the setup `head` shows on its
+--- third line. The head has a hit named `pad` there while the cursor is
+--- on its row.
+local pad = T.scratch .. "/kernel-calls-pad.txt"
+
+--- Load the extension `name` of the code `code` once in a test.
+local function extension(name, code)
+  if paw.ext.loaded[name] then return end
+  local dir = T.scratch .. "/kernel_calls/" .. name
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
+  T.write_file(dir .. "/init.lua", code)
+  eq(paw.ext.load(dir).ok, true, "the extension " .. name .. " loads")
+  T.after(function()
+    if paw.ext.loaded[name] then paw.ext.unload(name) end
+  end)
+end
+
 local function two_parts() return T.start({ parts = { { name = "A" }, { name = "B" } } }) end
 
 local function song()
@@ -143,6 +161,38 @@ local setups = {
     T.after(function() paw.kinds.remove("part", "kit") end)
     paw.part_kinds.set(parts[2], "kit")
   end,
+  head = function(parts)
+    T.write_file(pad, "one")
+    extension(
+      "padhead",
+      string.format(
+        [[local function word()
+          local f = io.open(%q)
+          local text = f:read("*a")
+          f:close()
+          return text
+        end
+        paw.heads.define("pad", {
+          stamp = word,
+          render = function(ctx)
+            ctx:line(0, { "badge", "name" }, { "chips" })
+            ctx:line(1, { "meter" }, {})
+            ctx:text(1, 2, ctx.width - 2, word(), "PartInfo")
+            if ctx.selected then ctx:hit(1, 2, 3, 1, "echo pad", "pad") end
+          end,
+        })
+        paw.kinds.define("part", "pad", { title = "Pad part", letter = "P", head = "pad" })]],
+        pad
+      )
+    )
+    paw.part_kinds.set(parts[2], "pad")
+  end,
+  own = function()
+    extension(
+      "ownhead",
+      [[paw.heads.define("default", { render = function(ctx) ctx:line(0, { "name" }, { "chips" }) end })]]
+    )
+  end,
 }
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
@@ -206,6 +256,13 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "frozen j", "k" }
   rows[#rows + 1] = { "kind", "j" }
   rows[#rows + 1] = { "kind j", "k" }
+  rows[#rows + 1] = { "head", "j" }
+  rows[#rows + 1] = { "head j", "k" }
+  rows[#rows + 1] = { "head j", "j" }
+  rows[#rows + 1] = { "head j", "w" }
+  rows[#rows + 1] = { "head play j", "j" }
+  rows[#rows + 1] = { "own", "j" }
+  rows[#rows + 1] = { "own j", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -223,7 +280,9 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
     local calls = T.input(keys)
     local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
-    if first:match("^in") then eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key") end
+    if first:match("^in") or first:match("^head") or first:match("^own") then
+      eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key")
+    end
   end
 end)
 
@@ -294,6 +353,38 @@ test(
         eq(shown.text[row], whole.text[row], word .. ", row " .. row)
       end
     end
+  end
+)
+
+test(
+  "the moves after a new stamp of a head of an extension are move frames with the hits of the state of each row",
+  function()
+    local parts = song()
+    setups.head(parts)
+    T.input("j")
+    T.write_file(pad, "two")
+    paw.ui.redraw()
+    local before, renders = api.ui_frames().full, api.kernel_calls().render
+    T.input({})
+    eq({ api.kernel_calls().render - renders, api.ui_frames().full - before }, { 1, 1 }, "one whole frame")
+    eq(paw.ui.instance_of(paw.layout.current()).kernel_declined, nil, "the kernel draws the new head")
+    local function pad_hits()
+      local n = 0
+      for _, hit in ipairs(paw.ui.instance_of(paw.layout.current()).head_hits) do
+        if hit.name == "pad" then n = n + 1 end
+      end
+      return n
+    end
+    eq(pad_hits(), 1, "the head on the row of the cursor has its hit")
+    local moved = api.ui_frames().moved
+    local calls = T.input("k")
+    eq(
+      { calls.key, calls.render, api.ui_frames().moved - moved, pad_hits() },
+      { 0, 0, 1, 0 },
+      "k after it: one move frame, and the hit goes"
+    )
+    calls = T.input("j")
+    eq({ calls.render, pad_hits() }, { 0, 1 }, "j: the hit comes back with no whole frame")
   end
 )
 

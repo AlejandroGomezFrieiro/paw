@@ -32,7 +32,9 @@ local gestures = heads.gestures
 
 local record M
   level_glyph: function(level: number): string
-  meter: function(buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer)
+  meter: function(
+    buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer, rest?: boolean
+  )
 end
 
 -- What is kept between frames -------------------------------------------------------
@@ -506,16 +508,25 @@ heads.piece(
 
 --- The meter of the part `part` (the master's with both sides) on `w`
 --- cells from `x`, `y` of `buf`, with the fader's place at `volume`: a
---- live part that moves with the levels.
-function M.meter(buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer)
-  local left, right, hold, clipped = draw.part_peak(part)
+--- live part that moves with the levels. With `rest`, the meter shows no
+--- level and is not a live part: the kernel draws the levels over it.
+function M.meter(
+  buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer, rest?: boolean
+)
+  local left: number = 0
+  local right: number = 0
+  local hold: number = 0
+  local clipped = false
+  if not rest then
+    left, right, hold, clipped = draw.part_peak(part)
+  end
   local meter: roles.HmeterProps = {
     levels = {left, right},
     hold = hold,
     clipped = clipped,
     stereo = master or nil,
     at = fader_at(volume),
-    bind = "meter:" .. part,
+    bind = not rest and "meter:" .. part or nil,
   }
   buf:mark("hmeter", x, y, w, 1, meter)
 end
@@ -535,7 +546,8 @@ heads.piece(
       local vol = draw.db_text(t.volume)
       local vol_at = x + w - #vol
       if vol_at - 1 > x then
-        M.meter(ctx.buf, t.id, t.master, t.volume, x, y, vol_at - 1 - x)
+        local rest = heads.live_place(ctx, "meter", x, y, vol_at - 1 - x, 1)
+        M.meter(ctx.buf, t.id, t.master, t.volume, x, y, vol_at - 1 - x, rest)
         ctx:hit(
           x,
           y,
@@ -676,7 +688,7 @@ heads.piece(
       local right = x + w
       local heard = t.input and (t.monitor or t.armed)
       if t.input then
-        local level = paw.audio.level(t) as number
+        local level = heads.live_place(ctx, "input", x, y, 1, 1) and 0 or paw.audio.level(t) as number
         ctx.buf:text(x, y, M.level_glyph(level), level > 0.001 and "Input" or "PartIndex")
         x = x + 2
       end

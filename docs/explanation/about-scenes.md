@@ -147,7 +147,10 @@ The arrange view has its description in
 and the colors that the rows are drawn with, and whether the glyphs are
 ASCII and how tall a waveform draws a sound. The kernel can draw the head
 of a part's row and its timeline from it and from the project, cell for
-cell as the Lua code draws them, and a test compares the two.
+cell as the Lua code draws them, and a test compares the two. The Lua code
+draws a head that an extension or your configuration defines, once with
+the cursor on its row and once without, on a frame of the whole screen. The kernel keeps both drawings and puts the right one on the row,
+so a move of the cursor shows the head with no call of Lua.
 
 The timeline is the ground with the loop and the lines of the bars, the MIDI
 and audio clips with their names, notes and waveforms, the curve of the

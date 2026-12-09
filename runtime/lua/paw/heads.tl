@@ -159,10 +159,25 @@ local record LaneRow
   stripe: string
 end
 
+--- A row of a window that the painter of the kernel draws, as
+--- `kernel_heads` takes it: the part (or the master), the row's lines in
+--- the buffer of the headers, the part's place among the parts drawn (nil
+--- for the master), the curve lane that the row shows (nil for the row of
+--- a part), and whether the cursor is on the row.
+local record KernelRow
+  id: integer
+  y: integer
+  h: integer
+  index: integer
+  lane: types.Lane
+  selected: boolean
+end
+
 local record M
   type Hit = Hit
   type Row = Row
   type LaneRow = LaneRow
+  type KernelRow = KernelRow
   --- The heads by name, with the extension that defined each one. A new
   --- head of a name hides the old one until it goes.
   heads: registry.Registry<Head>
@@ -192,8 +207,14 @@ local record M
   scope: function(part: integer): string
   describe: function(part: integer): {string}
   keep_core_pieces: function()
-  core_only: function(): boolean
+  live_place: function(
+    ctx: contracts.HeadContext, name: string, x: integer, y: integer, w: integer, h: integer
+  ): boolean
   kernel_hits: function(part: integer, map: types.RowMap, hits: {types.HeadHit}, out: {Hit})
+  kernel_heads: function(
+    window: integer, buf: Buf, x: integer, clip: types.PaintRect, rows: {KernelRow}, map: types.RowMap
+  ): {Hit}
+  kernel_moved_hits: function(window: integer, x: integer, rows: {KernelRow}): {Hit}
 end
 M.draws = 0
 M.out = {}
@@ -270,7 +291,13 @@ M.heads = registry.new(
     end,
   }
 )
-M.pieces = registry.new("head_pieces", "pieces of heads", {changed = function() api.ui_redraw() end})
+M.pieces = registry.new(
+  "head_pieces",
+  "pieces of heads",
+  {
+    changed = function() changed(); api.ui_redraw() end,
+  }
+)
 
 --- The name of the scope where a mapping of `keys` is, and the mapping,
 --- when it clashes with `keys`: the same keys, or keys that start with the
@@ -353,18 +380,9 @@ function M.keep_core_pieces()
   core_pieces = M.pieces:entries()
 end
 
---- Whether the heads that the painter of the kernel draws are the heads
---- of the core with the pieces of the core: no extension and no user
---- replaced the default head, the head of a return row, the head of the
---- master, the head of a curve lane or one of the pieces, and none of them
---- is out.
-function M.core_only(): boolean
-  for _, name in ipairs({"default", "nest", "master", "curve"}) do
-    local head = M.heads:get(name)
-    if not (head and core[head]) or M.out[name] then
-      return false
-    end
-  end
+--- Whether the pieces are the pieces of the core: no extension and no
+--- user replaced one.
+local function core_pieces_only(): boolean
   for name, piece in pairs(core_pieces) do
     if M.pieces:get(name) ~= piece then
       return false
@@ -526,6 +544,12 @@ local record Ctx is contracts.HeadContext
   root: Ctx
   shown: {string: boolean}
   hits: {Hit}
+  --- The places of the levels that the kernel draws live, in the cells of
+  --- the root, when the head draws for the painter of the kernel: the
+  --- meter and the level at the input. Nil else.
+  live: {string: types.PaintRect}
+  --- The head showed a picture in pixels while it drew for the kernel.
+  pictured: boolean
 end
 
 local Ctx_mt: metatable<Ctx> = {__index = Ctx}
@@ -647,6 +671,10 @@ function Ctx:picture(x: integer, y: integer, w: integer, h: integer, key: string
   if not opt.head_pictures or w <= 0 or h <= 0 then
     return false
   end
+  if self.root.live and paw.ui.can_picture(false) then
+    self.root.pictured = true
+    return true
+  end
   self.buf:image(x, y, w, h, key)
   return true
 end
@@ -658,6 +686,20 @@ function Ctx:sub(x: integer, y: integer, w: integer, h: integer): contracts.Head
   ctx.ox, ctx.oy = self.ox + x, self.oy + y
   ctx.hits = self.root.hits
   return ctx
+end
+
+--- Whether the head of `ctx` draws for the painter of the kernel, which
+--- draws the level `name` ("meter" or "input") live over the cells `x`,
+--- `y`, `w`, `h` of `ctx`: then the piece draws the level at rest. The
+--- painter keeps the cells, so a level drawn in them would stay.
+function M.live_place(ctx: contracts.HeadContext, name: string, x: integer, y: integer, w: integer, h: integer): boolean
+  local c = ctx as Ctx
+  local live = c.root and c.root.live
+  if not live then
+    return false
+  end
+  live[name] = {x = c.ox + x, y = c.oy + y, w = w, h = h}
+  return true
 end
 
 function Ctx:hit(x: integer, y: integer, w: integer, h: integer, action: HeadAction, name?: string)
@@ -718,15 +760,22 @@ events.on(kernel.project_loaded, changed)
 --- and each option that a render read.
 local option_reads = options.watch({"ascii", "termcolors", "termpalette"}, changed)
 
+--- What `head` reads outside the project for `subject` (its `stamp`), as
+--- text: "?" when the stamp fails.
+local function stamp_of(head: Head, subject: Subject): string
+  if not head.stamp then
+    return ""
+  end
+  local ok, s = pcall(head.stamp, subject) as (boolean, string)
+  return ok and tostring(s) or "?"
+end
+
 --- All that the head of a row reads, as text: when it is the same, the
 --- kept cells are the same. The levels of the meter and of the input
 --- are in it, so a head draws again while the song plays.
+
 local function keep_key(head: Head, subject: Subject, width: integer, focused: boolean, row: Row): string
-  local stamp = ""
-  if head.stamp then
-    local ok, s = pcall(head.stamp, subject) as (boolean, string)
-    stamp = ok and tostring(s) or "?"
-  end
+  local stamp = stamp_of(head, subject)
   local left, right, hold, clipped = paw.draw.part_peak(row.id)
   local input = row.input and string.format("%.4f", paw.audio.level(part_of(row))) or ""
   return table.concat(
@@ -768,20 +817,59 @@ local function run(head: Head, ctx: Ctx): string
   return (tostring(err):match("^[^\n]*"))
 end
 
---- Draw the head of a row with its frame, its kept cells or a new render,
---- the lit switches, and what other modules mark there. Returns the places
---- that a click reaches, in the columns and lines of the view.
-function M.draw(row: Row): {Hit}
-  local g = paw.draw.g
-  local buf = row.buf
+--- Draw the frame of the head of `row`: the ground and the stripe.
+local function draw_frame(row: Row)
   local frame: contracts.PartheadMark = {
     style = row.selected and "PartHeaderSel" or "PartHeader",
-    stripe = row.selected and g.stripe_sel or g.stripe,
+    stripe = row.selected and paw.draw.g.stripe_sel or paw.draw.g.stripe,
     stripe_style = row.hue.fg,
     color = row.colour,
     selected = row.selected or nil,
   }
-  buf:mark("parthead", 0, row.y, buf.width, row.h, frame)
+  row.buf:mark("parthead", 0, row.y, row.buf.width, row.h, frame)
+end
+
+--- Draw the head `head` of the row `row` for `subject` on `row.buf`, in
+--- the cells after the frame, and the lit switches. A head that fails is
+--- out, and the head after it in the choice draws. `live` takes the places
+--- of the levels when the head draws for the painter of the kernel. Gives
+--- the context that drew last.
+local function render_row(
+  row: Row, subject: Subject, head: Head, focused: boolean, live?: {string: types.PaintRect}
+): Ctx
+  local buf = row.buf
+  local w = buf.width - 1
+  local hb = buf:sub(1, row.y, w, row.h)
+  local ctx = new_ctx(hb, w, row.h)
+  ctx.class = M.class_of(w)
+  ctx.subject = subject
+  ctx.selected = row.selected
+  ctx.focused = focused
+  ctx.g = paw.draw.g
+  ctx.part = part_of(row)
+  ctx.map = row.map
+  ctx.live = live
+  local err = run(head, ctx)
+  if err then
+    -- A head that fails is out: the default head draws over its row,
+    -- and paw says so once.
+    go_out(head.name, err)
+    paw.notify(string.format("the head %s failed: %s; paw shows the default head", head.name, err), "error")
+    hb:fill(0, 0, w, row.h, " ", row.selected and "PartHeaderSel" or "PartHeader")
+    local fallback = M.of(ctx.subject)
+    ctx = new_ctx(hb, w, row.h, ctx)
+    run(fallback, ctx)
+  end
+  lit_flags(ctx)
+  return ctx
+end
+
+--- Draw the head of a row with its frame, its kept cells or a new render,
+--- the lit switches, and what other modules mark there. Returns the places
+--- that a click reaches, in the columns and lines of the view.
+function M.draw(row: Row): {Hit}
+  local buf = row.buf
+  draw_frame(row)
   local w = buf.width - 1
   local hb = buf:sub(1, row.y, w, row.h)
   local subject = M.subject(row.id, row.map)
@@ -795,26 +883,7 @@ function M.draw(row: Row): {Hit}
   if was and was.key == key and hb:put_kept(place, 0, 0, w, row.h) then
     hits, mark_at = was.hits, was.mark_at
   else
-    local ctx = new_ctx(hb, w, row.h)
-    ctx.class = M.class_of(w)
-    ctx.subject = subject
-    ctx.selected = row.selected
-    ctx.focused = focused
-    ctx.g = g
-    ctx.part = part_of(row)
-    ctx.map = row.map
-    local err = run(head, ctx)
-    if err then
-      -- A head that fails is out: the default head draws over its row,
-      -- and paw says so once.
-      go_out(head.name, err)
-      paw.notify(string.format("the head %s failed: %s; paw shows the default head", head.name, err), "error")
-      hb:fill(0, 0, w, row.h, " ", frame.style as string)
-      local fallback = M.of(ctx.subject)
-      ctx = new_ctx(hb, w, row.h, ctx)
-      run(fallback, ctx)
-    end
-    lit_flags(ctx)
+    local ctx = render_row(row, subject, head, focused)
     hits, mark_at = ctx.hits, ctx.mark_at
     if key then
       hb:keep(place, 0, 0, w, row.h)
@@ -890,8 +959,8 @@ end
 --- Draw the head of a lane's row: an automation lane or the tempo lane.
 --- The core draws the ground and the thin stripe, and the head draws in
 --- the cells after the stripe. A head that fails draws nothing more, and
---- paw says so once.
-function M.draw_lane_row(row: LaneRow)
+--- paw says so once. `live` as for `render_row`. Gives the context.
+local function render_lane(row: LaneRow, live?: {string: types.PaintRect}): Ctx
   local buf, style = row.buf, row.selected and "PartHeaderSel" or "PartHeader"
   buf:fill(0, row.y, buf.width, row.h, " ", style)
   if row.stripe then
@@ -907,12 +976,219 @@ function M.draw_lane_row(row: LaneRow)
   ctx.selected = row.selected
   ctx.focused = paw.ui.focused == "arrange"
   ctx.g = paw.draw.g
+  ctx.live = live
   local head = M.of(row.subject)
   local err = head and run(head, ctx)
   if err then
     go_out(head.name, err)
     paw.notify(string.format("the head %s failed: %s", head.name, err), "error")
   end
+  return ctx
+end
+
+--- Draw the head of a lane's row (`render_lane`).
+function M.draw_lane_row(row: LaneRow)
+  render_lane(row)
+end
+
+-- The heads that Lua draws for the painter of the kernel ------------------------------
+
+--- What Lua drew of a head for the painter: its subject, and the hits of
+--- the head in each state of its row.
+local record KernelKept
+  subject: Subject
+  plain: {Hit}
+  selected: {Hit}
+end
+
+--- What Lua drew for the painter in each window, by part and lane.
+local kernel_kept: {integer: {string: KernelKept}} = {}
+
+--- A head of a row that the painter does not draw itself: the row and
+--- its subject.
+local record Asked
+  row: KernelRow
+  subject: Subject
+end
+
+--- Whether the painter of the kernel draws `head` itself: a head of the
+--- core that is not out, with the pieces of the core (`pieces`).
+local function kernel_draws(head: Head, pieces: boolean): boolean
+  return head ~= nil and core[head] == true and not M.out[head.name] and pieces
+end
+
+--- The subject of a row that the painter draws.
+local function kernel_subject(row: KernelRow, map: types.RowMap): Subject
+  if row.lane then
+    return {row = "lane", part = row.id, lane = row.lane.id, kind = "curve"}
+  end
+  return M.subject(row.id, map)
+end
+
+--- All that the head of a row reads but the state of the row and the
+--- levels, as text: while it is the same, the cells that Lua drew for the
+--- painter are the same.
+local function kernel_key(head: Head, subject: Subject, width: integer, focused: boolean, row: KernelRow): string
+  return table.concat(
+    {
+      head and head.name or "",
+      generation,
+      folds.generation,
+      subject.kind,
+      row.id,
+      row.lane and tostring(row.lane.id) or "",
+      row.index or 0,
+      width,
+      row.h,
+      tostring(focused),
+      head and stamp_of(head, subject) or "",
+    } as {string},
+    "\0"
+  )
+end
+
+--- Draw the head of `asked` on `buf` in the state `selected`, give its
+--- cells to the painter of `window`, and give its hits.
+local function draw_for_kernel(window: integer, buf: Buf, asked: Asked, selected: boolean, map: types.RowMap): {Hit}
+  local row = asked.row
+  local live: {string: types.PaintRect} = {}
+  local ctx: Ctx
+  if row.lane then
+    local part = api.part_get(row.id)
+    ctx = render_lane(
+      {
+        buf = buf,
+        y = row.y,
+        h = row.h,
+        subject = asked.subject,
+        part = part,
+        lane = row.lane,
+        selected = selected,
+        stripe = paw.draw.part_hue(part).fg,
+      },
+      live
+    )
+  else
+    local part = api.part_get(row.id)
+    local colour = songmaster.is(row.id) and paw.draw.part_colour(part) or paw.draw.colour_of(row.id)
+    local drawn: Row = {
+      buf = buf,
+      y = row.y,
+      h = row.h,
+      id = row.id,
+      part = part,
+      colour = colour,
+      hue = songmaster.is(row.id) and paw.draw.part_hue(part) or paw.draw.hue(colour),
+      index = row.index,
+      selected = selected,
+      map = map,
+    }
+    draw_frame(drawn)
+    ctx = render_row(drawn, asked.subject, M.of(asked.subject), paw.ui.focused == "arrange", live)
+  end
+  api.arrange_head_keep(
+    window,
+    {
+      part = row.id,
+      lane = row.lane and row.lane.id,
+      selected = selected,
+      meter = live.meter,
+      input = live.input,
+      name_at = not row.lane and 1 + ctx.mark_at or nil,
+      pictured = ctx.root.pictured or nil,
+    }
+  )
+  return ctx.hits
+end
+
+--- The place of the head of `row` among the heads that Lua drew for the
+--- painter.
+local function place_of(row: KernelRow): string
+  return row.id .. ":" .. (row.lane and tostring(row.lane.id) or "")
+end
+
+--- Add to `out` the hits of the head `drawn` of `row` in the state of the
+--- row, in the columns of the view (the headers start at its column `x`).
+local function add_state_hits(drawn: KernelKept, row: KernelRow, x: integer, out: {Hit})
+  for _, h in ipairs(row.selected and drawn.selected or drawn.plain) do
+    out[#out + 1] = {
+      x = x + 1 + h.x,
+      y = row.y + h.y,
+      w = h.w,
+      h = h.h,
+      action = h.action,
+      name = h.name,
+      subject = drawn.subject,
+    }
+  end
+end
+
+--- The hits of the heads that Lua drew for the painter of `window`, for
+--- the rows `rows` in the state of each row now: the hits after a move
+--- of the cursor alone. `x` as for `kernel_heads`.
+function M.kernel_moved_hits(window: integer, x: integer, rows: {KernelRow}): {Hit}
+  local by_place = kernel_kept[window] or {}
+  local out: {Hit} = {}
+  for _, row in ipairs(rows) do
+    local drawn = by_place[place_of(row)]
+    if drawn then
+      add_state_hits(drawn, row, x, out)
+    end
+  end
+  return out
+end
+
+--- Tell the painter of the kernel the heads of `rows` in the window
+--- `window` that it does not draw itself, and draw for it, on `buf` (the
+--- headers, which show the cells `clip` of the screen), each head whose
+--- cells it lacks, in both states of its row. Gives the hits of those
+--- heads in the state of their rows, in the columns of the view (`buf`
+--- starts at its column `x`). `map` is the row map of the window.
+function M.kernel_heads(
+  window: integer, buf: Buf, x: integer, clip: types.PaintRect, rows: {KernelRow}, map: types.RowMap
+): {Hit}
+  local pieces = core_pieces_only()
+  local focused = paw.ui.focused == "arrange"
+  local at = buf as {string: integer}
+  local list: {Asked} = {}
+  local asks: {types.ArrangeHead} = {}
+  for _, row in ipairs(rows) do
+    local subject = kernel_subject(row, map)
+    local head = M.of(subject)
+    if not kernel_draws(head, pieces) then
+      local key = kernel_key(head, subject, buf.width, focused, row)
+      list[#list + 1] = {row = row, subject = subject}
+      asks[#asks + 1] = {
+        part = row.id,
+        lane = row.lane and row.lane.id,
+        key = key,
+        at = {x = at.x, y = at.y + row.y, w = buf.width, h = row.h},
+      }
+    end
+  end
+  local missing: {integer: boolean} = {}
+  for _, i in ipairs(api.arrange_heads(window, clip, asks)) do
+    missing[i] = true
+  end
+  local before = kernel_kept[window] or {}
+  local now: {string: KernelKept} = {}
+  local out: {Hit} = {}
+  for i, asked in ipairs(list) do
+    local row = asked.row
+    local place = place_of(row)
+    local drawn = before[place]
+    if missing[i] or not drawn then
+      drawn = {
+        subject = asked.subject,
+        plain = draw_for_kernel(window, buf, asked, false, map),
+        selected = draw_for_kernel(window, buf, asked, true, map),
+      }
+    end
+    now[place] = drawn
+    add_state_hits(drawn, row, x, out)
+  end
+  kernel_kept[window] = next(now) and now or nil
+  return out
 end
 
 --- The head of the row of a derived lane: the head that the lane names in
@@ -996,7 +1272,7 @@ local record WinEvent
   win: integer
 end
 local win_closed: events.Event<WinEvent> = events.event("win.closed")
-events.on(win_closed, function(e: WinEvent) told[e.win] = nil end)
+events.on(win_closed, function(e: WinEvent) told[e.win] = nil; kernel_kept[e.win] = nil end)
 
 --- The lines that `K` shows about the head of a part's row. When no
 --- extension here defines the head that the row asks for, or the head is

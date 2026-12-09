@@ -583,6 +583,23 @@ local record schema
     "key"
   end
 
+  record ArrangeHead
+    at: PaintRect
+    key: string
+    lane: integer
+    part: integer
+  end
+
+  record ArrangeHeadDrawn
+    input: PaintRect
+    lane: integer
+    meter: PaintRect
+    name_at: integer
+    part: integer
+    pictured: boolean
+    selected: boolean
+  end
+
   record ArrangeRow
     armed: boolean
     color: string
@@ -1528,7 +1545,6 @@ local record schema
   end
 
   record KindLook
-    head: boolean
     letter: string
   end
 
@@ -2083,7 +2099,6 @@ local record schema
     master: WindowRow
     master_colour: string
     nest_letters: {string: string}
-    other_heads: boolean
     part_kinds: {PartOfKind}
     pixels: boolean
     ranges: {Range}
@@ -3486,6 +3501,8 @@ local record schema
     type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
+    type ArrangeHead = ArrangeHead
+    type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark

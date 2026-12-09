@@ -4,7 +4,7 @@ local type contracts = require("paw.contracts")
 local type Buf = contracts.Buf
 local record M
   level_glyph: function(level: number): string
-  meter: function(buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer)
+  meter: function(buf: Buf, part: integer, master: boolean, volume: number, x: integer, y: integer, w: integer, rest?: boolean)
 end
 
 return M
