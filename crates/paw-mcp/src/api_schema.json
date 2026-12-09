@@ -7847,6 +7847,14 @@
         "description": "The color of the master in the theme (`#rrggbb`).",
         "type": "string"
       },
+      "nest_letters": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {},
+        "description": "The letter of each kind of subproject that an extension defines,\nby the name of the kind.",
+        "type": "object"
+      },
       "other_heads": {
         "default": false,
         "description": "A head of an extension or of the user draws a row of the window.",
@@ -14160,6 +14168,11 @@
   "WindowRow": {
     "description": "A row of a window: its part, its number in the scope, its first line,\nits lines, and the lane of the part that it shows.",
     "properties": {
+      "closing": {
+        "default": false,
+        "description": "The row is the closing line under the parts that the return row\n`part` shows in place.",
+        "type": "boolean"
+      },
       "h": {
         "format": "uint16",
         "maximum": 65535,

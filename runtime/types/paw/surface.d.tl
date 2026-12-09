@@ -6,7 +6,7 @@ local record M
   changed: function(view: string)
   forget: function(view: string)
   shows: function(name: string): boolean
-  make: function(name: string, window: integer, width: integer, height: integer): types.Surface
+  make: function(name: string, window: integer, width: integer, height: integer): types.Surface | string
 end
 
 return M
