@@ -313,10 +313,10 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     let project = &session.doc.project;
     let groups = colours(sh, project, &paint.portions);
     let styles_of = |clip: Id, velocity: u8| groups.get(&clip).and_then(|groups| note_style(groups, velocity));
-    let axis = TimeAxis::plain(paint.scroll, paint.zoom);
+    let axis = TimeAxis::new(paint.scroll, paint.zoom, &[]);
     let area = Rect::from(paint.grid);
     let width = area.w;
-    let song = TimeAxis::plain(paint.start + paint.scroll, paint.zoom);
+    let song = TimeAxis::new(paint.start + paint.scroll, paint.zoom, &[]);
     let bars: Vec<(i32, bool)> = song.grid_lines((project.tempo_map(), 0.0), width).into_iter().map(|(beat, bar)| (song.x_of(beat), bar)).collect();
     let steps = steps_of(paint.time.as_ref(), axis, width, paint.start);
     let grid = RollGrid { rows, per: paint.per, width, lines: area.h, axis, bars: &bars, steps: steps.as_deref(), clips: (axis.x_of(paint.lo), axis.x_of(paint.hi)) };
