@@ -6230,6 +6230,18 @@
     ],
     "type": "object"
   },
+  "LineId": {
+    "anyOf": [
+      {
+        "format": "int64",
+        "type": "integer"
+      },
+      {
+        "type": "string"
+      }
+    ],
+    "description": "The id of what a line stands for, as the kind of the buffer gives it."
+  },
   "LiveFrame": {
     "description": "The values of one frame of what moves (`paw.api.live_frame`).",
     "properties": {
@@ -7344,6 +7356,17 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "text": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TextNative"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The view is a text buffer: the kernel runs its motions, the edits\nof normal mode and `dd`, `yy`. It gives each other key of a binding\nto Lua."
       },
       "view": {
         "description": "The name of the view: its jump list takes the jumps of the\nbuilt-in actions.",
@@ -13421,6 +13444,26 @@
     ],
     "type": "object"
   },
+  "SpanKind": {
+    "description": "The shape of a span.",
+    "oneOf": [
+      {
+        "const": "line",
+        "description": "Whole rows `r0` to `r1`.",
+        "type": "string"
+      },
+      {
+        "const": "char",
+        "description": "From (`r0`, `c0`) up to (`r1`, `c1`), the end left out.",
+        "type": "string"
+      },
+      {
+        "const": "block",
+        "description": "The rows `r0` to `r1`, columns `c0` up to `c1`.",
+        "type": "string"
+      }
+    ]
+  },
   "Stack": {
     "description": "The modifiers of a clip, top to bottom: the first entry changes the\nnotes first.",
     "items": {
@@ -14141,6 +14184,395 @@
     },
     "type": "object"
   },
+  "TextBlock": {
+    "description": "A block insert: what is typed on the first row goes on the others.",
+    "properties": {
+      "append": {
+        "default": false,
+        "description": "`A`: a row shorter than the block is filled with spaces up to it.",
+        "type": "boolean"
+      },
+      "before": {
+        "description": "The first row before the insert.",
+        "type": "string"
+      },
+      "col": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "r0": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "r1": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "r0",
+      "r1",
+      "col",
+      "before"
+    ],
+    "type": "object"
+  },
+  "TextCursor": {
+    "description": "Where the cursor of a window that shows a text is, and what it shows.",
+    "properties": {
+      "col": {
+        "description": "The column, from 0, in characters.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "height": {
+        "description": "How many rows the window shows, once it drew.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "row": {
+        "description": "The row, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "top": {
+        "description": "The first row that the window shows.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "want": {
+        "description": "The column that a move up or down wants; `u32::MAX` for the end\nof the line. A `u32`, so that Lua reads and writes it back as it is.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "row",
+      "col",
+      "top"
+    ],
+    "type": "object"
+  },
+  "TextEdit": {
+    "description": "An edit of a text buffer at the cursor of a window, as a key runs it.",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "description": "`r`: `count` characters as `char`.",
+        "properties": {
+          "char": {
+            "type": "string"
+          },
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "const": "replace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "char",
+          "count"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`r` in visual mode: each character of `span` as `char`.",
+        "properties": {
+          "char": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "replace_span",
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        },
+        "required": [
+          "kind",
+          "span",
+          "char"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`J`.",
+        "properties": {
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "const": "join",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`~`.",
+        "properties": {
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "const": "tilde",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`Ctrl-a`, `Ctrl-x`: add `by` to the number at or after the cursor.",
+        "properties": {
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "increment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "by"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`Ctrl-a`, `Ctrl-x` in visual mode: add `by` to the numbers of `span`.",
+        "properties": {
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "increment_span",
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        },
+        "required": [
+          "kind",
+          "span",
+          "by"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`p`, `P`: put the register `register` (the unnamed one if none).",
+        "properties": {
+          "before": {
+            "type": "boolean"
+          },
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "const": "put",
+            "type": "string"
+          },
+          "register": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "before",
+          "count"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`u`, `Ctrl-r`.",
+        "properties": {
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "const": "undo",
+            "type": "string"
+          },
+          "redo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "redo",
+          "count"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "`i`, `a`, `I`, `A`, `o`, `O`: open insert mode.",
+        "properties": {
+          "how": {
+            "$ref": "#/$defs/TextInsert"
+          },
+          "kind": {
+            "const": "insert",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "how"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "A key typed in insert mode.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "Text pasted in insert mode.",
+        "properties": {
+          "kind": {
+            "const": "paste",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "Leave insert mode, with the block of a block insert.",
+        "properties": {
+          "block": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kind": {
+            "const": "finish_insert",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "TextEdited": {
+    "description": "What an edit or an operator did: the message, whether a key of\ninsert mode was taken, and the insert that `c` opens.",
+    "properties": {
+      "block": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TextBlock"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The block of a `c` on a block."
+      },
+      "insert": {
+        "description": "`c` goes on in insert mode.",
+        "type": "boolean"
+      },
+      "not_typed": {
+        "description": "A key of insert mode that is not an edit (`Esc`, `<C-o>`).",
+        "type": "boolean"
+      },
+      "said": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Said"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "not_typed",
+      "insert"
+    ],
+    "type": "object"
+  },
   "TextFound": {
     "description": "A line that holds the words.",
     "properties": {
@@ -14174,6 +14606,132 @@
       "text"
     ],
     "type": "object"
+  },
+  "TextInsert": {
+    "description": "Where insert mode opens.",
+    "oneOf": [
+      {
+        "const": "before",
+        "description": "`i`.",
+        "type": "string"
+      },
+      {
+        "const": "after",
+        "description": "`a`.",
+        "type": "string"
+      },
+      {
+        "const": "nonblank",
+        "description": "`I`.",
+        "type": "string"
+      },
+      {
+        "const": "end",
+        "description": "`A`.",
+        "type": "string"
+      },
+      {
+        "const": "below",
+        "description": "`o`.",
+        "type": "string"
+      },
+      {
+        "const": "above",
+        "description": "`O`.",
+        "type": "string"
+      }
+    ]
+  },
+  "TextLine": {
+    "description": "A line and the id of what it stands for. A line typed new has no id.",
+    "properties": {
+      "id": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LineId"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "type": "object"
+  },
+  "TextNative": {
+    "additionalProperties": false,
+    "description": "What the kernel needs of a window that shows a text buffer.",
+    "properties": {
+      "buffer": {
+        "description": "The buffer that the window shows.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "buffer"
+    ],
+    "type": "object"
+  },
+  "TextNumbered": {
+    "description": "A text with a number changed, and the column of the last character of\nthe number.",
+    "properties": {
+      "col": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "col"
+    ],
+    "type": "object"
+  },
+  "TextOperator": {
+    "description": "An operator of the text.",
+    "oneOf": [
+      {
+        "const": "delete",
+        "description": "`d`: take the span out, into a register.",
+        "type": "string"
+      },
+      {
+        "const": "yank",
+        "description": "`y`: copy the span into a register.",
+        "type": "string"
+      },
+      {
+        "const": "change",
+        "description": "`c`: take the span out, into a register, and type in its place.",
+        "type": "string"
+      },
+      {
+        "const": "lower",
+        "description": "`gu`.",
+        "type": "string"
+      },
+      {
+        "const": "upper",
+        "description": "`gU`.",
+        "type": "string"
+      },
+      {
+        "const": "swapcase",
+        "description": "`g~`.",
+        "type": "string"
+      }
+    ]
   },
   "TextPlace": {
     "additionalProperties": false,
@@ -14241,6 +14799,94 @@
         "type": "string"
       }
     ]
+  },
+  "TextSpan": {
+    "description": "A span of a text that an operator acts on.",
+    "properties": {
+      "c0": {
+        "default": 0,
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "c1": {
+        "default": 0,
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "$ref": "#/$defs/SpanKind"
+      },
+      "r0": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "r1": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "r0",
+      "r1"
+    ],
+    "type": "object"
+  },
+  "TextState": {
+    "description": "What Lua reads of a text at each frame.",
+    "properties": {
+      "count": {
+        "description": "How many lines: 1 at least.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "modified": {
+        "description": "The lines differ from the lines that the kind read.",
+        "type": "boolean"
+      },
+      "open": {
+        "description": "A change is open: insert mode, or an edit of Lua that has not ended.",
+        "type": "boolean"
+      },
+      "tick": {
+        "description": "Goes up at each change, undo, redo and read.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "count",
+      "tick",
+      "modified",
+      "open"
+    ],
+    "type": "object"
+  },
+  "TextWord": {
+    "description": "The columns of a word on the row of the cursor: from `c0` up to `c1`,\nthe end left out.",
+    "properties": {
+      "c0": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "c1": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "c0",
+      "c1"
+    ],
+    "type": "object"
   },
   "TimeFold": {
     "description": "A closed fold of time of a window: the beats `from` to `to`, drawn in\n`cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place\namong the folds of the window, from 1; none for a region that the\nfold level closes, which has no entry. `region` is its region.",
