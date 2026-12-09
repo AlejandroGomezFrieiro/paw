@@ -5,9 +5,14 @@ local RW = require("paw.roll_window")
 
 --- A roll on the clip `riff` (four beats from beat 4) with `notes`, the
 --- note grid `grid` and the lanes `lanes` under it (none when nil, the
---- lanes that a roll opens with when "default").
-local function roll_on(notes, grid, lanes)
-  T.start({ parts = { { name = "Keys", clips = { { name = "riff", start = 4, length = 4, notes = notes } } } } })
+--- lanes that a roll opens with when "default"), in a song with the parts
+--- `others` too.
+local function roll_on(notes, grid, lanes, others)
+  local parts = { { name = "Keys", clips = { { name = "riff", start = 4, length = 4, notes = notes } } } }
+  for _, part in ipairs(others or {}) do
+    parts[#parts + 1] = part
+  end
+  T.start({ parts = parts })
   paw.opt.note_grid = grid or "1/4"
   T.keys(":e roll://riff<CR>")
   T.input("<Esc><Esc>")
@@ -32,6 +37,33 @@ local function frames(roll)
 end
 
 local RIFF = { { pitch = 64, start = 0, length = 1 }, { pitch = 60, start = 1, length = 1 } }
+
+--- Two parts whose notes sound behind the riff: one under a note of the
+--- riff, one on a row of its own, and one that starts before the riff.
+local OTHERS = {
+  {
+    name = "Bass",
+    clips = {
+      {
+        name = "low",
+        start = 4,
+        length = 4,
+        notes = { { pitch = 64, start = 0, length = 2 }, { pitch = 62, start = 1.5, length = 1 } },
+      },
+    },
+  },
+  {
+    name = "Pad",
+    clips = {
+      {
+        name = "pad",
+        start = 2,
+        length = 8,
+        notes = { { pitch = 67, start = 1, length = 4 }, { pitch = 59, start = 3, length = 3 } },
+      },
+    },
+  },
+}
 
 test("the kernel paints the roll as the view draws it, for each edge of a window", function()
   local cases = {
@@ -90,6 +122,17 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       hl = { RollRow = { fg = "#a0b0c0", bg = "#203040" } },
     },
     { what = "the notes of a selection", keys = "vll<Esc>" },
+    { what = "the notes of other parts", others = OTHERS },
+    { what = "the notes of other parts with a scroll", others = OTHERS, scroll = 1 },
+    { what = "the notes of other parts at a zoom", others = OTHERS, zoom = 24 },
+    {
+      what = "the notes of other parts in folds",
+      others = OTHERS,
+      folds = function() return require("paw.roll_rows").close_all({ [64] = true, [60] = true }) end,
+    },
+    { what = "the notes of other parts in plain text", others = OTHERS, opts = { ascii = true } },
+    { what = "the notes of other parts in the palette of paw", others = OTHERS, opts = { termpalette = false } },
+    { what = "the notes of other parts under a lane", others = OTHERS, lanes = "default" },
   }
   local lane = { kind = "velocity" }
   local lanes = {
@@ -126,7 +169,7 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     cases[#cases + 1] = case
   end
   for _, case in ipairs(cases) do
-    local roll, win = roll_on(case.notes or RIFF, case.grid, case.lanes)
+    local roll, win = roll_on(case.notes or RIFF, case.grid, case.lanes, case.others)
     paw.api.ui_frame_snapshot(80, 24)
     local before = {}
     for name, value in pairs(case.opts or {}) do
@@ -192,6 +235,25 @@ test("a roll that shows what the painter does not draw is drawn whole by the vie
     local lua, kernel, declined = frames(roll)
     eq({ declined, kernel == nil }, { case.what, false }, case.what .. ": the view draws it")
     eq(kernel, lua, case.what .. ": the same frame")
+  end
+end)
+
+test("the notes of other parts behind a roll follow an edit of those parts", function()
+  local roll = roll_on(RIFF, nil, nil, OTHERS)
+  frames(roll)
+  for _, case in ipairs({
+    {
+      what = "a note added",
+      edit = function(bass) bass:clips()[1]:add_note({ pitch = 69, start = 2, length = 1 }) end,
+    },
+    { what = "a part hidden", edit = function(bass) paw.roll_clips.show_part(bass.id, false) end },
+  }) do
+    case.edit(paw.parts()[2])
+    local lua, kernel, declined = frames(roll)
+    eq(declined, nil, case.what .. ": the kernel paints it")
+    for y, row in ipairs(lua.cells) do
+      eq(kernel.cells[y], row, case.what .. ", line " .. y .. ":\n" .. kernel.text[y] .. "\n" .. lua.text[y])
+    end
   end
 end)
 

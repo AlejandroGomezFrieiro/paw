@@ -31,6 +31,7 @@ local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
+local described = require("paw.view")
 local type partial = require("paw.partial")
 local objects = require("paw.objects")
 local type AttrModule = require("paw.attr")
@@ -972,8 +973,12 @@ view.layer(
   "context",
   10,
   function(L: Layer)
-    local glyph = opt.ascii and "-" or "╌"
-    for _, n in ipairs(clips.context()) do
+    local notes = clips.context()
+    if #notes == 0 then
+      return
+    end
+    local glyph = described.get("pianoroll").glyphs.context
+    for _, n in ipairs(notes) do
       local row = L.row(n.pitch)
       if row and n.start < L.to and n.start + n.length > L.from then
         local x0, x1 = L.axis:range(n.start, n.start + n.length)
@@ -1809,8 +1814,9 @@ local function native_grid(): types.RollGrid
 end
 
 --- The layers that the painter of the kernel draws or declines: the
---- painter draws the notes, and a window with notes of other parts, of
---- what plays or of a take behind them is drawn whole by the view.
+--- painter draws the notes and the notes of other parts behind them, and
+--- a window with what plays or a take behind them is drawn whole by the
+--- view.
 local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
 
 --- Why the painter of the kernel cannot draw the window of `f` with the
@@ -1821,9 +1827,6 @@ local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
   end
   if f.geometry.vel > 0 and not self.lane_host then
     return "lanes under the grid"
-  end
-  if #clips.context() > 0 then
-    return "notes of other parts"
   end
   for _, portion in ipairs(all) do
     if portion.locked then
@@ -1975,6 +1978,7 @@ local function kernel_roll(
       cursor = cursor,
       names = names,
       sounding = sounding,
+      context = clips.context_ask(),
       lanes = self.lane_host
         and self.lane_host.kernel(
           self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width
