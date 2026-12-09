@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Shared;
 use super::typed::{Data, Many};
+use crate::events::{KernelEvent, TextbufChanged};
 use crate::keymap::{Change, Done, Native, Repeat, Said, Typing};
 use crate::textbuf::edit::{Block, Editor, add_number, Insert, Operator, Span, SpanKind, TextKey};
 use crate::textbuf::motion::{Find, FindHow, Motion, Moving, word_object};
@@ -226,13 +227,10 @@ fn chars_span(text: &Text, cursor: &Cursor, times: usize, later: bool) -> Option
 
 /// Run the built-in edit `key` of a key in the text buffer that `native`
 /// describes, after the keys of `typing`, with no call into Lua: what it
-/// leaves to Lua. None when Lua takes the key: a listener of
-/// `textbuf.changed` hears each change.
+/// leaves to Lua. A listener of `textbuf.changed` hears the change at the
+/// end of the turn.
 pub(crate) fn edit(sh: &Shared, native: &Native, key: TextKey, binding: &crate::keymap::Binding, typing: &Typing, last: &str) -> Option<Vec<Done>> {
     let buffer = text_of(native)?;
-    if sh.view_state.borrow().listens(CHANGED) {
-        return None;
-    }
     let window = native.window;
     let count = typing.count;
     let times = usize::try_from(count.unwrap_or(1).max(1)).unwrap_or(usize::MAX);
@@ -259,7 +257,7 @@ pub(crate) fn edit(sh: &Shared, native: &Native, key: TextKey, binding: &crate::
             run_edit(sh, buffer, window, TextEdit::Increment { by: if key == TextKey::Increment { by } else { -by } }).ok()?
         }
     };
-    let changed = sh.texts.borrow().get(buffer).is_some_and(|text| text.tick() != tick);
+    let changed = tell_changed(sh, buffer, tick);
     if changed && key.repeats() && binding.joins.repeats == Repeat::Atom {
         let seat = sh.view_state.borrow().seat();
         sh.keymap.borrow_mut().seats.registers(seat).set_change(Change::Keys { keys: typing.keys_typed(last) });
@@ -269,10 +267,11 @@ pub(crate) fn edit(sh: &Shared, native: &Native, key: TextKey, binding: &crate::
 
 /// `dd`, `yy`: the operator `operator` on `count` whole rows from the
 /// cursor of the text buffer that `native` describes, with no call into
-/// Lua. None when Lua takes the key.
+/// Lua. None when Lua takes the key. A listener of `textbuf.changed` hears
+/// the change at the end of the turn.
 pub(crate) fn operate_rows(sh: &Shared, native: &Native, operator: Operator, typing: &Typing, last: &str, repeats: bool) -> Option<Done> {
     let buffer = text_of(native)?;
-    if sh.view_state.borrow().listens(CHANGED) || operator == Operator::Change {
+    if operator == Operator::Change {
         return None;
     }
     let window = native.window;
@@ -281,7 +280,7 @@ pub(crate) fn operate_rows(sh: &Shared, native: &Native, operator: Operator, typ
     let span = Span { kind: SpanKind::Line, r0: row, r1: row.saturating_add(times - 1), c0: 0, c1: 0 };
     let tick = sh.texts.borrow().get(buffer)?.tick();
     let edited = run_operator(sh, buffer, window, operator, span, "", typing.register.as_deref()).ok()?;
-    let changed = sh.texts.borrow().get(buffer).is_some_and(|text| text.tick() != tick);
+    let changed = tell_changed(sh, buffer, tick);
     if changed && repeats {
         let seat = sh.view_state.borrow().seat();
         sh.keymap.borrow_mut().seats.registers(seat).set_change(Change::Keys { keys: typing.keys_typed(last) });
@@ -289,8 +288,19 @@ pub(crate) fn operate_rows(sh: &Shared, native: &Native, operator: Operator, typ
     Some(Done { message: edited.said, ..Done::default() })
 }
 
-/// The event that Lua sends after each change of a text.
-const CHANGED: &str = "textbuf.changed";
+/// Whether the text of `buffer` changed since `tick`. A listener of
+/// `textbuf.changed` hears it at the end of the turn, and with no listener
+/// nothing is made.
+fn tell_changed(sh: &Shared, buffer: BufferId, tick: u64) -> bool {
+    let Some(now) = sh.texts.borrow().get(buffer).map(Text::tick) else { return false };
+    if now == tick {
+        return false;
+    }
+    if sh.view_state.borrow().listens(TextbufChanged::NAME) {
+        sh.turn_end.tell(KernelEvent::TextbufChanged(TextbufChanged { tick: now }));
+    }
+    true
+}
 
 /// A row and a column of a text.
 type Place = Many<(usize, usize)>;

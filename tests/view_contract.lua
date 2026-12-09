@@ -108,3 +108,74 @@ paw.view.set_marks("arrange", "lyricscol", { marks = { { part = 1, text = "L", s
   eq(paw.ext.load(dir).ok, true, "the extension loads again")
   eq(#paw.view.marks("arrange", "lyricscol").marks, 1, "its marks again")
 end)
+
+test("the marks that the core gives the arrange view follow their data", function()
+  T.start()
+  local bass = paw.add_part({ name = "Bass" })
+  local clip = bass:add_clip({
+    name = "riff",
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1 } },
+    controls = { { start = 1, type = "cc", number = 74, value = 0.5 } },
+  })
+  if not paw.ext.loaded.sections then
+    paw.ext.load("extensions/sections")
+    T.after(function() paw.ext.unload("sections") end)
+  end
+  local sections = require("sections")
+  T.after(function()
+    paw.diagnostic.reset()
+    paw.keymap.feed("<Esc><Esc>")
+    sections.set({})
+  end)
+  local rows = {
+    {
+      layer = "diagnostics",
+      give = function()
+        paw.diagnostic.set("contract", "test://controls", {
+          { location = "paw://clip/" .. clip.id .. "/control/cc/74", message = "too loud", severity = 1 },
+        })
+      end,
+      want = {
+        priority = 30,
+        marks = { { clip = clip.id, text = paw.draw.g.error, style = "DiagnosticError", place = "end" } },
+      },
+      take = function() paw.diagnostic.set("contract", "test://controls", {}) end,
+    },
+    {
+      layer = "ex",
+      give = function()
+        paw.cursor.set_part(bass.id)
+        keys("V:s/c4/d4/g")
+      end,
+      want = {
+        priority = 45,
+        marks = {
+          { part = bass.id, text = "▌", style = "ExCurrent" },
+          { clip = clip.id, style = "ExMatch", place = "over" },
+          { clip = clip.id, text = "1", style = "ExMatch", place = "end" },
+        },
+      },
+      take = function() keys("<Esc>") end,
+    },
+    {
+      layer = "sections",
+      give = function()
+        sections.set({ { name = "Verse", start = 8 } })
+        T.input({})
+      end,
+      want = { priority = 10, marks = { { from = 8, style = "SectionEdge", place = "over" } } },
+      take = function()
+        sections.set({})
+        T.input({})
+      end,
+    },
+  }
+  for _, row in ipairs(rows) do
+    row.give()
+    eq(paw.view.marks("arrange", row.layer), row.want, "the marks of " .. row.layer)
+    row.take()
+    eq(paw.view.marks("arrange", row.layer), nil, "the marks of " .. row.layer .. " go")
+  end
+end)

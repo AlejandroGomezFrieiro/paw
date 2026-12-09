@@ -202,12 +202,8 @@ impl Session {
             bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
         }
         let (offset, seconds) = (finite("offset", offset)?, finite("seconds", seconds)?);
-        if seconds <= 0.0 || n == 0 {
-            return Ok(Vec::new());
-        }
-        let source = self.sounds.sources.record(file).map(|r| r.hash);
         let ask = self.decode_ask();
-        Ok(self.sounds.audio.peaks(file, source, offset.max(0.0), seconds, n, ask)?.to_vec())
+        super::take_peaks::file_peaks(&mut self.sounds, file, (offset, seconds, n), ask)
     }
 
     /// How many beats of sound an audio clip's file holds from where the

@@ -150,13 +150,22 @@ of a part's row and its timeline from it and from the project, cell for
 cell as the Lua code draws them, and a test compares the two.
 
 The timeline is the ground with the loop and the lines of the bars, the MIDI
-and audio clips with their names, notes and waveforms, and the edges of
-the scope. The kernel also draws the row of a group, with a line over
+and audio clips with their names, notes and waveforms, the curve of the
+volume on the part of the cursor, and the edges of the scope. The name of
+a clip also shows its stretch, its shift in pitch and its modifiers, and
+the head of a frozen part shows `F`, and the head of a part that a
+frozen group holds shows `f`. The kernel also draws the row of a group, with a line over
 the time where its parts have clips and, when the group is folded, a line
 for each of its parts, and the row that stands for a closed fold of
 parts. It draws a subproject in place too: the return row with its
 blocks, the rows of the parts inside the subproject under it, and the
-line that closes them. The kernel keeps what it drew until an edit, a scroll or a
+line that closes them.
+
+On a take lane, the kernel draws the waveform of each take of sound, also
+of a take that does not play. When the terminal shows pixels, the kernel
+leaves the body of each waveform blank, and the Lua code draws the
+waveform in pixels under it. With pixels, a move of the cursor then draws
+the whole frame. The kernel keeps what it drew until an edit, a scroll or a
 zoom changes what the row shows. The screen still comes from the Lua code
 for now.
 
@@ -166,8 +175,9 @@ column of meters and the glyphs that both draw with. From it the kernel
 draws each strip of a part, a bus, a group and the master, cell for cell
 as `runtime/lua/paw/views/mixer_strip.tl` draws it, and a test compares
 the two. The kernel also moves the meters and the peaks while the song
-plays, and it runs `j`, `k`, `h` and `l` and draws their frame with no
-call of Lua. A strip that the kernel can't draw yet, for example the
+plays, and it runs `j`, `k`, `h` and `l` with no call of Lua. For their
+frame it draws again the title bar and only the strips that changed, and
+keeps the cells of the others. A strip that the kernel can't draw yet, for example the
 strip of a VCA, a folder or a lane, or a strip with a layer of an
 extension over it, still comes from the Lua code, and so does the whole
 mixer then.
@@ -176,13 +186,15 @@ The piano roll has its description in
 `runtime/lua/paw/views/pianoroll_description.tl`: a row for each pitch,
 the keys of a keyboard at the left, and the notes along time. The kernel
 draws the keys, the grid with its folds of pitch, the notes of the clips
-that the roll edits, and the lane of velocity under them. The cursor
+that the roll edits, the notes of other parts behind them, and the lanes
+under them: velocity, a controller, the pitch wheel, the pressure and the
+program. Where the terminal shows pixels, the curve of a controller is a
+picture under the cells, and the Lua code keeps that picture. The cursor
 goes over the notes, and the playhead goes under them, as the Lua code
 draws it. A key that only moves the cursor then draws the title, the
 ruler and the cells that the kernel keeps again, not the whole roll.
-When the roll shows more than that, for example the lane of a
-controller, the notes of other parts or a stack that changes what
-plays, the Lua code draws the whole roll.
+When the roll shows more than that, for example the takes lane or a
+stack that changes what plays, the Lua code draws the whole roll.
 
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a

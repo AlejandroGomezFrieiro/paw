@@ -6,7 +6,7 @@ use super::*;
 
 /// The look in plain text.
 fn look() -> RollLook {
-    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("eighths", "12345678")];
+    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("eighths", "12345678")];
     let glyphs: BTreeMap<String, String> = glyphs.into_iter().map(|(name, glyph)| (name.to_owned(), glyph.to_owned())).collect();
     let description = ViewDescription { rows: Rows::Pitches, columns: Vec::new(), layers: Vec::new(), status: Vec::new(), glyphs, hues: Vec::new(), ascii: true, wave_scale: WaveScale::Linear, bands: Vec::new() };
     RollLook::of(&description).expect("a look")
@@ -15,7 +15,7 @@ fn look() -> RollLook {
 /// Each highlight group as a colour of its own: the cells then name their
 /// group.
 fn styles(name: &str) -> Style {
-    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor", "VelocityLane", "RollKeyCursor", "Visual", "Bright", "fg"]
+    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor", "VelocityLane", "RollKeyCursor", "Visual", "Bright", "fg", "body", "Faint"]
         .iter()
         .position(|known| *known == name)
         .map_or(99, |at| u8::try_from(at).unwrap_or(99));
@@ -40,21 +40,22 @@ fn each_row_of_the_grid_draws_as_the_roll_draws_it() {
     let note = |x: i32, w: i32, late: bool, label: &str| PlacedNote { x, y: 0, w, label: label.into(), late, style: "note".into(), clip: 1, place: 1 };
     let bars = [(0, true), (4, false)];
     let steps = [2, 6];
-    let cells = grid(&bars, Some(&steps)).cells(&[note(5, 6, false, "D4"), note(11, 2, true, "D4")], &look(), &styles);
-    let want = ["| . :[D4   (", "~ ~ ~ ~ ~ ~ ", "| . : .     "];
+    let behind = [BehindNote { x: 1, y: 2, w: 9, style: "body".into() }, BehindNote { x: 3, y: 0, w: 4, style: "body".into() }];
+    let cells = grid(&bars, Some(&steps)).cells(&behind, &[note(5, 6, false, "D4"), note(11, 2, true, "D4")], &look(), &styles);
+    let want = ["| .--[D4   (", "~ ~ ~ ~ ~ ~ ", "|---------  "];
     let got = text(&cells);
     assert_eq!(got[1], want[1], "a gap row: dots every two columns, no lines");
-    assert_eq!(got[2], want[2], "a white row: the steps, then the bar and the beat lines over them");
-    assert_eq!(got[0], want[0], "a note of six cells with its name, and a late note cut at the edge");
+    assert_eq!(got[2], want[2], "a note of another part over the steps and the lines of a white row");
+    assert_eq!(got[0], want[0], "a note of six cells with its name over a note of another part, and a late note cut at the edge");
     let fg = |x: usize, y: usize| cells.cells[y * 12 + x].fg;
     let index = |name: &str| styles(name).fg.expect("a colour");
-    let rows = [(0, 2, "RollOutside"), (2, 2, "RollStep"), (0, 2, "RollOutside"), (11, 2, "RollOutside"), (5, 0, "note")];
+    let rows = [(0, 2, "RollOutside"), (10, 2, "RollOutside"), (2, 2, "body"), (11, 2, "RollOutside"), (5, 0, "note"), (4, 0, "body")];
     for (x, y, group) in rows {
         assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
     }
-    let plain = grid(&bars, None).cells(&[], &look(), &styles);
+    let plain = grid(&bars, None).cells(&[], &[], &look(), &styles);
     assert_eq!(text(&plain)[2], "|   :       ", "no steps at a coarse zoom");
-    let tall = RollGrid { lines: 5, ..grid(&bars, None) }.cells(&[], &look(), &styles);
+    let tall = RollGrid { lines: 5, ..grid(&bars, None) }.cells(&[], &[], &look(), &styles);
     assert_eq!(tall.height, 3, "no cells under the last row: the view filled them");
 }
 
@@ -87,7 +88,7 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     let bars = [(0, true)];
     let notes = [PlacedNote { x: 0, y: 0, w: 4, label: "D4".into(), late: false, style: "note".into(), clip: 1, place: 1 }];
     let base = grid(&bars, None);
-    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, notes, look, revision, full);
+    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, Some(1), notes, look, revision, full);
     let first = at(&base, &notes, &look(), 1, false);
     let other_rows = [PitchRow { pitch: 62, count: 1 }];
     let other_bars = [(1, true)];
@@ -113,6 +114,8 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
         (at(&base, &notes, &RollLook { bar: "#".into(), ..look() }, 1, false), "a glyph"),
         (at(&base, &notes, &look(), 2, false), "the revision of the look"),
         (at(&base, &notes, &look(), 1, true), "24-bit colour"),
+        (stamp(&base, Some(2), &notes, &look(), 1, false), "the key of the context"),
+        (stamp(&base, None, &notes, &look(), 1, false), "no context"),
     ];
     for (changed, what) in changes {
         assert_ne!(changed, first, "the stamp changes with {what}");
@@ -120,18 +123,24 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     let mut painter = RollPainter::default();
     let kept = [first, first, at(&base, &moved, &look(), 1, false), first];
     for stamp in kept {
-        painter.grid(1, stamp, || base.cells(&notes, &look(), &styles));
+        painter.grid(1, stamp, || base.cells(&[], &notes, &look(), &styles));
     }
     assert_eq!(painter.made, 3, "a grid is made again only when its stamp changes");
     painter.forget_window(2);
-    painter.grid(1, first, || base.cells(&notes, &look(), &styles));
+    painter.grid(1, first, || base.cells(&[], &notes, &look(), &styles));
     assert_eq!(painter.made, 3, "another window that closes leaves the grid");
     painter.forget_window(1);
-    painter.grid(1, first, || base.cells(&notes, &look(), &styles));
+    painter.grid(1, first, || base.cells(&[], &notes, &look(), &styles));
     assert_eq!(painter.made, 4, "the window that closes takes its grid with it");
     painter.forget();
-    painter.grid(1, first, || base.cells(&notes, &look(), &styles));
+    painter.grid(1, first, || base.cells(&[], &notes, &look(), &styles));
     assert_eq!(painter.made, 5, "a change of the colors takes each grid");
+}
+
+/// A lane of two rows under a grid of 9 columns at 2 columns a beat, with
+/// its name in 4 columns, that has the keys.
+fn lane<'a>(bars: &'a [(i32, bool)], body: LaneBody<'a>) -> RollLaneCells<'a> {
+    RollLaneCells { names: 4, width: 9, total: 14, rows: 2, bars, axis: TimeAxis::plain(0.0, 2.0), cursor: 0.0, name: "vel>", focused: true, body }
 }
 
 #[test]
@@ -139,7 +148,7 @@ fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
     let note = |x: i32, velocity: u8| LaneNote { x, velocity, style: "fg".into(), chosen: false, under: false };
     let notes = [note(1, 127), note(1, 40), note(3, 64), LaneNote { style: "note".into(), ..note(3, 64) }, LaneNote { chosen: true, ..note(5, 100) }, LaneNote { under: true, ..note(7, 16) }, note(-2, 127), note(12, 127)];
     let bars = [(0, true), (4, false), (6, true)];
-    let lane = VelocityLane { names: 4, width: 9, total: 14, rows: 2, bars: &bars, notes: &notes, name: "vel>", focused: true, chosen: None };
+    let lane = lane(&bars, LaneBody::Velocity { notes: &notes, chosen: None });
     let cells = lane.cells(&look(), &styles);
     assert_eq!(text(&cells), ["vel>|8   4v16 ", "    |8 8 8|2  "], "the tallest bar of a chord, a bar cut at the edges, the velocity at the cursor");
     let fg = |x: usize, y: usize| cells.cells[y * 14 + x].fg;
@@ -149,6 +158,59 @@ fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
         assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
     }
     assert_eq!(fg(7, 1), index("fg"), "of two bars of one height in a column, the first stays");
-    let chosen = VelocityLane { focused: false, chosen: Some("v1-9"), ..lane }.cells(&look(), &styles);
+    let chosen = RollLaneCells { focused: false, body: LaneBody::Velocity { notes: &notes, chosen: Some("v1-9") }, ..lane }.cells(&look(), &styles);
     assert_eq!(text(&chosen)[0], "vel>|8   v1-9 ", "the velocities of the chosen notes, in place of the one at the cursor");
+}
+
+#[test]
+fn a_window_that_closes_takes_its_context_with_it() {
+    let mut painter = RollPainter::default();
+    for (window, key) in [(1, 7), (2, 8)] {
+        painter.keep_context(window, Rc::new(RollContext { key, ..RollContext::default() }));
+    }
+    painter.forget_window(1);
+    let keys = [1, 2].map(|window| painter.context(window).map(|context| context.key));
+    assert_eq!(keys, [None, Some(8)], "the closed window has no context, the other keeps its own");
+}
+
+/// A row of the lanes of a controller: the lane, the beat of the cursor,
+/// its text, three cells with their highlight group, and what it shows.
+type LaneRow<'a> = (LaneBody<'a>, f64, [&'a str; 2], [(usize, usize, &'a str); 3], &'a str);
+
+/// A lane of the controller `controller` over the moves `moves` of a clip
+/// of four beats.
+fn control<'a>(controller: Controller, moves: &'a [ControlMove], cursor: Option<CurveCursor<'a>>, pictured: bool) -> LaneBody<'a> {
+    LaneBody::Control { controller, moves, length: 4.0, style: "fg", cursor, pictured }
+}
+
+#[test]
+fn a_lane_of_a_controller_or_of_the_program_draws_each_column_as_the_view_draws_it() {
+    let moves = [ControlMove { start: 0.5, value: 1.0, chosen: false }, ControlMove { start: 2.0, value: 0.5, chosen: true }];
+    let cursor = Some(CurveCursor { value: 1.0, style: "Visual" });
+    let cases: [LaneRow<'_>; 4] = [
+        (control(Controller::Cc(1), &moves, None, false), 2.0, ["vel> 88cc1 64 ", "     8888888  "], [(5, 1, "fg"), (6, 1, "Faint"), (8, 1, "Bright")], "a control change: nothing before its first move, the lit columns of a move, the value at the cursor"),
+        (control(Controller::Bend, &[], None, false), 0.0, ["vel>      +0% ", "    88888888  "], [(4, 1, "Faint"), (11, 1, "Faint"), (12, 1, "VelocityLane")], "the pitch wheel rests at the middle up to the end of the clip"),
+        (control(Controller::Pressure, &[], cursor, true), 0.0, ["vel>          ", "              "], [(4, 0, "Visual"), (5, 0, "VelocityLane"), (4, 1, "VelocityLane")], "in pixels: no bars, the cursor of the curve at its value"),
+        (LaneBody::Program { changes: &[(0.5, 3), (3.0, 12)], style: "fg" }, 1.0, ["vel>       p3 ", "     3    12  "], [(5, 1, "fg"), (10, 1, "fg"), (11, 0, "Bright")], "the program: each change at its column, the program at the cursor"),
+    ];
+    for (body, at, want, groups, what) in cases {
+        let cells = RollLaneCells { cursor: at, ..lane(&[], body) }.cells(&look(), &styles);
+        assert_eq!(text(&cells), want, "{what}");
+        for (x, y, group) in groups {
+            assert_eq!(Some(cells.cells[y * 14 + x].fg), styles(group).fg, "{what}: the group of the cell {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn the_pitch_wheel_at_a_scroll_rests_only_before_its_first_move() {
+    let scrolled = |moves: &[ControlMove]| {
+        let body = control(Controller::Bend, moves, None, false);
+        let axis = TimeAxis::plain(2.0, 2.0);
+        text(&RollLaneCells { axis, ..lane(&[], body) }.cells(&look(), &styles))
+    };
+    let before = [ControlMove { start: 1.0, value: 1.0, chosen: false }];
+    assert_eq!(scrolled(&before), ["vel>8888  +0% ", "    8888      "], "the move before the left edge holds at the left edge");
+    let after = [ControlMove { start: 3.0, value: 1.0, chosen: false }];
+    assert_eq!(scrolled(&after), ["vel>  88  +0% ", "    8888      "], "no move before the left edge: the wheel rests until the move");
 }

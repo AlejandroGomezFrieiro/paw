@@ -3,6 +3,9 @@
 local record base
   type Meta = {string: any}
 
+  record FrontendPayload
+  end
+
   type ClipKind = string
 
   type StreamProps = {string: boolean | integer | string | {integer}}
@@ -60,6 +63,7 @@ local record base
 
   interface Types
     type Meta = Meta
+    type FrontendPayload = FrontendPayload
     type ClipKind = ClipKind
     type StreamProps = StreamProps
     type AttrArt = AttrArt

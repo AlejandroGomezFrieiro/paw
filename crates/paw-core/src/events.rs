@@ -347,6 +347,18 @@ impl SurfaceCursor {
     pub(crate) const NAME: &str = "surface.cursor";
 }
 
+/// The lines of a text buffer changed in the kernel, by an edit key, an
+/// undo or a redo: the count of changes of the text (`tick`) now.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct TextbufChanged {
+    pub tick: u64,
+}
+
+impl TextbufChanged {
+    /// The name of the event.
+    pub(crate) const NAME: &str = "textbuf.changed";
+}
+
 /// The edit cursor of a seat moved: where it is now. A seat other than
 /// the one of the turn moved its cursor in a turn of its own.
 #[derive(Debug, Clone, Serialize)]
@@ -579,6 +591,8 @@ pub(crate) enum KernelEvent {
     Mouse(MouseHeard),
     #[serde(rename = "surface.cursor")]
     SurfaceCursor(SurfaceCursor),
+    #[serde(rename = "textbuf.changed")]
+    TextbufChanged(TextbufChanged),
 }
 
 /// The value of a column of the change list (`paw.api.events_take`) that
@@ -618,7 +632,7 @@ impl KernelEvent {
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
-            E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) => return None,
+            E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) | E::TextbufChanged(_) => return None,
         })
     }
 }

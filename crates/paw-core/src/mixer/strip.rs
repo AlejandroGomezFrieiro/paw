@@ -12,6 +12,7 @@ use super::{Area, HitAction, Look, Pen, Surface, db_text, fader_position, round,
 use crate::model::Id;
 
 /// What a strip shows of its part.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Facts {
     pub id: Id,
     pub name: String,

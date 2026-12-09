@@ -60,6 +60,7 @@ end
 local function changed(name, spec)
   offer(name, spec)
   kinds.mirror("part", name, spec and { title = spec.title, schema = spec.schema }, M.kinds:owner(name))
+  api.ui_redraw()
 end
 
 --- The kinds by name, with the extension that defined each one.
