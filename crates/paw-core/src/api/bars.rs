@@ -36,7 +36,8 @@ impl Shared {
     /// What the ticker reads of the kernel now.
     pub(crate) fn moves(&self) -> Moves {
         let (playing, _, counting, _) = self.session.borrow().playhead();
-        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, counting: counting > 0 }
+        let animating = self.surfaces.borrow().animating();
+        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, counting: counting > 0, animating }
     }
 
     /// Whether the meter of a part is still lit.

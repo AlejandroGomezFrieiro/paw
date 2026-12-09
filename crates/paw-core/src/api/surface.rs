@@ -9,6 +9,7 @@ use paw_scene::surface::Surface;
 
 use crate::grid::Rect;
 use crate::keymap::{BoxAction, box_only};
+use crate::events::{KernelEvent, SurfaceCursor};
 use crate::messages::Level;
 use crate::surfaces::{Acted, Shown, SurfaceKey, SurfaceMouse};
 use crate::view_state::WindowId;
@@ -107,6 +108,18 @@ pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bo
     };
     let shown = Shown { area: window.area, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay, mouse };
     sh.surfaces.borrow_mut().composed(seat, shown);
+}
+
+/// Tell a listener of `surface.cursor` where the cursor of each window of
+/// a surface went since the last end of a turn.
+pub(crate) fn tell_cursors(sh: &Shared) {
+    let moved = sh.surfaces.borrow_mut().take_cursors();
+    if moved.is_empty() || !sh.view_state.borrow().listens(SurfaceCursor::NAME) {
+        return;
+    }
+    for (key, id) in moved {
+        sh.turn_end.tell(KernelEvent::SurfaceCursor(SurfaceCursor { seat: key.seat, window: key.window, id }));
+    }
 }
 
 /// A whole frame of the seat whose turn it is starts.
@@ -262,6 +275,14 @@ functions! {
             super::ask_move(&sh);
         }
         Ok(set)
+    }
+    /// Call `animate` of the view `view` at most `fps` times a second for
+    /// each window of it on the screen (`paw._kernel.animate`), or stop
+    /// with 0. paw calls it only for a window with a cell on the screen.
+    fn surface_animate(_, sh, view: String, fps: f64) -> () {
+        sh.surfaces.borrow_mut().animate(&view, fps);
+        sh.screen.ticker.borrow_mut().wake(sh.moves(), sh.clock.now());
+        Ok(())
     }
     /// Show the boxes `ids` of the window `window` as selected.
     fn surface_select(_, sh, window: WindowId, ids: Vec<u64>) -> () {

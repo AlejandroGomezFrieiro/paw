@@ -333,6 +333,20 @@ impl MouseHeard {
     pub(crate) const NAME: &str = "mouse";
 }
 
+/// The cursor of the window `window` of a surface of a seat went to the
+/// box `id`: one event for each window in a turn, with where it went last.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SurfaceCursor {
+    pub seat: u64,
+    pub window: u64,
+    pub id: u64,
+}
+
+impl SurfaceCursor {
+    /// The name of the event.
+    pub(crate) const NAME: &str = "surface.cursor";
+}
+
 /// The edit cursor of a seat moved: where it is now. A seat other than
 /// the one of the turn moved its cursor in a turn of its own.
 #[derive(Debug, Clone, Serialize)]
@@ -563,6 +577,8 @@ pub(crate) enum KernelEvent {
     ModeChanged(ModeChanged),
     #[serde(rename = "mouse")]
     Mouse(MouseHeard),
+    #[serde(rename = "surface.cursor")]
+    SurfaceCursor(SurfaceCursor),
 }
 
 /// The value of a column of the change list (`paw.api.events_take`) that
@@ -602,7 +618,7 @@ impl KernelEvent {
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
-            E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) => return None,
+            E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) => return None,
         })
     }
 }

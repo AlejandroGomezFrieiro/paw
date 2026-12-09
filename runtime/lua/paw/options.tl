@@ -184,6 +184,7 @@ local defaults: {string: Value} = {
   jumpview = "left", -- where a jump that lands off screen puts its target: "left" (near the left edge) or "center"
   jumpmargin = 6, -- columns between the left edge and the target of a jump with jumpview "left"
   fps = 60, -- the most frames a second while something moves; frames come only when a cell changes
+  animate_ms = 4, -- ms of processor time for one frame of the animation of a view (paw.surface.animate); 0 for no budget
   check_stamps = false, -- draw the windows that the screen keeps (a view's `stamp`), and fail when they differ
   clip_length = 4, -- beats, for new MIDI clips
   -- Where play and record start from a stop: "cursor" (the cursor of the
@@ -248,6 +249,7 @@ local specs: {string: Spec} = {
   jumpview = {values = {"left", "center"}},
   jumpmargin = {min = 0, max = 200, integer = true},
   fps = {min = 1, max = 240},
+  animate_ms = {min = 0, max = 1000},
   clip_length = {min = 1 / 128, max = 100000},
   count_in = {min = 0, max = 16, integer = true},
   pre_roll = {min = 0, max = 64, integer = true},

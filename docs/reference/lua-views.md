@@ -182,6 +182,21 @@ A view with `on_mouse` takes each event of the mouse over its windows itself, as
 
 To see each event of the mouse, also the ones that paw takes, listen for the event `mouse` with `paw.on("mouse", fn)`. It gives the seat, `kind`, `button`, `x`, `y` and `mods`.
 
+#### Animations over a surface
+
+A view can draw something that moves over its surface, for example a playhead or a meter, with `paw.surface.animate(view, { fps = n })`. paw then calls `animate(self, ctx)` of the view for each window of it on the screen, at most `n` times a second and never more often than `paw.opt.fps`. `ctx` is the same as for the maker, with `ctx.t`, the time of the frame in milliseconds. `animate` gives a list of nodes, as in a surface, and paw draws them over the surface, in cells of the window. `fps = 0` stops the animation.
+
+paw keeps an animation from slowing the program down:
+
+| Case | What paw does |
+| --- | --- |
+| A window that no cell of the screen shows | Calls no `animate` for it |
+| A call that takes more than `paw.opt.animate_ms` of processor time | Draws nothing new for that frame |
+| Three such calls in thirty frames | Stops the animation, with a message |
+| A call that takes more than four times `paw.opt.animate_ms`, or an error | Stops the animation at once, with a message |
+
+`paw.surface.animate` gives `false` and a message when `paw.opt.animate_ms` and `paw.opt.lua_limit` are both `0`, because then nothing could stop a call that does not return.
+
 ### Pictures
 
 Where the terminal shows pictures, a view can keep a rectangle of its buffer for pixels under its cells, and it draws cells there only when it cannot show pixels.

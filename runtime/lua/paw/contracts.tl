@@ -731,6 +731,8 @@ local record contracts
     window: integer
     width: integer
     height: integer
+    --- In a frame of an animation: the schedule clock in ms.
+    t: number
   end
 
   --- The part of the room a view keeps where windows share it: fractions.
@@ -815,6 +817,10 @@ local record contracts
     --- drag after it (no `id` off the boxes). The kernel puts the cursor on
     --- the box first. A view with `on_mouse` gets each event there instead.
     on_box: function(self: View, id: integer, e: MouseEvent)
+    --- A frame of the animation of a window of the surface of the view
+    --- (`paw.surface.animate`): the nodes of a layer that paw draws over
+    --- the surface, in cells of the window.
+    animate: function(self: View, ctx: SurfaceContext): {types.SceneNode}
     on_show: function(self: View)
     on_hide: function(self: View)
     on_close: function(self: View)

@@ -525,6 +525,10 @@ function K.mouse(event)
   paw.ui.mouse(event)
 end
 
+--- A frame of the animation of the view `name` in the window `win` of
+--- `w` by `h` cells, at `t` ms of the schedule clock.
+function K.animate(name, win, w, h, t) return paw.surface.frame(name, win, w, h, t) end
+
 --- A press on a box of a surface that the kernel took, or a move of a
 --- drag after it.
 function K.box_press(win, id, event)

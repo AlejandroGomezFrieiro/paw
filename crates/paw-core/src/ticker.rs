@@ -22,12 +22,15 @@ pub(crate) const AFTER_STOP: Duration = Duration::from_millis(1500);
 
 /// What the ticker reads of the kernel at a tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "the facts that the ticker reads, each true or false by itself")]
 pub(crate) struct Moves {
     /// A terminal shows the screen.
     pub shown: bool,
     pub playing: bool,
     /// The beats of a count-in that are left.
     pub counting: bool,
+    /// A view animates its surface (`paw.surface.animate`).
+    pub animating: bool,
 }
 
 /// The counts of frames (`paw.api.ui_frames`): whole, live, live that
@@ -84,9 +87,10 @@ impl Ticker {
         self.frame = Duration::from_secs_f64(1.0 / fps);
     }
 
-    /// Something moves now: the song plays, a part listens, or a poke.
+    /// Something moves now: the song plays, a view animates, a part
+    /// listens, or a poke.
     pub(crate) fn active(&self, moves: Moves, now: ScheduleTime) -> bool {
-        moves.playing || self.listening || now < self.active_until
+        moves.playing || moves.animating || self.listening || now < self.active_until
     }
 
     fn moving(&self, moves: Moves, now: ScheduleTime) -> bool {
@@ -95,7 +99,7 @@ impl Ticker {
 
     /// Only a poke keeps the frames going.
     fn only_poked(&self, moves: Moves) -> bool {
-        !moves.playing && !moves.counting && !self.listening
+        !moves.playing && !moves.counting && !moves.animating && !self.listening
     }
 
     /// Start the frames, unless they run or nothing moves.
@@ -170,8 +174,8 @@ mod tests {
         ScheduleTime::from_start(Duration::from_millis(ms))
     }
 
-    const PLAYING: Moves = Moves { shown: true, playing: true, counting: false };
-    const STOPPED: Moves = Moves { shown: true, playing: false, counting: false };
+    const PLAYING: Moves = Moves { shown: true, playing: true, counting: false, animating: false };
+    const STOPPED: Moves = Moves { shown: true, playing: false, counting: false, animating: false };
 
     #[test]
     fn the_song_starts_the_frames_at_the_frame_rate() {

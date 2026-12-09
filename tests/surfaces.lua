@@ -387,3 +387,107 @@ test("the hover over a selected box of a surface keeps the style of the selectio
     "the hover adds its underline to the background of the selection"
   )
 end)
+
+--- The calls of `animate` of the view `surface_anim`: their count, the
+--- processor time that each takes on the fake clock, and the turns of an
+--- empty loop in each.
+local anim = { calls = 0, cost = {}, spin = 0, clock = 0 }
+
+paw.ui.view("surface_anim", {
+  title = "Anim",
+  surface = function() return page("anim", 3) end,
+  animate = function(_, ctx)
+    anim.calls, anim.t = anim.calls + 1, ctx.t
+    anim.clock = anim.clock + (anim.cost[anim.calls] or 0)
+    for _ = 1, anim.spin do
+    end
+    return { run("dot", 0, 2, "*") }
+  end,
+})
+
+--- The view `surface_anim` in the layout `layout` (alone if not given),
+--- animated at 60 frames a second, on the fake processor clock of `anim`.
+local function animated(layout)
+  shown("surface_anim")
+  if layout then L.restore({ { layout = layout } }) end
+  anim.calls, anim.cost, anim.spin, anim.clock, anim.t = 0, {}, 0, 0, nil
+  local cpu = paw.surface.cpu_ms
+  paw.surface.cpu_ms = function() return anim.clock end
+  T.after(function()
+    paw.surface.cpu_ms = cpu
+    paw.surface.animate("surface_anim", { fps = 0 })
+  end)
+  T.input({})
+  eq(paw.surface.animate("surface_anim", { fps = 60 }), true, "the animation starts")
+end
+
+paw.ui.view("surface_cover", { title = "Cover", render = function() end })
+
+test("an animated surface draws its layer, and a window of it under a float gets no call", function()
+  local middle = { dir = "v", L.leaf("arrange"), L.leaf("surface_anim", { size = 4 }), L.leaf("arrange") }
+  local got = {}
+  for _, covered in ipairs({ false, true }) do
+    animated(not covered and "surface_anim" or { dir = "h", L.leaf("arrange"), middle, L.leaf("arrange") })
+    if covered then
+      paw.ui.open("surface_cover", { width = 200, height = 200 })
+      T.after(function() paw.ui.close() end)
+      T.input({})
+    end
+    local calls = api.ui_ticks(30)
+    local drawn = table.concat(api.ui_screen_snapshot().text, "\n"):find("*ine 2", 1, true) ~= nil
+    got[#got + 1] = { calls.animate > 0, drawn, calls.animate > 0 and type(anim.t) }
+  end
+  eq(got, { { true, true, "number" }, { false, false, false } }, "shown, then under a float")
+end)
+
+test("the strikes of an animated surface over its budget skip its frames, then stop it", function()
+  local rows = {
+    { "one call over the budget", { 10 }, 5, nil },
+    { "three calls over the budget", { 10, 10, 10 }, 3, "three frames of thirty" },
+    { "a call over four times the budget", { 20 }, 1, "four times" },
+  }
+  for _, row in ipairs(rows) do
+    animated()
+    anim.cost = row[2]
+    api.ui_ticks(5)
+    local message = api.message_shown()
+    local said = message and message.text:match(row[4] or "^$") ~= nil or false
+    eq({ anim.calls, said or (row[4] == nil and message == nil) }, { row[3], true }, row[1])
+  end
+end)
+
+test("a runaway animation of a surface stops at once with a message", function()
+  animated()
+  paw.surface.cpu_ms = api.cpu_ms
+  paw.opt.animate_ms = 1
+  anim.spin = 1e12
+  api.ui_ticks(5)
+  eq(
+    { anim.calls, (api.message_shown() or {}).text },
+    { 1, "the animation of surface_anim stopped: a frame ran over four times paw.opt.animate_ms" },
+    "one call, then the stop"
+  )
+end)
+
+test("paw.surface.animate refuses an animation when no time limit holds it", function()
+  shown("surface_anim")
+  local limit = paw.opt.lua_limit
+  paw.opt.animate_ms, paw.opt.lua_limit = 0, 0
+  local ok, err = paw.surface.animate("surface_anim", { fps = 60 })
+  paw.opt.lua_limit = limit
+  eq(
+    { ok, err },
+    { false, "paw.surface.animate: no time limit holds an animation: animate_ms and lua_limit are 0" },
+    "the refusal"
+  )
+end)
+
+test("a listener of surface.cursor hears where the cursor of a surface went, once a turn", function()
+  shown("surface_keys")
+  local win = L.current().id
+  local heard_at = {}
+  local id = paw.on("surface.cursor", function(e) heard_at[#heard_at + 1] = { e.window, e.id } end)
+  T.after(function() paw.off(id) end)
+  T.input("3j")
+  eq(heard_at, { { win, 4 } }, "one event")
+end)

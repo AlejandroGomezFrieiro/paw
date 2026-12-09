@@ -130,6 +130,9 @@ pub(crate) struct Surfaces {
     moved: HashSet<SurfaceKey>,
     revision: u64,
     pointers: pointer::Pointers,
+    animations: animate::Animations,
+    /// The windows whose cursor went to another box since the last look.
+    cursors: HashSet<SurfaceKey>,
 }
 
 /// What a frame draws of the window of a surface.
@@ -303,7 +306,11 @@ impl Surfaces {
             let r = slot.rect.map(f64::from);
             (at(paw_scene::whole([r[0], r[1], r[0] + r[2], r[1] + r[3]])), slot.style, text)
         });
-        Drawn { cells, note: given.note, overlays, info }
+        let mut drawn = Drawn { cells, note: given.note, overlays, info };
+        if let (Some(cells), Some(layer)) = (drawn.cells.as_mut(), self.animations.layers.get(&key)) {
+            draw_layer(cells, layer);
+        }
+        drawn
     }
 
     /// Run the motion `motion` from the cursor of the window `key`,
@@ -314,6 +321,7 @@ impl Surfaces {
         let Some(to) = good.index.motion(&good.surface, window.cursor, motion, count, only) else { return Acted::Still };
         window.put_cursor(&good, to);
         self.moved.insert(key);
+        self.cursors.insert(key);
         Acted::Moved
     }
 
@@ -326,6 +334,7 @@ impl Surfaces {
         }
         window.put_cursor(&good, id);
         self.moved.insert(key);
+        self.cursors.insert(key);
         true
     }
 
@@ -333,6 +342,13 @@ impl Surfaces {
     /// change of its view state.
     pub(crate) fn touch(&mut self, key: SurfaceKey) {
         self.moved.insert(key);
+    }
+
+    /// The windows whose cursor went to another box since the last call,
+    /// each with the box of its cursor now.
+    pub(crate) fn take_cursors(&mut self) -> Vec<(SurfaceKey, u64)> {
+        let keys: Vec<SurfaceKey> = self.cursors.drain().collect();
+        keys.into_iter().filter_map(|key| Some((key, self.windows.get(&key)?.cursor?))).collect()
     }
 
     /// The id of the stop of the cursor of the window `key`.
@@ -428,6 +444,7 @@ impl Surfaces {
         let key = SurfaceKey { seat, window };
         self.windows.remove(&key);
         self.moved.remove(&key);
+        self.forget_layer(key);
     }
 
     /// True when the last whole frame of `seat` has a box over its
@@ -442,6 +459,7 @@ impl Surfaces {
         self.shown.remove(&seat);
         self.moved.retain(|key| key.seat != seat);
         self.pointers.close_seat(seat);
+        self.animations.close_seat(seat);
     }
 }
 
@@ -449,6 +467,16 @@ impl Surfaces {
 /// than a cell.
 fn same_scroll(a: [f64; 2], b: [f64; 2]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
+}
+
+/// Draw the cells of the layer `layer` of an animation that it drew
+/// over the cells `cells` of a window of the same size.
+fn draw_layer(cells: &mut Cells, layer: &Cells) {
+    for (cell, over) in cells.cells.iter_mut().zip(&layer.cells) {
+        if *over != paw_scene::cells::Cell::default() {
+            *cell = *over;
+        }
+    }
 }
 
 /// A count of cells as the unit of a surface.
@@ -498,8 +526,10 @@ impl WindowSurface {
     }
 }
 
+mod animate;
 mod pointer;
 
+pub(crate) use animate::{Outcome, Stop, Verdict};
 pub(crate) use pointer::{Held, SurfaceMouse};
 
 #[cfg(test)]

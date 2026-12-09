@@ -183,6 +183,12 @@ local record kernel
       mods: string
    end
 
+   record SurfaceCursor is Payload
+      seat: integer
+      window: integer
+      id: integer
+   end
+
    record CursorMoved is Payload
       seat: integer
       part: integer
@@ -294,6 +300,7 @@ local record kernel
    scope_changed: events.Event<ScopeChanged>
    mode_changed: events.Event<ModeChanged>
    mouse: events.Event<MouseHeard>
+   surface_cursor: events.Event<SurfaceCursor>
    changes: events.Event<Changes>
 end
 

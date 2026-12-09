@@ -1272,6 +1272,7 @@ local record schema
   end
 
   record KernelCalls
+    animate: integer
     box_press: integer
     close_turn: integer
     cmdline_key: integer

@@ -4701,6 +4701,12 @@
   "KernelCalls": {
     "description": "How many times the kernel called each entry point of\n`paw._kernel`, how many calls the cap of the Lua heap refused,\nand how many change events it gave to Lua.",
     "properties": {
+      "animate": {
+        "description": "A frame of the animation of a view over a window of its surface.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "box_press": {
         "description": "A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.",
         "format": "uint64",
@@ -4936,6 +4942,7 @@
       "render_live",
       "moved",
       "render_view",
+      "animate",
       "surface",
       "status",
       "heap_full",

@@ -809,6 +809,7 @@ mod undo;
 mod views;
 mod surface;
 mod pointer;
+mod animate;
 mod painter;
 mod frame;
 mod view_state;
@@ -843,6 +844,8 @@ pub(crate) use keymap::{Operate, Operation, edit, escape_visual, operate, row_at
 pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use pointer::{MouseTaken, SurfaceMouseIn, surface_mouse};
+pub(crate) use animate::animated;
+pub(crate) use surface::tell_cursors as tell_surface_cursors;
 pub(crate) use calls::{Entry, REFUSED_REQUEST, call_kernel, cmdline_entry, try_call_kernel};
 pub(crate) use bars::{bars_frame, live_frame, move_frame};
 pub(crate) use surface::{move_frame as surface_move_frame, run_keyed as surface_key};

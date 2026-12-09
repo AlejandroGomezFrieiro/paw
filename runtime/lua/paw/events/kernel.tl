@@ -253,6 +253,14 @@ local record kernel
       mods: string
    end
 
+   --- The cursor of the window `window` of a surface of a seat went to the
+   --- box `id`: one event for each window in a turn, with where it went last.
+   record SurfaceCursor is Payload
+      seat: integer
+      window: integer
+      id: integer
+   end
+
    --- The edit cursor of a seat moved: where it is now. A seat other than
    --- the one of the turn moved its cursor in a turn of its own.
    record CursorMoved is Payload
@@ -393,6 +401,7 @@ local record kernel
    scope_changed: events.Event<ScopeChanged>
    mode_changed: events.Event<ModeChanged>
    mouse: events.Event<MouseHeard>
+   surface_cursor: events.Event<SurfaceCursor>
    --- The change list of one delivery, once, before the events by name.
    changes: events.Event<Changes>
 end
@@ -453,6 +462,7 @@ kernel.option_changed = events.event("option.changed")
 kernel.scope_changed = events.event("scope.changed")
 kernel.mode_changed = events.event("mode.changed")
 kernel.mouse = events.event("mouse")
+kernel.surface_cursor = events.event("surface.cursor")
 kernel.changes = events.event("changes")
 
 return kernel

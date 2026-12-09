@@ -29,6 +29,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
+mod animate;
 mod keys;
 mod mouse;
 mod reader;
@@ -191,6 +192,8 @@ impl<'a> Reactor<'a> {
         ticker.look(moves, now);
         if ticker.tick(moves, now, screen.frames.get(), || self.shared.meters_up()) {
             screen.kernel_live.set(true);
+            drop(ticker);
+            self.animate(now);
         }
     }
 
@@ -298,6 +301,7 @@ impl<'a> Reactor<'a> {
         let shared = self.shared;
         let told = shared.view_state.borrow_mut().take_heard();
         shared.turn_end.keep(told);
+        api::tell_surface_cursors(shared);
         let seat = shared.view_state.borrow().seat();
         let found = crate::kernel::turn_end::Found {
             events: shared.session.borrow().has_events(),

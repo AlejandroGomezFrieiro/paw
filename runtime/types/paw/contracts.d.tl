@@ -502,6 +502,7 @@ local record contracts
     window: integer
     width: integer
     height: integer
+    t: number
   end
 
   record Share
@@ -545,6 +546,7 @@ local record contracts
     on_key: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
     on_box: function(self: View, id: integer, e: MouseEvent)
+    animate: function(self: View, ctx: SurfaceContext): {types.SceneNode}
     on_show: function(self: View)
     on_hide: function(self: View)
     on_close: function(self: View)

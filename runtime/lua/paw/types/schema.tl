@@ -1817,6 +1817,8 @@ local record schema
   --- `paw._kernel`, how many calls the cap of the Lua heap refused,
   --- and how many change events it gave to Lua.
   record KernelCalls
+    --- A frame of the animation of a view over a window of its surface.
+    animate: integer
     --- A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.
     box_press: integer
     --- The end of a turn: the events, the hooks and the scenes.
