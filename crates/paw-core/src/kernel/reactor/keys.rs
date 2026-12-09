@@ -11,7 +11,7 @@ use mlua::{Function, Table};
 
 use super::Reactor;
 use crate::api::{self, Entry, Operation};
-use crate::keymap::{Binding, Done, Edit, Fed, Grammar, Level, Mode, RegisterCommand, Said, Target, Typed, Typing, Undo};
+use crate::keymap::{Action, Binding, Done, Edit, Fed, Grammar, Level, Mode, RegisterCommand, Said, Target, Typed, Typing, Undo};
 use crate::view_state::SeatId;
 
 /// A key that a listener of `key.pre` must hear goes to Lua.
@@ -91,6 +91,17 @@ impl Reactor<'_> {
             }
             Fed::Dropped { draws_all } => {
                 self.frame_of_wait(draws_all);
+                Ok(Taken::Kernel)
+            }
+            Fed::Runs { action: Action::Box(action), binding } => {
+                let window = self.shared.keymap.borrow().seats.native(seat).map(|native| native.window);
+                let count = self.shared.keymap.borrow().seats.typing(seat).and_then(|typing| typing.count);
+                let line = binding.command.as_deref().unwrap_or_default();
+                if !window.is_some_and(|window| api::surface_key(self.shared, window, action, line, count)) {
+                    return Ok(Taken::Lua);
+                }
+                let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
+                self.noted(&binding, &typed, key, source);
                 Ok(Taken::Kernel)
             }
             Fed::Runs { action, binding } => {

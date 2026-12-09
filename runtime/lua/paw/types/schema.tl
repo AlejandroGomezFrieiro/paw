@@ -665,6 +665,14 @@ local record schema
     value: BoundValue
   end
 
+  --- What an action over the boxes did (`paw.api.surface_act`).
+  record BoxActed
+    --- The kernel ran it: the window shows a surface.
+    ran: boolean
+    --- The text that `box.info` shows.
+    says: string
+  end
+
   --- What `paw.api.chain_apply` did.
   record ChainApplied
     --- True when the chain changed.
@@ -1455,6 +1463,9 @@ local record schema
     --- What goes along the edge of the window, out of where its view
     --- draws: a rule in the column on its left, or a box around it.
     edge: WindowEdge
+    --- The window has the keyboard: the kernel puts the cursor of the
+    --- terminal on the box of the cursor of its surface.
+    focused: boolean
     h: integer
     --- The key that the kernel keeps the cells of the window under: one
     --- for each seat and window.
@@ -1468,6 +1479,9 @@ local record schema
     --- A text of all that the drawing of the window reads. A window
     --- without one is drawn in each frame.
     stamp: string
+    --- The window shows the surface of its view (`paw.surface`): the
+    --- number of the window, whose surface the kernel keeps and draws.
+    surface: integer
     --- The title on the top line of a box.
     title: string
     --- The view of the window.
@@ -1854,6 +1868,8 @@ local record schema
     startup: integer
     --- The segments of the status row that Lua gives again at an interval, when they are due in a frame.
     status: integer
+    --- The maker of a view that shows a surface, for a window that needs a new one.
+    surface: integer
     --- A timer of Lua that fired.
     timer: integer
     --- The reads of the vertical zoom of a window that Lua made (`view_zoom`).
@@ -2313,6 +2329,10 @@ local record schema
     --- the cursor's row is not in it: the kernel puts it first at each key
     --- (`RowAt`), so a move that the kernel takes changes it.
     scopes: {string}
+    --- The window shows a surface (`paw.surface`): the kernel runs the
+    --- actions over its boxes (`box.*`, `surface.scroll`), and gives each
+    --- other key of a binding to Lua.
+    surface: boolean
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
     view: string
@@ -3969,7 +3989,9 @@ local record schema
     --- Where the box is, in the space of the surface.
     rect: {number}
     --- The row of the object (a line of a staff, a pitch), for the motions
-    --- up and down.
+    --- up and down. A larger row is higher on the page, as a pitch is: a
+    --- motion down goes to a smaller row. Two boxes with a row are on one
+    --- row when their rows are equal.
     row: number
   end
 
@@ -4521,6 +4543,7 @@ local record schema
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
+    type BoxActed = BoxActed
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck

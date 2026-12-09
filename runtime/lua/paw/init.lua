@@ -76,6 +76,8 @@ paw.attr = require("paw.attr")
 paw.params = require("paw.params")
 paw.ui = require("paw.ui")
 paw.view = require("paw.view")
+-- The surfaces that views draw themselves (paw/surface.tl).
+paw.surface = require("paw.surface")
 -- Buffers, windows and tabs (paw/layout.tl).
 paw.layout = require("paw.layout")
 paw.buf, paw.win, paw.tab = paw.layout.buf, paw.layout.win, paw.layout.tabs
@@ -642,6 +644,10 @@ function K.render_view(name, width, height, window)
   if window then return paw.ui.render_window(window) end
   paw.ui.render_view(name, paw.ui.Buf.root(width, height))
 end
+
+--- The surface that the maker of the view `name` gives the window
+--- `window` of `width` by `height` cells.
+function K.surface(name, window, width, height) return paw.surface.make(name, window, width, height) end
 
 --- Calls from the control socket: `eval`, `cmd`, `keys`, what `paw.remote`
 --- offers a connection (`client` is its number), or any `paw.api` function.

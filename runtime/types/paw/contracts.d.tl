@@ -498,6 +498,12 @@ local record contracts
     follower: boolean
   end
 
+  record SurfaceContext
+    window: integer
+    width: integer
+    height: integer
+  end
+
   record Share
     column: number
     least: number
@@ -553,7 +559,7 @@ local record contracts
     paint: function(self: View, g: Painter, ctx?: PaintContext)
     pointer: function(self: View, e: PointerEvent): boolean
     hits: Hits
-    surface: boolean
+    surface: boolean | function(self: View, ctx: SurfaceContext): types.Surface
     painted: string
     window: boolean
     window_keys: {string: string}

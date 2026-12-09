@@ -63,6 +63,11 @@ pub(crate) struct Native {
     /// to Lua.
     #[serde(default)]
     pub roll: Option<super::RollNative>,
+    /// The window shows a surface (`paw.surface`): the kernel runs the
+    /// actions over its boxes (`box.*`, `surface.scroll`), and gives each
+    /// other key of a binding to Lua.
+    #[serde(default)]
+    pub surface: bool,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.
@@ -397,6 +402,10 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
         }
+        (Some(binding), false) if native.surface => match binding.action() {
+            Some(action @ Action::Box(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
+            _ => Fed::Lua,
+        },
         (Some(binding), false) if roll && !takes_in_roll(binding, mode) => {
             match binding.action() {
                 Some(action @ Action::Roll(_)) => Fed::Runs { action, binding: Rc::clone(binding) },

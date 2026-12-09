@@ -565,6 +565,26 @@
       }
     ]
   },
+  "BoxActed": {
+    "description": "What an action over the boxes did (`paw.api.surface_act`).",
+    "properties": {
+      "ran": {
+        "description": "The kernel ran it: the window shows a surface.",
+        "type": "boolean"
+      },
+      "says": {
+        "description": "The text that `box.info` shows.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "ran"
+    ],
+    "type": "object"
+  },
   "ChainApplied": {
     "description": "What `paw.api.chain_apply` did.",
     "properties": {
@@ -3488,6 +3508,11 @@
         "default": null,
         "description": "What goes along the edge of the window, out of where its view\ndraws: a rule in the column on its left, or a box around it."
       },
+      "focused": {
+        "default": false,
+        "description": "The window has the keyboard: the kernel puts the cursor of the\nterminal on the box of the cursor of its surface.",
+        "type": "boolean"
+      },
       "h": {
         "format": "int32",
         "type": "integer"
@@ -3514,6 +3539,16 @@
         "description": "A text of all that the drawing of the window reads. A window\nwithout one is drawn in each frame.",
         "type": [
           "string",
+          "null"
+        ]
+      },
+      "surface": {
+        "default": null,
+        "description": "The window shows the surface of its view (`paw.surface`): the\nnumber of the window, whose surface the kernel keeps and draws.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
           "null"
         ]
       },
@@ -4843,6 +4878,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "surface": {
+        "description": "The maker of a view that shows a surface, for a window that needs a new one.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "timer": {
         "description": "A timer of Lua that fired.",
         "format": "uint64",
@@ -4879,6 +4920,7 @@
       "render_live",
       "moved",
       "render_view",
+      "surface",
       "status",
       "heap_full",
       "rpc",
@@ -6430,6 +6472,11 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "surface": {
+        "default": false,
+        "description": "The window shows a surface (`paw.surface`): the kernel runs the\nactions over its boxes (`box.*`, `surface.scroll`), and gives each\nother key of a binding to Lua.",
+        "type": "boolean"
       },
       "view": {
         "description": "The name of the view: its jump list takes the jumps of the\nbuilt-in actions.",
@@ -12437,7 +12484,7 @@
         "type": "array"
       },
       "row": {
-        "description": "The row of the object (a line of a staff, a pitch), for the motions\nup and down.",
+        "description": "The row of the object (a line of a staff, a pitch), for the motions\nup and down. A larger row is higher on the page, as a pitch is: a\nmotion down goes to a smaller row. Two boxes with a row are on one\nrow when their rows are equal.",
         "format": "double",
         "type": [
           "number",

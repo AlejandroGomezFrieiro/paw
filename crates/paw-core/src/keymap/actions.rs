@@ -5,6 +5,7 @@
 //! runtime/lua/paw/defaults does, over the rows of the row map of the
 //! window ([`RowMap`]).
 
+use super::boxes::BoxAction;
 use super::roll::RollMotion;
 use crate::model::{Id, Project};
 use crate::rows::{Row, RowKind, RowMap};
@@ -42,6 +43,8 @@ pub(crate) enum Action {
     Visual { shape: GrowShape },
     /// A motion of the piano roll (`super::roll`).
     Roll(RollMotion),
+    /// An action over the boxes of a surface (`super::boxes`).
+    Box(BoxAction),
 }
 
 /// The rows that a motion moves over: those of the row map of the
@@ -69,6 +72,9 @@ impl Action {
 
     /// The action of the command line `line`, if the kernel has it.
     pub(crate) fn named(line: &str) -> Option<Self> {
+        if line.starts_with("box.") || line.starts_with("surface.") {
+            return BoxAction::named(line).map(Self::Box);
+        }
         let mut words = line.split_whitespace();
         let name = words.next()?;
         let arg = words.next();
@@ -142,7 +148,7 @@ impl Action {
                     place_tick(&mut at, to, map);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Box(_) => return None,
         }
         Some(Moved { cursor: at })
     }

@@ -544,6 +544,11 @@ local record schema
     value: BoundValue
   end
 
+  record BoxActed
+    ran: boolean
+    says: string
+  end
+
   record ChainApplied
     applied: boolean
     changes: {string}
@@ -1043,11 +1048,13 @@ local record schema
     bar: Bar
     border: string
     edge: WindowEdge
+    focused: boolean
     h: integer
     key: string
     late_stamp: boolean
     small: string
     stamp: string
+    surface: integer
     title: string
     view: string
     w: integer
@@ -1288,6 +1295,7 @@ local record schema
     seat_open: integer
     startup: integer
     status: integer
+    surface: integer
     timer: integer
     zoom_reads: integer
   end
@@ -1549,6 +1557,7 @@ local record schema
     ripple: boolean
     roll: RollNative
     scopes: {string}
+    surface: boolean
     view: string
     wait_draws_all: boolean
     window: integer
@@ -2916,6 +2925,7 @@ local record schema
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
+    type BoxActed = BoxActed
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck

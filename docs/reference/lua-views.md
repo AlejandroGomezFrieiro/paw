@@ -114,6 +114,42 @@ What `stamp` gives is the state of the window that changes without an event, for
 
 A stamp that misses something shows an old picture. With `paw.opt.check_stamps`, paw draws each window anyway and logs each window that drew other cells with the same stamp. The test suite runs with it on, and a test fails on such a window. The arrange view, the piano roll and the mixer give a stamp.
 
+### A surface of boxes
+
+A view that a description cannot give, for example the staff of a score or the cards of a graph, draws a surface. A surface is a list of nodes, as a scene has, and a list of boxes: the things that the cursor and the pointer can reach. paw keeps the last surface of each window, scrolls it, and draws it with no call into Lua.
+
+A view gives its surface in one of two ways:
+
+- A maker, the field `surface` of the view, gives the surface of one window. paw calls it for the first frame of a window, when the size of the window changes, and after `paw.surface.changed(view)`.
+- `paw.surface.set(view, surface)` gives one surface to each window of the view.
+
+```lua
+paw.ui.view("staff", {
+  surface = function(self, ctx)
+    return { size = { 40, 3 }, root = { "note" }, nodes = {
+      { k = "note", t = "run", text = "C4", r = { 0, 1, 2, 1 } },
+    }, boxes = { { id = 1, kind = "note", rect = { 0, 1, 2, 1 }, info = "C4, a quarter" } } }
+  end,
+})
+```
+
+`ctx` gives the number of the window (`window`) and its size in cells (`width`, `height`). When a maker fails, or a surface is too large, the window keeps the last good surface and shows the error in its top row. `paw.surface.set` gives the error to the caller.
+
+In a window of a surface, these keys move the cursor over the boxes:
+
+| Keys | Command | What it does |
+| --- | --- | --- |
+| `j`, `k`, `h`, `l` | `box.down`, `box.up`, `box.left`, `box.right` | The nearest box in that direction |
+| `w`, `b` | `box.next`, `box.prev` | The next or the previous box in the order of the page |
+| `0`, `$` | `box.line_start`, `box.line_end` | The first or the last box of the row |
+| `^`, `e` | `box.path_start`, `box.path_end` | Along the links to the start or the end |
+| `gg`, `G` | `box.first`, `box.last` | The first or the last box, or box N with a count |
+| `K` | `box.info` | Shows the `info` of the box |
+| `Esc` | `surface.clear` | Clears the selection and the hover |
+| `Ctrl-e`, `Ctrl-y`, `Ctrl-d`, `Ctrl-u` | `surface.scroll` | Scrolls by a row or by half a page |
+
+Each motion takes `kind=` to go only to the boxes of one kind, for example `box.next kind=note`. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
+
 ### Pictures
 
 Where the terminal shows pictures, a view can keep a rectangle of its buffer for pixels under its cells, and it draws cells there only when it cannot show pixels.

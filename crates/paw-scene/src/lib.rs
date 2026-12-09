@@ -330,10 +330,10 @@ fn kids_cut(node: &Node, cut: [f64; 4], rect: [f64; 4]) -> [f64; 4] {
     if matches!(node.kind, Kind::Role { .. }) { cut } else { overlap(cut, rect) }
 }
 
-/// A rectangle in units as the whole cells it covers. An edge a hair
-/// short of a cell's, as a cell placed in a plane comes back from its
-/// domain, is that cell's.
-fn whole(r: [f64; 4]) -> Rect {
+/// A rectangle in units (left, top, right, bottom) as the whole cells
+/// it covers. An edge a hair short of a cell's, as a cell placed in a
+/// plane comes back from its domain, is that cell's.
+pub fn whole(r: [f64; 4]) -> Rect {
     let cell = |v: f64| (v + 1e-3).floor() as i32;
     let (x, y) = (cell(r[0]), cell(r[1]));
     Rect { x, y, w: (cell(r[2]) - x).max(0), h: (cell(r[3]) - y).max(0) }

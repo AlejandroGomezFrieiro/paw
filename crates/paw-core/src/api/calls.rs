@@ -106,7 +106,7 @@ macro_rules! entries {
             /// turn itself, a change of the seat and the calls that draw a
             /// frame leave none.
             const fn leaves_turn_work(self) -> bool {
-                !matches!(self, Self::CloseTurn | Self::Seat | Self::Render | Self::RenderLive | Self::Moved | Self::RenderView | Self::Status)
+                !matches!(self, Self::CloseTurn | Self::Seat | Self::Render | Self::RenderLive | Self::Moved | Self::RenderView | Self::Surface | Self::Status)
             }
         }
 
@@ -181,6 +181,7 @@ entries! {
     RenderLive render_live Guarded "drawing what moves" "A frame of only the live parts of the screen.";
     Moved moved Guarded "drawing a move of the cursor" "A frame of a move of the cursor alone: the window with the keyboard draws what shows the cursor again. True when it did, false for a whole frame.";
     RenderView render_view Guarded "drawing a view" "One view drawn by itself: a window of the screen that changed, or a window of a graphical frontend.";
+    Surface surface Guarded "the surface of a view" "The maker of a view that shows a surface, for a window that needs a new one.";
     Status status Guarded "the status line" "The segments of the status row that Lua gives again at an interval, when they are due in a frame.";
     HeapFull heap_full Reserved "the command row of a full Lua heap" "The Lua heap got full: Lua describes the command row, which the kernel draws from then on.";
     Rpc rpc Request "a request" "A request of a connection.";

@@ -439,12 +439,8 @@ impl Walk<'_> {
                 Some(self.stops[to.min(last)])
             }
             Motion::Prev => {
-                let to = match self.stops.binary_search(&at) {
-                    Ok(p) => p.saturating_sub(n),
-                    Err(0) => return None,
-                    Err(p) => p.saturating_sub(n),
-                };
-                Some(self.stops[to])
+                let (Ok(p) | Err(p)) = self.stops.binary_search(&at);
+                (p > 0).then(|| self.stops[p.saturating_sub(n)])
             }
             Motion::First => Some(self.stops[count.map_or(0, nth)]),
             Motion::Last => Some(self.stops[count.map_or(last, nth)]),

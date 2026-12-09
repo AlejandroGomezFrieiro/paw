@@ -725,6 +725,14 @@ local record contracts
     follower: boolean
   end
 
+  --- What the maker of the surface of a view gets (`View.surface`): the
+  --- number of the window and its size in cells.
+  record SurfaceContext
+    window: integer
+    width: integer
+    height: integer
+  end
+
   --- The part of the room a view keeps where windows share it: fractions.
   record Share
     column: number
@@ -826,7 +834,11 @@ local record contracts
     paint: function(self: View, g: Painter, ctx?: PaintContext)
     pointer: function(self: View, e: PointerEvent): boolean
     hits: Hits
-    surface: boolean
+    --- The maker of the surface of a window of the view (`paw.surface`):
+    --- paw calls it when the size of the window changes, and after
+    --- `paw.surface.changed`. `true` keeps an area of the window for the
+    --- pixels of `paint`.
+    surface: boolean | function(self: View, ctx: SurfaceContext): types.Surface
     painted: string
     window: boolean
     window_keys: {string: string}

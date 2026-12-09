@@ -101,6 +101,9 @@ pub(crate) struct Shared {
     /// The descriptions of views and the marks of their layers that the
     /// Lua state gave (`paw.view`).
     pub(crate) views: RefCell<crate::views::Views>,
+    /// The surfaces of views and of their windows that the Lua state gave
+    /// (`paw.surface`).
+    pub(crate) surfaces: RefCell<crate::surfaces::Surfaces>,
     /// The cursor and the scroll of the views of each seat (`paw.cursor`).
     pub(crate) view_state: RefCell<crate::view_state::ViewStates>,
     /// The bindings of the keys, and the keys that wait in the kernel (`paw.keymap`).
@@ -776,6 +779,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         undo::signatures,
         view_state::signatures,
         views::signatures,
+        surface::signatures,
         zoom::signatures,
     ];
     areas.iter().flat_map(|area| area(generator)).collect()
@@ -803,6 +807,7 @@ mod midi;
 mod engine;
 mod undo;
 mod views;
+mod surface;
 mod painter;
 mod frame;
 mod view_state;
@@ -838,6 +843,7 @@ pub(crate) use screen::Screen;
 pub(crate) use typed::Signature;
 pub(crate) use calls::{Entry, REFUSED_REQUEST, call_kernel, cmdline_entry, try_call_kernel};
 pub(crate) use bars::{bars_frame, live_frame, move_frame};
+pub(crate) use surface::{move_frame as surface_move_frame, run_keyed as surface_key};
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.
 pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
@@ -860,6 +866,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     engine::install(lua, &api, shared)?;
     undo::install(lua, &api, shared)?;
     views::install(lua, &api, shared)?;
+    surface::install(lua, &api, shared)?;
     painter::install(lua, &api, shared)?;
     frame::install(lua, &api, shared)?;
     view_state::install(lua, &api, shared)?;

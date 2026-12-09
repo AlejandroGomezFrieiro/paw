@@ -230,6 +230,7 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
         let session = shared.session.borrow();
         shared.screen.holds.borrow_mut().forget_gone(|part| session.doc.project.part(part).is_some());
     }
+    super::surface::frame_start(shared);
     super::call_kernel(lua, shared, super::Entry::Render, (width, height))
 }
 

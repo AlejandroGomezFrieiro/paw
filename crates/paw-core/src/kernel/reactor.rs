@@ -959,9 +959,12 @@ impl<'a> Reactor<'a> {
             };
             if moves_here && !crate::lua_heap::full(self.lua) {
                 self.shared.screen.cursor.set(kept.cursor);
-                match api::move_frame(self.lua, self.shared) {
-                    Ok(done) => drawn_move = done,
-                    Err(err) => self.report("moved", err),
+                drawn_move = api::surface_move_frame(self.shared);
+                if !drawn_move {
+                    match api::move_frame(self.lua, self.shared) {
+                        Ok(done) => drawn_move = done,
+                        Err(err) => self.report("moved", err),
+                    }
                 }
                 if !drawn_move && !entered {
                     self.enter(client);
