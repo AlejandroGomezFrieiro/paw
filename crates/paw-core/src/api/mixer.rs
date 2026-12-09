@@ -130,7 +130,7 @@ fn decline(session: &Session, parts: &[Id]) -> Option<Decline> {
         if id != master && session.freeze_played(id).is_some() {
             return Some(Decline::Frozen);
         }
-        if session.nest_returned(id).ok().flatten().is_some() {
+        if t.returned_nest().is_some() {
             return Some(Decline::Return);
         }
         if t.chain().is_some_and(|chain| !chain.root.macros.is_empty()) {
@@ -288,7 +288,7 @@ pub(crate) fn run(sh: &Shared, motion: MixerMotion, count: Option<u32>) -> bool 
         let session = sh.session.borrow();
         let project = &session.doc.project;
         let Some(part) = part_of(sh.view_state.borrow().cursor(), project) else { return false };
-        if session.nest_returned(part).ok().flatten().is_some() {
+        if project.part(part).and_then(|part| part.returned_nest()).is_some() {
             return false;
         }
         let rows = rows::rows(project, &Routes::of(project), part, false);
