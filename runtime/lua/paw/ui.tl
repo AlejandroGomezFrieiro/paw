@@ -1024,6 +1024,14 @@ local function too_small(buf: Buf)
   end
 end
 
+--- True when the screen shows pixels in a strip, under the cells when
+--- `under`: the terminal can, and `paw.opt.graphics` is not false.
+function M.can_picture(under?: boolean): boolean
+  if opt.graphics == false or not M.screen then return false end
+  local caps = api.ui_caps()
+  return caps.pixels and (caps.under or not under) or false
+end
+
 --- Keep an area of a buffer for pixels: see `Buf:strip`. Where it is kept
 --- is in `paw.ui.rects.surfaces`: `{ key, name, win, x, y, w, h, cell = {
 --- w, h }, under, draw, paint }` each, in cells of the screen (`name` the
@@ -1045,8 +1053,8 @@ function M.strip(buf: Buf, x: number, y: number, w: number, h: number, opts?: St
       whole_w = pw, whole_h = ph, draw = opts.draw }
     return true
   end
+  if not M.can_picture(opts.under) then return false end
   local caps = api.ui_caps()
-  if not caps.pixels or (opts.under and not caps.under) then return false end
   local name = opts.view or M.drawing
   local win = M.drawing_win
   local key = opts.key or (tostring(name) .. "#" .. tostring(win and win.id or "float"))

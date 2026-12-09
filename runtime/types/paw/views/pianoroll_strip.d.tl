@@ -29,6 +29,7 @@ local record M
   controls: function(clip: objects.Clip, lane: Lane, info?: types.Clip): {Shown}
   all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   is_control: function(lane: Lane): boolean
+  kernel_lane: function(out: types.RollLane, lane: Lane, clip: objects.Clip, focused: boolean): string
   curve_of: function(lane: Lane, clip: objects.Clip): string
 end
 

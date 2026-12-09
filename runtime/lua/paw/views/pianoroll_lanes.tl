@@ -229,7 +229,9 @@ end
 --- (`paw.api.roll_paint`): each lane of `placed`, its cells on the screen
 --- from the column `x` and the line `top`, `width` columns wide, and its
 --- name in the column of names, `names` wide. A lane of velocity also has
---- the notes that visual mode chose in `clip`.
+--- the notes that visual mode chose in `clip`, a controller lane the
+--- fields of `strip.kernel_lane`. Gives nil and why when the kernel cannot
+--- draw a lane.
 local function kernel_lanes(
   self: PianoRoll,
   clip: objects.Clip,
@@ -239,7 +241,7 @@ local function kernel_lanes(
   x: integer,
   top: integer,
   width: integer
-): {types.RollLane}
+): {types.RollLane}, string
   local _, focus = lanes.focused(self:lanes(clip))
   local out: {types.RollLane} = {}
   for _, p in ipairs(placed) do
@@ -258,6 +260,10 @@ local function kernel_lanes(
       end
       lane.chosen, lane.chosen_text = ids, velocity_kind.chosen_range(chosen)
     end
+    local why = strip.kernel_lane(lane, p.lane, clip, has)
+    if why then
+      return nil, why
+    end
     out[#out + 1] = lane
   end
   return out
@@ -269,40 +275,40 @@ end
 local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
   local g = self.geometry
   local placed = g.lanes or {}
-  if #placed > 0 and painted then
+  if #placed > 0 then
     local _, focus = lanes.focused(self:lanes(L.clip))
-    lanes.hits(buf, {placed = placed, top = g.head + g.lines, names = g.keys, focus = focus or 0, focused = L.focused})
-  elseif #placed > 0 then
-    local _, focus = lanes.focused(self:lanes(L.clip))
-    local info = api.clip_get(L.clip.id)
-    lanes.paint(
-      buf,
-      {
-        placed = placed,
-        top = g.head + g.lines,
-        names = g.keys,
-        focus = focus or 0,
-        focused = L.focused,
-        shared = {
-          clip = L.clip,
-          info = info,
-          portions = L.portions,
-          axis = L.axis,
-          x = function(beat: number): integer return L.axis:x_of(beat) end,
-          from = L.from,
-          to = L.to,
-          width = L.width,
-          cursor = timegrid.beat(self.tick) - info.start,
-          under_place = L.under_place,
-          under_portion = L.under_portion,
-          hue = L.hue,
-          lines = lines,
-          chosen = chosen_notes(L.clip),
-          played = self.stack_host
-            and function(portion: Portion): {types.Note} return self.stack_host.velocities(self, portion) end,
-        },
+    local frame: lanes.Frame = {
+      placed = placed, top = g.head + g.lines, names = g.keys, focus = focus or 0, focused = L.focused
+    }
+    if painted then
+      lanes.hits(buf, frame)
+    end
+    if not painted or paw.ui.can_picture(true) then
+      local info = api.clip_get(L.clip.id)
+      frame.shared = {
+        clip = L.clip,
+        info = info,
+        portions = L.portions,
+        axis = L.axis,
+        x = function(beat: number): integer return L.axis:x_of(beat) end,
+        from = L.from,
+        to = L.to,
+        width = L.width,
+        cursor = timegrid.beat(self.tick) - info.start,
+        under_place = L.under_place,
+        under_portion = L.under_portion,
+        hue = L.hue,
+        lines = lines,
+        chosen = chosen_notes(L.clip),
+        played = self.stack_host
+          and function(portion: Portion): {types.Note} return self.stack_host.velocities(self, portion) end,
       }
-    )
+    end
+    if painted and frame.shared then
+      lanes.pictures(buf, frame)
+    elseif not painted then
+      lanes.paint(buf, frame)
+    end
   end
   local gesture = mouse.gesture() as Grab
   if gesture and gesture.strip then

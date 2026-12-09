@@ -188,6 +188,7 @@ local record M
   size: function(): integer, integer
   box: function(buf: contracts.Buf, title?: string, style?: string): contracts.Buf
   titlebar: function(buf: contracts.Buf, opts: TitlebarOptions): contracts.Buf
+  can_picture: function(under?: boolean): boolean
   strip: function(buf: Buf, x: number, y: number, w: number, h: number, opts?: StripOptions): boolean
   surface: function(buf: Buf, x: number, y: number, w: number, h: number, name?: string): boolean
   live_drawing: function(): boolean

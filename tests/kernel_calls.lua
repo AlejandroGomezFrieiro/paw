@@ -1524,10 +1524,14 @@ test("a motion in a roll that the kernel paints draws a frame of the move alone"
       what = "a roll with the notes of another part",
       others = { { name = "Bass", clips = { { start = 4, length = 4, notes = bass } } } },
     },
+    { what = "a roll with a lane of a controller", lanes = { { kind = "cc", number = 1 } } },
+    { what = "a roll with the lane of the program", lanes = { { kind = "program" } } },
   }) do
     local roll = roll_on_riff(nil, nil, case.others)
-    eq(#require("paw.roll_window").window().lanes.list, 1, case.what .. ": the roll opens with its lane of velocity")
+    local win = require("paw.roll_window").window()
+    eq(#win.lanes.list, 1, case.what .. ": the roll opens with its lane of velocity")
     eq(#paw.roll_clips.context(), case.others and 2 or 0, case.what .. ": the notes behind it")
+    if case.lanes then win.lanes = { list = case.lanes, focus = 0, custom = true } end
     T.input("<Esc>jk")
     local before = api.ui_frames().moved
     local calls = T.input("jklh")
