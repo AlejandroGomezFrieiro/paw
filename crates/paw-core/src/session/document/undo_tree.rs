@@ -150,6 +150,14 @@ pub(crate) struct UndoTreeView<'a> {
 }
 
 impl Document {
+    /// What made the current state, as the undo tree names it: the label
+    /// of its step, else the keys typed for it.
+    pub(crate) fn step_name(&self) -> Option<String> {
+        let history = &self.undo.history;
+        let state = history.get(history.current())?;
+        state.label.clone().or_else(|| state.keys.clone())
+    }
+
     /// The whole tree, as plain data.
     pub(crate) fn undo_tree(&self) -> UndoTreeView<'_> {
         let h = &self.undo.history;
