@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-09T16:50:00Z'
-updated_date: '2026-12-09T16:50:00Z'
+updated_date: '2026-12-09T18:29:00Z'
 labels:
   - agent:builder
   - m-24
@@ -24,10 +24,10 @@ tests/startuptime.lua ('the profiler runs') crashed paw with SIGSEGV in LuaJIT p
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A test that runs the profiler while other threads of paw are busy (a stress loop: start, stop, many times, with load from threads) passes 200 runs in a row under the suite; without the fix it crashes (show the failure rate before)
-- [ ] #2 SIGPROF never reaches LuaJIT's handler on a thread other than the Lua thread (a Rust test of W with a fake L counts the thread of each call)
-- [ ] #3 A SIGPROF after the stop does not kill paw (default action) and is not forwarded
-- [ ] #4 :profile start, stop, and the folded-stack file still work (tests/startuptime.lua and the profile tests)
+- [x] #1 A test that runs the profiler while other threads of paw are busy (a stress loop: start, stop, many times, with load from threads) passes 200 runs in a row under the suite; without the fix it crashes (show the failure rate before)
+- [x] #2 SIGPROF never reaches LuaJIT's handler on a thread other than the Lua thread (a Rust test of W with a fake L counts the thread of each call)
+- [x] #3 A SIGPROF after the stop does not kill paw (default action) and is not forwarded
+- [x] #4 :profile start, stop, and the folded-stack file still work (tests/startuptime.lua and the profile tests)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -41,3 +41,9 @@ tests/startuptime.lua ('the profiler runs') crashed paw with SIGSEGV in LuaJIT p
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Stress test: without the relay 100 of 100 runs failed (about 68 SIGSEGV, 32 killed by a late SIGPROF); with it 200 of 200 passed, two times. Review: MERGE, no hard finding; soft findings in TASK-748. ADR 0160 accepted.
+<!-- SECTION:NOTES:END -->
