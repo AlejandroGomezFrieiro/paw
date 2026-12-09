@@ -415,8 +415,12 @@
     "type": "object"
   },
   "BlockFold": {
-    "description": "A closed block fold of a window: the parts `parts` from beat `from` to\nbeat `to` in one frame. `fold` is its place among the folds of the\nwindow, from 1.",
+    "description": "A closed block fold of a window: the parts `parts` from beat `from` to\nbeat `to` in one frame. `fold` is its place among the folds of the\nwindow, from 1. `name` is its name (`Fold` when it has none), and\n`bars` the bars of its time.",
     "properties": {
+      "bars": {
+        "format": "int64",
+        "type": "integer"
+      },
       "fold": {
         "format": "uint32",
         "minimum": 0,
@@ -425,6 +429,9 @@
       "from": {
         "format": "double",
         "type": "number"
+      },
+      "name": {
+        "type": "string"
       },
       "parts": {
         "items": {
@@ -443,7 +450,9 @@
       "fold",
       "parts",
       "from",
-      "to"
+      "to",
+      "name",
+      "bars"
     ],
     "type": "object"
   },
