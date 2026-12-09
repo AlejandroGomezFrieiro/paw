@@ -5724,6 +5724,22 @@
     ],
     "type": "object"
   },
+  "KindLook": {
+    "description": "What the head of a part shows of a kind that an extension defines: its\nletter, and whether the kind names a head of its own that a registry\nholds (then Lua draws the head).",
+    "properties": {
+      "head": {
+        "default": false,
+        "type": "boolean"
+      },
+      "letter": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "letter"
+    ],
+    "type": "object"
+  },
   "Lane": {
     "description": "A lane as `paw.api.lane_get` gives it, without its points.",
     "properties": {
@@ -7515,6 +7531,17 @@
     "additionalProperties": false,
     "description": "What Lua alone knows of the focused view of a seat, when the kernel\ncan take its keys. The rows, the parts, the master, the subproject and\nthe time of the window are in its row map (`crate::rows`).",
     "properties": {
+      "cell": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TimeCell"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The grid cell that holds the cursor of the arrange view: a range of\ntime in visual mode ends at its end."
+      },
       "clip_length": {
         "default": 0.0,
         "description": "`paw.opt.clip_length`: the length of the clip that `c` makes on a\nregion with no length, in beats.",
@@ -8983,6 +9010,13 @@
         "minimum": 0,
         "type": "integer"
       },
+      "kinds": {
+        "additionalProperties": {
+          "$ref": "#/$defs/KindLook"
+        },
+        "description": "Each kind of part that an extension defines, by the name of the\nkind.",
+        "type": "object"
+      },
       "layers": {
         "default": false,
         "description": "An extension draws a layer over the window.",
@@ -9015,6 +9049,13 @@
         "default": false,
         "description": "A head of an extension or of the user draws a row of the window.",
         "type": "boolean"
+      },
+      "part_kinds": {
+        "description": "The kind of each part of a row that has one (`paw.part_kinds.of`).",
+        "items": {
+          "$ref": "#/$defs/PartOfKind"
+        },
+        "type": "array"
       },
       "ranges": {
         "description": "The ranges of visual mode.",
@@ -9977,6 +10018,24 @@
         "description": "The parts of this subproject, without its master."
       }
     },
+    "type": "object"
+  },
+  "PartOfKind": {
+    "description": "A part and the name of its kind.",
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "kind"
+    ],
     "type": "object"
   },
   "PartOptions": {
@@ -15645,6 +15704,25 @@
     ],
     "type": "object"
   },
+  "TimeCell": {
+    "additionalProperties": false,
+    "description": "The grid cell that holds the cursor, as Lua read it at the end of its\nlast turn: the tick of the cursor, and the tick of the next line of the\ngrid after it. A range of time in visual mode ends at the end of the\ncell of its later end, and only Lua knows the grid.",
+    "properties": {
+      "at": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "to": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at",
+      "to"
+    ],
+    "type": "object"
+  },
   "TimeFold": {
     "description": "A closed fold of time of a window: the beats `from` to `to`, drawn in\n`cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place\namong the folds of the window, from 1; none for a region that the\nfold level closes, which has no entry. `region` is its region.",
     "properties": {
@@ -16630,7 +16708,7 @@
         ]
       },
       "from": {
-        "description": "The beat where a mark on the ruler starts.",
+        "description": "The beat where a mark on a stretch of time starts.",
         "format": "double",
         "type": [
           "number",
@@ -16665,7 +16743,7 @@
         "type": "string"
       },
       "to": {
-        "description": "The beat where a mark on the ruler ends: `from` if not given.",
+        "description": "The beat where a mark on a stretch of time ends: `from` if not given.",
         "format": "double",
         "type": [
           "number",
