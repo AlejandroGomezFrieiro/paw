@@ -12,6 +12,7 @@ local record M
     zoom: number
     spans: {Folded}
     left: number
+    jumps: {{number, number, number}}
     view: function(self: Axis, beat: number): number
     unview: function(self: Axis, v: number): number
     cells: function(self: Axis, beats: number): number

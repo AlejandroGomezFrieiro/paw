@@ -158,15 +158,15 @@ pub struct PlayheadProps {
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Jump(pub f64, pub f64, pub f64);
 
-impl PlayheadProps {
-    /// Where the song's beat `at` is in the beats of the view: each fold
-    /// before it takes only its width, and a beat inside a fold is at the
-    /// start of its column, so the playhead waits there while the song
-    /// plays through it.
+impl Jump {
+    /// Where the beat `at` is in the beats of a view with the time folds
+    /// `jumps` (in order of time): each fold before it takes only its
+    /// width, and a beat inside a fold is at the start of its column. The
+    /// one rule of a time fold, which `paw.axis` and the painter read.
     #[must_use]
-    pub fn view_beat(&self, at: f64) -> f64 {
+    pub fn view(jumps: &[Jump], at: f64) -> f64 {
         let mut cut = 0.0;
-        for &Jump(from, to, width) in &self.jumps {
+        for &Jump(from, to, width) in jumps {
             if at <= from {
                 break;
             }
@@ -176,6 +176,34 @@ impl PlayheadProps {
             cut += to - from - width;
         }
         at - cut
+    }
+
+    /// The beat at the place `v` in the beats of a view with the time
+    /// folds `jumps`: on the column of a fold, the start of what it folds.
+    #[must_use]
+    pub fn unview(jumps: &[Jump], v: f64) -> f64 {
+        let mut cut = 0.0;
+        for &Jump(from, to, width) in jumps {
+            let at = from - cut;
+            if v < at {
+                break;
+            }
+            if v < at + width {
+                return from;
+            }
+            cut += to - from - width;
+        }
+        v + cut
+    }
+}
+
+impl PlayheadProps {
+    /// Where the song's beat `at` is in the beats of the view
+    /// ([`Jump::view`]), so the playhead waits on the column of a fold
+    /// while the song plays through it.
+    #[must_use]
+    pub fn view_beat(&self, at: f64) -> f64 {
+        Jump::view(&self.jumps, at)
     }
 }
 

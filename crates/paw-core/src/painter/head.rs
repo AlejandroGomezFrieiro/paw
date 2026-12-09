@@ -31,6 +31,9 @@ pub(crate) struct HeadFacts {
     pub devices: Vec<String>,
     /// The highlight group of the color of the part (`Hue_fg_<rrggbb>`).
     pub hue: String,
+    /// What the part takes in, as the line `input` names it
+    /// (`paw.audio.label`).
+    pub input_label: Option<String>,
 }
 
 /// What a part is to its head (`paw.head_kind`): a strip, a bus that
@@ -278,6 +281,7 @@ struct Head<'a> {
     shown: bool,
     hits: Vec<Hit>,
     meter: Option<Rect>,
+    input: Option<Rect>,
 }
 
 impl Head<'_> {
@@ -332,7 +336,7 @@ impl Head<'_> {
             Piece::Automation => self.facts.automation != AutoMode::Read || self.facts.curves != Curves::None,
             Piece::InputButton => self.kind == HeadKind::Part && self.class != Class::Narrow && self.facts.role == HeadRole::Strip,
             Piece::Sends => !self.facts.sends.is_empty(),
-            Piece::Input => self.facts.input != Inputs::None,
+            Piece::Input => self.facts.input_label.is_some(),
         }
     }
 
@@ -479,13 +483,31 @@ impl Head<'_> {
                 words(canvas, area, x, y, &text, "PartInfo", look);
                 w
             }
-            Piece::Input => return Err(Decline::InputLine),
+            Piece::Input => self.input_line(canvas, x, y, w),
             Piece::Word => {
                 let word = self.word().unwrap_or_default();
                 canvas.text(area, x, y, &word, "PartIndex");
                 text_width(&word)
             }
         })
+    }
+
+    /// What the part takes in: the level at its audio input (a live
+    /// part of the screen, [`super::overlay::InputLevel`], drawn here at
+    /// rest), then the input, lit when the part hears it.
+    fn input_line(&mut self, canvas: &mut Canvas, x: i32, y: i32, w: i32) -> i32 {
+        let (area, facts, look) = (self.area, self.facts, self.look);
+        let right = x + w;
+        let mut at = x;
+        if facts.input == Inputs::Audio {
+            canvas.text(area, at, y, &look.dot, "PartIndex");
+            self.input = Some(Rect { x: at, y, w: 1, h: 1 });
+            at += 2;
+        }
+        let heard = facts.input == Inputs::Audio && (facts.flags.monitor || facts.flags.armed);
+        let label = fit(facts.input_label.as_deref().unwrap_or_default(), (right - at).max(1), &look.ellipsis);
+        words(canvas, area, at, y, &label, if heard { "Input" } else { "PartInfo" }, look);
+        w
     }
 
     fn automation(&self, canvas: &mut Canvas, x: i32, y: i32) -> i32 {
@@ -579,6 +601,8 @@ pub(crate) struct HeadCells {
     pub cells: Cells,
     pub hits: Vec<Hit>,
     pub meter: Option<Rect>,
+    /// The cell of the level at the audio input of the part.
+    pub input: Option<Rect>,
 }
 
 /// The cells of the head of a row, `width` columns wide (the stripe and
@@ -623,6 +647,7 @@ impl HeadPaint<'_> {
             shown: false,
             hits: Vec::new(),
             meter: None,
+            input: None,
         };
         head.render(&mut canvas)?;
         let lit: Vec<Flag> = Flag::ALL.into_iter().filter(|flag| flag.of(self.facts.flags) && !head.shown).collect();
@@ -630,6 +655,6 @@ impl HeadPaint<'_> {
         for (i, flag) in lit.iter().enumerate() {
             canvas.text(head.area.sub(at + len_of(i), 0, 1, 1), 0, 0, flag.letter(), flag.style());
         }
-        Ok(HeadCells { cells, hits: head.hits, meter: head.meter })
+        Ok(HeadCells { cells, hits: head.hits, meter: head.meter, input: head.input })
     }
 }

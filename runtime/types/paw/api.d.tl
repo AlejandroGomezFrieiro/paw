@@ -195,6 +195,7 @@ local record api
    device_set: function(id: integer, patch: types.DeviceChanges)
    device_set: function(id: integer, key: string, value: nil)
    device_set_param: function(id: integer, name: string, value: number | string)
+   device_short: function(name?: string): string
    device_snapshot: function(id: integer): types.Meta
    device_state: function(id: integer): string
    device_types: function(): {types.DeviceType}
@@ -223,6 +224,8 @@ local record api
    ex_words: function(text: string): {types.ExWord}
    files_hash: function(paths: {string}): {string: string}
    flush: function()
+   fold_unview: function(jumps: {{number}}, v: number): number
+   fold_view: function(jumps: {{number}}, beat: number): number
    folds_get: function(window: integer): types.WindowFolds
    folds_set: function(window: integer, folds: types.WindowFolds): integer, integer
    free_pages: function()
@@ -282,7 +285,9 @@ local record api
    hue_palette: function(palette: types.HuePalette)
    in_place_set: function(row: integer, nest?: integer): integer, integer
    inflate: function(data: string, format: string): string, integer | string
+   input_device_short: function(): string
    input_keys: function(keys: {string | types.EventInput}, one_turn?: boolean): types.KernelCalls
+   input_level: function(input: string): number
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
@@ -475,6 +480,7 @@ local record api
    part_graph_context: function(part: integer): string
    part_graph_text: function(part: integer): string
    part_import_folder: function(folder: string, index?: integer): integer
+   part_input_label: function(part: integer): string
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)

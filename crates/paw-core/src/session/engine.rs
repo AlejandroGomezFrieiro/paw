@@ -566,6 +566,50 @@ impl Session {
             .collect()
     }
 
+    /// The level at the input channels `channels` of the input device, 0
+    /// to 1: the loudest of them, 0 for a channel that the device does not
+    /// have.
+    pub(crate) fn input_level(&self, channels: crate::model::InputChannels) -> f32 {
+        let shared = &self.engine.handle.shared;
+        let have = self.engine.stream.info.input_channels;
+        (channels.first..channels.first.saturating_add(channels.count))
+            .filter(|&ch| u32::from(ch) < have)
+            .map(|ch| shared.input_meter(usize::from(ch)))
+            .fold(0.0, f32::max)
+    }
+
+    /// The short name of the input device for a part head, `input` for a
+    /// device with no name, none when the engine has no input channel.
+    pub(crate) fn input_device_short(&self) -> Option<String> {
+        let info = &self.engine.stream.info;
+        let (name, channels) = (&info.input_device, info.input_channels);
+        (channels > 0).then(|| short_device_name(name).unwrap_or_else(|| "input".to_owned()))
+    }
+
+    /// What a part takes in, in a few words: `UR22mkII · 1/2` for the audio
+    /// channels `input`, `MIDI · Keystation · ch 1` for MIDI from one port.
+    /// None for a part that takes nothing in particular: no audio, and MIDI
+    /// from every port.
+    pub(crate) fn input_label(&self, input: Option<&str>, midi: Option<&crate::model::MidiInput>) -> Option<String> {
+        if let Some(input) = input {
+            let device = self.input_device_short();
+            return Some(format!("{} · {input}", device.as_deref().unwrap_or("no input")));
+        }
+        let midi = midi?;
+        let port = midi
+            .port
+            .as_deref()
+            .and_then(|port| {
+                let name = port.split_once(':').map_or(port, |(_, name)| name.trim_start());
+                short_device_name(if name.is_empty() { port } else { name })
+            })
+            .unwrap_or_else(|| "all ports".to_owned());
+        Some(match midi.channel {
+            Some(channel) => format!("MIDI · {port} · ch {channel}"),
+            None => format!("MIDI · {port}"),
+        })
+    }
+
     /// Audio blocks the engine has finished since it started, or, with a
     /// device, the blocks that device has run (not slept through). `None`
     /// for a device the engine does not have.
@@ -671,5 +715,52 @@ impl Session {
         let info = self.engine_info();
         self.doc.emit(E::EngineStarted(info));
         Ok(())
+    }
+}
+
+/// The name of a device, made short enough for a part head: the name of
+/// the maker goes when a model number follows it, and a number at the end
+/// goes too. `Steinberg UR22mkII 0` gives `UR22mkII`. A name longer than 18
+/// bytes ends in `…`. None for no name, or `none`.
+pub(crate) fn short_device_name(name: &str) -> Option<String> {
+    if name.is_empty() || name == "none" {
+        return None;
+    }
+    let mut words: Vec<&str> = name.split_whitespace().collect();
+    if words.len() > 1 && words.last().is_some_and(|word| word.bytes().all(|b| b.is_ascii_digit())) {
+        words.pop();
+    }
+    let model = |word: &str| word.bytes().any(|b| b.is_ascii_alphabetic()) && word.bytes().any(|b| b.is_ascii_digit());
+    if words.len() > 1 && model(words[1]) && !words[0].bytes().any(|b| b.is_ascii_digit()) {
+        words.remove(0);
+    }
+    let short = words.join(" ");
+    if short.len() <= 18 {
+        return Some(short);
+    }
+    let mut cut = 17;
+    while !short.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    Some(format!("{}…", &short[..cut]))
+}
+
+#[cfg(test)]
+mod short_name_tests {
+    use super::short_device_name;
+
+    #[test]
+    fn a_device_name_is_made_short_for_a_head() {
+        let names = [
+            ("Steinberg UR22mkII 0", Some("UR22mkII")),
+            ("Bose NC 700 HP", Some("Bose NC 700 HP")),
+            ("Built-in Audio Analog Stereo", Some("Built-in Audio An…")),
+            ("UR22 2", Some("UR22")),
+            ("", None),
+            ("none", None),
+        ];
+        for (name, short) in names {
+            assert_eq!(short_device_name(name).as_deref(), short, "the short name of {name:?}");
+        }
     }
 }

@@ -593,8 +593,10 @@ local record schema
   end
 
   record BlockFold
+    bars: integer
     fold: integer
     from: number
+    name: string
     parts: {integer}
     to: number
   end

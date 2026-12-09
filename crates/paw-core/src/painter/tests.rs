@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::{BackendChoice, BackendOptions, TestInput, TestSignal};
+use paw_scene::props::Jump;
 use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::rows::{BlockFold, FoldRow, Row, RowKind, RowMap, TimeFold};
+use crate::rows::{FoldRow, Row, RowKind, RowMap};
 use crate::rows::InPlace;
 use crate::session::{NestOpts, ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
@@ -50,6 +51,8 @@ pub(super) fn look() -> Look {
             across: glyph("─"),
             down: glyph("│"),
         },
+        closed: "▸".into(),
+        dot: "·".into(),
         meter_full: '=',
         meter_half: '-',
         playhead: '|',
@@ -114,6 +117,12 @@ fn a_row_is_drawn_again_only_when_what_it_shows_changes() {
     assert_eq!(paint(&mut painter, &session, &all), 1, "a solo, which only its own row shows");
     patch(&mut session, reverb, json!({ "name": "Hall" }));
     assert_eq!(paint(&mut painter, &session, &all), 3, "a name that a send of another part shows");
+    patch(&mut session, bass, json!({ "input": "1" }));
+    assert_eq!(paint(&mut painter, &session, &all), 1, "an input");
+    let signal = TestSignal::Sine { frequency: 440.0, level: -12.0 };
+    let test_input = Some(TestInput { signal, channels: 2 });
+    session.engine_restart(&BackendOptions { backend: BackendChoice::Null, test_input, ..Default::default() }).expect("the engine opens a test input");
+    assert_eq!(paint(&mut painter, &session, &all), 3, "another input device: the restart of the engine changes each part");
 }
 
 fn clip(session: &mut Session, part: Id, value: serde_json::Value) -> Id {
@@ -125,7 +134,8 @@ fn clip(session: &mut Session, part: Id, value: serde_json::Value) -> Id {
 
 /// What a frame shows on the timelines besides the clips.
 struct Frame {
-    axis: TimeAxis,
+    axis: TimeAxis<'static>,
+    lines: Vec<(f64, bool)>,
     looped: Option<(f64, f64)>,
     scope: Option<(f64, f64)>,
     cursor_clip: Option<Id>,
@@ -144,7 +154,7 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
     let timeline = Timeline {
         axis: frame.axis,
         width: 40,
-        lines: &[],
+        lines: &frame.lines,
         looped: frame.looped,
         scope: frame.scope,
         cursor_clip: frame.cursor_clip,
@@ -178,7 +188,7 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     session.flush();
     let mut painter = RowPainter::default();
     let all = [bass, keys];
-    let mut frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     let rows: Vec<(&str, Change, u64)> = vec![
         ("the first paint", Box::new(|_, _| {}), 2),
         ("nothing changed, with a clip file that is not there", Box::new(|_, _| {}), 0),
@@ -197,6 +207,9 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
         ("the clip the set started at", Box::new(move |_, frame| _ = frame.chosen.insert(riff, Member::Primary)), 1),
         ("the loop", Box::new(|_, frame| frame.looped = Some((1.0, 3.0))), 2),
         ("the scope", Box::new(|_, frame| frame.scope = Some((0.0, 6.0))), 2),
+        ("the bar lines", Box::new(|_, frame| frame.lines = vec![(0.0, true), (1.0, false), (2.0, false)]), 2),
+        ("the bar lines of a window that counts from another beat", Box::new(|_, frame| frame.lines = vec![(0.0, false), (1.0, true), (2.0, false)]), 2),
+        ("the same bar lines", Box::new(|_, _| {}), 0),
         (
             "a linked copy of a clip",
             Box::new(move |session, _| {
@@ -221,8 +234,14 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
             }),
             1,
         ),
-        ("the left beat", Box::new(|_, frame| frame.axis.left = 1.0), 2),
-        ("the zoom", Box::new(|_, frame| frame.axis.zoom = 3.0), 2),
+        ("the left beat", Box::new(|_, frame| frame.axis = TimeAxis::plain(1.0, 2.0)), 2),
+        ("the zoom", Box::new(|_, frame| frame.axis = TimeAxis::plain(1.0, 3.0)), 2),
+        ("a time fold closes", Box::new(|_, frame| frame.axis = TimeAxis::new(1.0, 3.0, &[Jump(2.0, 6.0, 1.0)])), 2),
+        ("the same fold", Box::new(|_, frame| frame.axis = TimeAxis::new(1.0, 3.0, &[Jump(2.0, 6.0, 1.0)])), 0),
+        ("the start of the fold", Box::new(|_, frame| frame.axis = TimeAxis::new(1.0, 3.0, &[Jump(3.0, 6.0, 1.0)])), 2),
+        ("the end of the fold", Box::new(|_, frame| frame.axis = TimeAxis::new(1.0, 3.0, &[Jump(3.0, 7.0, 1.0)])), 2),
+        ("the width of the fold", Box::new(|_, frame| frame.axis = TimeAxis::new(1.0, 3.0, &[Jump(3.0, 7.0, 2.0)])), 2),
+        ("the fold opens", Box::new(|_, frame| frame.axis = TimeAxis::plain(1.0, 3.0)), 2),
         ("a part", Box::new(move |session, _| patch(session, keys, json!({ "volume": -6 }))), 1),
     ];
     for (what, change, want) in rows {
@@ -240,7 +259,7 @@ fn a_subproject_in_a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     let (host, other) = (add(&mut session, "Song"), add(&mut session, "Other"));
     let block = clip(&mut session, host, json!({ "start": 8, "length": 8, "nest": bridge }));
     let mut painter = RowPainter::default();
-    let mut frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     frame.blocks.push(InPlace { part: inner, row: host, from: 8.0, to: 16.0, shift: 8.0, clip: block });
     let rows: Vec<(&str, Change, [u64; 2])> = vec![
         ("the first paint", Box::new(|_, _| {}), [1, 1]),
@@ -309,7 +328,7 @@ fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() 
         at.graph = std::sync::Arc::new(crate::model::graph::PartGraph::default());
     }
     session.flush();
-    let frame = Frame { axis: TimeAxis { left: 0.0, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     assert_eq!(paint_bodies(&mut RowPainter::default(), &mut session, 1, &[drums, keys], &frame), 2, "the timelines of both folders");
     assert_eq!(paint(&mut RowPainter::default(), &session, &[drums, keys]), 2, "the heads of both folders");
 }
@@ -320,7 +339,7 @@ fn each_window_keeps_its_own_rows() {
     let bass = add(&mut session, "Bass");
     clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
     let mut painter = RowPainter::default();
-    let frame = |left| Frame { axis: TimeAxis { left, zoom: 2.0 }, looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let frame = |left| Frame { axis: TimeAxis::plain(left, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
     let (a, b) = (frame(0.0), frame(8.0));
     let draws = [
         (1, &a, 1, "window A, the first time"),
@@ -354,7 +373,7 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     let sources = Sources { known: &known, ..sources(&look, &routes, &places) };
     let chosen = HashMap::new();
     let timeline = Timeline {
-        axis: TimeAxis { left: 0.0, zoom: 2.0 },
+        axis: TimeAxis::plain(0.0, 2.0),
         width: 40,
         lines: &[],
         looped: None,
@@ -377,16 +396,9 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 8] = [
+    let cases: [(&str, Shows, Decline); 5] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
-        ("a subproject", |_, shown| shown.map.nest = Some(1), Decline::Nested),
-        (
-            "a closed fold of time",
-            |_, shown| shown.map.time_folds.push(TimeFold { from: 0.0, to: 4.0, cells: 1, label: String::new(), fold: None, region: None }),
-            Decline::Folds,
-        ),
-        ("a closed block fold", |_, shown| shown.map.blocks.push(BlockFold { fold: 1, parts: vec![shown.bass], from: 0.0, to: 4.0 }), Decline::Folds),
         (
             "a closed fold of parts in a part column without its folds",
             |_, shown| {
