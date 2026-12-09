@@ -55,7 +55,9 @@ end
 
 --- Make the surface of the window `win` now, at the size of the window,
 --- when paw has none of that size: an action over the boxes that Lua
---- runs before the first frame of the window then finds them.
+--- runs before the first frame of the window then finds them. A maker
+--- must not call it, and must not call `view:go`: paw refuses with an
+--- error, and the window shows it.
 function M.ready(win: contracts.Window)
   local place = paw.ui.arrange().nodes[win as LayoutModule.Node]
   if place and win.view then
