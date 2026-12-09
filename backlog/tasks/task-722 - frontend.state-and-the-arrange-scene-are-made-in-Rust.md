@@ -1,9 +1,10 @@
 ---
 id: TASK-722
 title: frontend.state and the arrange scene are made in Rust
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T18:19:00Z'
+updated_date: '2026-12-09T07:11:00Z'
 labels:
   - agent:builder
 milestone: m-23
