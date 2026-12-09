@@ -951,10 +951,9 @@ function M.titlebar(buf: contracts.Buf, opts: TitlebarOptions): contracts.Buf
   local g = paw.draw.g
   local focused = opts.focused == true
   local right = opts.right and tostring(opts.right) or ""
-  -- What the winbar (`paw.statusline`) adds, at the end of the state.
   local winbar = paw.statusline and M.drawing and paw.statusline.winbar(M.drawing, focused)
   if winbar then right = right ~= "" and (winbar .. "  " .. right) or winbar end
-  local bar = api.ui_titlebar(buf.width, {
+  local laid = api.ui_titlebar(buf.width, {
     name = opts.name and tostring(opts.name) or nil,
     pill = opts.pill and {tostring(opts.pill[1]), opts.pill[2]} or nil,
     context = opts.context and tostring(opts.context) or nil,
@@ -964,8 +963,8 @@ function M.titlebar(buf: contracts.Buf, opts: TitlebarOptions): contracts.Buf
     mark = g.mark,
     ellipsis = g.ellipsis,
   })
-  buf:fill(0, 0, buf.width, 1, " ", bar.plain)
-  for _, piece in ipairs(bar.pieces) do
+  buf:fill(0, 0, buf.width, 1, " ", laid.plain)
+  for _, piece in ipairs(laid.pieces) do
     buf:text(piece.x, 0, piece.text, piece.group)
   end
   return buf:sub(0, 1, buf.width, buf.height - 1)
