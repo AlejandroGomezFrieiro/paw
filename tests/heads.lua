@@ -217,7 +217,7 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 140, height = 3 },
     { width = 140, height = 3, ascii = true },
     { width = 100, height = 2, ascii = true },
-    { width = 100, height = 4, declined = "a head that names its input" },
+    { width = 100, height = 4 },
     { width = 100, height = 3, before = "held" },
     { width = 100, height = 3, before = "master" },
     { width = 140, height = 3, before = "two" },
@@ -243,6 +243,33 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     eq(kernel.hits, lua.hits, "the cells of the heads that a press reaches at " .. what)
     if case.before == "two" then eq(#head_hits(), 2, "two windows drew their heads") end
   end
+end)
+
+test("the painter of the kernel names the input of a part and shows its level as the view does", function()
+  fresh()
+  paw.cmd("view.only")
+  T.after(function() paw.ui.views:get("arrange").kernel_paints = true end)
+  local guitar = paw.add_part({ name = "Guitar" })
+  guitar.input = "1"
+  paw.opt.part_height = 4
+  paw.flush()
+  local function same(what)
+    local lua, kernel, declined = frames(100)
+    eq(declined, nil, "what the painter declines " .. what)
+    eq(kernel.text, lua.text, "the text " .. what)
+    eq(kernel.cells, lua.cells, "the cells " .. what)
+    return kernel.text
+  end
+  local text = table.concat(same("with no input device"), "\n")
+  eq(text:find("no input · 1", 1, true) ~= nil, true, "the head says that no device is open")
+  paw.api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+  T.after(function() paw.api.engine_restart({}) end)
+  T.until_(function() return paw.audio.level(guitar:get()) > 0.1 end, "the input to arrive")
+  text = table.concat(same("with the test input"), "\n")
+  eq(text:find("test signal", 1, true) ~= nil, true, "the head names the device that opened")
+  guitar.armed = true
+  paw.flush()
+  same("with the part armed")
 end)
 
 test("the painter of the kernel draws the first frame of a part of a color that nothing drew yet", function()

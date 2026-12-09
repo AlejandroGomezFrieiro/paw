@@ -13,7 +13,8 @@ use paw_scene::props::Jump;
 use crate::grid::{KernelPart, Rect, Style};
 use crate::model::graph::Routes;
 use crate::model::{Id, Project};
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, FoldPaint, FoldTarget, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
+use crate::session::short_device_name;
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
 use crate::view_state::{WindowId, group_folded};
 
@@ -415,7 +416,8 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let folds_over = FoldsOver { paint, rows: &rows, map: &map, axis, at: (lanes_x, y), area: lanes };
     folds_over.draw(&mut grid, &session.doc.project, &look, &styles);
     let glyphs = MeterGlyphs { full: look.meter_full, half: look.meter_half, off: first(&look.meter_off), upper: first(&look.upper), ascii: look.ascii };
-    let meters = meters_of(&painted, paint, (heads_x, y), clip, &glyphs);
+    let mut meters: Vec<LiveOverlay> = meters_of(&painted, paint, (heads_x, y), clip, &glyphs).into_iter().map(LiveOverlay::Meter).collect();
+    meters.extend(inputs_of(&painted, &session.doc.project, (heads_x, y), clip, &look).map(LiveOverlay::Input));
     drop(grid);
     drop(highlights);
     drop(session);
@@ -588,6 +590,18 @@ fn meters_of(painted: &[PaintedRow], paint: &PaintWindow, at: (i32, i32), clip: 
         .collect()
 }
 
+/// The levels at the audio inputs of the heads of `painted`, with the
+/// heads from the column and the line `at` of the screen.
+fn inputs_of<'a>(painted: &'a [PaintedRow], project: &'a Project, at: (i32, i32), clip: Rect, look: &'a Look) -> impl Iterator<Item = InputLevel> + 'a {
+    let (heads_x, y) = at;
+    painted.iter().filter_map(move |row| {
+        let cell = row.head.input?;
+        let channels = project.part(row.row.part)?.input()?;
+        let rect = Rect { x: heads_x + 1 + cell.x, y: y + row.row.y + cell.y, w: cell.w, h: cell.h };
+        Some(InputLevel { rect, clip, channels, dot: look.dot.clone(), eighths: look.eighths.clone() })
+    })
+}
+
 /// The time out of the scope `scope` over the cells of `boxes` (in the
 /// columns of the timeline and the lines of the window), as the view draws
 /// it over what it puts over the rows: dimmed before the scope, blank
@@ -617,14 +631,12 @@ fn scope_fills(scope: Span, boxes: &[Rect], place: Place<'_>) -> Vec<Fill> {
     fills
 }
 
-/// Draw the meters of a window as `overlays` says, and give how many are
-/// live parts of the screen.
-fn show_meters(sh: &Shared, meters: Vec<Meter>, overlays: Overlays) -> usize {
+/// Draw the meters and the input levels of a window as `overlays` says,
+/// and give how many are live parts of the screen.
+fn show_meters(sh: &Shared, meters: Vec<LiveOverlay>, overlays: Overlays) -> usize {
     match overlays {
         Overlays::Kept => 0,
-        Overlays::Live | Overlays::Cells => {
-            meters.into_iter().filter(|meter| show_live(sh, LiveOverlay::Meter(meter.clone()), overlays == Overlays::Live)).count()
-        }
+        Overlays::Live | Overlays::Cells => meters.into_iter().filter(|meter| show_live(sh, meter.clone(), overlays == Overlays::Live)).count(),
     }
 }
 
@@ -725,6 +737,32 @@ functions! {
             kept.remove(&paint.window);
         }
         Ok(painted)
+    }
+    /// What the part `part` takes in, in a few words, as its head names
+    /// it: `UR22mkII · 1/2` for audio, `MIDI · Keystation · ch 1` for MIDI
+    /// from one port. Nil for a part that takes nothing in particular: no
+    /// audio, and MIDI from every port.
+    fn part_input_label(_, sh, part: Id) -> Option<String> {
+        let session = sh.session.borrow();
+        let shown = session.doc.project.part(part);
+        Ok(shown.and_then(|shown| session.input_label(shown.input().map(|input| input.to_string()).as_deref(), shown.midi_input())))
+    }
+    /// The name of a device, made short enough for a part head: the name
+    /// of the maker goes when a model number follows it, and a number at
+    /// the end goes too (`Steinberg UR22mkII 0` gives `UR22mkII`). Nil for
+    /// no name or `none`.
+    fn device_short(_, _, name: Option<String>) -> Option<String> {
+        Ok(name.as_deref().and_then(short_device_name))
+    }
+    /// The short name of the input device, `input` for a device with no
+    /// name, nil when the engine has no input channel.
+    fn input_device_short(_, sh) -> Option<String> {
+        Ok(sh.session.borrow().input_device_short())
+    }
+    /// The level at the audio input channels `input` (`"1"` or `"1/2"`),
+    /// 0 to 1: the loudest of them. 0 for a spec that names no channel.
+    fn input_level(_, sh, input: String) -> f32 {
+        Ok(input.parse().map_or(0.0, |channels| sh.session.borrow().input_level(channels)))
     }
     /// Where the beat `beat` is in the beats of a view with the time folds
     /// `jumps` (`{ from, to, width }` each, in order of time, `width` in

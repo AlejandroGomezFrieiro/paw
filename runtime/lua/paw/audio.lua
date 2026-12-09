@@ -38,53 +38,23 @@ M.blocks = { 32, 64, 128, 256, 512, 1024, 2048 }
 --- the maker goes when a model number follows it, and a number at the end
 --- also goes.
 ---   "Steinberg UR22mkII 0" → "UR22mkII", "Bose NC 700 HP" → "Bose NC 700 HP"
-function M.short(name)
-  if not name or name == "" or name == "none" then return nil end
-  local words = {}
-  for word in name:gmatch("%S+") do
-    words[#words + 1] = word
-  end
-  if #words > 1 and words[#words]:match("^%d+$") then table.remove(words) end
-  if #words > 1 and words[2]:match("%a") and words[2]:match("%d") and not words[1]:match("%d") then
-    table.remove(words, 1)
-  end
-  local short = table.concat(words, " ")
-  if #short > 18 then short = short:sub(1, 17) .. "…" end
-  return short
-end
+M.short = api.device_short
 
 --- The input device's short name, or nil when there is none.
-function M.device()
-  local e = api.engine_get()
-  if e.input_channels == 0 then return nil end
-  return M.short(e.input_device) or "input"
-end
-
-local function midi_text(midi)
-  local port = midi.port and M.short(midi.port:match("^[^:]*:%s*(.+)$") or midi.port) or "all ports"
-  return midi.channel and (port .. " · ch " .. midi.channel) or port
-end
+M.device = api.input_device_short
 
 --- What a part takes in, in a few words: `UR22mkII · 1/2` for audio,
 --- `MIDI · Keystation · ch 1` for MIDI from one port. Nil for a part that
---- takes nothing in particular: no audio, and MIDI from everywhere.
-function M.label(t)
-  if t.input then return (M.device() or "no input") .. " · " .. t.input end
-  if t.midi_input then return "MIDI · " .. midi_text(t.midi_input) end
-  return nil
-end
+--- takes nothing in particular: no audio, and MIDI from everywhere. The
+--- head of the part names it so.
+function M.label(t) return api.part_input_label(t.id) end
 
 --- The level of the sound at the audio input of a part, 0 to 1. The part
 --- does not have to be armed or monitored. 0 for a part without
 --- an audio input.
-function M.level(t, levels)
+function M.level(t)
   if not t.input then return 0 end
-  levels = levels or M.levels()
-  local first, second = t.input:match("^(%d+)/?(%d*)$")
-  first = tonumber(first)
-  local level = levels[first] or 0
-  if second ~= "" then level = math.max(level, levels[tonumber(second)] or 0) end
-  return level
+  return api.input_level(t.input)
 end
 
 -- The engine's load as shown: its average, when that was taken, and the

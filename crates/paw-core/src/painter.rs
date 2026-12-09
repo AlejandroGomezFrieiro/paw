@@ -43,7 +43,7 @@ use crate::view_state::WindowId;
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
-pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
+pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
@@ -66,8 +66,6 @@ pub(crate) enum Decline {
     Kind,
     #[error("a frozen part")]
     Frozen,
-    #[error("a head that names its input")]
-    InputLine,
     #[error("a color whose highlight group is not set")]
     NoHue,
     #[error("a part column without its folds")]
@@ -399,6 +397,9 @@ impl RowPainter {
         let shown = {
             let mut hash = FxHasher::default();
             (row.name, colour, role).hash(&mut hash);
+            if part.input().is_some() {
+                session.input_device().hash(&mut hash);
+            }
             hash.finish()
         };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
@@ -556,5 +557,6 @@ fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name
         sends: routes.sends(part).iter().filter_map(|send| Some((name_of(send.target)?, send.level))).collect(),
         devices: part.devices().iter().map(|device| session.device_shown_name(device).to_string()).collect(),
         hue,
+        input_label: session.input_label(part.input().map(|input| input.to_string()).as_deref(), part.midi_input()),
     }
 }

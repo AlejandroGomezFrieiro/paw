@@ -174,7 +174,7 @@ fn source_head(part: &Part, lane: &ClipLane, row: ClipRow, width: u16, stripe: &
         }
         _ => canvas.text(area, 2, 0, &fit(&name, (chips_x - 4).max(1), &look.ellipsis), style),
     }
-    HeadCells { cells, hits: Vec::new(), meter: None }
+    HeadCells { cells, hits: Vec::new(), meter: None, input: None }
 }
 
 /// The cells of the row of the clip lane `lane` of the part of `row`.
@@ -282,7 +282,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
     if row.on {
         canvas.paint(area, Rect { x: 1, y: 0, w: i32::from(head_width) - 1, h: 1 }, None, "PartHeaderSel");
     }
-    let head = HeadCells { cells, hits: Vec::new(), meter: None };
+    let head = HeadCells { cells, hits: Vec::new(), meter: None, input: None };
     let body = lane_body(timeline, row.height, &boxes, names, sources);
     Ok((Rc::new(head), Rc::new(body)))
 }

@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use paw_scene::props::Jump;
 
 use crate::grid::{Grid, Rect, Style};
+use crate::model::InputChannels;
 use crate::model::Id;
 
 use super::time::cell;
@@ -235,12 +236,48 @@ fn held_cell(hold: f32, width: i32) -> i32 {
     ((level(hold) * f64::from(width)).floor() as i32).min(width - 1)
 }
 
+/// The level at the audio input of a part, in one cell of its head: a dot
+/// while it is under -60 dB, else a block of one to eight eighths of a
+/// cell, an eighth for each 7.5 dB (`level_glyph` of `paw.heads.pieces`).
+/// The level is that of the input whether or not the part hears it, so
+/// that a guitar shows before anything is armed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InputLevel {
+    pub rect: Rect,
+    pub clip: Rect,
+    pub channels: InputChannels,
+    pub dot: String,
+    pub eighths: Vec<String>,
+}
+
+impl InputLevel {
+    /// Draw the cell with the linear `level` of now on `grid`.
+    pub(crate) fn draw(&self, grid: &mut Grid, level: f32, styles: &dyn Fn(&str) -> Style) {
+        let (glyph, style) = if level <= FLOOR {
+            (self.dot.as_str(), "PartIndex")
+        } else {
+            let at = input_eighths(level);
+            (self.eighths.get(at - 1).map_or(" ", String::as_str), "Input")
+        };
+        grid.text(self.clip, self.rect.x, self.rect.y, glyph, styles(style));
+    }
+}
+
+/// How many eighths of a cell the level `level` (over -60 dB) fills, from
+/// 1 to 8.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the count is clamped from 1 to 8")]
+fn input_eighths(level: f32) -> usize {
+    let db = 20.0 * f64::from(level).log10();
+    (((db + 60.0) / 60.0 * 8.0).floor() + 1.0).clamp(1.0, 8.0) as usize
+}
+
 /// What moves on its own over a window that the painter drew: a live part
 /// of the screen that the kernel draws.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LiveOverlay {
     Playhead(Playhead),
     Meter(Meter),
+    Input(InputLevel),
 }
 
 impl LiveOverlay {
@@ -249,6 +286,7 @@ impl LiveOverlay {
         match self {
             Self::Playhead(playhead) => playhead.area.intersect(&playhead.clip),
             Self::Meter(meter) => meter.rect.intersect(&meter.clip),
+            Self::Input(input) => input.rect.intersect(&input.clip),
         }
     }
 }

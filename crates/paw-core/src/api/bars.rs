@@ -154,6 +154,10 @@ impl Shared {
                 let (hold, _) = self.screen.holds.borrow_mut().read(meter.part, left, right, self.clock.now().as_ms());
                 meter.draw(grid, Levels { left, right, hold }, &styles);
             }
+            LiveOverlay::Input(input) => {
+                let level = self.session.borrow().input_level(input.channels);
+                input.draw(grid, level, &styles);
+            }
         }
     }
 }
