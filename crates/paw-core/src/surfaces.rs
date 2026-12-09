@@ -102,6 +102,8 @@ pub(crate) struct Shown {
     pub focused: bool,
     /// The window is a box over the windows of the screen.
     pub overlay: bool,
+    /// Who takes the mouse of the window when it shows a surface.
+    pub mouse: SurfaceMouse,
 }
 
 /// What an action over the boxes did.
@@ -127,6 +129,7 @@ pub(crate) struct Surfaces {
     /// The windows whose view state changed since their last frame.
     moved: HashSet<SurfaceKey>,
     revision: u64,
+    pointers: pointer::Pointers,
 }
 
 /// What a frame draws of the window of a surface.
@@ -438,6 +441,7 @@ impl Surfaces {
         self.windows.retain(|key, _| key.seat != seat);
         self.shown.remove(&seat);
         self.moved.retain(|key| key.seat != seat);
+        self.pointers.close_seat(seat);
     }
 }
 
@@ -493,6 +497,10 @@ impl WindowSurface {
         }
     }
 }
+
+mod pointer;
+
+pub(crate) use pointer::{Held, SurfaceMouse};
 
 #[cfg(test)]
 mod tests;

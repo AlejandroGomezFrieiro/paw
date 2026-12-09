@@ -30,6 +30,7 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
 mod keys;
+mod mouse;
 mod reader;
 
 use std::collections::HashMap;
@@ -599,6 +600,12 @@ impl<'a> Reactor<'a> {
     /// A terminal's keys, pointer and size, in its own seat.
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
+        if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
+            let seat = self.shared.view_state.borrow().seat();
+            if self.kernel_mouse(seat, &mouse::Mouse { kind, button, x: *x, y: *y, mods }) {
+                return;
+            }
+        }
         if !matches!(event, InputEvent::Key(_) | InputEvent::CellSize(..)) {
             self.give_to_lua(self.shared.view_state.borrow().seat());
         }

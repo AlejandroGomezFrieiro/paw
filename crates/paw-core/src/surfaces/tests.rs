@@ -4,7 +4,7 @@
 use paw_scene::cells::Color;
 use paw_scene::surface::{Motion, Only, Surface, SurfaceBox};
 
-use super::{Acted, Shown, SurfaceKey, Surfaces};
+use super::{Acted, Shown, SurfaceKey, SurfaceMouse, Surfaces};
 use crate::grid::{Rect, Style};
 
 const VIEW: &str = "cards";
@@ -35,7 +35,7 @@ fn shown(key: SurfaceKey, surface: Surface) -> Surfaces {
 }
 
 fn window(area: Rect, surface: Option<u64>) -> Shown {
-    Shown { area, view: VIEW.into(), background: None, surface, focused: false, overlay: false }
+    Shown { area, view: VIEW.into(), background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
 }
 
 fn ground(index: u8) -> Style {

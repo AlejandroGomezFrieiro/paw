@@ -544,6 +544,7 @@ local record contracts
     operator_shown: function(self: View): boolean
     on_key: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
+    on_box: function(self: View, id: integer, e: MouseEvent)
     on_show: function(self: View)
     on_hide: function(self: View)
     on_close: function(self: View)

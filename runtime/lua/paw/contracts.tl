@@ -811,6 +811,10 @@ local record contracts
     --- Gets the keys that have no mapping. True when it took the key.
     on_key: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
+    --- A press on the box `id` of the surface of the view, or a move of a
+    --- drag after it (no `id` off the boxes). The kernel puts the cursor on
+    --- the box first. A view with `on_mouse` gets each event there instead.
+    on_box: function(self: View, id: integer, e: MouseEvent)
     on_show: function(self: View)
     on_hide: function(self: View)
     on_close: function(self: View)

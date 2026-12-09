@@ -270,3 +270,120 @@ test("an operator with a motion of a surface moves the cursor and edits nothing"
     "the motion moves the cursor, and makes no undo step"
   )
 end)
+
+--- The presses on boxes that the view `surface_boxes` heard: the id and
+--- the kind of each.
+local heard = {}
+
+paw.ui.view("surface_boxes", {
+  title = "Boxes",
+  surface = function() return page("boxes", 20) end,
+  on_box = function(_, id, e) heard[#heard + 1] = { id or false, e.kind } end,
+})
+
+paw.ui.view("surface_own_mouse", {
+  title = "Own mouse",
+  surface = function() return page("own", 20) end,
+  on_mouse = function(_, e) heard[#heard + 1] = { false, e.kind } end,
+})
+
+--- An event of the mouse at the screen cell `x`, `y`.
+local function mouse(kind, x, y)
+  return { kind = kind, button = kind:find("scroll") and "" or "left", x = x, y = y, mods = "" }
+end
+
+--- The screen cell of the first `text` of the screen shown last: its
+--- column and row, from 0.
+local function cell_of(text)
+  for y, row in ipairs(api.ui_screen_snapshot().text) do
+    local x = row:find(text, 1, true)
+    if x then return x - 1, y - 1 end
+  end
+end
+
+--- The calls into Lua of `calls` for the mouse and for its frame.
+local function lua_calls(calls)
+  return { calls.mouse, calls.box_press, calls.render, calls.render_view, calls.moved, calls.close_turn }
+end
+
+test("the wheel over a surface scrolls it in the kernel, with no call into Lua", function()
+  shown("surface_keys")
+  T.input({})
+  local x, y = cell_of("line 1 ")
+  T.input({ mouse("scroll_down", x, y) })
+  local calls = T.input({ mouse("scroll_down", x, y) })
+  eq(lua_calls(calls), { 0, 0, 0, 0, 0, 0 }, "the calls into Lua")
+  eq({ cell_of("line 7 ") }, { x, y }, "three lines a notch")
+end)
+
+test("a press on a box of a surface puts the cursor on it and calls on_box of the view once", function()
+  shown("surface_boxes")
+  heard = {}
+  T.input({})
+  local x, y = cell_of("line 3 ")
+  local calls = T.input({ mouse("down", x, y), mouse("up", x, y) })
+  eq(
+    { calls.mouse, calls.box_press, api.surface_cursor(L.current().id), heard },
+    { 0, 1, 3, { { 3, "down" } } },
+    "one call"
+  )
+end)
+
+test("a drag after a press on a box of a surface calls on_box for each move", function()
+  shown("surface_boxes")
+  heard = {}
+  T.input({})
+  local x, y = cell_of("line 2 ")
+  local calls =
+    T.input({ mouse("down", x, y), mouse("drag", x, y + 2), mouse("drag", x + 30, y + 2), mouse("up", x, y) })
+  eq(
+    { calls.mouse, calls.box_press, heard },
+    { 0, 3, { { 2, "down" }, { 4, "drag" }, { false, "drag" } } },
+    "the calls"
+  )
+end)
+
+test("a view of a surface with on_mouse gets each event of the mouse", function()
+  shown("surface_own_mouse")
+  heard = {}
+  T.input({})
+  local x, y = cell_of("line 3 ")
+  local calls = T.input({ mouse("down", x, y), mouse("up", x, y), mouse("scroll_down", x, y) })
+  eq(
+    { calls.mouse, calls.box_press, heard },
+    { 3, 0, { { false, "down" }, { false, "up" }, { false, "scroll_down" } } },
+    "the calls"
+  )
+end)
+
+test("a listener of mouse hears an event over a surface that the kernel took", function()
+  shown("surface_keys")
+  T.input({})
+  local kinds = {}
+  local id = paw.on("mouse", function(e) kinds[#kinds + 1] = e.kind end)
+  T.after(function() paw.off(id) end)
+  local x, y = cell_of("line 2 ")
+  local calls = T.input({ mouse("scroll_down", x, y) })
+  eq({ calls.mouse, kinds }, { 0, { "scroll_down" } }, "the kernel took it, and the listener heard it")
+end)
+
+test("the hover over a selected box of a surface keeps the style of the selection", function()
+  shown("surface_keys")
+  local win = L.current().id
+  T.input({})
+  local x, y = cell_of("line 2 ")
+  local function row() return api.ui_screen_snapshot().cells[y + 1] end
+  api.surface_select(win, { 2 })
+  T.input({})
+  local selected = row()
+  T.input({ mouse("move", x, y) })
+  local both = row()
+  api.surface_select(win, {})
+  T.input({})
+  local hovered = row()
+  eq(
+    { both ~= selected, both ~= hovered },
+    { true, true },
+    "the hover adds its underline to the background of the selection"
+  )
+end)

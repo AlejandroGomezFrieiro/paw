@@ -165,6 +165,23 @@ Two more functions change what a view shows:
 | `paw.surface.forget(view)` | Takes the surfaces of the view away: what `paw.surface.set` gave, and what its maker gave each window |
 | `paw.api.surface_select(window, ids)` | Shows the boxes `ids` of the window as selected |
 
+#### The mouse over a surface
+
+paw takes the mouse over a window of a surface itself, with no Lua code, in the way the table shows:
+
+| Event | What it does |
+| --- | --- |
+| The wheel | Scrolls the window by three rows or three columns |
+| A move | Puts the hover on the box under the pointer |
+| A press on a box | Puts the cursor on the box. A window without the keyboard gets it. |
+| A press off the boxes | Goes to Lua, as in a window of another view |
+
+A view with `on_box(self, id, event)` hears each press on a box, after paw puts the cursor there. It also hears each move of a drag that starts on a box, with no `id` when the pointer is off the boxes. `event.kind` is `down` or `drag`, and `event.x` and `event.y` give the cell of the screen.
+
+A view with `on_mouse` takes each event of the mouse over its windows itself, as a view without a surface does.
+
+To see each event of the mouse, also the ones that paw takes, listen for the event `mouse` with `paw.on("mouse", fn)`. It gives the seat, `kind`, `button`, `x`, `y` and `mods`.
+
 ### Pictures
 
 Where the terminal shows pictures, a view can keep a rectangle of its buffer for pixels under its cells, and it draws cells there only when it cannot show pixels.

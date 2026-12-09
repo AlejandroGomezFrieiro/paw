@@ -1814,6 +1814,7 @@ function M.render_screen(buf: Buf)
       elseif win and paw.surface and paw.surface.shows(r.name) then
         window.surface = win.id
         window.focused = focused or nil
+        window.mouse = view.on_mouse and "view" or view.on_box and "box" or nil
       elseif follower and not view.live_part then
         window.late_stamp = true
       elseif not view.live_part then
@@ -2026,6 +2027,23 @@ local function route(event: MouseEvent)
   -- A press on a window's top row that the window did not hold drags the
   -- border above it.
   if border and not paw.mouse.gesture() then hold_border(event, border, true) end
+end
+
+--- @internal
+--- A press on the box `id` of the window `win` of a surface, which the
+--- kernel took, or a move of a drag after it (`paw._kernel.box_press`): the
+--- window gets the keyboard, and the view hears the box in `on_box`. A
+--- drag off the boxes gives no `id`.
+function M.box_pressed(win: integer, id: integer, event: MouseEvent)
+  local w = L.find_id(M.layout, win)
+  if not w then return end
+  if event.kind == "down" and focusable(w.view) and not M.float then L.enter(w) end
+  local view = M.views:get(w.view)
+  if view and view.on_box then
+    L.bind(w)
+    view:on_box(id, event)
+  end
+  L.settle()
 end
 
 --- Send a mouse event to the view under the pointer, with coordinates

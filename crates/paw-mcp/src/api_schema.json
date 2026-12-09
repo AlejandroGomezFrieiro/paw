@@ -3526,6 +3526,10 @@
         "description": "The stamp of the window comes from Lua when the windows before it\nare composed (`stamp_of`): the window takes its time from one of\nthem.",
         "type": "boolean"
       },
+      "mouse": {
+        "$ref": "#/$defs/SurfaceMouse",
+        "description": "Who takes the mouse of a window that shows a surface: the kernel\n(the default), the kernel and `on_box` of the view, or the view."
+      },
       "overlay": {
         "default": false,
         "description": "The window is a box over the windows of the screen (a float, a\nhover, the hints of the keys, a menu).",
@@ -4697,6 +4701,12 @@
   "KernelCalls": {
     "description": "How many times the kernel called each entry point of\n`paw._kernel`, how many calls the cap of the Lua heap refused,\nand how many change events it gave to Lua.",
     "properties": {
+      "box_press": {
+        "description": "A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "close_turn": {
         "description": "The end of a turn: the events, the hooks and the scenes.",
         "format": "uint64",
@@ -4916,6 +4926,7 @@
       "paste",
       "cmdline_paste",
       "mouse",
+      "box_press",
       "resize",
       "focus",
       "timer",
@@ -12539,6 +12550,26 @@
       "to"
     ],
     "type": "object"
+  },
+  "SurfaceMouse": {
+    "description": "Who takes the mouse of a window of a surface.",
+    "oneOf": [
+      {
+        "const": "kernel",
+        "description": "The kernel: the wheel scrolls, a move puts the hover on a box, and\na press puts the cursor on a box.",
+        "type": "string"
+      },
+      {
+        "const": "box",
+        "description": "The kernel, and a press on a box calls `on_box` of the view once,\nand each move of a drag after it once.",
+        "type": "string"
+      },
+      {
+        "const": "view",
+        "description": "The view: each event goes to its `on_mouse`.",
+        "type": "string"
+      }
+    ]
   },
   "TabRowIn": {
     "additionalProperties": false,

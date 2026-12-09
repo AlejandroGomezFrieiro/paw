@@ -314,6 +314,25 @@ pub(crate) struct FilesChanged {
     pub paths: Vec<PathBuf>,
 }
 
+/// An event of the mouse of a seat, as the terminal sent it: what
+/// happened (`down`, `up`, `drag`, `move`, `scroll_up` and the other
+/// scrolls), the button, the cell and the held modifiers. A listener
+/// hears each one, also when the kernel took it.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct MouseHeard {
+    pub seat: u64,
+    pub kind: String,
+    pub button: String,
+    pub x: u32,
+    pub y: u32,
+    pub mods: String,
+}
+
+impl MouseHeard {
+    /// The name of the event.
+    pub(crate) const NAME: &str = "mouse";
+}
+
 /// The edit cursor of a seat moved: where it is now. A seat other than
 /// the one of the turn moved its cursor in a turn of its own.
 #[derive(Debug, Clone, Serialize)]
@@ -542,6 +561,8 @@ pub(crate) enum KernelEvent {
     ScopeChanged(ScopeChanged),
     #[serde(rename = "mode.changed")]
     ModeChanged(ModeChanged),
+    #[serde(rename = "mouse")]
+    Mouse(MouseHeard),
 }
 
 /// The value of a column of the change list (`paw.api.events_take`) that
@@ -581,7 +602,7 @@ impl KernelEvent {
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
-            E::OptionChanged(_) | E::ModeChanged(_) => return None,
+            E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) => return None,
         })
     }
 }

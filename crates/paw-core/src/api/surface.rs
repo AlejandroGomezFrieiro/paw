@@ -10,7 +10,7 @@ use paw_scene::surface::Surface;
 use crate::grid::Rect;
 use crate::keymap::{BoxAction, box_only};
 use crate::messages::Level;
-use crate::surfaces::{Acted, Shown, SurfaceKey};
+use crate::surfaces::{Acted, Shown, SurfaceKey, SurfaceMouse};
 use crate::view_state::WindowId;
 
 use super::typed::Raw;
@@ -99,13 +99,13 @@ fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>) {
 /// Keep a window of the whole frame of the seat whose turn it is, in the
 /// order of the screen: what a frame of a move and the pointer read.
 /// `overlay` tells that the window is a box over the others.
-pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bool) {
+pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bool, mouse: SurfaceMouse) {
     let seat = sh.view_state.borrow().seat();
     let (surface, focused) = match window.content {
         crate::compose::Content::Surface { window, focused } => (Some(window), focused),
         _ => (None, false),
     };
-    let shown = Shown { area: window.area, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay };
+    let shown = Shown { area: window.area, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay, mouse };
     sh.surfaces.borrow_mut().composed(seat, shown);
 }
 

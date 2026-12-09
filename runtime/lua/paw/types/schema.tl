@@ -455,6 +455,13 @@ local record schema
     "percussive"
   end
 
+  --- Who takes the mouse of a window of a surface.
+  enum SurfaceMouse
+    "kernel"
+    "box"
+    "view"
+  end
+
   --- Whether a derived take is what its producer makes now.
   enum TakeFreshness
     "fresh"
@@ -1474,6 +1481,9 @@ local record schema
     --- are composed (`stamp_of`): the window takes its time from one of
     --- them.
     late_stamp: boolean
+    --- Who takes the mouse of a window that shows a surface: the kernel
+    --- (the default), the kernel and `on_box` of the view, or the view.
+    mouse: SurfaceMouse
     --- The window is a box over the windows of the screen (a float, a
     --- hover, the hints of the keys, a menu).
     overlay: boolean
@@ -1807,6 +1817,8 @@ local record schema
   --- `paw._kernel`, how many calls the cap of the Lua heap refused,
   --- and how many change events it gave to Lua.
   record KernelCalls
+    --- A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.
+    box_press: integer
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer
     --- A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.
@@ -4533,6 +4545,7 @@ local record schema
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
     type StretchMode = StretchMode
+    type SurfaceMouse = SurfaceMouse
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp

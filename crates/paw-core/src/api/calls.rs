@@ -172,6 +172,7 @@ entries! {
     Paste paste Input "pasting" "Text pasted into a terminal.";
     CmdlinePaste cmdline_paste Reserved "pasting into the command line" "Text pasted into the command line while the Lua heap is over its cap.";
     Mouse mouse Input "the mouse" "A click, a drag or a scroll of the mouse.";
+    BoxPress box_press Input "a box of a surface" "A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.";
     Resize resize Free "a new size of the screen" "A new size of a terminal.";
     Focus focus Free "the focus of the desktop" "A terminal that got or lost the focus of the desktop.";
     Timer timer Guarded "a timer" "A timer of Lua that fired.";

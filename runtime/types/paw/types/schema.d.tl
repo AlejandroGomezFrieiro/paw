@@ -390,6 +390,12 @@ local record schema
     "percussive"
   end
 
+  enum SurfaceMouse
+    "kernel"
+    "box"
+    "view"
+  end
+
   enum TakeFreshness
     "fresh"
     "stale"
@@ -1052,6 +1058,7 @@ local record schema
     h: integer
     key: string
     late_stamp: boolean
+    mouse: SurfaceMouse
     overlay: boolean
     small: string
     stamp: string
@@ -1265,6 +1272,7 @@ local record schema
   end
 
   record KernelCalls
+    box_press: integer
     close_turn: integer
     cmdline_key: integer
     cmdline_paste: integer
@@ -2909,6 +2917,7 @@ local record schema
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
     type StretchMode = StretchMode
+    type SurfaceMouse = SurfaceMouse
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp

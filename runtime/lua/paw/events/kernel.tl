@@ -240,6 +240,19 @@ local record kernel
       paths: {string}
    end
 
+   --- An event of the mouse of a seat, as the terminal sent it: what
+   --- happened (`down`, `up`, `drag`, `move`, `scroll_up` and the other
+   --- scrolls), the button, the cell and the held modifiers. A listener
+   --- hears each one, also when the kernel took it.
+   record MouseHeard is Payload
+      seat: integer
+      kind: string
+      button: string
+      x: integer
+      y: integer
+      mods: string
+   end
+
    --- The edit cursor of a seat moved: where it is now. A seat other than
    --- the one of the turn moved its cursor in a turn of its own.
    record CursorMoved is Payload
@@ -379,6 +392,7 @@ local record kernel
    option_changed: events.Event<OptionChanged>
    scope_changed: events.Event<ScopeChanged>
    mode_changed: events.Event<ModeChanged>
+   mouse: events.Event<MouseHeard>
    --- The change list of one delivery, once, before the events by name.
    changes: events.Event<Changes>
 end
@@ -438,6 +452,7 @@ kernel.selection_changed = events.event("selection.changed")
 kernel.option_changed = events.event("option.changed")
 kernel.scope_changed = events.event("scope.changed")
 kernel.mode_changed = events.event("mode.changed")
+kernel.mouse = events.event("mouse")
 kernel.changes = events.event("changes")
 
 return kernel

@@ -525,6 +525,13 @@ function K.mouse(event)
   paw.ui.mouse(event)
 end
 
+--- A press on a box of a surface that the kernel took, or a move of a
+--- drag after it.
+function K.box_press(win, id, event)
+  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  paw.ui.box_pressed(win, id, event)
+end
+
 --- The terminal or the window got the focus of the desktop, or lost it.
 function K.focus(on)
   paw.ui.has_focus = on

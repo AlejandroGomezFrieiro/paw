@@ -72,6 +72,10 @@ pub(crate) struct FrameWindow {
     /// hover, the hints of the keys, a menu).
     #[serde(default)]
     pub overlay: bool,
+    /// Who takes the mouse of a window that shows a surface: the kernel
+    /// (the default), the kernel and `on_box` of the view, or the view.
+    #[serde(default)]
+    pub mouse: crate::surfaces::SurfaceMouse,
 }
 
 /// A window of a frame that is not possible.
@@ -144,7 +148,7 @@ impl TryFrom<FrameWindow> for Window {
     type Error = WindowError;
 
     fn try_from(window: FrameWindow) -> Result<Self, WindowError> {
-        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused, overlay: _ } = window;
+        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused, overlay: _, mouse: _ } = window;
         let edge = match (edge, border, title) {
             (None, None, None) => WindowEdge::None,
             (Some(Edge::Rule), None, None) => WindowEdge::Rule,
@@ -568,6 +572,7 @@ mod tests {
             surface: None,
             focused: false,
             overlay: false,
+            mouse: Default::default(),
         };
         let cases = [
             (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::EdgeWithoutBox("v".into())),
