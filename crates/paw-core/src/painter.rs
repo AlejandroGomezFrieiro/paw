@@ -41,7 +41,7 @@ use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
-pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
+pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
@@ -216,18 +216,7 @@ impl Look {
     /// The color of `part` (`paw.draw.colour_of`): its own color, else
     /// the color of its group, else a color by its place in the part list.
     fn colour<'a>(&'a self, project: &'a Project, part: &'a Part) -> &'a str {
-        let mut at = part;
-        for _ in 0..GROUP_DEPTH {
-            if at.color.as_deref().is_some_and(is_colour) {
-                break;
-            }
-            match at.parent.and_then(|group| project.part(group)).filter(|group| is_group(group)) {
-                Some(group) => at = group,
-                None => break,
-            }
-        }
-        let index = project.parts.iter().position(|p| p.id() == at.id()).map_or(0, |i| i + 1);
-        colour_by_place(at.color.as_deref(), index, &self.hues).expect("a look has hues: `Look::of` refuses a view without them")
+        part_colour(project, part, &self.hues).expect("a look has hues: `Look::of` refuses a view without them")
     }
 
     /// The block of `n` eighths of a cell, from 1 to 8.
@@ -263,6 +252,24 @@ fn eighths(text: &str) -> Result<Vec<String>, Decline> {
     if blocks.len() == 8 { Ok(blocks) } else { Err(Decline::NoLook) }
 }
 
+/// The color of `part` (`paw.draw.colour_of`): its own color, else the
+/// color of its group, else the color of `hues` by its place in the part
+/// list. None when `hues` is empty.
+pub(crate) fn part_colour<'a>(project: &'a Project, part: &'a Part, hues: &'a [String]) -> Option<&'a str> {
+    let mut at = part;
+    for _ in 0..GROUP_DEPTH {
+        if at.color.as_deref().is_some_and(is_colour) {
+            break;
+        }
+        match at.parent.and_then(|group| project.part(group)).filter(|group| is_group(group)) {
+            Some(group) => at = group,
+            None => break,
+        }
+    }
+    let index = project.parts.iter().position(|p| p.id() == at.id()).map_or(0, |i| i + 1);
+    colour_by_place(at.color.as_deref(), index, hues)
+}
+
 /// The color of a part in no group, with the color `own`, at place
 /// `index` (from 1) of the part list, as `paw.draw.colour_of` gives it:
 /// its own color, else the hue of its place. None when `hues` is empty.
@@ -274,12 +281,12 @@ pub(crate) fn colour_by_place<'a>(own: Option<&'a str>, index: usize, hues: &'a 
 const GROUP_DEPTH: usize = 64;
 
 /// Whether `part` is a folder: a group with no strip of its own.
-fn is_folder(part: &Part) -> bool {
+pub(crate) fn is_folder(part: &Part) -> bool {
     part.graph.head.is_none()
 }
 
 /// Whether `part` is a group (`paw.groups.is_group`): a bus, or a folder.
-fn is_group(part: &Part) -> bool {
+pub(crate) fn is_group(part: &Part) -> bool {
     part.role() == Some(Role::Bus) || is_folder(part)
 }
 
@@ -511,8 +518,7 @@ fn head_role(project: &Project, routes: &Routes, part: &Part, place: Option<Id>)
     }
     if part.role() == Some(Role::Bus) {
         let id = part.id();
-        let fed = project.parts.iter().flat_map(|from| from.send_nodes()).filter(|&(node, _)| routes.send_target(node) == Some(id)).count();
-        return HeadRole::Bus { fed };
+        return HeadRole::Bus { fed: routes.sends_into(project, id) };
     }
     if part.returned_nest().is_some() && crate::rows::shows_place(place, part) {
         return HeadRole::Return;

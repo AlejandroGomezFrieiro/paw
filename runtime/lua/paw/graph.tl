@@ -202,7 +202,8 @@ function M.lanes_feed(part: integer): integer
 end
 
 --- How many sends of other parts feed the head of a part: the wires into
---- the head from nodes that are not the head of their own part.
+--- the head from nodes of another part that are not its head. The kernel
+--- counts the same (`Routes::sends_into`).
 function M.sends_in(part: integer): integer
   local graph = M.of(part)
   local n = 0
@@ -210,7 +211,7 @@ function M.sends_in(part: integer): integer
     local from = wire.from.node
     if wire.to.node == graph.head and not wire.to.param and from then
       local owner = M.part_of(from)
-      if owner and M.head(owner) ~= from then
+      if owner and owner ~= part and M.head(owner) ~= from then
         n = n + 1
       end
     end

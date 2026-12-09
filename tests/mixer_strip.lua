@@ -115,6 +115,7 @@ test(
     local a = paw.add_part({ name = "Alto" })
     local s, at, _, lines
     metered(1.0, 0.5, function()
+      paw.draw.part_peak(a.id)
       s, at, _, lines = shown(a, 30)
     end)
     local x, y = at(s.x + 1, s.fader)
