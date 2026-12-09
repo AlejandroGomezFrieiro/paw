@@ -83,7 +83,7 @@ mod paste;
 pub(crate) use paste::{LastPaste, PasteMove, PastePlace, Pasted, clip_shown, clip_under, pieces_span};
 mod restore;
 mod words;
-pub(crate) use words::{Notice, amount, say_pieces, taken};
+pub(crate) use words::{Notice, amount, general_number, say_pieces, taken};
 pub(crate) use clipops::ClipEdits;
 mod clip_jobs;
 pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked, ClipJobKind};

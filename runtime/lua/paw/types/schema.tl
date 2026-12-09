@@ -2184,6 +2184,14 @@ local record schema
     writable: boolean
   end
 
+  --- What the head of a part shows of a kind that an extension defines: its
+  --- letter, and whether the kind names a head of its own that a registry
+  --- holds (then Lua draws the head).
+  record KindLook
+    head: boolean
+    letter: string
+  end
+
   --- A lane as `paw.api.lane_get` gives it, without its points.
   record Lane
     --- The device of a parameter or state lane.
@@ -2692,6 +2700,9 @@ local record schema
   --- can take its keys. The rows, the parts, the master, the subproject and
   --- the time of the window are in its row map (`crate::rows`).
   record Native
+    --- The grid cell that holds the cursor of the arrange view: a range of
+    --- time in visual mode ends at its end.
+    cell: TimeCell
     --- `paw.opt.clip_length`: the length of the clip that `c` makes on a
     --- region with no length, in beats.
     clip_length: number
@@ -3092,6 +3103,9 @@ local record schema
     curve: CurveGlyphs
     --- The columns of the heads, from the stripe up to the rule.
     heads: integer
+    --- Each kind of part that an extension defines, by the name of the
+    --- kind.
+    kinds: {string: KindLook}
     --- An extension draws a layer over the window.
     layers: boolean
     --- The row of the master.
@@ -3103,6 +3117,8 @@ local record schema
     nest_letters: {string: string}
     --- A head of an extension or of the user draws a row of the window.
     other_heads: boolean
+    --- The kind of each part of a row that has one (`paw.part_kinds.of`).
+    part_kinds: {PartOfKind}
     --- The ranges of visual mode.
     ranges: {Range}
     --- A take is being made.
@@ -3366,6 +3382,12 @@ local record schema
     all: boolean
     --- The parts of this subproject, without its master.
     nest: integer
+  end
+
+  --- A part and the name of its kind.
+  record PartOfKind
+    kind: string
+    part: integer
   end
 
   --- What `paw.api.part_add` takes for a new part.
@@ -4856,6 +4878,15 @@ local record schema
     c1: integer
   end
 
+  --- The grid cell that holds the cursor, as Lua read it at the end of its
+  --- last turn: the tick of the cursor, and the tick of the next line of the
+  --- grid after it. A range of time in visual mode ends at the end of the
+  --- cell of its later end, and only Lua knows the grid.
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
   --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
   --- among the folds of the window, from 1; none for a region that the
@@ -5124,7 +5155,7 @@ local record schema
   record ViewMark
     --- The id of the clip that the mark is on.
     clip: integer
-    --- The beat where a mark on the ruler starts.
+    --- The beat where a mark on a stretch of time starts.
     from: number
     --- The id of the part whose head the mark is on.
     part: integer
@@ -5133,7 +5164,7 @@ local record schema
     style: string
     --- The text of the mark: a sign or a word.
     text: string
-    --- The beat where a mark on the ruler ends: `from` if not given.
+    --- The beat where a mark on a stretch of time ends: `from` if not given.
     to: number
   end
 
@@ -5405,6 +5436,7 @@ local record schema
     type KeyChange = KeyChange
     type KeyName = KeyName
     type KindInfo = KindInfo
+    type KindLook = KindLook
     type Lane = Lane
     type LaneArm = LaneArm
     type LaneArmChanges = LaneArmChanges
@@ -5484,6 +5516,7 @@ local record schema
     type PartGraph = PartGraph
     type PartLane = PartLane
     type PartListOptions = PartListOptions
+    type PartOfKind = PartOfKind
     type PartOptions = PartOptions
     type PartRows = PartRows
     type PasteSpot = PasteSpot
@@ -5599,6 +5632,7 @@ local record schema
     type TextSpan = TextSpan
     type TextState = TextState
     type TextWord = TextWord
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type TitleBar = TitleBar
     type TitleLayout = TitleLayout

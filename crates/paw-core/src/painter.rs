@@ -15,6 +15,7 @@ mod folds;
 mod group;
 mod head;
 mod hue;
+mod marks;
 mod names;
 mod nest;
 mod overlay;
@@ -43,11 +44,12 @@ use crate::view_state::{WindowId, group_of};
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
+pub(crate) use marks::MarksPlace;
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
-pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
+pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, Frozen, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use roll::{BehindNote, ControlMove, Controller, CurveCursor, LaneBody, LaneNote, RollLaneCells, PlacedNote, RollGrid, RollKeys, RollLook, RollPainter, Spot, draw_note, stamp as roll_stamp};
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
@@ -64,10 +66,6 @@ pub(crate) enum Decline {
     Master,
     #[error("a part that is not a strip")]
     NotStrip,
-    #[error("a part of a kind")]
-    Kind,
-    #[error("a frozen part")]
-    Frozen,
     #[error("a color whose highlight group is not set")]
     NoHue,
     #[error("a part column without its folds")]
@@ -78,14 +76,10 @@ pub(crate) enum Decline {
     Layers,
     #[error("a take being made")]
     Recording,
-    #[error("the volume curve of the cursor's part")]
-    Curve,
     #[error("a clip of a kind that the painter does not draw")]
     ClipKind,
     #[error("a clip with modifiers")]
     Modifiers,
-    #[error("a clip that is stretched or shifted in pitch")]
-    Stretched,
     #[error("a waveform in pixels")]
     Pixels,
     #[error("a clip whose sound is being made again")]
@@ -343,6 +337,18 @@ pub(crate) struct Sources<'a> {
     /// How many places the song plays each subproject in, counted once
     /// for the frame.
     pub places: &'a Places,
+    /// What the head of each part of a kind shows of its kind
+    /// (`paw.part_kinds`), by part. A part that is not here has no kind.
+    pub kinds: &'a HashMap<Id, KindShown>,
+}
+
+/// What the head of a part of a kind shows of its kind: the letter of a
+/// kind that an extension defines (the piece `badge`), or the name of a
+/// kind that no loaded extension defines, dim after the name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum KindShown {
+    Letter(String),
+    Absent(String),
 }
 
 /// Where a row is kept: a part in a window at one size, with or without
@@ -406,10 +412,10 @@ impl RowPainter {
         let master = row.part == project.master.id();
         let colour = if master { master_colour(part, sources)? } else { colour_of(session, part, sources)? };
         let role = head_role(project, sources.routes, part, row.place);
+        let shown_kind = sources.kinds.get(&row.part);
         let shown = {
             let mut hash = FxHasher::default();
-            (row.name, colour, role).hash(&mut hash);
-
+            (row.name, colour, role, shown_kind, session.freeze_played(row.part)).hash(&mut hash);
             hash.finish()
         };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
@@ -430,7 +436,8 @@ impl RowPainter {
             Entry::Occupied(kept) if kept.get().0 == stamp => Ok(Rc::clone(&kept.get().1)),
             entry => {
                 let kind = if master { HeadKind::Master } else { HeadKind::Part };
-                let facts = head_facts(session, sources.routes, part, hue("fg", colour), row.name, role);
+                let mut facts = head_facts(session, sources.routes, part, hue("fg", colour), row.name, role);
+                facts.kind = shown_kind.cloned();
                 let paint = HeadPaint { facts: &facts, look: sources.look, kind, width, height: row.height, selected: row.selected };
                 let cells = Rc::new(paint.cells(sources.styles)?);
                 self.drawn += 1;
@@ -454,12 +461,6 @@ fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> 
     }
     if !matches!(part.role(), Some(Role::Strip | Role::Bus)) && !is_folder(part) {
         return Err(Decline::NotStrip);
-    }
-    if part.kind.is_some() {
-        return Err(Decline::Kind);
-    }
-    if session.freeze_played(id).is_some() {
-        return Err(Decline::Frozen);
     }
     let colour = sources.look.colour(project, part);
     if !(sources.known)(&hue("fg", colour)) {
@@ -567,5 +568,7 @@ fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name
         devices: part.devices().iter().map(|device| session.device_shown_name(device).to_string()).collect(),
         hue,
         input_label: session.input_label(part.input().map(|input| input.to_string()).as_deref(), part.midi_input()),
+        kind: None,
+        frozen: session.freeze_played(id).and_then(Frozen::of),
     }
 }

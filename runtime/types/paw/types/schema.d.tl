@@ -1527,6 +1527,11 @@ local record schema
     writable: boolean
   end
 
+  record KindLook
+    head: boolean
+    letter: string
+  end
+
   record Lane
     device: integer
     enabled: boolean
@@ -1838,6 +1843,7 @@ local record schema
   end
 
   record Native
+    cell: TimeCell
     clip_length: number
     hint_delay: number
     mixer: MixerNative
@@ -2072,11 +2078,13 @@ local record schema
     cursor_take: integer
     curve: CurveGlyphs
     heads: integer
+    kinds: {string: KindLook}
     layers: boolean
     master: WindowRow
     master_colour: string
     nest_letters: {string: string}
     other_heads: boolean
+    part_kinds: {PartOfKind}
     ranges: {Range}
     recording: boolean
     rows: {WindowRow}
@@ -2228,6 +2236,11 @@ local record schema
   record PartListOptions
     all: boolean
     nest: integer
+  end
+
+  record PartOfKind
+    kind: string
+    part: integer
   end
 
   record PartOptions
@@ -3147,6 +3160,11 @@ local record schema
     c1: integer
   end
 
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   record TimeFold
     cells: integer
     fold: integer
@@ -3563,6 +3581,7 @@ local record schema
     type KeyChange = KeyChange
     type KeyName = KeyName
     type KindInfo = KindInfo
+    type KindLook = KindLook
     type Lane = Lane
     type LaneArm = LaneArm
     type LaneArmChanges = LaneArmChanges
@@ -3642,6 +3661,7 @@ local record schema
     type PartGraph = PartGraph
     type PartLane = PartLane
     type PartListOptions = PartListOptions
+    type PartOfKind = PartOfKind
     type PartOptions = PartOptions
     type PartRows = PartRows
     type PasteSpot = PasteSpot
@@ -3757,6 +3777,7 @@ local record schema
     type TextSpan = TextSpan
     type TextState = TextState
     type TextWord = TextWord
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type TitleBar = TitleBar
     type TitleLayout = TitleLayout
