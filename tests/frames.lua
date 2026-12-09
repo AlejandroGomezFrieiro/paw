@@ -618,32 +618,58 @@ local function roll_between_others()
   T.advance_until(function() return not paw.ui.active() end, "nothing that moves", 5000)
 end
 
-test(
-  "frames: a live frame of an arrange window too small for the meter of its part shows what a whole frame shows",
-  function()
-    T.fresh()
-    T.tone("Lead", 8)
-    paw.ui.toggle("mixer")
-    T.after(function()
-      local L = require("paw.layout")
-      L.restore({ { layout = L.default_tree() } })
-    end)
-    paw.flush()
-    T.until_meters_at_rest()
-    -- 18 rows give the arrange view two: the line of the part's meter is
-    -- under its bottom, and the meters of the mixer are live parts after it.
-    local W, H = 120, 18
-    paw.transport.position = 1
-    api.ui_frame_snapshot(W, H)
-    paw.transport.position = 3
-    local moved = api.ui_frame_snapshot(W, H, true)
-    local whole = api.ui_frame_snapshot(W, H)
-    eq(moved ~= nil, true, "drawn by its live parts only")
-    for row = 1, H do
-      eq(moved.cells[row], whole.cells[row], "row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row])
+local small_windows = { { 120, 19 }, { 120, 18 }, { 120, 16 }, { 120, 13 } }
+
+for _, size in ipairs(small_windows) do
+  local W, H = size[1], size[2]
+  test(
+    string.format(
+      "frames: at %dx%d with the mixer a live frame of the arrange window shows what a whole frame shows",
+      W,
+      H
+    ),
+    function()
+      T.fresh()
+      T.tone("Lead", 8)
+      paw.ui.toggle("mixer")
+      T.after(function()
+        local L = require("paw.layout")
+        L.restore({ { layout = L.default_tree() } })
+      end)
+      paw.flush()
+      T.until_meters_at_rest()
+      paw.transport.position = 1
+      api.ui_frame_snapshot(W, H)
+      paw.transport.position = 3
+      local moved = api.ui_frame_snapshot(W, H, true)
+      local whole = api.ui_frame_snapshot(W, H)
+      eq(moved ~= nil, true, "drawn by its live parts only")
+      for row = 1, H do
+        eq(moved.cells[row], whole.cells[row], "row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row])
+      end
+    end
+  )
+end
+
+local layout_heights = { 40, 12, 8, 6, 5, 4, 3, 2, 1 }
+
+test("arrange: the master row never covers the ruler or a part row, at any height", function()
+  T.fresh()
+  T.tone("Lead", 8)
+  T.tone("Bass", 8)
+  local view = paw.ui.views:get("arrange")
+  for _, h in ipairs(layout_heights) do
+    local L = view:layout(120, h)
+    local first = L.rows and L.rows[1]
+    local last = L.rows and L.rows[#L.rows]
+    local what = "height " .. h
+    eq(L.master.y >= L.ruler_rows or L.master.h == 0, true, what .. ": the master is under the ruler")
+    eq(L.master.y + L.master.h <= math.max(h, L.master.y), true, what .. ": the master ends in the window")
+    if first then
+      eq(last.y + last.h <= L.master.y or L.master.h == 0, true, what .. ": the last part ends above the master")
     end
   end
-)
+end)
 
 test("frames: a key that only waits for the next draws the status and command lines, not the views", function()
   T.start()

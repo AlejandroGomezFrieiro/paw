@@ -3,9 +3,10 @@ id: TASK-730
 title: >-
   tests/flow.lua: the time limit test of kernel work in a callback fails under
   load
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T23:53:00Z'
+updated_date: '2026-12-09T01:06:00Z'
 labels:
   - agent:worker
 milestone: m-24
