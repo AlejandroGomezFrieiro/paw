@@ -416,12 +416,14 @@ local record api
    midi_send: function(part: integer, event: types.MidiEvent)
    midi_test_ports: function(ports: {string})
    midi_ump: function(event: types.MidiEvent): {integer}
+   mixer_counts: function(rows: integer): string
    mixer_moved: function(window: types.MixerWindow): types.PaintedMixer
    mixer_paint: function(window: types.MixerWindow, live: boolean): types.PaintedMixer
    mixer_row: function(window: integer): string
    mixer_row_copy: function(from: integer, to: integer)
    mixer_row_forget: function(window: integer)
    mixer_row_set: function(window: integer, key: string)
+   mixer_row_text: function(part: integer, key: string): types.MixerRowText
    mixer_rows: function(part: integer, returns: boolean): {types.MixerRow}
    mode_get: function(): types.Mode
    mode_set: function(mode: types.Mode): integer, integer
@@ -743,6 +745,7 @@ local record api
    ui_mouse: function(on: boolean)
    ui_move_snapshot: function(width: integer, height: integer): types.FrameSnapshot
    ui_moved: function()
+   ui_moves: function(kernel: boolean)
    ui_place: function(root: types.LayoutNode, x: integer, y: integer, w: integer, h: integer, fit: types.FitRows): types.Placement
    ui_poke: function(ms?: number)
    ui_redraw: function()
@@ -755,6 +758,7 @@ local record api
    ui_size: function(): integer, integer
    ui_snapshot: function(width: integer, height: integer): {string}
    ui_ticks: function(count: integer): types.KernelCalls
+   ui_titlebar: function(width: integer, bar: types.TitleBar): types.TitleLayout
    ui_view_snapshot: function(name: string, width: integer, height: integer): types.ViewSnapshot
    ui_whole_asked: function(): boolean
    undo: function(): boolean
@@ -786,6 +790,7 @@ local record api
    view_define: function(name: string, description: types.ViewDescription, owner?: string): integer
    view_extend: function(name: string, extension: types.ViewExtension, owner?: string): integer
    view_get: function(name: string): types.ViewDescription, integer
+   view_mark_layers: function(view: string): {types.MarkLayer}
    view_marks: function(view: string, layer: string): types.MarkLayer, integer
    view_marks_remove: function(view: string, layer: string): boolean
    view_marks_set: function(view: string, layer: string, marks: types.MarkLayer, owner?: string): integer

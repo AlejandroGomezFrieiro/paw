@@ -150,8 +150,11 @@ of a part's row and its timeline from it and from the project, cell for
 cell as the Lua code draws them, and a test compares the two.
 
 The timeline is the ground with the loop and the lines of the bars, the MIDI
-and audio clips with their names, notes and waveforms, and the edges of
-the scope. The kernel also draws the row of a group, with a line over
+and audio clips with their names, notes and waveforms, the curve of the
+volume on the part of the cursor, and the edges of the scope. The name of
+a clip also shows its stretch, its shift in pitch and its modifiers, and
+the head of a frozen part shows `F`, and the head of a part that a
+frozen group holds shows `f`. The kernel also draws the row of a group, with a line over
 the time where its parts have clips and, when the group is folded, a line
 for each of its parts, and the row that stands for a closed fold of
 parts. It draws a subproject in place too: the return row with its
@@ -166,8 +169,9 @@ column of meters and the glyphs that both draw with. From it the kernel
 draws each strip of a part, a bus, a group and the master, cell for cell
 as `runtime/lua/paw/views/mixer_strip.tl` draws it, and a test compares
 the two. The kernel also moves the meters and the peaks while the song
-plays, and it runs `j`, `k`, `h` and `l` and draws their frame with no
-call of Lua. A strip that the kernel can't draw yet, for example the
+plays, and it runs `j`, `k`, `h` and `l` with no call of Lua. For their
+frame it draws again the title bar and only the strips that changed, and
+keeps the cells of the others. A strip that the kernel can't draw yet, for example the
 strip of a VCA, a folder or a lane, or a strip with a layer of an
 extension over it, still comes from the Lua code, and so does the whole
 mixer then.

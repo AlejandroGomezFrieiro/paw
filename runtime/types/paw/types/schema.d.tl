@@ -1527,6 +1527,11 @@ local record schema
     writable: boolean
   end
 
+  record KindLook
+    head: boolean
+    letter: string
+  end
+
   record Lane
     device: integer
     enabled: boolean
@@ -1784,6 +1789,19 @@ local record schema
     kind: MixerRowKind
   end
 
+  record MixerRowText
+    name: string
+    title: string
+    value: string
+  end
+
+  record MixerTitle
+    area: MixerRect
+    clip: MixerRect
+    name: string
+    window: integer
+  end
+
   record MixerWindow
     body: MixerRect
     chosen: {integer}
@@ -1793,6 +1811,7 @@ local record schema
     master_colour: string
     rows: integer
     scroll: integer
+    title: MixerTitle
   end
 
   record Modifier
@@ -2058,11 +2077,13 @@ local record schema
     cursor_take: integer
     curve: CurveGlyphs
     heads: integer
+    kinds: {string: KindLook}
     layers: boolean
     master: WindowRow
     master_colour: string
     nest_letters: {string: string}
     other_heads: boolean
+    part_kinds: {PartOfKind}
     ranges: {Range}
     recording: boolean
     rows: {WindowRow}
@@ -2214,6 +2235,11 @@ local record schema
   record PartListOptions
     all: boolean
     nest: integer
+  end
+
+  record PartOfKind
+    kind: string
+    part: integer
   end
 
   record PartOptions
@@ -3133,6 +3159,28 @@ local record schema
     to: number
   end
 
+  record TitleBar
+    context: string
+    ellipsis: string
+    focused: boolean
+    mark: string
+    name: string
+    pill: {string, string}
+    reserve: integer
+    right: string
+  end
+
+  record TitleLayout
+    pieces: {TitlePiece}
+    plain: string
+  end
+
+  record TitlePiece
+    group: string
+    text: string
+    x: integer
+  end
+
   record Transport
     click_accent: boolean
     click_level: number
@@ -3518,6 +3566,7 @@ local record schema
     type KeyChange = KeyChange
     type KeyName = KeyName
     type KindInfo = KindInfo
+    type KindLook = KindLook
     type Lane = Lane
     type LaneArm = LaneArm
     type LaneArmChanges = LaneArmChanges
@@ -3551,6 +3600,8 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowText = MixerRowText
+    type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
@@ -3595,6 +3646,7 @@ local record schema
     type PartGraph = PartGraph
     type PartLane = PartLane
     type PartListOptions = PartListOptions
+    type PartOfKind = PartOfKind
     type PartOptions = PartOptions
     type PartRows = PartRows
     type PasteSpot = PasteSpot
@@ -3710,6 +3762,9 @@ local record schema
     type TextState = TextState
     type TextWord = TextWord
     type TimeFold = TimeFold
+    type TitleBar = TitleBar
+    type TitleLayout = TitleLayout
+    type TitlePiece = TitlePiece
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

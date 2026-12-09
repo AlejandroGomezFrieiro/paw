@@ -60,6 +60,7 @@ local record M
   draws: integer
   out: {string: string}
   gestures: Gestures
+  part_marks: {integer: {types.ViewMark}}
   define: function(name: string, spec: Head): Head
   builtin: function(name: string, spec: Head): Head
   remove: function(name: string)

@@ -282,6 +282,101 @@ test("the cells that a move of the cursor draws are the cells of a whole frame, 
   end
 end)
 
+test(
+  "the kernel draws a move in the mixer with the title bar and the strips of a whole frame, cell for cell",
+  function()
+    local p = song()
+    T.after(function() paw.opt.ascii = false end)
+    local cases = {
+      { 120, 40, "j" },
+      { 120, 40, "k", "pan" },
+      { 120, 40, "j", "insert" },
+      { 120, 16, "k", "send" },
+      { 120, 40, "j", "solo" },
+      { 120, 40, "l" },
+      { 120, 40, "h", "master" },
+      { 120, 40, "k", "master" },
+      { 120, 26, "j", "group" },
+      { 60, 16, "k", "bass" },
+      { 79, 24, "j" },
+      { 120, 40, "l", "folded" },
+      { 120, 40, "j", "reverb" },
+      { 120, 40, "k", "echo" },
+      { 120, 40, "h", "wide" },
+      { 120, 40, "j", ascii = true },
+      { 120, 40, "l", ascii = true },
+    }
+    befores.bass = function() paw.cursor.set_part(p.bass.id) end
+    local bad = {}
+    for _, case in ipairs(cases) do
+      local w, h, keys = case[1], case[2], case[3]
+      local what = w .. " by " .. h .. " " .. (case[4] or "") .. (case.ascii and " ascii" or "") .. " then " .. keys
+      paw.opt.ascii = case.ascii == true
+      if case[4] then befores[case[4]](p) end
+      paw.flush()
+      api.ui_frame_snapshot(w, h)
+      T.keys(keys)
+      local before = api.kernel_calls().moved
+      local moved = api.ui_move_snapshot(w, h)
+      local lua = api.kernel_calls().moved - before
+      local whole = api.ui_frame_snapshot(w, h)
+      if not moved then
+        bad[#bad + 1] = what .. ": drawn whole"
+      elseif lua ~= 0 then
+        bad[#bad + 1] = what .. ": Lua drew the move"
+      else
+        for row = 1, h do
+          if moved.cells[row] ~= whole.cells[row] then
+            bad[#bad + 1] = what .. ": row " .. row .. "\n" .. moved.cells[row] .. "\n" .. whole.cells[row]
+          end
+        end
+      end
+    end
+    eq(bad, {}, "the moves that the kernel drew other than a whole frame")
+  end
+)
+
+test("the title of the mixer names the row of the cursor and counts the strips of the scope", function()
+  local p = song()
+  local bass_devices = api.part_get(p.bass.id).devices
+  local pad_synth = api.device_get(api.part_get(p.pad.id).devices[1]).name
+  local reverb = api.device_get(bass_devices[5]).name
+  local got, want = {}, {}
+  for _, case in ipairs({
+    { p.bass, "volume", "Bass volume +2.5" },
+    { p.bass, "pan", "Bass pan -0.40" },
+    { p.bass, "send2", "Bass send to Reverb -3.0 dB" },
+    { p.snare, "send1", "Snare send to 日本語 -7.5 dB" },
+    { p.bass, "insert5", "Bass insert 5 " .. reverb .. " on" },
+    { p.pad, "insert1", "Pad insert 1 " .. pad_synth .. " off" },
+    { p.kick, "mute", "Kick mute on" },
+    { p.snare, "solo", "Snare solo on" },
+    { p.bass, "armed", "Bass arm off" },
+    { p.bass, "monitor", "Bass monitor off" },
+  }) do
+    local text = api.mixer_row_text(case[1].id, case[2])
+    got[#got + 1], want[#want + 1] = text and text.title, case[3]
+  end
+  eq(got, want, "the title of each row")
+  local parts = T.start({ parts = { { name = "A" }, { name = "B" }, { name = "C" } } })
+  api.node_set(paw.graph.head(parts[3].id), { role = "bus" })
+  local win = paw.scope.window()
+  eq(api.mixer_counts(win and win.id or 0), "2 strips, 1 bus", "the strips and the bus of the scope")
+end)
+
+test("the runtime draws a move in the mixer when a winbar adds to its title bar", function()
+  song()
+  paw.statusline.setup({ winbar = { sections = { x = { function() return "on " .. tostring(mixer().row) end } } } })
+  T.after(function() paw.statusline.setup({ winbar = false }) end)
+  paw.flush()
+  api.ui_frame_snapshot(120, 40)
+  T.keys("j")
+  local before = api.kernel_calls().moved
+  local moved = api.ui_move_snapshot(120, 40)
+  eq({ moved ~= nil, api.kernel_calls().moved - before }, { true, 1 }, "drawn as a move, by the runtime")
+  eq(moved.cells, api.ui_frame_snapshot(120, 40).cells, "the cells of a whole frame")
+end)
+
 --- A part with a synth and a few notes, so that it can freeze and hold a
 --- macro.
 local function with_synth(name)

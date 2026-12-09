@@ -37,6 +37,7 @@ local music = require("paw.music")
 local transform = require("paw.notes")
 local timegrid = require("paw.timegrid")
 local selection = require("paw.selection")
+local described = require("paw.view")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -139,17 +140,6 @@ local type NoteLayer = contracts.NoteLayer
 --- The arrange view (paw/views/arrange.tl), and what a layer of it gets.
 local type Arrange = contracts.ArrangeView
 local type ArrangeLayer = contracts.ArrangeLayer
-
---- What a layer of a part of the arrange view gets (`paw.ui.layer`):
---- the buffer, where to draw and what it draws.
-local record PartLayer
-  buf: contracts.Buf
-  x: number
-  y: number
-  width: integer
-  part: integer
-  clip: types.Clip
-end
 
 --- paw/scope.tl, the part of it that this module reads.
 local record ScopeLevel
@@ -2734,6 +2724,34 @@ end
 
 local view_state: Shown -- what the views show while a line is typed: see M.preview
 
+--- Give the arrange view the marks of what `view_state` shows: the parts of
+--- the range in the heads, and the clips that match (or hold notes that
+--- do) lit, with how many at their end. Then draw again.
+local function show_state()
+  local s = view_state
+  local marks: {types.ViewMark} = {}
+  for id in pairs(s and s.parts or {}) do
+    marks[#marks + 1] = {part = id, text = "▌", style = "ExCurrent"}
+  end
+  for id, n in pairs(s and s.clips or {}) do
+    local current = s.current and s.current.clip and s.current.clip.id == id
+    local style = current and "ExCurrent" or "ExMatch"
+    marks[#marks + 1] = {clip = id, style = style, place = "over"}
+    if s.notes[id] then
+      marks[#marks + 1] = {clip = id, text = tostring(n), style = style, place = "end"}
+    end
+  end
+  table.sort(
+    marks,
+    function(a: types.ViewMark, b: types.ViewMark): boolean
+      return (a.part or a.clip) < (b.part or b.clip)
+        or ((a.part or a.clip) == (b.part or b.clip) and a.text == nil and b.text ~= nil)
+    end
+  )
+  described.set_marks("arrange", "ex", #marks > 0 and {priority = 45, marks = marks} or nil)
+  api.ui_redraw()
+end
+
 confirm = function(chosen: {Chosen}, rep: string, line: string)
   local accepted: {Chosen} = {}
   local i = 0
@@ -2743,7 +2761,7 @@ confirm = function(chosen: {Chosen}, rep: string, line: string)
     local changes, removed = split_chosen(accepted)
     M.apply(changes, removed)
     paw.notify(string.format("changed %d of %d", #accepted, #chosen))
-    api.ui_redraw()
+    show_state()
   end
   local ask: function()
   ask = function()
@@ -2754,6 +2772,7 @@ confirm = function(chosen: {Chosen}, rep: string, line: string)
     local c = chosen[i]
     view_state = view_state or {matches = {}, notes = {}, clips = {}}
     view_state.current = c.item
+    show_state()
     M.show(c.item)
     local what = rep == "" and "remove" or "replace with " .. rep
     cmdline().ask_key(
@@ -2899,11 +2918,11 @@ function M.preview(text?: string): string, string
       words, level = nil, nil
     end
     if had or lit() then
-      api.ui_redraw()
+      show_state()
     end
     return words, level
   end
-  api.ui_redraw()
+  show_state()
 end
 
 --- What the views show now, for frontends and tests: `{ from, to, parts,
@@ -2970,40 +2989,6 @@ editor.layer("ex", 45, paint_notes)
     layer.ruler:fill(from, 0, w, 1, nil, "ExRange")
   end
 end
-ui().layer(
-  "arrange",
-  "header",
-  "ex",
-  45,
-  function(c: PartLayer)
-    local s = view_state
-    if s and s.parts and s.parts[c.part] then
-      c.buf:text(c.x, c.y, "▌", "ExCurrent")
-    end
-  end,
-  function(): boolean return view_state ~= nil end
-)
-ui().layer(
-  "arrange",
-  "clip",
-  "ex",
-  45,
-  function(c: PartLayer)
-    local s = view_state
-    local n = s and s.clips[c.clip.id]
-    if not n then
-      return
-    end
-    local current = s.current and s.current.clip and s.current.clip.id == c.clip.id
-    c.buf:fill(0, 0, c.width, 1, nil, current and "ExCurrent" or "ExMatch")
-    local label = s.notes[c.clip.id] and tostring(n) or nil
-    if label and c.width > #label + 2 then
-      c.buf:text(c.width - #label - 1, 0, label, current and "ExCurrent" or "ExMatch")
-    end
-  end,
-  function(): boolean return view_state ~= nil end
-)
-
 -- Completion of ranges ---------------------------------------------------------------
 
 --- What could finish a range being typed: marks after `'`, parts after

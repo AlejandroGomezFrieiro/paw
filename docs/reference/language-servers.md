@@ -22,6 +22,7 @@ The terminal shows diagnostics first, and the graphical window shows the same di
 | Subject of the diagnostic | Terminal | Graphical window |
 | --- | --- | --- |
 | notes | a line under the notes in the piano roll, in the color of the severity, the message after the last note, a mark on the ruler | an outline around the notes, the message in the hint line |
+| a clip, or the notes or a controller of a clip | a sign of the worst severity at the end of the clip in the arrange view, when the clip is 3 cells wide or more | the same |
 | a part | a sign before the name in the part header, and at the end of the name on the mixer strip | the same |
 | a device or a parameter | a sign and the message after the device name in the devices view, a sign before the parameter name | the same |
 | a part of the song | a mark on the ruler of the arrange view | the same |
