@@ -57,6 +57,9 @@ pub(crate) struct Hues {
     made: BTreeSet<Rgb>,
 }
 
+/// How many colors get groups at most: a script can name any color.
+const MADE_MAX: usize = 4096;
+
 /// The names of the shades, in the order of [`shades`].
 const NAMES: [&str; 13] =
     ["fg", "title", "body", "title_cur", "body_cur", "title_off", "body_off", "lane_sel", "note", "note_soft", "note_faint", "pill", "plate"];
@@ -83,14 +86,14 @@ impl Hues {
     }
 
     /// Make the groups of the shades of `colour` (`#rrggbb`) when they are
-    /// not made yet. False when the kernel has no palette yet or `colour`
-    /// is not a color.
+    /// not made yet. False when the kernel has no palette yet, `colour`
+    /// is not a color, or [`MADE_MAX`] colors have groups already.
     pub(crate) fn make(&mut self, colour: &str, highlights: &mut Highlights) -> bool {
         let Some(rgb) = parse(colour) else { return false };
         if self.made.contains(&rgb) {
             return true;
         }
-        if self.palette.is_none() {
+        if self.palette.is_none() || self.made.len() >= MADE_MAX {
             return false;
         }
         self.define(rgb, highlights);
@@ -341,5 +344,16 @@ mod tests {
         assert_eq!(highlights.get("Hue_body_e0605a").bg, Some(Color::Indexed(nearest256(mix((0x1e, 0x1e, 0x2e), (0xe0, 0x60, 0x5a), 0.2)))), "the nearest of the 256");
         highlights.full_colour = true;
         assert_eq!(highlights.get("Hue_fg_e0605a").fg, Some(Color::Rgb(0xe0, 0x60, 0x5a)), "the 24-bit form for a window");
+    }
+
+    #[test]
+    fn a_script_that_names_many_colors_gets_groups_for_a_bounded_number() {
+        let mut highlights = Highlights::default();
+        let mut hues = Hues::default();
+        hues.set_palette(palette("#1e1e2e"), &mut highlights);
+        let colour = |n: usize| format!("#{n:06x}");
+        assert!((0..MADE_MAX).all(|n| hues.make(&colour(n), &mut highlights)), "the colors under the bound get groups");
+        assert!(!hues.make(&colour(MADE_MAX), &mut highlights), "the next new color gets none");
+        assert!(hues.make(&colour(0), &mut highlights), "a color that has groups still answers");
     }
 }

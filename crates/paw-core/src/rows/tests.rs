@@ -355,3 +355,17 @@ fn a_window_that_closed_leaves_no_map() {
     maps.forget(1);
     assert_eq!(maps.kept.keys().copied().collect::<Vec<_>>(), [(0, 2)], "only the map of the window that is open stays");
 }
+
+#[test]
+fn the_maps_of_windows_that_nothing_forgets_stay_bounded() {
+    let project = song();
+    let view = View::default();
+    let mut maps = RowMaps::default();
+    let last = WindowId::try_from(KEPT_MAX + 40).expect("a small bound");
+    for window in 0..=last {
+        maps.read(0, window, 1, &view.inputs(&project));
+    }
+    assert_eq!(maps.kept.len(), KEPT_MAX, "a new window drops the oldest map");
+    assert!(!maps.kept.contains_key(&(0, 0)), "the oldest map is the one that goes");
+    assert!(maps.kept.contains_key(&(0, last)), "the newest map stays");
+}

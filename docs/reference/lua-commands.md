@@ -135,6 +135,8 @@ A key that you map to the name of one of these commands, as in `paw.keymap.set("
 - No bound of time is set. Closed groups, closed folds of parts, closed folds of time, closed blocks, open lanes and parts open in place under their return row are fine. While a fold of time or a block is closed in the window, the moves still run in the kernel, but `jump.back`, `jump.forward` and `scroll by=N` run in Lua.
 - No other key waits in Lua.
 
+In the mixer, the built-in actions are `mixer.down` and `mixer.up` (`j` and `k`, a row down or up the strip of the cursor) and `mixer.right` and `mixer.left` (`l` and `h`, the next or the previous strip). They run in the kernel in normal mode while no strip of a lane shows, and each other key of the mixer runs in Lua.
+
 In the piano roll, only its own built-in actions run in the kernel, and `h` or `l` runs in Lua when the note grid is a grid of frames or of seconds. Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
 
 ### Operators and text objects

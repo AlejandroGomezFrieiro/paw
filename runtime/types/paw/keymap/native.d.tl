@@ -4,6 +4,7 @@ local type types = require("paw.types")
 local record M
   roll: function(): types.RollNative
   roll_window: function(): integer
+  mixer: function(): integer
   head_scopes: function(window: integer)
   text: function(): integer, integer
   shape: function(): types.Native

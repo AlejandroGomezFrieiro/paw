@@ -204,6 +204,11 @@ impl Routes {
             .collect()
     }
 
+    /// How many send nodes of the parts of `project` feed part `id`.
+    pub(crate) fn sends_into(&self, project: &Project, id: Id) -> usize {
+        project.parts.iter().flat_map(|part| part.send_nodes()).filter(|&(node, _)| self.send_target(node) == Some(id)).count()
+    }
+
     /// The part that send node `node` feeds.
     pub(crate) fn send_target(&self, node: NodeId) -> Option<Id> {
         self.sends.get(&node).copied()
