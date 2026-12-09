@@ -320,19 +320,19 @@ fn colours(sh: &Shared, project: &Project, portions: &[Portion]) -> HashMap<Id, 
     found.iter().filter(|(_, colour)| made.contains(colour.as_str())).filter_map(|(clip, colour)| Some((*clip, hue_groups(colour)?))).collect()
 }
 
-/// Draw the ranges of visual mode and the cursor of `paint` on `over`, the
-/// cells of its grid: the note under the cursor in `NoteCursor`, else the
-/// cells of the cursor.
+/// Draw the cursor of `paint` on `over`, the cells of its grid, as the
+/// view draws it: the note under the cursor in `NoteCursor`, then the
+/// ranges of visual mode over it, then the cells of the cursor.
 fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> crate::grid::Style) {
     let all = over.rect();
     let cursor = &paint.cursor;
-    for range in &cursor.ranges {
-        over.fill(all, Rect { x: range.x, y: range.y, w: range.w, h: range.h }, None, styles(&range.style));
-    }
     if let Some(key) = cursor.note {
         for note in notes.iter().filter(|note| note.clip == key.clip && note.place == key.place) {
             draw_note(over, all, note, paint.per.max(1), look, styles("NoteCursor"));
         }
+    }
+    for range in &cursor.ranges {
+        over.fill(all, Rect { x: range.x, y: range.y, w: range.w, h: range.h }, None, styles(&range.style));
     }
     if cursor.shown {
         over.fill(all, Rect { x: cursor.x, y: cursor.line, w: cursor.w, h: paint.per }, None, styles(&cursor.style));

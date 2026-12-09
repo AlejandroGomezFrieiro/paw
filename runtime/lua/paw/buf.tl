@@ -73,8 +73,9 @@ local record Buf is contracts.Buf
   hit: function(self: Buf, x: number, y: number, w: number, h: number, action: contracts.HitAction)
   plane: function(self: Buf, x: number, y: number, w: number, h: number, opts: contracts.PlaneOptions): contracts.Plane
   columns: function(self: Buf, widths: {integer | string}, gap?: integer): Buf...
-  --- How many times a buffer wrote text or filled cells: a view finds
-  --- whether a step of its draw wrote anything.
+  --- How many times a buffer wrote cells: text, a fill, kept cells, a
+  --- surface, a strip or an image. A view finds whether a step of its draw
+  --- wrote anything.
   writes: integer
 end
 
@@ -116,6 +117,7 @@ end
 --- Put back the cells kept under `key` (`buf:keep`), if they were kept
 --- from the same place on the screen: true when they were.
 function Buf:put_kept(key: string, x: number, y: number, w: number, h: number): boolean
+  Buf.writes = Buf.writes + 1
   return api.grid_put(key, self.x + x, self.y + y, w, h, self.cx, self.cy, self.cw, self.ch)
 end
 
@@ -137,6 +139,7 @@ end
 --- Then the view draws them:
 ---   if buf:surface(0, 1, buf.width, buf.height - 1) then return end
 function Buf:surface(x: number, y: number, w: number, h: number, name?: string): boolean
+  Buf.writes = Buf.writes + 1
   return runtime.ui.surface(self, x, y, w, h, name)
 end
 
@@ -158,6 +161,7 @@ end
 ---     draw = function(g, px) paw.plot.curve(g, px, { ... }) end,
 ---   })
 function Buf:strip(x: number, y: number, w: number, h: number, opts: contracts.StripOptions): boolean
+  Buf.writes = Buf.writes + 1
   return runtime.ui.strip(self, x, y, w, h, opts)
 end
 
@@ -169,6 +173,7 @@ end
 ---   local key = paw.canvas.image(png_bytes)
 ---   buf:image(0, 0, buf.width, buf.height, key)
 function Buf:image(x: number, y: number, w: number, h: number, key: string): boolean
+  Buf.writes = Buf.writes + 1
   return runtime.canvas.place(self, x, y, w, h, key)
 end
 

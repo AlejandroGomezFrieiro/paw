@@ -242,7 +242,7 @@ impl RollKeys<'_> {
                 continue;
             }
             let first = line % per == 0;
-            self.key(&mut cells, all, line, row.pitch, (first, line % per == per - 1), look, styles);
+            self.key(&mut cells, all, KeyLine { line, key: row.pitch, first, last: line % per == per - 1 }, look, styles);
             if first && self.sounding.contains(&row.pitch) {
                 cells.text(all, self.width - 1, line, "\u{2022}", styles("PianoCursor"));
             }
@@ -250,11 +250,10 @@ impl RollKeys<'_> {
         cells
     }
 
-    /// The line `line` of the key of `pitch`: its name and its marks on
-    /// its first line, the line between E and F (B and C) under its last
-    /// (`paw.draw.piano_key`).
-    #[expect(clippy::too_many_arguments, reason = "the arguments of `paw.draw.piano_key`")]
-    fn key(&self, cells: &mut Cells, all: Rect, line: i32, key: u8, (first, last): (bool, bool), look: &RollLook, styles: &dyn Fn(&str) -> Style) {
+    /// A line of a key: its name and its marks on its first line, the line
+    /// between E and F (B and C) under its last (`paw.draw.piano_key`).
+    fn key(&self, cells: &mut Cells, all: Rect, at: KeyLine, look: &RollLook, styles: &dyn Fn(&str) -> Style) {
+        let KeyLine { line, key, first, last } = at;
         let w = self.width;
         let name = self.names.get(&key);
         let across = |x: i32, w: i32| Rect { x, y: line, w, h: 1 };
@@ -277,6 +276,16 @@ impl RollKeys<'_> {
             cells.text(all, 0, line, &text, styles("PianoCursor"));
         }
     }
+}
+
+/// A line of the keys: the line, the pitch of its key, and whether it is
+/// the first and the last line of the key.
+#[derive(Clone, Copy)]
+struct KeyLine {
+    line: i32,
+    key: u8,
+    first: bool,
+    last: bool,
 }
 
 /// What the grid of a window shows, as a number: its look, its grid and

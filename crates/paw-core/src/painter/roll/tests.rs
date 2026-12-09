@@ -123,4 +123,13 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
         painter.grid(1, stamp, || base.cells(&notes, &look(), &styles));
     }
     assert_eq!(painter.made, 3, "a grid is made again only when its stamp changes");
+    painter.forget_window(2);
+    painter.grid(1, first, || base.cells(&notes, &look(), &styles));
+    assert_eq!(painter.made, 3, "another window that closes leaves the grid");
+    painter.forget_window(1);
+    painter.grid(1, first, || base.cells(&notes, &look(), &styles));
+    assert_eq!(painter.made, 4, "the window that closes takes its grid with it");
+    painter.forget();
+    painter.grid(1, first, || base.cells(&notes, &look(), &styles));
+    assert_eq!(painter.made, 5, "a change of the colors takes each grid");
 }

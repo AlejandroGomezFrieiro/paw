@@ -46,6 +46,8 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       end,
     },
     { what = "a zoom with the steps of the grid", zoom = 16, grid = "1/16" },
+    { what = "the first zoom with the steps of the grid", zoom = 8, grid = "1/16" },
+    { what = "two lines to a row of pitch", rows = 1 },
     { what = "a scroll", scroll = 2 },
     { what = "a note across the left edge", notes = { { pitch = 60, start = 0, length = 3 } }, scroll = 1 },
     { what = "a note across the right edge", notes = { { pitch = 60, start = 3, length = 1 } }, zoom = 24 },
@@ -71,20 +73,35 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "the cursor off the grid", off = true },
     { what = "the playhead over the clip", at = 5.5 },
     { what = "the playhead before the clip", at = 2 },
+    { what = "the playhead on the cursor", at = 4 },
     { what = "plain text", opts = { ascii = true } },
     { what = "the palette of paw", opts = { termpalette = false } },
     { what = "256 colours", opts = { termcolors = "256" } },
     { what = "a range of visual mode", keys = "vll" },
+    {
+      what = "a range over the note under the cursor",
+      notes = { { pitch = 60, start = 0, length = 3 } },
+      keys = "vl",
+    },
+    {
+      what = "a colour of the theme changed",
+      hl = { RollRow = { fg = "#a0b0c0", bg = "#203040" } },
+    },
     { what = "the notes of a selection", keys = "vll<Esc>" },
   }
   for _, case in ipairs(cases) do
     local roll, win = roll_on(case.notes or RIFF, case.grid)
+    paw.api.ui_frame_snapshot(80, 24)
     local before = {}
     for name, value in pairs(case.opts or {}) do
       before[name] = paw.opt[name]
       paw.opt[name] = value
     end
     if case.folds then RW.set_folds(win, case.folds()) end
+    if case.rows then paw.vzoom.step(case.rows, { view = "pianoroll" }) end
+    for name, def in pairs(case.hl or {}) do
+      paw.ui.hl(name, def)
+    end
     if case.zoom then RW.set_zoom(win, case.zoom) end
     if case.scroll then roll.scroll = case.scroll end
     if case.pitch then roll.pitch = case.pitch end
@@ -103,15 +120,40 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     for name, value in pairs(before) do
       paw.opt[name] = value
     end
+    for name in pairs(case.hl or {}) do
+      paw.ui.hl(name, paw.theme.groups[name])
+    end
+    if case.rows then paw.vzoom.fit({ view = "pianoroll" }) end
   end
 end)
 
-test("a roll with lanes under its grid is drawn by the view", function()
-  local roll, win = roll_on(RIFF)
-  win.lanes = nil
-  local lua, kernel, declined = frames(roll)
-  eq({ declined, kernel == nil }, { "lanes under the grid", false }, "the view draws it")
-  eq(kernel, lua, "the same frame")
+--- Make the second take of the clip `riff`, which a producer derives from
+--- a clip of another part, the take that plays.
+local function play_a_derived_take()
+  local riff = paw.parts()[1]:clips()[1]
+  local words = paw.add_part({ name = "Words" }):add_clip({ name = "words", start = 0, length = 4, notes = RIFF })
+  paw.producers.define("sing", { tier = "kernel", run = function() return { notes = RIFF } end })
+  T.after(function() paw.producers.remove("sing") end)
+  paw.takes.derive(riff, "sing", nil, { from = words.id, seed = 1, name = "sung" })
+  T.settle()
+  local takes = paw.api.clip_get(riff.id).takes.list
+  paw.api.clip_takes_set(
+    riff.id,
+    { active = 2, list = { { name = "own", from = 1 }, { name = "sung", provenance = takes[2].provenance, from = 2 } } }
+  )
+end
+
+test("a roll that shows what the painter does not draw is drawn whole by the view", function()
+  for _, case in ipairs({
+    { what = "lanes under the grid", setup = function(_, win) win.lanes = nil end },
+    { what = "a clip that plays a derived take", setup = play_a_derived_take },
+  }) do
+    local roll, win = roll_on(RIFF)
+    case.setup(roll, win)
+    local lua, kernel, declined = frames(roll)
+    eq({ declined, kernel == nil }, { case.what, false }, case.what .. ": the view draws it")
+    eq(kernel, lua, case.what .. ": the same frame")
+  end
 end)
 
 test("a move of the cursor in a roll draws the frame that the view draws whole", function()
@@ -137,4 +179,27 @@ test("a move in a roll that shows a hint draws the frame whole", function()
   paw.api.ui_frame_snapshot(80, 24)
   T.keys("j")
   eq(paw.api.ui_move_snapshot(80, 24), nil, "the hint goes with the move")
+end)
+
+test("a move in a roll under a float draws the frame whole", function()
+  local hint_delay = paw.opt.hint_delay
+  T.after(function() paw.opt.hint_delay = hint_delay end)
+  for _, case in ipairs({
+    { what = "the description of K", open = function() T.keys("K") end, key = "j" },
+    {
+      what = "the hint of the keys",
+      open = function()
+        paw.opt.hint_delay = 0
+        T.keys("g")
+      end,
+      key = "g",
+    },
+  }) do
+    roll_on(RIFF)
+    paw.api.ui_frame_snapshot(80, 24)
+    case.open()
+    paw.api.ui_frame_snapshot(80, 24)
+    T.keys(case.key)
+    eq(paw.api.ui_move_snapshot(80, 24), nil, case.what .. " goes with the move")
+  end
 end)

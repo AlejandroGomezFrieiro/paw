@@ -1803,8 +1803,9 @@ end
 --- what plays or of a take behind them is drawn whole by the view.
 local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
 
---- Why the painter of the kernel cannot draw the window of `f`, or nil.
-local function kernel_decline(self: PianoRoll, f: Frame, portions: {Portion}): string
+--- Why the painter of the kernel cannot draw the window of `f` with the
+--- clips of `all`, or nil.
+local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
   if f.legend > 0 or #f.bands > 0 then
     return "a band or a legend"
   end
@@ -1813,6 +1814,11 @@ local function kernel_decline(self: PianoRoll, f: Frame, portions: {Portion}): s
   end
   if #clips.context() > 0 then
     return "notes of other parts"
+  end
+  for _, portion in ipairs(all) do
+    if portion.locked then
+      return "a clip that plays a derived take"
+    end
   end
   local host = view.stack_host
   if (host and host.look(self) ~= "notes") or self.ghost_take then
@@ -1827,7 +1833,7 @@ local function kernel_decline(self: PianoRoll, f: Frame, portions: {Portion}): s
   if not native_grid() then
     return "a grid of frames or seconds"
   end
-  for _, portion in ipairs(portions) do
+  for _, portion in ipairs(all) do
     if next(paw.roll_draw.moves_of(portion.clip).owners) or (host and next(host.dropped(self, portion))) then
       return "a bend or a dropped note"
     end
@@ -1915,7 +1921,7 @@ local function kernel_roll(
   if not (self.kernel_paints and win) or paw.ui.scene_drawing then
     return nil
   end
-  local portions = clips.editable_portions(clips.portions())
+  local portions = clips.portions()
   local declined = kernel_decline(self, f, portions)
   if declined then
     self.kernel_declined = declined
@@ -2153,7 +2159,6 @@ function view:stamp(ctx: contracts.RenderContext): string
       tostring(roll_window.zoom()),
       tostring(self.seen_jump == paw.keymap.jump_serial()),
       tostring(ctx.follower),
-      tostring(self.kernel_paints),
     } as {string | number},
     " "
   )

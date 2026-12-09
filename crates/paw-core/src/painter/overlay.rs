@@ -141,7 +141,7 @@ impl Playhead {
                 (true, _) => Some(self.glyph),
             };
             let style = styles(piece.style);
-            let shown = |y: &i32| piece.y == 0 || !self.under.iter().any(|cell| cell.contains(x, *y));
+            let shown = |y: &i32| !self.under.iter().any(|cell| cell.contains(x, *y));
             for y in (piece.y..piece.y + piece.h).filter(shown) {
                 grid.fill(self.clip, Rect { x: self.area.x + x, y: self.area.y + y, w: 1, h: 1 }, glyph, style);
             }
