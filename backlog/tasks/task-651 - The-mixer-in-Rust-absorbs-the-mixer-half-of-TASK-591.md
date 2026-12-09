@@ -4,7 +4,7 @@ title: The mixer and the devices and graph views in Rust
 status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-08T20:07:00Z'
+updated_date: '2026-12-08T23:56:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -42,4 +42,6 @@ D8 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size M. Rea
 
 <!-- SECTION:NOTES:BEGIN -->
 12-07 bundle: absorbs TASK-652 (devices view and graph view in Rust): both are list and grid views that follow the arrange template.
+
+12-09: review MERGE AFTER FIXES (send name chars vs bytes, decline reasons untested, duplicated meter rule, parity with no signal). Fix worker running. AC bench (1 M) not met: 3.4 M; the arrange j is 4.2 M in the same harness, so 1 M was not calibrated. Moved to TASK-731 (m-23). VCA/folder/lane strips in the kernel: TASK-732 (m-18). The merge waits for TASK-729 (api_boundary).
 <!-- SECTION:NOTES:END -->
