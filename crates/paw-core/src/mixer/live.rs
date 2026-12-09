@@ -6,8 +6,9 @@
 
 use paw_scene::cells::{Rect, Style};
 
-use super::{Look, Surface};
+use super::{Look, Surface, whole};
 use crate::model::Id;
+use crate::painter::{level, meter_style};
 
 /// A piece of a strip that moves with the levels.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,15 +57,15 @@ impl StripLive {
         match &self.piece {
             StripPiece::Meter { v, full, peak, upper, eighths } => {
                 let sides = [levels.left, levels.right];
-                for (column, level) in (0..w).zip(sides) {
-                    let filled = level_of(f64::from(level)) * f64::from(h);
+                for (column, peak_level) in (0..w).zip(sides) {
+                    let filled = level(f64::from(peak_level)) * f64::from(h);
                     let lit = f64::from(h).min((filled - 0.06).ceil());
                     let off = h - whole(lit.max(0.0));
                     if off > 0 {
                         surface.fill(self.clip, Rect { x: x + column, y, w: 1, h: off }, Some(*v), styles("MeterOff"));
                     }
                     let held = f64::from(levels.hold);
-                    let hold_row = (held > 1e-5).then(|| (h - 1).min(whole((level_of(held) * f64::from(h)).floor())));
+                    let hold_row = (held > 1e-5).then(|| (h - 1).min(whole((level(held) * f64::from(h)).floor())));
                     for row in 0..h {
                         let from_bottom = h - 1 - row;
                         let amount = filled - f64::from(from_bottom);
@@ -102,28 +103,4 @@ impl StripLive {
             }
         }
     }
-}
-
-/// How far up a meter a linear peak reaches, from 0 to 1 over 60 dB
-/// (`paw.draw.level`).
-fn level_of(peak: f64) -> f64 {
-    let db = 20.0 * peak.max(1e-6).log10();
-    ((db + 60.0) / 60.0).clamp(0.0, 1.0)
-}
-
-/// The highlight group of a cell of a meter at `at` of its height.
-fn meter_style(at: f64) -> &'static str {
-    if at > 0.92 {
-        "MeterHigh"
-    } else if at > 0.75 {
-        "MeterMid"
-    } else {
-        "MeterLow"
-    }
-}
-
-/// A whole number of cells, far inside i32.
-#[expect(clippy::cast_possible_truncation, reason = "a count of cells of the screen")]
-fn whole(value: f64) -> i32 {
-    value as i32
 }

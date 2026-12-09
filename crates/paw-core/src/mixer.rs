@@ -14,7 +14,7 @@ mod strip;
 #[cfg(test)]
 mod tests;
 
-use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
+use paw_scene::cells::{Cells, Rect, Style};
 use paw_scene::description::{Content, ViewDescription};
 use serde::Serialize;
 use thiserror::Error;
@@ -128,11 +128,6 @@ impl Look {
             eighths,
             hues: description.hues.clone(),
         })
-    }
-
-    /// `text` cut or filled to `width` cells (`paw.util.fit`).
-    fn fit(&self, text: &str, width: i32) -> String {
-        fit(text, width, &self.ellipsis)
     }
 }
 
@@ -268,12 +263,12 @@ fn row_of(at: f64, rows: i32) -> i32 {
 
 /// `value` to the nearest whole number, the halves up, as Lua's
 /// `math.floor(value + 0.5)`.
-#[expect(clippy::cast_possible_truncation, reason = "a cell of the screen, far inside i32")]
 fn round(value: f64) -> i32 {
-    (value + 0.5).floor() as i32
+    whole(value + 0.5)
 }
 
-/// The width of `text` in cells.
-fn width(text: &str) -> i32 {
-    text_width(text)
+/// The whole number under `value`: a count of cells, far inside `i32`.
+#[expect(clippy::cast_possible_truncation, reason = "a count of cells of the screen, far inside i32")]
+fn whole(value: f64) -> i32 {
+    value.floor() as i32
 }

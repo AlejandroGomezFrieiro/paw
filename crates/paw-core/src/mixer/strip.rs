@@ -4,11 +4,11 @@
 //! there is room, a row that says what the column is, the meters beside
 //! the fader, the peak, the volume, the pan and the switches.
 
-use paw_scene::cells::Rect;
+use paw_scene::cells::{Rect, fit, text_width};
 use serde::Serialize;
 
 use super::rows::{Here, RowKind};
-use super::{Area, HitAction, Look, Pen, Surface, db_text, fader_position, round, row_of, width};
+use super::{Area, HitAction, Look, Pen, Surface, db_text, fader_position, round, row_of};
 use crate::model::Id;
 
 /// What a strip shows of its part.
@@ -96,7 +96,21 @@ fn device_text(look: &Look, device: Option<&(String, bool)>) -> String {
 
 /// A send in a few cells: `↗Rev -9`.
 fn send_text(look: &Look, send: Option<&(String, f64)>) -> String {
-    send.map_or_else(|| "?".to_owned(), |(name, level)| format!("{}{} {}", look.send, name.chars().take(3).collect::<String>(), number(level.round_ties_up())))
+    send.map_or_else(|| "?".to_owned(), |(name, level)| format!("{}{} {}", look.send, first_cells(name, SEND_NAME), number(level.round_ties_up())))
+}
+
+/// The cells that a send shows of the name of its bus.
+const SEND_NAME: i32 = 3;
+
+/// The first characters of `text` that fit in `cells` cells.
+pub(super) fn first_cells(text: &str, cells: i32) -> String {
+    let mut used = 0;
+    text.chars()
+        .take_while(|ch| {
+            used += text_width(ch.encode_utf8(&mut [0; 4]));
+            used <= cells
+        })
+        .collect()
 }
 
 /// `value` as `%g` writes a whole number.
@@ -155,7 +169,7 @@ impl<S: Surface> Strip<'_, '_, S> {
     /// The role `button`: `text` cut to the width in `style`.
     fn button(&mut self, x: i32, y: i32, w: i32, text: &str, style: &str, action: HitAction) {
         let area = self.body.sub(x, y, w, 1);
-        let text = self.look.fit(text, area.w);
+        let text = fit(text, area.w, &self.look.ellipsis);
         self.pen.text(area, 0, 0, &text, Some(style));
         self.hit(x, y, w, 1, action);
     }
@@ -170,7 +184,7 @@ impl<S: Surface> Strip<'_, '_, S> {
         if height >= 14 {
             self.placed.output = Some(y);
             if f.master {
-                let text = look.fit(&format!("{} out", look.out), w - 1);
+                let text = fit(&format!("{} out", look.out), w - 1, &look.ellipsis);
                 self.pen.text(self.body, x + 1, y, &text, Some("PartIndex"));
             } else {
                 let text = format!("{} {}", look.out, f.output.as_deref().unwrap_or("Master"));
@@ -193,7 +207,7 @@ impl<S: Surface> Strip<'_, '_, S> {
                     let style = if device.1 { "PartIndex" } else { "PartInfo" };
                     self.button(x + 1, y, w - 1, &device_text(look, Some(device)), style, insert(i));
                 } else {
-                    let text = look.fit(if i == 1 { &look.dot } else { "" }, w - 1);
+                    let text = fit(if i == 1 { &look.dot } else { "" }, w - 1, &look.ellipsis);
                     self.pen.text(self.body, x + 1, y, &text, Some("PartIndex"));
                 }
                 y += 1;
@@ -230,7 +244,7 @@ impl<S: Surface> Strip<'_, '_, S> {
             return;
         }
         self.placed.compact = Some(y);
-        let text = look.fit(&text, self.placed.w - 1);
+        let text = fit(&text, self.placed.w - 1, &look.ellipsis);
         self.pen.text(self.body, self.placed.x + 1, y, &text, Some("PartInfo"));
     }
 
@@ -247,8 +261,8 @@ impl<S: Surface> Strip<'_, '_, S> {
         y += rows;
         let vol = db_text(f.volume);
         self.hit(x, y + 1, w, 1, self.action("volume"));
-        let label = self.body.sub(x + w - width(&vol), y + 1, width(&vol), 1);
-        let text = look.fit(&vol, label.w);
+        let label = self.body.sub(x + w - text_width(&vol), y + 1, text_width(&vol), 1);
+        let text = fit(&vol, label.w, &look.ellipsis);
         self.pen.text(label, 0, 0, &text, Some(if c.selected { "Bright" } else { "PartInfo" }));
         let pan_w = 7.min(w - 1);
         self.pan(self.body.sub(x + 1, y + 2, pan_w, 1), f.pan);
@@ -314,7 +328,7 @@ pub(super) fn draw<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, root: Area, x:
     let chip = body.sub(x, 0, w, 1);
     let plate = if c.selected { &c.facts.plate.1 } else { &c.facts.plate.0 };
     strip.pen.fill(chip, Rect { x: 0, y: 0, w: chip.w, h: chip.h }, Some(' '), plate);
-    let name = look.fit(&format!("{}{}", c.mark.unwrap_or(""), c.facts.name), chip.w - 1);
+    let name = fit(&format!("{}{}", c.mark.unwrap_or(""), c.facts.name), chip.w - 1, &look.ellipsis);
     strip.pen.text(chip, 1, 0, &name, None);
     let y = strip.upper_rows(full, 1);
     strip.info_row(full, y);

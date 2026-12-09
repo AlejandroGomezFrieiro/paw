@@ -4,6 +4,7 @@
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
+local api = paw.api
 
 --- The mixer of the window with the keys, as Lua keeps it.
 local function mixer() return paw.ui.instance("mixer") end
@@ -17,24 +18,71 @@ local function places()
   return out
 end
 
+--- A hit region as a line of text: its place on the screen and its action.
+local function hit_line(x, y, w, h, action)
+  return table.concat({ x, y, w, h, action.kind, action.part or "", action.index or "", action.flag or "" }, " ")
+end
+
+--- The hit regions that `fn` draws, as sorted lines. Each goes through
+--- `buf:hit` or the `hit` of a mark.
+local function hits_of(fn)
+  local Buf = require("paw.buf")
+  local hit, mark = Buf.hit, Buf.mark
+  local lines = {}
+  Buf.hit = function(buf, x, y, w, h, action)
+    lines[#lines + 1] = hit_line(buf.x + x, buf.y + y, w, h, action)
+    return hit(buf, x, y, w, h, action)
+  end
+  Buf.mark = function(buf, role, x, y, w, h, props)
+    if props and props.hit then lines[#lines + 1] = hit_line(buf.x + x, buf.y + y, w, h, props.hit) end
+    return mark(buf, role, x, y, w, h, props)
+  end
+  local ok, err = pcall(fn)
+  Buf.hit, Buf.mark = hit, mark
+  assert(ok, err)
+  table.sort(lines)
+  return lines
+end
+
 --- The frame of `w` by `h` that Lua draws, the same frame with the body
 --- that the kernel drew, and why the kernel declined the body, if it did.
+--- Both start from the scroll that the view had.
 local function frames(w, h)
   local view = paw.ui.views:get("mixer")
+  local scroll = mixer().scroll
+  local lua, kernel
   view.kernel_paints = false
-  local lua = paw.api.ui_frame_snapshot(w, h)
-  lua.places = places()
+  local lua_hits = hits_of(function() lua = api.ui_frame_snapshot(w, h) end)
+  lua.places, lua.hits = places(), lua_hits
+  mixer().scroll = scroll
   view.kernel_paints = true
-  local kernel = paw.api.ui_frame_snapshot(w, h)
-  kernel.places = places()
+  local kernel_hits = hits_of(function() kernel = api.ui_frame_snapshot(w, h) end)
+  kernel.places, kernel.hits = places(), kernel_hits
   return lua, kernel, mixer().kernel_declined
 end
 
---- A song with a part of each kind that a strip shows: devices, sends, a
---- bus that the sends feed, a group with members, a part muted and one
---- soloed, a volume over 0 dB and a pan, and the mixer alone on the
---- screen with the cursor on the bus.
-local function song()
+--- Check that the kernel drew the frame as Lua did.
+local function same(lua, kernel, what)
+  eq(kernel.text, lua.text, "the text at " .. what)
+  eq(kernel.cells, lua.cells, "the cells at " .. what)
+  eq(kernel.places, lua.places, "the places of the strips at " .. what)
+  eq(kernel.hits, lua.hits, "the hit regions at " .. what)
+end
+
+--- Show the mixer alone on the screen.
+local function show_mixer()
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  paw.cmd("view.only")
+end
+
+--- A song with a part of each kind that a strip shows: devices, sends, three
+--- buses that the sends feed (one named with an accent, one with wide
+--- characters), a group with members, a part muted and one soloed, a
+--- volume over 0 dB and a pan, and the mixer alone on the screen with the
+--- cursor on a part, or beside the arrange view, which has the keys, when
+--- `beside`.
+local function song(beside)
   T.start()
   local p = {}
   p.kick = paw.add_part({ name = "Kick" })
@@ -42,21 +90,30 @@ local function song()
   p.bass = paw.add_part({ name = "Bass" })
   p.pad = paw.add_part({ name = "Pad" })
   p.reverb = paw.add_part({ name = "Reverb" })
+  p.echo = paw.add_part({ name = "Écho" })
+  p.wide = paw.add_part({ name = "日本語" })
   for _, kind in ipairs({ "synth", "compressor", "delay", "eq", "reverb" }) do
     p.bass:add_device(kind)
   end
   p.pad:add_device("synth")
-  paw.api.device_set(paw.api.part_get(p.pad.id).devices[1], { bypass = true })
+  api.device_set(api.part_get(p.pad.id).devices[1], { bypass = true })
   p.kick.mute, p.snare.solo = true, true
   p.bass.volume, p.bass.pan = 2.5, -0.4
   p.pad.color = "#1b7a6e"
-  paw.api.node_set(paw.graph.head(p.reverb.id), { role = "bus" })
-  paw.api.part_set(p.bass.id, "sends", { { target = p.reverb.id, level = -9 }, { target = p.reverb.id, level = -3 } })
-  paw.api.part_set(p.pad.id, "sends", { { target = p.reverb.id, level = -12 } })
+  for _, bus in ipairs({ p.reverb, p.echo, p.wide }) do
+    api.node_set(paw.graph.head(bus.id), { role = "bus" })
+  end
+  api.part_set(p.bass.id, "sends", { { target = p.reverb.id, level = -9 }, { target = p.reverb.id, level = -3 } })
+  api.part_set(p.pad.id, "sends", { { target = p.reverb.id, level = -12 }, { target = p.echo.id, level = -6 } })
+  api.part_set(p.snare.id, "sends", { { target = p.wide.id, level = -7.5 } })
+  api.part_set(p.kick.id, "sends", { { target = p.echo.id, level = -1.4 } })
   p.drums = paw.groups.make({ p.kick.id, p.snare.id }, "Drums")
-  paw.ui.show("mixer")
-  paw.ui.focus("mixer")
-  paw.cmd("view.only")
+  if beside then
+    paw.ui.show("mixer")
+    paw.ui.focus("arrange")
+  else
+    show_mixer()
+  end
   paw.cursor.set_part(p.bass.id)
   T.until_meters_at_rest()
   return p
@@ -77,22 +134,27 @@ local befores = {
   end,
   held = function(p)
     T.keys("<Esc>")
-    local meter = paw.api.part_meter
-    paw.api.part_meter = function() return 1, 0.5 end
+    local meter = api.part_meter
+    api.part_meter = function() return 1, 0.5 end
     paw.draw.part_peak(p.pad.id)
-    paw.api.part_meter = meter
+    api.part_meter = meter
   end,
   terminal = function()
     paw.opt.termpalette = true
     T.after(function() paw.opt.termpalette = false end)
   end,
-  vca = function(p) paw.vca.make({ p.kick.id }, "Ride") end,
+  reverb = function(p)
+    mixer().row = "send1"
+    paw.cursor.set_part(p.reverb.id)
+  end,
+  echo = function(p) paw.cursor.set_part(p.echo.id) end,
+  wide = function(p) paw.cursor.set_part(p.wide.id) end,
+  last = function(p) paw.cursor.set_part(p.wide.id) end,
 }
 
 test("the painter of the kernel draws the strips of the mixer as the view draws them, cell for cell", function()
   local p = song()
   T.after(function() paw.opt.ascii = false end)
-  -- Each row names what the painter declines, if anything.
   local cases = {
     { 120, 40 },
     { 120, 40, "pan" },
@@ -110,7 +172,11 @@ test("the painter of the kernel draws the strips of the mixer as the view draws 
     { 120, 40, "held" },
     { 120, 40, ascii = true },
     { 120, 40, "terminal" },
-    { 120, 40, "vca", declined = "a VCA" },
+    { 120, 40, "reverb" },
+    { 120, 40, "echo" },
+    { 120, 40, "wide" },
+    { 47, 30, "last" },
+    { 120, 30 },
   }
   for _, case in ipairs(cases) do
     local what = case[1] .. " by " .. case[2] .. " " .. (case[3] or "") .. (case.ascii and "ascii" or "")
@@ -118,9 +184,253 @@ test("the painter of the kernel draws the strips of the mixer as the view draws 
     if case[3] then befores[case[3]](p) end
     paw.flush()
     local lua, kernel, declined = frames(case[1], case[2])
-    eq(declined, case.declined, "what the painter declines at " .. what)
-    eq(kernel.text, lua.text, "the text at " .. what)
-    eq(kernel.cells, lua.cells, "the cells at " .. what)
-    eq(kernel.places, lua.places, "the places of the strips at " .. what)
+    eq(declined, nil, "what the painter declines at " .. what)
+    same(lua, kernel, what)
+  end
+end)
+
+--- A part that sounds from the start with a synth and a note that lasts.
+local function sounding(name)
+  local part = paw.add_part({ name = name })
+  part:add_device("synth", { attack = 0.001, release = 0.05 })
+  part:add_clip({ start = 0, length = 64, notes = { { pitch = "A3", start = 0, length = 64 } } })
+  return part
+end
+
+test("the painter draws the meters, the peaks and the clip light of sounding parts as the view draws them", function()
+  T.start()
+  local volumes = { 12, 0, -10, -20, -30, -40, -50, -58 }
+  local parts = {}
+  for i, db in ipairs(volumes) do
+    parts[i] = sounding("P" .. i)
+    parts[i].volume = db
+  end
+  show_mixer()
+  paw.cursor.set_part(parts[1].id)
+  paw.transport.play()
+  T.after(paw.transport.stop)
+  T.until_(function() return T.level(parts[2]) > 0.01 end, "the parts to sound")
+  T.advance(300)
+  for _, case in ipairs({ { 120, 40 }, { 120, 11 }, { 90, 24 } }) do
+    paw.flush()
+    local lua, kernel, declined = frames(case[1], case[2])
+    eq(declined, nil, "what the painter declines at " .. case[1] .. " by " .. case[2])
+    same(lua, kernel, "a signal at " .. case[1] .. " by " .. case[2])
+  end
+  local loud, quiet = T.meter(parts[2]), T.meter(parts[#parts])
+  eq(quiet > 0 and quiet < loud, true, "the quiet part sounds under the loud one")
+end)
+
+test("the cells that a move of the cursor draws are the cells of a whole frame, with a signal on the meters", function()
+  T.start()
+  local parts = {}
+  for i = 1, 6 do
+    parts[i] = sounding("P" .. i)
+    parts[i].volume = -6 * (i - 1)
+  end
+  show_mixer()
+  paw.cursor.set_part(parts[1].id)
+  paw.transport.play()
+  T.after(paw.transport.stop)
+  T.until_(function() return T.level(parts[1]) > 0.01 end, "the parts to sound")
+  T.advance(300)
+  for _, keys in ipairs({ "j", "j", "l", "j", "k", "h", "3j" }) do
+    api.ui_frame_snapshot(120, 40)
+    T.keys(keys)
+    local moved = api.ui_move_snapshot(120, 40)
+    eq(moved ~= nil, true, keys .. ": drawn as a move")
+    local whole = api.ui_frame_snapshot(120, 40)
+    eq(moved.text, whole.text, "the text of the move " .. keys)
+    eq(moved.cells, whole.cells, "the cells of the move " .. keys)
+  end
+end)
+
+--- A part with a synth and a few notes, so that it can freeze and hold a
+--- macro.
+local function with_synth(name)
+  local part = paw.add_part({ name = name })
+  part:add_device("synth", { attack = 0.001, release = 0.05 })
+  part:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 2 } } })
+  paw.flush()
+  return part
+end
+
+--- Give part `name` a second clip lane, a copy of its first audio lane,
+--- with a strip of its own.
+local function add_lane_strip(name)
+  api.undo_checkpoint()
+  local project = api.undo_project()
+  local most = 0
+  local function walk(t)
+    for k, v in pairs(t) do
+      if k == "id" and type(v) == "number" then
+        most = math.max(most, v)
+      elseif type(v) == "table" then
+        walk(v)
+      end
+    end
+  end
+  walk(project)
+  for _, p in ipairs(project.parts) do
+    for _, lane in ipairs(p.name == name and p.lanes or {}) do
+      if lane.kind == "audio" then
+        local copy = api.json_decode(api.json_encode(lane))
+        copy.id, copy.name, copy.active = most + 1, "Room", most + 2
+        copy.takes = { { id = most + 2, name = "1" } }
+        p.lanes[#p.lanes + 1] = copy
+        break
+      end
+    end
+  end
+  api.project_replace(project)
+  paw.flush()
+  api.lane_set(paw.lanes.clip_lanes(paw.part(name).id)[2].id, { strip = true })
+  paw.flush()
+end
+
+--- What each reason to decline does to the song, with the words that the
+--- view keeps of the reason.
+local declines = {
+  {
+    "a folder",
+    "a folder",
+    function(p) paw.groups.make({ p.kick.id, p.snare.id }, "Kit", true) end,
+  },
+  {
+    "a strip of a lane",
+    "a strip of a lane",
+    function(p)
+      p.kick.input, p.kick.armed = "1", true
+      add_lane_strip("Kick")
+    end,
+  },
+  {
+    "a frozen part",
+    "a frozen part",
+    function(p)
+      paw.cursor.set_part(p.keys.id)
+      T.keys(":freeze<CR>")
+      T.until_(function() return paw.freeze.state(p.keys.id) == "frozen" end, "the freeze to end")
+    end,
+  },
+  {
+    "the return row of a subproject",
+    "the return row of a subproject",
+    function()
+      local row = paw.add_part({ name = "Ballad" })
+      local nest = api.nest_add({ name = "Ballad", length = 8 })
+      local inside = api.part_add({ name = "Inside", nest = nest })
+      api.clip_add(inside, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+      api.clip_add(row.id, { nest = nest, start = 32 })
+      paw.flush()
+    end,
+  },
+  {
+    "the macros of a chain",
+    "the macros of a chain",
+    function(p) api.chain_macro_add({ part = p.keys.id }, nil, "Drive") end,
+  },
+  {
+    "a layer of the strips",
+    "a layer of the strips",
+    function()
+      paw.ui.layer("mixer", "strip", "declines", 99, function() end)
+      T.after(function() paw.ui.layer("mixer", "strip", "declines", 99, nil) end)
+    end,
+  },
+  {
+    "a layer of the foot of the strips",
+    "a layer of the strips",
+    function()
+      paw.ui.layer("mixer", "strip_foot", "declines", 99, function() end)
+      T.after(function() paw.ui.layer("mixer", "strip_foot", "declines", 99, nil) end)
+    end,
+  },
+  {
+    "a core role defined again",
+    "the role meter defined again",
+    function()
+      local spec = paw.roles.registry:get("meter")
+      paw.roles.define("meter", { cells = spec.cells, props = spec.props })
+      T.after(function() paw.roles.registry:put("meter", spec) end)
+    end,
+  },
+  {
+    "a VCA",
+    "a VCA",
+    function(p) paw.vca.make({ p.kick.id }, "Ride") end,
+  },
+  {
+    "a layer that has nothing to draw now",
+    nil,
+    function()
+      paw.ui.layer("mixer", "strip", "idle", 99, function() end, function() return false end)
+      T.after(function() paw.ui.layer("mixer", "strip", "idle", 99, nil) end)
+    end,
+  },
+}
+
+test("the painter declines the columns that it does not draw, and the view draws them as it did", function()
+  for _, row in ipairs(declines) do
+    T.start()
+    local p = { kick = paw.add_part({ name = "Kick" }), snare = paw.add_part({ name = "Snare" }) }
+    p.keys = with_synth("Keys")
+    p.kick:add_device("synth")
+    show_mixer()
+    paw.cursor.set_part(p.kick.id)
+    row[3](p)
+    paw.flush()
+    local lua, kernel, declined = frames(120, 30)
+    eq(declined, row[2], "why the painter declines " .. row[1])
+    same(lua, kernel, row[1])
+  end
+end)
+
+test("the row of a window of the mixer: a bad key is refused, a copy and a forget go by window", function()
+  local bad = { "Volume", "", "12", "volume!", "a b", "/tmp/x", "insertinsertinsert1" }
+  api.mixer_row_set(90001, "pan")
+  for _, key in ipairs(bad) do
+    T.fails(function() api.mixer_row_set(90001, key) end, "not the key of a row of a strip", "the key " .. key)
+    eq(api.mixer_row(90001), "pan", "the row stays after the key " .. key)
+  end
+  eq(api.mixer_row(90002), "volume", "a window with no row is on the fader")
+  api.mixer_row_copy(90001, 90002)
+  eq(api.mixer_row(90002), "pan", "a split starts where its window is")
+  api.mixer_row_set(90002, "send2")
+  eq(api.mixer_row(90001), "pan", "the copy is its own")
+  api.mixer_row_forget(90001)
+  eq(api.mixer_row(90001), "volume", "a window that closed is on the fader again")
+  eq(api.mixer_row(90002), "send2", "and the other window keeps its row")
+  api.mixer_row_forget(90002)
+end)
+
+--- What a row changes in the song while the mixer has no keys.
+local changes = {
+  { "the name of a part", function(p) p.bass.name = "Bassline" end },
+  { "a part muted", function(p) p.bass.mute = true end },
+  {
+    "the color mode",
+    function()
+      paw.opt.termpalette = true
+      T.after(function() paw.opt.termpalette = false end)
+    end,
+  },
+  { "a fold of a group", function(p) paw.groups.fold(p.drums.id, true) end },
+}
+
+test("a mixer window that has no keys shows what a whole frame shows after each change of the song", function()
+  local p = song(true)
+  for _, change in ipairs(changes) do
+    api.ui_frame_snapshot(120, 40)
+    api.ui_frame_snapshot(120, 40)
+    change[2](p)
+    paw.flush()
+    api.ui_frame_snapshot(120, 40)
+    api.ui_frame_snapshot(120, 40)
+    eq(
+      #paw.ui.stamp_misses,
+      0,
+      "the kept window of the mixer after " .. change[1] .. ": " .. table.concat(paw.ui.stamp_misses, "\n")
+    )
   end
 end)

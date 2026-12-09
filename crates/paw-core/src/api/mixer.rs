@@ -176,7 +176,7 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
         output: project.output_with(routes, id).map(name_of),
         devices: part.devices().iter().map(|d| (session.device_shown_name(d).to_owned(), d.bypass)).collect(),
         sends: routes.sends(part).iter().map(|send| (name_of(send.target), send.level)).collect(),
-        sends_in: project.parts.iter().map(|t| routes.sends(t).iter().filter(|send| send.target == id).count()).sum(),
+        sends_in: routes.sends_into(project, id),
         plate,
     }
 }
@@ -334,13 +334,17 @@ functions! {
         if !rows::is_key(&key) {
             return Err(mlua::Error::runtime(format!("mixer_row_set: {key:.40?} is not the key of a row of a strip")));
         }
-        sh.view_state.borrow_mut().set_mixer_row(window, key);
+        if !sh.view_state.borrow_mut().set_mixer_row(window, key) {
+            return Err(mlua::Error::runtime("mixer_row_set: too many windows of the mixer keep a row"));
+        }
         Ok(())
     }
     /// Give the window `to` of the mixer the row of the window `from`: a
     /// split starts where its window is.
     fn mixer_row_copy(_, sh, from: WindowId, to: WindowId) -> () {
-        sh.view_state.borrow_mut().copy_mixer_row(from, to);
+        if !sh.view_state.borrow_mut().copy_mixer_row(from, to) {
+            return Err(mlua::Error::runtime("mixer_row_copy: too many windows of the mixer keep a row"));
+        }
         Ok(())
     }
     /// Forget the row of the window `window` of the mixer, which closed.

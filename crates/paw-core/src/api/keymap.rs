@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, MixerMotion, Change, CursorPlace, Done, Edit, HeadScope, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
+    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, MixerMotion, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
     RowAt, Said, Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;

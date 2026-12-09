@@ -180,6 +180,9 @@ struct Seat {
     mode: Told<Mode>,
 }
 
+/// How many windows of the mixer keep a row at most in one seat.
+const MIXER_ROWS_MAX: usize = 256;
+
 impl Seat {
     /// A new seat: the cursor of `instance`, its scopes as told, its
     /// zooms and its folds, because the windows of the seat are copies of its windows.
@@ -561,17 +564,25 @@ impl ViewStates {
 
     /// Put the cursor of the window `window` of the mixer on the row of
     /// `key`.
-    pub(crate) fn set_mixer_row(&mut self, window: WindowId, key: String) {
-        if self.mixer_row(window) != key {
-            self.seat_mut().mixer_rows.insert(window, key);
-            self.view_revision += 1;
+    /// False when the seat keeps a row for [`MIXER_ROWS_MAX`] windows
+    /// already and `window` is not one of them.
+    pub(crate) fn set_mixer_row(&mut self, window: WindowId, key: String) -> bool {
+        if self.mixer_row(window) == key {
+            return true;
         }
+        let rows = &mut self.seat_mut().mixer_rows;
+        if rows.len() >= MIXER_ROWS_MAX && !rows.contains_key(&window) {
+            return false;
+        }
+        rows.insert(window, key);
+        self.view_revision += 1;
+        true
     }
 
     /// Give the window `to` of the mixer the row of the window `from`.
-    pub(crate) fn copy_mixer_row(&mut self, from: WindowId, to: WindowId) {
+    pub(crate) fn copy_mixer_row(&mut self, from: WindowId, to: WindowId) -> bool {
         let key = self.mixer_row(from).to_owned();
-        self.set_mixer_row(to, key);
+        self.set_mixer_row(to, key)
     }
 
     /// Forget the row of a window of the mixer that closed.

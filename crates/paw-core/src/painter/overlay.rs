@@ -160,13 +160,13 @@ pub(crate) struct Levels {
 
 /// How far up a meter a linear peak reaches, from 0 to 1 over 60 dB
 /// (`paw.draw.level`).
-fn level(peak: f32) -> f64 {
-    let db = 20.0 * f64::from(peak).max(1e-6).log10();
+pub(crate) fn level(peak: f64) -> f64 {
+    let db = 20.0 * peak.max(1e-6).log10();
     ((db + 60.0) / 60.0).clamp(0.0, 1.0)
 }
 
 /// The style of the cell at `at` (0 to 1) of a meter.
-fn meter_style(at: f64) -> &'static str {
+pub(crate) fn meter_style(at: f64) -> &'static str {
     if at > 0.92 {
         "MeterHigh"
     } else if at > 0.75 {
@@ -193,7 +193,7 @@ impl Meter {
         };
         let w = f64::from(width);
         if self.stereo && !self.glyphs.ascii {
-            let (left, right) = (level(levels.left) * w, level(levels.right) * w);
+            let (left, right) = (level(f64::from(levels.left)) * w, level(f64::from(levels.right)) * w);
             for cell in 0..width {
                 let style = meter_style(f64::from(cell + 1) / w);
                 let up = if left - f64::from(cell) >= 0.5 { style } else { "off" };
@@ -203,7 +203,7 @@ impl Meter {
             return;
         }
         let peak = levels.left.max(levels.right);
-        let filled = level(peak) * w;
+        let filled = level(f64::from(peak)) * w;
         for cell in 0..width {
             let amount = filled - f64::from(cell);
             let style = meter_style(f64::from(cell + 1) / w);
@@ -227,7 +227,7 @@ impl Meter {
 /// The cell of a meter `width` cells wide that the peak `hold` marks.
 #[expect(clippy::cast_possible_truncation, reason = "the level is from 0 to 1, times a width of cells")]
 fn held_cell(hold: f32, width: i32) -> i32 {
-    ((level(hold) * f64::from(width)).floor() as i32).min(width - 1)
+    ((level(f64::from(hold)) * f64::from(width)).floor() as i32).min(width - 1)
 }
 
 /// What moves on its own over a window that the painter drew: a live part

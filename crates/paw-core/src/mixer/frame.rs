@@ -2,12 +2,12 @@
 //! the scroll, the `›` when more columns follow, the rule and the strip of
 //! the master, the brackets over the groups and the scale of dB.
 
-use paw_scene::cells::Rect;
+use paw_scene::cells::{Rect, fit, text_width};
 
 use super::live::StripPiece;
 use super::rows::Here;
 use super::strip::{self, Column, Facts};
-use super::{Area, Hit, HitAction, Look, Pen, StripLive, Surface, fader_row, width};
+use super::{Area, Hit, HitAction, Look, Pen, StripLive, Surface, fader_row};
 use crate::model::Id;
 
 pub(crate) use super::strip::Placed;
@@ -66,14 +66,14 @@ fn strip_width(w: i32) -> i32 {
 
 /// Whether the columns from `first` to `last` (from 1) fit in `w` cells
 /// with the master.
-fn fits(count: usize, first: usize, last: usize, w: i32, sw: i32) -> bool {
+pub(super) fn fits(count: usize, first: usize, last: usize, w: i32, sw: i32) -> bool {
     let n = i32::try_from(last + 1 - first).unwrap_or(i32::MAX / 64);
     let more = if last < count { MORE } else { 0 };
     SCALE + n * sw + 1 + sw + more <= w
 }
 
 /// How many columns from `first` show in `w` cells: one at least.
-fn room(count: usize, first: usize, w: i32, sw: i32) -> usize {
+pub(super) fn room(count: usize, first: usize, w: i32, sw: i32) -> usize {
     let mut n = 1;
     while first + n <= count && fits(count, first, first + n, w, sw) {
         n += 1;
@@ -83,7 +83,7 @@ fn room(count: usize, first: usize, w: i32, sw: i32) -> usize {
 
 /// The first column that shows so that the column of the cursor at
 /// `index` (from 1) shows, from the scroll `scroll` of the last frame.
-fn scrolled(count: usize, index: usize, scroll: usize, w: i32, sw: i32) -> usize {
+pub(super) fn scrolled(count: usize, index: usize, scroll: usize, w: i32, sw: i32) -> usize {
     let mut scroll = scroll.min(index.saturating_sub(1));
     while index > scroll + room(count, scroll + 1, w, sw) {
         scroll += 1;
@@ -189,8 +189,8 @@ fn brackets<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, list: &[E
         let (from, to) = (x + 1, xs[last].1 + sw - 1);
         let inner = to - from - 1;
         let text = format!("{}{}", look.h, entry.name);
-        let have = width(&text);
-        let text = if have > inner { look.fit(&text, inner) } else { format!("{text}{}", look.h.repeat(usize::try_from(inner - have).unwrap_or(0))) };
+        let have = text_width(&text);
+        let text = if have > inner { fit(&text, inner, &look.ellipsis) } else { format!("{text}{}", look.h.repeat(usize::try_from(inner - have).unwrap_or(0))) };
         pen.text(body, from, 0, &format!("{}{text}{}", look.tl, look.tr), Some("PartIndex"));
     }
 }
@@ -206,7 +206,7 @@ fn scale<S: Surface>(pen: &mut Pen<'_, S>, body: Area, block: &Placed) {
         let row = block.y + block.rows - 1 - fader_row(f64::from(mark), block.rows);
         let label = if mark > 0 { format!("+{mark}") } else { mark.to_string() };
         if last != Some(row) {
-            pen.text(body, SCALE - 1 - width(&label), row, &label, Some(if mark == 0 { "FaderZero" } else { "MeterScale" }));
+            pen.text(body, SCALE - 1 - text_width(&label), row, &label, Some(if mark == 0 { "FaderZero" } else { "MeterScale" }));
         }
         last = Some(row);
     }

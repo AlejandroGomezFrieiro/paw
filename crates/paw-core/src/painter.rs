@@ -40,7 +40,7 @@ use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
-pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
+pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use rows::CurveGlyphs;
@@ -488,8 +488,7 @@ fn head_role(project: &Project, routes: &Routes, part: &Part) -> HeadRole {
     }
     if part.role() == Some(Role::Bus) {
         let id = part.id();
-        let fed = project.parts.iter().flat_map(|from| from.send_nodes()).filter(|&(node, _)| routes.send_target(node) == Some(id)).count();
-        return HeadRole::Bus { fed };
+        return HeadRole::Bus { fed: routes.sends_into(project, id) };
     }
     HeadRole::Strip
 }
