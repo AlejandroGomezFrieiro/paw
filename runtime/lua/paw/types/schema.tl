@@ -2700,6 +2700,9 @@ local record schema
   --- can take its keys. The rows, the parts, the master, the subproject and
   --- the time of the window are in its row map (`crate::rows`).
   record Native
+    --- The grid cell that holds the cursor of the arrange view: a range of
+    --- time in visual mode ends at its end.
+    cell: TimeCell
     --- `paw.opt.clip_length`: the length of the clip that `c` makes on a
     --- region with no length, in beats.
     clip_length: number
@@ -4069,12 +4072,14 @@ local record schema
     part: integer
   end
 
-  --- Where the cursor of the roll is: its pitch, the first line of its row
+  --- Where the cursor of the roll is: its pitch, its beat, the first line of its row
   --- in the grid, its cells along the grid, their highlight group, whether
   --- the cell shows (not on a note), the note that shows it in place (its
   --- clip and its place, from 1), and the ranges of visual mode in the cells
   --- of the grid.
   record RollCursorAt
+    --- The beat of the cursor from the start of the active clip.
+    beat: number
     line: integer
     note: NoteKey
     pitch: integer
@@ -4104,17 +4109,32 @@ local record schema
     swing: integer
   end
 
-  --- A lane under the grid of the roll: its kind, its cells on the screen
-  --- from the left edge of the window, the text of its name, and whether it
-  --- has the keys. A lane of velocity also has the notes of the active clip
-  --- that visual mode chose, and the text of their velocities.
+  --- A lane under the grid of the roll: its kind (and the number of the
+  --- controller of a lane of control changes), its cells on the screen from
+  --- the left edge of the window, the text of its name, and whether it has
+  --- the keys. `chosen` holds what visual mode chose in the active clip: the
+  --- ids of the notes for a lane of velocity, with the text of their
+  --- velocities, or the places of the moves (from 1) for a lane of a
+  --- controller. A lane of a controller that has the keys has the cursor of
+  --- its curve. With `pictured`, the pixels of the view show its curve under
+  --- the cells.
   record RollLane
     chosen: {integer}
     chosen_text: string
+    cursor: RollLaneCursor
     focused: boolean
     kind: string
     name: string
+    number: integer
+    pictured: boolean
     place: PaintRect
+  end
+
+  --- The cursor of the curve of a lane: the value of the controller there,
+  --- and its highlight group.
+  record RollLaneCursor
+    style: string
+    value: number
   end
 
   --- Where the cursor is after a move of the cursor alone
@@ -4878,6 +4898,15 @@ local record schema
     c1: integer
   end
 
+  --- The grid cell that holds the cursor, as Lua read it at the end of its
+  --- last turn: the tick of the cursor, and the tick of the next line of the
+  --- grid after it. A range of time in visual mode ends at the end of the
+  --- cell of its later end, and only Lua knows the grid.
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
   --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
   --- among the folds of the window, from 1; none for a region that the
@@ -5562,6 +5591,7 @@ local record schema
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollLane = RollLane
+    type RollLaneCursor = RollLaneCursor
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint
@@ -5623,6 +5653,7 @@ local record schema
     type TextSpan = TextSpan
     type TextState = TextState
     type TextWord = TextWord
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type TitleBar = TitleBar
     type TitleLayout = TitleLayout

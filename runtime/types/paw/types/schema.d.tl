@@ -1843,6 +1843,7 @@ local record schema
   end
 
   record Native
+    cell: TimeCell
     clip_length: number
     hint_delay: number
     mixer: MixerNative
@@ -2662,6 +2663,7 @@ local record schema
   end
 
   record RollCursorAt
+    beat: number
     line: integer
     note: NoteKey
     pitch: integer
@@ -2686,10 +2688,18 @@ local record schema
   record RollLane
     chosen: {integer}
     chosen_text: string
+    cursor: RollLaneCursor
     focused: boolean
     kind: string
     name: string
+    number: integer
+    pictured: boolean
     place: PaintRect
+  end
+
+  record RollLaneCursor
+    style: string
+    value: number
   end
 
   record RollMoved
@@ -3160,6 +3170,11 @@ local record schema
   record TextWord
     c0: integer
     c1: integer
+  end
+
+  record TimeCell
+    at: integer
+    to: integer
   end
 
   record TimeFold
@@ -3713,6 +3728,7 @@ local record schema
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollLane = RollLane
+    type RollLaneCursor = RollLaneCursor
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint
@@ -3774,6 +3790,7 @@ local record schema
     type TextSpan = TextSpan
     type TextState = TextState
     type TextWord = TextWord
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type TitleBar = TitleBar
     type TitleLayout = TitleLayout

@@ -186,14 +186,15 @@ The piano roll has its description in
 `runtime/lua/paw/views/pianoroll_description.tl`: a row for each pitch,
 the keys of a keyboard at the left, and the notes along time. The kernel
 draws the keys, the grid with its folds of pitch, the notes of the clips
-that the roll edits, the notes of other parts behind them, and the lane
-of velocity under them. The cursor
+that the roll edits, the notes of other parts behind them, and the lanes
+under them: velocity, a controller, the pitch wheel, the pressure and the
+program. Where the terminal shows pixels, the curve of a controller is a
+picture under the cells, and the Lua code keeps that picture. The cursor
 goes over the notes, and the playhead goes under them, as the Lua code
 draws it. A key that only moves the cursor then draws the title, the
 ruler and the cells that the kernel keeps again, not the whole roll.
-When the roll shows more than that, for example the lane of a
-controller or a stack that changes what plays, the Lua code draws the
-whole roll.
+When the roll shows more than that, for example the takes lane or a
+stack that changes what plays, the Lua code draws the whole roll.
 
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a

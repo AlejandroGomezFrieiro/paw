@@ -60,6 +60,8 @@ end
 --- (`paw.curves`), for the keys of the curve editor, or nil when it shows
 --- none now. `scope` names the keys of the lane while it has the focus;
 --- a lane with a curve has the keys of the curve editor after them.
+--- `picture` keeps the pixels of a lane whose cells the kernel draws, and
+--- gives false where the screen shows none (nil for a lane of cells only).
 --- `over` is "note" for a lane that shows the data of one note, the note
 --- at the cursor (a note lane), and nil for a lane of the clip.
 --- `before` names a kind that the lanes of this kind go before among the
@@ -72,6 +74,7 @@ local record Kind
   choices: function(): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
+  picture: function(ctx: Context): boolean
   describe: function(lane: Lane, clip: objects.Clip): contracts.Description
   curve: function(lane: Lane, clip: objects.Clip): string
   scope: string
@@ -366,6 +369,16 @@ function M.place(state: Lanes, h: integer, room: integer): {Placed}
   return out
 end
 
+--- A text that changes with each change of `state`: its lanes, their
+--- heights and the lane that has the keys.
+function M.key(state: Lanes): string
+  local parts: {string} = {tostring(state.focus or 0)}
+  for _, lane in ipairs(state.list) do
+    parts[#parts + 1] = lane.kind .. ":" .. tostring(lane.number) .. ":" .. tostring(lane.height)
+  end
+  return table.concat(parts, " ")
+end
+
 --- The rows that the lanes of `placed` take.
 function M.rows(placed: {Placed}): integer
   local last = placed[#placed]
@@ -399,6 +412,26 @@ function M.hits(buf: Buf, frame: Frame)
   end
 end
 
+--- What the kind of the lane `placed` of `frame` draws with, in `cells`.
+local function context_of(frame: Frame, cells: Buf, placed: Placed, focused: boolean): Context
+  return setmetatable(
+    {buf = cells, lane = placed.lane, index = placed.index, focused = focused, rows = placed.rows} as Context,
+    {__index = frame.shared} as metatable<Context>
+  )
+end
+
+--- Keep the pixels of the lanes of a window whose cells the kernel draws
+--- (`paw.api.roll_paint`): what the `picture` of the kind of each lane keeps.
+function M.pictures(buf: Buf, frame: Frame)
+  for _, placed in ipairs(frame.placed) do
+    local kind = kinds[placed.lane.kind]
+    if kind and kind.picture then
+      local cells = buf:sub(frame.names, frame.top + placed.top, frame.shared.width, placed.rows)
+      kind.picture(context_of(frame, cells, placed, frame.focused and frame.focus == placed.index))
+    end
+  end
+end
+
 --- Draw the lanes of a window into the buffer of its editor: for each
 --- lane, its rows in the lane's color, its name in the column of names (a
 --- button that opens the lane's menu), the lines of the bars, what its
@@ -428,11 +461,7 @@ function M.paint(buf: Buf, frame: Frame)
     end
     local kind = kinds[placed.lane.kind]
     if kind then
-      local ctx = setmetatable(
-        {buf = cells, lane = placed.lane, index = placed.index, focused = focused, rows = rows} as Context,
-        {__index = shared} as metatable<Context>
-      )
-      local text = kind.draw(ctx)
+      local text = kind.draw(context_of(frame, cells, placed, focused))
       if text then
         cells:text(math.max(0, width - api.str_width(text)), 0, text, focused and "Bright" or "VelocityLane")
       end
