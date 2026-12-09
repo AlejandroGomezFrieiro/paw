@@ -1713,7 +1713,11 @@ local record contracts
     --- What the head reads outside the project, as text: the singer, a
     --- file. A change of it draws the head again on the next whole frame of
     --- the view. A move of the cursor alone does not read it, so when what
-    --- it reads changes, call `paw.ui.redraw()`.
+    --- it reads changes, call `paw.ui.redraw()`. A head whose `render`
+    --- reads the cursor or a level (`paw.cursor`, `paw.audio.level`,
+    --- `paw.draw.part_peak`) is drawn again on each move and each change of
+    --- the level. The `meter` and `input` pieces show a level without that
+    --- cost, and a head has one `meter` and one `input`.
     stamp: function(s: HeadSubject): string
     --- The extension that defined it (paw/ext.lua), nil for the user's.
     ext: string

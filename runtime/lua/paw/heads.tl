@@ -43,6 +43,7 @@ local lane_derive = require("paw.lane_derive")
 local producers = require("paw.producers")
 local native = require("paw.keymap.native")
 local view_state = require("paw.view_state")
+local reads = require("paw.reads")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -548,6 +549,9 @@ local record Ctx is contracts.HeadContext
   --- the root, when the head draws for the painter of the kernel: the
   --- meter and the level at the input. Nil else.
   live: {string: types.PaintRect}
+  --- The levels that the pieces of the head placed so far, by name: a head
+  --- has one meter and one input level.
+  placed: {string: boolean}
   --- The head showed a picture in pixels while it drew for the kernel.
   pictured: boolean
 end
@@ -694,7 +698,13 @@ end
 --- painter keeps the cells, so a level drawn in them would stay.
 function M.live_place(ctx: contracts.HeadContext, name: string, x: integer, y: integer, w: integer, h: integer): boolean
   local c = ctx as Ctx
-  local live = c.root and c.root.live
+  local root = c.root or c
+  root.placed = root.placed or {}
+  if root.placed[name] then
+    error(string.format("a head has one %s, and a second piece of it draws one", name), 0)
+  end
+  root.placed[name] = true
+  local live = root.live
   if not live then
     return false
   end
@@ -773,7 +783,6 @@ end
 --- All that the head of a row reads, as text: when it is the same, the
 --- kept cells are the same. The levels of the meter and of the input
 --- are in it, so a head draws again while the song plays.
-
 local function keep_key(head: Head, subject: Subject, width: integer, focused: boolean, row: Row): string
   local stamp = stamp_of(head, subject)
   local left, right, hold, clipped = paw.draw.part_peak(row.id)
@@ -858,6 +867,7 @@ local function render_row(
     hb:fill(0, 0, w, row.h, " ", row.selected and "PartHeaderSel" or "PartHeader")
     local fallback = M.of(ctx.subject)
     ctx = new_ctx(hb, w, row.h, ctx)
+    ctx.root.placed = nil
     run(fallback, ctx)
   end
   lit_flags(ctx)
@@ -997,6 +1007,7 @@ end
 --- the head in each state of its row.
 local record KernelKept
   subject: Subject
+  reads: reads.Read
   plain: {Hit}
   selected: {Hit}
 end
@@ -1025,10 +1036,35 @@ local function kernel_subject(row: KernelRow, map: types.RowMap): Subject
   return M.subject(row.id, map)
 end
 
---- All that the head of a row reads but the state of the row and the
---- levels, as text: while it is the same, the cells that Lua drew for the
---- painter are the same.
-local function kernel_key(head: Head, subject: Subject, width: integer, focused: boolean, row: KernelRow): string
+--- The state that a move or the sound changes, as text, for a head that
+--- read it when it drew (`seen`): the cursor, and the levels of the part
+--- and of its input.
+local function moving_text(row: KernelRow, seen: reads.Read): string
+  if not seen then
+    return ""
+  end
+  local text = ""
+  if seen.cursor then
+    text = table.concat({view_state.cursor()} as {string}, " ")
+  end
+  if seen.level then
+    local left, right, hold, clipped = paw.draw.part_peak(row.id)
+    text = text .. string.format(" %.4f %.4f %.4f %s", left, right, hold, tostring(clipped))
+    local part = row.lane == nil and api.part_get(row.id)
+    if part and part.input then
+      text = text .. string.format(" %.4f", paw.audio.level(part))
+    end
+  end
+  return text
+end
+
+--- All that the head of a row reads but the state of the row, as text:
+--- while it is the same, the cells that Lua drew for the painter are the
+--- same. A head that read the cursor or a level when it drew (`seen`) has
+--- that state in its key.
+local function kernel_key(
+  head: Head, subject: Subject, width: integer, focused: boolean, row: KernelRow, seen?: reads.Read
+): string
   return table.concat(
     {
       head and head.name or "",
@@ -1042,6 +1078,7 @@ local function kernel_key(head: Head, subject: Subject, width: integer, focused:
       row.h,
       tostring(focused),
       head and stamp_of(head, subject) or "",
+      moving_text(row, seen),
     } as {string},
     "\0"
   )
@@ -1049,43 +1086,49 @@ end
 
 --- Draw the head of `asked` on `buf` in the state `selected`, give its
 --- cells to the painter of `window`, and give its hits.
-local function draw_for_kernel(window: integer, buf: Buf, asked: Asked, selected: boolean, map: types.RowMap): {Hit}
+local function draw_for_kernel(
+  window: integer, buf: Buf, asked: Asked, selected: boolean, map: types.RowMap
+): {Hit}, reads.Read
   local row = asked.row
   local live: {string: types.PaintRect} = {}
   local ctx: Ctx
-  if row.lane then
-    local part = api.part_get(row.id)
-    ctx = render_lane(
-      {
-        buf = buf,
-        y = row.y,
-        h = row.h,
-        subject = asked.subject,
-        part = part,
-        lane = row.lane,
-        selected = selected,
-        stripe = paw.draw.part_hue(part).fg,
-      },
-      live
-    )
-  else
-    local part = api.part_get(row.id)
-    local colour = songmaster.is(row.id) and paw.draw.part_colour(part) or paw.draw.colour_of(row.id)
-    local drawn: Row = {
-      buf = buf,
-      y = row.y,
-      h = row.h,
-      id = row.id,
-      part = part,
-      colour = colour,
-      hue = songmaster.is(row.id) and paw.draw.part_hue(part) or paw.draw.hue(colour),
-      index = row.index,
-      selected = selected,
-      map = map,
-    }
-    draw_frame(drawn)
-    ctx = render_row(drawn, asked.subject, M.of(asked.subject), paw.ui.focused == "arrange", live)
-  end
+  local seen = reads.watching(
+    function()
+      if row.lane then
+        local part = api.part_get(row.id)
+        ctx = render_lane(
+          {
+            buf = buf,
+            y = row.y,
+            h = row.h,
+            subject = asked.subject,
+            part = part,
+            lane = row.lane,
+            selected = selected,
+            stripe = paw.draw.part_hue(part).fg,
+          },
+          live
+        )
+      else
+        local part = api.part_get(row.id)
+        local colour = songmaster.is(row.id) and paw.draw.part_colour(part) or paw.draw.colour_of(row.id)
+        local drawn: Row = {
+          buf = buf,
+          y = row.y,
+          h = row.h,
+          id = row.id,
+          part = part,
+          colour = colour,
+          hue = songmaster.is(row.id) and paw.draw.part_hue(part) or paw.draw.hue(colour),
+          index = row.index,
+          selected = selected,
+          map = map,
+        }
+        draw_frame(drawn)
+        ctx = render_row(drawn, asked.subject, M.of(asked.subject), paw.ui.focused == "arrange", live)
+      end
+    end
+  )
   api.arrange_head_keep(
     window,
     {
@@ -1096,9 +1139,10 @@ local function draw_for_kernel(window: integer, buf: Buf, asked: Asked, selected
       input = live.input,
       name_at = not row.lane and 1 + ctx.mark_at or nil,
       pictured = ctx.root.pictured or nil,
+      moving = (seen.cursor or seen.level) or nil,
     }
   )
-  return ctx.hits
+  return ctx.hits, seen
 end
 
 --- The place of the head of `row` among the heads that Lua drew for the
@@ -1152,11 +1196,13 @@ function M.kernel_heads(
   local at = buf as {string: integer}
   local list: {Asked} = {}
   local asks: {types.ArrangeHead} = {}
+  local before = kernel_kept[window] or {}
   for _, row in ipairs(rows) do
     local subject = kernel_subject(row, map)
     local head = M.of(subject)
     if not kernel_draws(head, pieces) then
-      local key = kernel_key(head, subject, buf.width, focused, row)
+      local was = before[place_of(row)]
+      local key = kernel_key(head, subject, buf.width, focused, row, was and was.reads)
       list[#list + 1] = {row = row, subject = subject}
       asks[#asks + 1] = {
         part = row.id,
@@ -1170,7 +1216,6 @@ function M.kernel_heads(
   for _, i in ipairs(api.arrange_heads(window, clip, asks)) do
     missing[i] = true
   end
-  local before = kernel_kept[window] or {}
   local now: {string: KernelKept} = {}
   local out: {Hit} = {}
   for i, asked in ipairs(list) do
@@ -1178,10 +1223,16 @@ function M.kernel_heads(
     local place = place_of(row)
     local drawn = before[place]
     if missing[i] or not drawn then
+      local plain, seen_plain = draw_for_kernel(window, buf, asked, false, map)
+      local chosen, seen_chosen = draw_for_kernel(window, buf, asked, true, map)
       drawn = {
         subject = asked.subject,
-        plain = draw_for_kernel(window, buf, asked, false, map),
-        selected = draw_for_kernel(window, buf, asked, true, map),
+        plain = plain,
+        selected = chosen,
+        reads = {
+          cursor = seen_plain.cursor or seen_chosen.cursor,
+          level = seen_plain.level or seen_chosen.level,
+        },
       }
     end
     now[place] = drawn

@@ -25,6 +25,7 @@
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local reads = require("paw.reads")
 local type types = require("paw.types")
 
 --- A field of a vertical zoom with a number of rows.
@@ -127,6 +128,7 @@ end
 --- move of time asked for, and the automation lane, the take lane and the
 --- clip lane rows it is on.
 function M.cursor(): integer, integer, integer, integer, integer, integer
+  reads.note("cursor")
   check()
   local c = cursor
   if not c then

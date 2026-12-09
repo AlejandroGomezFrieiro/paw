@@ -53,6 +53,7 @@ function M.label(t) return api.part_input_label(t.id) end
 --- does not have to be armed or monitored. 0 for a part without
 --- an audio input.
 function M.level(t)
+  require("paw.reads").note("level")
   if not t.input then return 0 end
   return api.input_level(t.input)
 end

@@ -687,11 +687,13 @@ local record schema
   --- (`paw.api.arrange_head_keep`): the row, whether the cursor is on it,
   --- the place of the meter and of the level at the input in the cells of
   --- the head after its stripe, the column of the marks on the part in the
-  --- cells of the head, and whether the head shows pixels.
+  --- cells of the head, whether the head shows pixels, and whether its draw
+  --- read the cursor or a level.
   record ArrangeHeadDrawn
     input: PaintRect
     lane: integer
     meter: PaintRect
+    moving: boolean
     name_at: integer
     part: integer
     pictured: boolean

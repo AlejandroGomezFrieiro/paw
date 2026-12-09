@@ -85,3 +85,18 @@ fn the_painter_takes_the_kept_cells_of_the_state_and_declines_a_head_whose_cells
     heads.forget_window(WINDOW);
     assert_eq!(cells_of(&heads, 20, false), None, "the window closed");
 }
+
+#[test]
+fn a_window_reads_moving_while_a_kept_head_read_the_cursor_or_a_level_when_it_drew() {
+    let mut heads = LuaHeads::default();
+    assert!(!heads.reads_moving(WINDOW), "no head");
+    heads.tell(WINDOW, vec![ask("a", 20, 0, 2)]);
+    heads.keep(WINDOW, ROW, false, Cells::new(20, 3), LuaDrawn::default());
+    assert!(!heads.reads_moving(WINDOW), "a head that read neither");
+    heads.keep(WINDOW, ROW, true, Cells::new(20, 3), LuaDrawn { moving: true, ..LuaDrawn::default() });
+    assert!(heads.reads_moving(WINDOW), "one state read the cursor");
+    heads.tell(WINDOW, vec![ask("a", 20, 0, 2)]);
+    assert!(heads.reads_moving(WINDOW), "the same key keeps the cells and what they read");
+    heads.tell(WINDOW, vec![ask("b", 20, 0, 2)]);
+    assert!(!heads.reads_moving(WINDOW), "a new key: the cells are not kept");
+}

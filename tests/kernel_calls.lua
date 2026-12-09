@@ -388,6 +388,178 @@ test(
   end
 )
 
+--- The cells of the head of each row that a press reaches in the arrange
+--- window now: `{ y, x, w, h, name }` each, in order.
+local function hits_now()
+  local out = {}
+  for _, hit in ipairs(paw.ui.instance_of(paw.layout.current()).head_hits) do
+    out[#out + 1] = { hit.y, hit.x, hit.w, hit.h, hit.name }
+  end
+  table.sort(out, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    return a[2] < b[2]
+  end)
+  return out
+end
+
+--- The rows of the screen that the loop showed last, other than the rows
+--- of the frame that Lua draws whole, and the hits of the heads of the
+--- screen, of that frame and of the whole frame that the painter of the
+--- kernel draws (the view of Lua gives no hits for a head of a lane).
+local function rows_other_than_lua_frame()
+  local view = paw.ui.views:get("arrange")
+  T.after(function() view.kernel_paints = true end)
+  local width, height = api.ui_size()
+  local shown, shown_hits = api.ui_screen_snapshot(), hits_now()
+  view.kernel_paints = false
+  local whole = api.ui_frame_snapshot(width, height)
+  local whole_hits = hits_now()
+  view.kernel_paints = true
+  api.ui_frame_snapshot(width, height)
+  local rows = {}
+  for row = 1, height do
+    if shown.cells[row] ~= whole.cells[row] then rows[#rows + 1] = row end
+  end
+  return rows, shown_hits, whole_hits, hits_now()
+end
+
+--- The rows of the screen that a key changed.
+local function rows_changed(before, after)
+  local rows = {}
+  for row = 1, #after do
+    if before[row] ~= after[row] then rows[#rows + 1] = row end
+  end
+  return rows
+end
+
+for _, case in ipairs({
+  {
+    what = "a piece of an extension, so that the lane heads go through Lua, shows the value of the lane at the cursor",
+    setup = function(parts)
+      setups.lanes(parts)
+      extension(
+        "chipspiece",
+        [[paw.heads.piece("chips", { width = function() return 2 end, draw = function(ctx, x, y)
+            ctx.buf:text(x, y, "ch", "PartInfo")
+            return 2
+          end })]]
+      )
+    end,
+    first = "j",
+    keys = "w",
+    changes = true,
+  },
+  {
+    what = "a head of an extension that reads the beat of the cursor",
+    setup = function(parts)
+      extension(
+        "beathead",
+        [[paw.heads.define("beat", { render = function(ctx)
+            ctx:line(0, { "name" }, {})
+            ctx:text(1, 1, ctx.width - 2, string.format("beat %g", paw.cursor.beat), "PartInfo")
+          end })
+          paw.kinds.define("part", "beat", { title = "Beat part", letter = "B", head = "beat" })]]
+      )
+      paw.part_kinds.set(parts[1], "beat")
+    end,
+    first = "",
+    keys = "w",
+    changes = true,
+  },
+  {
+    what = "a head of an extension that reads the row of the cursor",
+    setup = function(parts)
+      extension(
+        "rowhead",
+        [[paw.heads.define("row", { render = function(ctx)
+            ctx:line(0, { "name" }, {})
+            ctx:text(1, 1, ctx.width - 2, paw.cursor.part_id() == ctx.part.id and "here" or "away", "PartInfo")
+          end })
+          paw.kinds.define("part", "row", { title = "Row part", letter = "R", head = "row" })]]
+      )
+      paw.part_kinds.set(parts[1], "row")
+      paw.part_kinds.set(parts[2], "row")
+    end,
+    first = "",
+    keys = "j",
+    changes = true,
+  },
+  {
+    what = "a head of an extension that reads the level of its part",
+    setup = function(parts)
+      extension(
+        "peakhead",
+        [[paw.heads.define("peak", { render = function(ctx)
+            ctx:line(0, { "name" }, {})
+            ctx:text(1, 1, ctx.width - 2, string.format("peak %.2f", paw.draw.part_peak(ctx.part.id)), "PartInfo")
+          end })
+          paw.kinds.define("part", "peak", { title = "Peak part", letter = "P", head = "peak" })]]
+      )
+      paw.part_kinds.set(parts[1], "peak")
+    end,
+    first = "",
+    keys = "j",
+  },
+}) do
+  test("a key that moves the cursor shows what a head reads, as a whole frame does: " .. case.what, function()
+    local parts = song()
+    case.setup(parts)
+    if case.first ~= "" then T.input(case.first) end
+    T.input({})
+    eq(paw.ui.instance_of(paw.layout.current()).kernel_declined, nil, case.what .. ": the kernel draws the rows")
+    local before = api.ui_screen_snapshot().cells
+    local calls = T.input(case.keys)
+    local rows, shown_hits, whole_hits = rows_other_than_lua_frame()
+    eq(rows, {}, case.what .. ": the rows other than the frame that Lua draws whole")
+    eq(shown_hits, whole_hits, case.what .. ": the hits of its heads")
+    eq(calls.render, 1, case.what .. ": a frame that Lua draws, as the head read what moved")
+    if case.changes then
+      eq(#rows_changed(before, api.ui_screen_snapshot().cells) > 0, true, case.what .. ": the key changed the screen")
+    end
+  end)
+end
+
+test(
+  "the heads of a lane row and of the master show their selected state and its hits after a move, as a whole frame does",
+  function()
+    for _, case in ipairs({
+      { what = "j onto the volume lane", keys = "j", row = "the lane" },
+      { what = "j then k, back on the part", keys = "jk", row = "the part" },
+      { what = "G then j onto the master", keys = "Gj", row = "the master" },
+      { what = "G then j then k, back on the last part", keys = "Gjk", row = "the part" },
+    }) do
+      local parts = song()
+      setups.lanes(parts)
+      extension(
+        "selectedhead",
+        [[local function render(ctx)
+        ctx:line(0, { "name" }, {})
+        ctx:text(ctx.width - 5, 0, 4, ctx.selected and "SEL" or "off", "PartInfo")
+        if ctx.selected then ctx:hit(ctx.width - 5, 0, 3, 1, "echo pad", "pad") end
+      end
+      paw.heads.define("curve", { render = render })
+      paw.heads.define("master", { render = render })
+      paw.heads.define("default", { render = render })]]
+      )
+      T.input({})
+      local calls = T.input(case.keys)
+      local rows, shown_hits, _, whole_hits = rows_other_than_lua_frame()
+      eq(calls.key, 0, case.what .. ": the kernel takes the keys")
+      eq(rows, {}, case.what .. ": the rows other than the frame that Lua draws whole")
+      eq(shown_hits, whole_hits, case.what .. ": the hits of the heads, as a whole frame of the painter gives them")
+      local selected = 0
+      for _, line in ipairs(api.ui_screen_snapshot().text) do
+        if line:find("SEL", 1, true) then selected = selected + 1 end
+      end
+      local pads = 0
+      for _, hit in ipairs(shown_hits) do
+        if hit[5] == "pad" then pads = pads + 1 end
+      end
+      eq({ selected, pads }, { 1, 1 }, case.what .. ": " .. case.row .. " is the one row in its selected state")
+    end
+  end
+)
+
 test("a kind of part that is defined or removed between keys asks for a whole frame", function()
   song()
   T.after(function() paw.kinds.remove("part", "kit") end)

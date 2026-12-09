@@ -56,7 +56,7 @@
     "type": "object"
   },
   "ArrangeHeadDrawn": {
-    "description": "What the view drew of a head of [`ArrangeHead`] in one state of its row\n(`paw.api.arrange_head_keep`): the row, whether the cursor is on it,\nthe place of the meter and of the level at the input in the cells of\nthe head after its stripe, the column of the marks on the part in the\ncells of the head, and whether the head shows pixels.",
+    "description": "What the view drew of a head of [`ArrangeHead`] in one state of its row\n(`paw.api.arrange_head_keep`): the row, whether the cursor is on it,\nthe place of the meter and of the level at the input in the cells of\nthe head after its stripe, the column of the marks on the part in the\ncells of the head, whether the head shows pixels, and whether its draw\nread the cursor or a level.",
     "properties": {
       "input": {
         "anyOf": [
@@ -88,6 +88,10 @@
           }
         ],
         "default": null
+      },
+      "moving": {
+        "default": false,
+        "type": "boolean"
       },
       "name_at": {
         "default": null,

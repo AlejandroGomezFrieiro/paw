@@ -276,7 +276,8 @@ pub(crate) struct ArrangeHead {
 /// (`paw.api.arrange_head_keep`): the row, whether the cursor is on it,
 /// the place of the meter and of the level at the input in the cells of
 /// the head after its stripe, the column of the marks on the part in the
-/// cells of the head, and whether the head shows pixels.
+/// cells of the head, whether the head shows pixels, and whether its draw
+/// read the cursor or a level.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ArrangeHeadDrawn {
     part: Id,
@@ -291,6 +292,13 @@ pub(crate) struct ArrangeHeadDrawn {
     name_at: Option<i32>,
     #[serde(default)]
     pictured: bool,
+    #[serde(default)]
+    moving: bool,
+}
+
+/// A length of the screen as a count of cells.
+fn size(n: i32) -> u16 {
+    u16::try_from(n.max(0)).unwrap_or(u16::MAX)
 }
 
 impl ArrangeHead {
@@ -300,7 +308,6 @@ impl ArrangeHead {
         let at = Rect::from(self.at);
         let seen = at.intersect(&clip).intersect(&screen);
         let shown = Rect { x: seen.x - at.x, y: seen.y - at.y, ..seen };
-        let size = |n: i32| u16::try_from(n.max(0)).unwrap_or(u16::MAX);
         LuaHeadAsk { row: LuaRow { part: self.part, lane: self.lane }, key: self.key, width: size(at.w), height: size(at.h), at, shown }
     }
 }
@@ -311,9 +318,8 @@ fn keep_head(sh: &Shared, window: WindowId, drawn: ArrangeHeadDrawn) -> bool {
     let row = LuaRow { part: drawn.part, lane: drawn.lane };
     let mut painter = sh.screen.painter.borrow_mut();
     let Some(at) = painter.lua.place(window, row) else { return false };
-    let size = |n: i32| u16::try_from(n.max(0)).unwrap_or(u16::MAX);
     let cells = sh.screen.grid.borrow().cells_at(at.x, at.y, size(at.w), size(at.h));
-    let facts = LuaDrawn { meter: drawn.meter.map(Rect::from), input: drawn.input.map(Rect::from), name_at: drawn.name_at, pictured: drawn.pictured };
+    let facts = LuaDrawn { meter: drawn.meter.map(Rect::from), input: drawn.input.map(Rect::from), name_at: drawn.name_at, pictured: drawn.pictured, moving: drawn.moving };
     painter.lua.keep(window, row, drawn.selected, cells, facts)
 }
 
@@ -848,6 +854,9 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
     let Some(mut paint) = sh.screen.kept_paint.borrow_mut().remove(&window) else {
         return PaintedWindow::declined("the last whole frame did not paint the window".to_owned());
     };
+    if sh.screen.painter.borrow().lua.reads_moving(window) {
+        return PaintedWindow::declined("a head that Lua drew reads the cursor or a level".to_owned());
+    }
     let MovedCursor { cursor, cursor_part, cursor_clip, cursor_lane, cursor_source, cursor_take, cursor_beat } = moved;
     (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
     (paint.cursor_lane, paint.cursor_source, paint.cursor_take, paint.cursor_beat) = (cursor_lane, cursor_source, cursor_take, cursor_beat);

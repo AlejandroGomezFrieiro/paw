@@ -359,6 +359,79 @@ test("the painter of the kernel names the input of a part and shows its level as
   same("with the part armed")
 end)
 
+test(
+  "a head of an extension with a level at its input keeps the same cells at each level, and the overlay shows the level",
+  function()
+    fresh()
+    paw.cmd("view.only")
+    local view = paw.ui.views:get("arrange")
+    T.after(function() view.kernel_paints = true end)
+    load_ext(
+      "levelhead",
+      [[paw.heads.define("level", { render = function(ctx)
+      ctx:line(0, { "name" }, {})
+      ctx:piece("input", 1, 1, ctx.width - 2)
+    end })
+    paw.kinds.define("part", "level", { title = "Level part", letter = "L", head = "level" })]]
+    )
+    local guitar = paw.add_part({ name = "Guitar" })
+    guitar.input = "1"
+    paw.part_kinds.set(guitar, "level")
+    paw.opt.part_height = 3
+    paw.flush()
+    T.after(function() paw.api.engine_restart({}) end)
+    local function level_row(db)
+      paw.api.engine_restart({ test_input = { frequency = 440, level = db, channels = 2 } })
+      T.until_(
+        function() return math.abs(paw.audio.level(guitar:get()) - 10 ^ (db / 20)) < 0.02 end,
+        "the input to settle"
+      )
+      for _, line in ipairs(paw.api.ui_frame_snapshot(100, 20).text) do
+        if line:find("test signal", 1, true) then return line end
+      end
+      return "no row"
+    end
+    local loud_row = level_row(-12)
+    local draws = paw.heads.draws
+    local quiet_row = level_row(-40)
+    eq(paw.heads.draws, draws, "the head is not drawn again for another level")
+    eq(declined_now(), nil, "the painter draws the head")
+    eq(
+      loud_row ~= quiet_row,
+      true,
+      "the overlay shows another level: " .. tostring(loud_row) .. " then " .. tostring(quiet_row)
+    )
+  end
+)
+
+test("a head with two meters is out, and the message says that a head has one meter", function()
+  fresh()
+  paw.cmd("view.only")
+  T.after(function() paw.ui.views:get("arrange").kernel_paints = true end)
+  load_ext(
+    "twometers",
+    [[paw.heads.define("twin", { render = function(ctx)
+      ctx:line(0, { "name" }, {})
+      ctx:line(1, { "meter" }, {})
+      ctx:line(2, { "meter" }, {})
+    end })
+    paw.kinds.define("part", "twin", { title = "Twin part", letter = "T", head = "twin" })]]
+  )
+  paw.part_kinds.set(paw.add_part({ name = "Twin" }), "twin")
+  paw.opt.part_height = 3
+  paw.flush()
+  for _, painted in ipairs({ true, false }) do
+    paw.heads.out.twin = nil
+    paw.ui.views:get("arrange").kernel_paints = painted
+    paw.api.ui_frame_snapshot(100, 20)
+    eq(
+      tostring(paw.heads.out.twin):find("a head has one meter", 1, true) ~= nil,
+      true,
+      "the second meter is refused" .. (painted and " by the painter of the kernel" or " by the view")
+    )
+  end
+end)
+
 test("the painter of the kernel draws the first frame of a part of a color that nothing drew yet", function()
   fresh()
   paw.add_part({ name = "Teal" }).color = "#1b7a6e"

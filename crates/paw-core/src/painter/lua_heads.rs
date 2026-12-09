@@ -51,6 +51,9 @@ struct LuaHead {
     /// The cells of the head that the window showed when Lua drew it. The
     /// other cells are not the head.
     shown: Rect,
+    /// Whether the draw read the cursor or a level: the cells show them as
+    /// of that draw, and a move of the cursor does not ask for the key.
+    moving: bool,
     cells: Drawn,
 }
 
@@ -87,13 +90,14 @@ pub(crate) struct LuaHeads {
 /// What Lua drew of a head in one state, besides its cells: the place of
 /// its meter and of the level at its input (the overlays of the kernel
 /// draw the levels there), the column of the marks on the part, and
-/// whether it shows pixels.
+/// whether it shows pixels, and whether it read the cursor or a level.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LuaDrawn {
     pub meter: Option<Rect>,
     pub input: Option<Rect>,
     pub name_at: Option<i32>,
     pub pictured: bool,
+    pub moving: bool,
 }
 
 impl LuaHeads {
@@ -107,7 +111,7 @@ impl LuaHeads {
         for (index, ask) in asks.into_iter().enumerate() {
             let head = match before.remove(&ask.row) {
                 Some(head) if head.holds(&ask) => LuaHead { at: ask.at, ..head },
-                _ => LuaHead { key: ask.key, width: ask.width, height: ask.height, at: ask.at, shown: ask.shown, cells: Drawn::Cells([None, None]) },
+                _ => LuaHead { key: ask.key, width: ask.width, height: ask.height, at: ask.at, shown: ask.shown, moving: false, cells: Drawn::Cells([None, None]) },
             };
             if !head.is_whole() {
                 missing.push(index);
@@ -127,6 +131,7 @@ impl LuaHeads {
         let Some(head) = self.windows.get_mut(&window).and_then(|rows| rows.get_mut(&row)) else {
             return false;
         };
+        head.moving |= drawn.moving;
         if drawn.pictured {
             head.cells = Drawn::Pictured;
             return true;
@@ -161,6 +166,13 @@ impl LuaHeads {
         Some(self.windows.get(&window)?.get(&row)?.at)
     }
 
+    /// Whether a head of `window` read the cursor or a level when Lua drew
+    /// it. A move of the cursor alone does not draw that window again from
+    /// the kept cells: the head shows the state as of its draw.
+    pub(crate) fn reads_moving(&self, window: WindowId) -> bool {
+        self.windows.get(&window).is_some_and(|rows| rows.values().any(|head| head.moving))
+    }
+
     /// Forget the heads of `window`, which closed.
     pub(crate) fn forget_window(&mut self, window: WindowId) {
         self.windows.remove(&window);
@@ -173,6 +185,7 @@ impl LuaHeads {
         for head in self.windows.values_mut().flat_map(HashMap::values_mut) {
             if let Drawn::Cells(states) = &mut head.cells {
                 *states = [None, None];
+                head.moving = false;
             }
         }
     }

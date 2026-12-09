@@ -429,7 +429,7 @@ paw.heads.define("vocal", {
 | `rows(size)` | the rows that the head asks for, from 1 to 6. `size.width` is its columns, and `size.class` is `narrow` (under 15 columns), `default` or `wide` (23 columns or more) |
 | `keys` | keys on `<localleader>`, each with `lhs`, `run` (a command, or a function of the row) and `desc` |
 | `describe(subject)` | lines that `K` shows after its own lines |
-| `stamp(subject)` | a text of what the head reads outside the project, such as a file. paw reads it when it draws the whole screen, and the header is drawn again when the text changes. A move of the cursor alone doesn't read it, so call `paw.ui.redraw()` when the file changes |
+| `stamp(subject)` | a text of what the head reads outside the project, such as a file. paw reads it when it draws the whole screen, and the header is drawn again when the text changes. A move of the cursor alone doesn't read it, so call `paw.ui.redraw()` when the file changes. A head that reads the cursor (`paw.cursor`) or a level (`paw.audio.level`, `paw.draw.part_peak`) when it draws is drawn again on each move of the cursor and on each frame of the sound, so it costs more than a head that doesn't. To show a level cheaply, use the `meter` and `input` pieces, which paw draws as live parts. A head has one `meter` and one `input` piece |
 | `title` | the name of the head |
 
 `ctx` has these functions:

@@ -594,6 +594,7 @@ local record schema
     input: PaintRect
     lane: integer
     meter: PaintRect
+    moving: boolean
     name_at: integer
     part: integer
     pictured: boolean
