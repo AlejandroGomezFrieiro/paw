@@ -51,6 +51,7 @@ functions! {
         };
         let seat = sh.view_state.borrow().seat();
         let guard = if moves { spot(&sh).map(|spot| spot.guard) } else { None };
-        Ok(sh.frontend.borrow_mut().push(client, fields, seat, guard).map(Payload))
+        let message = sh.messages.borrow().shown().map(|m| m.serial);
+        Ok(sh.frontend.borrow_mut().push(client, fields, seat, guard, message).map(Payload))
     }
 }

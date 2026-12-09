@@ -103,6 +103,10 @@ struct Base {
     seat: SeatId,
     fields: Map<String, Value>,
     guard: Option<Guard>,
+    /// The serial of the message on the command row when Lua built it.
+    message: Option<u64>,
+    /// The `bumps` of the state when Lua built it.
+    bumps: u64,
 }
 
 /// What a connection that watches the state has.
@@ -265,7 +269,7 @@ impl FrontendState {
     /// The message that brings `client` to the state `state` that Lua
     /// built in the seat `seat`, None when nothing changed. With `guard`,
     /// the kernel can make the state of a move from it.
-    pub(crate) fn push(&mut self, client: u64, state: Map<String, Value>, seat: SeatId, guard: Option<Guard>) -> Option<Value> {
+    pub(crate) fn push(&mut self, client: u64, state: Map<String, Value>, seat: SeatId, guard: Option<Guard>, shown: Option<u64>) -> Option<Value> {
         let mut fields = state;
         let watcher = self.watchers.entry(client).or_default();
         let sections = if fields.contains_key("project") {
@@ -275,17 +279,23 @@ impl FrontendState {
             Vec::new()
         };
         let message = watcher.message(&fields, sections, self.sequence.entry(client).or_default());
-        watcher.base = Some(Base { seat, fields, guard });
+        watcher.base = Some(Base { seat, fields, guard, message: shown, bumps: self.bumps });
         message
     }
 
     /// True when the kernel can make the state of each connection after a
-    /// move of the cursor of the seat of `spot`. A connection of another
-    /// seat needs only a kept state: its cursor did not move.
+    /// move of the cursor of the seat of `spot`. Each kept state must be
+    /// of the bumps of now, and show the message of now (the message is
+    /// one for all seats). A connection of another seat needs no more: its
+    /// cursor did not move. A connection of the seat of `spot` also needs
+    /// the guard of now and the devices of the part.
     pub(crate) fn composable(&self, spot: &Spot) -> bool {
         let mut here = false;
         for watcher in self.watchers.values() {
             let Some(base) = &watcher.base else { return false };
+            if base.bumps != self.bumps || base.message != spot.guard.message {
+                return false;
+            }
             if base.seat == spot.seat {
                 here = true;
                 if base.guard.as_ref() != Some(&spot.guard) {

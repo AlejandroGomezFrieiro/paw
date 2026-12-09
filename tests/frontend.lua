@@ -101,6 +101,42 @@ test("a move that the kernel takes sends the state that Lua builds, with no Lua 
         paw.lanes.open(parts[1].id, true)
       end,
     },
+    {
+      what = "a move between two rows of lanes",
+      keys = "j",
+      kernel = false,
+      setup = function(parts)
+        api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
+        api.lane_add(parts[1].id, { target = "pan", points = { { 0, 0 }, { 8, 1 } } })
+        paw.lanes.open(parts[1].id, true)
+        T.keys("jj")
+      end,
+    },
+    {
+      what = "a band of an extension",
+      keys = "jw",
+      kernel = false,
+      setup = function()
+        paw.frontend.bands:put("zzz_kernel_moves", function() return {} end)
+      end,
+      done = function() paw.frontend.bands:remove("zzz_kernel_moves") end,
+    },
+    {
+      what = "a status line set up in Lua",
+      keys = "jw",
+      kernel = false,
+      setup = function()
+        paw.statusline.setup({ sections = { a = { "mode" }, c = { "cursor" }, x = {}, y = {}, z = {} } })
+      end,
+      done = paw.statusline.reset,
+    },
+    {
+      what = "a message that came before the move",
+      keys = "jw",
+      kernel = false,
+      clients = { 77, 78 },
+      before = function() paw.notify("a message of the test") end,
+    },
     { what = "the mixer", keys = "jk", kernel = false, setup = function() paw.ui.focus("mixer") end },
     { what = "a float", keys = "j", kernel = false, setup = function() T.keys(":messages<CR>") end },
     { what = "two seats", keys = "jw", kernel = true, clients = { 77, 78 } },
@@ -115,18 +151,28 @@ test("a move that the kernel takes sends the state that Lua builds, with no Lua 
         paw.panes.area(90, 26)
       end,
     },
+    {
+      what = "the song plays",
+      keys = "jw",
+      kernel = false,
+      moves = true,
+      setup = function() paw.transport.play() end,
+      done = function() paw.transport.stop() end,
+    },
   }
   for _, row in ipairs(rows) do
     local parts = T.start({
       parts = { { name = "a", clips = { { start = 4, length = 4 } } }, { name = "b" }, { name = "c" } },
     })
     parts[1]:add_device("synth")
+    paw.ui.message = nil
     if row.setup then row.setup(parts) end
     local clients = row.clients or { 77 }
     local sent = watch_state(clients)
     for _, client in ipairs(clients) do
       paw.remote.push(client)
     end
+    if row.before then row.before() end
     local last = clients[1]
     local before, by_lua = api.frontend_sequence(last), #sent
     local calls = T.input(row.keys)
@@ -143,7 +189,10 @@ test("a move that the kernel takes sends the state that Lua builds, with no Lua 
     for _, client in ipairs(clients) do
       paw.remote.push(client, -1)
     end
-    eq(sent[seen + 1], nil, row.what .. ": the state that Lua builds is the one that each connection has")
+    if not row.moves then
+      eq(sent[seen + 1], nil, row.what .. ": the state that Lua builds is the one that each connection has")
+    end
+    if row.done then row.done() end
   end
 end)
 
@@ -152,6 +201,34 @@ test("a move after a connection stopped to watch the state calls no Lua", functi
   watch_state()
   paw.remote.methods["frontend.unwatch"](77)
   eq(T.input("j").close_turn, 0, "j after the unwatch")
+end)
+
+test("a move after one of two connections stopped to watch the state goes to the other alone", function()
+  T.start({ parts = { { name = "a" }, { name = "b" } } })
+  watch_state({ 77, 78 })
+  paw.remote.push(77)
+  paw.remote.push(78)
+  paw.remote.methods["frontend.unwatch"](78)
+  local first, second = api.frontend_sequence(77), api.frontend_sequence(78)
+  eq(T.input("j").close_turn, 0, "j with one connection left")
+  eq(
+    { api.frontend_sequence(77) - first, api.frontend_sequence(78) - second },
+    { 1, 0 },
+    "the state of the move goes to the connection that watches"
+  )
+end)
+
+test("the state raises its revision when the engine changes what it reads", function()
+  T.start({ parts = { { name = "a" } } })
+  paw.frontend.state(-1)
+  local rate = api.engine_get().sample_rate
+  T.after(function() api.engine_restart({ sample_rate = rate }) end)
+  local revision = paw.frontend.revision
+  paw.frontend.state(-1)
+  eq(paw.frontend.revision, revision, "the same engine, the same revision")
+  api.engine_restart({ sample_rate = rate == 44100 and 48000 or 44100 })
+  paw.frontend.state(-1)
+  eq(paw.frontend.revision > revision, true, "the engine runs at another rate")
 end)
 
 test("zi and zo after a connection stopped to watch the state call no Lua", function()

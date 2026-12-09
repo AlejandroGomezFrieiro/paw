@@ -658,7 +658,9 @@ local engine_read: string
 local function state_of(known: integer): State
   M.polled = api.now() -- someone is looking: see `paw.fx.interactive`
   local t, e = api.transport_get(), api.engine_get()
-  local engine = table.concat({e.backend, e.sample_rate, e.threads, e.xruns, paw.audio.summary()}, " ")
+  local engine = table.concat(
+    {e.backend, e.sample_rate, e.threads, e.xruns, e.device or "", e.lost and e.lost.device or ""}, " "
+  )
   if engine ~= engine_read then
     engine_read = engine
     M.bump()
@@ -931,7 +933,9 @@ end
 --- arrange view has the keys in normal mode with nothing half typed, and
 --- no part of the state that only Lua builds reads the cursor (a band of
 --- an extension, a status line set up in Lua, a pinned part, a render).
---- Then the kernel gets the devices and the routing of each part.
+--- Then, while the transport is stopped, the kernel gets the devices and
+--- the routing of each part: it makes no state of a move while the song
+--- plays, so nothing is built then.
 function M.kernel_moves(): boolean
   local ui, keymap = paw.ui, paw.keymap
   local lens = paw.cursor.lens
@@ -943,7 +947,7 @@ function M.kernel_moves(): boolean
     and next(M.bands:entries()) == nil
     and not paw.statusline.customized()
     and not api.render_status()
-  if moves and api.frontend_parts_stale() then
+  if moves and not api.transport_get().playing and api.frontend_parts_stale() then
     local views: {types.FrontendPart} = {}
     local ids = api.part_list({all = true})
     ids[#ids + 1] = songmaster.id()
