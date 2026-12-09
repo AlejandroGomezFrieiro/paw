@@ -72,7 +72,7 @@ pub(crate) fn draw_whole(lua: &Lua, sh: &Shared, placed: &Placed<'_>) {
 fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>) {
     let area = placed.area;
     let highlights = sh.screen.highlights.borrow();
-    let drawn = sh.surfaces.borrow_mut().draw(key, placed.view, area, highlights.get(placed.background.unwrap_or("Normal")));
+    let drawn = sh.surfaces.borrow_mut().draw(key, placed.view, area, highlights.get(placed.background.unwrap_or("Normal")), &highlights);
     let mut grid = sh.screen.grid.borrow_mut();
     if let Some(cells) = &drawn.cells {
         grid.put_cells(cells, area.x, area.y, area);

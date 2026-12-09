@@ -2011,6 +2011,9 @@ local record schema
   --- The place in the window where the `info` of the box of the cursor
   --- shows, and its style.
   record InfoSlot
+    --- The name of a highlight group: the slot takes the style of the
+    --- group, and `style` goes over it, as for a node.
+    hl: string
     rect: {number}
     style: SceneStyle
   end
@@ -4241,6 +4244,11 @@ local record schema
     clip: {number}
     --- Makes its rectangle a hit region: what a press there is on.
     hit: base.Hit
+    --- The name of a highlight group (`Dim`, `Warn`): the node takes the
+    --- style of the group, and `style` goes over it. Only a node of a
+    --- surface reads it: the kernel finds the style of the group when it
+    --- draws the surface, and a scene that goes to a frontend has none.
+    hl: string
     --- Its name, unique in the scene: what it is kept and diffed by.
     k: string
     kids: {string}
@@ -4495,6 +4503,10 @@ local record schema
   record Surface
     --- The boxes in the order of the page: the only order of the motions.
     boxes: {SurfaceBox}
+    --- The id of the stop where the cursor of a window goes when the
+    --- window has no cursor yet, or when the box of its cursor is gone. A
+    --- cursor that has its box stays where it is.
+    focus: integer
     --- Where the kernel writes the `info` of the box of the cursor, in
     --- cells of the window.
     info: InfoSlot

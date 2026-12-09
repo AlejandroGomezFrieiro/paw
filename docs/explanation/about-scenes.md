@@ -190,6 +190,13 @@ surface that a view draws itself all end up as a scene. `paw-scene` also
 builds for WebAssembly, so an extension written for WebAssembly can make
 the same values as a Lua extension.
 
+A node of a surface can name a highlight group in place of colors, as the
+graph view does for its cards and wires. The kernel finds the colors of
+the group each time it draws the surface, so a change of the theme or of
+the terminal colors shows at once, and the view does not make its surface
+again. A scene that goes to a frontend has the colors in each node, so a
+frontend never needs the highlight groups of the kernel.
+
 ## What is not yet a scene
 
 Most views come from scenes, e.g., the arrange view, the mixer, the piano

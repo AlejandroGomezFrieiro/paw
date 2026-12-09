@@ -93,6 +93,7 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
     let mut head = Node::new("head:7", Kind::Run { text: "●".into() }, [2.0, 3.0, 0.25, 1.0]);
     head.hit = Some(json!({ "kind": "note", "id": 7 }));
     head.kids = vec!["head:7/stem".into()];
+    head.hl = Some("Normal".into());
     let stem = Node::new("head:7/stem", Kind::Fill { ch: Some('|') }, [0.0, -2.0, 0.25, 2.0]);
     let ink = Node::new("ink", Kind::Picture(Picture { ops: Some(json!([["l", 0, 0, 8, 4, "#ffffff"]])), blob: None, px: [64.0, 32.0], under: true }), [0.0, 0.0, 16.0, 8.0]);
     let surface = Surface {
@@ -106,8 +107,9 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
         ],
         pinned: vec!["title".into()],
         viewport: Some([0.0, 1.0, 40.0, 9.0]),
-        info: Some(InfoSlot { rect: [20.0, 0.0, 20.0, 1.0], style: crate::cells::Style::default() }),
+        info: Some(InfoSlot { rect: [20.0, 0.0, 20.0, 1.0], hl: Some("Dim".into()), style: crate::cells::Style::default() }),
         links: vec![SurfaceLink { from: 1, to: 7, kind: Some("audio".into()) }],
+        focus: Some(7),
     };
     round_trip(&surface, "a surface");
 }

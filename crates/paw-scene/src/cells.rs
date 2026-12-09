@@ -150,6 +150,18 @@ impl Style {
         cell.attrs = (cell.attrs | self.on) & !self.off;
     }
 
+    /// This style over `under`: each field that this style sets wins, and
+    /// the attributes that this style turns on or off win over those of
+    /// `under`.
+    pub fn over(self, under: Style) -> Style {
+        Style {
+            fg: self.fg.or(under.fg),
+            bg: self.bg.or(under.bg),
+            on: (under.on & !self.off) | self.on,
+            off: (under.off & !self.on) | self.off,
+        }
+    }
+
     /// Whether it changes nothing.
     pub fn is_plain(&self) -> bool {
         *self == Style::default()
