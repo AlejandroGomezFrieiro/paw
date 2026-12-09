@@ -13,6 +13,7 @@ pub(crate) mod rows;
 mod strip;
 #[cfg(test)]
 mod tests;
+pub(crate) mod title;
 
 use paw_scene::cells::{Cells, Rect, Style};
 use paw_scene::description::{Content, ViewDescription};
@@ -22,7 +23,7 @@ use thiserror::Error;
 use crate::grid::Grid;
 use crate::model::Id;
 
-pub(crate) use frame::{Frame, Placed, paint};
+pub(crate) use frame::{Frame, Kept, Placed, paint, repaint};
 pub(crate) use frame::Entry;
 pub(crate) use live::{StripLevels, StripLive};
 pub(crate) use strip::Facts;

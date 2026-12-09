@@ -591,8 +591,16 @@ impl<'a> Reactor<'a> {
     /// instance's when it has none of its own).
     pub(crate) fn enter(&self, client: ClientId) {
         self.shared.screen.seat.set(client);
-        if let Err(err) = self.call::<()>(Entry::Seat, client) {
-            self.report("seat", err);
+        let entered = &self.shared.seats.entered;
+        if entered.get() == Some(client) {
+            return;
+        }
+        match self.call::<()>(Entry::Seat, client) {
+            Ok(()) => entered.set(Some(client)),
+            Err(err) => {
+                entered.set(None);
+                self.report("seat", err);
+            }
         }
     }
 

@@ -945,38 +945,25 @@ end
 ---   local body = paw.ui.titlebar(buf, { name = "Mixer", context = "5 parts", focused = ctx.focused })
 function M.titlebar(buf: contracts.Buf, opts: TitlebarOptions): contracts.Buf
   local g = paw.draw.g
-  local focused = opts.focused
-  local plain = focused and "TitleBarFocus" or "TitleBar"
-  buf:fill(0, 0, buf.width, 1, " ", plain)
-  buf:text(0, 0, g.mark, focused and "TitleBarMarkFocus" or "TitleBarMark")
-  local x = 2
+  local focused = opts.focused == true
   local right = opts.right and tostring(opts.right) or ""
   -- What the winbar (`paw.statusline`) adds, at the end of the state.
   local winbar = paw.statusline and M.drawing and paw.statusline.winbar(M.drawing, focused)
   if winbar then right = right ~= "" and (winbar .. "  " .. right) or winbar end
-  -- Columns kept free at the right end for what the view puts there (its
-  -- tools), left of which `right` goes.
-  local reserve = opts.reserve or 0
-  local right_w = api.str_width(right) + reserve
-  if opts.pill then
-    -- A coloured label ahead of the name, such as a clip in its part's colour.
-    x = x + buf:text(x, 0, " " .. tostring(opts.pill[1]) .. " ", opts.pill[2]) + 1
+  local bar = api.ui_titlebar(buf.width, {
+    name = opts.name and tostring(opts.name) or nil,
+    pill = opts.pill and {tostring(opts.pill[1]), opts.pill[2]} or nil,
+    context = opts.context and tostring(opts.context) or nil,
+    right = right,
+    reserve = opts.reserve,
+    focused = focused,
+    mark = g.mark,
+    ellipsis = g.ellipsis,
+  })
+  buf:fill(0, 0, buf.width, 1, " ", bar.plain)
+  for _, piece in ipairs(bar.pieces) do
+    buf:text(piece.x, 0, piece.text, piece.group)
   end
-  if opts.name then
-    local room = math.max(1, buf.width - x - (right_w > 0 and right_w + 2 or 0))
-    local name = tostring(opts.name)
-    if api.str_width(name) > room then name = util.fit(name, room) end
-    x = x + buf:text(x, 0, name, focused and "TitleBarNameFocus" or "TitleBarName")
-  end
-  if opts.context and opts.context ~= "" then
-    local room = buf.width - x - 2 - (right_w > 0 and right_w + 2 or 0)
-    if room >= 4 then
-      local text = tostring(opts.context)
-      if api.str_width(text) > room then text = util.fit(text, room) end
-      x = x + 2 + buf:text(x + 2, 0, text, plain)
-    end
-  end
-  if right ~= "" and buf.width - right_w - 1 > x then buf:text(buf.width - right_w - 1, 0, right, focused and "TitleBarFocus" or "TitleBarFaint") end
   return buf:sub(0, 1, buf.width, buf.height - 1)
 end
 
@@ -1613,6 +1600,7 @@ function M.render(buf: Buf)
     api.ui_live_lua(true)
     error(err, 0)
   end
+  api.ui_moves(move ~= nil and move.view ~= nil)
   api.ui_live_lua(not views_still())
 end
 

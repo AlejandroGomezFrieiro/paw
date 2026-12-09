@@ -10,6 +10,7 @@ use mlua::Lua;
 use crate::bars::command::CommandRow;
 use crate::bars::tabs::TabRowIn;
 use crate::bars::status::{Bound, Line, Moving, Piece, Separators, StatusGlyphs, StatusRowIn, StatusTime};
+use crate::bars::title::{TitleBar, TitleLayout};
 use crate::bars::{self, Bar, CursorShown, Now};
 use crate::model::Project;
 use crate::session::clip_shown;
@@ -224,10 +225,12 @@ pub(crate) fn bars_frame(shared: &Shared) {
 }
 
 /// Draw the frame of a move of the cursor alone: the live parts come off,
-/// Lua draws again what of the window with the keyboard shows the cursor
-/// (`paw._kernel.moved`), and the kernel draws the live parts again over
-/// it, with no whole frame. False when the frame must be drawn whole: Lua
-/// draws a live part, or the view cannot draw the move alone.
+/// the kernel draws again the window of the mixer that it kept
+/// (`super::mixer::move_frame`), or else Lua draws again what of the
+/// window with the keyboard shows the cursor (`paw._kernel.moved`), and
+/// the kernel draws the live parts again over it, with no whole frame.
+/// False when the frame must be drawn whole: Lua draws a live part, or
+/// the view cannot draw the move alone.
 pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
     let parts = {
         let mut grid = shared.screen.grid.borrow_mut();
@@ -237,7 +240,10 @@ pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
         grid.live_restore();
         grid.live_kernel_parts_before().unwrap_or_default()
     };
-    let drawn: Option<bool> = super::try_call_kernel(lua, shared, Entry::Moved, ())?;
+    let drawn = match super::mixer::move_frame(shared) {
+        Some(drawn) => Some(drawn),
+        None => super::try_call_kernel(lua, shared, Entry::Moved, ())?,
+    };
     if drawn != Some(true) {
         return Ok(false);
     }
@@ -249,6 +255,25 @@ pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
 }
 
 functions! {
+    /// Where the texts of a title bar `width` columns wide go
+    /// (`paw.ui.titlebar`): the mark, the label, the name, the context and
+    /// the state at the right end of `bar`, each cut to its room. The bar
+    /// is filled with spaces in the group `plain` first.
+    fn ui_titlebar(_, _sh, width: i32, bar: Data<TitleBar>) -> TitleLayout {
+        Ok(TitleLayout { plain: bar.0.plain().to_owned(), pieces: crate::bars::title::layout(&bar.0, width) })
+    }
+    /// After a whole frame: whether the kernel may draw a move of the
+    /// cursor alone in the window with the keys, which the frame showed
+    /// alone (`paw.ui`). When false, the runtime draws the move
+    /// (`paw._kernel.moved`).
+    fn ui_moves(_, sh, kernel: bool) -> () {
+        let mut kept = sh.screen.mixer_move.borrow_mut();
+        match kept.as_mut() {
+            Some(record) if kernel => record.allow(),
+            _ => *kept = None,
+        }
+        Ok(())
+    }
     /// Describe the status row that paw draws along the bottom: the
     /// segments of each side, as `paw.statusline` makes them. A segment
     /// with `bind` is a value that paw reads and formats in each frame. A

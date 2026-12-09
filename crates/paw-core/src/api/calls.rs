@@ -268,6 +268,9 @@ pub(crate) fn try_call_kernel<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry
         shared.calls.refused();
         return Ok(None);
     }
+    if matches!(entry, Entry::SeatOpen | Entry::SeatClose) {
+        shared.seats.entered.set(None);
+    }
     invoke(lua, shared, entry, args).map(Some)
 }
 

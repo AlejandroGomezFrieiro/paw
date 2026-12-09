@@ -170,7 +170,18 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   end
 end)
 
-test("a move in the mixer draws its frame in the kernel with no call of a key or a whole frame of Lua", function()
+--- The entries of `paw._kernel` that `calls` called, by name: what is not
+--- a read or a build of the kernel.
+local function entries(calls)
+  local reads = { refused = true, events = true, rows_built = true, rows_read = true }
+  local called = {}
+  for name, n in pairs(calls) do
+    if n ~= 0 and not reads[name] and not name:match("_reads$") then called[name] = n end
+  end
+  return called
+end
+
+test("a move in the mixer draws its frame in the kernel with no call into Lua", function()
   for _, row in ipairs({
     { "", "j" },
     { "", "k" },
@@ -178,6 +189,7 @@ test("a move in the mixer draws its frame in the kernel with no call of a key or
     { "", "h" },
     { "j", "k" },
     { "l", "j" },
+    { "jj", "j" },
     { "play", "j" },
     { "play", "l" },
     { "group", "l" },
@@ -199,9 +211,9 @@ test("a move in the mixer draws its frame in the kernel with no call of a key or
     local before = api.ui_frames().moved
     local calls = T.input(row[2])
     eq(
-      { calls.key, calls.render, api.ui_frames().moved - before },
-      { 0, 0, 1 },
-      row[1] .. " " .. row[2] .. " in the mixer: no key and no whole frame of Lua, one frame of the move"
+      { entries(calls), api.ui_frames().moved - before },
+      { {}, 1 },
+      row[1] .. " " .. row[2] .. " in the mixer: no call into Lua, one frame of the move"
     )
   end
 end)
