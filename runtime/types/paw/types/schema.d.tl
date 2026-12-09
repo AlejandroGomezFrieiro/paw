@@ -1264,6 +1264,12 @@ local record schema
     path: {integer}
   end
 
+  record FrontendPart
+    devices: base.FrontendPayload
+    id: integer
+    routing: base.FrontendPayload
+  end
+
   record GraphApplied
     applied: boolean
     changes: {string}
@@ -2664,6 +2670,7 @@ local record schema
   record RollPaint
     chosen: {ChosenNote}
     clip: PaintRect
+    context: RollContextAsk
     cursor: RollCursorAt
     grid: PaintRect
     hi: number
@@ -3483,6 +3490,7 @@ local record schema
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
+    type FrontendPart = FrontendPart
     type GraphApplied = GraphApplied
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode

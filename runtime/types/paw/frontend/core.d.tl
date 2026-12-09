@@ -618,6 +618,7 @@ local record M
   preview: function(id: integer): {number}
   vca_words: function(id: integer): string
   state: function(known: integer): State
+  kernel_moves: function(): boolean
   peaks: function(clip: integer, points?: number): {number}
   save_as: function(after?: function())
   window_renderer_set: function(info: Renderer)

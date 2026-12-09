@@ -234,6 +234,14 @@ local record api
    freeze_remove: function(part?: integer, block?: integer): string
    freeze_stale: function(): {string}
    freeze_state: function(part?: integer, block?: integer): types.FreezeState
+   frontend_bump: function()
+   frontend_forget: function(client: integer, closed: boolean)
+   frontend_known: function(client: integer): integer
+   frontend_parts: function(views: {types.FrontendPart})
+   frontend_parts_stale: function(): boolean
+   frontend_push: function(client: integer, state: types.FrontendPayload, moves: boolean): types.FrontendPayload
+   frontend_revision: function(): integer
+   frontend_sequence: function(client: integer): integer
    fs_copy: function(from: string, to: string)
    fs_create: function(path: string)
    fs_exists: function(path: string): boolean

@@ -683,7 +683,7 @@ local record M
   --- The state's revision: a frontend asks for what changed after it. It
   --- goes up at each change of the project, the transport or an option
   --- that the state read, at `bump`, and at each move of a cursor
-  --- (`paw.api.cursor_revision`).
+  --- (`paw.api.frontend_revision`).
   revision: integer
   --- Raise the revision: the state changed in a way that no event tells.
   bump: function()
@@ -722,6 +722,7 @@ local record M
   preview: function(id: integer): {number}
   vca_words: function(id: integer): string
   state: function(known: integer): State
+  kernel_moves: function(): boolean
   peaks: function(clip: integer, points?: number): {number}
   -- frontend/dialogs.tl
   save_as: function(after?: function())
@@ -755,10 +756,9 @@ end
 
 M.max_params, M.peak_points, M.preview_notes = 16, 128, 2000
 
-local bumps = 0
 --- Raise the revision: the state changed in a way that no event tells.
 function M.bump()
-  bumps = bumps + 1
+  api.frontend_bump()
 end
 
 setmetatable(
@@ -766,7 +766,7 @@ setmetatable(
   {
     __index = function(_: M, key: string): integer
       if key == "revision" then
-        return bumps + api.cursor_revision()
+        return api.frontend_revision()
       end
     end,
   } as metatable<M>
