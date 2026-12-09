@@ -245,7 +245,7 @@ fn region_of(target: &Target, typing: &Typing, cursor: Cursor, shape: &Shape, pr
             Ok(Region::between(at, CursorPlace { row, beat: beat_of(moved.cursor.tick) }, binding.linewise))
         }
         Target::Object(object, _) => Ok(super::arrange::object_region(*object, cursor, row, project, map)),
-        Target::Motion(..) | Target::Lua(_) => Err(()),
+        Target::Motion(..) | Target::Lua(_) | Target::Visual => Err(()),
     }
 }
 
@@ -266,6 +266,9 @@ fn refused(text: String) -> Operation {
 /// the cursor. While the window folds time or has a closed block, Lua
 /// takes the key. In the piano roll, [`super::roll::operate`] runs it.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
+    if matches!(target, Target::Visual) {
+        return operate_visual(sh, operator, typing, key);
+    }
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
     if let Some(native) = roll {
@@ -306,6 +309,43 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
             region,
         }),
     }
+}
+
+/// `d` and `y` in visual mode of the arrange view: visual mode stops and the
+/// operator runs on the range, as `paw.keymap` runs it on the selection.
+/// Lua takes the key when it does more than the kernel: the range has other
+/// members, a text object made it, or it is a rectangle; the later end of a
+/// stretch of time is not where Lua read the grid cell; a part is open in
+/// place; the range or the cursor is on the master or after the last part.
+/// The window that folds time or has a closed block is not in [`shape`] in
+/// visual mode, and a bound of time is not in the shape of the view.
+fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing, key: &str) -> Operation {
+    let Some(builtin) = operator.operator().filter(|builtin| builtin.takes_visual_range()) else { return Operation::Key };
+    let seat = sh.view_state.borrow().seat();
+    let Some(shape) = shape(sh, seat).filter(|shape| shape.map.places.is_empty()) else { return Operation::Key };
+    let map = &shape.map;
+    let cursor = sh.view_state.borrow().cursor();
+    let at = visual_at(sh, &shape, cursor);
+    let (region, first) = {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let on_master = map.master.is_some() && map.master == cursor.part;
+        let Some(row) = row_of(cursor, map, project).filter(|_| !on_master) else { return Operation::Key };
+        let states = sh.view_state.borrow();
+        let set = states.selections().and_then(|sets| sets.open_at(&at.place)).filter(|set| set.view.as_deref() == Some(shape.native.view.as_str()));
+        let region = set.and_then(|set| Region::of_visual(set, CursorPlace { row, beat: beat_of(cursor.tick) }, cursor.tick, shape.native.cell));
+        let len = u32::try_from(map.parts.len()).unwrap_or(u32::MAX);
+        let Some(region) = region.filter(|region| region.r0 >= 1 && region.r1 <= len) else { return Operation::Key };
+        let first = region.parts(&map.parts).first().copied().filter(|&first| part_of(cursor, project) != Some(first));
+        (region, first)
+    };
+    sh.view_state.borrow_mut().visual_stop(&at);
+    let mut cursor = cursor;
+    if let Some(first) = first.filter(|_| region.kind == RegionKind::Char) {
+        set_part(&mut cursor, first);
+    }
+    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
+    Operation::Done(if region.kind == RegionKind::Line { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
 }
 
 /// Run the built-in edit `edit` of the binding `binding`, after the keys of

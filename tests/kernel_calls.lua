@@ -1838,3 +1838,112 @@ for _, case in ipairs({
     eq({ calls.key, heard > 0 }, { 1, true }, "a handler of " .. case[1] .. " hears " .. case[3])
   end)
 end
+
+--- What d and y of visual mode leave: the project, the registers, the
+--- message, the cursor and the mode.
+local function visual_operated()
+  local said = paw.ui.message
+  return {
+    project = T.fixture_text(),
+    registers = { paw.keymap.getreg(nil), paw.keymap.getreg("a"), paw.keymap.getreg("0") },
+    message = said and { said.text, said.level },
+    cursor = { paw.cursor.index(), paw.cursor.tick },
+    mode = paw.keymap.mode,
+  }
+end
+
+local function without_cursor(text) return (text:gsub("\n%s*cursor[^\n]*", "")) end
+
+--- A project of the song and no register.
+local function visual_song()
+  song()
+  for name in pairs(api.register_all()) do
+    api.register_put(name, nil)
+  end
+  api.undo_checkpoint()
+end
+
+--- Each row: the keys, and the key calls of the kernel (0 when it runs the
+--- operator, 1 when Lua does more and takes the operator key).
+local visual_rows = {
+  { "vd", 0 },
+  { "vjd", 0 },
+  { "vjjd", 0 },
+  { "jvkd", 0 },
+  { "jjvkkd", 0 },
+  { "Vd", 0 },
+  { "Vjd", 0 },
+  { "jVkd", 0 },
+  { "Vjjd", 0 },
+  { "vy", 0 },
+  { "vjy", 0 },
+  { "Vy", 0 },
+  { "Vjjy", 0 },
+  { 'vj"ad', 0 },
+  { 'Vj"ay', 0 },
+  { 'vjj"ay', 0 },
+  { "vj2d", 0 },
+  { "V2y", 0 },
+  { 'Vj"a3d', 0 },
+  { "wvbd", 0 },
+  { "vwd", 1 },
+  { "vjc", 1, undo = false },
+  { "v<C-v>d", 1 },
+  { "vjd.", 0 },
+}
+
+for _, row in ipairs(visual_rows) do
+  local keys, calls_want = row[1], row[2]
+  test("d and y of visual mode run in the kernel as in Lua: " .. keys, function()
+    visual_song()
+    local before = without_cursor(T.fixture_text())
+    T.keys(keys)
+    local lua = visual_operated()
+    T.keys("<Esc>")
+    visual_song()
+    local calls = T.input(keys)
+    local kernel = visual_operated()
+    eq({ kernel, calls.key }, { lua, calls_want }, keys .. ": the kernel does what Lua does, with its key calls")
+    if row.undo ~= false and without_cursor(kernel.project) ~= before and not keys:find(".", 1, true) then
+      T.input("u")
+      eq(without_cursor(T.fixture_text()), before, keys .. ": one u puts the project back")
+    end
+  end)
+end
+
+for _, event in ipairs({ "selection.changed", "mode.changed" }) do
+  test("d and y of visual mode give a listener of " .. event .. " the events that Lua gives it", function()
+    for _, keys in ipairs({ "Vjd", "vjy", 'vj"ad' }) do
+      local function heard_after(run)
+        visual_song()
+        local heard = {}
+        local handle = paw.on(
+          event,
+          function(e) heard[#heard + 1] = e.old and (e.old .. ">" .. e.mode) or tostring(e.count) end
+        )
+        T.settle()
+        run(keys)
+        T.settle()
+        paw.off(handle)
+        return { visual_operated(), heard }
+      end
+      local function through_lua(typed)
+        local handle = paw.on("key.pre", function() end)
+        T.input(typed)
+        paw.off(handle)
+      end
+      eq(heard_after(T.input), heard_after(through_lua), keys .. ": the events of " .. event)
+    end
+  end)
+end
+
+test("d of visual mode in one turn leaves the project and the registers that Lua leaves", function()
+  for _, keys in ipairs({ "Vjd", "vjd", 'Vj"ay' }) do
+    visual_song()
+    T.keys(keys)
+    local plain = visual_operated()
+    visual_song()
+    local burst = T.input(keys, { one_turn = true })
+    eq({ visual_operated(), burst.key }, { plain, 0 }, keys .. ": one turn, the same project and registers")
+  end
+end)

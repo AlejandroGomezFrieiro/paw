@@ -2549,6 +2549,9 @@ local record schema
   --- can take its keys. The rows, the parts, the master, the subproject and
   --- the time of the window are in its row map (`crate::rows`).
   record Native
+    --- The grid cell that holds the cursor of the arrange view: a range of
+    --- time in visual mode ends at its end.
+    cell: TimeCell
     --- `paw.opt.clip_length`: the length of the clip that `c` makes on a
     --- region with no length, in beats.
     clip_length: number
@@ -4425,6 +4428,15 @@ local record schema
     words: string
   end
 
+  --- The grid cell that holds the cursor, as Lua read it at the end of its
+  --- last turn: the tick of the cursor, and the tick of the next line of the
+  --- grid after it. A range of time in visual mode ends at the end of the
+  --- cell of its later end, and only Lua knows the grid.
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
   --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
   --- among the folds of the window, from 1; none for a region that the
@@ -5099,6 +5111,7 @@ local record schema
     type TextFound = TextFound
     type TextPlace = TextPlace
     type TextQuery = TextQuery
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges

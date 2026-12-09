@@ -6,8 +6,8 @@
 --- `G`, `w`, `b`, `<C-o>`, `<C-i>`, `zl`, `zh`, `zi`, `zo` in the arrange
 --- view, `h`, `j`, `k`, `l`, `J`, `K` in the piano roll), an operator with
 --- the motion or the text object after it in the arrange view (`dd`,
---- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
---- piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
+--- `yj`, `dw`, `cic`; `d` and `y` on the range of visual mode), the operators
+--- `d` and `y` with a motion of the piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
 --- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
 --- and `Ctrl-r` run with no call into Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
@@ -17,6 +17,7 @@
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local keymap = require("paw.keymap")
+local motion = require("paw.motion")
 local options = require("paw.options")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
@@ -69,6 +70,15 @@ local function plain_arrange(): boolean
   return not (paw.cursor.lens and paw.cursor.lens())
 end
 
+--- The grid cell that holds the cursor, as the arrange view's grid gives it
+--- to a range of time in visual mode (`grid.cell`): the kernel ends the
+--- range at the end of the cell of its later end.
+local function cursor_cell(): types.TimeCell
+  local at = paw.cursor.tick
+  local _, to = motion.cell(at)
+  return {at = at, to = to}
+end
+
 --- The shape of the focused view for the built-in actions, or nil when
 --- the kernel cannot run them there.
 function M.shape(): types.Native
@@ -98,6 +108,7 @@ function M.shape(): types.Native
     view = focused,
     window = win and win.id or rows and rows.id or M.roll_window(),
     mixer = mixer,
+    cell = win and cursor_cell() or nil,
     ripple = opt.ripple,
     clip_length = opt.clip_length,
   }

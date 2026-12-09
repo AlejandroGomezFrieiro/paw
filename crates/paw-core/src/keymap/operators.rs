@@ -12,10 +12,11 @@
 use std::rc::Rc;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding};
 use crate::model::Id;
+use crate::view_state::{GrowShape, SelectionFamily, SelectionSet, beat_of, tick_of};
 
 /// A built-in operator, by the name of its action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +57,12 @@ impl Operator {
     /// True when the kernel runs the operator on the notes of the piano
     /// roll: `c` there opens insert mode in Lua.
     pub(crate) const fn edits_notes(self) -> bool {
+        matches!(self, Self::Delete | Self::Yank)
+    }
+
+    /// True when the kernel runs the operator on the range of visual mode
+    /// of the arrange view: `c` there opens insert mode in Lua.
+    pub(crate) const fn takes_visual_range(self) -> bool {
         matches!(self, Self::Delete | Self::Yank)
     }
 }
@@ -144,6 +151,8 @@ pub(crate) enum Target {
     Object(Object, Rc<Binding>),
     /// A motion or a text object in Lua.
     Lua(Rc<Binding>),
+    /// The range of visual mode: from where it started to the cursor.
+    Visual,
 }
 
 /// The shape of a region.
@@ -175,6 +184,17 @@ pub(crate) struct CursorPlace {
     pub beat: f64,
 }
 
+/// The grid cell that holds the cursor, as Lua read it at the end of its
+/// last turn: the tick of the cursor, and the tick of the next line of the
+/// grid after it. A range of time in visual mode ends at the end of the
+/// cell of its later end, and only Lua knows the grid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TimeCell {
+    pub at: i64,
+    pub to: i64,
+}
+
 impl Region {
     /// `count` whole rows from the row of `at`.
     pub(crate) fn rows(at: CursorPlace, count: u32) -> Self {
@@ -199,6 +219,30 @@ impl Region {
         })
     }
 
+    /// The region that the range of visual mode `set` covers with the
+    /// cursor at `at` (`tick` is the tick of its beat), as `paw.selection`
+    /// gives it to an operator: the rows and the beats between the two ends,
+    /// and for a stretch of time up to the end of the grid cell of its later
+    /// end, as Lua read it in `cell`. None when the range is not one
+    /// that the kernel can read as Lua does: a set with other members, one
+    /// that a text object made, a rectangle, a stretch of time whose later
+    /// end is not where `cell` is, or a set that is not a range.
+    pub(crate) fn of_visual(set: &SelectionSet, at: CursorPlace, tick: i64, cell: Option<TimeCell>) -> Option<Self> {
+        let grow = set.grow.filter(|_| set.family == SelectionFamily::Ranges && set.members.is_empty() && set.made.is_none())?;
+        let fixed = CursorPlace { row: row_number(grow.row), beat: grow.col };
+        let (r0, r1) = (fixed.row.min(at.row), fixed.row.max(at.row));
+        let (c0, c1) = (fixed.beat.min(at.beat), fixed.beat.max(at.beat));
+        match grow.shape {
+            GrowShape::Rows => Some(Self { kind: RegionKind::Line, r0, r1, c0, c1 }),
+            GrowShape::Time => {
+                let later = tick.max(tick_of(grow.col));
+                let cell = cell.filter(|cell| cell.at == later && cell.to > later)?;
+                Some(Self { kind: RegionKind::Char, r0, r1, c0, c1: beat_of(cell.to) })
+            }
+            GrowShape::Rectangle => None,
+        }
+    }
+
     /// The parts of `rows` (the parts on the rows of the view, from the
     /// top) that the region covers.
     pub(crate) fn parts<'a>(&self, rows: &'a [Id]) -> &'a [Id] {
@@ -210,6 +254,12 @@ impl Region {
         let to = self.r1.min(len);
         rows.get(usize::try_from(first - 1).unwrap_or(0)..usize::try_from(to).unwrap_or(0)).unwrap_or(&[])
     }
+}
+
+/// The number of a row that a set keeps as a float.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a row is a small whole number")]
+fn row_number(row: f64) -> u32 {
+    row.round().max(1.0) as u32
 }
 
 /// The part that the cursor goes to after whole rows from `r0` went: the

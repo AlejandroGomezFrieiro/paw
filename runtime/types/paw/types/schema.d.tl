@@ -1740,6 +1740,7 @@ local record schema
   end
 
   record Native
+    cell: TimeCell
     clip_length: number
     hint_delay: number
     mixer: MixerNative
@@ -2867,6 +2868,11 @@ local record schema
     words: string
   end
 
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   record TimeFold
     cells: integer
     fold: integer
@@ -3421,6 +3427,7 @@ local record schema
     type TextFound = TextFound
     type TextPlace = TextPlace
     type TextQuery = TextQuery
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges

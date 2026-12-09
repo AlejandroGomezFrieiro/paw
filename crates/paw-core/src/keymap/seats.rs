@@ -67,6 +67,10 @@ pub(crate) struct Native {
     /// and to the next column, and gives each other key to Lua.
     #[serde(default)]
     pub mixer: Option<MixerNative>,
+    /// The grid cell that holds the cursor of the arrange view: a range of
+    /// time in visual mode ends at its end.
+    #[serde(default)]
+    pub cell: Option<super::TimeCell>,
 }
 
 /// The window of the mixer whose keys the kernel takes.
@@ -417,6 +421,9 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
                 Some(action @ Action::Roll(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
                 _ => Fed::Lua,
             }
+        }
+        (Some(binding), false) if mode == Mode::Visual && binding.grammar == Grammar::Operator && binding.operator().is_some_and(Operator::takes_visual_range) => {
+            Fed::Operates { operator: Rc::clone(binding), target: Target::Visual }
         }
         (Some(binding), false) if mode == Mode::Visual => {
             binding.action().map_or(Fed::Lua, |action| Fed::Runs { action, binding: Rc::clone(binding) })

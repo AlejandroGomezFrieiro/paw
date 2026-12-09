@@ -6,7 +6,7 @@ use super::*;
 use crate::clipfile::TPQ;
 use crate::model::{Clip, Id, Part, Project};
 use crate::rows::{Row, RowKind, RowMap};
-use crate::view_state::{Cursor, SeatId};
+use crate::view_state::{Cursor, GrowShape, SeatId, SelectionFamily, SelectionGrow, SelectionSet};
 
 const SEAT: SeatId = 0;
 
@@ -141,6 +141,7 @@ fn feed_in(map: &mut Keymap, mode: Mode, typed: &[&str]) -> Vec<String> {
                     Target::Motion(action, _) => format!("{action:?}"),
                     Target::Object(object, _) => format!("{object:?}"),
                     Target::Lua(binding) => format!("lua {}", binding.id),
+                    Target::Visual => "visual".to_owned(),
                 };
                 format!("operator {} on {target} {:?} after {:?}", operator.id, typed.times(), typed.keys_typed(key))
             }
@@ -207,6 +208,9 @@ fn visual_keymap() -> Keymap {
     map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(1, "j", Some("cursor.down"), Grammar::Motion));
     map.bindings.put(Mode::Visual, "global", Origin::Default, binding(10, "v", Some("visual")));
     map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(4, "d", Some("operator.delete"), Grammar::Operator));
+    map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(12, "y", Some("operator.yank"), Grammar::Operator));
+    map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(13, "c", Some("operator.change"), Grammar::Operator));
+    map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(14, "g x", None, Grammar::Operator));
     map.bindings.put(Mode::Visual, "global", Origin::Default, of_grammar(6, "i w", None, Grammar::Object));
     map.bindings.put(Mode::Visual, "hint", Origin::Default, binding(11, "<Esc>", None));
     map
@@ -214,12 +218,16 @@ fn visual_keymap() -> Keymap {
 
 #[test]
 fn each_key_in_visual_mode_goes_where_its_binding_says() {
-    let cases: [(&str, &[&str], &[&str]); 7] = [
+    let cases: [(&str, &[&str], &[&str]); 11] = [
         ("a motion runs with its count", &["2", "j"], &["wait", "run Down Some(2) after []"]),
         ("v runs", &["v"], &["run Visual { shape: Time } None after []"]),
         ("Esc stops visual mode", &["<Esc>"], &["escape"]),
         ("Esc after a count drops the count", &["2", "<Esc>"], &["wait", "drop"]),
-        ("an operator acts on the selection in Lua", &["d"], &["lua"]),
+        ("d acts on the range in the kernel", &["d"], &["operator 4 on visual None after [\"d\"]"]),
+        ("y acts on the range in the kernel", &["y"], &["operator 12 on visual None after [\"y\"]"]),
+        ("a count and a register go with the operator", &["\"", "a", "2", "d"], &["wait", "wait", "wait", "operator 4 on visual Some(2) after [\"\\\"\", \"a\", \"2\", \"d\"]"]),
+        ("c opens insert mode in Lua", &["c"], &["lua"]),
+        ("an operator of Lua acts on the selection in Lua", &["g", "x"], &["wait", "lua"]),
         ("a text object is for Lua", &["i", "w"], &["wait", "lua"]),
         ("a key of normal mode is not one of visual mode", &["q"], &["lua"]),
     ];
@@ -524,4 +532,74 @@ fn the_keys_of_a_text_are_split_as_paw_keymap_parse_splits_them() {
         assert_eq!(split_keys(text), keys(want), "{text}");
     }
     assert_eq!(Bindings::default().parse("<leader>x"), keys("<Space> x"), "a leader is the keys of its option");
+}
+
+/// A set of ranges that the range `grow` grows, with no other member.
+fn growing(shape: GrowShape, row: f64, col: f64) -> SelectionSet {
+    SelectionSet {
+        view: Some("arrange".to_owned()),
+        family: SelectionFamily::Ranges,
+        kind: None,
+        members: Vec::new(),
+        primary: None,
+        grow: Some(SelectionGrow { shape, row, col }),
+        made: None,
+        row: None,
+        col: None,
+    }
+}
+
+fn region(kind: RegionKind, rows: (u32, u32), beats: (f64, f64)) -> Option<Region> {
+    Some(Region { kind, r0: rows.0, r1: rows.1, c0: beats.0, c1: beats.1 })
+}
+
+fn tick(beat: i64) -> i64 {
+    beat * i64::from(TPQ)
+}
+
+/// A row: its name, the set, the cursor, its tick, the cell that Lua read,
+/// and the region that the set gives.
+type VisualCase = (&'static str, SelectionSet, CursorPlace, i64, Option<TimeCell>, Option<Region>);
+
+#[test]
+fn the_range_of_visual_mode_is_the_region_that_lua_gives_an_operator() {
+    let quarter = TimeCell { at: 0, to: tick(1) / 4 };
+    let far = TimeCell { at: tick(200), to: tick(200) + tick(1) / 4 };
+    let moved_back = TimeCell { at: tick(8), to: tick(9) };
+    let with = |field: &str, value: serde_json::Value| {
+        let mut set = serde_json::to_value(growing(GrowShape::Time, 1.0, 0.0)).expect("a set is JSON");
+        set[field] = value;
+        serde_json::from_value::<SelectionSet>(set).expect("a set from JSON")
+    };
+    let made = with("made", json!({ "key": "i c", "count": 1, "row": 1.0, "col": 0.0, "at_row": 1.0, "at_col": 0.0, "finish": 4.0 }));
+    let two_members = with("members", json!([{ "region": { "kind": "char", "r0": 1.0, "r1": 1.0, "c0": 0.0, "c1": 4.0 } }]));
+    let objects = SelectionSet { family: SelectionFamily::Objects, ..growing(GrowShape::Time, 1.0, 0.0) };
+    let no_range = SelectionSet { grow: None, ..growing(GrowShape::Time, 1.0, 0.0) };
+    let cases: [VisualCase; 15] = [
+        ("an empty range: a cell of the cursor and no more", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), region(RegionKind::Char, (1, 1), (0.0, 0.25))),
+        ("a range of time over parts", growing(GrowShape::Time, 3.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), region(RegionKind::Char, (1, 3), (0.0, 0.25))),
+        ("a range that ends at the end of the song", growing(GrowShape::Time, 2.0, 128.0), CursorPlace { row: 2, beat: 200.0 }, tick(200), Some(far), region(RegionKind::Char, (2, 2), (128.0, 200.0 + 0.25))),
+        ("the later end is the fixed end", growing(GrowShape::Time, 1.0, 8.0), CursorPlace { row: 2, beat: 4.0 }, tick(4), Some(moved_back), region(RegionKind::Char, (1, 2), (4.0, 9.0))),
+        ("whole rows need no cell", growing(GrowShape::Rows, 1.0, 0.0), CursorPlace { row: 1, beat: 6.0 }, tick(6), None, region(RegionKind::Line, (1, 1), (0.0, 6.0))),
+        ("whole rows over a group", growing(GrowShape::Rows, 3.0, 4.0), CursorPlace { row: 2, beat: 2.0 }, tick(2), None, region(RegionKind::Line, (2, 3), (2.0, 4.0))),
+        ("a cell that is not at the later end", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 4.0 }, tick(4), Some(quarter), None),
+        ("no cell", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, None, None),
+        ("a cell with no length", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(TimeCell { at: 0, to: 0 }), None),
+        ("a rectangle", growing(GrowShape::Rectangle, 1.0, 0.0), CursorPlace { row: 2, beat: 0.0 }, 0, Some(quarter), None),
+        ("a range that a text object made", made, CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), None),
+        ("a set with other members", two_members, CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), None),
+        ("a set of objects", objects, CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), None),
+        ("a set with no range that grows", no_range, CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), None),
+        ("a rows range with a cell that is stale still reads", growing(GrowShape::Rows, 2.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(far), region(RegionKind::Line, (1, 2), (0.0, 0.0))),
+    ];
+    for (name, set, at, tick, cell, want) in cases {
+        assert_eq!(Region::of_visual(&set, at, tick, cell), want, "{name}");
+    }
+}
+
+#[test]
+fn whole_rows_over_a_group_cover_the_parts_of_the_group() {
+    let ids: Vec<Id> = (1..=4).collect();
+    let rows = Region::of_visual(&growing(GrowShape::Rows, 3.0, 0.0), CursorPlace { row: 2, beat: 0.0 }, 0, None).map(|region| region.parts(&ids).to_vec());
+    assert_eq!(rows, Some(vec![ids[1], ids[2]]));
 }
