@@ -3,10 +3,10 @@ id: TASK-730
 title: >-
   tests/flow.lua: the time limit test of kernel work in a callback fails under
   load
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T23:53:00Z'
-updated_date: '2026-12-09T01:06:00Z'
+updated_date: '2026-12-09T03:21:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -37,3 +37,9 @@ The test 'work of the kernel inside a callback takes none of its time limit' mea
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 017d97f2e827fa (2026-12-09), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

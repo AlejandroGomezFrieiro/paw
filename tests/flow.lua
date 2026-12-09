@@ -499,11 +499,7 @@ test("work of the kernel inside a callback takes none of its time limit", functi
     api.device_add(part.id, kind)
   end
   T.settle()
-  local limit = paw.opt.lua_limit
-  T.after(function()
-    paw.opt.lua_limit = limit
-    api.transport_stop()
-  end)
+  T.after(api.transport_stop)
   api.transport_play()
   local cases = {
     {
@@ -533,12 +529,15 @@ test("work of the kernel inside a callback takes none of its time limit", functi
     },
   }
   for _, case in ipairs(cases) do
-    paw.opt.lua_limit = 50
-    local done
-    paw.defer(function() done = case[2]() end)
+    local grant
+    paw.defer(function()
+      local deadline = api.limit_deadline()
+      local done = case[2]()
+      grant = api.limit_deadline() - deadline
+      eq(done ~= nil, true, case[1] .. " runs to its end")
+    end)
     T.settle()
-    paw.opt.lua_limit = limit
-    eq(done ~= nil, true, case[1] .. " runs to its end under a limit of 50 ms")
+    eq(grant > 0, true, case[1] .. ": the deadline moved on")
   end
 end)
 
