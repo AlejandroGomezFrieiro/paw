@@ -823,11 +823,15 @@ local function draw_mark(box: Buf, from: integer, to: integer, lines: integer, m
   end
 end
 
+--- The columns that a clip keeps free beside the text of a mark on it
+--- (`CLIP_MARGIN` of the painter of the kernel).
+local CLIP_MARGIN = 2
+
 --- The marks on the clip `id`, on the cells `box` of a piece of it `width`
 --- columns wide.
 local function clip_marks(box: Buf, width: integer, id: integer)
   for _, m in ipairs(frame_marks.clips[id] or {}) do
-    draw_mark(box, 0, width, 1, m, 2)
+    draw_mark(box, 0, width, 1, m, CLIP_MARGIN)
   end
 end
 

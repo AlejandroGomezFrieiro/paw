@@ -221,6 +221,31 @@ test("a change of the marks of a layer, or of the name of a part of a kind, draw
   end
 end)
 
+test("the screen after a change of how the volume curve shows is the frame that Lua draws whole", function()
+  local changes = {
+    glyphs = function() paw.opt.curve_glyphs = "braille" end,
+    lanes = function(parts) paw.lanes.open(parts[1].id, true) end,
+  }
+  local view = paw.ui.views:get("arrange")
+  T.after(function() view.kernel_paints = true end)
+  for _, word in ipairs({ "glyphs", "lanes" }) do
+    local parts = song()
+    setups.curve(parts)
+    T.input({})
+    changes[word](parts)
+    T.input("l")
+    T.input("h")
+    local shown = api.ui_screen_snapshot()
+    local width, height = api.ui_size()
+    view.kernel_paints = false
+    local whole = api.ui_frame_snapshot(width, height)
+    view.kernel_paints = true
+    for row = 1, height do
+      eq(shown.text[row], whole.text[row], word .. ", row " .. row)
+    end
+  end
+end)
+
 test("a kind of part that is defined or removed between keys asks for a whole frame", function()
   song()
   T.after(function() paw.kinds.remove("part", "kit") end)

@@ -142,6 +142,11 @@ pub(super) struct Stamp {
     group: Option<(u64, bool)>,
     /// The blocks that show the part in place: from, to and shift.
     blocks: Vec<(f64, f64, f64)>,
+    /// The curve lanes of the part are rows of the window, which hides
+    /// the curve on the row of the part.
+    lanes_open: bool,
+    /// How the curves are drawn.
+    curve: CurveGlyphs,
 }
 
 impl Stamp {
@@ -266,6 +271,8 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         clips,
         group: grouped.then(|| (group::stamp(session, row.part), row.folded)),
         blocks: row.blocks.iter().map(|block| (block.from, block.to, block.shift)).collect(),
+        lanes_open: row.lanes_open,
+        curve: timeline.curve,
     })
 }
 
