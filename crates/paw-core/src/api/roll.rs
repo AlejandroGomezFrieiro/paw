@@ -284,7 +284,7 @@ pub(crate) fn edit(sh: &Shared, native: &Native, edit: Edit, binding: &Binding, 
         Edit::Paste | Edit::PasteBefore => Some(paste(sh, native.window, roll_native, edit == Edit::PasteBefore, binding, typing, keys, &map, &roll)),
         Edit::NotePitch { by } => Some(note_value(sh, native.window, roll_native, NoteValue::Pitch(by), binding, typing, keys, &map, &roll)),
         Edit::NoteVelocity { by } => Some(note_value(sh, native.window, roll_native, NoteValue::Velocity(by), binding, typing, keys, &map, &roll)),
-        Edit::DeleteClip | Edit::History { .. } => None,
+        Edit::DeleteClip | Edit::History { .. } | Edit::Text(_) => None,
     }
 }
 

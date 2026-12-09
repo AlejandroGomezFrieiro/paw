@@ -113,6 +113,9 @@ smallvec = "1"
 # Sets of flags as types (faults, sandbox states). Already in Cargo.lock
 # through other crates.
 bitflags = "2"
+# The text of a text buffer: a rope of lines that an edit changes in
+# O(log n), and that an undo step keeps whole by a cheap clone.
+ropey = { version = "1.6", default-features = false, features = ["simd"] }
 # Names, parsers and lists of the variants of an enum, derived: one list
 # of the kinds in the enum, not a second list in a match.
 strum = { version = "0.28.0", features = ["derive"] }

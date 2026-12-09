@@ -42,6 +42,8 @@ pub(crate) enum Action {
     Visual { shape: GrowShape },
     /// A motion of the piano roll (`super::roll`).
     Roll(RollMotion),
+    /// A motion of a text buffer (`crate::textbuf::motion`).
+    Text(crate::textbuf::motion::Motion),
     /// A motion of the mixer: along a strip or to the next column.
     Mixer(MixerMotion),
 }
@@ -118,7 +120,11 @@ impl Action {
             "mixer.up" => Self::Mixer(MixerMotion::Up),
             "mixer.right" => Self::Mixer(MixerMotion::Right),
             "mixer.left" => Self::Mixer(MixerMotion::Left),
-            _ => return RollMotion::plain(name).map(Self::Roll),
+            _ => {
+                return RollMotion::plain(name)
+                    .map(Self::Roll)
+                    .or_else(|| crate::textbuf::motion::Motion::named(name).map(Self::Text));
+            }
         })
     }
 
@@ -162,7 +168,7 @@ impl Action {
                     place_tick(&mut at, to, map);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Mixer(_) => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Mixer(_) | Self::Text(_) => return None,
         }
         Some(Moved { cursor: at })
     }

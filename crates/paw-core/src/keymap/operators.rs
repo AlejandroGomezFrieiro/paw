@@ -109,6 +109,8 @@ pub(crate) enum Edit {
     /// `undo` (`u`) and `redo` (`Ctrl-r`): move in the undo tree, once for
     /// each of the count, and say what moved.
     History { redo: bool },
+    /// An edit of normal mode in a text buffer (`text.join`).
+    Text(crate::textbuf::edit::TextKey),
 }
 
 impl Edit {
@@ -126,7 +128,7 @@ impl Edit {
                 "edit.delete_note" => Self::DeleteNote,
                 "undo" => Self::History { redo: false },
                 "redo" => Self::History { redo: true },
-                _ => return None,
+                _ => return crate::textbuf::edit::TextKey::named(line).map(Self::Text),
             },
         })
     }

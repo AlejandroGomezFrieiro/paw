@@ -431,3 +431,30 @@ test("files: `:help files` is the page that says how the file manager works", fu
     "at the first paragraph: " .. t:line(st.row)
   )
 end)
+
+test("files: go on many selected rows reads each line, not the whole text for each", function()
+  start()
+  local rows = 8
+  for i = 1, rows do
+    sh("cp tests/fixtures/tone-mono-8k.wav '" .. root .. "/take" .. i .. ".wav'")
+  end
+  open(root)
+  local whole, single = 0, 0
+  for name, count in pairs({ textbuf_lines = "whole", textbuf_base = "whole", textbuf_row = "single" }) do
+    local original = api[name]
+    api[name] = function(...)
+      if count == "whole" then
+        whole = whole + 1
+      else
+        single = single + 1
+      end
+      return original(...)
+    end
+    after(function() api[name] = original end)
+  end
+  local before = #api.part_list()
+  keys("ggVGgo")
+  eq(#api.part_list(), before + rows + 1, "a part for each sound file selected")
+  eq(single >= rows, true, "each selected line was read by its row")
+  eq(whole < rows / 2, true, "the whole text was not copied for each line: " .. whole .. " copies")
+end)
