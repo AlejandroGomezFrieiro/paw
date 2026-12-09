@@ -10,6 +10,7 @@ use std::rc::Rc;
 use mlua::{Function, Table};
 
 use super::Reactor;
+use super::reader::Prompted;
 use crate::api::{self, Entry, Operation};
 use crate::keymap::{Binding, Done, Edit, Fed, Grammar, Level, Mode, RegisterCommand, Said, Target, Typed, Typing, Undo};
 use crate::view_state::SeatId;
@@ -55,6 +56,11 @@ impl Reactor<'_> {
         }
         if self.picker_reads(seat, &key)? {
             return Ok(());
+        }
+        match self.prompt_reads(seat, &key)? {
+            Prompted::Read => return Ok(()),
+            Prompted::ToLua => return self.to_lua(seat, key),
+            Prompted::NoPrompt => {}
         }
         let recording = self.shared.keymap.borrow_mut().seats.registers(seat).recording().is_some();
         match self.take(seat, &key, Source::Typed)? {

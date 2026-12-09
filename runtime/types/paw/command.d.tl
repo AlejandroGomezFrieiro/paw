@@ -21,6 +21,7 @@ local record Spec
   ext: string
   ex: boolean
   items: boolean
+  previews: boolean
   adjust: {contracts.AdjustParam}
 end
 local record Entry
@@ -46,6 +47,7 @@ local record M
   completers: registry.Registry<Completer>
   run: function(name: string, args?: M.Args, ctx?: Context): Result
   exec: function(line: string, ctx?: Context): Result...
+  sync_names: function()
 
   metamethod __call: function<C is Context>(self: M, name: string, run: function(C), opts?: M.Options)
   owner: function(): string

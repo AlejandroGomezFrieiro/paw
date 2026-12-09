@@ -40,6 +40,8 @@ local record Prompt
   after: string
   selected: boolean
   matches: {Candidate}
+  first: integer
+  total: integer
   match: integer
   note: string
   note_level: string

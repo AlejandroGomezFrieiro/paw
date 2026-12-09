@@ -9,7 +9,9 @@
 -- .claude/skills/paw-code/layers.md tells).
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local registry = require("paw.registry")
 
 -- The types that a command's function and options have are contracts
@@ -41,6 +43,7 @@ local record Spec
   ext: string
   ex: boolean
   items: boolean
+  previews: boolean
   adjust: {contracts.AdjustParam}
 end
 
@@ -79,6 +82,10 @@ local record M
   --- `paw.commands.exec`.
   run: function(name: string, args?: M.Args, ctx?: Context): Result
   exec: function(line: string, ctx?: Context): Result...
+  --- Give the kernel the commands when they changed since the last time:
+  --- the kernel reads where the name of a command ends in a command line,
+  --- and completes the names (paw.api.ex_names_set).
+  sync_names: function()
 
   --- `paw.command(name, fn, opts)`: `define`, where `fn` need not give
   --- a result (contracts.Command).
@@ -88,12 +95,20 @@ end
 -- The commands of `M.specs` sorted by name, or nil when it changed since
 -- (`M.list`). Completion asks for the list after each typed character.
 local sorted: {Spec}
+-- The kernel has the names of `M.specs` (`M.sync_names`).
+local synced = false
+local sync_open_prompt: function()
+local function forget()
+  sorted = nil
+  synced = false
+  sync_open_prompt()
+end
 M.specs = registry.new(
   "commands",
   "commands",
   {
     label = function(name: string): string return ":" .. name end,
-    changed = function() sorted = nil end,
+    changed = forget,
   }
 )
 local specs = M.specs
@@ -171,6 +186,28 @@ function M.list(): {Spec}
     out[i] = sorted[i]
   end
   return out
+end
+
+--- Give the kernel the commands when they changed since the last time:
+--- the kernel reads where the name of a command ends in a command line,
+--- and completes the names (paw.api.ex_names_set).
+function M.sync_names()
+  if synced then
+    return
+  end
+  local names: {types.ExName} = {}
+  for name, spec in pairs(specs:entries()) do
+    local desc = spec.alias_of and "→ " .. spec.alias_of or spec.desc
+    names[#names + 1] = {name = name, desc = desc, completes = spec.complete ~= nil, previews = spec.previews == true}
+  end
+  api.ex_names_set(names)
+  synced = true
+end
+
+sync_open_prompt = function()
+  if api.cmdline_text() then
+    M.sync_names()
+  end
 end
 
 -- `paw.command(name, fn, opts)` is `define`.

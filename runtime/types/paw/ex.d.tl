@@ -3,6 +3,7 @@
 local type registry = require("paw.registry")
 local type commands = require("paw.commands")
 local type music = require("paw.music")
+local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type Range = contracts.CommandRange
 local type Item = contracts.ExItem
@@ -15,6 +16,7 @@ local type PitchWord = music.PitchWord
 local record Context is contracts.CommandContext
   target: string
   steps: integer
+  register: string
   keep_flags: boolean
 end
 local record Pattern
@@ -62,6 +64,8 @@ local record M
   fields: registry.Registry<Field>
   selection_range: function(): Range
   split: function(rest: string): string, string, integer
+  command: function(rest: string): types.ExCommand
+  own_addresses: function(): boolean
   mark: function(state: Shown, item: Item, change: Change | boolean)
   view: function(name: string, spec: ExView)
   range: function(line: string): Range, string, string
