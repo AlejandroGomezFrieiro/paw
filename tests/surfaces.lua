@@ -288,8 +288,8 @@ paw.ui.view("surface_own_mouse", {
 })
 
 --- An event of the mouse at the screen cell `x`, `y`.
-local function mouse(kind, x, y)
-  return { kind = kind, button = kind:find("scroll") and "" or "left", x = x, y = y, mods = "" }
+local function mouse(kind, x, y, mods)
+  return { kind = kind, button = kind:find("scroll") and "" or "left", x = x, y = y, mods = mods or "" }
 end
 
 --- The screen cell of the first `text` of the screen shown last: its
@@ -365,6 +365,88 @@ test("a listener of mouse hears an event over a surface that the kernel took", f
   local x, y = cell_of("line 2 ")
   local calls = T.input({ mouse("scroll_down", x, y) })
   eq({ calls.mouse, kinds }, { 0, { "scroll_down" } }, "the kernel took it, and the listener heard it")
+end)
+
+test("a wheel with Ctrl or Shift goes to Lua, and a plain wheel stays in the kernel", function()
+  local rows = { { "", 0, "plain" }, { "C", 1, "Ctrl" }, { "S", 1, "Shift" }, { "A", 0, "Alt" } }
+  for _, row in ipairs(rows) do
+    shown("surface_keys")
+    T.input({})
+    local x, y = cell_of("line 1 ")
+    local calls = T.input({ mouse("scroll_down", x, y, row[1]) })
+    eq(calls.mouse, row[2], "the calls of Lua for a wheel with " .. row[3])
+  end
+end)
+
+test("the kernel takes no mouse while a gate is shut", function()
+  local function by_heap()
+    local cap, held = paw.opt.lua_memory, nil
+    T.after(function()
+      held = nil
+      collectgarbage("collect")
+      paw.opt.lua_memory = cap
+    end)
+    collectgarbage("collect")
+    paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
+    held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+    return function()
+      held = nil
+      collectgarbage("collect")
+      paw.opt.lua_memory = cap
+    end
+  end
+  local rows = {
+    { "a command line takes the keys", function() T.input(":") end, function() T.input("<Esc>") end, 1 },
+    { "the Lua heap is full", by_heap, function(release) release() end, 0, false },
+    { "nothing shuts a gate", function() end, function() end, 0, true },
+  }
+  for _, row in ipairs(rows) do
+    shown("surface_keys")
+    T.input({})
+    local x, y = cell_of("line 1 ")
+    local release = row[2]()
+    T.input({})
+    local calls = T.input({ mouse("scroll_down", x, y) })
+    local _, moved = cell_of("line 1 ")
+    eq(calls.mouse, row[4], "the calls of Lua: " .. row[1])
+    if row[5] ~= nil then eq(moved ~= y, row[5], "the kernel scrolled: " .. row[1]) end
+    row[3](release)
+  end
+end)
+
+test("a press on a surface of a window without the keyboard calls Lua once", function()
+  shown("surface_keys")
+  L.restore({ { layout = { dir = "h", L.leaf("surface_keys"), L.leaf("arrange") } } })
+  paw.ui.focus("arrange")
+  T.input({})
+  local x, y = cell_of("line 3 ")
+  local calls = T.input({ mouse("down", x, y), mouse("up", x, y) })
+  eq({ calls.mouse, calls.box_press }, { 0, 1 }, "one call of box_press, and none of the mouse")
+end)
+
+test("a press after a lost release is judged again, and the focus lost lets the press go", function()
+  shown("surface_boxes")
+  heard = {}
+  T.input({})
+  local x, y = cell_of("line 3 ")
+  T.input({ mouse("down", x, y) })
+  local calls = T.input({ mouse("down", x, y + 1) })
+  eq({ calls.box_press, heard }, { 1, { { 3, "down" }, { 4, "down" } } }, "the second press called the view")
+  heard = {}
+  T.input({ { kind = "focus_lost" } })
+  calls = T.input({ mouse("drag", x, y + 1) })
+  eq({ calls.box_press, calls.mouse, heard }, { 0, 1, {} }, "a drag after the focus was lost goes to Lua")
+end)
+
+test("a release gives the pointer back, so a move after it puts the hover on a box", function()
+  shown("surface_keys")
+  T.input({})
+  local x, y = cell_of("line 2 ")
+  local function row() return api.ui_screen_snapshot().cells[y + 1] end
+  local plain = row()
+  T.input({ mouse("down", x, y), mouse("up", x, y) })
+  T.input({ mouse("move", x, y) })
+  eq(row() ~= plain, true, "the hover shows after the release")
 end)
 
 test("the hover over a selected box of a surface keeps the style of the selection", function()
@@ -471,15 +553,56 @@ end)
 
 test("paw.surface.animate refuses an animation when no time limit holds it", function()
   shown("surface_anim")
+  local limit, budget = paw.opt.lua_limit, paw.opt.animate_ms
+  T.after(function()
+    paw.opt.lua_limit, paw.opt.animate_ms = limit, budget
+  end)
+  for _, ms in ipairs({ 4, 0 }) do
+    paw.opt.animate_ms, paw.opt.lua_limit = ms, 0
+    local ok, err = paw.surface.animate("surface_anim", { fps = 60 })
+    eq(
+      { ok, err },
+      { false, "paw.surface.animate: no time limit holds an animation: paw.opt.lua_limit is 0" },
+      "the refusal with animate_ms " .. ms
+    )
+  end
+  paw.opt.animate_ms, paw.opt.lua_limit = 4, limit
+  eq(paw.surface.animate("surface_anim", { fps = 0 }), true, "fps 0 stops with no limit check")
+end)
+
+test("a frame of an animation when the time limit is off stops the animation with a message", function()
+  animated()
   local limit = paw.opt.lua_limit
-  paw.opt.animate_ms, paw.opt.lua_limit = 0, 0
-  local ok, err = paw.surface.animate("surface_anim", { fps = 60 })
-  paw.opt.lua_limit = limit
+  T.after(function() paw.opt.lua_limit = limit end)
+  paw.opt.lua_limit = 0
+  anim.spin = 1e12
+  api.ui_ticks(3)
   eq(
-    { ok, err },
-    { false, "paw.surface.animate: no time limit holds an animation: animate_ms and lua_limit are 0" },
-    "the refusal"
+    { anim.calls, (api.message_shown() or {}).text },
+    { 0, "the animation of surface_anim stopped: no time limit holds the animation: paw.opt.lua_limit is 0" },
+    "no call, then the stop"
   )
+end)
+
+test("a full Lua heap skips the frames of an animation and does not stop it", function()
+  animated()
+  local cap, held = paw.opt.lua_memory, nil
+  T.after(function()
+    held = nil
+    collectgarbage("collect")
+    paw.opt.lua_memory = cap
+  end)
+  collectgarbage("collect")
+  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
+  held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+  api.ui_ticks(5)
+  local text = (api.message_shown() or {}).text or ""
+  eq({ anim.calls, text:find("animation", 1, true) }, { 0, nil }, "no call and no stop while the heap is full")
+  held = nil
+  collectgarbage("collect")
+  paw.opt.lua_memory = cap
+  api.ui_ticks(5)
+  eq(anim.calls > 0, true, "the animation goes on when the heap has room")
 end)
 
 test("a listener of surface.cursor hears where the cursor of a surface went, once a turn", function()

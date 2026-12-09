@@ -3263,7 +3263,7 @@
     "type": "string"
   },
   "EventInput": {
-    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, or text pasted (`kind` \"paste\").",
+    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, text pasted (`kind` \"paste\"), or the focus of the desktop\nthat the terminal lost or got (`kind` \"focus_lost\" or \"focus_gained\").",
     "properties": {
       "button": {
         "default": "",
@@ -3271,7 +3271,7 @@
         "type": "string"
       },
       "kind": {
-        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", or \"paste\".",
+        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", \"paste\", \"focus_lost\" or \"focus_gained\".",
         "type": "string"
       },
       "mods": {

@@ -20,29 +20,38 @@ struct Frame {
 }
 
 /// Take the frame `value` of the animation of `view` in the window `key`
-/// of `area`, or the error of its call. A layer that the window draws
-/// asks a frame of a move. A stop says why and draws the whole screen.
-pub(crate) fn animated(lua: &Lua, sh: &Shared, key: SurfaceKey, view: &str, area: Rect, value: mlua::Result<LuaValue>) {
-    let (frame, layer) = match value {
+/// of `area`, called at `at` ms, or the error of its call. A layer that
+/// the window draws asks a frame of a move. A layer that is not a surface
+/// is a failed call. A stop says why and draws the whole screen.
+pub(crate) fn animated(lua: &Lua, sh: &Shared, key: SurfaceKey, view: &str, area: Rect, value: mlua::Result<LuaValue>, at: f64) {
+    let not_one = || Frame { outcome: Outcome::Failed, error: Some("the frame is not one".into()) };
+    let (mut frame, layer) = match value {
         Ok(LuaValue::Table(table)) => {
             let frame = lua.from_value::<Frame>(LuaValue::Table(table.clone()));
             let layer = table.get::<LuaValue>("layer").ok().filter(|layer| !layer.is_nil());
-            (frame.unwrap_or(Frame { outcome: Outcome::Failed, error: Some("the frame is not one".into()) }), layer)
+            (frame.unwrap_or_else(|_| not_one()), layer)
         }
-        Ok(_) => (Frame { outcome: Outcome::Failed, error: Some("the frame is not one".into()) }, None),
+        Ok(_) => (not_one(), None),
         Err(error) => (Frame { outcome: Outcome::Failed, error: Some(crate::kernel::told(&error)) }, None),
     };
-    let verdict = sh.surfaces.borrow_mut().judge(view, frame.outcome);
+    let mut cells = None;
+    if frame.outcome == Outcome::Drew {
+        let surface = layer.and_then(|layer| lua.from_value::<Surface>(layer).ok());
+        match surface {
+            Some(surface) => {
+                let size = [f32::from(u16::try_from(area.w).unwrap_or(0)), f32::from(u16::try_from(area.h).unwrap_or(0))];
+                cells = Some(Lowered::new(&surface, size).cells([0.0, 0.0], Style::default()));
+            }
+            None => frame = Frame { outcome: Outcome::Failed, error: Some("the layer is not a surface".into()) },
+        }
+    }
+    let verdict = sh.surfaces.borrow_mut().judge(view, frame.outcome, at);
     match verdict {
         Verdict::Draw => {
-            let Some(cells) = layer.and_then(|layer| lua.from_value::<Surface>(layer).ok()).map(|surface| {
-                let size = [f32::from(u16::try_from(area.w).unwrap_or(0)), f32::from(u16::try_from(area.h).unwrap_or(0))];
-                Lowered::new(&surface, size).cells([0.0, 0.0], Style::default())
-            }) else {
-                return;
-            };
-            sh.surfaces.borrow_mut().put_layer(key, cells);
-            super::ask_move(sh);
+            if let Some(cells) = cells {
+                sh.surfaces.borrow_mut().put_layer(key, cells);
+                super::ask_move(sh);
+            }
         }
         Verdict::Skip => {}
         Verdict::Stop(stop) => {

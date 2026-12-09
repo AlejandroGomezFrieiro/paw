@@ -17,7 +17,7 @@ use crate::view_state::beat_of;
 use crate::grid::{Grid, Highlights, KernelPart, Rect};
 use crate::painter::{Levels, LiveOverlay};
 use crate::kernel::Reactor;
-use crate::ticker::Moves;
+use crate::ticker::{Busy, Moves};
 
 use super::calls::KernelCalls;
 use super::typed::Data;
@@ -37,7 +37,7 @@ impl Shared {
     pub(crate) fn moves(&self) -> Moves {
         let (playing, _, counting, _) = self.session.borrow().playhead();
         let animating = self.surfaces.borrow().animating();
-        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, counting: counting > 0, animating }
+        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, busy: Busy { counting: counting > 0, animating } }
     }
 
     /// Whether the meter of a part is still lit.

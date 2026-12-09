@@ -60,13 +60,20 @@ pub(crate) enum Verdict {
 #[derive(Debug, Default)]
 pub(crate) struct Strikes {
     frame: u64,
+    /// The time of the frame that the last call belonged to, in ms.
+    at: Option<f64>,
     over: VecDeque<u64>,
 }
 
 impl Strikes {
-    /// The verdict on the next frame, which went as `outcome`.
-    pub(crate) fn judge(&mut self, outcome: Outcome) -> Verdict {
-        self.frame += 1;
+    /// The verdict on a call that went as `outcome` in the frame of the
+    /// time `at` (ms). Calls of one frame, one for each window, count as one
+    /// frame and give at most one strike.
+    pub(crate) fn judge(&mut self, outcome: Outcome, at: f64) -> Verdict {
+        if self.at != Some(at) {
+            self.frame += 1;
+            self.at = Some(at);
+        }
         while self.over.front().is_some_and(|&at| at + STRIKE_FRAMES <= self.frame) {
             self.over.pop_front();
         }
@@ -75,7 +82,9 @@ impl Strikes {
             Outcome::Long => Verdict::Stop(Stop::Long),
             Outcome::Failed => Verdict::Stop(Stop::Failed),
             Outcome::Over => {
-                self.over.push_back(self.frame);
+                if self.over.back() != Some(&self.frame) {
+                    self.over.push_back(self.frame);
+                }
                 if self.over.len() >= STRIKES { Verdict::Stop(Stop::Strikes) } else { Verdict::Skip }
             }
         }
@@ -140,19 +149,28 @@ impl Surfaces {
         !self.animations.by_view.is_empty() && self.shown.keys().any(|&seat| self.shown_animations(seat).next().is_some())
     }
 
-    /// The windows of animations of `seat` that show a cell and are due at
-    /// `now` (ms): the key, the view and the area of each. Each is due next
-    /// a frame of its view later.
-    pub(crate) fn due_animations(&mut self, seat: SeatId, now: f64) -> Vec<(SurfaceKey, String, Rect)> {
-        let shown: Vec<(WindowId, String, Rect)> = self.shown_animations(seat).map(|(window, view, area)| (window, view.to_owned(), area)).collect();
+    /// True when the view `view` has an animation.
+    pub(crate) fn is_animated(&self, view: &str) -> bool {
+        self.animations.by_view.contains_key(view)
+    }
+
+    /// The windows of animations that show a cell in a seat and are due at
+    /// `now` (ms), by seat: the key, the view and the area of each. Each is
+    /// due next a frame of its view later.
+    pub(crate) fn due_animations(&mut self, now: f64) -> Vec<(SurfaceKey, String, Rect)> {
+        let mut seats: Vec<SeatId> = self.shown.keys().copied().collect();
+        seats.sort_unstable();
         let mut due = Vec::new();
-        for (window, view, area) in shown {
-            let Some(every) = self.animations.by_view.get(&view).map(|animation| animation.every) else { continue };
-            let key = SurfaceKey { seat, window };
-            let next = self.animations.next.entry(key).or_insert(now);
-            if *next <= now + EARLY {
-                *next = now + every;
-                due.push((key, view, area));
+        for seat in seats {
+            let shown: Vec<(WindowId, String, Rect)> = self.shown_animations(seat).map(|(window, view, area)| (window, view.to_owned(), area)).collect();
+            for (window, view, area) in shown {
+                let Some(every) = self.animations.by_view.get(&view).map(|animation| animation.every) else { continue };
+                let key = SurfaceKey { seat, window };
+                let next = self.animations.next.entry(key).or_insert(now);
+                if *next <= now + EARLY {
+                    *next = now + every;
+                    due.push((key, view, area));
+                }
             }
         }
         due
@@ -160,9 +178,9 @@ impl Surfaces {
 
     /// Judge the call of the animation of `view` that went as `outcome`.
     /// Stop gives the reason the animation stopped.
-    pub(crate) fn judge(&mut self, view: &str, outcome: Outcome) -> Verdict {
+    pub(crate) fn judge(&mut self, view: &str, outcome: Outcome, at: f64) -> Verdict {
         let Some(animation) = self.animations.by_view.get_mut(view) else { return Verdict::Skip };
-        let verdict = animation.strikes.judge(outcome);
+        let verdict = animation.strikes.judge(outcome, at);
         if let Verdict::Stop(_) = verdict {
             self.stop_animation(view);
         }
@@ -221,7 +239,7 @@ mod tests {
         ];
         for (outcomes, want) in cases {
             let mut strikes = Strikes::default();
-            let got = outcomes.iter().map(|&outcome| strikes.judge(outcome)).last();
+            let got = (0_u32..).zip(outcomes.iter()).map(|(at, &outcome)| strikes.judge(outcome, f64::from(at))).last();
             assert_eq!(got, Some(*want), "after {outcomes:?}");
         }
     }
@@ -232,8 +250,17 @@ mod tests {
         let mut outcomes = vec![Outcome::Over, Outcome::Over];
         outcomes.extend(std::iter::repeat_n(Outcome::Drew, 28));
         outcomes.push(Outcome::Over);
-        let got: Vec<Verdict> = outcomes.iter().map(|&outcome| strikes.judge(outcome)).collect();
+        let got: Vec<Verdict> = (0_u32..).zip(outcomes.iter()).map(|(at, &outcome)| strikes.judge(outcome, f64::from(at))).collect();
         assert_eq!(got.last(), Some(&Verdict::Skip), "the first strike is 30 frames old");
+    }
+
+    #[test]
+    fn the_windows_of_one_frame_give_one_strike() {
+        let mut strikes = Strikes::default();
+        let same: Vec<Verdict> = (0..3).map(|_| strikes.judge(Outcome::Over, 5.0)).collect();
+        assert_eq!(same, [Verdict::Skip; 3], "three windows over budget in one frame");
+        assert_eq!(strikes.judge(Outcome::Over, 6.0), Verdict::Skip, "the second strike");
+        assert_eq!(strikes.judge(Outcome::Over, 7.0), Verdict::Stop(Stop::Strikes), "the third strike");
     }
 
     #[test]

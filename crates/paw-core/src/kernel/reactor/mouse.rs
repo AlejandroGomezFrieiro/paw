@@ -33,7 +33,7 @@ impl Reactor<'_> {
                 let keymap = self.shared.keymap.borrow();
                 keymap.seats.native(seat).is_none() || keymap.seats.typing(seat).is_some()
             };
-        let event = api::SurfaceMouseIn { kind: mouse.kind, x: mouse.x, y: mouse.y };
+        let event = api::SurfaceMouseIn { kind: mouse.kind, x: mouse.x, y: mouse.y, mods: mouse.mods };
         match api::surface_mouse(self.shared, seat, &event, lua_turn) {
             MouseTaken::Lua => false,
             MouseTaken::Kernel => true,

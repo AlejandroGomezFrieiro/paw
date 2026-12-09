@@ -1452,12 +1452,13 @@ local record schema
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
-  --- of the mouse, or text pasted (`kind` "paste").
+  --- of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
+  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
   record EventInput
     --- "left", "middle" or "right", or "" for a move or a scroll.
     button: string
     --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left", "scroll_right", or "paste".
+    --- "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
     kind: string
     --- The modifiers held: "C", "A" and "S", in that order.
     mods: string

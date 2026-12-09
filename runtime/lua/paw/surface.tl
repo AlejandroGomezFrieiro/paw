@@ -102,6 +102,8 @@ function M.make(name: string, window: integer, width: integer, height: integer):
   return result
 end
 
+local NO_LIMIT = "paw.surface.animate: no time limit holds an animation: paw.opt.lua_limit is 0"
+
 --- What `paw.surface.animate` takes.
 local record AnimateOptions
   --- The most calls a second; 0 stops the animation. paw calls the view
@@ -126,11 +128,13 @@ M.cpu_ms = api.cpu_ms
 --- of a layer that paw draws over the surface. A call has
 --- `paw.opt.animate_ms` of processor time. A call over it draws nothing,
 --- and three such calls in thirty stop the animation. A call over four
---- times the budget, or an error, stops it at once. `fps` 0 stops it.
+--- times the budget, or an error, stops it at once. `fps` 0 stops it. With
+--- `paw.opt.lua_limit` at 0 nothing can stop a call that runs away, so the
+--- function refuses, and a frame at that time stops the animation.
 function M.animate(view: string, opts: AnimateOptions): boolean, string
   local fps = opts and opts.fps or 0
-  if fps > 0 and (options.opt.animate_ms as number) <= 0 and (options.opt.lua_limit as number) <= 0 then
-    return false, "paw.surface.animate: no time limit holds an animation: animate_ms and lua_limit are 0"
+  if fps > 0 and (options.opt.lua_limit as number) <= 0 then
+    return false, NO_LIMIT
   end
   api.surface_animate(view, fps)
   return true
@@ -162,6 +166,9 @@ function M.frame(name: string, window: integer, width: integer, height: integer,
   local view = paw.ui.views:get(name) as contracts.View
   if not (view and view.animate) then
     return {outcome = "failed", error = "the view " .. name .. " has no animate"}
+  end
+  if (options.opt.lua_limit as number) <= 0 then
+    return {outcome = "failed", error = "no time limit holds the animation: paw.opt.lua_limit is 0"}
   end
   local budget = options.opt.animate_ms as number
   local ctx: contracts.SurfaceContext = {window = window, width = width, height = height, t = t}

@@ -4,7 +4,7 @@
 use paw_scene::cells::Color;
 use paw_scene::surface::{Motion, Only, Surface, SurfaceBox};
 
-use super::{Acted, Shown, SurfaceKey, SurfaceMouse, Surfaces};
+use super::{Acted, Held, Shown, SurfaceKey, SurfaceMouse, Surfaces};
 use crate::grid::{Rect, Style};
 
 const VIEW: &str = "cards";
@@ -143,4 +143,41 @@ fn a_change_that_the_maker_asks_while_it_runs_asks_one_more_call() {
     surfaces.changed(VIEW);
     surfaces.made(key(0, 1), VIEW, size, Ok(page(4.0, &[1])));
     assert!(surfaces.needs_make(key(0, 1), VIEW, size), "the change inside the maker");
+}
+
+#[test]
+fn a_seat_that_closes_takes_its_pointer_and_leaves_the_pointer_of_the_others() {
+    let mut surfaces = shown(key(1, 1), page(4.0, &[1]));
+    surfaces.made(key(0, 1), VIEW, (AREA.w, AREA.h), Ok(page(4.0, &[1])));
+    for seat in [0, 1] {
+        surfaces.hold(seat, Some(Held::Lua));
+        surfaces.hover(seat, Some((key(seat, 1), 1)));
+    }
+    surfaces.close_seat(1);
+    assert_eq!((surfaces.held(1), surfaces.pointers.hovered.get(&1)), (None, None), "the seat that closed");
+    assert_eq!((surfaces.held(0), surfaces.pointers.hovered.get(&0)), (Some(Held::Lua), Some(&key(0, 1))), "the other seat");
+}
+
+#[test]
+fn an_animation_calls_each_seat_that_shows_a_window_of_it() {
+    type Row = (&'static str, [Vec<Shown>; 2], Vec<SurfaceKey>);
+    let rows: [Row; 4] = [
+        ("a window in the first seat only", [vec![window(AREA, Some(1))], vec![]], vec![key(0, 1)]),
+        ("a window in the second seat only", [vec![window(AREA, None)], vec![window(AREA, Some(2))]], vec![key(1, 2)]),
+        ("a window in each seat", [vec![window(AREA, Some(1))], vec![window(AREA, Some(2))]], vec![key(0, 1), key(1, 2)]),
+        ("a window that each seat hides", [vec![window(AREA, Some(1)), window(AREA, None)], vec![window(AREA, Some(2)), window(AREA, None)]], vec![]),
+    ];
+    for (what, seats, want) in rows {
+        let mut surfaces = Surfaces::default();
+        surfaces.animate(VIEW, 60.0);
+        for (seat, list) in (0..).zip(seats) {
+            surfaces.frame_start(seat);
+            for shown in list {
+                surfaces.composed(seat, shown);
+            }
+        }
+        let due: Vec<SurfaceKey> = surfaces.due_animations(0.0).into_iter().map(|(key, ..)| key).collect();
+        assert_eq!(due, want, "{what}");
+        assert_eq!(surfaces.animating(), !want.is_empty(), "the ticker agrees: {what}");
+    }
 }

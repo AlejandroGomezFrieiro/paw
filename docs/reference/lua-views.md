@@ -195,7 +195,7 @@ paw keeps an animation from slowing the program down:
 | Three such calls in thirty frames | Stops the animation, with a message |
 | A call that takes more than four times `paw.opt.animate_ms`, or an error | Stops the animation at once, with a message |
 
-`paw.surface.animate` gives `false` and a message when `paw.opt.animate_ms` and `paw.opt.lua_limit` are both `0`, because then nothing could stop a call that does not return.
+`paw.surface.animate` gives `false` and a message when `paw.opt.lua_limit` is `0`, because then nothing could stop a call that does not return. A frame that runs while `paw.opt.lua_limit` is `0` stops the animation with a message.
 
 ### Pictures
 

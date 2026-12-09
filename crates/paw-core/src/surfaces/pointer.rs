@@ -45,8 +45,8 @@ pub(crate) struct Under {
 /// The state of the pointer of each seat.
 #[derive(Debug, Default)]
 pub(crate) struct Pointers {
-    held: HashMap<SeatId, Held>,
-    hovered: HashMap<SeatId, SurfaceKey>,
+    pub(super) held: HashMap<SeatId, Held>,
+    pub(super) hovered: HashMap<SeatId, SurfaceKey>,
 }
 
 impl Surfaces {

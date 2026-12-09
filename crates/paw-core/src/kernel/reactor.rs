@@ -610,6 +610,10 @@ impl<'a> Reactor<'a> {
                 return;
             }
         }
+        if matches!(event, InputEvent::Focus(false)) {
+            let seat = self.shared.view_state.borrow().seat();
+            self.shared.surfaces.borrow_mut().hold(seat, None);
+        }
         if !matches!(event, InputEvent::Key(_) | InputEvent::CellSize(..)) {
             self.give_to_lua(self.shared.view_state.borrow().seat());
         }

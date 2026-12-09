@@ -12,6 +12,8 @@ pub(crate) struct SurfaceMouseIn<'a> {
     pub kind: &'a str,
     pub x: u16,
     pub y: u16,
+    /// The modifiers held: any of `C`, `A`, `S`.
+    pub mods: &'a str,
 }
 
 /// Who takes an event of the mouse.
@@ -42,9 +44,14 @@ fn wheel(kind: &str) -> Option<[f64; 2]> {
 
 /// Take the event `event` of `seat` over the windows of surfaces of its
 /// last whole frame. With `lua_turn`, Lua has the input of the seat: only
-/// a drag or a release of a press that the kernel holds stays here.
+/// a drag or a release of a press that the kernel holds stays here. A
+/// press while a hold exists means that the release was lost: the hold
+/// goes, and the press is judged again.
 pub(crate) fn surface_mouse(sh: &Shared, seat: SeatId, event: &SurfaceMouseIn<'_>, lua_turn: bool) -> MouseTaken {
     let mut surfaces = sh.surfaces.borrow_mut();
+    if event.kind == "down" {
+        surfaces.hold(seat, None);
+    }
     let taken = match surfaces.held(seat) {
         Some(Held::Kernel { key, calls }) => match event.kind {
             "drag" => {
@@ -85,6 +92,9 @@ fn over_boxes(surfaces: &mut Surfaces, seat: SeatId, event: &SurfaceMouseIn<'_>)
         return MouseTaken::Lua;
     };
     if let Some(by) = wheel(event.kind) {
+        if event.mods.contains(['C', 'S']) {
+            return MouseTaken::Lua;
+        }
         surfaces.scroll_by(under.key, by);
         return MouseTaken::Kernel;
     }

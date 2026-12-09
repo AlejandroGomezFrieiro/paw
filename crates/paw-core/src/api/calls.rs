@@ -30,11 +30,12 @@ pub(crate) enum Typed {
 }
 
 /// An event that `input_keys` types, as the terminal sends it: an event
-/// of the mouse, or text pasted (`kind` "paste").
+/// of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
+/// that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct EventInput {
     /// "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    /// "scroll_left", "scroll_right", or "paste".
+    /// "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
     pub kind: String,
     /// "left", "middle" or "right", or "" for a move or a scroll.
     #[serde(default)]
@@ -58,6 +59,7 @@ impl From<Typed> for InputEvent {
         match typed {
             Typed::Key(key) => InputEvent::Key(key),
             Typed::Event(EventInput { kind, text, .. }) if kind == "paste" => InputEvent::Paste(text),
+            Typed::Event(EventInput { kind, .. }) if kind == "focus_lost" || kind == "focus_gained" => InputEvent::Focus(kind == "focus_gained"),
             Typed::Event(EventInput { kind, button, x, y, mods, .. }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
         }
     }
