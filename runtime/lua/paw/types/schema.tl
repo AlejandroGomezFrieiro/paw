@@ -2580,6 +2580,29 @@ local record schema
     kind: MixerRowKind
   end
 
+  --- What a row of a strip is called and what it holds: `volume` and
+  --- `-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.
+  record MixerRowText
+    name: string
+    --- The text of the title bar: the part, the name and the value.
+    title: string
+    value: string
+  end
+
+  --- The title bar of a window of the mixer with the keys, as the view drew
+  --- it in a whole frame: a move of the cursor alone draws it again in the
+  --- kernel.
+  record MixerTitle
+    --- The window under the bar: the bar is its first line.
+    area: MixerRect
+    clip: MixerRect
+    --- The name of the window that the bar shows.
+    name: string
+    --- The window of the mixer: the row of the strip of its cursor is its
+    --- own (`mixer_row`).
+    window: integer
+  end
+
   --- A window of the mixer, as the view gives it to the painter.
   record MixerWindow
     --- The body of the window under its title bar, on the screen, and the
@@ -2600,6 +2623,9 @@ local record schema
     rows: integer
     --- The first column that showed in the frame before, from 0.
     scroll: integer
+    --- The title bar of the window when it has the keys and the kernel may
+    --- draw a move of its cursor.
+    title: MixerTitle
   end
 
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
@@ -4814,6 +4840,38 @@ local record schema
     to: number
   end
 
+  --- What a title bar shows, as `paw.ui.titlebar` takes it.
+  record TitleBar
+    --- The words after the name.
+    context: string
+    ellipsis: string
+    --- The window has the keys: the bar is in the colors of the focus.
+    focused: boolean
+    --- The glyph of the mark at the left end, and the glyph of a cut text.
+    mark: string
+    --- The name of the window.
+    name: string
+    --- A label before the name: its text and its highlight group.
+    pill: {string, string}
+    --- The columns kept free at the right end for the view's own items.
+    reserve: integer
+    --- The state at the right end.
+    right: string
+  end
+
+  --- What a title bar draws: the group of its row, and its texts.
+  record TitleLayout
+    pieces: {TitlePiece}
+    plain: string
+  end
+
+  --- A text of the bar: its column, its text and its highlight group.
+  record TitlePiece
+    group: string
+    text: string
+    x: integer
+  end
+
   --- The transport as Lua reads it (`paw.api.transport_get`).
   record Transport
     click_accent: boolean
@@ -5350,6 +5408,8 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowText = MixerRowText
+    type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
@@ -5509,6 +5569,9 @@ local record schema
     type TextState = TextState
     type TextWord = TextWord
     type TimeFold = TimeFold
+    type TitleBar = TitleBar
+    type TitleLayout = TitleLayout
+    type TitlePiece = TitlePiece
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

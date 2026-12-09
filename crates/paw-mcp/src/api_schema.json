@@ -7180,6 +7180,56 @@
     ],
     "type": "string"
   },
+  "MixerRowText": {
+    "description": "What a row of a strip is called and what it holds: `volume` and\n`-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "title": {
+        "description": "The text of the title bar: the part, the name and the value.",
+        "type": "string"
+      },
+      "value": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "value",
+      "title"
+    ],
+    "type": "object"
+  },
+  "MixerTitle": {
+    "description": "The title bar of a window of the mixer with the keys, as the view drew\nit in a whole frame: a move of the cursor alone draws it again in the\nkernel.",
+    "properties": {
+      "area": {
+        "$ref": "#/$defs/MixerRect",
+        "description": "The window under the bar: the bar is its first line."
+      },
+      "clip": {
+        "$ref": "#/$defs/MixerRect"
+      },
+      "name": {
+        "description": "The name of the window that the bar shows.",
+        "type": "string"
+      },
+      "window": {
+        "description": "The window of the mixer: the row of the strip of its cursor is its\nown (`mixer_row`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "window",
+      "name",
+      "area",
+      "clip"
+    ],
+    "type": "object"
+  },
   "MixerWindow": {
     "description": "A window of the mixer, as the view gives it to the painter.",
     "properties": {
@@ -7238,6 +7288,17 @@
         "format": "uint",
         "minimum": 0,
         "type": "integer"
+      },
+      "title": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MixerTitle"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The title bar of the window when it has the keys and the kernel may\ndraw a move of its cursor."
       }
     },
     "required": [
@@ -15575,6 +15636,114 @@
         "type": "string"
       }
     ]
+  },
+  "TitleBar": {
+    "additionalProperties": false,
+    "description": "What a title bar shows, as `paw.ui.titlebar` takes it.",
+    "properties": {
+      "context": {
+        "default": null,
+        "description": "The words after the name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ellipsis": {
+        "type": "string"
+      },
+      "focused": {
+        "default": false,
+        "description": "The window has the keys: the bar is in the colors of the focus.",
+        "type": "boolean"
+      },
+      "mark": {
+        "description": "The glyph of the mark at the left end, and the glyph of a cut text.",
+        "type": "string"
+      },
+      "name": {
+        "default": null,
+        "description": "The name of the window.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pill": {
+        "default": null,
+        "description": "A label before the name: its text and its highlight group.",
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "reserve": {
+        "default": 0,
+        "description": "The columns kept free at the right end for the view's own items.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "right": {
+        "default": "",
+        "description": "The state at the right end.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "mark",
+      "ellipsis"
+    ],
+    "type": "object"
+  },
+  "TitleLayout": {
+    "description": "What a title bar draws: the group of its row, and its texts.",
+    "properties": {
+      "pieces": {
+        "items": {
+          "$ref": "#/$defs/TitlePiece"
+        },
+        "type": "array"
+      },
+      "plain": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "plain",
+      "pieces"
+    ],
+    "type": "object"
+  },
+  "TitlePiece": {
+    "description": "A text of the bar: its column, its text and its highlight group.",
+    "properties": {
+      "group": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "text",
+      "group"
+    ],
+    "type": "object"
   },
   "Transport": {
     "description": "The transport as Lua reads it (`paw.api.transport_get`).",

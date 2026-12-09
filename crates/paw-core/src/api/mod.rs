@@ -147,11 +147,17 @@ pub(crate) struct Seats {
     /// The connections whose terminals asked to leave, for the kernel to
     /// let go after this turn.
     pub detach: RefCell<Vec<u64>>,
+    /// The connection whose seat Lua entered last (`paw._kernel.seat`),
+    /// while Lua is still in that seat: an entry of the same seat again
+    /// changes nothing in Lua, and the kernel does not call it. None after
+    /// Lua changes its seat itself (`paw.api.ui_seat`), after a seat opens
+    /// or closes, and when a new Lua state starts.
+    pub entered: Cell<Option<u64>>,
 }
 
 impl Seats {
     pub(crate) fn new(clients: crate::rpc::Clients) -> Self {
-        Self { clients, input_from: Cell::new(0), detach: RefCell::default() }
+        Self { clients, input_from: Cell::new(0), detach: RefCell::default(), entered: Cell::new(None) }
     }
 }
 

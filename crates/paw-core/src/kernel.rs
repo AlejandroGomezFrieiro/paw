@@ -291,6 +291,8 @@ impl Kernel {
         *self.shared.views.borrow_mut() = crate::views::Views::default();
         *self.shared.surfaces.borrow_mut() = crate::surfaces::Surfaces::default();
         self.shared.view_state.borrow_mut().lua_started();
+        self.shared.seats.entered.set(None);
+        self.shared.screen.mixer_move.replace(None);
         self.shared.texts.borrow_mut().clear();
         *self.shared.pickers.borrow_mut() = crate::pick::Pickers::default();
         *self.shared.keymap.borrow_mut() = crate::keymap::Keymap::default();
@@ -593,6 +595,22 @@ mod tests {
             collector.settle()";
         kernel.eval(job, &[]).unwrap();
         assert_eq!(FREE_PAGES.load(Ordering::Relaxed) - before, 1);
+    }
+
+    /// What a frame of the old runtime kept of the mixer is of a Lua state
+    /// that is gone: a reload drops it.
+    #[test]
+    fn a_reload_drops_the_move_of_the_mixer_that_the_old_runtime_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let mut kernel = Kernel::new(turn_tests::scratch_opts(&home)).unwrap();
+        kernel.boot().unwrap();
+        let show = "paw.add_part({ name = 'A' })
+            paw.ui.show('mixer') paw.ui.focus('mixer') paw.cmd('view.only')
+            paw.api.ui_frame_snapshot(80, 24)";
+        kernel.eval(show, &[]).unwrap();
+        assert!(kernel.shared.screen.mixer_move.borrow().is_some(), "a whole frame kept the move");
+        kernel.boot().unwrap();
+        assert!(kernel.shared.screen.mixer_move.borrow().is_none(), "the reload dropped it");
     }
 
     /// The Lua that tools/dev-runtime.lua makes of each Teal module is the Lua

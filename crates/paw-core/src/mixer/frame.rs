@@ -48,8 +48,8 @@ pub(crate) struct Frame<'a> {
 }
 
 /// What the painter drew: the places of each strip (the master last), the
-/// first column, how many show, the columns of a strip, the hits and the
-/// live parts.
+/// first column, how many show, the columns of a strip, the hits, the
+/// live parts, and what a later frame needs to keep the cells of a strip.
 pub(crate) struct Painted {
     pub strips: Vec<Placed>,
     pub scroll: usize,
@@ -57,6 +57,43 @@ pub(crate) struct Painted {
     pub sw: i32,
     pub hits: Vec<Hit>,
     pub live: Vec<StripLive>,
+    pub kept: Kept,
+}
+
+/// Where a frame puts its columns: the first that shows, how many show,
+/// the columns of a strip, the first line of the strips, the part and the
+/// place of each column, the place of the master, and the `›` when more
+/// columns follow. Two frames with the same layout draw the same cells
+/// outside the strips.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Layout {
+    scroll: usize,
+    shown: usize,
+    sw: i32,
+    top: i32,
+    columns: Vec<(Id, i32)>,
+    master_x: i32,
+    more: bool,
+}
+
+/// Each input of the cells of one strip: its facts, the cursor on it, the
+/// row of the cursor, and the mark before its name. The place and the
+/// width of the strip are in the [`Layout`]. Two strips with the same
+/// stamp in the same layout draw the same cells.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StripStamp {
+    facts: Facts,
+    selected: bool,
+    here: Option<Here>,
+    mark: Option<String>,
+}
+
+/// What a frame drew, for a later frame on the same cells: the layout,
+/// and the stamp of each strip that shows, the master last.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Kept {
+    layout: Layout,
+    stamps: Vec<StripStamp>,
 }
 
 /// The columns that a strip takes in a body `w` wide, the gap included.
@@ -94,11 +131,8 @@ pub(super) fn scrolled(count: usize, index: usize, scroll: usize, w: i32, sw: i3
     scroll
 }
 
-/// Draw the body `body` of a window of the mixer.
-pub(crate) fn paint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, frame: &Frame<'_>) -> Painted {
-    let (w, h) = (body.w, body.h);
-    pen.plain(body, Rect { x: 0, y: 0, w, h });
-    pen.fill(body, Rect { x: 0, y: 0, w, h }, Some(' '), "PartHeader");
+/// Where `frame` puts its columns in a body `w` wide.
+fn layout(frame: &Frame<'_>, w: i32) -> Layout {
     let sw = strip_width(w);
     let list = frame.columns;
     let count = list.len();
@@ -109,52 +143,101 @@ pub(crate) fn paint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, f
     let scroll = scrolled(count, index, frame.scroll, w, sw);
     let shown = room(count, scroll + 1, w, sw).min(count - scroll);
     let top = i32::from(list.iter().any(|entry| entry.group));
+    let columns: Vec<(Id, i32)> = (0..).zip(list.iter().skip(scroll).take(shown)).map(|(n, entry)| (entry.id, SCALE + n * sw)).collect();
+    let more = scroll + shown < count;
+    let after = SCALE + i32::try_from(shown).unwrap_or(0) * sw + if more { MORE } else { 0 };
+    Layout { scroll, shown, sw, top, columns, master_x: after + 1, more }
+}
+
+impl Frame<'_> {
+    /// The stamp of the column `i` (from 0) of the frame, with `facts`.
+    fn stamp(&self, look: &Look, i: usize, facts: Facts) -> StripStamp {
+        let entry = &self.columns[i];
+        let selected = self.cursor_part == Some(entry.id) || self.chosen.contains(&(i + 1));
+        let mark = entry.folded.then(|| look.closed.clone());
+        StripStamp { here: if selected { self.here.cloned() } else { None }, facts, selected, mark }
+    }
+
+    /// The stamp of the strip of the master, with `facts`.
+    fn master_stamp(&self, facts: Facts) -> StripStamp {
+        let selected = self.cursor_part == Some(self.master);
+        StripStamp { here: if selected { self.here.cloned() } else { None }, facts, selected, mark: None }
+    }
+}
+
+/// Draw the body `body` of a window of the mixer.
+pub(crate) fn paint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, frame: &Frame<'_>) -> Painted {
+    let (w, h) = (body.w, body.h);
+    pen.plain(body, Rect { x: 0, y: 0, w, h });
+    pen.fill(body, Rect { x: 0, y: 0, w, h }, Some(' '), "PartHeader");
+    let layout = layout(frame, w);
     let mut placed_all = Vec::new();
     let mut live = Vec::new();
-    let mut xs = Vec::new();
-    let mut x = SCALE;
-    let place = Place { look, body, here: frame.here, sw, top };
-    for (i, entry) in list.iter().enumerate().skip(scroll).take(shown) {
-        let selected = frame.cursor_part == Some(entry.id) || frame.chosen.contains(&(i + 1));
-        let facts = (frame.facts)(entry.id);
-        let mark = entry.folded.then_some(look.closed.as_str());
-        placed_all.push(place.column(pen, x, &facts, selected, mark, &mut live));
-        xs.push((i, x));
-        x += sw;
+    let mut stamps = Vec::new();
+    let place = Place { look, body, sw: layout.sw, top: layout.top };
+    for (n, &(id, x)) in layout.columns.iter().enumerate() {
+        let stamp = frame.stamp(look, layout.scroll + n, (frame.facts)(id));
+        placed_all.push(place.column(pen, x, &stamp, &mut live));
+        stamps.push(stamp);
     }
-    if scroll + shown < count {
-        pen.text(body, x - 1, top, &look.more, Some("PartIndex"));
-        x += MORE;
+    let x = layout.master_x - 1;
+    if layout.more {
+        pen.text(body, x - MORE - 1, layout.top, &look.more, Some("PartIndex"));
     }
     pen.fill(body, Rect { x, y: 0, w: 1, h }, Some(look.strip_sep), "Rule");
-    let master = (frame.facts)(frame.master);
-    let master_placed = place.column(pen, x + 1, &master, frame.cursor_part == Some(frame.master), None, &mut live);
-    if top > 0 {
-        brackets(pen, look, body, list, &xs, sw);
+    let master = frame.master_stamp((frame.facts)(frame.master));
+    let master_placed = place.column(pen, layout.master_x, &master, &mut live);
+    stamps.push(master);
+    if layout.top > 0 {
+        brackets(pen, look, body, frame.columns, &layout);
     }
     scale(pen, body, &master_placed);
     placed_all.push(master_placed);
     let hits = std::mem::take(&mut pen.hits);
-    Painted { strips: placed_all, scroll, shown, sw, hits, live }
+    let (scroll, shown, sw) = (layout.scroll, layout.shown, layout.sw);
+    Painted { strips: placed_all, scroll, shown, sw, hits, live, kept: Kept { layout, stamps } }
 }
 
-/// What each column of a frame shares: the look, the body, the row of the
-/// cursor, the columns of a strip and the first line of the strips.
+/// Draw again only the strips of `frame` whose stamp is not the stamp in
+/// `kept`, over the cells of the frame that `kept` tells of: the other
+/// cells stay. Gives what the cells show now, or none, with nothing
+/// drawn, when the columns of `frame` go elsewhere.
+pub(crate) fn repaint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, frame: &Frame<'_>, kept: &Kept) -> Option<Kept> {
+    let layout = layout(frame, body.w);
+    if layout != kept.layout {
+        return None;
+    }
+    let place = Place { look, body, sw: layout.sw, top: layout.top };
+    let strips = layout.columns.iter().enumerate().map(|(n, &(id, x))| (x, frame.stamp(look, layout.scroll + n, (frame.facts)(id))));
+    let master = (layout.master_x, frame.master_stamp((frame.facts)(frame.master)));
+    let mut stamps = Vec::with_capacity(kept.stamps.len());
+    for ((x, stamp), before) in strips.chain([master]).zip(&kept.stamps) {
+        if stamp != *before {
+            pen.plain(body, Rect { x, y: layout.top, w: layout.sw - 1, h: body.h - layout.top });
+            place.column(pen, x, &stamp, &mut Vec::new());
+        }
+        stamps.push(stamp);
+    }
+    pen.hits.clear();
+    Some(Kept { layout, stamps })
+}
+
+/// What each column of a frame shares: the look, the body, the columns of
+/// a strip and the first line of the strips.
 struct Place<'a> {
     look: &'a Look,
     body: Area,
-    here: Option<&'a Here>,
     sw: i32,
     top: i32,
 }
 
 impl Place<'_> {
-    /// Draw the strip of `facts` at `x`, with its live parts and the row of
-    /// the cursor when it is `selected`. Gives its places in the body.
-    fn column<S: Surface>(&self, pen: &mut Pen<'_, S>, x: i32, facts: &Facts, selected: bool, mark: Option<&str>, live: &mut Vec<StripLive>) -> Placed {
-        let (look, body) = (self.look, self.body);
-        let here = if selected { self.here } else { None };
-        let column = Column { facts, selected, here, width: self.sw, mark, top: self.top };
+    /// Draw the strip of `stamp` at `x`, with its live parts and the row
+    /// of the cursor. Gives its places in the body.
+    fn column<S: Surface>(&self, pen: &mut Pen<'_, S>, x: i32, stamp: &StripStamp, live: &mut Vec<StripLive>) -> Placed {
+        let (look, body, facts) = (self.look, self.body, &stamp.facts);
+        let here = stamp.here.as_ref();
+        let column = Column { facts, selected: stamp.selected, here, width: self.sw, mark: stamp.mark.as_deref(), top: self.top };
         let placed = strip::moved(strip::draw(pen, look, body, x, &column), self.top);
         if placed.rows > 0 {
             let peak_action = || HitAction { kind: "peak", part: facts.id, index: None, flag: None };
@@ -177,17 +260,17 @@ impl Place<'_> {
 
 /// The bracket over the columns of each group that shows: `╭─Drums──╮`
 /// from the column of the group to the column of its last member.
-fn brackets<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, list: &[Entry], xs: &[(usize, i32)], sw: i32) {
-    for (n, &(i, x)) in xs.iter().enumerate() {
-        let entry = &list[i];
+fn brackets<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, list: &[Entry], layout: &Layout) {
+    let shown = &list[layout.scroll..layout.scroll + layout.shown];
+    for (n, (entry, &(_, x))) in shown.iter().zip(&layout.columns).enumerate() {
         if !entry.group {
             continue;
         }
         let mut last = n;
-        while xs.get(last + 1).is_some_and(|&(j, _)| list[j].around.contains(&entry.id)) {
+        while shown.get(last + 1).is_some_and(|next| next.around.contains(&entry.id)) {
             last += 1;
         }
-        let (from, to) = (x + 1, xs[last].1 + sw - 1);
+        let (from, to) = (x + 1, layout.columns[last].1 + layout.sw - 1);
         let inner = to - from - 1;
         let text = format!("{}{}", look.h, entry.name);
         let have = text_width(&text);
