@@ -17,7 +17,7 @@ use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Nat
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
-use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteSpot, RollClip, RollContext, RollPasteSpot, VoiceNote};
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteSpot, NoteValue, RollClip, RollContext, RollPasteSpot, VoiceNote};
 use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -282,8 +282,48 @@ pub(crate) fn edit(sh: &Shared, native: &Native, edit: Edit, binding: &Binding, 
     match edit {
         Edit::DeleteNote => delete_note(sh, native, binding, typing, keys, &map, &roll),
         Edit::Paste | Edit::PasteBefore => Some(paste(sh, native.window, roll_native, edit == Edit::PasteBefore, binding, typing, keys, &map, &roll)),
-        Edit::DeleteClip | Edit::Text(_) => None,
+        Edit::NotePitch { by } => Some(note_value(sh, native.window, roll_native, NoteValue::Pitch(by), binding, typing, keys, &map, &roll)),
+        Edit::NoteVelocity { by } => Some(note_value(sh, native.window, roll_native, NoteValue::Velocity(by), binding, typing, keys, &map, &roll)),
+        Edit::DeleteClip | Edit::History { .. } | Edit::Text(_) => None,
     }
+}
+
+/// `+`, `-`, `]` and `[` of the roll: the note under the cursor `change`
+/// times the count, and after a change of its pitch the cursor goes with
+/// it and the new pitch sounds (`view:change` and `view:move_pitch`).
+/// A change of a note is the change that `.` does again. Nothing with no
+/// note under the cursor.
+#[expect(clippy::too_many_arguments, reason = "the parts of one key of the roll")]
+fn note_value(sh: &Shared, window: WindowId, native: &RollNative, change: NoteValue, binding: &Binding, typing: &Typing, keys: Vec<String>, map: &PitchMap, roll: &RollWindow) -> Vec<Done> {
+    let Some(active) = map.clips.first() else { return Vec::new() };
+    let times = i32::try_from(typing.count.unwrap_or(1)).unwrap_or(i32::MAX);
+    let change = match change {
+        NoteValue::Pitch(by) => NoteValue::Pitch(by.saturating_mul(times)),
+        NoteValue::Velocity(by) => NoteValue::Velocity(by.saturating_mul(times)),
+    };
+    let beat = beat_of(roll.tick - tick_of(active.start));
+    let changed = sh.session.borrow_mut().roll_note_value(&edited(map), roll.pitch, beat, change);
+    match changed {
+        Ok(true) => {}
+        Ok(false) => return Vec::new(),
+        Err(err) => return vec![said(format!("{err:#}"), Level::Warn)],
+    }
+    if binding.joins.repeats == Repeat::Atom {
+        let seat = sh.view_state.borrow().seat();
+        sh.keymap.borrow_mut().seats.registers(seat).set_change(Change::Keys { keys });
+    }
+    let mut done = Done { edited_cell: Some(cell_of(RollCursor { pitch: roll.pitch, tick: roll.tick, want: roll.want }, active.start)), ..Done::default() };
+    if let NoteValue::Pitch(by) = change
+        && let Some(moved) = crate::keymap::pitch_moved(roll, map, i64::from(by))
+    {
+        let at = beat_of(moved.cursor.tick - tick_of(active.start));
+        if let (Some(pitch), Some(clip)) = (moved.sounds, map.target(at)) {
+            audition(sh, clip.part, pitch, native.velocity);
+        }
+        sh.view_state.borrow_mut().set_roll_cursor(window, moved.cursor);
+        done.moved = true;
+    }
+    vec![done]
 }
 
 /// `x`: the operator of the key `d` on the note under the cursor and the

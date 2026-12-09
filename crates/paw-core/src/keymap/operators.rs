@@ -83,8 +83,8 @@ impl Object {
     }
 }
 
-/// A built-in edit of the arrange view that a key runs, by the name of
-/// its action.
+/// A built-in edit of the arrange view or the piano roll that a key
+/// runs, by the name of its action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Edit {
     /// `edit.delete_clip` (`x`): the operator `d` on the clip under the
@@ -99,19 +99,37 @@ pub(crate) enum Edit {
     /// `edit.delete_note` (`x` of the piano roll): the operator `d` on the
     /// note under the cursor.
     DeleteNote,
+    /// `note.pitch by=N` (`+`, `-`, `Ctrl-a`, `Ctrl-x` of the piano roll):
+    /// the note under the cursor `N` semitones higher for each of the
+    /// count, and the cursor with it.
+    NotePitch { by: i32 },
+    /// `note.velocity by=N` (`]`, `[` of the piano roll): the note under
+    /// the cursor `N` steps of velocity louder for each of the count.
+    NoteVelocity { by: i32 },
+    /// `undo` (`u`) and `redo` (`Ctrl-r`): move in the undo tree, once for
+    /// each of the count, and say what moved.
+    History { redo: bool },
     /// An edit of normal mode in a text buffer (`text.join`).
     Text(crate::textbuf::edit::TextKey),
 }
 
 impl Edit {
-    /// The edit of the action `name`, if the kernel has it.
-    pub(crate) fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "edit.delete_clip" => Self::DeleteClip,
-            "edit.paste" => Self::Paste,
-            "edit.paste_before" => Self::PasteBefore,
-            "edit.delete_note" => Self::DeleteNote,
-            _ => return crate::textbuf::edit::TextKey::named(name).map(Self::Text),
+    /// The edit of the action line `line`, if the kernel has it.
+    pub(crate) fn named(line: &str) -> Option<Self> {
+        let by = |arg: &str| arg.strip_prefix("by=")?.parse::<i32>().ok();
+        Some(match line.split_once(' ') {
+            Some(("note.pitch", arg)) => Self::NotePitch { by: by(arg)? },
+            Some(("note.velocity", arg)) => Self::NoteVelocity { by: by(arg)? },
+            Some(_) => return None,
+            None => match line {
+                "edit.delete_clip" => Self::DeleteClip,
+                "edit.paste" => Self::Paste,
+                "edit.paste_before" => Self::PasteBefore,
+                "edit.delete_note" => Self::DeleteNote,
+                "undo" => Self::History { redo: false },
+                "redo" => Self::History { redo: true },
+                _ => return crate::textbuf::edit::TextKey::named(line).map(Self::Text),
+            },
         })
     }
 }

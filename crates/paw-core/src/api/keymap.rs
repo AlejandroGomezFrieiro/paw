@@ -322,6 +322,9 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
 /// piano roll, [`super::roll::edit`] runs it, else
 /// [`super::arrange::edit`].
 pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
+    if let Edit::History { redo } = edit {
+        return history(sh, redo, typing.count);
+    }
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
     let native = sh.keymap.borrow().seats.native(seat).cloned();
@@ -341,6 +344,25 @@ fn text_operation(sh: &Shared, native: &Native, operator: &Binding, target: &Tar
     }
     let repeats = operator.joins.repeats == Repeat::Atom;
     super::textbuf::operate_rows(sh, native, builtin, typing, key, repeats).map_or(Operation::Key, Operation::Done)
+}
+
+/// The events that Lua sends for a move in the undo tree: a listener of
+/// one of them, or of every event (`*`), makes `u` and `Ctrl-r` go to
+/// Lua. As for the other keys that the kernel runs, no `command.pre` or
+/// `command.post` goes out.
+const HEARD_IN_HISTORY: [&str; 2] = ["undo", "redo"];
+
+/// `u` and `Ctrl-r`: undo or redo `count` steps (one with no count) and
+/// say what moved, as the commands `undo` and `redo` of Lua do. None when
+/// Lua must run the command: a listener hears the move or every event.
+fn history(sh: &Shared, redo: bool, count: Option<u32>) -> Option<Vec<Done>> {
+    if HEARD_IN_HISTORY.iter().any(|name| sh.view_state.borrow().listens_or_every(name)) {
+        return None;
+    }
+    let moved = sh.session.borrow_mut().undo_steps(redo, count.unwrap_or(1));
+    let (verb, nothing) = if redo { ("redid", "nothing to redo") } else { ("undid", "nothing to undo") };
+    let text = if moved.is_empty() { nothing.to_owned() } else { format!("{verb} {}", moved.join(", ")) };
+    Some(vec![super::arrange::said(text, Level::Info)])
 }
 
 /// Delete or yank the whole parts of `region`: the parts go to the

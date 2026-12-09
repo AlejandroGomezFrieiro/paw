@@ -7,10 +7,11 @@
 --- view, `h`, `j`, `k`, `l`, `J`, `K` in the piano roll), an operator with
 --- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
---- piano roll (`dd`, `3dd`, `dj`, `yl`) and the edits `x`, `p` and `P` of
---- the arrange view run with no call into Lua. In a text buffer, so do
---- its motions (`w`, `b`, `e`, `j`, `k`), the edits of normal mode (`x`,
---- `X`, `J`, `~`, `p`, `P`, `u`, `<C-r>`, `<C-a>`, `<C-x>`) and `dd`, `yy`.
+--- piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
+--- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
+--- and `Ctrl-r` run with no call into Lua. In a text buffer, so do its
+--- motions (`w`, `b`, `e`, `j`, `k`), the edits of normal mode (`x`, `X`,
+--- `J`, `~`, `p`, `P`, `u`, `<C-r>`, `<C-a>`, `<C-x>`) and `dd`, `yy`.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
