@@ -11,7 +11,7 @@ mod audio_watch;
 pub(crate) use audio_watch::{AudioWatch, COUNTERS as AUDIO_COUNTERS};
 mod reactor;
 mod turn_end;
-pub(crate) use turn_end::TurnEnd;
+pub(crate) use turn_end::{TurnEnd, Work};
 #[cfg(test)]
 mod turn_tests;
 #[cfg(test)]
@@ -243,6 +243,7 @@ impl Kernel {
             cmdline_seats: Default::default(),
             messages: Default::default(),
             turn_end: Default::default(),
+            frontend: RefCell::default(),
             env: Env {
                 config_dir: opts.config_dir,
                 runtime_dir: opts.runtime_dir,
