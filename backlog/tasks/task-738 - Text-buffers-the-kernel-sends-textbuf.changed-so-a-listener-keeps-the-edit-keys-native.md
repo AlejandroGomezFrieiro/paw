@@ -3,9 +3,10 @@ id: TASK-738
 title: >-
   Text buffers: the kernel sends textbuf.changed, so a listener keeps the edit
   keys native
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T05:28:00Z'
+updated_date: '2026-12-09T12:22:00Z'
 labels:
   - agent:worker
 milestone: m-23
