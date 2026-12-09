@@ -408,8 +408,9 @@ impl PutPlan {
 /// of the roll makes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoteValue {
-    /// The pitch that the roll shows, this many semitones higher, kept in
-    /// the MIDI range.
+    /// The pitch this many semitones higher. The stored pitch stays in
+    /// the MIDI range, as in `view:change`: a clip shifted by its
+    /// `shift` can show a pitch out of it.
     Pitch(i32),
     /// The velocity, this much louder, kept from 1 to 127.
     Velocity(i32),
@@ -443,12 +444,11 @@ impl Session {
             let mut set = super::document::notes::NoteChange::default();
             match change {
                 NoteValue::Pitch(by) => {
-                    let shown = (i32::from(note.pitch) + clip.shift + by).clamp(0, 127);
-                    let stored = u8::try_from(shown - clip.shift).context("the note goes out of the range of MIDI pitches")?;
-                    set.pitch = super::document::values::Patch::Set(stored);
+                    let higher = u8::try_from((i64::from(note.pitch) + i64::from(by)).clamp(0, 127)).unwrap_or(127);
+                    set.pitch = super::document::values::Patch::Set(higher);
                 }
                 NoteValue::Velocity(by) => {
-                    let louder = u8::try_from((i32::from(note.velocity.0) + by).clamp(1, 127)).unwrap_or(127);
+                    let louder = u8::try_from((i64::from(note.velocity.0) + i64::from(by)).clamp(1, 127)).unwrap_or(127);
                     set.velocity = super::document::values::Patch::Set(Velocity(louder));
                 }
             }

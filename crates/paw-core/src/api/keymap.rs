@@ -320,15 +320,16 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
 }
 
 /// The events that Lua sends for a move in the undo tree: a listener of
-/// one of them makes `u` and `Ctrl-r` go to Lua. As for the other keys
-/// that the kernel runs, no `command.pre` or `command.post` goes out.
+/// one of them, or of every event (`*`), makes `u` and `Ctrl-r` go to
+/// Lua. As for the other keys that the kernel runs, no `command.pre` or
+/// `command.post` goes out.
 const HEARD_IN_HISTORY: [&str; 2] = ["undo", "redo"];
 
 /// `u` and `Ctrl-r`: undo or redo `count` steps (one with no count) and
 /// say what moved, as the commands `undo` and `redo` of Lua do. None when
-/// Lua must run the command: a listener hears the move.
+/// Lua must run the command: a listener hears the move or every event.
 fn history(sh: &Shared, redo: bool, count: Option<u32>) -> Option<Vec<Done>> {
-    if HEARD_IN_HISTORY.iter().any(|name| sh.view_state.borrow().listens(name)) {
+    if HEARD_IN_HISTORY.iter().any(|name| sh.view_state.borrow().listens_or_every(name)) {
         return None;
     }
     let moved = sh.session.borrow_mut().undo_steps(redo, count.unwrap_or(1));

@@ -368,7 +368,7 @@ fn a_note_is_picked_by_its_region_and_its_selection() {
 
 #[test]
 fn a_change_of_the_value_of_a_note_finds_the_note_in_the_clips_of_the_roll_and_keeps_its_range() {
-    let rows: [(i64, f64, NoteValue, i32, &str, &str); 7] = [
+    let rows: [(i64, f64, NoteValue, i32, &str, &str); 10] = [
         (60, 0.5, NoteValue::Pitch(2), 0, "62@0+1 64@1+1 67@2.5+1", "62@0+1"),
         (64, 1.0, NoteValue::Pitch(100), 0, "60@0+1 127@1+1 67@2.5+1", "62@0+1"),
         (60, 0.0, NoteValue::Pitch(-100), 0, "0@0+1 64@1+1 67@2.5+1", "62@0+1"),
@@ -376,6 +376,9 @@ fn a_change_of_the_value_of_a_note_finds_the_note_in_the_clips_of_the_roll_and_k
         (62, 4.0, NoteValue::Pitch(1), 3, "60@0+1 64@1+1 67@2.5+1", "62@0+1"),
         (61, 0.0, NoteValue::Pitch(1), 0, "60@0+1 64@1+1 67@2.5+1", "62@0+1"),
         (67, 3.4, NoteValue::Pitch(-1), 0, "60@0+1 64@1+1 66@2.5+1", "62@0+1"),
+        (60, 0.0, NoteValue::Pitch(i32::MAX), 0, "127@0+1 64@1+1 67@2.5+1", "62@0+1"),
+        (65, 4.0, NoteValue::Pitch(-100), 3, "60@0+1 64@1+1 67@2.5+1", "0@0+1"),
+        (65, 4.0, NoteValue::Pitch(100), 3, "60@0+1 64@1+1 67@2.5+1", "127@0+1"),
     ];
     for (pitch, beat, change, shift, a, b) in rows {
         let mut song = song();
@@ -388,7 +391,7 @@ fn a_change_of_the_value_of_a_note_finds_the_note_in_the_clips_of_the_roll_and_k
 
 #[test]
 fn a_change_of_the_velocity_of_a_note_stays_from_1_to_127() {
-    for (by, want) in [(10, 110), (100, 127), (-99, 1), (-200, 1)] {
+    for (by, want) in [(10, 110), (100, 127), (-99, 1), (-200, 1), (i32::MAX, 127), (i32::MIN, 1)] {
         let mut song = song();
         let clips = song.only_a();
         assert!(song.session.roll_note_value(&clips, 60, 0.0, NoteValue::Velocity(by)).expect("the change"), "a note changed");

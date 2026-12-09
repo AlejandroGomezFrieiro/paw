@@ -1433,6 +1433,10 @@ local function move_note(dir)
 end
 pmap("L", move_note(1), "Move the note a grid step later")
 pmap("H", move_note(-1), "Move the note a grid step earlier")
+--- The note under the cursor `sign` semitones higher for each of the
+--- count. The kernel runs the action `note.pitch` of these keys, and this
+--- function, as the functions of `]` and `[`, runs only when the kernel
+--- gives the key to Lua: a clip that refuses edits, or another seat.
 local function transpose(sign)
   return function(ctx)
     local by = sign * (ctx.count or 1)

@@ -757,6 +757,13 @@ impl ViewStates {
         self.listened.hears(name)
     }
 
+    /// True if a Lua listener of the event `name`, of its family or of
+    /// every event (`*`) exists: a key that Lua runs sends `name`, and a
+    /// listener of `*` hears it too.
+    pub(crate) fn listens_or_every(&self, name: &str) -> bool {
+        self.listened.hears(name) || self.listened.patterns.contains("*")
+    }
+
     /// A new Lua state has no listener, no window and no seat but the
     /// instance: the layout and the seats of Lua start again, and the ids
     /// of their windows too, and the options with the horizontal zoom.
