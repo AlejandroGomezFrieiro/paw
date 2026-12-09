@@ -107,20 +107,8 @@ local marks = {6, 0, -6, -12, -24, -48}
 --- The words of the title: how many strips, buses, VCAs and folders the
 --- scope has.
 local function counts(): string
-  local n: {string: integer} = {}
-  for _, id in ipairs(paw.scope.parts()) do
-    local role = graph.role(id) as string or "folder"
-    n[role] = (n[role] or 0) + 1
-  end
-  local words: {string} = {}
-  for _, kind in ipairs({{"strip", "strips"}, {"bus", "buses"}, {"vca", "VCAs"}, {"folder", "folders"}}) do
-    local count = n[kind[1]]
-    if count then
-      local one = kind[1] == "vca" and "VCA" or kind[1]
-      words[#words + 1] = count .. " " .. (count == 1 and one or kind[2])
-    end
-  end
-  return #words > 0 and table.concat(words, ", ") or "no parts"
+  local win = paw.scope.window()
+  return api.mixer_counts(win and win.id or 0)
 end
 
 --- True when part `id` is inside the group `group`, at any depth.
@@ -283,22 +271,44 @@ local function cursor_row(focused: boolean): Row, integer, string
   end
   local here: string
   if row and focused then
-    local name, value = view.describe_row(row_part, row)
-    local owner: string
+    local lane: types.GraphNode
     if view.lane_strip then
       local _, lane_nodes = column_parts()
-      local lane = lane_nodes[row_part]
-      owner = lane and lane.name
+      lane = lane_nodes[row_part]
     end
-    owner = owner or (api.part_get as function(integer, string): string)(row_part, "name")
-    here = owner .. " " .. name .. " " .. value
+    if lane then
+      local name, value = view.describe_row(row_part, row)
+      here = lane.name .. " " .. name .. " " .. value
+    else
+      local text = api.mixer_row_text(row_part, row.key)
+      here = text and text.title
+    end
   end
   return row, row_part, here
 end
 
+--- The title bar of the window `buf` with the keys, which the kernel draws
+--- again on a move of the cursor alone: none when a winbar adds to it.
+local function kernel_title(buf: Buf, ctx: contracts.RenderContext): types.MixerTitle
+  local winbar = paw.statusline and paw.statusline.winbar("mixer", true)
+  if not (ctx.focused and ctx.win) or winbar then
+    return nil
+  end
+  local b = buf as {string: integer}
+  return {
+    window = (ctx.win as contracts.Window).id,
+    name = "Mixer",
+    area = {x = b.x, y = b.y, w = buf.width, h = buf.height},
+    clip = {x = b.cx, y = b.cy, w = b.cw, h = b.ch},
+  }
+end
+
 --- What the painter of the kernel takes of the window: its rows, the
---- body under the title bar, the cursor and the set of visual mode.
-local function kernel_window(self: Mixer, body: Buf, ctx: contracts.RenderContext, row: Row): types.MixerWindow
+--- body under the title bar, the cursor and the set of visual mode, and
+--- the title bar `title`.
+local function kernel_window(
+  self: Mixer, body: Buf, ctx: contracts.RenderContext, row: Row, title?: types.MixerTitle
+): types.MixerWindow
   local b = body as {string: integer}
   local chosen: {integer} = {}
   for r in pairs(set_rows(ctx.focused)) do
@@ -319,6 +329,7 @@ local function kernel_window(self: Mixer, body: Buf, ctx: contracts.RenderContex
     chosen = chosen,
     scroll = self.scroll or 0,
     master_colour = paw.theme.palette.dim,
+    title = title,
   }
 end
 
@@ -343,12 +354,12 @@ local function kernel_took(self: Mixer, body: Buf, painted: types.PaintedMixer, 
 end
 
 --- The body drawn by the painter of the kernel: true when it drew it.
-local function kernel_body(self: Mixer, body: Buf, ctx: contracts.RenderContext, row: Row): boolean
+local function kernel_body(self: Mixer, buf: Buf, body: Buf, ctx: contracts.RenderContext, row: Row): boolean
   self.kernel_declined, self.kernel_painted = lua_draws(self, ctx), false
   if self.kernel_declined then
     return false
   end
-  local painted = api.mixer_paint(kernel_window(self, body, ctx, row), paw.ui.live_drawing())
+  local painted = api.mixer_paint(kernel_window(self, body, ctx, row, kernel_title(buf, ctx)), paw.ui.live_drawing())
   if not kernel_took(self, body, painted) then
     return false
   end
@@ -364,7 +375,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   local g = paw.draw.g
   local row, row_part, here = cursor_row(ctx.focused)
   local body = paw.ui.titlebar(buf, {name = "Mixer", context = counts(), focused = ctx.focused, right = here})
-  if kernel_body(self, body, ctx, row) then
+  if kernel_body(self, buf, body, ctx, row) then
     return
   end
   local list, lane_nodes = column_parts()
@@ -474,9 +485,10 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
   self.geometry = {sw = sw, shown = shown, strips = strips}
 end
 
---- A move of the cursor alone since the whole frame drawn last: the title
---- bar again, and the body that the kernel drew again with its live
---- parts kept. False when the frame must be whole.
+--- A move of the cursor alone since the whole frame drawn last, when the
+--- kernel did not draw it itself (a winbar, visual mode): the title bar
+--- again, and the body that the kernel drew again with its live parts
+--- kept. False when the frame must be whole.
 function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   if not self.kernel_painted or lua_draws(self, ctx) then
     return false

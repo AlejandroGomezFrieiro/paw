@@ -7,15 +7,17 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::grid::{KernelPart, Rect};
-use crate::keymap::{Done, MixerMotion, Mode, part_of};
+use crate::bars::title::TitleBar;
+use crate::grid::{Grid, KernelPart, Rect};
+use crate::keymap::{MixerMotion, Mode, part_of};
 use crate::mixer::rows::{self, StripRow};
-use crate::mixer::{Area, Decline, Frame, Here, Hit, Look, Pen, Placed, StripLive, paint};
+use crate::mixer::title::{self, RowText};
+use crate::mixer::{Area, Decline, Frame, Here, Hit, Kept, Look, Pen, Placed, StripLive, paint, repaint};
 use crate::model::graph::{Role, Routes};
 use crate::model::{Id, Part, Project};
 use crate::painter::{LiveOverlay, hue_groups, is_folder, is_group, part_colour};
 use crate::session::Session;
-use crate::view_state::{WindowId, group_folded};
+use crate::view_state::{SeatId, WindowId, group_folded, parts_of};
 
 use super::Shared;
 use super::typed::Data;
@@ -45,6 +47,41 @@ pub(crate) struct MixerWindow {
     scroll: usize,
     /// The color of the master in the theme (`#rrggbb`).
     master_colour: String,
+    /// The title bar of the window when it has the keys and the kernel may
+    /// draw a move of its cursor.
+    #[serde(default)]
+    title: Option<MixerTitle>,
+}
+
+/// The title bar of a window of the mixer with the keys, as the view drew
+/// it in a whole frame: a move of the cursor alone draws it again in the
+/// kernel.
+#[derive(Clone, Deserialize, JsonSchema)]
+pub(crate) struct MixerTitle {
+    /// The window of the mixer: the row of the strip of its cursor is its
+    /// own (`mixer_row`).
+    window: WindowId,
+    /// The name of the window that the bar shows.
+    name: String,
+    /// The window under the bar: the bar is its first line.
+    area: MixerRect,
+    clip: MixerRect,
+}
+
+/// What a whole frame drew of the window of the mixer with the keys, when
+/// it showed that window alone: a move of the cursor alone draws again
+/// only the title bar and the strips whose stamp changed.
+pub(crate) struct MixerMove {
+    seat: SeatId,
+    /// The number of the whole frame whose cells it tells of.
+    whole: u64,
+    window: MixerWindow,
+    title: MixerTitle,
+    glyphs: Glyphs,
+    kept: Kept,
+    /// The runtime let the kernel draw the moves of the frame
+    /// (`paw.api.ui_moves`).
+    allowed: bool,
 }
 
 /// A rectangle of cells.
@@ -159,12 +196,6 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
     let name_of = |target: Id| project.part(target).map_or_else(|| "?".to_owned(), |t| t.name.clone());
     let colour = if master { Some(master_colour) } else { part_colour(project, part, &look.hues, None) };
     let plate = colour.and_then(hue_groups).map(|groups| (groups["plate"].clone(), groups["title_cur"].clone())).unwrap_or_default();
-    let on = |flag: &str| match flag {
-        "mute" => part.is_muted(),
-        "solo" => part.solo(),
-        "armed" => part.armed(),
-        _ => part.monitor(),
-    };
     crate::mixer::Facts {
         id,
         name: part.name.clone(),
@@ -172,7 +203,7 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
         bus: part.role() == Some(Role::Bus),
         volume: part.volume(),
         pan: part.pan(),
-        flags: crate::mixer::rows::flags(project, id, false).iter().map(|flag| (*flag, on(flag))).collect(),
+        flags: crate::mixer::rows::flags(project, id, false).iter().map(|flag| (*flag, title::switch_on(part, flag))).collect(),
         output: project.output_with(routes, id).map(name_of),
         devices: part.devices().iter().map(|d| (session.device_shown_name(d).to_owned(), d.bypass)).collect(),
         sends: routes.sends(part).iter().map(|send| (name_of(send.target), send.level)).collect(),
@@ -181,27 +212,25 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
     }
 }
 
-/// Draw the body of the window `window` of the mixer on the grid, or
-/// nothing when the painter declines it.
-fn paint_window(sh: &Shared, window: &MixerWindow, overlays: Overlays) -> PaintedMixer {
+/// Make the frame of the window `window` of the mixer and give it to
+/// `draw` with a pen on the grid, the look and the body. The reason when
+/// the painter declines the window.
+fn with_frame<R>(sh: &Shared, window: &MixerWindow, draw: impl FnOnce(&mut Pen<'_, Grid>, &Look, Area, &Frame<'_>) -> R) -> Result<R, Decline> {
     let views = sh.views.borrow();
-    let Some((description, _)) = views.get("mixer") else { return PaintedMixer::declined(&Decline::NoLook) };
-    let look = match Look::of(description) {
-        Ok(look) => look,
-        Err(decline) => return PaintedMixer::declined(&decline),
-    };
+    let Some((description, _)) = views.get("mixer") else { return Err(Decline::NoLook) };
+    let look = Look::of(description)?;
     let session = sh.session.borrow();
     let project = &session.doc.project;
     let parts = columns(sh, window.rows, project);
     if let Some(decline) = decline(&session, &parts) {
-        return PaintedMixer::declined(&decline);
+        return Err(decline);
     }
     let routes = Routes::of(project);
     {
         let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
         let mut colours = parts.iter().filter_map(|&id| project.part(id)).filter_map(|t| part_colour(project, t, &look.hues, None));
         if !colours.all(|colour| hues.make(colour, &mut highlights)) || !hues.make(&window.master_colour, &mut highlights) {
-            return PaintedMixer::declined(&Decline::NoPalette);
+            return Err(Decline::NoPalette);
         }
     }
     let folds = sh.view_state.borrow().folds(window.rows).map(|folds| folds.folds.clone()).unwrap_or_default();
@@ -234,21 +263,27 @@ fn paint_window(sh: &Shared, window: &MixerWindow, overlays: Overlays) -> Painte
     let (body, clip) = (window.body.on_screen(width, height), window.clip.on_screen(width, height));
     let highlights = sh.screen.highlights.borrow();
     let styles = |name: &str| highlights.get(name);
-    let painted = {
-        let mut grid = sh.screen.grid.borrow_mut();
-        let mut pen = Pen { surface: &mut *grid, styles: &styles, hits: Vec::new(), origin: (body.x, body.y) };
-        let area = Area { x: body.x, y: body.y, w: body.w, h: body.h, clip: body.intersect(&clip) };
-        paint(&mut pen, &look, area, &frame)
+    let mut grid = sh.screen.grid.borrow_mut();
+    let mut pen = Pen { surface: &mut *grid, styles: &styles, hits: Vec::new(), origin: (body.x, body.y) };
+    let area = Area { x: body.x, y: body.y, w: body.w, h: body.h, clip: body.intersect(&clip) };
+    Ok(draw(&mut pen, &look, area, &frame))
+}
+
+/// Draw the body of the window `window` of the mixer on the grid, or
+/// nothing when the painter declines it. Gives also what a later frame
+/// needs to keep the cells of its strips.
+fn paint_window(sh: &Shared, window: &MixerWindow, overlays: Overlays) -> (PaintedMixer, Option<(Kept, Glyphs)>) {
+    let painted = with_frame(sh, window, |pen, look, area, frame| (paint(pen, look, area, frame), Glyphs { mark: look.mark.clone(), ellipsis: look.ellipsis.clone() }));
+    let (painted, glyphs) = match painted {
+        Ok(painted) => painted,
+        Err(decline) => return (PaintedMixer::declined(&decline), None),
     };
     if overlays == Overlays::Kept && painted.scroll != window.scroll {
-        return PaintedMixer::declined(&Decline::Scrolled);
+        return (PaintedMixer::declined(&Decline::Scrolled), None);
     }
-    drop(highlights);
-    drop(session);
-    drop(views);
     let kept = overlays == Overlays::Kept;
     let live = if kept { 0 } else { painted.live.into_iter().filter(|part| show(sh, part.clone(), overlays == Overlays::Live)).count() };
-    PaintedMixer {
+    let result = PaintedMixer {
         declined: None,
         hits: if kept { Vec::new() } else { painted.hits },
         strips: if kept { Vec::new() } else { painted.strips },
@@ -256,7 +291,94 @@ fn paint_window(sh: &Shared, window: &MixerWindow, overlays: Overlays) -> Painte
         shown: painted.shown,
         sw: painted.sw,
         live: u32::try_from(live).unwrap_or(u32::MAX),
+    };
+    (result, Some((painted.kept, glyphs)))
+}
+
+/// Keep what a whole frame drew of the window `window` of the mixer with
+/// the keys, for the moves of its cursor (`Screen::mixer_move`).
+fn keep_move(sh: &Shared, window: &MixerWindow, painted: &PaintedMixer, kept: Kept, glyphs: Glyphs) {
+    let Some(title) = window.title.clone() else { return };
+    let window = MixerWindow { scroll: painted.scroll, title: None, ..window.clone() };
+    let seat = sh.view_state.borrow().seat();
+    let whole = sh.screen.grid.borrow().whole.0;
+    sh.screen.mixer_move.replace(Some(MixerMove { seat, whole, window, title, glyphs, kept, allowed: false }));
+}
+
+/// The glyphs of a title bar: its mark and the end of a cut text.
+#[derive(Clone)]
+struct Glyphs {
+    mark: String,
+    ellipsis: String,
+}
+
+impl MixerMove {
+    /// The runtime lets the kernel draw the moves of the frame.
+    pub(crate) fn allow(&mut self) {
+        self.allowed = true;
     }
+}
+
+/// The row of the strip of `part` on the row of `key`, as the cursor marks
+/// it: none for a strip with no rows.
+fn row_on(project: &Project, routes: &Routes, part: Id, key: &str) -> Option<StripRow> {
+    let mut rows = rows::rows(project, routes, part, false);
+    if rows.is_empty() {
+        return None;
+    }
+    let at = rows::index_on(&rows, key);
+    Some(rows.swap_remove(at))
+}
+
+/// A move of the cursor alone in the window of the mixer that the whole
+/// frame drawn last kept (`Screen::mixer_move`): the kernel draws again
+/// the title bar and the strips whose stamp changed, with no call into
+/// Lua. True when it drew the move, false when the frame must be whole,
+/// and none when no window was kept for the seat of the turn: Lua draws
+/// the move (`View.moved`).
+pub(crate) fn move_frame(sh: &Shared) -> Option<bool> {
+    let record = sh.screen.mixer_move.borrow_mut().take()?;
+    let (seat, mode, key, cursor) = {
+        let state = sh.view_state.borrow();
+        (state.seat(), state.mode(), state.mixer_row(record.title.window).to_owned(), state.cursor())
+    };
+    if !record.allowed || record.seat != seat || mode != Mode::Normal || record.whole != sh.screen.grid.borrow().whole.0 {
+        return None;
+    }
+    let (cursor_part, row, text) = {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let routes = Routes::of(project);
+        let cursor_part = part_of(cursor, project);
+        let row = cursor_part.and_then(|id| row_on(project, &routes, id, &key));
+        let text = cursor_part.and_then(|id| project.part(id)).zip(row.as_ref()).map(|(part, row)| title::row_text(&session, &routes, part, row));
+        (cursor_part, row, text)
+    };
+    let window = MixerWindow { cursor_part, here: row.map(|row| row.here), ..record.window.clone() };
+    let kept = with_frame(sh, &window, |pen, look, area, frame| repaint(pen, look, area, frame, &record.kept));
+    let Ok(Some(kept)) = kept else { return Some(false) };
+    draw_title(sh, &record, text.map(|text| text.title).unwrap_or_default());
+    sh.screen.mixer_move.replace(Some(MixerMove { kept, ..record }));
+    Some(true)
+}
+
+/// Draw the title bar of the window of `record` with `right` at its right
+/// end, as the view draws it (`paw.ui.titlebar`).
+fn draw_title(sh: &Shared, record: &MixerMove, right: String) {
+    let context = {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let state = sh.view_state.borrow();
+        title::counts(project, &parts_of(state.scope(record.window.rows), project))
+    };
+    let Glyphs { mark, ellipsis } = record.glyphs.clone();
+    let bar = TitleBar { name: Some(record.title.name.clone()), context: Some(context), right, focused: true, mark, ellipsis, ..TitleBar::default() };
+    let mut grid = sh.screen.grid.borrow_mut();
+    let (width, height) = (i32::from(grid.width), i32::from(grid.height));
+    let area = record.title.area;
+    let clip = record.title.clip.on_screen(width, height);
+    let highlights = sh.screen.highlights.borrow();
+    crate::bars::title::draw(&mut *grid, &|name| highlights.get(name), (area.x, area.y), area.w, clip, &bar);
 }
 
 /// Draw `part` as a live part of the screen when `live`, else as cells.
@@ -297,7 +419,6 @@ pub(crate) fn run(sh: &Shared, motion: MixerMotion, count: Option<u32>) -> bool 
         key
     };
     sh.view_state.borrow_mut().set_mixer_row(mixer.window, key);
-    sh.keymap.borrow_mut().seats.done(seat, Done { moved: true, ..Done::default() });
     true
 }
 
@@ -311,15 +432,42 @@ functions! {
     /// added. When the window shows a column that the painter does not
     /// draw, it draws nothing and says why (`declined`): then the view
     /// draws the body.
+    ///
+    /// With a `title`, the window has the keys: a move of the cursor alone
+    /// draws the title bar and the strips again in the kernel, when the
+    /// window shows alone (`ui_moves`).
     fn mixer_paint(_, sh, window: Data<MixerWindow>, live: bool) -> PaintedMixer {
-        Ok(paint_window(&sh, &window.0, if live { Overlays::Live } else { Overlays::Cells }))
+        let (painted, kept) = paint_window(&sh, &window.0, if live { Overlays::Live } else { Overlays::Cells });
+        if let Some((kept, glyphs)) = kept {
+            keep_move(&sh, &window.0, &painted, kept, glyphs);
+        }
+        Ok(painted)
     }
     /// Draw the body of a window of the mixer again after a move of the
     /// cursor alone, as `mixer_paint` does, with the live parts of the
     /// frame before. It declines when the columns scroll. It gives no hits
     /// and no strips: they are those of the frame before.
     fn mixer_moved(_, sh, window: Data<MixerWindow>) -> PaintedMixer {
-        Ok(paint_window(&sh, &window.0, Overlays::Kept))
+        Ok(paint_window(&sh, &window.0, Overlays::Kept).0)
+    }
+    /// The words of the title of the mixer for the scope of the window
+    /// `rows` of the arrange view: how many strips, buses, VCAs and
+    /// folders it has (`3 strips, 1 bus`), or `no parts`.
+    fn mixer_counts(_, sh, rows: WindowId) -> String {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        Ok(title::counts(project, &parts_of(sh.view_state.borrow().scope(rows), project)))
+    }
+    /// What the row of `key` of the strip of the part `part` is called and
+    /// holds, as the title bar and `K` name it: `name` (`volume`, `send to
+    /// Reverb`), `value` (`-6.0`, `on`), and `title`, the part with both.
+    /// The row is the nearest of its kind when the strip has none of `key`.
+    /// None for a part with no strip.
+    fn mixer_row_text(_, sh, part: Id, key: String) -> Option<RowText> {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let routes = Routes::of(project);
+        Ok(project.part(part).zip(row_on(project, &routes, part, &key)).map(|(owner, row)| title::row_text(&session, &routes, owner, &row)))
     }
     /// The key of the row of the strip of the cursor in the window
     /// `window` of the mixer: `volume`, `pan`, `insert2`, `send1`, `mute`.

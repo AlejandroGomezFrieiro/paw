@@ -9,6 +9,7 @@
 pub(crate) mod command;
 pub(crate) mod status;
 pub(crate) mod tabs;
+pub(crate) mod title;
 
 use std::cell::{Cell, RefCell};
 

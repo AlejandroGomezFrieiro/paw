@@ -169,8 +169,9 @@ column of meters and the glyphs that both draw with. From it the kernel
 draws each strip of a part, a bus, a group and the master, cell for cell
 as `runtime/lua/paw/views/mixer_strip.tl` draws it, and a test compares
 the two. The kernel also moves the meters and the peaks while the song
-plays, and it runs `j`, `k`, `h` and `l` and draws their frame with no
-call of Lua. A strip that the kernel can't draw yet, for example the
+plays, and it runs `j`, `k`, `h` and `l` with no call of Lua. For their
+frame it draws again the title bar and only the strips that changed, and
+keeps the cells of the others. A strip that the kernel can't draw yet, for example the
 strip of a VCA, a folder or a lane, or a strip with a layer of an
 extension over it, still comes from the Lua code, and so does the whole
 mixer then.

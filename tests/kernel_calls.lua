@@ -282,7 +282,18 @@ test("a kind of part that is defined or removed between keys asks for a whole fr
   end
 end)
 
-test("a move in the mixer draws its frame in the kernel with no call of a key or a whole frame of Lua", function()
+--- The entries of `paw._kernel` that `calls` called, by name: what is not
+--- a read or a build of the kernel.
+local function entries(calls)
+  local reads = { refused = true, events = true, rows_built = true, rows_read = true }
+  local called = {}
+  for name, n in pairs(calls) do
+    if n ~= 0 and not reads[name] and not name:match("_reads$") then called[name] = n end
+  end
+  return called
+end
+
+test("a move in the mixer draws its frame in the kernel with no call into Lua", function()
   for _, row in ipairs({
     { "", "j" },
     { "", "k" },
@@ -290,6 +301,7 @@ test("a move in the mixer draws its frame in the kernel with no call of a key or
     { "", "h" },
     { "j", "k" },
     { "l", "j" },
+    { "jj", "j" },
     { "play", "j" },
     { "play", "l" },
     { "group", "l" },
@@ -311,11 +323,157 @@ test("a move in the mixer draws its frame in the kernel with no call of a key or
     local before = api.ui_frames().moved
     local calls = T.input(row[2])
     eq(
-      { calls.key, calls.render, api.ui_frames().moved - before },
-      { 0, 0, 1 },
-      row[1] .. " " .. row[2] .. " in the mixer: no key and no whole frame of Lua, one frame of the move"
+      { entries(calls), api.ui_frames().moved - before },
+      { {}, 1 },
+      row[1] .. " " .. row[2] .. " in the mixer: no call into Lua, one frame of the move"
     )
   end
+end)
+
+--- The mixer alone on the screen, the cursor on its first part (which has
+--- an equalizer), and the frame that waits drawn.
+local function mixer_song()
+  local parts = song()
+  parts[1]:add_device("eq")
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  paw.cmd("view.only")
+  paw.cursor.set_part(parts[1].id)
+  T.input({})
+  return parts
+end
+
+--- The rows of the screen that the loop showed last, other than the rows
+--- of a whole frame drawn now.
+local function rows_other_than_a_whole_frame()
+  local width, height = api.ui_size()
+  local shown = api.ui_screen_snapshot()
+  local whole = api.ui_frame_snapshot(width, height)
+  local rows = {}
+  for row = 1, height do
+    if shown.cells[row] ~= whole.cells[row] then rows[#rows + 1] = row end
+  end
+  return rows
+end
+
+test(
+  "a move in the mixer goes to the kernel or to Lua by what the screen shows, and the cells are those of a whole frame",
+  function()
+    for _, row in ipairs({
+      { what = "after an edit", before = function() T.input("+") end, kernel = true },
+      {
+        what = "after a message of the status line",
+        before = function() T.input(":lua paw.notify('hi')<CR>") end,
+        kernel = true,
+      },
+      { what = "in visual mode", before = function() T.input("v") end, kernel = false },
+      { what = "under the box of K", before = function() T.input("K") end, kernel = false },
+      {
+        what = "beside another window",
+        before = function()
+          paw.ui.show("arrange")
+          paw.ui.focus("mixer")
+          T.input({})
+        end,
+        kernel = false,
+      },
+    }) do
+      mixer_song()
+      row.before()
+      local moved = api.ui_frames().moved
+      local calls = T.input("j")
+      eq(
+        { next(entries(calls)) == nil, api.ui_frames().moved - moved },
+        row.kernel and { true, 1 } or { false, 0 },
+        row.what .. ": j in the " .. (row.kernel and "kernel" or "runtime")
+      )
+      eq(rows_other_than_a_whole_frame(), {}, row.what .. ": the rows that j drew other than a whole frame")
+    end
+  end
+)
+
+test("the mark of the row of the cursor in the mixer is on the row that j moved to", function()
+  mixer_song()
+  T.input("j")
+  local text = api.ui_screen_snapshot().text
+  local values, marked
+  marked = {}
+  for row, line in ipairs(text) do
+    if row > 1 and line:find("▌", 1, true) then marked[#marked + 1] = row end
+    if line:find("          0.0       0.0       0.0 ", 1, true) == 1 then values = row end
+  end
+  eq(marked, { values + 1 }, "the mark is on the line under the values, which is the row of the pan")
+  eq(text[values + 1]:find("    ▌───┃", 1, true), 1, "the mark is in the first strip")
+  eq(text[1]:find("A pan +0.00", 1, true) ~= nil, true, "the title bar names the row")
+end)
+
+test("a move in the mixer is not drawn from a frame that another seat, another screen or another mode made", function()
+  local width, height = api.ui_size()
+  mixer_song()
+  paw.seats.open(31, "window")
+  T.after(function() paw.seats.close(31, "window") end)
+  for _, row in ipairs({
+    {
+      what = "the frame of the same seat and screen",
+      act = function() api.ui_frame_snapshot(width, height) end,
+      drawn = true,
+    },
+    {
+      what = "the frame of a seat that went into visual mode since",
+      act = function()
+        api.ui_frame_snapshot(width, height)
+        T.keys("v")
+      end,
+      drawn = false,
+    },
+    {
+      what = "the frame of another seat",
+      act = function()
+        api.ui_frame_snapshot(width, height)
+        return 31
+      end,
+      drawn = false,
+    },
+    {
+      what = "a frame that an older whole frame of the screen followed",
+      act = function()
+        api.ui_frame_snapshot(width, height)
+        T.input({})
+      end,
+      drawn = false,
+    },
+  }) do
+    local seat = row.act()
+    local lua_moves = api.kernel_calls().moved
+    local moved
+    if seat then
+      moved = paw.seats.within(seat, function() return api.ui_move_snapshot(width, height) end)
+    else
+      moved = api.ui_move_snapshot(width, height)
+    end
+    eq(
+      moved ~= nil and api.kernel_calls().moved == lua_moves,
+      row.drawn,
+      row.what .. ": the kernel draws the move, with no call of the runtime"
+    )
+    T.keys("<Esc>")
+  end
+end)
+
+test("a key goes to the seat whose turn it is after Lua entered another seat", function()
+  mixer_song()
+  paw.seats.open(31, "window")
+  T.after(function()
+    paw.seats.enter(0)
+    paw.seats.close(31, "window")
+  end)
+  paw.seats.enter(31)
+  local calls = T.input("j")
+  eq(
+    { paw.seats.current, next(entries(calls)) == nil, require("paw.mixer_rows").current().key ~= "volume" },
+    { 0, true, true },
+    "the key is a move of the first seat in the kernel"
+  )
 end)
 
 test("a motion of the mixer runs in the kernel and goes where Lua goes", function()
