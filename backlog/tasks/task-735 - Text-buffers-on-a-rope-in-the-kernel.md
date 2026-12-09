@@ -1,9 +1,10 @@
 ---
 id: TASK-735
 title: Text buffers on a rope in the kernel
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T02:13:00Z'
+updated_date: '2026-12-09T03:15:00Z'
 labels:
   - agent:builder
 milestone: m-23
