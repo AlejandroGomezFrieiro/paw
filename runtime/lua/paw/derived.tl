@@ -1093,7 +1093,7 @@ schedule = function()
   if slices.job("derived") then
     return
   end
-  started = started or api.real_ms()
+  started = started or api.now()
   slices.run("derived", slice, {ms = SLICE, after = 30})
 end
 
@@ -1318,7 +1318,7 @@ function M.progress(after?: number): Progress
   if not started or not M.busy() then
     return nil
   end
-  local ms = api.real_ms() - started
+  local ms = api.now() - started
   if ms < (after or 1000) then
     return nil
   end
