@@ -20,6 +20,7 @@ use rustc_hash::FxHasher;
 
 use crate::model::Id;
 use crate::rows::pitch::PitchRow;
+use crate::session::RollContext;
 use crate::view_state::WindowId;
 
 use super::Decline;
@@ -42,6 +43,8 @@ pub(crate) struct RollLook {
     pub ellipsis: String,
     pub playhead: char,
     pub cap: char,
+    /// The glyph of a note of another part behind the notes.
+    pub context: char,
     /// The eight glyphs of a bar from one eighth of a row to a whole row.
     pub eighths: Vec<String>,
 }
@@ -69,6 +72,7 @@ impl RollLook {
             ellipsis: glyph("ellipsis")?,
             playhead: one("playhead")?,
             cap: one("cap")?,
+            context: one("context")?,
             eighths: eighths(&glyph("eighths")?)?,
         })
     }
@@ -126,6 +130,16 @@ pub(crate) struct PlacedNote {
     pub place: usize,
 }
 
+/// A note of another part placed behind the notes of the grid: its first
+/// column, its first line, its columns and its highlight group.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct BehindNote {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub style: String,
+}
+
 /// Where a note goes on the grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
@@ -160,14 +174,18 @@ impl RollGrid<'_> {
         at - f64::from(cell(at)) >= 0.5
     }
 
-    /// The cells of the grid and of `notes` on it.
-    pub(crate) fn cells(&self, notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
+    /// The cells of the grid, of the notes `behind` of other parts on it,
+    /// and of `notes` over them.
+    pub(crate) fn cells(&self, behind: &[BehindNote], notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
         let mut cells = sized(self.width, self.lines, self.rows, self.per);
         let all = cells.rect();
         let per = self.per.max(1);
         for line in 0..self.lines {
             let Some(row) = usize::try_from(line / per).ok().and_then(|at| self.rows.get(at)) else { break };
             self.row(&mut cells, all, line, *row, look, styles);
+        }
+        for note in behind {
+            cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(look.context), styles(&note.style));
         }
         for note in notes {
             draw_note(&mut cells, all, note, per, look, styles(&note.style));
@@ -300,20 +318,24 @@ struct KeyLine {
     last: bool,
 }
 
-/// What the grid of a window shows, as a number: its look, its grid and
-/// its notes. The cells kept for the window serve while it is the same.
-pub(crate) fn stamp(grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
+/// What the grid of a window shows, as a number: its look, its grid, the
+/// key of the notes of other parts behind it, and its notes. The cells
+/// kept for the window serve while it is the same.
+pub(crate) fn stamp(grid: &RollGrid<'_>, behind: Option<u64>, notes: &[PlacedNote], look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
     let mut hash = FxHasher::default();
-    (look, look_revision, full_colour, grid.rows, grid.per, grid.width, grid.lines).hash(&mut hash);
+    (look, look_revision, full_colour, grid.rows, grid.per, grid.width, grid.lines, behind).hash(&mut hash);
     (grid.axis.left().to_bits(), grid.axis.zoom().to_bits(), grid.bars, grid.steps, grid.clips, notes).hash(&mut hash);
     hash.finish()
 }
 
 /// The cells of the grid of each window of the roll that the painter drew,
-/// by the stamp of what they show.
+/// by the stamp of what they show, and the context of each window: the
+/// notes of other parts behind its notes, by the key that the session
+/// gives (`Session::roll_context`).
 #[derive(Default)]
 pub(crate) struct RollPainter {
     kept: HashMap<WindowId, (u64, Rc<Cells>)>,
+    contexts: HashMap<WindowId, Rc<RollContext>>,
     /// How many times it made the cells of a grid, for tests.
     pub made: u64,
 }
@@ -331,14 +353,25 @@ impl RollPainter {
         cells
     }
 
+    /// The context of `window` that the painter keeps, if any.
+    pub(crate) fn context(&self, window: WindowId) -> Option<Rc<RollContext>> {
+        self.contexts.get(&window).cloned()
+    }
+
+    /// Keep `context` as the context of `window`.
+    pub(crate) fn keep_context(&mut self, window: WindowId, context: Rc<RollContext>) {
+        self.contexts.insert(window, context);
+    }
+
     /// Forget the cells of each window: their colors changed.
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
     }
 
-    /// Forget the cells of `window`, which closed.
+    /// Forget the cells and the context of `window`, which closed.
     pub(crate) fn forget_window(&mut self, window: WindowId) {
         self.kept.remove(&window);
+        self.contexts.remove(&window);
     }
 }
 
