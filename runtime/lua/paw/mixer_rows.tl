@@ -25,6 +25,7 @@ local type KeymapModule = require("paw.keymap")
 local type registers = require("paw.keymap.registers")
 local type edit = require("paw.edit")
 local selection = require("paw.selection")
+local native = require("paw.keymap.native")
 
 local type Row = strip.Row
 local type Region = contracts.Region
@@ -175,22 +176,14 @@ function M.rows(id: integer): {Row}
     return {}
   end
   local t = api.part_get(id)
-  local vca = is_vca(id)
   local out: {Row} = {}
-  if not vca then
-    for i, device in ipairs(t.devices or {}) do
-      out[#out + 1] = {key = "insert" .. i, kind = "insert", index = i, device = device}
+  for i, row in ipairs(api.mixer_rows(id, not head_kind.records(id) and graph.role(id) == "strip")) do
+    out[i] = {key = row.key, kind = row.kind as string, index = row.index, field = row.field}
+    if row.kind == "insert" then
+      out[i].device = (t.devices or {})[row.index]
+    elseif row.kind == "send" then
+      out[i].send = (t.sends or {})[row.index]
     end
-    for i, send in ipairs(t.sends or {}) do
-      out[#out + 1] = {key = "send" .. i, kind = "send", index = i, send = send}
-    end
-  end
-  out[#out + 1] = {key = "volume", kind = "volume"}
-  if not vca then
-    out[#out + 1] = {key = "pan", kind = "pan"}
-  end
-  for _, flag in ipairs(head_kind.flags(id)) do
-    out[#out + 1] = {key = flag as string, kind = "toggle", field = flag as string}
   end
   return out
 end
@@ -641,14 +634,38 @@ local function columns(step: function()): function(ctx: KeyContext)
   end
 end
 
-mmap("l", columns(right), "Next column: a part, or a strip of one of its lanes", motion)
-mmap("h", columns(left), "Previous column: a part, or a strip of one of its lanes", motion)
-mmap("<Right>", columns(right), "Next column: a part, or a strip of one of its lanes", motion)
-mmap("<Left>", columns(left), "Previous column: a part, or a strip of one of its lanes", motion)
-mmap("j", down, "Down the strip: the next row", motion)
-mmap("k", up, "Up the strip: the row above", motion)
-mmap("<Down>", down, "Down the strip: the next row", motion)
-mmap("<Up>", up, "Up the strip: the row above", motion)
+--- The motions of the columns and along a strip are commands, which the
+--- kernel runs with no call into Lua while the mixer has no lane strip
+--- (`paw.keymap.native`).
+local motions: {{string, function(ctx: KeyContext), string, {string}}} = {
+  {"mixer.right", columns(right), "Next column: a part, or a strip of one of its lanes", {"l", "<Right>"}},
+  {"mixer.left", columns(left), "Previous column: a part, or a strip of one of its lanes", {"h", "<Left>"}},
+  {"mixer.down", down, "Down the strip: the next row", {"j", "<Down>"}},
+  {"mixer.up", up, "Up the strip: the row above", {"k", "<Up>"}},
+}
+for _, m in ipairs(motions) do
+  local run = m[2]
+  paw.commands.define(m[1], function(ctx: commands.Context): commands.Result run(ctx as KeyContext) end, {desc = m[3]})
+  for _, lhs in ipairs(m[4]) do
+    mmap(lhs, m[1], m[3], motion)
+  end
+end
+
+--- The window of the mixer whose keys the kernel may take: it has the
+--- keyboard in normal mode, with no float, no hover, no grab and no lane
+--- strip. Nil when Lua takes them.
+native.mixer = function(): integer
+  local ui = paw.ui
+  if ui.focused ~= "mixer" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+    return nil
+  end
+  local _, nodes = view.columns()
+  if view.lane_strip or next(nodes) then
+    return nil
+  end
+  local win = paw.layout.current()
+  return win and win.view == "mixer" and win.id or nil
+end
 mmap("gg", function(ctx: KeyContext) M.to(ctx.count or 1) end, "The strip's top row, or row N", far)
 mmap(
   "G",

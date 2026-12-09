@@ -186,6 +186,61 @@ test("j after w past the edge of a subproject keeps the cursor in its scope with
   eq({ paw.cursor.part().name, paw.cursor.tick }, { "Cello", 8 * paw.timegrid.TPQ }, "j keeps the edge of the scope")
 end)
 
+test("a move in the mixer draws its frame in the kernel with no call of a key or a whole frame of Lua", function()
+  for _, row in ipairs({
+    { "", "j" },
+    { "", "k" },
+    { "", "l" },
+    { "", "h" },
+    { "j", "k" },
+    { "l", "j" },
+    { "play", "j" },
+    { "play", "l" },
+    { "group", "l" },
+  }) do
+    local parts = song()
+    parts[1]:add_device("eq")
+    paw.ui.show("mixer")
+    paw.ui.focus("mixer")
+    paw.cmd("view.only")
+    for word in row[1]:gmatch("%S+") do
+      if setups[word] then
+        setups[word](parts)
+      else
+        T.input(word)
+      end
+    end
+    paw.cursor.set_part(parts[1].id)
+    T.input({})
+    local before = api.ui_frames().moved
+    local calls = T.input(row[2])
+    eq(
+      { calls.key, calls.render, api.ui_frames().moved - before },
+      { 0, 0, 1 },
+      row[1] .. " " .. row[2] .. " in the mixer: no key and no whole frame of Lua, one frame of the move"
+    )
+  end
+end)
+
+test("a motion of the mixer runs in the kernel and goes where Lua goes", function()
+  for _, keys in ipairs({ "jjj", "4j", "kkk", "jjjjjjjjj", "jjl", "jjjjjjll", "lljjjjh", "$k", "3jlk" }) do
+    local got = {}
+    for _, feed in ipairs({ T.input, T.keys }) do
+      local parts = song()
+      parts[1]:add_device("eq")
+      parts[1]:add_device("delay")
+      api.part_set(parts[1].id, "sends", { { target = parts[3].id, level = -6 } })
+      paw.ui.show("mixer")
+      paw.ui.focus("mixer")
+      paw.cmd("view.only")
+      paw.cursor.set_part(parts[1].id)
+      feed(keys)
+      got[#got + 1] = { api.part_get(paw.cursor.part_id(), "name"), require("paw.mixer_rows").current().key }
+    end
+    eq(got[1], got[2], keys .. " in the mixer through the kernel, then through Lua")
+  end
+end)
+
 test("a key after a message of the arrange view runs in the kernel and leaves the message", function()
   local rows = {
     { what = "an info", say = function() paw.notify("saved") end },
@@ -752,7 +807,7 @@ test("a key gives the same counts after an earlier frame of another view with li
       { 0, 0, 1 },
       "the kernel takes both keys: g waits and draws only the live parts, gg draws the move alone",
     },
-    { "mixer", { 2, 1, 1 }, "Lua takes both keys in the mixer" },
+    { "mixer", { 1, 1, 1 }, "the kernel waits on g, and Lua takes gg in the mixer" },
   }) do
     local view, want, what = case[1], case[2], case[3]
     two_parts()

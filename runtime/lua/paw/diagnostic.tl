@@ -1122,7 +1122,8 @@ paw.ui.layer(
     if worst then
       c.buf:text(c.x + c.width - 1, c.y, worst == 1 and g().error or g().warn, M.group("Diagnostic", worst))
     end
-  end
+  end,
+  function(): boolean return next(store) ~= nil end
 )
 -- A device: a sign after its name and what is said of it; a parameter: a sign before its name.
 paw.ui.layer(
