@@ -420,6 +420,11 @@ function view:rows_with_lanes(
   return rows, y
 end
 
+--- The rows of the master at the bottom. A window that is too short gives
+--- the master what is left after the ruler and one row of parts, down to
+--- none: the master goes away first, and covers no other row.
+local MASTER_ROWS = 2
+
 --- Where everything goes on a `w` by `h` view: the header width, the ruler's
 --- rows, and the rows of the timeline, each `{ kind = "part", id, index, y,
 --- h }` from the first part shown, then the master's. All placement is
@@ -459,7 +464,7 @@ function view:layout(w: integer, h: integer): Layout
   time.left, time.right = self.scroll, seen:beat_of(math.max(1, w - hw))
   local places, band_y = paw.ruler.places(time)
   local ruler_rows = band_y + bands.rows
-  local master_rows = 2
+  local master_rows = math.min(MASTER_ROWS, math.max(0, h - ruler_rows - 1))
   local room = math.max(1, h - ruler_rows - master_rows)
   -- Take lanes and automation lanes shown as rows (two lines each, or as
   -- the window's vertical zoom says) take their lines first.
@@ -2236,7 +2241,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       timeline_x = L.hw,
       timeline_width = L.tw,
       rows = rows,
-      master = {part = master_id, y = L.master.y, h = L.master.h},
+      master = L.master.h > 0 and {part = master_id, y = L.master.y, h = L.master.h} or nil,
       cursor_part = F.cursor_part,
       cursor_clip = cursor_clip,
       chosen = set,
@@ -2648,6 +2653,9 @@ end
 local function draw_master(self: Arrange, F: Frame)
   local mst, ax = F.L.master, F.ax
   local master_id = songmaster.id()
+  if mst.h == 0 then
+    return
+  end
   local on_master = F.cursor_part == master_id
   local painted = F.master_painted
   if painted then
