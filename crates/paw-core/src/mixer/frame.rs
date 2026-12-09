@@ -97,6 +97,7 @@ pub(super) fn scrolled(count: usize, index: usize, scroll: usize, w: i32, sw: i3
 /// Draw the body `body` of a window of the mixer.
 pub(crate) fn paint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, frame: &Frame<'_>) -> Painted {
     let (w, h) = (body.w, body.h);
+    pen.plain(body, Rect { x: 0, y: 0, w, h });
     pen.fill(body, Rect { x: 0, y: 0, w, h }, Some(' '), "PartHeader");
     let sw = strip_width(w);
     let list = frame.columns;

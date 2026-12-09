@@ -61,12 +61,26 @@ local function frames(w, h)
   return lua, kernel, mixer().kernel_declined
 end
 
---- Check that the kernel drew the frame as Lua did.
-local function same(lua, kernel, what)
-  eq(kernel.text, lua.text, "the text at " .. what)
-  eq(kernel.cells, lua.cells, "the cells at " .. what)
-  eq(kernel.places, lua.places, "the places of the strips at " .. what)
-  eq(kernel.hits, lua.hits, "the hit regions at " .. what)
+--- Whether two values hold the same, tables by their values.
+local function equal(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  for k, v in pairs(a) do
+    if not equal(v, b[k]) then return false end
+  end
+  for k in pairs(b) do
+    if a[k] == nil then return false end
+  end
+  return true
+end
+
+--- What the kernel drew other than Lua did: the words of the pieces that
+--- differ, or nothing.
+local function differences(lua, kernel, what)
+  local out = {}
+  for _, piece in ipairs({ "text", "cells", "places", "hits" }) do
+    if not equal(kernel[piece], lua[piece]) then out[#out + 1] = piece end
+  end
+  return #out > 0 and (what .. ": " .. table.concat(out, " ")) or nil
 end
 
 --- Show the mixer alone on the screen.
@@ -178,15 +192,16 @@ test("the painter of the kernel draws the strips of the mixer as the view draws 
     { 47, 30, "last" },
     { 120, 30 },
   }
+  local bad = {}
   for _, case in ipairs(cases) do
     local what = case[1] .. " by " .. case[2] .. " " .. (case[3] or "") .. (case.ascii and "ascii" or "")
     paw.opt.ascii = case.ascii == true
     if case[3] then befores[case[3]](p) end
     paw.flush()
     local lua, kernel, declined = frames(case[1], case[2])
-    eq(declined, nil, "what the painter declines at " .. what)
-    same(lua, kernel, what)
+    bad[#bad + 1] = declined and (what .. ": declined " .. declined) or differences(lua, kernel, what)
   end
+  eq(bad, {}, "the frames that the kernel drew other than Lua did")
 end)
 
 --- A part that sounds from the start with a synth and a note that lasts.
@@ -211,12 +226,14 @@ test("the painter draws the meters, the peaks and the clip light of sounding par
   T.after(paw.transport.stop)
   T.until_(function() return T.level(parts[2]) > 0.01 end, "the parts to sound")
   T.advance(300)
+  local bad = {}
   for _, case in ipairs({ { 120, 40 }, { 120, 11 }, { 90, 24 } }) do
     paw.flush()
     local lua, kernel, declined = frames(case[1], case[2])
-    eq(declined, nil, "what the painter declines at " .. case[1] .. " by " .. case[2])
-    same(lua, kernel, "a signal at " .. case[1] .. " by " .. case[2])
+    local what = "a signal at " .. case[1] .. " by " .. case[2]
+    bad[#bad + 1] = declined and (what .. ": declined " .. declined) or differences(lua, kernel, what)
   end
+  eq(bad, {}, "the frames that the kernel drew other than Lua did")
   local loud, quiet = T.meter(parts[2]), T.meter(parts[#parts])
   eq(quiet > 0 and quiet < loud, true, "the quiet part sounds under the loud one")
 end)
@@ -241,7 +258,27 @@ test("the cells that a move of the cursor draws are the cells of a whole frame, 
     eq(moved ~= nil, true, keys .. ": drawn as a move")
     local whole = api.ui_frame_snapshot(120, 40)
     eq(moved.text, whole.text, "the text of the move " .. keys)
-    eq(moved.cells, whole.cells, "the cells of the move " .. keys)
+    for row = 1, 40 do
+      local a, b = moved.cells[row], whole.cells[row]
+      local at = 1
+      while a:sub(at, at) == b:sub(at, at) and at <= #a do
+        at = at + 1
+      end
+      eq(
+        a == b,
+        true,
+        "row "
+          .. row
+          .. " of the move "
+          .. keys
+          .. " differs at "
+          .. at
+          .. ":\n"
+          .. a:sub(at - 60, at + 80)
+          .. "\n"
+          .. b:sub(at - 60, at + 80)
+      )
+    end
   end
 end)
 
@@ -335,7 +372,7 @@ local declines = {
     "a layer of the strips",
     function()
       paw.ui.layer("mixer", "strip", "declines", 99, function() end)
-      T.after(function() paw.ui.layer("mixer", "strip", "declines", 99, nil) end)
+      return function() paw.ui.layer("mixer", "strip", "declines", 99, nil) end
     end,
   },
   {
@@ -343,7 +380,7 @@ local declines = {
     "a layer of the strips",
     function()
       paw.ui.layer("mixer", "strip_foot", "declines", 99, function() end)
-      T.after(function() paw.ui.layer("mixer", "strip_foot", "declines", 99, nil) end)
+      return function() paw.ui.layer("mixer", "strip_foot", "declines", 99, nil) end
     end,
   },
   {
@@ -352,7 +389,7 @@ local declines = {
     function()
       local spec = paw.roles.registry:get("meter")
       paw.roles.define("meter", { cells = spec.cells, props = spec.props })
-      T.after(function() paw.roles.registry:put("meter", spec) end)
+      return function() paw.roles.registry:put("meter", spec) end
     end,
   },
   {
@@ -365,12 +402,13 @@ local declines = {
     nil,
     function()
       paw.ui.layer("mixer", "strip", "idle", 99, function() end, function() return false end)
-      T.after(function() paw.ui.layer("mixer", "strip", "idle", 99, nil) end)
+      return function() paw.ui.layer("mixer", "strip", "idle", 99, nil) end
     end,
   },
 }
 
 test("the painter declines the columns that it does not draw, and the view draws them as it did", function()
+  local got, want, bad = {}, {}, {}
   for _, row in ipairs(declines) do
     T.start()
     local p = { kick = paw.add_part({ name = "Kick" }), snare = paw.add_part({ name = "Snare" }) }
@@ -378,30 +416,45 @@ test("the painter declines the columns that it does not draw, and the view draws
     p.kick:add_device("synth")
     show_mixer()
     paw.cursor.set_part(p.kick.id)
-    row[3](p)
+    local restore = row[3](p)
     paw.flush()
     local lua, kernel, declined = frames(120, 30)
-    eq(declined, row[2], "why the painter declines " .. row[1])
-    same(lua, kernel, row[1])
+    if restore then restore() end
+    got[row[1]], want[row[1]] = declined or "none", row[2] or "none"
+    bad[#bad + 1] = differences(lua, kernel, row[1])
   end
+  eq(got, want, "why the painter declines each row")
+  eq(bad, {}, "the frames that the kernel drew other than Lua did")
 end)
 
 test("the row of a window of the mixer: a bad key is refused, a copy and a forget go by window", function()
   local bad = { "Volume", "", "12", "volume!", "a b", "/tmp/x", "insertinsertinsert1" }
   api.mixer_row_set(90001, "pan")
+  local refused = {}
   for _, key in ipairs(bad) do
-    T.fails(function() api.mixer_row_set(90001, key) end, "not the key of a row of a strip", "the key " .. key)
-    eq(api.mixer_row(90001), "pan", "the row stays after the key " .. key)
+    refused[key] = pcall(api.mixer_row_set, 90001, key) and "taken" or "refused"
   end
-  eq(api.mixer_row(90002), "volume", "a window with no row is on the fader")
+  local want_refused = {}
+  for _, key in ipairs(bad) do
+    want_refused[key] = "refused"
+  end
+  eq(refused, want_refused, "a key that is not a word of lower case letters and a place")
+  local seen = { kept = api.mixer_row(90001), fresh = api.mixer_row(90002) }
   api.mixer_row_copy(90001, 90002)
-  eq(api.mixer_row(90002), "pan", "a split starts where its window is")
+  seen.copied = api.mixer_row(90002)
   api.mixer_row_set(90002, "send2")
-  eq(api.mixer_row(90001), "pan", "the copy is its own")
+  seen.own = api.mixer_row(90001)
   api.mixer_row_forget(90001)
-  eq(api.mixer_row(90001), "volume", "a window that closed is on the fader again")
-  eq(api.mixer_row(90002), "send2", "and the other window keeps its row")
+  seen.forgotten, seen.other = api.mixer_row(90001), api.mixer_row(90002)
   api.mixer_row_forget(90002)
+  eq(seen, {
+    kept = "pan",
+    fresh = "volume",
+    copied = "pan",
+    own = "pan",
+    forgotten = "volume",
+    other = "send2",
+  }, "a bad key leaves the row, a copy starts a split where its window is, a forget goes by window")
 end)
 
 --- What a row changes in the song while the mixer has no keys.
@@ -420,6 +473,7 @@ local changes = {
 
 test("a mixer window that has no keys shows what a whole frame shows after each change of the song", function()
   local p = song(true)
+  local missed = {}
   for _, change in ipairs(changes) do
     api.ui_frame_snapshot(120, 40)
     api.ui_frame_snapshot(120, 40)

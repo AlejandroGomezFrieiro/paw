@@ -228,6 +228,14 @@ impl<S: Surface> Pen<'_, S> {
         self.surface.fill(area.clip, Rect { x: area.x + rect.x, y: area.y + rect.y, ..rect }, glyph, style);
     }
 
+    /// Take the attributes off the cells of `rect` of `area`, as the cells
+    /// of a frame drawn whole have none. A frame that draws over the one
+    /// before (a move of the cursor) must not keep them.
+    fn plain(&mut self, area: Area, rect: Rect) {
+        let style = Style { off: u8::MAX, ..Style::default() };
+        self.surface.fill(area.clip, Rect { x: area.x + rect.x, y: area.y + rect.y, ..rect }, None, style);
+    }
+
     /// A hit region at `x, y` of `area`.
     fn hit(&mut self, area: Area, rect: Rect, action: HitAction) {
         let (x, y) = (area.x + rect.x - self.origin.0, area.y + rect.y - self.origin.1);
