@@ -18,7 +18,7 @@ use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
 use super::rows::CurveGlyphs;
 use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, group, hue, nest};
-use crate::model::{Clip, ClipContent, ControlKind, Id, Part, Target, Timebase};
+use crate::model::{Clip, ClipContent, ControlKind, Id, Lane, Part, Target, Timebase};
 use crate::rows::InPlace;
 use crate::session::Session;
 use crate::view_state::WindowId;
@@ -173,11 +173,13 @@ fn check(clip: &Clip) -> Result<(), Decline> {
     Ok(())
 }
 
-/// Whether the timeline of `part` draws its volume curve: on the row of
-/// the cursor's part, two lines tall at least, with a lane of the volume
-/// with points, when its lanes are not rows of the window.
-fn draws_curve(part: &Part, row: &BodyRow<'_>) -> bool {
-    row.selected && !row.lanes_open && row.height >= 2 && part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
+/// The volume lanes whose curve the timeline of `part` draws over its
+/// empty cells: on the row of the cursor's part, two lines tall at least,
+/// each lane of the volume with points, when its lanes are not rows of the
+/// window.
+fn drawn_curves<'a>(part: &'a Part, row: &BodyRow<'_>) -> impl Iterator<Item = &'a Arc<Lane>> {
+    let shown = row.selected && !row.lanes_open && row.height >= 2;
+    part.curve_lanes().filter(move |lane| shown && !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
 }
 
 /// The cells of the timeline of a row, the columns from and up to which
@@ -232,9 +234,6 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
     let group_sound = grouped && row.folded && group::check(project, row.part, timeline, sources.look, row.height)?;
     if timeline.recording && part.armed() {
         return Err(Decline::Recording);
-    }
-    if draws_curve(part, row) {
-        return Err(Decline::Curve);
     }
     let mut clips = Vec::new();
     for InView { clip, .. } in in_blocks(part, timeline, row.blocks) {
@@ -411,14 +410,35 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
         clip_box.paint(&mut canvas, area, look);
     }
     nest::edges(&mut canvas, area, timeline, row.blocks, look);
+    let covered: Vec<(i32, i32)> = boxes.iter().map(|&(_, _, columns, _)| columns).collect();
     let project = &session.doc.project;
+    if let Some(part) = project.part(row.part) {
+        for lane in drawn_curves(part, row) {
+            volume_curve(&mut canvas, area.sub(0, 1, area.w, height - 1), lane, &covered, timeline, look);
+        }
+    }
     if project.part(row.part).is_some_and(|part| super::is_group(part)) {
         group::paint(&mut canvas, area, project, row.part, sounds.as_ref(), timeline, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
-    let covered = boxes.iter().map(|&(_, _, columns, _)| columns).collect();
     let clips = boxes.iter().map(|&(_, _, columns, id)| (id, columns)).collect();
     BodyCells { cells, covered, names: Vec::new(), clips }
+}
+
+/// The volume curve of `lane` over the lines of `area`, as a part's row
+/// draws it on the cursor's part: none over the columns of `covered`,
+/// where the clips are, and no mark on its points.
+fn volume_curve(canvas: &mut Canvas, area: Area, lane: &Lane, covered: &[(i32, i32)], timeline: &Timeline, look: &Look) {
+    let played = lane.played();
+    let empty = |column: i32| !covered.iter().any(|&(from, to)| (from..to).contains(&column));
+    let values: Vec<Option<f64>> = (0..2 * i32::from(timeline.width))
+        .map(|i| {
+            let beat = timeline.axis.beat_of((f64::from(i) + 0.5) / 2.0);
+            empty(i / 2).then(|| paw_types::automation::value_at(&played, beat)).flatten().map(|db| (db + 60.0) / 66.0)
+        })
+        .collect();
+    let style = if lane.enabled { "Automation" } else { "Faint" };
+    super::rows::curve(canvas, area, area.clip.h, &values, timeline.curve, look, style);
 }
 
 /// The first column of `clip` on the timeline and its columns: none for a

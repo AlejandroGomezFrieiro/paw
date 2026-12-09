@@ -165,7 +165,7 @@ fn lane_body(facts: &LaneFacts, lane: &Lane, row: LaneRow, timeline: &Timeline, 
 /// A curve over the rows of `area`, as `paw.draw.curve` draws it:
 /// `values` holds its height (0 at the bottom, 1 at the top) at each half
 /// column, none for no line.
-fn curve(canvas: &mut Canvas, area: Area, rows: i32, values: &[Option<f64>], glyphs: CurveGlyphs, look: &Look, style: &str) {
+pub(super) fn curve(canvas: &mut Canvas, area: Area, rows: i32, values: &[Option<f64>], glyphs: CurveGlyphs, look: &Look, style: &str) {
     let glyphs = if look.ascii { CurveGlyphs::Line } else { glyphs };
     let width = area.w;
     let sub = match glyphs {

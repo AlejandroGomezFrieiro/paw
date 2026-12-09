@@ -76,8 +76,6 @@ pub(crate) enum Decline {
     Layers,
     #[error("a take being made")]
     Recording,
-    #[error("the volume curve of the cursor's part")]
-    Curve,
     #[error("a clip of a kind that the painter does not draw")]
     ClipKind,
     #[error("a clip with modifiers")]

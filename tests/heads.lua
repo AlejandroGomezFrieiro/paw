@@ -389,6 +389,7 @@ local function timeline_song()
     target = "volume",
     points = { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } },
   })
+  parts.Auto:add_clip({ name = "under", start = 5, length = 2 })
   parts.pan = paw.api.lane_add(parts.Auto.id, { target = "pan" })
   paw.api.lane_set(parts.pan, { enabled = false })
   parts.Auto.sends = { { target = parts.Empty.id, level = -9 } }
@@ -523,6 +524,7 @@ local function timeline_case(case, parts)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
   paw.opt.curve_glyphs = case.curve or "sextant"
+  paw.api.lane_set_points(parts.volume, case.points or { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } })
   paw.lanes.open(parts.Auto, case.lanes == true)
   paw.lanes.open(parts.Lanes, case.lanes == true)
   local audio_lane = paw.lanes.clip_lanes(parts.Lanes.id)[2]
@@ -659,6 +661,14 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, marks = true, folds = { { 6, 9 } } },
     { width = 120, height = 3, zoom = 2, marks = "edges" },
     { width = 100, height = 2, zoom = 1.5, scroll = 3, marks = "edges" },
+    -- the curve of the volume on the cursor's part: no `covered` columns,
+    -- `+ 60.0` as `+ 66.0`, a curve on a row of one line, the kept row
+    -- after the points change
+    { width = 120, height = 3, zoom = 2, cursor = { "Auto", 6 } },
+    { width = 120, height = 3, zoom = 2, cursor = { "Auto", 6 }, points = { { 0, -30 }, { 16, 0 } } },
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, cursor = { "Auto", 6 }, curve = "braille" },
+    { width = 120, height = 4, zoom = 3, cursor = { "Auto", 6 }, ascii = true },
+    { width = 120, height = 1, zoom = 2, cursor = { "Auto", 6 } },
     { width = 120, height = 3, zoom = 3, lanes = true, curve = "braille" },
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },

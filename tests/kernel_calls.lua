@@ -113,6 +113,9 @@ local setups = {
     })
     T.after(function() paw.view.set_marks("arrange", "lint", nil) end)
   end,
+  curve = function(parts)
+    api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 }, { 16, -30 } } })
+  end,
   kind = function(parts)
     paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })
     T.after(function() paw.kinds.remove("part", "kit") end)
@@ -168,6 +171,9 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "marks", "j" }
   rows[#rows + 1] = { "marks", "w" }
   rows[#rows + 1] = { "marks play", "j" }
+  rows[#rows + 1] = { "curve", "w" }
+  rows[#rows + 1] = { "curve", "j" }
+  rows[#rows + 1] = { "curve j", "k" }
   rows[#rows + 1] = { "kind", "j" }
   rows[#rows + 1] = { "kind j", "k" }
   for _, row in ipairs(rows) do
