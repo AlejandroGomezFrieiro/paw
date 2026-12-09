@@ -473,7 +473,6 @@ local changes = {
 
 test("a mixer window that has no keys shows what a whole frame shows after each change of the song", function()
   local p = song(true)
-  local missed = {}
   for _, change in ipairs(changes) do
     api.ui_frame_snapshot(120, 40)
     api.ui_frame_snapshot(120, 40)
