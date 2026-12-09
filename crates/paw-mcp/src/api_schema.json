@@ -1107,6 +1107,30 @@
     ],
     "type": "object"
   },
+  "ChosenNote": {
+    "description": "A note of the selection: its clip, its id, and whether it is the first\nof a set of more than one.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "id": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "primary": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "clip",
+      "id"
+    ],
+    "type": "object"
+  },
   "ChosenNotes": {
     "additionalProperties": false,
     "description": "The notes of a selection of notes, by the id of their clip.",
@@ -1996,6 +2020,11 @@
       {
         "const": "timeline",
         "description": "Time from left to right, with what `lane` holds.",
+        "type": "string"
+      },
+      {
+        "const": "keys",
+        "description": "The keys of a keyboard on its side, one for each row of pitch.",
         "type": "string"
       },
       {
@@ -5046,6 +5075,14 @@
         "description": "The text that is dimmed.",
         "type": "string"
       },
+      "hues": {
+        "default": [],
+        "description": "The colors that the parts with no color of their own take in turn,\nby their place in the part list (`paw.theme.hues`).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "line_hi": {
         "description": "The lines that are lit.",
         "type": "string"
@@ -5548,6 +5585,25 @@
     "required": [
       "beat",
       "key"
+    ],
+    "type": "object"
+  },
+  "KeyName": {
+    "description": "What an instrument calls the key `pitch`.",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pitch",
+      "name"
     ],
     "type": "object"
   },
@@ -8246,6 +8302,63 @@
           "array",
           "null"
         ]
+      }
+    },
+    "required": [
+      "clip",
+      "place"
+    ],
+    "type": "object"
+  },
+  "NoteDrawn": {
+    "description": "A note that the painter drew: its clip, its place (from 1), its pitch,\nits start in beats of the active clip and its length.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "length": {
+        "format": "double",
+        "type": "number"
+      },
+      "pitch": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "place": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "clip",
+      "place",
+      "pitch",
+      "start",
+      "length"
+    ],
+    "type": "object"
+  },
+  "NoteKey": {
+    "description": "A note by its clip and its place there, from 1.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "place": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
@@ -11730,6 +11843,38 @@
     ],
     "type": "object"
   },
+  "RangeFill": {
+    "description": "A range of visual mode: cells of the grid and their highlight group.",
+    "properties": {
+      "h": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "style": {
+        "type": "string"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "y",
+      "w",
+      "h",
+      "style"
+    ],
+    "type": "object"
+  },
   "RecipeError": {
     "description": "A line of a recipe that does not read, with why.",
     "properties": {
@@ -12244,6 +12389,58 @@
     ],
     "type": "object"
   },
+  "RollCursorAt": {
+    "description": "Where the cursor of the roll is: its pitch, the first line of its row\nin the grid, its cells along the grid, their highlight group, whether\nthe cell shows (not on a note), the note that shows it in place (its\nclip and its place, from 1), and the ranges of visual mode in the cells\nof the grid.",
+    "properties": {
+      "line": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "note": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NoteKey"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "pitch": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "ranges": {
+        "items": {
+          "$ref": "#/$defs/RangeFill"
+        },
+        "type": "array"
+      },
+      "shown": {
+        "default": false,
+        "type": "boolean"
+      },
+      "style": {
+        "type": "string"
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pitch",
+      "line",
+      "x",
+      "w",
+      "style"
+    ],
+    "type": "object"
+  },
   "RollFolds": {
     "description": "The folds of the rows of pitch of a window: the pitches that they hide.\nA pitch with a note always shows.",
     "properties": {
@@ -12299,6 +12496,68 @@
     },
     "type": "object"
   },
+  "RollLane": {
+    "description": "A lane under the grid of the roll: its kind, its cells on the screen\nfrom the left edge of the window, the text of its name, and whether it\nhas the keys. A lane of velocity also has the notes of the active clip\nthat visual mode chose, and the text of their velocities.",
+    "properties": {
+      "chosen": {
+        "default": [],
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "chosen_text": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "focused": {
+        "default": false,
+        "type": "boolean"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "place": {
+        "$ref": "#/$defs/PaintRect"
+      }
+    },
+    "required": [
+      "kind",
+      "place",
+      "name"
+    ],
+    "type": "object"
+  },
+  "RollMoved": {
+    "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.roll_moved`), as the fields of [`RollPaint`].",
+    "properties": {
+      "cursor": {
+        "$ref": "#/$defs/RollCursorAt"
+      },
+      "sounding": {
+        "default": [],
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "cursor"
+    ],
+    "type": "object"
+  },
   "RollNative": {
     "description": "What the kernel needs of a window of the piano roll for its motions,\nbeside its pitch map: what only Lua knows.",
     "properties": {
@@ -12333,6 +12592,178 @@
     "required": [
       "velocity",
       "step"
+    ],
+    "type": "object"
+  },
+  "RollPaint": {
+    "description": "A window of the piano roll as the view lays it out.",
+    "properties": {
+      "chosen": {
+        "description": "The notes of the selection of visual mode.",
+        "items": {
+          "$ref": "#/$defs/ChosenNote"
+        },
+        "type": "array"
+      },
+      "clip": {
+        "$ref": "#/$defs/PaintRect"
+      },
+      "context": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollContextAsk"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What the window asks for the notes of other parts behind its\nnotes, or nil when it shows none."
+      },
+      "cursor": {
+        "$ref": "#/$defs/RollCursorAt"
+      },
+      "grid": {
+        "$ref": "#/$defs/PaintRect",
+        "description": "The cells of the grid on the screen, the columns of the keys at its\nleft, the line of the ruler over it, and the cells that the window\nmay draw on."
+      },
+      "hi": {
+        "format": "double",
+        "type": "number"
+      },
+      "keys": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "lanes": {
+        "description": "The lanes under the grid, from the top.",
+        "items": {
+          "$ref": "#/$defs/RollLane"
+        },
+        "type": "array"
+      },
+      "lo": {
+        "description": "The beats of the clips edited, from the start of the active clip.",
+        "format": "double",
+        "type": "number"
+      },
+      "names": {
+        "description": "What the instrument calls its keys, and the keys that sound at the\ncursor.",
+        "items": {
+          "$ref": "#/$defs/KeyName"
+        },
+        "type": "array"
+      },
+      "per": {
+        "description": "The lines of a row of pitch, the columns of a beat, the beat at the\nleft edge (from the start of the active clip) and the start of the\nactive clip in the song.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "portions": {
+        "description": "The clips whose notes show: each with its offset in beats from the\nstart of the active clip.",
+        "items": {
+          "$ref": "#/$defs/RollPortion"
+        },
+        "type": "array"
+      },
+      "rows": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "ruler": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "scroll": {
+        "format": "double",
+        "type": "number"
+      },
+      "sounding": {
+        "default": [],
+        "items": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      },
+      "time": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollGrid"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The note grid of the window: nil for a grid of frames or seconds."
+      },
+      "top": {
+        "description": "The pitch of the top row, and the rows that show.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "window": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "zoom": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "window",
+      "grid",
+      "keys",
+      "ruler",
+      "clip",
+      "per",
+      "zoom",
+      "scroll",
+      "start",
+      "lo",
+      "hi",
+      "top",
+      "rows",
+      "portions",
+      "cursor"
+    ],
+    "type": "object"
+  },
+  "RollPainted": {
+    "description": "What the painter gives the view: why it declined the window, or the\nnotes that it drew (for the hits of the view) and how many live parts\npaw added.",
+    "properties": {
+      "declined": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "live": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "notes": {
+        "items": {
+          "$ref": "#/$defs/NoteDrawn"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "notes",
+      "live"
     ],
     "type": "object"
   },
@@ -12396,6 +12827,25 @@
     },
     "required": [
       "said"
+    ],
+    "type": "object"
+  },
+  "RollPortion": {
+    "description": "A clip whose notes the roll shows.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "offset": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "clip",
+      "offset"
     ],
     "type": "object"
   },
@@ -16022,6 +16472,13 @@
         "description": "The glyphs are the ASCII set of `paw.opt.ascii`: a waveform then\ndraws with no half blocks and no cells in reverse.",
         "type": "boolean"
       },
+      "bands": {
+        "description": "The rows over and under the rows of a view of pitches, by name:\n`ruler`, `velocity`, a controller, `takes`, `legend`. A window shows\nthose that its clip and its state ask for.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "columns": {
         "default": [],
         "items": {
@@ -16155,6 +16612,11 @@
       {
         "const": "parts",
         "description": "A row for each part of the project.",
+        "type": "string"
+      },
+      {
+        "const": "pitches",
+        "description": "A row for each pitch, from the highest down, with the folds of the\nwindow (the piano roll).",
         "type": "string"
       }
     ]
