@@ -196,7 +196,7 @@ local record LaneHost
     x: integer,
     top: integer,
     width: integer
-  ): {types.RollLane}
+  ): {types.RollLane}, string
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
   grid: function(view: PianoRoll): contracts.Grid
@@ -325,6 +325,8 @@ local record Frame
   hi: number
   --- The rows of the legend of the stack under the lanes: 0 or 1.
   legend: integer
+  --- The lanes that the frame placed and the pixels of its seat, as `lanes_key` gives them.
+  lanes_key: string
 end
 
 --- A grid the row of tools offers: its name and its step in beats.
@@ -1285,6 +1287,13 @@ end
 
 -- Drawing -----------------------------------------------------------------------------
 
+--- What the kernel's frame keeps of the lanes of a window: the lanes
+--- placed (`paw.editor.lanes.key`) and whether the seat that draws shows
+--- pixels under the cells, which the kept frame has drawn or not drawn.
+local function lanes_key(self: PianoRoll, clip: objects.Clip): string
+  return lanes.key(self:lanes(clip)) .. (paw.ui.can_picture(true) and " pixels" or "")
+end
+
 --- The rows of the ruler of a window `h` rows tall: its own
 --- (`rulerrows`), else the bars, and the chords on a row of their own at
 --- 30 rows or more when `paw.opt.chords` asks for them.
@@ -1358,6 +1367,7 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
     lo = lo,
     hi = hi,
     legend = legend,
+    lanes_key = lanes_key(self, clip),
   }
 end
 
@@ -1857,7 +1867,7 @@ end
 --- of the kernel (`draw_cursor`). The note under the cursor shows it; the
 --- cells of the cursor show too in a selection, in insert mode and off
 --- the grid.
-local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderContext): types.RollCursorAt
+local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderContext, start: number): types.RollCursorAt
   local g = f.geometry
   local rows, per, ax, tw = g.rows, g.per, g.axis, f.tw
   local set = ctx.focused and selections.get()
@@ -1889,6 +1899,7 @@ local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderCon
   local cx, cw, off = cursor_cells(self, f)
   return {
     pitch = self.pitch,
+    beat = timegrid.beat(self.tick) - start,
     line = g.map:cursor_line(self.pitch),
     x = cx,
     w = cw,
@@ -1956,7 +1967,18 @@ local function kernel_roll(
   for i, portion in ipairs(portions) do
     list[i] = {clip = portion.id, offset = portion.offset}
   end
-  local cursor = kernel_cursor(self, f, ctx)
+  local shown_lanes: {types.RollLane}
+  if self.lane_host then
+    local why: string
+    shown_lanes, why = self.lane_host.kernel(
+      self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width
+    )
+    if why then
+      self.kernel_declined = why
+      return nil
+    end
+  end
+  local cursor = kernel_cursor(self, f, ctx, c.start)
   local painted = api.roll_paint(
     {
       window = win.id,
@@ -1979,10 +2001,7 @@ local function kernel_roll(
       names = names,
       sounding = sounding,
       context = clips.context_ask(),
-      lanes = self.lane_host
-        and self.lane_host.kernel(
-          self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width
-        ),
+      lanes = shown_lanes,
     },
     paw.ui.live_drawing()
   )
@@ -2142,6 +2161,9 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   if not (f and clip and win and f.clip == clip.id and f.w == buf.width and f.h == buf.height) then
     return false
   end
+  if lanes_key(self, clip) ~= f.lanes_key then
+    return false
+  end
   local scroll, top = self.scroll, self.top
   lay_rows(self, f)
   keep_cursor(self, f, ctx)
@@ -2151,7 +2173,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   local c = clip:get()
   draw_title(self, buf, f, clip, c, ctx)
   draw_ruler(self, buf, f, clip, c)
-  local cursor = kernel_cursor(self, f, ctx)
+  local cursor = kernel_cursor(self, f, ctx, c.start)
   local painted = api.roll_moved(
     win.id,
     {

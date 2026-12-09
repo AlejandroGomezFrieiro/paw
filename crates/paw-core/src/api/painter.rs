@@ -83,6 +83,10 @@ pub(crate) struct PaintWindow {
     /// How the curves of the window are drawn (`paw.draw.curve_glyphs`).
     #[serde(default)]
     curve: CurveGlyphs,
+    /// The screen shows pixels under the cells (`paw.ui.can_picture`): the
+    /// view draws the waveforms in pixels, and their cells stay blank.
+    #[serde(default)]
+    pixels: bool,
     /// The letter of each kind of subproject that an extension defines,
     /// by the name of the kind.
     #[serde(default)]
@@ -285,11 +289,31 @@ impl PaintedWindow {
 }
 
 /// What a row drawn by the painter gives the view, in the lines and the
-/// columns of the window: the cells of its head that a press reaches.
+/// columns of the window: the cells of its head that a press reaches, and
+/// the waveforms that the view draws in pixels under its timeline.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "PaintedRow")]
 pub(crate) struct PaintedRowOut {
     hits: Vec<HitOut>,
+    pictures: Vec<PictureOut>,
+}
+
+/// A waveform that the view draws in pixels under the body of a box on a
+/// row, where the terminal shows pixels: the clip, the take of a take
+/// lane, the first column of the box on the timeline and its width in
+/// cells, how far into its first cell the clip begins, the color of its
+/// part, and whether it is faint (a muted clip, a take that does not play).
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PaintedPicture")]
+pub(crate) struct PictureOut {
+    clip: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    take: Option<usize>,
+    x: i32,
+    w: i32,
+    phase: f64,
+    colour: String,
+    faint: bool,
 }
 
 /// The cells of a head that a press reaches, and what the press does.
@@ -308,7 +332,16 @@ impl PaintedRowOut {
     fn of(row: &PaintedRow, heads_x: i32) -> Self {
         let (x, y) = (heads_x + 1, row.row.y);
         let hits = row.head.hits.iter().map(|hit| HitOut { x: x + hit.rect.x, y: y + hit.rect.y, w: hit.rect.w, h: hit.rect.h, gesture: hit.gesture }).collect();
-        PaintedRowOut { hits }
+        let pictures = row.body.iter().flat_map(|body| &body.pictures).map(|picture| PictureOut {
+            clip: picture.clip,
+            take: picture.take,
+            x: picture.x,
+            w: picture.w,
+            phase: picture.phase,
+            colour: picture.colour.clone(),
+            faint: picture.faint,
+        });
+        PaintedRowOut { hits, pictures: pictures.collect() }
     }
 }
 
@@ -423,7 +456,6 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         }
     }
     let highlights = sh.screen.highlights.borrow();
-    let pixels = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default().pixels();
     let styles = |name: &str| highlights.get(name);
     let known = |name: &str| highlights.is_set(name);
     let routes = Routes::of(&session.doc.project);
@@ -449,7 +481,8 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         cursor_clip: paint.cursor_clip,
         chosen: &chosen,
         recording: paint.recording,
-        pixels,
+        pixels: paint.pixels,
+        time: map.time,
         curve: paint.curve,
         letters: &paint.nest_letters,
     };

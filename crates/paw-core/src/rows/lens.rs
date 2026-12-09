@@ -144,12 +144,17 @@ impl Session {
     /// The seconds of `beats` beats from the beat `at` of the window, in
     /// the time of the window (`paw.time.seconds`).
     pub(crate) fn window_seconds(&self, time: WindowTime, beats: f64, at: f64) -> f64 {
-        let project = &self.doc.project;
-        let clock = time.clock(project);
-        let (map, origin) = clock.bars(project.tempo_map());
-        let at = at + origin;
-        map.seconds(at + beats) - map.seconds(at)
+        window_seconds(&self.doc.project, time, beats, at)
     }
+}
+
+/// The seconds of `beats` beats from the beat `at` of a window of
+/// `project` that counts time as `time` does.
+pub(crate) fn window_seconds(project: &Project, time: WindowTime, beats: f64, at: f64) -> f64 {
+    let clock = time.clock(project);
+    let (map, origin) = clock.bars(project.tempo_map());
+    let at = at + origin;
+    map.seconds(at + beats) - map.seconds(at)
 }
 
 #[cfg(test)]

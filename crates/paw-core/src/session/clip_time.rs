@@ -7,6 +7,10 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use paw_types::TempoMap;
+
+use crate::model::{Clip, ClipContent};
+
 /// Two beats closer than this are one place.
 pub(crate) const EPS: f64 = 1e-9;
 
@@ -80,6 +84,28 @@ fn unstretched(warp: &[Marker], x: f64, back: bool) -> f64 {
 }
 
 impl ClipTime {
+    /// The time of the clip `clip` of the project, as `clip_get` gives it,
+    /// along the tempo `map`.
+    pub(crate) fn of(clip: &Clip, map: &TempoMap) -> Self {
+        let offset = match &clip.content {
+            ClipContent::Audio { offset, .. } => Some(*offset),
+            _ => None,
+        };
+        ClipTime {
+            start: clip.start,
+            kind: Some(clip.content.kind().to_owned()),
+            offset,
+            stretch: Some(clip.stretch.0),
+            source_tempo: clip.source_tempo,
+            warp: clip.warp.iter().map(|marker| Marker { source: marker.source, target: marker.target }).collect(),
+            bent: crate::warp::is_bent(clip, map),
+            looped: clip.looped,
+            loop_length: clip.loop_length,
+            loop_start: Some(clip.loop_start),
+            ..ClipTime::default()
+        }
+    }
+
     fn is_audio(&self) -> bool {
         self.kind.as_deref() == Some("audio")
     }

@@ -142,9 +142,32 @@ mod tests {
     }
 
     #[test]
-    fn a_number_of_three_digits_is_written_as_percent_dot_3g_writes_it() {
-        for (n, want) in [(1.5, "1.5"), (2.0, "2"), (1.234_5, "1.23"), (9.996, "10"), (100.4, "100"), (1234.0, "1.23e+03"), (-0.75, "-0.75"), (0.000_01, "1e-05")] {
-            assert_eq!(general_number(n, 3), want, "{n}");
+    fn a_number_is_written_as_percent_dot_g_writes_it() {
+        let rows: [(f64, usize, &str); 21] = [
+            (1.5, 3, "1.5"),
+            (2.0, 3, "2"),
+            (1.234_5, 3, "1.23"),
+            (9.996, 3, "10"),
+            (100.4, 3, "100"),
+            (1234.0, 3, "1.23e+03"),
+            (-0.75, 3, "-0.75"),
+            (0.000_01, 3, "1e-05"),
+            (999.5, 3, "1e+03"),
+            (99.95, 3, "100"),
+            (0.0001, 3, "0.0001"),
+            (0.000_12, 3, "0.00012"),
+            (0.000_12, 1, "0.0001"),
+            (12.5, 1, "1e+01"),
+            (12.5, 0, "1e+01"),
+            (1.25, 0, "1"),
+            (0.0, 3, "0"),
+            (-0.0, 3, "-0"),
+            (f64::NAN, 3, "nan"),
+            (f64::INFINITY, 3, "inf"),
+            (f64::NEG_INFINITY, 3, "-inf"),
+        ];
+        for (n, digits, want) in rows {
+            assert_eq!(general_number(n, digits), want, "{n} with {digits} digits");
         }
     }
 }

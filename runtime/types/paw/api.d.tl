@@ -664,6 +664,7 @@ local record api
    surface_set: function(view: string, surface: types.Surface)
    surface_window_closed: function(window: integer)
    tabrow_set: function(row: types.TabRowIn)
+   take_peaks: function(id: integer, index: integer, n: integer, from?: number, to?: number, time?: types.WindowTime): {types.Peak}
    taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number
    tempo_bar_length: function(beat: number): number

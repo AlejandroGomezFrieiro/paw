@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::rows::{FoldRow, Row, RowKind, RowMap};
+use crate::rows::{FoldRow, Row, RowKind, RowMap, WindowTime};
 use crate::rows::InPlace;
 use crate::session::{NestOpts, ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
@@ -155,6 +155,7 @@ struct Frame {
     letters: HashMap<String, String>,
     lanes_open: bool,
     curve: CurveGlyphs,
+    pixels: bool,
 }
 
 /// Paint the timelines of `parts` in the window `window` as `frame` shows
@@ -173,7 +174,8 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         cursor_clip: frame.cursor_clip,
         chosen: &frame.chosen,
         recording: false,
-        pixels: false,
+        pixels: frame.pixels,
+        time: WindowTime::default(),
         curve: frame.curve,
         letters: &frame.letters,
     };
@@ -201,7 +203,7 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     session.flush();
     let mut painter = RowPainter::default();
     let all = [bass, keys];
-    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant };
+    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     let rows: Vec<(&str, Change, u64)> = vec![
         ("the first paint", Box::new(|_, _| {}), 2),
         ("nothing changed, with a clip file that is not there", Box::new(|_, _| {}), 0),
@@ -258,6 +260,9 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
         ("a part", Box::new(move |session, _| patch(session, keys, json!({ "volume": -6 }))), 1),
         ("the curve lanes open as rows, which hides the curve", Box::new(|_, frame| frame.lanes_open = true), 2),
         ("the glyphs of the curves", Box::new(|_, frame| frame.curve = CurveGlyphs::Braille), 2),
+        ("the terminal shows pixels, on rows that read no file", Box::new(|_, frame| frame.pixels = true), 2),
+        ("the same pixels", Box::new(|_, _| {}), 0),
+        ("the terminal shows cells again", Box::new(|_, frame| frame.pixels = false), 2),
     ];
     for (what, change, want) in rows {
         change(&mut session, &mut frame);
@@ -274,7 +279,7 @@ fn a_subproject_in_a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     let (host, other) = (add(&mut session, "Song"), add(&mut session, "Other"));
     let block = clip(&mut session, host, json!({ "start": 8, "length": 8, "nest": bridge }));
     let mut painter = RowPainter::default();
-    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant };
+    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     frame.blocks.push(InPlace { part: inner, row: host, from: 8.0, to: 16.0, shift: 8.0, clip: block });
     let rows: Vec<(&str, Change, [u64; 2])> = vec![
         ("the first paint", Box::new(|_, _| {}), [1, 1]),
@@ -343,7 +348,7 @@ fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() 
         at.graph = std::sync::Arc::new(crate::model::graph::PartGraph::default());
     }
     session.flush();
-    let frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant };
+    let frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     assert_eq!(paint_bodies(&mut RowPainter::default(), &mut session, 1, &[drums, keys], &frame), 2, "the timelines of both folders");
     assert_eq!(paint(&mut RowPainter::default(), &session, &[drums, keys]), 2, "the heads of both folders");
 }
@@ -354,7 +359,7 @@ fn each_window_keeps_its_own_rows() {
     let bass = add(&mut session, "Bass");
     clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
     let mut painter = RowPainter::default();
-    let frame = |left| Frame { axis: TimeAxis::plain(left, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant };
+    let frame = |left| Frame { axis: TimeAxis::plain(left, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     let (a, b) = (frame(0.0), frame(8.0));
     let draws = [
         (1, &a, 1, "window A, the first time"),
@@ -397,6 +402,7 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         chosen: &chosen,
         recording: false,
         pixels: false,
+        time: WindowTime::default(),
         curve: CurveGlyphs::Sextant,
         letters: &HashMap::new(),
     };
@@ -411,7 +417,7 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 5] = [
+    let cases: [(&str, Shows, Decline); 6] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         (
@@ -423,6 +429,13 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             Decline::BareNames,
         ),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
+        (
+            "a clip with a modifier of a kind of an extension",
+            |session, shown| {
+                clip(session, shown.bass, json!({ "start": 0, "length": 2, "modifiers": [{ "kind": "echo.ext", "params": {} }] }));
+            },
+            Decline::Modifiers,
+        ),
         (
             "a volume curve on the master",
             |session, shown| {

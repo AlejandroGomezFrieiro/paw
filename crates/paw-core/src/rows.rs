@@ -30,7 +30,7 @@ pub(crate) mod pitch;
 mod tests;
 
 pub(crate) use folds::{BlockFold, TimeFold};
-pub(crate) use lens::{InPlace, Lens, WindowTime, lens, no_block, skipped_words};
+pub(crate) use lens::{InPlace, Lens, WindowTime, lens, no_block, skipped_words, window_seconds};
 
 /// What a row of the arrange view shows of its part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

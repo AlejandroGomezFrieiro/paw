@@ -15,6 +15,7 @@ local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
 local part_draw = require("paw.views.arrange_part")
+local clip_looks = require("paw.views.clip_looks")
 local take_lanes = require("paw.views.arrange_takes")
 local heads = require("paw.heads")
 local lane_derive = require("paw.lane_derive")
@@ -2366,6 +2367,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       cursor_take = F.cursor_take,
       cursor_beat = F.song_beat,
       curve = draw.curve_glyphs() as types.CurveGlyphs,
+      pixels = paw.ui.can_picture(true),
       nest_letters = nest_letters(),
       part_kinds = part_kinds,
       kinds = kinds,
@@ -2379,6 +2381,9 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   paw.ui.kernel_live(painted.live)
   for i, row in ipairs(L.rows) do
     heads.kernel_hits(row.id, F.map, painted.rows[i].hits, self.head_hits)
+    for _, picture in ipairs(painted.rows[i].pictures) do
+      clip_looks.picture(F.lanes:sub(picture.x, row.y, picture.w, row.h), picture, F.ax)
+    end
   end
   local caret = painted.caret
   self.caret = caret and {x = caret.x, y = caret.y, w = caret.w, h = caret.h}

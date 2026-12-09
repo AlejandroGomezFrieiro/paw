@@ -62,6 +62,7 @@ local record M
   controls: function(clip: objects.Clip, lane: Lane, info?: types.Clip): {Shown}
   all_controls: function(clip: objects.Clip, info?: types.Clip): {types.Control}
   is_control: function(lane: Lane): boolean
+  kernel_lane: function(out: types.RollLane, lane: Lane, clip: objects.Clip, focused: boolean): string
   curve_of: function(lane: Lane, clip: objects.Clip): string
 end
 
@@ -190,31 +191,30 @@ local function control_text(lane: Lane, value: number): string
   return lane.kind == "cc" and string.format("cc%d %d", lane.number, amount) or tostring(amount)
 end
 
---- A controller lane: each column as high as the value that holds there,
---- the columns where a move is lit, the chosen brighter. In pixels under
---- the cells where the terminal shows them. With the keys, the cursor at
---- its beat and value.
-local function draw_control(ctx: Context): string
-  local lane, clip, rows, buf = ctx.lane, ctx.clip, ctx.rows, ctx.buf
-  local kind = lane.kind
-  local info = ctx.info
-  local part = api.part_get(info.part)
-  local hue = paw.draw.part_hue(part)
-  local win = ctx.focused and view:curve_window()
-  local list = shown_moves(ctx, win)
+--- The moves chosen in `clip`, by their place.
+local function chosen_moves(clip: objects.Clip): {integer: boolean}
   local chosen: {integer: boolean} = {}
   for _, place in ipairs(paw.controls.chosen(clip.id)) do
     chosen[place] = true
   end
-  local length = info.length
+  return chosen
+end
+
+--- Keep the strip of pixels of a controller lane where the screen shows
+--- pixels: the curve of the moves `list` under the cells of the lane.
+--- Gives false where it does not.
+local function picture(ctx: Context, list: {Shown}): boolean
+  local lane, info = ctx.lane, ctx.info
+  local part = api.part_get(info.part)
+  local chosen = chosen_moves(ctx.clip)
   local scroll, zoom = ctx.from, ctx.axis.zoom
-  local pictured = buf:strip(
+  return ctx.buf:strip(
     0,
     0,
     ctx.width,
-    rows,
+    ctx.rows,
     {
-      key = "pianoroll:strip:" .. kind .. (lane.number and tostring(lane.number) or ""),
+      key = "pianoroll:strip:" .. lane.kind .. (lane.number and tostring(lane.number) or ""),
       under = true,
       draw = function(gp: contracts.Painter, px: contracts.StripPixels)
         M.picture(
@@ -223,16 +223,32 @@ local function draw_control(ctx: Context): string
           {
             list = list,
             chosen = chosen,
-            kind = kind,
+            kind = lane.kind,
             scroll = scroll,
             zoom = zoom,
-            length = length,
+            length = info.length,
             color = paw.draw.part_colour(part),
           }
         )
       end,
     }
   )
+end
+
+--- A controller lane: each column as high as the value that holds there,
+--- the columns where a move is lit, the chosen brighter. In pixels under
+--- the cells where the terminal shows them. With the keys, the cursor at
+--- its beat and value.
+local function draw_control(ctx: Context): string
+  local lane, clip, rows, buf = ctx.lane, ctx.clip, ctx.rows, ctx.buf
+  local kind = lane.kind
+  local info = ctx.info
+  local hue = paw.draw.part_hue(api.part_get(info.part))
+  local win = ctx.focused and view:curve_window()
+  local list = shown_moves(ctx, win)
+  local chosen = chosen_moves(clip)
+  local length = info.length
+  local pictured = picture(ctx, list)
   if not pictured then
     local at = clip_moves.first_starting(list, (ctx.axis:cell_span(0)) - 1e-9)
     local value: number = list[at - 1] and list[at - 1].c.value or kind == "bend" and 0 or nil
@@ -266,6 +282,33 @@ local function draw_control(ctx: Context): string
   end
   local now = value_at(list, ctx.cursor, kind)
   return now and control_text(lane, now) or nil
+end
+
+--- The fields of a controller lane for the painter of the kernel
+--- (`paw.api.roll_paint`): the number of its controller, the moves chosen
+--- in `clip`, the cursor of its curve when it has the keys, and whether
+--- pixels show its curve. Gives why the kernel cannot draw the lane, or
+--- nil. A lane of another kind keeps its fields.
+function M.kernel_lane(out: types.RollLane, lane: Lane, clip: objects.Clip, focused: boolean): string
+  if not M.is_control(lane) then
+    return nil
+  end
+  local win = focused and view:curve_window()
+  local editor = (paw.curves as {string: CurveEditor}).editor
+  if win and editor.drawing(win) then
+    return "a curve being drawn"
+  end
+  out.number = lane.number
+  out.chosen = paw.controls.chosen(clip.id)
+  out.cursor = win and {value = win.state.value or 0, style = paw.keymap.mode == "i" and "InsertCursor" or "RollCursor"}
+    or nil
+  out.pictured = paw.ui.can_picture(true)
+  return nil
+end
+
+--- The pixels of a controller lane whose cells the kernel draws.
+local function picture_control(ctx: Context): boolean
+  return picture(ctx, M.controls(ctx.clip, ctx.lane, ctx.info))
 end
 
 --- The program lane: the number of each program change at its column.
@@ -314,6 +357,7 @@ lanes.define(
     end,
     used = function(clip: objects.Clip): {Lane} return used_controls(clip, "cc") end,
     draw = draw_control,
+    picture = picture_control,
     curve = M.curve_of,
     scope = "curve",
   }
@@ -325,6 +369,7 @@ lanes.define(
     short = function(): string return "bend" end,
     used = function(clip: objects.Clip): {Lane} return used_controls(clip, "bend") end,
     draw = draw_control,
+    picture = picture_control,
     curve = M.curve_of,
     scope = "curve",
   }
@@ -336,6 +381,7 @@ lanes.define(
     short = function(): string return "pres" end,
     used = function(clip: objects.Clip): {Lane} return used_controls(clip, "pressure") end,
     draw = draw_control,
+    picture = picture_control,
     curve = M.curve_of,
     scope = "curve",
   }

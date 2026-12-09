@@ -12,6 +12,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use crate::doorbell::Woken;
 use crate::edits::AudioEdit;
 use crate::model::{ClipContent, Control, CustomContent, Id, Note, Velocity};
+use crate::rows::WindowTime;
 use crate::session::controls::reads::ControlChanges;
 use crate::session::controls::{ControlRange, owner_places};
 use crate::session::cues::{CueOpts, CueState};
@@ -575,6 +576,16 @@ functions! {
     /// a view can ask for it each frame.
     fn clip_peaks(_, sh, id: Id, n: usize, from: Option<f64>, to: Option<f64>) -> Peaks {
         sh.session.borrow_mut().clip_peaks(id, n, from, to).lua().map(Peaks)
+    }
+    /// `n` { min, max, rms } for take `index` (from 1) of an audio clip,
+    /// across the beats `from` to `to` of the clip (all of it when nil), as
+    /// `clip_peaks` gives the clip's. The take that plays is the clip's own
+    /// sound. Another take is its file, stretched in time as the clip
+    /// stretches its own, in the time `time` of the window (`paw.time`), and
+    /// repeated as a looped clip repeats. Nothing for a missing file.
+    fn take_peaks(_, sh, id: Id, index: usize, n: usize, from: Option<f64>, to: Option<f64>, time: Option<Data<WindowTime>>) -> Peaks {
+        let time = time.map(|t| t.0).unwrap_or_default();
+        sh.session.borrow_mut().take_peaks(id, index, n, from, to, time).lua().map(Peaks)
     }
     /// `n` { min, max, rms } for `seconds` of a sound file from `offset`
     /// seconds: the sound that the other takes of a clip would play.

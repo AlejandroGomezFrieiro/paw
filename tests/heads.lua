@@ -83,6 +83,22 @@ end
 --- first, so that the colors of the parts have their highlight groups.
 --- Each frame has `hits`, the cells of its heads that a press reaches, and
 --- `caret`, where the view keeps the cursor on the screen (nil: none).
+--- The pictures of the waveforms of the arrange view that the last frame
+--- kept, by their keys: where each shows, and what its drawing paints.
+local function pictures()
+  local out = {}
+  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
+    if s.key:match("^arrange:") then
+      local cw, ch = s.cell.w, s.cell.h
+      local px = { w = s.whole_w * cw, h = s.whole_h * ch, cell = s.cell }
+      px.view = { x = s.left * cw, y = s.top * ch, w = s.w * cw, h = s.h * ch }
+      out[#out + 1] = { s.key, s.x, s.y, s.w, s.h, s.left, s.top, s.whole_w, s.whole_h, paw.canvas.draw(s.draw, px) }
+    end
+  end
+  table.sort(out, function(a, b) return a[1] < b[1] end)
+  return out
+end
+
 local function frames(width)
   local view = paw.ui.views:get("arrange")
   local function caret()
@@ -91,10 +107,10 @@ local function frames(width)
   end
   view.kernel_paints = false
   local lua = paw.api.ui_frame_snapshot(width, 45)
-  lua.hits, lua.caret = head_hits(), caret()
+  lua.hits, lua.caret, lua.pictures = head_hits(), caret(), pictures()
   view.kernel_paints = true
   local kernel = paw.api.ui_frame_snapshot(width, 45)
-  kernel.hits, kernel.caret = head_hits(), caret()
+  kernel.hits, kernel.caret, kernel.pictures = head_hits(), caret(), pictures()
   return lua, kernel, declined_now()
 end
 
@@ -474,6 +490,18 @@ local function timeline_song()
   local slow = parts.Vox:add_clip({ name = "slow", file = wav, start = 16, length = 4 })
   paw.stretch.set(slow.id, 1.5)
   paw.stretch.pitch(slow.id, -2)
+  for i, by in ipairs({ 1.25, 0.5, 1.0004, 12.5 }) do
+    local clip = parts.Audio:add_clip({ name = "by", file = wav, start = 26.5 + 3.5 * i, length = 3 })
+    paw.api.clip_set(clip.id, { stretch = math.min(by, 4), pitch = by })
+  end
+  for i, on in ipairs({ { true, true, true }, { true, false, true, false, true } }) do
+    local stack = {}
+    for k, is_on in ipairs(on) do
+      stack[k] = { kind = "transpose", params = { semitones = k }, off = not is_on }
+    end
+    local clip = notes:add_clip({ name = "on", start = 26 + 4 * i, length = 3.5 })
+    paw.api.clip_set(clip.id, { modifiers = stack })
+  end
   paw.api.transport_seek(400)
   T.after(function() paw.api.transport_seek(0) end)
   paw.flush()
@@ -549,6 +577,14 @@ local function timeline_case(case, parts)
   end
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
+  for _, audio in ipairs(paw.api.clip_list(parts.Audio.id)) do
+    paw.api.clip_set(audio.id, { muted = case.mute_audio == true })
+  end
+  if case.pixels then
+    paw.api.ui_caps_set({ graphics = true, cell = { w = 8, h = 16 }, under = true })
+  else
+    paw.api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
+  end
   paw.opt.curve_glyphs = case.curve or "sextant"
   paw.api.lane_set_points(parts.volume, case.points or { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } })
   paw.api.lane_set(parts.volume, { enabled = not case.faint })
@@ -644,6 +680,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     paw.ui.views:get("arrange").kernel_paints = true
     paw.view.set_marks("arrange", "parity", nil)
     paw.view.set_marks("arrange", "parity_over", nil)
+    paw.api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
   end)
   -- Each row names a change of the painter that fails it.
   local cases = {
@@ -656,6 +693,10 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 4, zoom = 4, loop = { 4, 9 } },
     -- the modifiers of a clip left out of its title
     { width = 140, height = 3, zoom = 8 },
+    -- the stretch at 1.25, 0.5, 1.0004 and 4 and the pitch at 12.5 not as
+    -- `%.3g` writes them; three modifiers that are on as `ƒ3`; a stack of
+    -- five with three on as `ƒ5`
+    { width = 140, height = 3, zoom = 8, scroll = 29 },
     -- `ascii` of the description ignored in `wave::cells`
     { width = 100, height = 2, zoom = 1.5, scroll = 3, ascii = true },
     -- `along` without `max(1)`
@@ -715,7 +756,18 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 60, height = 3, zoom = 2, lanes = true, cursor = { "Lanes", 2 }, visual = "jj", playhead = 1.5 },
     { width = 120, height = 3, zoom = 2, takes = "Takes", cursor = { "Takes", 2 }, visual = "Vj" },
     { width = 140, height = 3, zoom = 2, lanes = true, arm = { armed = true, input = "1/2" } },
-    { width = 120, height = 3, zoom = 2, takes = "Vox", declined = "a take of sound on a take lane" },
+    -- the waveform of a take that does not play read as the clip's own, or
+    -- without the warp marker of the clip
+    { width = 120, height = 3, zoom = 2, takes = "Vox" },
+    { width = 100, height = 2, zoom = 1.5, takes = "Vox", ascii = true, db = true },
+    -- the waveforms in pixels: a picture where the view keeps none, one
+    -- column off, the cells of its body not blank, the color of a take that
+    -- plays on one that does not, the clip cut at the left edge, a muted
+    -- clip faint
+    { width = 120, height = 3, zoom = 2, pixels = true },
+    { width = 120, height = 3, zoom = 2, pixels = true, mute_audio = true },
+    { width = 120, height = 3, zoom = 2, takes = "Vox", pixels = true },
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, takes = "Vox", pixels = true },
     {
       width = 120,
       height = 3,
@@ -833,6 +885,8 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "curve",
       "curve_head",
       "takes",
+      "pixels",
+      "mute_audio",
       "arm",
       "group",
       "colours",
@@ -847,6 +901,8 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
     if not case.declined then eq(kernel.caret, lua.caret, "the cursor on the screen at " .. what) end
+    eq(kernel.pictures, lua.pictures, "the waveforms in pixels at " .. what)
+    eq(#lua.pictures > 0, case.pixels == true, "a waveform in pixels at " .. what)
   end
 end)
 

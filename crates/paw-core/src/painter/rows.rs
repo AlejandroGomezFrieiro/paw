@@ -159,7 +159,7 @@ fn lane_body(facts: &LaneFacts, lane: &Lane, row: LaneRow, timeline: &Timeline, 
         }
     }
     scope_edges(&mut canvas, area, timeline, look);
-    BodyCells { cells, covered: Vec::new(), names: Vec::new(), clips: Vec::new() }
+    BodyCells { cells, covered: Vec::new(), names: Vec::new(), clips: Vec::new(), pictures: Vec::new() }
 }
 
 /// A curve over the rows of `area`, as `paw.draw.curve` draws it:
