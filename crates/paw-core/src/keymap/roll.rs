@@ -108,10 +108,24 @@ impl RollMotion {
             Self::Rows { up } => roll.pitch + if up { n } else { -n },
             Self::Octave { up } => roll.pitch + if up { 12 * n } else { -12 * n },
         };
-        let cursor = RollCursor { pitch: pitch.clamp(0, 127), tick: roll.want.clamp(lo, hi), want: roll.want };
-        let sounds = (cursor.pitch != roll.pitch).then_some(cursor.pitch);
-        Some(RollMoved { cursor, sounds })
+        Some(to_pitch(roll, (lo, hi), pitch))
     }
+}
+
+/// The cursor of `roll` on `pitch`, kept in the MIDI range, at the tick
+/// that it wants, kept in the ticks `lo` to `hi` (`view:to_pitch` of the
+/// roll). A new pitch sounds.
+fn to_pitch(roll: &RollWindow, (lo, hi): (i64, i64), pitch: i64) -> RollMoved {
+    let cursor = RollCursor { pitch: pitch.clamp(0, 127), tick: roll.want.clamp(lo, hi), want: roll.want };
+    let sounds = (cursor.pitch != roll.pitch).then_some(cursor.pitch);
+    RollMoved { cursor, sounds }
+}
+
+/// The cursor of `roll` `by` semitones higher, as `view:move_pitch` of
+/// the roll moves it after a transpose of the note under it. None with no
+/// clip open.
+pub(crate) fn pitch_moved(roll: &RollWindow, map: &PitchMap, by: i64) -> Option<RollMoved> {
+    Some(to_pitch(roll, bounds(map)?, roll.pitch.saturating_add(by)))
 }
 
 /// What gives the region of an operator of the roll.

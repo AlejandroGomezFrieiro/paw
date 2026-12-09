@@ -260,6 +260,7 @@ function K.startup()
   end
   require("paw.views.arrange_description")
   require("paw.views.pianoroll_description")
+  require("paw.views.mixer_description")
   -- Insert mode's drawing, which draws on the piano roll as one of its
   -- layers (paw/roll_draw.tl). It names the roll's types, so the roll
   -- cannot load it.

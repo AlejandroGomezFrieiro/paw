@@ -185,9 +185,27 @@ local function member_words(id: integer): string
   return table.concat(names, ", ")
 end
 
+local SEND_NAME = 3
+
+--- The first characters of `text` that fit in `cells` cells.
+local function first_cells(text: string, cells: integer): string
+  local out, used = {}, 0
+  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    used = used + api.str_width(ch)
+    if used > cells then
+      break
+    end
+    out[#out + 1] = ch
+  end
+  return table.concat(out)
+end
+
 --- A send in a few cells: `↗Rev -9`.
 local function send_text(send: types.Send): string
-  return paw.draw.g.send .. name_of(send.target):sub(1, 3) .. " " .. string.format("%g", math.floor(send.level + 0.5))
+  return paw.draw.g.send
+    .. first_cells(name_of(send.target), SEND_NAME)
+    .. " "
+    .. string.format("%g", math.floor(send.level + 0.5))
 end
 
 --- A device in a few cells: its name, after `◌` when it is bypassed.

@@ -306,41 +306,47 @@ test("frames: while the song plays, the frames of a screen that the kernel draws
   )
 end)
 
---- The screen of `still_screen` with the arrange view in place of the
+--- The screen of `still_screen` with the view `name` in place of the
 --- still view, over a part of 64 beats.
-local function arrange_screen()
+local function view_screen(name)
   still_screen()
   T.tone("Lead", 64)
-  require("paw.layout").restore({ { layout = "arrange" } })
+  require("paw.layout").restore({ { layout = name } })
   paw.flush()
   T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices of the new part", 1000)
 end
 
-test(
-  "frames: the kernel moves the playhead and the meters of a window of the arrange view with no call of Lua",
-  function()
-    arrange_screen()
-    local cases = {
-      { "the playhead", play_settled },
-      {
-        "a meter that falls after the song stops",
-        function()
-          paw.transport.stop()
-          api.ui_ticks(1)
-        end,
-      },
-    }
-    for _, case in ipairs(cases) do
-      case[2]()
-      T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices after " .. case[1], 1000)
-      local before = api.ui_frames()
-      local calls = api.ui_ticks(30)
-      local after = api.ui_frames()
-      eq({ calls.render_live, calls.render, calls.timer, calls.status }, { 0, 0, 0, 0 }, case[1] .. ": no call of Lua")
-      eq(after.live - before.live > 0, true, case[1] .. ": frames that change cells")
+for _, name in ipairs({ "arrange", "mixer" }) do
+  test(
+    "frames: the kernel moves the playhead and the meters of a window of the " .. name .. " view with no call of Lua",
+    function()
+      view_screen(name)
+      local cases = {
+        { "the playhead", play_settled },
+        {
+          "a meter that falls after the song stops",
+          function()
+            paw.transport.stop()
+            api.ui_ticks(1)
+          end,
+        },
+      }
+      for _, case in ipairs(cases) do
+        case[2]()
+        T.advance_until(function() return #paw.slices.running() == 0 end, "the work in slices after " .. case[1], 1000)
+        local before = api.ui_frames()
+        local calls = api.ui_ticks(30)
+        local after = api.ui_frames()
+        eq(
+          { calls.render_live, calls.render, calls.timer, calls.status },
+          { 0, 0, 0, 0 },
+          case[1] .. ": no call of Lua"
+        )
+        eq(after.live - before.live > 0, true, case[1] .. ": frames that change cells")
+      end
     end
-  end
-)
+  )
+end
 
 for _, case in ipairs({
   { from = "nofollow", to = "follow", scrolls = true },
@@ -348,7 +354,7 @@ for _, case in ipairs({
 }) do
   local what = ":set " .. case.to .. " while the song plays"
   test("frames: " .. what .. " takes effect in the next frames of the arrange view", function()
-    arrange_screen()
+    view_screen("arrange")
     T.keys(":set " .. case.from .. "<CR>")
     play_settled()
     local view = paw.ui.views:get("arrange")

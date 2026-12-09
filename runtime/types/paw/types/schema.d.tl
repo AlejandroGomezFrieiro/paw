@@ -82,6 +82,8 @@ local record schema
     "chips"
     "timeline"
     "keys"
+    "strip"
+    "meter"
   end
 
   enum ControlType
@@ -261,6 +263,14 @@ local record schema
     "plain"
     "mpe"
     "cc14"
+  end
+
+  enum MixerRowKind
+    "insert"
+    "send"
+    "volume"
+    "pan"
+    "toggle"
   end
 
   enum Mode
@@ -1647,6 +1657,76 @@ local record schema
     own: boolean
   end
 
+  record MixerHere
+    field: string
+    index: integer
+    kind: MixerRowKind
+  end
+
+  record MixerHit
+    action: MixerHitAction
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record MixerHitAction
+    flag: string
+    index: integer
+    kind: string
+    part: integer
+  end
+
+  record MixerNative
+    window: integer
+  end
+
+  record MixerPlaced
+    chip_gap: integer
+    chips: integer
+    compact: integer
+    devices: integer
+    fader: integer
+    flags: {string}
+    id: integer
+    output: integer
+    pan: integer
+    pan_w: integer
+    rows: integer
+    sends: integer
+    slots: integer
+    vol: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record MixerRect
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record MixerRow
+    field: string
+    index: integer
+    key: string
+    kind: MixerRowKind
+  end
+
+  record MixerWindow
+    body: MixerRect
+    chosen: {integer}
+    clip: MixerRect
+    cursor_part: integer
+    here: MixerHere
+    master_colour: string
+    rows: integer
+    scroll: integer
+  end
+
   record Modifier
     kind: string
     off: boolean
@@ -1678,6 +1758,7 @@ local record schema
   record Native
     clip_length: number
     hint_delay: number
+    mixer: MixerNative
     ripple: boolean
     roll: RollNative
     scopes: {string}
@@ -1919,6 +2000,16 @@ local record schema
     timeline_width: integer
     timeline_x: integer
     window: integer
+  end
+
+  record PaintedMixer
+    declined: string
+    hits: {MixerHit}
+    live: integer
+    scroll: integer
+    shown: integer
+    strips: {MixerPlaced}
+    sw: integer
   end
 
   record PaintedRow
@@ -3104,6 +3195,7 @@ local record schema
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
     type MidiOutForm = MidiOutForm
+    type MixerRowKind = MixerRowKind
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
@@ -3273,6 +3365,14 @@ local record schema
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
+    type MixerHere = MixerHere
+    type MixerHit = MixerHit
+    type MixerHitAction = MixerHitAction
+    type MixerNative = MixerNative
+    type MixerPlaced = MixerPlaced
+    type MixerRect = MixerRect
+    type MixerRow = MixerRow
+    type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
     type MovedCursor = MovedCursor
@@ -3306,6 +3406,7 @@ local record schema
     type OperatorRegion = OperatorRegion
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
+    type PaintedMixer = PaintedMixer
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo

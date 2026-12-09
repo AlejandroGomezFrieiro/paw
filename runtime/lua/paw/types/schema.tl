@@ -95,6 +95,8 @@ local record schema
     "chips"
     "timeline"
     "keys"
+    "strip"
+    "meter"
   end
 
   enum ControlType
@@ -301,6 +303,15 @@ local record schema
     "plain"
     "mpe"
     "cc14"
+  end
+
+  --- What a row of a strip is.
+  enum MixerRowKind
+    "insert"
+    "send"
+    "volume"
+    "pan"
+    "toggle"
   end
 
   --- A mode of the keymap.
@@ -2414,6 +2425,100 @@ local record schema
     own: boolean
   end
 
+  --- The row of a strip that the cursor is on, as the strips mark it: its
+  --- kind, the place of its insert or its send (from 1), and the switch of
+  --- a toggle.
+  record MixerHere
+    field: string
+    index: integer
+    kind: MixerRowKind
+  end
+
+  --- Cells of the mixer that a press reaches, in the lines and columns of
+  --- its body.
+  record MixerHit
+    action: MixerHitAction
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- What a press on cells of the mixer does: its kind (`strip`, `output`,
+  --- `insert`, `send`, `fader`, `volume`, `pan`, `flag`, `peak`), the part,
+  --- and the place of the insert or the send, or the switch.
+  record MixerHitAction
+    flag: string
+    index: integer
+    kind: string
+    part: integer
+  end
+
+  --- The window of the mixer whose keys the kernel takes.
+  record MixerNative
+    window: integer
+  end
+
+  --- Where each piece of a drawn column is, in the lines and columns of the
+  --- body of the mixer (`Placed` of `views/mixer_strip.tl`).
+  record MixerPlaced
+    chip_gap: integer
+    chips: integer
+    compact: integer
+    devices: integer
+    fader: integer
+    flags: {string}
+    id: integer
+    output: integer
+    pan: integer
+    pan_w: integer
+    rows: integer
+    sends: integer
+    slots: integer
+    vol: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A rectangle of cells.
+  record MixerRect
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A row of a strip: its key and what it is.
+  record MixerRow
+    field: string
+    index: integer
+    key: string
+    kind: MixerRowKind
+  end
+
+  --- A window of the mixer, as the view gives it to the painter.
+  record MixerWindow
+    --- The body of the window under its title bar, on the screen, and the
+    --- cells that it may draw on.
+    body: MixerRect
+    --- The places (from 1) of the columns of the set of visual mode.
+    chosen: {integer}
+    clip: MixerRect
+    --- The part that the cursor is on.
+    cursor_part: integer
+    --- The row of the strip that the cursor is on, when the window has the
+    --- keys.
+    here: MixerHere
+    --- The color of the master in the theme (`#rrggbb`).
+    master_colour: string
+    --- The window of the arrange view whose rows the mixer shows
+    --- (`paw.scope.window`).
+    rows: integer
+    --- The first column that showed in the frame before, from 0.
+    scroll: integer
+  end
+
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
   --- the beats that it changes, and the version of its values.
   record Modifier
@@ -2472,6 +2577,9 @@ local record schema
     --- The time after the first key of a binding that waits when the keys
     --- that can follow show (`paw.opt.hint_delay`), in milliseconds.
     hint_delay: number
+    --- The view is the mixer: the kernel runs its motions along a strip
+    --- and to the next column, and gives each other key to Lua.
+    mixer: MixerNative
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
@@ -2878,6 +2986,26 @@ local record schema
     --- The first column of the timeline, and its columns.
     timeline_x: integer
     window: integer
+  end
+
+  --- What the painter drew of a window of the mixer, or why it drew
+  --- nothing.
+  record PaintedMixer
+    --- Why the painter did not draw the window: the view draws it.
+    declined: string
+    --- The cells that a press reaches, in the lines and columns of the
+    --- body.
+    hits: {MixerHit}
+    --- How many live parts of the screen paw added: the meters and the
+    --- peaks.
+    live: integer
+    --- The first column that shows, from 0, how many show, and the columns
+    --- of a strip with its gap.
+    scroll: integer
+    shown: integer
+    --- Where the pieces of each strip are, the master last.
+    strips: {MixerPlaced}
+    sw: integer
   end
 
   --- What a row drawn by the painter gives the view, in the lines and the
@@ -4784,6 +4912,7 @@ local record schema
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
     type MidiOutForm = MidiOutForm
+    type MixerRowKind = MixerRowKind
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
@@ -4953,6 +5082,14 @@ local record schema
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
+    type MixerHere = MixerHere
+    type MixerHit = MixerHit
+    type MixerHitAction = MixerHitAction
+    type MixerNative = MixerNative
+    type MixerPlaced = MixerPlaced
+    type MixerRect = MixerRect
+    type MixerRow = MixerRow
+    type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
     type MovedCursor = MovedCursor
@@ -4986,6 +5123,7 @@ local record schema
     type OperatorRegion = OperatorRegion
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
+    type PaintedMixer = PaintedMixer
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo

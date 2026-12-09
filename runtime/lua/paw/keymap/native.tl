@@ -7,8 +7,9 @@
 --- view, `h`, `j`, `k`, `l`, `J`, `K` in the piano roll), an operator with
 --- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
---- piano roll (`dd`, `3dd`, `dj`, `yl`) and the edits `x`, `p` and `P` of
---- the arrange view run with no call into Lua.
+--- piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
+--- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
+--- and `Ctrl-r` run with no call into Lua.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
@@ -41,6 +42,9 @@ local record M
   roll: function(): types.RollNative
   --- The window of that roll.
   roll_window: function(): integer
+  --- The window of the mixer with the keyboard when the kernel can take
+  --- its motions (paw/mixer_rows.tl sets it). Nil when it cannot.
+  mixer: function(): integer
   --- Tell the kernel the scopes of the keys of the heads of the arrange
   --- view in the window `window`, when they changed (paw/heads.tl sets
   --- it): the kernel puts the scope of the cursor's row first.
@@ -70,7 +74,12 @@ function M.shape(): types.Native
   if not win and M.roll then
     roll = M.roll()
   end
-  if not (win or roll) then
+  local mixer: types.MixerNative
+  local rows = not (win or roll) and M.mixer and M.mixer() and paw.scope.window()
+  if rows then
+    mixer = {window = M.mixer()}
+  end
+  if not (win or roll or mixer) then
     return nil
   end
   if win and M.head_scopes then
@@ -84,7 +93,8 @@ function M.shape(): types.Native
     hint_delay = opt.hint_delay,
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,
-    window = win and win.id or M.roll_window(),
+    window = win and win.id or rows and rows.id or M.roll_window(),
+    mixer = mixer,
     ripple = opt.ripple,
     clip_length = opt.clip_length,
   }

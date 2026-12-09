@@ -538,6 +538,10 @@ struct Kept {
     map: Rc<RowMap>,
 }
 
+/// How many maps are kept at most. A window that is not open anymore has
+/// no map after its forget; this bound is for ids that nothing forgets.
+const KEPT_MAX: usize = 256;
+
 /// The row maps of the windows of each seat.
 #[derive(Default)]
 pub(crate) struct RowMaps {
@@ -568,6 +572,10 @@ impl RowMaps {
         self.serial += 1;
         let map = Rc::new(build(inputs));
         let kept = Kept { stamp: Stamp::of(revision, inputs), serial: self.serial, map: Rc::clone(&map) };
+        if self.kept.len() >= KEPT_MAX && !self.kept.contains_key(&(seat, window)) {
+            let oldest = self.kept.iter().min_by_key(|(_, kept)| kept.serial).map(|(&key, _)| key);
+            oldest.into_iter().for_each(|key| drop(self.kept.remove(&key)));
+        }
         self.kept.insert((seat, window), kept);
         Read { map, serial: self.serial, built: true }
     }

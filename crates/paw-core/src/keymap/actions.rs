@@ -42,6 +42,21 @@ pub(crate) enum Action {
     Visual { shape: GrowShape },
     /// A motion of the piano roll (`super::roll`).
     Roll(RollMotion),
+    /// A motion of the mixer: along a strip or to the next column.
+    Mixer(MixerMotion),
+}
+
+/// A motion of the mixer, by the line of its command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MixerMotion {
+    /// `mixer.down`: the next row of the strip.
+    Down,
+    /// `mixer.up`: the row of the strip above.
+    Up,
+    /// `mixer.right`: the next column, as `cursor.down`.
+    Right,
+    /// `mixer.left`: the column before, as `cursor.up`.
+    Left,
 }
 
 /// The rows that a motion moves over: those of the row map of the
@@ -65,7 +80,7 @@ impl Action {
     /// Whether the action only moves the cursor: of the arrange view, or of
     /// the piano roll.
     pub(crate) fn moves_cursor_only(&self) -> bool {
-        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip | Self::Roll(_))
+        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip | Self::Roll(_) | Self::Mixer(_))
     }
 
     /// The action of the command line `line`, if the kernel has it.
@@ -99,6 +114,10 @@ impl Action {
             "cursor.prev_clip" => Self::PrevClip,
             "jump.back" => Self::JumpBack,
             "jump.forward" => Self::JumpForward,
+            "mixer.down" => Self::Mixer(MixerMotion::Down),
+            "mixer.up" => Self::Mixer(MixerMotion::Up),
+            "mixer.right" => Self::Mixer(MixerMotion::Right),
+            "mixer.left" => Self::Mixer(MixerMotion::Left),
             _ => return RollMotion::plain(name).map(Self::Roll),
         })
     }
@@ -143,7 +162,7 @@ impl Action {
                     place_tick(&mut at, to, map);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Mixer(_) => return None,
         }
         Some(Moved { cursor: at })
     }

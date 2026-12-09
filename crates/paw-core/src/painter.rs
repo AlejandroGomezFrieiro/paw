@@ -44,7 +44,7 @@ use crate::view_state::{WindowId, group_of};
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
-pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
+pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
@@ -290,12 +290,12 @@ pub(crate) fn part_colour<'a>(project: &'a Project, part: &'a Part, hues: &'a [S
 }
 
 /// Whether `part` is a folder: a group with no strip of its own.
-fn is_folder(part: &Part) -> bool {
+pub(crate) fn is_folder(part: &Part) -> bool {
     part.graph.head.is_none()
 }
 
 /// Whether `part` is a group (`paw.groups.is_group`): a bus, or a folder.
-fn is_group(part: &Part) -> bool {
+pub(crate) fn is_group(part: &Part) -> bool {
     part.role() == Some(Role::Bus) || is_folder(part)
 }
 
@@ -528,8 +528,7 @@ fn head_role(project: &Project, routes: &Routes, part: &Part, place: Option<Id>)
     }
     if part.role() == Some(Role::Bus) {
         let id = part.id();
-        let fed = project.parts.iter().flat_map(|from| from.send_nodes()).filter(|&(node, _)| routes.send_target(node) == Some(id)).count();
-        return HeadRole::Bus { fed };
+        return HeadRole::Bus { fed: routes.sends_into(project, id) };
     }
     if part.returned_nest().is_some() && crate::rows::shows_place(place, part) {
         return HeadRole::Return;

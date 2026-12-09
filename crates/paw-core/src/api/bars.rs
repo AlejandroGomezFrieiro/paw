@@ -158,6 +158,11 @@ impl Shared {
                 let level = self.session.borrow().input_level(input.channels);
                 input.draw(grid, level, &styles);
             }
+            LiveOverlay::Strip(part) => {
+                let (left, right) = self.session.borrow().meter(part.part);
+                let (hold, clipped) = self.screen.holds.borrow_mut().read(part.part, left, right, self.clock.now().as_ms());
+                part.draw(grid, crate::mixer::StripLevels { left, right, hold, clipped }, &styles);
+            }
         }
     }
 }

@@ -28,6 +28,9 @@ local record Mixer is contracts.View
   describe_row: function(id: integer, row: Row): string, string
   follow_lane: function()
   curve_uri: function(self: Mixer): string, string
+  kernel_paints: boolean
+  kernel_declined: string
+  kernel_painted: boolean
 end
 
 return Mixer

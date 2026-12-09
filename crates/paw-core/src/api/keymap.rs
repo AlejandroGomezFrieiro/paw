@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::keymap::{
-    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
+    Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, MixerMotion, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
     RowAt, Said, Target, Typing, part_of, set_part, settle,
 };
 use crate::model::Id;
@@ -62,7 +62,7 @@ pub(crate) fn shape(sh: &Shared, seat: crate::view_state::SeatId) -> Option<Shap
 /// kernel takes the keys of the seat there: the scope of its keys comes
 /// first in the lookup of the next key.
 pub(crate) fn row_at(sh: &Shared, seat: crate::view_state::SeatId) -> Option<RowAt> {
-    let window = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_none())?.window;
+    let window = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_none() && native.mixer.is_none())?.window;
     let map = super::rows::row_map(sh, window);
     let cursor = sh.view_state.borrow().cursor();
     Some(RowAt::of_cursor(cursor, &map, &sh.session.borrow().doc.project))
@@ -179,6 +179,12 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: boo
 pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     let seat = sh.view_state.borrow().seat();
     let count = sh.keymap.borrow().seats.typing(seat).and_then(|typing| typing.count);
+    let action = match action {
+        Action::Mixer(MixerMotion::Right) => Action::Down,
+        Action::Mixer(MixerMotion::Left) => Action::Up,
+        Action::Mixer(motion) => return super::mixer::run(sh, motion, count),
+        action => action,
+    };
     if let Action::Roll(motion) = action {
         let native = sh.keymap.borrow().seats.native(seat).cloned();
         return native.is_some_and(|native| super::roll::run(sh, motion, count, &native));
@@ -308,12 +314,34 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
 /// piano roll, [`super::roll::edit`] runs it, else
 /// [`super::arrange::edit`].
 pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
+    if let Edit::History { redo } = edit {
+        return history(sh, redo, typing.count);
+    }
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
     match roll {
         Some(native) => super::roll::edit(sh, &native, edit, binding, typing, key),
         None => super::arrange::edit(sh, edit, binding, typing, key),
     }
+}
+
+/// The events that Lua sends for a move in the undo tree: a listener of
+/// one of them, or of every event (`*`), makes `u` and `Ctrl-r` go to
+/// Lua. As for the other keys that the kernel runs, no `command.pre` or
+/// `command.post` goes out.
+const HEARD_IN_HISTORY: [&str; 2] = ["undo", "redo"];
+
+/// `u` and `Ctrl-r`: undo or redo `count` steps (one with no count) and
+/// say what moved, as the commands `undo` and `redo` of Lua do. None when
+/// Lua must run the command: a listener hears the move or every event.
+fn history(sh: &Shared, redo: bool, count: Option<u32>) -> Option<Vec<Done>> {
+    if HEARD_IN_HISTORY.iter().any(|name| sh.view_state.borrow().listens_or_every(name)) {
+        return None;
+    }
+    let moved = sh.session.borrow_mut().undo_steps(redo, count.unwrap_or(1));
+    let (verb, nothing) = if redo { ("redid", "nothing to redo") } else { ("undid", "nothing to undo") };
+    let text = if moved.is_empty() { nothing.to_owned() } else { format!("{verb} {}", moved.join(", ")) };
+    Some(vec![super::arrange::said(text, Level::Info)])
 }
 
 /// Delete or yank the whole parts of `region`: the parts go to the
