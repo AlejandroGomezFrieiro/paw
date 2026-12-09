@@ -14,7 +14,7 @@ local record M
   methods: {string: Method}
   touches: integer
   closed: function(client: integer)
-  push: function(client: integer)
+  push: function(client: integer, known?: integer)
   wake: function()
   touch: function()
   turn: function()
