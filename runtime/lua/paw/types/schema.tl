@@ -2187,6 +2187,14 @@ local record schema
     writable: boolean
   end
 
+  --- What the head of a part shows of a kind that an extension defines: its
+  --- letter, and whether the kind names a head of its own that a registry
+  --- holds (then Lua draws the head).
+  record KindLook
+    head: boolean
+    letter: string
+  end
+
   --- A lane as `paw.api.lane_get` gives it, without its points.
   record Lane
     --- The device of a parameter or state lane.
@@ -2595,6 +2603,29 @@ local record schema
     kind: MixerRowKind
   end
 
+  --- What a row of a strip is called and what it holds: `volume` and
+  --- `-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.
+  record MixerRowText
+    name: string
+    --- The text of the title bar: the part, the name and the value.
+    title: string
+    value: string
+  end
+
+  --- The title bar of a window of the mixer with the keys, as the view drew
+  --- it in a whole frame: a move of the cursor alone draws it again in the
+  --- kernel.
+  record MixerTitle
+    --- The window under the bar: the bar is its first line.
+    area: MixerRect
+    clip: MixerRect
+    --- The name of the window that the bar shows.
+    name: string
+    --- The window of the mixer: the row of the strip of its cursor is its
+    --- own (`mixer_row`).
+    window: integer
+  end
+
   --- A window of the mixer, as the view gives it to the painter.
   record MixerWindow
     --- The body of the window under its title bar, on the screen, and the
@@ -2615,6 +2646,9 @@ local record schema
     rows: integer
     --- The first column that showed in the frame before, from 0.
     scroll: integer
+    --- The title bar of the window when it has the keys and the kernel may
+    --- draw a move of its cursor.
+    title: MixerTitle
   end
 
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
@@ -2669,6 +2703,9 @@ local record schema
   --- can take its keys. The rows, the parts, the master, the subproject and
   --- the time of the window are in its row map (`crate::rows`).
   record Native
+    --- The grid cell that holds the cursor of the arrange view: a range of
+    --- time in visual mode ends at its end.
+    cell: TimeCell
     --- `paw.opt.clip_length`: the length of the clip that `c` makes on a
     --- region with no length, in beats.
     clip_length: number
@@ -3069,6 +3106,9 @@ local record schema
     curve: CurveGlyphs
     --- The columns of the heads, from the stripe up to the rule.
     heads: integer
+    --- Each kind of part that an extension defines, by the name of the
+    --- kind.
+    kinds: {string: KindLook}
     --- An extension draws a layer over the window.
     layers: boolean
     --- The row of the master.
@@ -3080,6 +3120,11 @@ local record schema
     nest_letters: {string: string}
     --- A head of an extension or of the user draws a row of the window.
     other_heads: boolean
+    --- The kind of each part of a row that has one (`paw.part_kinds.of`).
+    part_kinds: {PartOfKind}
+    --- The screen shows pixels under the cells (`paw.ui.can_picture`): the
+    --- view draws the waveforms in pixels, and their cells stay blank.
+    pixels: boolean
     --- The ranges of visual mode.
     ranges: {Range}
     --- A take is being made.
@@ -3114,10 +3159,27 @@ local record schema
     sw: integer
   end
 
+  --- A waveform that the view draws in pixels under the body of a box on a
+  --- row, where the terminal shows pixels: the clip, the take of a take
+  --- lane, the first column of the box on the timeline and its width in
+  --- cells, how far into its first cell the clip begins, the color of its
+  --- part, and whether it is faint (a muted clip, a take that does not play).
+  record PaintedPicture
+    clip: integer
+    colour: string
+    faint: boolean
+    phase: number
+    take: integer
+    w: integer
+    x: integer
+  end
+
   --- What a row drawn by the painter gives the view, in the lines and the
-  --- columns of the window: the cells of its head that a press reaches.
+  --- columns of the window: the cells of its head that a press reaches, and
+  --- the waveforms that the view draws in pixels under its timeline.
   record PaintedRow
     hits: {HeadHit}
+    pictures: {PaintedPicture}
   end
 
   --- The rows of a window that the painter drew, or why it drew none.
@@ -3343,6 +3405,12 @@ local record schema
     all: boolean
     --- The parts of this subproject, without its master.
     nest: integer
+  end
+
+  --- A part and the name of its kind.
+  record PartOfKind
+    kind: string
+    part: integer
   end
 
   --- What `paw.api.part_add` takes for a new part.
@@ -4007,12 +4075,14 @@ local record schema
     part: integer
   end
 
-  --- Where the cursor of the roll is: its pitch, the first line of its row
+  --- Where the cursor of the roll is: its pitch, its beat, the first line of its row
   --- in the grid, its cells along the grid, their highlight group, whether
   --- the cell shows (not on a note), the note that shows it in place (its
   --- clip and its place, from 1), and the ranges of visual mode in the cells
   --- of the grid.
   record RollCursorAt
+    --- The beat of the cursor from the start of the active clip.
+    beat: number
     line: integer
     note: NoteKey
     pitch: integer
@@ -4042,17 +4112,32 @@ local record schema
     swing: integer
   end
 
-  --- A lane under the grid of the roll: its kind, its cells on the screen
-  --- from the left edge of the window, the text of its name, and whether it
-  --- has the keys. A lane of velocity also has the notes of the active clip
-  --- that visual mode chose, and the text of their velocities.
+  --- A lane under the grid of the roll: its kind (and the number of the
+  --- controller of a lane of control changes), its cells on the screen from
+  --- the left edge of the window, the text of its name, and whether it has
+  --- the keys. `chosen` holds what visual mode chose in the active clip: the
+  --- ids of the notes for a lane of velocity, with the text of their
+  --- velocities, or the places of the moves (from 1) for a lane of a
+  --- controller. A lane of a controller that has the keys has the cursor of
+  --- its curve. With `pictured`, the pixels of the view show its curve under
+  --- the cells.
   record RollLane
     chosen: {integer}
     chosen_text: string
+    cursor: RollLaneCursor
     focused: boolean
     kind: string
     name: string
+    number: integer
+    pictured: boolean
     place: PaintRect
+  end
+
+  --- The cursor of the curve of a lane: the value of the controller there,
+  --- and its highlight group.
+  record RollLaneCursor
+    style: string
+    value: number
   end
 
   --- Where the cursor is after a move of the cursor alone
@@ -4825,6 +4910,15 @@ local record schema
     c1: integer
   end
 
+  --- The grid cell that holds the cursor, as Lua read it at the end of its
+  --- last turn: the tick of the cursor, and the tick of the next line of the
+  --- grid after it. A range of time in visual mode ends at the end of the
+  --- cell of its later end, and only Lua knows the grid.
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
   --- `cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place
   --- among the folds of the window, from 1; none for a region that the
@@ -4836,6 +4930,38 @@ local record schema
     label: string
     region: integer
     to: number
+  end
+
+  --- What a title bar shows, as `paw.ui.titlebar` takes it.
+  record TitleBar
+    --- The words after the name.
+    context: string
+    ellipsis: string
+    --- The window has the keys: the bar is in the colors of the focus.
+    focused: boolean
+    --- The glyph of the mark at the left end, and the glyph of a cut text.
+    mark: string
+    --- The name of the window.
+    name: string
+    --- A label before the name: its text and its highlight group.
+    pill: {string, string}
+    --- The columns kept free at the right end for the view's own items.
+    reserve: integer
+    --- The state at the right end.
+    right: string
+  end
+
+  --- What a title bar draws: the group of its row, and its texts.
+  record TitleLayout
+    pieces: {TitlePiece}
+    plain: string
+  end
+
+  --- A text of the bar: its column, its text and its highlight group.
+  record TitlePiece
+    group: string
+    text: string
+    x: integer
   end
 
   --- The transport as Lua reads it (`paw.api.transport_get`).
@@ -5061,7 +5187,7 @@ local record schema
   record ViewMark
     --- The id of the clip that the mark is on.
     clip: integer
-    --- The beat where a mark on the ruler starts.
+    --- The beat where a mark on a stretch of time starts.
     from: number
     --- The id of the part whose head the mark is on.
     part: integer
@@ -5070,7 +5196,7 @@ local record schema
     style: string
     --- The text of the mark: a sign or a word.
     text: string
-    --- The beat where a mark on the ruler ends: `from` if not given.
+    --- The beat where a mark on a stretch of time ends: `from` if not given.
     to: number
   end
 
@@ -5342,6 +5468,7 @@ local record schema
     type KeyChange = KeyChange
     type KeyName = KeyName
     type KindInfo = KindInfo
+    type KindLook = KindLook
     type Lane = Lane
     type LaneArm = LaneArm
     type LaneArmChanges = LaneArmChanges
@@ -5375,6 +5502,8 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowText = MixerRowText
+    type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
@@ -5410,6 +5539,7 @@ local record schema
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
     type PaintedMixer = PaintedMixer
+    type PaintedPicture = PaintedPicture
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo
@@ -5419,6 +5549,7 @@ local record schema
     type PartGraph = PartGraph
     type PartLane = PartLane
     type PartListOptions = PartListOptions
+    type PartOfKind = PartOfKind
     type PartOptions = PartOptions
     type PartRows = PartRows
     type PasteSpot = PasteSpot
@@ -5472,6 +5603,7 @@ local record schema
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollLane = RollLane
+    type RollLaneCursor = RollLaneCursor
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint
@@ -5533,7 +5665,11 @@ local record schema
     type TextSpan = TextSpan
     type TextState = TextState
     type TextWord = TextWord
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
+    type TitleBar = TitleBar
+    type TitleLayout = TitleLayout
+    type TitlePiece = TitlePiece
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

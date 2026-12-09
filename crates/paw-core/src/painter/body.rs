@@ -18,9 +18,11 @@ use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
 use super::rows::CurveGlyphs;
 use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, group, hue, nest};
-use crate::model::{Clip, ClipContent, ControlKind, Id, Part, Target, Timebase};
+use crate::model::modifiers::{Builtin, ModImpl};
+use crate::model::{Clip, ClipContent, ControlKind, Id, Lane, Part, Target, Timebase};
 use crate::rows::InPlace;
-use crate::session::Session;
+use crate::rows::WindowTime;
+use crate::session::{Session, general_number};
 use crate::view_state::WindowId;
 
 /// The place of a clip in the set of visual mode.
@@ -64,6 +66,9 @@ pub(crate) struct Timeline<'a> {
     pub chosen: &'a HashMap<Id, Member>,
     pub recording: bool,
     pub pixels: bool,
+    /// How the window counts time: the take lanes read the sound of their
+    /// takes in its seconds.
+    pub time: WindowTime,
     /// How the curves of the window are drawn.
     pub curve: CurveGlyphs,
     /// The letter of each kind of subproject that an extension defines.
@@ -118,6 +123,13 @@ impl PartialEq for Shown {
     }
 }
 
+/// How a timeline shows the waveforms of its audio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Waves {
+    Cells,
+    Pictures,
+}
+
 /// What the cells of the timeline of a row were drawn from.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Stamp {
@@ -142,6 +154,13 @@ pub(super) struct Stamp {
     group: Option<(u64, bool)>,
     /// The blocks that show the part in place: from, to and shift.
     blocks: Vec<(f64, f64, f64)>,
+    /// The curve lanes of the part are rows of the window, which hides
+    /// the curve on the row of the part.
+    lanes_open: bool,
+    /// How the curves are drawn.
+    curve: CurveGlyphs,
+    /// Whether the waveforms are cells or pictures under the cells.
+    waves: Waves,
 }
 
 impl Stamp {
@@ -159,25 +178,49 @@ fn reads_file(clip: &Clip) -> bool {
 ///
 /// # Errors
 ///
-/// It is of a kind that a look of Lua draws, it has modifiers, or it is
-/// stretched.
-fn check(clip: &Clip) -> Result<(), Decline> {
+/// It is of a kind that a look of Lua draws, or a modifier of an
+/// extension names it.
+fn check(clip: &Clip, session: &Session) -> Result<(), Decline> {
     match &clip.content {
-        ClipContent::Audio { .. } if (clip.stretch.0 - 1.0).abs() > EPS || clip.pitch.abs() > EPS => return Err(Decline::Stretched),
         ClipContent::Midi { .. } | ClipContent::Audio { .. } | ClipContent::Nest { .. } => {}
         ClipContent::Custom(_) => return Err(Decline::ClipKind),
     }
-    if clip.stack.0.iter().any(|m| !m.off) {
-        return Err(Decline::Modifiers);
-    }
-    Ok(())
+    stack_label(clip, session).map(|_| ())
 }
 
-/// Whether the timeline of `part` draws its volume curve: on the row of
-/// the cursor's part, two lines tall at least, with a lane of the volume
-/// with points, when its lanes are not rows of the window.
-fn draws_curve(part: &Part, row: &BodyRow<'_>) -> bool {
-    row.selected && !row.lanes_open && row.height >= 2 && part.curve_lanes().any(|lane| !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
+/// The modifiers that are on and that a title names one by one; more
+/// show as their count (`LABEL_ENTRIES` of `paw.modifiers`).
+const LABEL_ENTRIES: usize = 3;
+
+/// The modifiers of `clip` that are on, in a few words after its name
+/// (`paw.modifiers.label`): `+3 v-10`, or `ƒ4` for more than
+/// [`LABEL_ENTRIES`]. A built-in entry whose values do not read shows `?`.
+///
+/// # Errors
+///
+/// A kind of an extension names an entry: its words come from Lua.
+fn stack_label(clip: &Clip, session: &Session) -> Result<Option<String>, Decline> {
+    let on: Vec<_> = clip.stack.0.iter().filter(|m| !m.off).collect();
+    if on.is_empty() {
+        return Ok(None);
+    }
+    if on.len() > LABEL_ENTRIES {
+        return Ok(Some(format!("ƒ{}", on.len())));
+    }
+    let words = on.iter().map(|m| match session.doc.kinds.modifiers.get(&m.kind) {
+        Some(ModImpl::Builtin(which)) => Ok(Builtin::read(*which, &m.params).map_or_else(|_| "?".to_owned(), |builtin| builtin.short())),
+        _ => Err(Decline::Modifiers),
+    });
+    Ok(Some(words.collect::<Result<Vec<_>, _>>()?.join(" ")))
+}
+
+/// The volume lanes whose curve the timeline of `part` draws over its
+/// empty cells: on the row of the cursor's part, two lines tall at least,
+/// each lane of the volume with points, when its lanes are not rows of the
+/// window.
+fn drawn_curves<'a>(part: &'a Part, row: &BodyRow<'_>) -> impl Iterator<Item = &'a Arc<Lane>> {
+    let shown = row.selected && !row.lanes_open && row.height >= 2;
+    part.curve_lanes().filter(move |lane| shown && !lane.points.is_empty() && part.lane_target(lane.id) == Some(Target::Volume))
 }
 
 /// The cells of the timeline of a row, the columns from and up to which
@@ -189,6 +232,28 @@ pub(crate) struct BodyCells {
     pub cells: Cells,
     pub covered: Vec<(i32, i32)>,
     pub names: Vec<(i32, i32)>,
+    /// Each piece of a clip that the row draws: the clip, and the columns
+    /// from and up to which the piece is. Marks on a clip go there.
+    pub clips: Vec<(Id, (i32, i32))>,
+    /// The waveforms that the view draws in pixels under the cells, where
+    /// the terminal shows pixels: the cells of their bodies stay blank.
+    pub pictures: Vec<Picture>,
+}
+
+/// A waveform that the view draws in pixels under the body of a box
+/// (`waveform` of `paw.views.clip_looks`): the clip, the take of a take
+/// lane, the first column of the box and its width, how far into its first
+/// cell the clip begins, the color of its part, and whether it is faint (a
+/// clip that is muted, or a take that does not play).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Picture {
+    pub clip: Id,
+    pub take: Option<usize>,
+    pub x: i32,
+    pub w: i32,
+    pub phase: f64,
+    pub colour: String,
+    pub faint: bool,
 }
 
 impl RowPainter {
@@ -230,15 +295,9 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
     if timeline.recording && part.armed() {
         return Err(Decline::Recording);
     }
-    if draws_curve(part, row) {
-        return Err(Decline::Curve);
-    }
     let mut clips = Vec::new();
     for InView { clip, .. } in in_blocks(part, timeline, row.blocks) {
-        check(clip)?;
-        if timeline.pixels && row.height >= 2 && matches!(clip.content, ClipContent::Audio { .. }) {
-            return Err(Decline::Pixels);
-        }
+        check(clip, session)?;
         let shown = (reads_file(clip) || clip.source.is_some()).then(|| session.clip_shown(clip, row.part));
         if shown.as_ref().is_some_and(|shown| shown.stretching) {
             return Err(Decline::Stretching);
@@ -264,6 +323,9 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         clips,
         group: grouped.then(|| (group::stamp(session, row.part), row.folded)),
         blocks: row.blocks.iter().map(|block| (block.from, block.to, block.shift)).collect(),
+        lanes_open: row.lanes_open,
+        curve: timeline.curve,
+        waves: if timeline.pixels { Waves::Pictures } else { Waves::Cells },
     })
 }
 
@@ -363,6 +425,10 @@ fn in_blocks<'a>(part: &'a Part, timeline: &Timeline, blocks: &[InPlace]) -> Vec
     out
 }
 
+/// A clip as the body draws it: its box, the clip whose sound it shows,
+/// its first column and the column after it, and its id.
+type Boxed = (ClipBox, Option<Id>, (i32, i32), Id);
+
 /// The cells of the timeline of `row`, which `stamp` found that the
 /// painter can draw.
 fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: &Sources) -> BodyCells {
@@ -374,15 +440,24 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
         let project = &session.doc.project;
         let part = project.part(row.part).expect("a part that `stamp` found");
         let colour = look.colour(project, part).to_owned();
-        let boxes: Vec<(ClipBox, Option<Id>, (i32, i32))> = in_blocks(part, timeline, row.blocks)
+        let boxes: Vec<Boxed> = in_blocks(part, timeline, row.blocks)
             .into_iter()
-            .filter_map(|shown| clip_box(session, part.id(), shown, &colour, timeline, sources, height))
+            .filter_map(|shown| {
+                let id = shown.clip.id;
+                clip_box(session, part.id(), shown, &colour, timeline, sources, height).map(|(clip_box, sound, columns)| (clip_box, sound, columns, id))
+            })
             .collect();
         (boxes, colour)
     };
     let sounds = row.folded.then(|| group::sounds(session, row.part, timeline, look, row.height));
-    for (clip_box, sound, _) in &mut boxes {
+    let mut pictures = Vec::new();
+    for (clip_box, sound, _, _) in &mut boxes {
         if let Some(id) = sound {
+            if timeline.pixels {
+                let faint = session.doc.project.clip(*id).is_some_and(|clip| clip.muted);
+                pictures.push(Picture { clip: *id, take: None, x: clip_box.x, w: clip_box.w, phase: clip_box.phase, colour: colour.clone(), faint });
+                continue;
+            }
             let columns = f64::from(clip_box.w);
             let (from, to) = (timeline.axis.beats(-clip_box.phase), timeline.axis.beats(columns - clip_box.phase));
             let n = usize::try_from(clip_box.w).unwrap_or(0) * 2;
@@ -397,17 +472,39 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
     } else {
         nest::ground(&mut canvas, area, timeline, row.blocks, look, &lane);
     }
-    for (clip_box, _, _) in &boxes {
+    for (clip_box, _, _, _) in &boxes {
         clip_box.paint(&mut canvas, area, look);
     }
     nest::edges(&mut canvas, area, timeline, row.blocks, look);
+    let covered: Vec<(i32, i32)> = boxes.iter().map(|&(_, _, columns, _)| columns).collect();
     let project = &session.doc.project;
+    if let Some(part) = project.part(row.part) {
+        for lane in drawn_curves(part, row) {
+            volume_curve(&mut canvas, area.sub(0, 1, area.w, height - 1), lane, &covered, timeline, look);
+        }
+    }
     if project.part(row.part).is_some_and(|part| super::is_group(part)) {
         group::paint(&mut canvas, area, project, row.part, sounds.as_ref(), timeline, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
-    let covered = boxes.iter().map(|&(_, _, columns)| columns).collect();
-    BodyCells { cells, covered, names: Vec::new() }
+    let clips = boxes.iter().map(|&(_, _, columns, id)| (id, columns)).collect();
+    BodyCells { cells, covered, names: Vec::new(), clips, pictures }
+}
+
+/// The volume curve of `lane` over the lines of `area`, as a part's row
+/// draws it on the cursor's part: none over the columns of `covered`,
+/// where the clips are, and no mark on its points.
+fn volume_curve(canvas: &mut Canvas, area: Area, lane: &Lane, covered: &[(i32, i32)], timeline: &Timeline, look: &Look) {
+    let played = lane.played();
+    let empty = |column: i32| !covered.iter().any(|&(from, to)| (from..to).contains(&column));
+    let values: Vec<Option<f64>> = (0..2 * i32::from(timeline.width))
+        .map(|i| {
+            let beat = timeline.axis.beat_of((f64::from(i) + 0.5) / 2.0);
+            empty(i / 2).then(|| paw_types::automation::value_at(&played, beat)).flatten().map(|db| (db + 60.0) / 66.0)
+        })
+        .collect();
+    let style = if lane.enabled { "Automation" } else { "Faint" };
+    super::rows::curve(canvas, area, area.clip.h, &values, timeline.curve, look, style);
 }
 
 /// The first column of `clip` on the timeline and its columns: none for a
@@ -486,18 +583,27 @@ pub(super) fn scope_edges(canvas: &mut Canvas, area: Area, timeline: &Timeline, 
     canvas.paint(area, Rect { x: b, y: 0, w: 1, h }, look.scope_end.chars().next(), "ScopeEnd");
 }
 
-/// The text before the name of a clip that tells how it plays: following
-/// the tempo, looped (`paw.stretch.badge`). A clip whose sound is being
-/// made again is declined.
+/// The text before the name of a clip that tells how it plays: stretched,
+/// shifted in pitch, following the tempo, looped (`paw.stretch.badge`). A
+/// clip whose sound is being made again is declined.
 fn badge(clip: &Clip, ascii: bool) -> Option<String> {
     let audio = matches!(clip.content, ClipContent::Audio { .. });
-    let parts: Vec<&str> = [
+    let mut parts = Vec::new();
+    if (clip.stretch.0 - 1.0).abs() > EPS {
+        parts.push(format!("{}{}", if ascii { "x" } else { "×" }, general_number(clip.stretch.0, 3)));
+    }
+    if clip.pitch.abs() > EPS {
+        let sign = if clip.pitch > 0.0 { "+" } else { "" };
+        parts.push(format!("{sign}{}st", general_number(clip.pitch, 3)));
+    }
+    for (on, text) in [
         (audio && clip.timebase == Some(Timebase::Stretch), if ascii { "bpm" } else { "♩" }),
         (clip.looped, if ascii { "loop" } else { "↻" }),
-    ]
-    .into_iter()
-    .filter_map(|(on, text)| on.then_some(text))
-    .collect();
+    ] {
+        if on {
+            parts.push(text.to_owned());
+        }
+    }
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
@@ -561,6 +667,9 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
     }
     if shown.linked {
         label = format!("{label} {}", look.link);
+    }
+    if let Ok(Some(stack)) = stack_label(clip, session) {
+        label = format!("{label} {stack}");
     }
     if let ClipContent::Nest { nest, .. } = clip.content {
         label = nest::block_label(&session.doc.project, nest, &label, timeline, sources);

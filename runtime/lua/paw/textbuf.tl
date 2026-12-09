@@ -273,7 +273,8 @@ local record M
   type OpenOptions = OpenOptions
   type Changed = Changed
   --- The event `textbuf.changed`: the lines of a text buffer changed, by
-  --- an edit, an undo or a read.
+  --- an edit, an undo or a read. For an edit key that the kernel runs
+  --- itself, the kernel sends it at the end of the turn.
   changed: events.Event<Changed>
   --- The kinds by name, with the extension that made each one.
   --- `paw.textbuf.kind` puts one.

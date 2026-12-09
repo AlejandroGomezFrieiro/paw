@@ -255,6 +255,21 @@ pub struct Grid {
     live_changed: bool,
     /// The buffers of live parts done with, to fill again.
     spare: Spare,
+    /// The number of the whole frame drawn in the grid last.
+    pub whole: WholeFrame,
+}
+
+/// The number of a whole frame (`Screen::whole_frames`), which tells what
+/// the cells of a grid were drawn from: a frame that keeps cells of the
+/// frame before checks that they are of the frame it kept facts of. Two
+/// grids are equal whatever number they keep.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WholeFrame(pub u64);
+
+impl PartialEq for WholeFrame {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// Buffers of live parts done with, to use again: a frame that draws only
@@ -318,6 +333,7 @@ impl Grid {
             live_before: Vec::new(),
             live_changed: false,
             spare: Spare::default(),
+            whole: WholeFrame::default(),
         }
     }
 

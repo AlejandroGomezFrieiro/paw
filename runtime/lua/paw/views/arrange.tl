@@ -15,6 +15,7 @@ local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
 local part_draw = require("paw.views.arrange_part")
+local clip_looks = require("paw.views.clip_looks")
 local take_lanes = require("paw.views.arrange_takes")
 local heads = require("paw.heads")
 local lane_derive = require("paw.lane_derive")
@@ -24,6 +25,7 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local type registry = require("paw.registry")
 local selections = require("paw.selection")
 local type util_t = require("paw.util")
 local type roles = require("paw.roles.arrange")
@@ -769,6 +771,85 @@ local kept_rows: {string: KeptRow} = {}
 --- rows this table, so that a kept row finds them the same at once.
 local last_marks: {BeatLine} = {}
 
+--- The marks of the layers of the view (`paw.view.set_marks`) for a frame
+--- that Lua draws, by what each is on.
+local record MarkIndex
+  clips: {integer: {types.ViewMark}}
+  parts: {integer: {types.ViewMark}}
+  times: {types.ViewMark}
+end
+
+local frame_marks: MarkIndex = {clips = {}, parts = {}, times = {}}
+
+--- Read the marks of the layers of the view, in the order that they draw.
+local function index_marks(): MarkIndex
+  local out: MarkIndex = {clips = {}, parts = {}, times = {}}
+  for _, layer in ipairs(api.view_mark_layers("arrange")) do
+    for _, m in ipairs(layer.marks) do
+      local list: {types.ViewMark}
+      if m.clip then
+        list = out.clips[m.clip] or {}
+        out.clips[m.clip] = list
+      elseif m.part then
+        list = out.parts[m.part] or {}
+        out.parts[m.part] = list
+      else
+        list = out.times
+      end
+      list[#list + 1] = m
+    end
+  end
+  return out
+end
+
+--- Draw the mark `m` on the cells of `box`, `lines` lines tall, where what
+--- it is on takes the columns from `from` up to `to` (they can be out of
+--- the box): `over` gives each cell its style, and the text goes at the
+--- first column, or ends at the last for `end`. The text shows only when
+--- those columns hold it and `margin` more columns. The painter of the kernel
+--- draws the same (crates/paw-core/src/painter/marks.rs).
+local function draw_mark(box: Buf, from: integer, to: integer, lines: integer, m: types.ViewMark, margin: integer)
+  local text = m.text or ""
+  if api.str_width(text) + margin > to - from then
+    text = ""
+  end
+  local at = from
+  if m.place == "over" then
+    box:fill(0, 0, box.width, lines, nil, m.style)
+  elseif m.place == "end" then
+    at = to - api.str_width(text)
+  end
+  if text ~= "" then
+    box:sub(0, 0, box.width, 1):text(at, 0, text, m.style)
+  end
+end
+
+--- The columns that a clip keeps free beside the text of a mark on it
+--- (`CLIP_MARGIN` of the painter of the kernel).
+local CLIP_MARGIN = 2
+
+--- The marks on the clip `id`, on the cells `box` of a piece of it `width`
+--- columns wide.
+local function clip_marks(box: Buf, width: integer, id: integer)
+  for _, m in ipairs(frame_marks.clips[id] or {}) do
+    draw_mark(box, 0, width, 1, m, CLIP_MARGIN)
+  end
+end
+
+--- The marks on stretches of time, down the timeline `lanes` from the line
+--- `top` to the line `bottom`.
+local function time_marks(lanes: Buf, ax: Axis, top: integer, bottom: integer)
+  for _, m in ipairs(frame_marks.times) do
+    local first = ax:x_of(m.from)
+    local after = math.max(first + 1, ax:x_of(m.to or m.from))
+    local x = math.max(0, first)
+    local w = math.min(after, lanes.width) - x
+    if w > 0 and bottom > top then
+      draw_mark(lanes:sub(x, top, w, bottom - top), first - x, after - x, bottom - top, m, 0)
+    end
+  end
+end
+
 --- The part of the screen a buffer draws on (paw/buf.tl).
 local record Clipped
   x: integer
@@ -1023,7 +1104,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
   local colour = o.colour
   local scope_from, scope_to = paw.scope.span()
   local layers = paw.ui.layers.arrange
-  local painted = layers and layers.clip
+  local painted = layers and layers.clip or next(frame_marks.clips) ~= nil
   -- Time folds (paw/folds.tl): the time in view runs further, and a clip
   -- across a fold is drawn in pieces, each cut at the fold.
   local folds = #ax.spans > 0
@@ -1032,12 +1113,13 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
   --- What other modules mark on each clip of a kept row
   --- (`paw.ui.layer("arrange", "clip", ...)`), in its cells.
   local function paint_layers(pieces: {KeptPiece})
-    if not paw.ui.painting("arrange", "clip") then
-      return
-    end
+    local layered = paw.ui.painting("arrange", "clip")
     for _, p in ipairs(pieces) do
       local box = plane.buf:sub(p.x, p.y, p.w, p.h)
-      paw.ui.paint("arrange", "clip", {buf = box, width = p.cw, height = height, clip = p.clip})
+      clip_marks(box, p.cw, p.clip.id)
+      if layered then
+        paw.ui.paint("arrange", "clip", {buf = box, width = p.cw, height = height, clip = p.clip})
+      end
     end
   end
   local keep_key: string
@@ -1091,8 +1173,11 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
     if pieces then
       local cx, cy, cw, ch = plane:cells(s.v, y, clip.length, height)
       pieces[#pieces + 1] = {clip = {id = clip.id}, x = cx, y = cy, w = cw, h = ch, cw = s.cw}
-    elseif painted and paw.ui.painting("arrange", "clip") then
-      paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = {id = clip.id} as LayerClip})
+    elseif painted then
+      clip_marks(box, s.cw, clip.id)
+      if paw.ui.painting("arrange", "clip") then
+        paw.ui.paint("arrange", "clip", {buf = box, width = s.cw, height = height, clip = {id = clip.id} as LayerClip})
+      end
     end
   end
   -- The take being made on an armed part, which a window makes grow with
@@ -2175,6 +2260,29 @@ local function nest_letters(): {string: string}
   return out
 end
 
+--- The kind of each part of `rows` that has one, and each kind of part
+--- that an extension defines, with its letter and whether it names a head
+--- of its own that a registry holds.
+local function kinds_of(rows: {types.WindowRow}): {types.PartOfKind}, {string: types.KindLook}
+  local of: {types.PartOfKind} = {}
+  local seen: {integer: boolean} = {}
+  for _, row in ipairs(rows) do
+    if not seen[row.part] then
+      seen[row.part] = true
+      local kind = paw.part_kinds.of(row.part)
+      if kind then
+        of[#of + 1] = {part = row.part, kind = kind}
+      end
+    end
+  end
+  local kinds: {string: types.KindLook} = {}
+  local defined = paw.part_kinds.kinds as registry.Registry<contracts.PartKind>
+  for name, spec in pairs(defined:entries()) do
+    kinds[name] = {letter = spec.letter or "", head = spec.head ~= nil and heads.heads:get(spec.head) ~= nil}
+  end
+  return of, kinds
+end
+
 --- Ask the painter of the kernel for the rows of the window, the heads
 --- and the timelines of its parts and the head of the master, with the
 --- meters, the cursor and the ranges of visual mode over them. True when
@@ -2219,6 +2327,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
     }
   end
   local master_id = songmaster.id()
+  local part_kinds, kinds = kinds_of(rows)
   local set: {types.ChosenClip} = {}
   for id, member in pairs(chosen) do
     set[#set + 1] = {clip = id, primary = member == "primary"}
@@ -2258,7 +2367,10 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       cursor_take = F.cursor_take,
       cursor_beat = F.song_beat,
       curve = draw.curve_glyphs() as types.CurveGlyphs,
+      pixels = paw.ui.can_picture(true),
       nest_letters = nest_letters(),
+      part_kinds = part_kinds,
+      kinds = kinds,
     },
     paw.ui.live_drawing()
   )
@@ -2269,6 +2381,9 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   paw.ui.kernel_live(painted.live)
   for i, row in ipairs(L.rows) do
     heads.kernel_hits(row.id, F.map, painted.rows[i].hits, self.head_hits)
+    for _, picture in ipairs(painted.rows[i].pictures) do
+      clip_looks.picture(F.lanes:sub(picture.x, row.y, picture.w, row.h), picture, F.ax)
+    end
   end
   local caret = painted.caret
   self.caret = caret and {x = caret.x, y = caret.y, w = caret.w, h = caret.h}
@@ -2321,6 +2436,8 @@ local function draw_rows(self: Arrange, F: Frame)
   if kernel_rows(self, F, cursor_clip and cursor_clip.id, chosen) then
     return
   end
+  frame_marks = index_marks()
+  heads.part_marks = frame_marks.parts
   for _, row in ipairs(L.rows) do
     if row.kind == "lane" then
       self:draw_lane_row(F.headers, F.lanes, row, F.lines, F.cursor_lane)
@@ -2983,6 +3100,11 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   draw_block_folds(F)
   draw_below(F)
   draw_master(self, F)
+  if L.rows[1] then
+    time_marks(F.lanes, F.ax, L.rows[1].y, L.master.y)
+  end
+  frame_marks = {clips = {}, parts = {}, times = {}}
+  heads.part_marks = {}
   draw_layers(self, F)
   self.kernel_follows = false
   if F.kernel_band then

@@ -38,8 +38,8 @@ pub enum Target {
     Part(u64),
     /// A clip, by its id.
     Clip(u64),
-    /// The time from one beat to another on the ruler. A mark at one beat
-    /// has `from` equal to `to`.
+    /// The time from one beat to another, down the timeline of the parts
+    /// in the arrange view. A mark at one beat has `from` equal to `to`.
     Time { from: f64, to: f64 },
 }
 
@@ -68,10 +68,10 @@ pub struct ViewMark {
     /// The id of the clip that the mark is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<u64>,
-    /// The beat where a mark on the ruler starts.
+    /// The beat where a mark on a stretch of time starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<f64>,
-    /// The beat where a mark on the ruler ends: `from` if not given.
+    /// The beat where a mark on a stretch of time ends: `from` if not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<f64>,
     /// The text of the mark: a sign or a word.

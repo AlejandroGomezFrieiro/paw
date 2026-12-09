@@ -9,7 +9,7 @@ use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
 use crate::model::AutoMode;
 
 use super::canvas::{Area, Canvas};
-use super::{Decline, Look};
+use super::{Decline, KindShown, Look};
 
 /// What the head of a part shows, read from the model.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +34,29 @@ pub(crate) struct HeadFacts {
     /// What the part takes in, as the line `input` names it
     /// (`paw.audio.label`).
     pub input_label: Option<String>,
+    /// What the head shows of the kind of the part.
+    pub kind: Option<KindShown>,
+    /// How the part is frozen (`paw.freeze.state`).
+    pub frozen: Option<Frozen>,
+}
+
+/// How a part is frozen: it plays its own file, or it is held inside a
+/// frozen group (`paw.freeze.state`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Frozen {
+    Frozen,
+    Held,
+}
+
+impl Frozen {
+    /// The state that `freeze_played` gives, as a word.
+    pub(crate) fn of(word: &str) -> Option<Self> {
+        match word {
+            "frozen" => Some(Self::Frozen),
+            "held" => Some(Self::Held),
+            _ => None,
+        }
+    }
 }
 
 /// What a part is to its head (`paw.head_kind`): a strip, a bus that
@@ -180,8 +203,12 @@ fn sends_text(sends: &[(String, f64)], look: &Look) -> String {
 /// way when a line is short of room.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Piece {
+    /// The letter of the kind of the part (`badge`).
+    Badge,
     Name,
     Volume,
+    /// `F` on a frozen part, `f` on a part held inside a frozen group.
+    Bake,
     Automation,
     Chips,
     InputButton,
@@ -198,8 +225,10 @@ impl Piece {
     fn keep(self) -> i32 {
         match self {
             Piece::Name => 100,
+            Piece::Badge => 90,
             Piece::Chips => 80,
             Piece::Meter => 70,
+            Piece::Bake => 60,
             Piece::Route => 50,
             Piece::Input => 45,
             Piece::Automation | Piece::Sends => 40,
@@ -215,7 +244,7 @@ impl Piece {
     /// Whether it stands in the first column of the head, clear of the
     /// margin.
     fn edge(self) -> bool {
-        matches!(self, Piece::InputButton | Piece::Word)
+        matches!(self, Piece::InputButton | Piece::Word | Piece::Badge)
     }
 
     fn shows_flags(self) -> bool {
@@ -282,6 +311,7 @@ struct Head<'a> {
     hits: Vec<Hit>,
     meter: Option<Rect>,
     input: Option<Rect>,
+    name_at: Option<i32>,
 }
 
 impl Head<'_> {
@@ -322,6 +352,12 @@ impl Head<'_> {
         }
     }
 
+    /// The columns of the badge: the letter alone on a narrow head, else a
+    /// column in from the stripe and the letter.
+    fn badge_width(&self) -> i32 {
+        if self.class == Class::Narrow { 1 } else { 2 }
+    }
+
     fn chip_gap(&self) -> i32 {
         i32::from(self.class == Class::Wide)
     }
@@ -329,6 +365,7 @@ impl Head<'_> {
     fn has(&self, piece: Piece) -> bool {
         match piece {
             Piece::Name => true,
+            Piece::Badge => matches!(self.facts.kind, Some(KindShown::Letter(_))),
             Piece::Meter | Piece::Route => !matches!(self.facts.role, HeadRole::Folder { .. }),
             Piece::Word => self.class != Class::Narrow && self.word().is_some(),
             Piece::Chips => self.kind == HeadKind::Part,
@@ -336,6 +373,7 @@ impl Head<'_> {
             Piece::Automation => self.facts.automation != AutoMode::Read || self.facts.curves != Curves::None,
             Piece::InputButton => self.kind == HeadKind::Part && self.class != Class::Narrow && self.facts.role == HeadRole::Strip,
             Piece::Sends => !self.facts.sends.is_empty(),
+            Piece::Bake => self.facts.frozen.is_some(),
             Piece::Input => self.facts.input_label.is_some(),
         }
     }
@@ -344,12 +382,13 @@ impl Head<'_> {
     fn width_of(&self, piece: Piece) -> i32 {
         match piece {
             Piece::Volume => len(&db_text(self.facts.volume)),
-            Piece::Automation => 1,
+            Piece::Automation | Piece::Bake => 1,
             Piece::Chips => {
                 let n = len_of(self.chips().len());
                 if n > 0 { n + self.chip_gap() * (n - 1) } else { 0 }
             }
             Piece::InputButton => 2,
+            Piece::Badge => self.badge_width(),
             Piece::Word => self.word().map_or(0, |word| text_width(&word)),
             _ => piece.min(),
         }
@@ -417,7 +456,7 @@ impl Head<'_> {
     fn render(&mut self, canvas: &mut Canvas) -> Result<(), Decline> {
         let (lines, mut y): (&[Piece], i32) = match self.kind {
             HeadKind::Part => {
-                self.line(canvas, 0, &[Piece::Name], &[Piece::Volume, Piece::Automation, Piece::Chips])?;
+                self.line(canvas, 0, &[Piece::Badge, Piece::Name], &[Piece::Volume, Piece::Bake, Piece::Automation, Piece::Chips])?;
                 if self.height <= 1 {
                     return Ok(());
                 }
@@ -446,9 +485,25 @@ impl Head<'_> {
         Ok(match piece {
             Piece::Name => {
                 let name = if text_width(&facts.name) > w { fit(&facts.name, w, &look.ellipsis) } else { facts.name.clone() };
+                let mut shown = w;
+                if let Some(KindShown::Absent(kind)) = &facts.kind {
+                    let rest = w - text_width(&name) - 1;
+                    if rest >= 4 {
+                        canvas.text(area, x + w - rest, y, &fit(kind, rest, &look.ellipsis), "Dim");
+                        shown = w - rest - 1;
+                    }
+                }
                 let style = if self.selected { "PartNameSel" } else { "PartName" };
-                canvas.label(area.sub(x, y, w, 1), &name, style, look);
+                canvas.label(area.sub(x, y, shown, 1), &name, style, look);
+                self.name_at = Some(x);
                 w
+            }
+            Piece::Badge => {
+                if let Some(KindShown::Letter(letter)) = &facts.kind {
+                    let first: String = letter.chars().take(1).collect();
+                    canvas.text(area, x + self.badge_width() - 1, y, &first, "PartIndex");
+                }
+                self.badge_width()
             }
             Piece::Volume => {
                 let volume = db_text(facts.volume);
@@ -456,6 +511,11 @@ impl Head<'_> {
                 len(&volume)
             }
             Piece::Automation => self.automation(canvas, x, y),
+            Piece::Bake => {
+                let letter = if facts.frozen == Some(Frozen::Held) { "f" } else { "F" };
+                canvas.text(area, x, y, letter, "PartInfo");
+                1
+            }
             Piece::Chips => {
                 let (list, gap) = (self.chips(), self.chip_gap());
                 for (i, flag) in list.iter().enumerate() {
@@ -603,6 +663,9 @@ pub(crate) struct HeadCells {
     pub meter: Option<Rect>,
     /// The cell of the level at the audio input of the part.
     pub input: Option<Rect>,
+    /// The column where a mark on the part goes (`paw.view.set_marks`):
+    /// the column of the name of the part, in the cells of the head.
+    pub name_at: Option<i32>,
 }
 
 /// The cells of the head of a row, `width` columns wide (the stripe and
@@ -648,6 +711,7 @@ impl HeadPaint<'_> {
             hits: Vec::new(),
             meter: None,
             input: None,
+            name_at: None,
         };
         head.render(&mut canvas)?;
         let lit: Vec<Flag> = Flag::ALL.into_iter().filter(|flag| flag.of(self.facts.flags) && !head.shown).collect();
@@ -655,6 +719,6 @@ impl HeadPaint<'_> {
         for (i, flag) in lit.iter().enumerate() {
             canvas.text(head.area.sub(at + len_of(i), 0, 1, 1), 0, 0, flag.letter(), flag.style());
         }
-        Ok(HeadCells { cells, hits: head.hits, meter: head.meter, input: head.input })
+        Ok(HeadCells { cells, hits: head.hits, meter: head.meter, input: head.input, name_at: head.name_at })
     }
 }

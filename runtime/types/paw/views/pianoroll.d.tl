@@ -90,7 +90,7 @@ local record LaneHost
     x: integer,
     top: integer,
     width: integer
-  ): {types.RollLane}
+  ): {types.RollLane}, string
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
   grid: function(view: PianoRoll): contracts.Grid
@@ -159,6 +159,7 @@ local record Frame
   lo: number
   hi: number
   legend: integer
+  lanes_key: string
 end
 local type GridChoice = {string | number}
 local record PianoRoll is contracts.NoteEditor, clips.Window

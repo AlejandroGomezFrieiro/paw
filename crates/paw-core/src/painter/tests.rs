@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
-use crate::rows::{FoldRow, Row, RowKind, RowMap};
+use crate::rows::{FoldRow, Row, RowKind, RowMap, WindowTime};
 use crate::rows::InPlace;
 use crate::session::{NestOpts, ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
 
@@ -64,8 +64,10 @@ pub(super) fn look() -> Look {
     }
 }
 
+static NO_KINDS: std::sync::LazyLock<HashMap<Id, super::KindShown>> = std::sync::LazyLock::new(HashMap::new);
+
 fn sources<'a>(look: &'a Look, routes: &'a Routes, places: &'a Places) -> Sources<'a> {
-    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes, places }
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes, places, kinds: &NO_KINDS }
 }
 
 fn session() -> Session {
@@ -89,11 +91,15 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 }
 
 /// Paint the rows of `parts` and give how many the painter drew again.
-fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
+fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 { paint_kinds(painter, session, parts, &NO_KINDS) }
+
+/// Paint the rows of `parts`, each part of `kinds` with its kind, and give
+/// how many the painter drew again.
+fn paint_kinds(painter: &mut RowPainter, session: &Session, parts: &[Id], kinds: &HashMap<Id, super::KindShown>) -> u64 {
     let look = look();
     let routes = Routes::of(&session.doc.project);
     let places = Places::default();
-    let sources = sources(&look, &routes, &places);
+    let sources = Sources { kinds, ..sources(&look, &routes, &places) };
     let before = painter.drawn;
     for part in parts {
         let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None, place: None };
@@ -119,6 +125,11 @@ fn a_row_is_drawn_again_only_when_what_it_shows_changes() {
     assert_eq!(paint(&mut painter, &session, &all), 3, "a name that a send of another part shows");
     patch(&mut session, bass, json!({ "input": "1" }));
     assert_eq!(paint(&mut painter, &session, &all), 1, "an input");
+    let mut kinds = HashMap::from([(bass, super::KindShown::Letter("K".into()))]);
+    assert_eq!(paint_kinds(&mut painter, &session, &all, &kinds), 1, "a kind of part with a letter");
+    kinds.insert(bass, super::KindShown::Absent("kit".into()));
+    assert_eq!(paint_kinds(&mut painter, &session, &all, &kinds), 1, "the extension of the kind unloaded");
+    assert_eq!(paint_kinds(&mut painter, &session, &all, &kinds), 0, "the same kinds");
     let signal = TestSignal::Sine { frequency: 440.0, level: -12.0 };
     let test_input = Some(TestInput { signal, channels: 2 });
     session.engine_restart(&BackendOptions { backend: BackendChoice::Null, test_input, ..Default::default() }).expect("the engine opens a test input");
@@ -142,6 +153,9 @@ struct Frame {
     chosen: HashMap<Id, Member>,
     blocks: Vec<InPlace>,
     letters: HashMap<String, String>,
+    lanes_open: bool,
+    curve: CurveGlyphs,
+    pixels: bool,
 }
 
 /// Paint the timelines of `parts` in the window `window` as `frame` shows
@@ -160,14 +174,15 @@ fn paint_bodies(painter: &mut RowPainter, session: &mut Session, window: WindowI
         cursor_clip: frame.cursor_clip,
         chosen: &frame.chosen,
         recording: false,
-        pixels: false,
-        curve: CurveGlyphs::Sextant,
+        pixels: frame.pixels,
+        time: WindowTime::default(),
+        curve: frame.curve,
         letters: &frame.letters,
     };
     let before = painter.bodies_drawn;
     for part in parts {
         let blocks: Vec<InPlace> = frame.blocks.iter().filter(|block| block.part == *part).copied().collect();
-        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: false, folded: false, blocks: &blocks };
+        let row = BodyRow { window, part: *part, height: 3, selected: false, lanes_open: frame.lanes_open, folded: false, blocks: &blocks };
         painter.body(row, &timeline, session, &sources).expect("a row that the painter draws");
     }
     painter.bodies_drawn - before
@@ -188,7 +203,7 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     session.flush();
     let mut painter = RowPainter::default();
     let all = [bass, keys];
-    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     let rows: Vec<(&str, Change, u64)> = vec![
         ("the first paint", Box::new(|_, _| {}), 2),
         ("nothing changed, with a clip file that is not there", Box::new(|_, _| {}), 0),
@@ -243,6 +258,11 @@ fn a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
         ("the width of the fold", Box::new(|_, frame| frame.axis = TimeAxis::new(1.0, 3.0, &[Jump(3.0, 7.0, 2.0)])), 2),
         ("the fold opens", Box::new(|_, frame| frame.axis = TimeAxis::plain(1.0, 3.0)), 2),
         ("a part", Box::new(move |session, _| patch(session, keys, json!({ "volume": -6 }))), 1),
+        ("the curve lanes open as rows, which hides the curve", Box::new(|_, frame| frame.lanes_open = true), 2),
+        ("the glyphs of the curves", Box::new(|_, frame| frame.curve = CurveGlyphs::Braille), 2),
+        ("the terminal shows pixels, on rows that read no file", Box::new(|_, frame| frame.pixels = true), 2),
+        ("the same pixels", Box::new(|_, _| {}), 0),
+        ("the terminal shows cells again", Box::new(|_, frame| frame.pixels = false), 2),
     ];
     for (what, change, want) in rows {
         change(&mut session, &mut frame);
@@ -259,7 +279,7 @@ fn a_subproject_in_a_timeline_is_drawn_again_only_when_what_it_shows_changes() {
     let (host, other) = (add(&mut session, "Song"), add(&mut session, "Other"));
     let block = clip(&mut session, host, json!({ "start": 8, "length": 8, "nest": bridge }));
     let mut painter = RowPainter::default();
-    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let mut frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     frame.blocks.push(InPlace { part: inner, row: host, from: 8.0, to: 16.0, shift: 8.0, clip: block });
     let rows: Vec<(&str, Change, [u64; 2])> = vec![
         ("the first paint", Box::new(|_, _| {}), [1, 1]),
@@ -328,7 +348,7 @@ fn the_rows_of_two_folders_that_a_file_made_each_the_parent_of_the_other_draw() 
         at.graph = std::sync::Arc::new(crate::model::graph::PartGraph::default());
     }
     session.flush();
-    let frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let frame = Frame { axis: TimeAxis::plain(0.0, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     assert_eq!(paint_bodies(&mut RowPainter::default(), &mut session, 1, &[drums, keys], &frame), 2, "the timelines of both folders");
     assert_eq!(paint(&mut RowPainter::default(), &session, &[drums, keys]), 2, "the heads of both folders");
 }
@@ -339,7 +359,7 @@ fn each_window_keeps_its_own_rows() {
     let bass = add(&mut session, "Bass");
     clip(&mut session, bass, json!({ "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1 }] }));
     let mut painter = RowPainter::default();
-    let frame = |left| Frame { axis: TimeAxis::plain(left, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new() };
+    let frame = |left| Frame { axis: TimeAxis::plain(left, 2.0), lines: Vec::new(), looped: None, scope: None, cursor_clip: None, chosen: HashMap::new(), blocks: Vec::new(), letters: HashMap::new(), lanes_open: false, curve: CurveGlyphs::Sextant, pixels: false };
     let (a, b) = (frame(0.0), frame(8.0));
     let draws = [
         (1, &a, 1, "window A, the first time"),
@@ -382,6 +402,7 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         chosen: &chosen,
         recording: false,
         pixels: false,
+        time: WindowTime::default(),
         curve: CurveGlyphs::Sextant,
         letters: &HashMap::new(),
     };
@@ -396,7 +417,7 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 5] = [
+    let cases: [(&str, Shows, Decline); 6] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         (
@@ -408,6 +429,13 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             Decline::BareNames,
         ),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
+        (
+            "a clip with a modifier of a kind of an extension",
+            |session, shown| {
+                clip(session, shown.bass, json!({ "start": 0, "length": 2, "modifiers": [{ "kind": "echo.ext", "params": {} }] }));
+            },
+            Decline::Modifiers,
+        ),
         (
             "a volume curve on the master",
             |session, shown| {

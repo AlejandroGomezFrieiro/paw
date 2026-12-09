@@ -261,6 +261,12 @@ local record kernel
       id: integer
    end
 
+   --- The lines of a text buffer changed in the kernel, by an edit key, an
+   --- undo or a redo: the count of changes of the text (`tick`) now.
+   record TextbufChanged is Payload
+      tick: integer
+   end
+
    --- The edit cursor of a seat moved: where it is now. A seat other than
    --- the one of the turn moved its cursor in a turn of its own.
    record CursorMoved is Payload
@@ -402,6 +408,7 @@ local record kernel
    mode_changed: events.Event<ModeChanged>
    mouse: events.Event<MouseHeard>
    surface_cursor: events.Event<SurfaceCursor>
+   textbuf_changed: events.Event<TextbufChanged>
    --- The change list of one delivery, once, before the events by name.
    changes: events.Event<Changes>
 end
@@ -463,6 +470,7 @@ kernel.scope_changed = events.event("scope.changed")
 kernel.mode_changed = events.event("mode.changed")
 kernel.mouse = events.event("mouse")
 kernel.surface_cursor = events.event("surface.cursor")
+kernel.textbuf_changed = events.event("textbuf.changed")
 kernel.changes = events.event("changes")
 
 return kernel

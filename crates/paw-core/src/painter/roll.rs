@@ -27,7 +27,7 @@ use super::Decline;
 use super::time::{TimeAxis, cell};
 
 mod lane;
-pub(crate) use lane::{LaneNote, VelocityLane};
+pub(crate) use lane::{ControlMove, Controller, CurveCursor, LaneBody, LaneNote, RollLaneCells};
 
 /// The glyphs of the description of the piano roll.
 #[derive(Clone, Debug, PartialEq, Hash)]

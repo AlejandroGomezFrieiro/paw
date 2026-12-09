@@ -61,8 +61,6 @@ end
 
 local view = mixer
 
-local TOGGLES: {string: string} = {mute = "Mute", solo = "Solo", armed = "Arm", monitor = "Monitor"}
-
 local part_name = api.part_get as function(integer, string): string
 local part_field = api.part_get as function(integer, string): boolean
 
@@ -252,19 +250,11 @@ function M.describe_row(id: integer, row: Row): string, string
     local on = row.field == "mute" and node.mute or row.field == "solo" and node.solo
     return row.field, on and "on" or "off"
   end
-  local t = api.part_get(id)
-  if row.kind == "volume" then
-    return "volume", paw.draw.db_text(t.volume)
-  elseif row.kind == "pan" then
-    return "pan", string.format("%+.2f", t.pan or 0)
-  elseif row.kind == "send" then
-    local ok, name = pcall(part_name, row.send.target, "name")
-    return "send to " .. (ok and name or "?"), string.format("%+.1f dB", row.send.level)
-  elseif row.kind == "insert" then
-    local ok, d = pcall(api.device_get, row.device) as (boolean, types.Device)
-    return "insert " .. row.index .. (ok and " " .. d.name or ""), ok and (d.bypass and "off" or "on") or ""
+  local text = api.mixer_row_text(id, row.key)
+  if not text then
+    return row.key, ""
   end
-  return TOGGLES[row.field]:lower(), part_field(id, row.field) and "on" or "off"
+  return text.name, text.value
 end
 
 view.current, view.describe_row = M.current, M.describe_row

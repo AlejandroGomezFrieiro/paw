@@ -15,7 +15,7 @@ use crate::model::graph::Routes;
 use crate::model::nest::Timing;
 use crate::model::{Id, Project};
 use crate::session::short_device_name;
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, KindShown, MarksPlace, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
 use crate::view_state::{WindowId, group_folded};
 
@@ -83,10 +83,56 @@ pub(crate) struct PaintWindow {
     /// How the curves of the window are drawn (`paw.draw.curve_glyphs`).
     #[serde(default)]
     curve: CurveGlyphs,
+    /// The screen shows pixels under the cells (`paw.ui.can_picture`): the
+    /// view draws the waveforms in pixels, and their cells stay blank.
+    #[serde(default)]
+    pixels: bool,
     /// The letter of each kind of subproject that an extension defines,
     /// by the name of the kind.
     #[serde(default)]
     nest_letters: HashMap<String, String>,
+    /// The kind of each part of a row that has one (`paw.part_kinds.of`).
+    #[serde(default)]
+    part_kinds: Vec<PartOfKind>,
+    /// Each kind of part that an extension defines, by the name of the
+    /// kind.
+    #[serde(default)]
+    kinds: HashMap<String, KindLook>,
+}
+
+/// A part and the name of its kind.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct PartOfKind {
+    part: Id,
+    kind: String,
+}
+
+/// What the head of a part shows of a kind that an extension defines: its
+/// letter, and whether the kind names a head of its own that a registry
+/// holds (then Lua draws the head).
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct KindLook {
+    letter: String,
+    #[serde(default)]
+    head: bool,
+}
+
+impl PaintWindow {
+    /// What the head of each part of a kind shows of its kind.
+    ///
+    /// # Errors
+    ///
+    /// A kind names a head of its own.
+    fn kinds_shown(&self) -> Result<HashMap<Id, KindShown>, Decline> {
+        self.part_kinds
+            .iter()
+            .map(|of| match self.kinds.get(&of.kind) {
+                Some(KindLook { head: true, .. }) => Err(Decline::Head),
+                Some(look) => Ok((of.part, KindShown::Letter(look.letter.clone()))),
+                None => Ok((of.part, KindShown::Absent(of.kind.clone()))),
+            })
+            .collect()
+    }
 }
 
 impl PaintWindow {
@@ -243,11 +289,31 @@ impl PaintedWindow {
 }
 
 /// What a row drawn by the painter gives the view, in the lines and the
-/// columns of the window: the cells of its head that a press reaches.
+/// columns of the window: the cells of its head that a press reaches, and
+/// the waveforms that the view draws in pixels under its timeline.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "PaintedRow")]
 pub(crate) struct PaintedRowOut {
     hits: Vec<HitOut>,
+    pictures: Vec<PictureOut>,
+}
+
+/// A waveform that the view draws in pixels under the body of a box on a
+/// row, where the terminal shows pixels: the clip, the take of a take
+/// lane, the first column of the box on the timeline and its width in
+/// cells, how far into its first cell the clip begins, the color of its
+/// part, and whether it is faint (a muted clip, a take that does not play).
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PaintedPicture")]
+pub(crate) struct PictureOut {
+    clip: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    take: Option<usize>,
+    x: i32,
+    w: i32,
+    phase: f64,
+    colour: String,
+    faint: bool,
 }
 
 /// The cells of a head that a press reaches, and what the press does.
@@ -266,7 +332,16 @@ impl PaintedRowOut {
     fn of(row: &PaintedRow, heads_x: i32) -> Self {
         let (x, y) = (heads_x + 1, row.row.y);
         let hits = row.head.hits.iter().map(|hit| HitOut { x: x + hit.rect.x, y: y + hit.rect.y, w: hit.rect.w, h: hit.rect.h, gesture: hit.gesture }).collect();
-        PaintedRowOut { hits }
+        let pictures = row.body.iter().flat_map(|body| &body.pictures).map(|picture| PictureOut {
+            clip: picture.clip,
+            take: picture.take,
+            x: picture.x,
+            w: picture.w,
+            phase: picture.phase,
+            colour: picture.colour.clone(),
+            faint: picture.faint,
+        });
+        PaintedRowOut { hits, pictures: pictures.collect() }
     }
 }
 
@@ -337,6 +412,19 @@ impl PaintWindow {
     }
 }
 
+/// Put the heads and the timelines of `rows` on `grid`, from the columns
+/// of the heads and of the timelines and the first line of the window
+/// `at`, each in its area of `areas`.
+fn put_rows(grid: &mut crate::grid::Grid, rows: &[PaintedRow], at: (i32, i32, i32), areas: (Rect, Rect)) {
+    let (heads_x, lanes_x, y) = at;
+    for row in rows {
+        grid.put_cells(&row.head.cells, heads_x, y + row.row.y, areas.0);
+        if let Some(body) = &row.body {
+            grid.put_cells(&body.cells, lanes_x, y + row.row.y, areas.1);
+        }
+    }
+}
+
 /// Draw the rows of `paint` on the grid, or nothing when the painter
 /// declines the window.
 fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> PaintedWindow {
@@ -368,12 +456,15 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         }
     }
     let highlights = sh.screen.highlights.borrow();
-    let pixels = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default().pixels();
     let styles = |name: &str| highlights.get(name);
     let known = |name: &str| highlights.is_set(name);
     let routes = Routes::of(&session.doc.project);
+    let kinds = match paint.kinds_shown() {
+        Ok(kinds) => kinds,
+        Err(decline) => return declined(decline),
+    };
     let sources = Sources {
-        look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes, places: &places,
+        look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes, places: &places, kinds: &kinds,
     };
     let clock = map.time.clock(&session.doc.project);
     let timing = clock.timing();
@@ -390,7 +481,8 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         cursor_clip: paint.cursor_clip,
         chosen: &chosen,
         recording: paint.recording,
-        pixels,
+        pixels: paint.pixels,
+        time: map.time,
         curve: paint.curve,
         letters: &paint.nest_letters,
     };
@@ -408,16 +500,14 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let lanes_x = x + paint.timeline_x;
     let lanes = clip.intersect(&Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.buffer.h });
     let mut grid = sh.screen.grid.borrow_mut();
-    for row in &painted {
-        grid.put_cells(&row.head.cells, heads_x, y + row.row.y, heads);
-        if let Some(body) = &row.body {
-            grid.put_cells(&body.cells, lanes_x, y + row.row.y, lanes);
-        }
-    }
+    put_rows(&mut grid, &painted, (heads_x, lanes_x, y), (heads, lanes));
+    let marks = MarksPlace { rows: &painted, heads_x, lanes_x, y, axis, width: i32::from(paint.timeline_width), height: paint.master.map_or(paint.buffer.h, |master| master.y) };
+    marks.draw(views.mark_layers("arrange"), &mut OnGrid { grid: &mut grid, at: (0, 0), area: clip }, &styles);
     let place = Place { x, y, lanes_x, timeline_width: i32::from(paint.timeline_width), heads_width: paint.timeline_x - 1, axis, scope_end: first(&look.scope_end) };
     let (caret, heads_over) = draw_fills(&mut grid, paint, place, clip, &styles);
     let folds_over = FoldsOver { paint, rows: &rows, map: &map, axis, at: (lanes_x, y), area: lanes };
     folds_over.draw(&mut grid, &session.doc.project, &look, &styles);
+    marks.draw_times(views.mark_layers("arrange"), &mut OnGrid { grid: &mut grid, at: (0, 0), area: clip }, &styles);
     let glyphs = MeterGlyphs { full: look.meter_full, half: look.meter_half, off: first(&look.meter_off), upper: first(&look.upper), ascii: look.ascii };
     let mut meters: Vec<LiveOverlay> = meters_of(&painted, paint, (heads_x, y), clip, &glyphs).into_iter().map(LiveOverlay::Meter).collect();
     meters.extend(inputs_of(&painted, &session.doc.project, (heads_x, y), clip, &look).map(LiveOverlay::Input));
