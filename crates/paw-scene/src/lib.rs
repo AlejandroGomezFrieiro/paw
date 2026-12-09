@@ -47,6 +47,8 @@ pub mod surface;
 
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod surface_tests;
 
 /// `wire_schema!(Column, ViewColumn)`: the schema of a type that serde
 /// reads from and writes as `ViewColumn` is the schema of `ViewColumn`,
@@ -328,10 +330,10 @@ fn kids_cut(node: &Node, cut: [f64; 4], rect: [f64; 4]) -> [f64; 4] {
     if matches!(node.kind, Kind::Role { .. }) { cut } else { overlap(cut, rect) }
 }
 
-/// A rectangle in units as the whole cells it covers. An edge a hair
-/// short of a cell's, as a cell placed in a plane comes back from its
-/// domain, is that cell's.
-fn whole(r: [f64; 4]) -> Rect {
+/// A rectangle in units (left, top, right, bottom) as the whole cells
+/// it covers. An edge a hair short of a cell's, as a cell placed in a
+/// plane comes back from its domain, is that cell's.
+pub fn whole(r: [f64; 4]) -> Rect {
     let cell = |v: f64| (v + 1e-3).floor() as i32;
     let (x, y) = (cell(r[0]), cell(r[1]));
     Rect { x, y, w: (cell(r[2]) - x).max(0), h: (cell(r[3]) - y).max(0) }
@@ -533,9 +535,15 @@ impl Scene {
     pub fn to_cells(&self) -> Cells {
         let (w, h) = (self.size[0].max(0.0) as u16, self.size[1].max(0.0) as u16);
         let mut cells = Cells::new(w, h);
-        let all = [0.0, 0.0, w as f64, h as f64];
-        self.cells_in(&self.root, Map::UNITS, all, &mut cells, 0);
+        self.draw_on(&mut cells);
         cells
+    }
+
+    /// Write the scene over `cells`, as [`Scene::to_cells`] writes it over
+    /// blank cells.
+    pub fn draw_on(&self, cells: &mut Cells) {
+        let all = [0.0, 0.0, cells.width as f64, cells.height as f64];
+        self.cells_in(&self.root, Map::UNITS, all, cells, 0);
     }
 
     fn cells_in(&self, keys: &[String], map: Map, cut: [f64; 4], cells: &mut Cells, depth: usize) {

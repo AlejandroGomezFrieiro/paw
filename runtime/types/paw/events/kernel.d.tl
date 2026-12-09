@@ -174,6 +174,21 @@ local record kernel
       paths: {string}
    end
 
+   record MouseHeard is Payload
+      seat: integer
+      kind: string
+      button: string
+      x: integer
+      y: integer
+      mods: string
+   end
+
+   record SurfaceCursor is Payload
+      seat: integer
+      window: integer
+      id: integer
+   end
+
    record CursorMoved is Payload
       seat: integer
       part: integer
@@ -284,6 +299,8 @@ local record kernel
    option_changed: events.Event<OptionChanged>
    scope_changed: events.Event<ScopeChanged>
    mode_changed: events.Event<ModeChanged>
+   mouse: events.Event<MouseHeard>
+   surface_cursor: events.Event<SurfaceCursor>
    changes: events.Event<Changes>
 end
 

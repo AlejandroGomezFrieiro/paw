@@ -63,6 +63,11 @@ pub(crate) struct Native {
     /// to Lua.
     #[serde(default)]
     pub roll: Option<super::RollNative>,
+    /// The window shows a surface (`paw.surface`): the kernel runs the
+    /// actions over its boxes (`box.*`, `surface.scroll`), and gives each
+    /// other key of a binding to Lua.
+    #[serde(default)]
+    pub surface: bool,
     /// The view is a text buffer: the kernel runs its motions, the edits
     /// of normal mode and `dd`, `yy`. It gives each other key of a binding
     /// to Lua.
@@ -423,6 +428,10 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
         }
+        (Some(binding), false) if native.surface => match binding.action() {
+            Some(action @ Action::Box(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
+            _ => Fed::Lua,
+        },
         (Some(binding), false) if native.mixer.is_some() => match binding.action() {
             Some(action @ Action::Mixer(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
             _ => Fed::Lua,

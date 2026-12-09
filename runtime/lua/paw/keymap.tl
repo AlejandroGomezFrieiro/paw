@@ -295,7 +295,13 @@ local record Editor
   follow: function()
   open: function(clip: ClipObject): boolean, string
 end
+--- What the keymap reads of `paw.surface`.
+local record SurfaceShows
+  shows: function(name: string): boolean
+end
+
 local record Paw is partial.Paw
+  surface: SurfaceShows
   clip: function(id: integer): ClipObject
   ui: Ui
   editor: Editor
@@ -1035,12 +1041,24 @@ local function by_keys(a: Map, b: Map): boolean
 end
 
 --- The mappings of `mode` in a view, then the global ones.
+--- The scopes of the keys of `view`, from the most specific: the view,
+--- the boxes of its surface when it shows one (`paw.surface`), then all
+--- views.
+local function scope_chain(view?: string): {string}
+  if not view then
+    return {"global"}
+  end
+  local surface = paw.surface
+  if surface and surface.shows(view) then
+    return {view, "surface", "global"}
+  end
+  return {view, "global"}
+end
+
 local function scope_lists(mode: Mode, view: string): {{Map}}
   local out: {{Map}} = {}
-  for _, scope in ipairs({view or false, "global"} as {string}) do
-    if scope then
-      out[#out + 1] = maps_of(mode, scope)
-    end
+  for _, scope in ipairs(scope_chain(view)) do
+    out[#out + 1] = maps_of(mode, scope)
   end
   return out
 end
@@ -1128,10 +1146,10 @@ function M.scopes(): {string}
 end
 
 --- The scopes of `scopes()` without the part of the view at the cursor:
---- the focused view, then all views.
+--- the focused view, the boxes of its surface when it shows one, then all
+--- views.
 function M.view_scopes(): {string}
-  local name = paw.ui.focused
-  return name and {name, "global"} or {"global"}
+  return scope_chain(paw.ui.focused)
 end
 
 --- Every mapping that can be typed while `view` has focus, each once:
@@ -1144,7 +1162,7 @@ function M.all(view: string): {KeyAll}
   -- A part of the view the cursor is in comes first: its keys win.
   if view == paw.ui.focused then
     local sub = M.scopes()
-    for i = 1, #sub - 2 do
+    for i = 1, #sub - #M.view_scopes() do
       for _, mode in ipairs({"n", "x", "i"} as {Mode}) do
         local list: {Map} = {}
         for _, map in ipairs(maps_of(mode, sub[i])) do
