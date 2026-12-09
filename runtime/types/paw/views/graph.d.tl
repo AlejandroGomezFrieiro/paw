@@ -33,6 +33,7 @@ local record Line
   from_end: types.WireEnd
   to_end: types.WireEnd
   port: integer
+  box: integer
 end
 local record Model
   key: string
@@ -42,6 +43,7 @@ local record Model
   stops: {integer}
   vcas: {Item}
   moved_by: {integer: {string}}
+  wire_of: {integer: Line}
 end
 local enum Making
   "wire"
@@ -56,11 +58,10 @@ end
 local record Graph is contracts.View
   scope: integer
   cursor: integer
-  wire: integer
+  focus: integer
   filter: graph.Filter
   control: boolean
   pane: boolean
-  scroll: integer
   width: integer
   mode: Mode
   zoomed: boolean

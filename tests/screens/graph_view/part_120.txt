@@ -1,15 +1,15 @@
-▌ Graph  Bass  strip #NNNN, 1 lane, 2 inserts, 1 send                                                  Bass gain 0.0 dB
- Bass › strip #NNNN  ↯ key from @Kick  ◆ Rhythm  → @Master
+▌ Graph  Bass  strip #NNNN, 1 lane, 2 inserts, 1 send
+ Bass › strip #NNNN  ↯ key from @Kick  ◆ Rhythm  → @Master                                             Bass gain 0.0 dB
 in                                                           out            │ chain 2 "Bass" rev=NNNNNNNN
-♩ Notes   ────▶ ▌Bass             strip #NNNN  ──┬─────────▶ @Master        │▸strip #NNNN
+♩ Notes   ────▶ ▌Bass             strip #NNNN  ──┬─────────▶ @Master        │ strip #NNNN
                   Synth                 #NNNN    │                          │   synth #NNNN
 @Kick     ┄┄┄┄▷   Compressor ↯          #NNNN    │                          │   compressor #NNNN key=@"Kick"
             ┌┄▷   fader 0.0 dB        pan C      │                          │ send #s1 level=-9dB
-◆ Rhythm  ┄┄┘                                    └─◇-9.0───▶ @Reverb        │▸"Notes" -> #NNNN
-                                                                            │▸#NNNN -> #s1
-                                                                            │▸@"Rhythm" -> #NNNN.gain
+◆ Rhythm  ┄┄┘                                    └─◇-9.0───▶ @Reverb        │ "Notes" -> #NNNN
+                                                                            │ #NNNN -> #s1
+                                                                            │ @"Rhythm" -> #NNNN.gain
                                                                             │ #s1 -> @"Reverb"
-                                                                            │▸#NNNN -> @"Master"
+                                                                            │ #NNNN -> @"Master"
                                                                             │
                                                                             │
                                                                             │

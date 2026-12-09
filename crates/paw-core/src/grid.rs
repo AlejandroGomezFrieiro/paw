@@ -829,6 +829,10 @@ pub(crate) struct Highlights {
     resolved: [Vec<Style>; 2],
     /// The name of each number, to make `resolved` again.
     names: Vec<String>,
+    /// A number that each change of a group makes larger: a cache of
+    /// cells drawn from the groups keeps it, and draws again when it
+    /// changed.
+    revision: u64,
 }
 
 /// The number of a highlight group (`Highlights::id`).
@@ -846,12 +850,14 @@ impl Highlights {
         self.groups.insert(name.to_string(), highlight);
         self.full.remove(name);
         self.resolve();
+        self.revision += 1;
     }
 
     /// Set a group's 24-bit form beside the one the terminal is shown.
     pub(crate) fn set_full(&mut self, name: &str, highlight: Highlight) {
         self.full.insert(name.to_string(), highlight);
         self.resolve();
+        self.revision += 1;
     }
 
     /// The number of the group `name`, the same for as long as paw runs. A
@@ -882,6 +888,13 @@ impl Highlights {
             styles.clear();
             styles.extend(self.names.iter().map(|name| Self::lookup(&self.groups, &self.full, full == 1, name)));
         }
+    }
+
+    /// What the styles of the groups depend on: the revision of the table,
+    /// and whether it reads the 24-bit forms. Two equal values give the
+    /// same style for each group.
+    pub(crate) fn revision(&self) -> (u64, bool) {
+        (self.revision, self.full_colour)
     }
 
     /// Whether the group `name` is set, in either form.

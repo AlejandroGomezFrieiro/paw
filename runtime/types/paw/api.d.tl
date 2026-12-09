@@ -661,6 +661,7 @@ local record api
    surface_cursor: function(window: integer): integer
    surface_cursor_set: function(window: integer, id: integer): boolean
    surface_forget: function(view: string)
+   surface_make: function(window: integer, view: string, width: integer, height: integer)
    surface_pushed: function(view: string): boolean
    surface_select: function(window: integer, ids: {integer})
    surface_set: function(view: string, surface: types.Surface)
