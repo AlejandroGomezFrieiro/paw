@@ -1,10 +1,10 @@
 ---
 id: TASK-726
 title: The graph view as a surface
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T21:03:00Z'
-updated_date: '2026-12-09T12:34:00Z'
+updated_date: '2026-12-09T21:49:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -44,4 +44,6 @@ D6c, step 7 of the design of D6 (ADR 0154, decision 10), with the contract chang
 
 <!-- SECTION:NOTES:BEGIN -->
 12-09 plan: the contract of 0154 lacked highlight groups in nodes, a beam for box.down/up, a set of kinds and a first cursor. ADR 0156 accepted 12-09 (the value of the node moves from the title bar to the second row). One ticket builds 0156 and the graph.
+
+On main in merge feb4b2c784e1a2 (2026-12-09), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
