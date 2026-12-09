@@ -94,7 +94,8 @@ fn loud_points(reading: &Reading<'_>, n: usize, span: (f64, f64)) -> Vec<usize> 
 fn the_clicks_of_a_take_land_in_the_points_of_their_beats() {
     let plain = || reading(None);
     let looped = |start| reading(Some((start, 2.0)));
-    let rows: Vec<(&str, Reading<'static>, (f64, f64), &[usize])> = vec![
+    type Row = (&'static str, Reading<'static>, (f64, f64), &'static [usize]);
+    let rows: Vec<Row> = vec![
         ("the whole clip", plain(), (0.0, 4.0), &[0, 4]),
         ("a window that starts before the clip", plain(), (-1.0, 3.0), &[2, 6]),
         ("a window that ends past the clip", plain(), (2.0, 6.0), &[0]),

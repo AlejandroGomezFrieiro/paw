@@ -123,6 +123,13 @@ impl PartialEq for Shown {
     }
 }
 
+/// How a timeline shows the waveforms of its audio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Waves {
+    Cells,
+    Pictures,
+}
+
 /// What the cells of the timeline of a row were drawn from.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Stamp {
@@ -152,8 +159,8 @@ pub(super) struct Stamp {
     lanes_open: bool,
     /// How the curves are drawn.
     curve: CurveGlyphs,
-    /// The waveforms are pictures under the cells, not cells.
-    pixels: bool,
+    /// Whether the waveforms are cells or pictures under the cells.
+    waves: Waves,
 }
 
 impl Stamp {
@@ -318,7 +325,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         blocks: row.blocks.iter().map(|block| (block.from, block.to, block.shift)).collect(),
         lanes_open: row.lanes_open,
         curve: timeline.curve,
-        pixels: timeline.pixels,
+        waves: if timeline.pixels { Waves::Pictures } else { Waves::Cells },
     })
 }
 
