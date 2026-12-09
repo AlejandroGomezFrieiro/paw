@@ -5724,6 +5724,22 @@
     ],
     "type": "object"
   },
+  "KindLook": {
+    "description": "What the head of a part shows of a kind that an extension defines: its\nletter, and whether the kind names a head of its own that a registry\nholds (then Lua draws the head).",
+    "properties": {
+      "head": {
+        "default": false,
+        "type": "boolean"
+      },
+      "letter": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "letter"
+    ],
+    "type": "object"
+  },
   "Lane": {
     "description": "A lane as `paw.api.lane_get` gives it, without its points.",
     "properties": {
@@ -8983,6 +8999,13 @@
         "minimum": 0,
         "type": "integer"
       },
+      "kinds": {
+        "additionalProperties": {
+          "$ref": "#/$defs/KindLook"
+        },
+        "description": "Each kind of part that an extension defines, by the name of the\nkind.",
+        "type": "object"
+      },
       "layers": {
         "default": false,
         "description": "An extension draws a layer over the window.",
@@ -9015,6 +9038,13 @@
         "default": false,
         "description": "A head of an extension or of the user draws a row of the window.",
         "type": "boolean"
+      },
+      "part_kinds": {
+        "description": "The kind of each part of a row that has one (`paw.part_kinds.of`).",
+        "items": {
+          "$ref": "#/$defs/PartOfKind"
+        },
+        "type": "array"
       },
       "ranges": {
         "description": "The ranges of visual mode.",
@@ -9977,6 +10007,24 @@
         "description": "The parts of this subproject, without its master."
       }
     },
+    "type": "object"
+  },
+  "PartOfKind": {
+    "description": "A part and the name of its kind.",
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "kind"
+    ],
     "type": "object"
   },
   "PartOptions": {
@@ -16583,7 +16631,7 @@
         ]
       },
       "from": {
-        "description": "The beat where a mark on the ruler starts.",
+        "description": "The beat where a mark on a stretch of time starts.",
         "format": "double",
         "type": [
           "number",
@@ -16618,7 +16666,7 @@
         "type": "string"
       },
       "to": {
-        "description": "The beat where a mark on the ruler ends: `from` if not given.",
+        "description": "The beat where a mark on a stretch of time ends: `from` if not given.",
         "format": "double",
         "type": [
           "number",

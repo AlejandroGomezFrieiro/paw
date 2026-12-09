@@ -150,8 +150,11 @@ of a part's row and its timeline from it and from the project, cell for
 cell as the Lua code draws them, and a test compares the two.
 
 The timeline is the ground with the loop and the lines of the bars, the MIDI
-and audio clips with their names, notes and waveforms, and the edges of
-the scope. The kernel also draws the row of a group, with a line over
+and audio clips with their names, notes and waveforms, the curve of the
+volume on the part of the cursor, and the edges of the scope. The name of
+a clip also shows its stretch, its shift in pitch and its modifiers, and
+the head of a frozen part shows `F`, and the head of a part that a
+frozen group holds shows `f`. The kernel also draws the row of a group, with a line over
 the time where its parts have clips and, when the group is folded, a line
 for each of its parts, and the row that stands for a closed fold of
 parts. It draws a subproject in place too: the return row with its
