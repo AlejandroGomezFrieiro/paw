@@ -78,6 +78,7 @@ impl Reactor<'_> {
         let now = self.shared.clock.now().as_ms();
         let mode = self.shared.view_state.borrow().mode();
         let row = api::row_at(self.shared, seat);
+        let waited = self.shared.keymap.borrow().seats.typing(seat).is_some();
         let fed = self.shared.keymap.borrow_mut().feed(seat, Typed { key, now, mode }, row);
         match fed {
             Fed::Lua => Ok(Taken::Lua),
@@ -118,7 +119,9 @@ impl Reactor<'_> {
                 }
                 let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
                 self.noted(&binding, &typed, key, source);
-                if moves {
+                if moves && waited {
+                    api::ask_move_ending_wait(self.shared);
+                } else if moves {
                     api::ask_move(self.shared);
                 } else {
                     api::ask_redraw(self.shared);

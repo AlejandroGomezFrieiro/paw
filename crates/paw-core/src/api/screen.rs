@@ -45,6 +45,10 @@ pub(crate) struct Screen {
     /// next frame draws the window with the keyboard again from what the
     /// kernel kept of it (`paw._kernel.moved`), not the whole screen.
     pub moved: Cell<Option<u64>>,
+    /// The move in `moved` ended keys that waited, so the rows that Lua
+    /// describes (the status line, the command row) show keys that no
+    /// longer wait: the frame of the move asks Lua to describe them again.
+    pub moved_ends_wait: Cell<bool>,
     /// The frame `ui_frame_snapshot` drew last, for tests.
     pub snapshot: RefCell<Option<Grid>>,
     /// Areas of frames kept by name to be put back on later ones
@@ -120,6 +124,7 @@ impl Default for Screen {
             live_dirty: Cell::new(false),
             frames: Cell::new([0; 4]),
             moved: Cell::new(None),
+            moved_ends_wait: Cell::new(false),
             snapshot: RefCell::new(None),
             kept_cells: RefCell::default(),
             kept_windows: RefCell::default(),
@@ -319,6 +324,12 @@ pub(crate) fn ask_move(sh: &Shared) {
     sh.screen.moved.set(Some(sh.view_state.borrow().seat()));
     sh.screen.redraws.set(sh.screen.redraws.get() + 1);
     sh.screen.move_redraws.set(sh.screen.move_redraws.get() + 1);
+}
+
+/// [`ask_move`] for a move that ended keys that waited (a count, a prefix).
+pub(crate) fn ask_move_ending_wait(sh: &Shared) {
+    ask_move(sh);
+    sh.screen.moved_ends_wait.set(true);
 }
 
 /// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).

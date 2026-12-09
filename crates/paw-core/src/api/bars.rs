@@ -241,7 +241,9 @@ pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
         grid.live_restore();
         grid.live_kernel_parts_before().unwrap_or_default()
     };
-    let drawn = match super::mixer::move_frame(shared) {
+    let ends_wait = shared.screen.moved_ends_wait.take();
+    let kept = if ends_wait { None } else { super::mixer::move_frame(shared) };
+    let drawn = match kept {
         Some(drawn) => Some(drawn),
         None => super::try_call_kernel(lua, shared, Entry::Moved, ())?,
     };

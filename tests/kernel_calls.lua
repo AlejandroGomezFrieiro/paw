@@ -2816,3 +2816,42 @@ test("d of visual mode in one turn leaves the project and the registers that Lua
     eq({ visual_operated(), burst.key }, { plain, 0 }, keys .. ": one turn, the same project and registers")
   end
 end)
+
+local count_views = {
+  mixer = function() mixer_song() end,
+  arrange = function()
+    song()
+    paw.ui.focus("arrange")
+    T.input({})
+  end,
+  roll = function()
+    local t = T.three_clips()
+    T.after(function()
+      paw.ui.views:get("pianoroll").clip_id = nil
+      paw.ui.hide("pianoroll")
+      paw.ui.focus("arrange")
+    end)
+    paw.cursor.set_part(t)
+    paw.cursor.set_beat(4)
+    T.keys("<CR>")
+    T.input({})
+  end,
+}
+
+test("a key with a count shows the status rows of a whole frame once the motion ran", function()
+  for _, row in ipairs({
+    { "arrange", "2j" },
+    { "arrange", "3k" },
+    { "arrange", "10j" },
+    { "roll", "2j" },
+    { "roll", "3k" },
+    { "roll", "10j" },
+    { "mixer", "2j" },
+    { "mixer", "3k" },
+    { "mixer", "10j" },
+  }) do
+    count_views[row[1]]()
+    T.input(row[2])
+    eq(rows_other_than_a_whole_frame(), {}, row[2] .. " in the " .. row[1] .. ": the rows other than a whole frame")
+  end
+end)
