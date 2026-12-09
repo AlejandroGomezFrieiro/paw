@@ -235,6 +235,8 @@ impl Kernel {
             keymap: RefCell::default(),
             control_reads: RefCell::default(),
             pickers: RefCell::default(),
+            ex_names: RefCell::default(),
+            prompts: RefCell::default(),
             calls: Default::default(),
             rows: RefCell::default(),
             cmdline_seats: Default::default(),

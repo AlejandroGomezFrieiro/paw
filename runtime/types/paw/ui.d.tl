@@ -71,6 +71,7 @@ local record InputOptions
   ghost: string
   select: boolean
   still: boolean
+  ex: boolean
 end
 local record AskOptions
   label: string

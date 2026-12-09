@@ -81,6 +81,8 @@ local record schema
     "stripe"
     "chips"
     "timeline"
+    "strip"
+    "meter"
   end
 
   enum ControlType
@@ -109,6 +111,33 @@ local record schema
   enum EditorState
     "open"
     "closed"
+  end
+
+  enum ExAddressKind
+    "bar"
+    "beat"
+    "cursor"
+    "last"
+    "mark"
+  end
+
+  enum ExPartKind
+    "number"
+    "cursor"
+    "last"
+  end
+
+  enum ExPartsKind
+    "all"
+    "named"
+    "selection"
+    "span"
+  end
+
+  enum ExTimeKind
+    "whole"
+    "selection"
+    "span"
   end
 
   enum Gesture
@@ -235,6 +264,14 @@ local record schema
     "cc14"
   end
 
+  enum MixerRowKind
+    "insert"
+    "send"
+    "volume"
+    "pan"
+    "toggle"
+  end
+
   enum Mode
     "n"
     "x"
@@ -326,6 +363,31 @@ local record schema
     "live"
     "kernel"
     "bake"
+  end
+
+  enum PromptCompletion
+    "none"
+    "lua"
+    "ex"
+  end
+
+  enum PromptDraws
+    "whole"
+    "line"
+  end
+
+  enum PromptPreview
+    "none"
+    "each"
+    "ex"
+  end
+
+  enum PromptReadKind
+    "moved"
+    "edited"
+    "chose"
+    "enter"
+    "closes"
   end
 
   enum Quantize
@@ -1012,6 +1074,73 @@ local record schema
     y: integer
   end
 
+  record ExAddress
+    bar: integer
+    beat: integer
+    kind: ExAddressKind
+    name: string
+    offsets: {ExOffset}
+    song: boolean
+    text: string
+  end
+
+  record ExCommand
+    args: string
+    bang: boolean
+    name: string
+    register: string
+    steps: integer
+  end
+
+  record ExName
+    completes: boolean
+    desc: string
+    name: string
+    previews: boolean
+  end
+
+  record ExOffset
+    by: integer
+    from: integer
+    to: integer
+  end
+
+  record ExPart
+    by: integer
+    kind: ExPartKind
+    number: integer
+    text: string
+  end
+
+  record ExParts
+    first: ExPart
+    kind: ExPartsKind
+    last: ExPart
+    name: string
+    text: string
+  end
+
+  record ExRange
+    count: integer
+    parts: ExParts
+    parts_stop: integer
+    stop: integer
+    time: ExTime
+  end
+
+  record ExTime
+    first: ExAddress
+    kind: ExTimeKind
+    second: ExAddress
+    text: string
+  end
+
+  record ExWord
+    key: string
+    quoted: boolean
+    value: string
+  end
+
   record FieldTest
     field: TestField
     op: TestOp
@@ -1275,6 +1404,8 @@ local record schema
     animate: integer
     box_press: integer
     close_turn: integer
+    cmdline_changed: integer
+    cmdline_enter: integer
     cmdline_key: integer
     cmdline_paste: integer
     cursor_reads: integer
@@ -1533,6 +1664,76 @@ local record schema
     own: boolean
   end
 
+  record MixerHere
+    field: string
+    index: integer
+    kind: MixerRowKind
+  end
+
+  record MixerHit
+    action: MixerHitAction
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record MixerHitAction
+    flag: string
+    index: integer
+    kind: string
+    part: integer
+  end
+
+  record MixerNative
+    window: integer
+  end
+
+  record MixerPlaced
+    chip_gap: integer
+    chips: integer
+    compact: integer
+    devices: integer
+    fader: integer
+    flags: {string}
+    id: integer
+    output: integer
+    pan: integer
+    pan_w: integer
+    rows: integer
+    sends: integer
+    slots: integer
+    vol: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record MixerRect
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  record MixerRow
+    field: string
+    index: integer
+    key: string
+    kind: MixerRowKind
+  end
+
+  record MixerWindow
+    body: MixerRect
+    chosen: {integer}
+    clip: MixerRect
+    cursor_part: integer
+    here: MixerHere
+    master_colour: string
+    rows: integer
+    scroll: integer
+  end
+
   record Modifier
     kind: string
     off: boolean
@@ -1564,6 +1765,7 @@ local record schema
   record Native
     clip_length: number
     hint_delay: number
+    mixer: MixerNative
     ripple: boolean
     roll: RollNative
     scopes: {string}
@@ -1793,6 +1995,16 @@ local record schema
     timeline_width: integer
     timeline_x: integer
     window: integer
+  end
+
+  record PaintedMixer
+    declined: string
+    hits: {MixerHit}
+    live: integer
+    scroll: integer
+    shown: integer
+    strips: {MixerPlaced}
+    sw: integer
   end
 
   record PaintedRow
@@ -2185,6 +2397,46 @@ local record schema
     kind: WireKind
     store: boolean
     to: WireEnd
+  end
+
+  record PromptHeard
+    lua: boolean
+    refresh: boolean
+  end
+
+  record PromptMatch
+    desc: string
+    label: string
+    text: string
+  end
+
+  record PromptOpen
+    complete: PromptCompletion
+    draws: PromptDraws
+    history: {string}
+    preview: PromptPreview
+    prompt: string
+    reads: boolean
+    selected: boolean
+    text: string
+  end
+
+  record PromptRead
+    kind: PromptReadKind
+    refresh: boolean
+  end
+
+  record PromptState
+    after: string
+    before: string
+    chosen: integer
+    first: integer
+    level: string
+    matches: {PromptMatch}
+    note: string
+    prompt: string
+    selected: boolean
+    total: integer
   end
 
   record Range
@@ -2878,6 +3130,10 @@ local record schema
     type CurveGlyphs = CurveGlyphs
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type ExAddressKind = ExAddressKind
+    type ExPartKind = ExPartKind
+    type ExPartsKind = ExPartsKind
+    type ExTimeKind = ExTimeKind
     type Gesture = Gesture
     type Grammar = Grammar
     type GrowShape = GrowShape
@@ -2894,6 +3150,7 @@ local record schema
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
     type MidiOutForm = MidiOutForm
+    type MixerRowKind = MixerRowKind
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
@@ -2909,6 +3166,10 @@ local record schema
     type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
+    type PromptCompletion = PromptCompletion
+    type PromptDraws = PromptDraws
+    type PromptPreview = PromptPreview
+    type PromptReadKind = PromptReadKind
     type Quantize = Quantize
     type RegionKind = RegionKind
     type RegionMade = RegionMade
@@ -2988,6 +3249,15 @@ local record schema
     type EditNotice = EditNotice
     type EditedClip = EditedClip
     type EventInput = EventInput
+    type ExAddress = ExAddress
+    type ExCommand = ExCommand
+    type ExName = ExName
+    type ExOffset = ExOffset
+    type ExPart = ExPart
+    type ExParts = ExParts
+    type ExRange = ExRange
+    type ExTime = ExTime
+    type ExWord = ExWord
     type FieldTest = FieldTest
     type Fold = Fold
     type FoldRow = FoldRow
@@ -3051,6 +3321,14 @@ local record schema
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
+    type MixerHere = MixerHere
+    type MixerHit = MixerHit
+    type MixerHitAction = MixerHitAction
+    type MixerNative = MixerNative
+    type MixerPlaced = MixerPlaced
+    type MixerRect = MixerRect
+    type MixerRow = MixerRow
+    type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
     type MovedCursor = MovedCursor
@@ -3082,6 +3360,7 @@ local record schema
     type OperatorRegion = OperatorRegion
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
+    type PaintedMixer = PaintedMixer
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo
@@ -3120,6 +3399,11 @@ local record schema
     type ProjectFile = ProjectFile
     type ProjectGraph = ProjectGraph
     type ProjectWire = ProjectWire
+    type PromptHeard = PromptHeard
+    type PromptMatch = PromptMatch
+    type PromptOpen = PromptOpen
+    type PromptRead = PromptRead
+    type PromptState = PromptState
     type Range = Range
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead

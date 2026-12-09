@@ -123,6 +123,61 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   end
 end)
 
+test("a move in the mixer draws its frame in the kernel with no call of a key or a whole frame of Lua", function()
+  for _, row in ipairs({
+    { "", "j" },
+    { "", "k" },
+    { "", "l" },
+    { "", "h" },
+    { "j", "k" },
+    { "l", "j" },
+    { "play", "j" },
+    { "play", "l" },
+    { "group", "l" },
+  }) do
+    local parts = song()
+    parts[1]:add_device("eq")
+    paw.ui.show("mixer")
+    paw.ui.focus("mixer")
+    paw.cmd("view.only")
+    for word in row[1]:gmatch("%S+") do
+      if setups[word] then
+        setups[word](parts)
+      else
+        T.input(word)
+      end
+    end
+    paw.cursor.set_part(parts[1].id)
+    T.input({})
+    local before = api.ui_frames().moved
+    local calls = T.input(row[2])
+    eq(
+      { calls.key, calls.render, api.ui_frames().moved - before },
+      { 0, 0, 1 },
+      row[1] .. " " .. row[2] .. " in the mixer: no key and no whole frame of Lua, one frame of the move"
+    )
+  end
+end)
+
+test("a motion of the mixer runs in the kernel and goes where Lua goes", function()
+  for _, keys in ipairs({ "jjj", "4j", "kkk", "jjjjjjjjj", "jjl", "jjjjjjll", "lljjjjh", "$k", "3jlk" }) do
+    local got = {}
+    for _, feed in ipairs({ T.input, T.keys }) do
+      local parts = song()
+      parts[1]:add_device("eq")
+      parts[1]:add_device("delay")
+      api.part_set(parts[1].id, "sends", { { target = parts[3].id, level = -6 } })
+      paw.ui.show("mixer")
+      paw.ui.focus("mixer")
+      paw.cmd("view.only")
+      paw.cursor.set_part(parts[1].id)
+      feed(keys)
+      got[#got + 1] = { api.part_get(paw.cursor.part_id(), "name"), require("paw.mixer_rows").current().key }
+    end
+    eq(got[1], got[2], keys .. " in the mixer through the kernel, then through Lua")
+  end
+end)
+
 test("a key after a message of the arrange view runs in the kernel and leaves the message", function()
   local rows = {
     { what = "an info", say = function() paw.notify("saved") end },
@@ -517,6 +572,133 @@ test("a key after a key of Lua in the same turn goes to Lua", function()
   eq({ #api.part_list(), paw.cursor.part().name, paw.keymap.pending() }, { 1, "C", "" }, "dj deleted A and B")
 end)
 
+test("the kernel reads a command line until Enter, then Lua runs its command once", function()
+  local t = T.three_clips()
+  local b = t:clips()[2]
+  b:set_note(2, { start = 1.3 })
+  api.undo_checkpoint()
+  local runs = 0
+  local handle = paw.on("command.pre", function(e)
+    if e.command == "quantize" then runs = runs + 1 end
+  end)
+  T.after(function()
+    paw.off(handle)
+    paw.keymap.feed("<Esc><Esc>")
+    paw.ui.views:get("pianoroll").clip_id = nil
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(4)
+  T.keys("<CR>")
+  local before = #api.undo_tree().states
+  T.input(":")
+  local typed = T.input("quantize 1/4", { one_turn = true })
+  eq({ typed.key, typed.cmdline_changed, runs }, { 0, 0, 0 }, "the kernel read each key of the line")
+  eq(require("paw.views.cmdline").state().before, "quantize 1/4", "the line holds what was typed")
+  local enter = T.input("<CR>")
+  eq({ enter.key, enter.cmdline_enter, runs }, { 0, 1, 1 }, "Enter ran the command once")
+  local starts = {}
+  for _, n in ipairs(b:notes()) do
+    starts[#starts + 1] = n.start
+  end
+  table.sort(starts)
+  eq(starts[2], 1, "the note at 1.3 is on the beat")
+  eq(#api.undo_tree().states, before + 1, "the line is one undo step")
+end)
+
+test("a key of the command line that the kernel cannot read goes to Lua", function()
+  song()
+  T.input(":")
+  local calls = T.input("5,8", { one_turn = true })
+  eq(
+    { calls.key, calls.cmdline_changed },
+    { 2, 1 },
+    "the range went to the preview, then Lua read the keys of the turn"
+  )
+  local escaped = T.input("<Esc>")
+  eq({ escaped.key, require("paw.views.cmdline").state() }, { 1, nil }, "Escape went to Lua and closed the line")
+end)
+
+test("the line that the kernel read is run again by @: and by the dot of the command", function()
+  local t = T.three_clips()
+  local b = t:clips()[2]
+  local runs = 0
+  local handle = paw.on("command.pre", function(e)
+    if e.command == "quantize" then runs = runs + 1 end
+  end)
+  T.after(function()
+    paw.off(handle)
+    paw.keymap.feed("<Esc><Esc>")
+    paw.ui.views:get("pianoroll").clip_id = nil
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(4)
+  T.keys("<CR>")
+  local function second_note_start() return b:notes()[2].start end
+  for _, again in ipairs({ "@:", "." }) do
+    b:set_note(2, { start = 1.3 })
+    T.input(":")
+    T.input("quantize 1/4<CR>")
+    local after_line = runs
+    b:set_note(2, { start = 1.3 })
+    T.input(again)
+    eq({ runs - after_line, second_note_start() }, { 1, 1 }, again .. " typed the line again")
+  end
+end)
+
+test("a range left lit by a start text is put out when the line is cleared", function()
+  song()
+  T.input("V")
+  T.input(":")
+  local function lit()
+    local s = paw.ex.shown()
+    return s ~= nil and (s.from ~= nil or s.parts ~= nil)
+  end
+  eq(lit(), true, "the range of the selection shows in the views")
+  T.input("<C-u>")
+  eq(lit(), false, "an empty line lights nothing")
+  T.input("<Esc>")
+end)
+
+test("a prompt with many candidates gives Lua only the ten in view", function()
+  local cmdline = require("paw.views.cmdline")
+  local list = {}
+  for n = 1, 5000 do
+    list[n] = string.format("item%04d", n)
+  end
+  cmdline.open({ prompt = "pick: ", complete = function() return list end }, function() end)
+  T.after(function() T.keys("<Esc>") end)
+  T.input("<Tab>")
+  local shown = api.cmdline_state()
+  eq({ #shown.matches, shown.total, shown.first, shown.chosen }, { 10, 5000, 1, 1 }, "the first candidate is chosen")
+  for _ = 1, 14 do
+    T.input("<Tab>")
+  end
+  shown = api.cmdline_state()
+  eq(
+    { #shown.matches, shown.first, shown.chosen, shown.matches[#shown.matches].text },
+    { 10, 6, 15, "item0015" },
+    "the window follows the chosen one"
+  )
+  eq(api.cmdline_text(), "item0015", "the text comes alone")
+end)
+
+test("a command defined while the command line is open completes at the next key", function()
+  song()
+  T.input(":")
+  T.after(function()
+    paw.commands.specs:remove("zzfresh")
+    T.keys("<Esc>")
+  end)
+  paw.command("zzfresh", function() end, { desc = "A command of this test" })
+  T.input("zzfr")
+  local shown = api.cmdline_state()
+  eq(shown.matches[1] and shown.matches[1].text, "zzfresh", "the kernel completes the new name")
+end)
+
 test("a key of the user wins over the key of an extension that loads after it", function()
   local dir = T.scratch .. "/keyorigin"
   os.execute("mkdir -p '" .. dir .. "'")
@@ -562,7 +744,7 @@ test("a key gives the same counts after an earlier frame of another view with li
       { 0, 0, 1 },
       "the kernel takes both keys: g waits and draws only the live parts, gg draws the move alone",
     },
-    { "mixer", { 2, 1, 1 }, "Lua takes both keys in the mixer" },
+    { "mixer", { 1, 1, 1 }, "the kernel waits on g, and Lua takes gg in the mixer" },
   }) do
     local view, want, what = case[1], case[2], case[3]
     two_parts()
@@ -1158,6 +1340,8 @@ test("each entry point of paw._kernel has one row in the table of the kernel, wi
     operator = "input",
     replay = "input",
     pick_moved = "guarded",
+    cmdline_changed = "input",
+    cmdline_enter = "input",
     paste = "input",
     cmdline_paste = "reserved",
     mouse = "input",
@@ -1542,3 +1726,116 @@ test("the key after a message of the piano roll takes the message away with no L
   local calls = T.input("l")
   eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
 end)
+
+--- The notes of the clip of the roll as `pitch@start/velocity`, in order,
+--- and the pitch of the cursor.
+local function notes_and_cursor(roll)
+  local notes = {}
+  for _, n in ipairs(paw.parts()[1]:clips()[1]:notes()) do
+    notes[#notes + 1] = ("%d@%g/%d"):format(n.pitch, n.start, n.velocity)
+  end
+  table.sort(notes)
+  return { table.concat(notes, " "), roll.pitch }
+end
+
+for _, row in ipairs({
+  { "+" },
+  { "-" },
+  { "3+" },
+  { "<C-a>" },
+  { "2<C-x>" },
+  { "]" },
+  { "[" },
+  { "5]", what = "] with a count stops at the loudest" },
+  { "20[", what = "[ with a count stops at the softest" },
+  { "+", what = "on a row with no note", pitch = 70 },
+  { "+", what = "at the highest pitch", notes = { { pitch = 127, start = 0, length = 1 } }, pitch = 127 },
+  { "-", what = "on the second note of a chord", pitch = 62, beat = 1 },
+  { "+.", what = ". after + moves the note again" },
+  { "].", what = ". after ] makes the note louder again" },
+  { "2<C-a>.", what = ". after Ctrl-a with a count" },
+  { "99999999999+", what = "+ with a huge count stops at the highest pitch" },
+  { "99999999999]", what = "] with a huge count stops at the loudest" },
+}) do
+  local keys = row[1]
+  local what = row.what or keys
+  test("a key of the value of a note in the piano roll runs in the kernel as in Lua: " .. what, function()
+    local function ready()
+      local roll = roll_on_riff(false, row.notes or ROLL_NOTES)
+      roll.pitch = row.pitch or 60
+      roll.tick = (4 + (row.beat or 0)) * paw.timegrid.TPQ
+      roll.want = roll.tick
+      api.change_set({ kind = "keys", keys = { "k" } })
+      return roll
+    end
+    local roll = ready()
+    local before = notes_and_cursor(roll)
+    T.keys(keys)
+    local lua = notes_and_cursor(roll)
+    roll = ready()
+    local calls = T.input(keys)
+    eq({ notes_and_cursor(roll), calls.key }, { lua, 0 }, what .. ": the kernel does what Lua does, with no key call")
+    if lua[1] ~= before[1] and not keys:find(".", 1, true) then
+      T.input("u")
+      eq(notes_and_cursor(roll)[1], before[1], what .. ": one u puts the note back")
+    end
+  end)
+end
+
+--- Each row: the keys before, the keys of the undo tree, the parts left,
+--- and what the message says. `added` makes a step with no key and no
+--- label first.
+for _, case in ipairs({
+  { "ggdd", "u", 3, "undid Delete" },
+  { "ggdddd", "2u", 3, "undid Delete, Delete" },
+  { "ggddu", "<C-r>", 2, "redid Delete" },
+  { "999u", "u", 0, "nothing to undo" },
+  { "ggddu", "3<C-r>", 2, "redid Delete" },
+  { "", "u", 3, "undid a change", added = true },
+}) do
+  test("u and Ctrl-r run in the kernel and say what they moved: " .. case[1] .. " then " .. case[2], function()
+    song()
+    api.undo_checkpoint()
+    if case.added then
+      paw.add_part({ name = "D" })
+      api.undo_checkpoint()
+    end
+    T.input(case[1])
+    local calls = T.input(case[2])
+    local said = paw.ui.message or {}
+    eq(
+      { #paw.parts(), calls.key, said.text, said.level },
+      { case[3], 0, case[4], "info" },
+      case[1] .. " then " .. case[2]
+    )
+  end)
+end
+
+test("u in the kernel puts the cursor where u in Lua puts it", function()
+  local function after(run)
+    song()
+    api.undo_checkpoint()
+    T.input("jddG")
+    run("u")
+    return { #paw.parts(), paw.cursor.index(), paw.cursor.tick, paw.keymap.mode }
+  end
+  eq(after(T.input), after(T.keys), "the parts, the cursor and the mode after u")
+end)
+
+--- Each row: the event that a handler listens for, the keys before, and
+--- the key that goes to Lua.
+for _, case in ipairs({
+  { "undo", "ggdd", "u" },
+  { "redo", "ggddu", "<C-r>" },
+  { "*", "ggdd", "u" },
+}) do
+  test("u and Ctrl-r go to Lua while a handler listens: " .. case[1], function()
+    song()
+    T.input(case[2])
+    local heard = 0
+    local handle = paw.on(case[1], function() heard = heard + 1 end)
+    local calls = T.input(case[3])
+    paw.off(handle)
+    eq({ calls.key, heard > 0 }, { 1, true }, "a handler of " .. case[1] .. " hears " .. case[3])
+  end)
+end

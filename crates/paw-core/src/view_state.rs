@@ -172,10 +172,16 @@ struct Seat {
     columns: Told<BeatColumns>,
     jumps: Jumps,
     rolls: RollWindows,
+    /// The key of the row of the strip of the cursor in each window of
+    /// the mixer (`crate::mixer::rows`).
+    mixer_rows: HashMap<WindowId, String>,
     /// The mode of the keymap. A change that the kernel makes is told at
     /// the end of the turn; Lua tells its own changes itself.
     mode: Told<Mode>,
 }
+
+/// How many windows of the mixer keep a row at most in one seat.
+const MIXER_ROWS_MAX: usize = 256;
 
 impl Seat {
     /// A new seat: the cursor of `instance`, its scopes as told, its
@@ -193,6 +199,7 @@ impl Seat {
             columns: Told::new(instance.map(|instance| instance.columns.now).unwrap_or_default()),
             jumps: Jumps::default(),
             rolls: RollWindows::default(),
+            mixer_rows: HashMap::new(),
             mode: Told::new(Mode::Normal),
         }
     }
@@ -549,6 +556,42 @@ impl ViewStates {
         }
     }
 
+    /// The key of the row of the strip of the cursor in the window
+    /// `window` of the mixer: `volume` until a key moves it.
+    pub(crate) fn mixer_row(&self, window: WindowId) -> &str {
+        self.seats.get(&self.seat).and_then(|seat| seat.mixer_rows.get(&window)).map_or("volume", String::as_str)
+    }
+
+    /// Put the cursor of the window `window` of the mixer on the row of
+    /// `key`.
+    /// False when the seat keeps a row for [`MIXER_ROWS_MAX`] windows
+    /// already and `window` is not one of them.
+    pub(crate) fn set_mixer_row(&mut self, window: WindowId, key: String) -> bool {
+        if self.mixer_row(window) == key {
+            return true;
+        }
+        let rows = &mut self.seat_mut().mixer_rows;
+        if rows.len() >= MIXER_ROWS_MAX && !rows.contains_key(&window) {
+            return false;
+        }
+        rows.insert(window, key);
+        self.view_revision += 1;
+        true
+    }
+
+    /// Give the window `to` of the mixer the row of the window `from`.
+    pub(crate) fn copy_mixer_row(&mut self, from: WindowId, to: WindowId) -> bool {
+        let key = self.mixer_row(from).to_owned();
+        self.set_mixer_row(to, key)
+    }
+
+    /// Forget the row of a window of the mixer that closed.
+    pub(crate) fn forget_mixer_row(&mut self, window: WindowId) {
+        if self.seat_mut().mixer_rows.remove(&window).is_some() {
+            self.view_revision += 1;
+        }
+    }
+
     /// The vertical zoom of the window `window` in the seat whose turn it
     /// is, or none when its rows are as the options say.
     pub(crate) fn zoom(&self, window: WindowId) -> Option<&VZoom> {
@@ -755,6 +798,13 @@ impl ViewStates {
     /// True if a Lua listener of the event `name` or of its family exists.
     pub(crate) fn listens(&self, name: &str) -> bool {
         self.listened.hears(name)
+    }
+
+    /// True if a Lua listener of the event `name`, of its family or of
+    /// every event (`*`) exists: a key that Lua runs sends `name`, and a
+    /// listener of `*` hears it too.
+    pub(crate) fn listens_or_every(&self, name: &str) -> bool {
+        self.listened.hears(name) || self.listened.patterns.contains("*")
     }
 
     /// A new Lua state has no listener, no window and no seat but the

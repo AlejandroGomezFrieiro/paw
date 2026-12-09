@@ -145,7 +145,8 @@ paw.ui.layer(
       c.buf:fill(c.x, c.y, c.width, 1, " ", nil)
       c.buf:text(c.x + c.width - api.str_width(text), c.y, text, "Annotation")
     end
-  end
+  end,
+  function(): boolean return next(store) ~= nil end
 )
 paw.ui.layer(
   "inspector",

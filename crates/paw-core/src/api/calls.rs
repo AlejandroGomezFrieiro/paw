@@ -168,6 +168,8 @@ entries! {
     CmdlineKey cmdline_key Reserved "a key of the command line" "A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.";
     Operator operator Input "the operator" "An operator of Lua, or one that the kernel cannot run, on the region that the kernel found.";
     Replay replay Input "the keys of a macro" "The keys of a macro or of `.` from the first one that the kernel cannot take.";
+    CmdlineChanged cmdline_changed Input "a prompt" "A key that the kernel read in a prompt changed its text, and Lua hears the change: it finds the completions or shows what the line acts on.";
+    CmdlineEnter cmdline_enter Input "running a prompt" "Enter in a prompt whose keys the kernel reads: the prompt runs its text.";
     PickMoved pick_moved Guarded "the picker" "The selection of a picker that hears its moves went to another line, on a key that the kernel read.";
     Paste paste Input "pasting" "Text pasted into a terminal.";
     CmdlinePaste cmdline_paste Reserved "pasting into the command line" "Text pasted into the command line while the Lua heap is over its cap.";

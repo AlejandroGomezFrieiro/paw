@@ -22,6 +22,10 @@ use matcher::{Line, Mode, Scored};
 /// view has the keys ([`Pickers::reading`]).
 pub(crate) const VIEW: &str = "pick";
 
+/// The reader of the prompt of the command line: a key goes to the prompt
+/// of the seat while it has the keys ([`Pickers::prompt_reads`]).
+pub(crate) const PROMPT: &str = "cmdline";
+
 /// A line of a picker as Lua gives it.
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -513,6 +517,11 @@ impl Pickers {
     /// the reader again at the close of the turn.
     pub(crate) fn give_to_lua(&mut self, seat: u64) {
         self.readers.remove(&seat);
+    }
+
+    /// The prompt of the command line of the seat has the keys.
+    pub(crate) fn prompt_reads(&self, seat: u64) -> bool {
+        self.readers.get(&seat).is_some_and(|view| view == PROMPT)
     }
 
     /// The picker of the seat while it has the keys.

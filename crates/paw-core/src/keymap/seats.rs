@@ -68,6 +68,17 @@ pub(crate) struct Native {
     /// other key of a binding to Lua.
     #[serde(default)]
     pub surface: bool,
+    /// The view is the mixer: the kernel runs its motions along a strip
+    /// and to the next column, and gives each other key to Lua.
+    #[serde(default)]
+    pub mixer: Option<MixerNative>,
+}
+
+/// The window of the mixer whose keys the kernel takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MixerNative {
+    pub window: WindowId,
 }
 
 /// An operator that waits for its motion or text object: the mode `o`.
@@ -404,6 +415,10 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
         }
         (Some(binding), false) if native.surface => match binding.action() {
             Some(action @ Action::Box(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
+            _ => Fed::Lua,
+        },
+        (Some(binding), false) if native.mixer.is_some() => match binding.action() {
+            Some(action @ Action::Mixer(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
             _ => Fed::Lua,
         },
         (Some(binding), false) if roll && !takes_in_roll(binding, mode) => {

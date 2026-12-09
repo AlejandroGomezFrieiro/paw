@@ -114,6 +114,11 @@ pub(crate) struct Shared {
     /// The picker of each seat, and the view that has its keys
     /// (`paw.pick`).
     pub(crate) pickers: RefCell<crate::pick::Pickers>,
+    /// The names of the commands, for the reading of a command line
+    /// (`paw.api.ex_names_set`).
+    pub(crate) ex_names: RefCell<crate::ex::Names>,
+    /// The prompt of the command line of each seat (`paw.ui.input`).
+    pub(crate) prompts: RefCell<crate::cmdline::Prompts>,
     /// How many times the kernel called each entry point of `paw._kernel`.
     pub(crate) calls: calls::CallCounts,
     /// The row map of each window of the arrange view of each seat.
@@ -756,7 +761,9 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         bars::signatures,
         calls::signatures,
         clips::signatures,
+        cmdline::signatures,
         devices::signatures,
+        ex::signatures,
         folds::signatures,
         frame::signatures,
         graph::signatures,
@@ -766,6 +773,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         live::signatures,
         messages::signatures,
         midi::signatures,
+        mixer::signatures,
         painter::signatures,
         parts::signatures,
         pick::signatures,
@@ -811,9 +819,12 @@ mod surface;
 mod pointer;
 mod animate;
 mod painter;
+mod mixer;
 mod frame;
 mod view_state;
 mod pick;
+mod cmdline;
+mod ex;
 mod scope;
 mod zoom;
 mod folds;
@@ -873,9 +884,12 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     views::install(lua, &api, shared)?;
     surface::install(lua, &api, shared)?;
     painter::install(lua, &api, shared)?;
+mixer::install(lua, &api, shared)?;
     frame::install(lua, &api, shared)?;
     view_state::install(lua, &api, shared)?;
     pick::install(lua, &api, shared)?;
+    cmdline::install(lua, &api, shared)?;
+    ex::install(lua, &api, shared)?;
     scope::install(lua, &api, shared)?;
     zoom::install(lua, &api, shared)?;
     folds::install(lua, &api, shared)?;

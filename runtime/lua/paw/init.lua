@@ -261,6 +261,7 @@ function K.startup()
     require("paw.views." .. name)
   end
   require("paw.views.arrange_description")
+  require("paw.views.mixer_description")
   -- Insert mode's drawing, which draws on the piano roll as one of its
   -- layers (paw/roll_draw.tl). It names the roll's types, so the roll
   -- cannot load it.
@@ -490,6 +491,17 @@ function K.key(key) typed(key, paw.keymap.dispatch) end
 
 function K.cmdline_key(key) typed(key, typed_in_reserve) end
 
+--- A key that the kernel read in a prompt changed its text, and Lua hears
+--- the change: it finds the completions when `find`, and shows what the
+--- line acts on.
+function K.cmdline_changed(find)
+  paw.try(cmdline().changed, find)
+  tell_cmdline()
+end
+
+--- Enter in a prompt whose keys the kernel read: the prompt runs its text.
+function K.cmdline_enter() typed("<CR>", paw.keymap.dispatch) end
+
 --- The Lua heap got full: the kernel draws the command row from now on.
 function K.heap_full() tell_cmdline() end
 
@@ -617,7 +629,7 @@ local turn_steps = {
   {
     "the reader of the keys",
     function()
-      api.keys_reader_set(paw.keymap.reader())
+      api.keys_reader_set(paw.keymap.reader(cmdline().reader()))
       api.keys_to_cmdline(cmdline().grabbing())
     end,
   },

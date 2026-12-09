@@ -94,6 +94,8 @@ local record schema
     "stripe"
     "chips"
     "timeline"
+    "strip"
+    "meter"
   end
 
   enum ControlType
@@ -125,6 +127,33 @@ local record schema
   enum EditorState
     "open"
     "closed"
+  end
+
+  enum ExAddressKind
+    "bar"
+    "beat"
+    "cursor"
+    "last"
+    "mark"
+  end
+
+  enum ExPartKind
+    "number"
+    "cursor"
+    "last"
+  end
+
+  enum ExPartsKind
+    "all"
+    "named"
+    "selection"
+    "span"
+  end
+
+  enum ExTimeKind
+    "whole"
+    "selection"
+    "span"
   end
 
   --- What a press on a cell of a head does (`paw.heads.gestures`): a switch
@@ -275,6 +304,15 @@ local record schema
     "cc14"
   end
 
+  --- What a row of a strip is.
+  enum MixerRowKind
+    "insert"
+    "send"
+    "volume"
+    "pan"
+    "toggle"
+  end
+
   --- A mode of the keymap.
   enum Mode
     "n"
@@ -383,6 +421,34 @@ local record schema
     "live"
     "kernel"
     "bake"
+  end
+
+  --- Who finds what could finish the text of a prompt.
+  enum PromptCompletion
+    "none"
+    "lua"
+    "ex"
+  end
+
+  --- What a key that the kernel read in a prompt draws again.
+  enum PromptDraws
+    "whole"
+    "line"
+  end
+
+  --- Who hears the text of a prompt as it changes.
+  enum PromptPreview
+    "none"
+    "each"
+    "ex"
+  end
+
+  enum PromptReadKind
+    "moved"
+    "edited"
+    "chose"
+    "enter"
+    "closes"
   end
 
   --- The boundaries a cue waits for.
@@ -1403,6 +1469,104 @@ local record schema
     y: integer
   end
 
+  --- A place of time (`5`, `5.3`, `.`, `$`, `'a`, `'<`), with its offsets.
+  record ExAddress
+    bar: integer
+    beat: integer
+    kind: ExAddressKind
+    name: string
+    offsets: {ExOffset}
+    song: boolean
+    text: string
+  end
+
+  --- The command of a line: its name and the text after it.
+  record ExCommand
+    --- The text after the name.
+    args: string
+    --- The name ends with `!`.
+    bang: boolean
+    --- The name as typed, with its `!`: `d!`, `quantize`, `>`, `&&`.
+    name: string
+    --- The text after the name is one name of a register (`:5,8y a`).
+    register: string
+    --- How many times `>` or `<` was typed.
+    steps: integer
+  end
+
+  --- A command as Lua keeps it (`paw.commands`), for the reading and the
+  --- completion of a line.
+  record ExName
+    --- Lua completes its arguments.
+    completes: boolean
+    --- What the command does, or `→ name` for another name of a command.
+    desc: string
+    name: string
+    --- The command line tells Lua about a line of this command as it is
+    --- typed, for a preview (`:s`, `:g`, `:v`).
+    previews: boolean
+  end
+
+  --- A move of an address or of a part, as typed: `+2`, `-`, `+`.
+  record ExOffset
+    --- The bars, beats or parts, with the sign.
+    by: integer
+    --- The byte from 1 where the address of this offset starts.
+    from: integer
+    --- The byte from 1 where this offset ends. The text of the address up
+    --- to this offset is the line from `from` to `to`.
+    to: integer
+  end
+
+  --- A part by its place in the parts of the scope (`2`, `.`, `$`), with
+  --- its offsets.
+  record ExPart
+    by: integer
+    kind: ExPartKind
+    number: integer
+    text: string
+  end
+
+  --- A range of parts, after `t`.
+  record ExParts
+    first: ExPart
+    kind: ExPartsKind
+    last: ExPart
+    name: string
+    text: string
+  end
+
+  --- The range at the start of a line: parts, time or both.
+  record ExRange
+    --- One plain number and no parts (`:5`): a count to a command that
+    --- takes no range.
+    count: integer
+    parts: ExParts
+    --- Where the range of parts ends, before the spaces after it.
+    parts_stop: integer
+    --- Where the range ends: after its time, else after its parts.
+    stop: integer
+    time: ExTime
+  end
+
+  --- A range of time.
+  record ExTime
+    first: ExAddress
+    kind: ExTimeKind
+    second: ExAddress
+    text: string
+  end
+
+  --- A word of the arguments: `Bass`, `volume=-6`, `"Lead Guitar"`.
+  record ExWord
+    --- The name before `=`, for a named argument.
+    key: string
+    --- The word had quotes: its value is text, never a number.
+    quoted: boolean
+    --- The value, without its quotes and without `key=`.
+    value: string
+  end
+
   --- A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query
   --- gives a test of text (`^=`, `$=`, `*=`) only on a field of text or of
   --- true and false, and a test of a number field only with values that are
@@ -1823,6 +1987,10 @@ local record schema
     box_press: integer
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer
+    --- A key that the kernel read in a prompt changed its text, and Lua hears the change: it finds the completions or shows what the line acts on.
+    cmdline_changed: integer
+    --- Enter in a prompt whose keys the kernel reads: the prompt runs its text.
+    cmdline_enter: integer
     --- A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.
     cmdline_key: integer
     --- Text pasted into the command line while the Lua heap is over its cap.
@@ -2275,6 +2443,100 @@ local record schema
     own: boolean
   end
 
+  --- The row of a strip that the cursor is on, as the strips mark it: its
+  --- kind, the place of its insert or its send (from 1), and the switch of
+  --- a toggle.
+  record MixerHere
+    field: string
+    index: integer
+    kind: MixerRowKind
+  end
+
+  --- Cells of the mixer that a press reaches, in the lines and columns of
+  --- its body.
+  record MixerHit
+    action: MixerHitAction
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- What a press on cells of the mixer does: its kind (`strip`, `output`,
+  --- `insert`, `send`, `fader`, `volume`, `pan`, `flag`, `peak`), the part,
+  --- and the place of the insert or the send, or the switch.
+  record MixerHitAction
+    flag: string
+    index: integer
+    kind: string
+    part: integer
+  end
+
+  --- The window of the mixer whose keys the kernel takes.
+  record MixerNative
+    window: integer
+  end
+
+  --- Where each piece of a drawn column is, in the lines and columns of the
+  --- body of the mixer (`Placed` of `views/mixer_strip.tl`).
+  record MixerPlaced
+    chip_gap: integer
+    chips: integer
+    compact: integer
+    devices: integer
+    fader: integer
+    flags: {string}
+    id: integer
+    output: integer
+    pan: integer
+    pan_w: integer
+    rows: integer
+    sends: integer
+    slots: integer
+    vol: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A rectangle of cells.
+  record MixerRect
+    h: integer
+    w: integer
+    x: integer
+    y: integer
+  end
+
+  --- A row of a strip: its key and what it is.
+  record MixerRow
+    field: string
+    index: integer
+    key: string
+    kind: MixerRowKind
+  end
+
+  --- A window of the mixer, as the view gives it to the painter.
+  record MixerWindow
+    --- The body of the window under its title bar, on the screen, and the
+    --- cells that it may draw on.
+    body: MixerRect
+    --- The places (from 1) of the columns of the set of visual mode.
+    chosen: {integer}
+    clip: MixerRect
+    --- The part that the cursor is on.
+    cursor_part: integer
+    --- The row of the strip that the cursor is on, when the window has the
+    --- keys.
+    here: MixerHere
+    --- The color of the master in the theme (`#rrggbb`).
+    master_colour: string
+    --- The window of the arrange view whose rows the mixer shows
+    --- (`paw.scope.window`).
+    rows: integer
+    --- The first column that showed in the frame before, from 0.
+    scroll: integer
+  end
+
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
   --- the beats that it changes, and the version of its values.
   record Modifier
@@ -2333,6 +2595,9 @@ local record schema
     --- The time after the first key of a binding that waits when the keys
     --- that can follow show (`paw.opt.hint_delay`), in milliseconds.
     hint_delay: number
+    --- The view is the mixer: the kernel runs its motions along a strip
+    --- and to the next column, and gives each other key to Lua.
+    mixer: MixerNative
     --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
     --- follows along.
     ripple: boolean
@@ -2727,6 +2992,26 @@ local record schema
     --- The first column of the timeline, and its columns.
     timeline_x: integer
     window: integer
+  end
+
+  --- What the painter drew of a window of the mixer, or why it drew
+  --- nothing.
+  record PaintedMixer
+    --- Why the painter did not draw the window: the view draws it.
+    declined: string
+    --- The cells that a press reaches, in the lines and columns of the
+    --- body.
+    hits: {MixerHit}
+    --- How many live parts of the screen paw added: the meters and the
+    --- peaks.
+    live: integer
+    --- The first column that shows, from 0, how many show, and the columns
+    --- of a strip with its gap.
+    scroll: integer
+    shown: integer
+    --- Where the pieces of each strip are, the master last.
+    strips: {MixerPlaced}
+    sw: integer
   end
 
   --- What a row drawn by the painter gives the view, in the lines and the
@@ -3384,6 +3669,68 @@ local record schema
     --- producer at its `from` end.
     store: boolean
     to: WireEnd
+  end
+
+  --- What the kernel must ask of Lua after a key that it read.
+  record PromptHeard
+    --- Lua hears the change: it finds the completions when `refresh`, and
+    --- runs the preview.
+    lua: boolean
+    refresh: boolean
+  end
+
+  --- A candidate of completion: the whole text it makes, the part shown,
+  --- and what it is.
+  record PromptMatch
+    desc: string
+    label: string
+    text: string
+  end
+
+  --- What Lua gives when a prompt opens (`paw.api.cmdline_open`).
+  record PromptOpen
+    complete: PromptCompletion
+    draws: PromptDraws
+    --- The lines of the history of the prompt, the oldest first.
+    history: {string}
+    preview: PromptPreview
+    --- What the prompt asks, before the text.
+    prompt: string
+    --- The kernel can read the keys of the prompt: it has no keys of its
+    --- own in Lua.
+    reads: boolean
+    --- The start text is selected: the first key typed replaces it.
+    selected: boolean
+    --- The text that the prompt starts with.
+    text: string
+  end
+
+  --- What a key did to a prompt.
+  record PromptRead
+    kind: PromptReadKind
+    refresh: boolean
+  end
+
+  --- What a prompt is, for Lua and the frontends (`paw.api.cmdline_state`).
+  record PromptState
+    after: string
+    --- The text before the cursor, and after it.
+    before: string
+    --- The candidate chosen, from 1, or 0.
+    chosen: integer
+    --- The place of the first candidate in view, from 1.
+    first: integer
+    level: string
+    --- The candidates in view, `VISIBLE_MATCHES` at most, the first at the
+    --- place `first` of the list. None when they are not found yet.
+    matches: {PromptMatch}
+    --- The few words that the preview of the text says, and "error" when
+    --- they say what is wrong.
+    note: string
+    prompt: string
+    selected: boolean
+    --- How many candidates there are.
+    total: integer
   end
 
   --- A range of visual mode: the rows from `r0` to `r1` (their numbers in
@@ -4507,6 +4854,10 @@ local record schema
     type CurveGlyphs = CurveGlyphs
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type ExAddressKind = ExAddressKind
+    type ExPartKind = ExPartKind
+    type ExPartsKind = ExPartsKind
+    type ExTimeKind = ExTimeKind
     type Gesture = Gesture
     type Grammar = Grammar
     type GrowShape = GrowShape
@@ -4523,6 +4874,7 @@ local record schema
     type MemberShape = MemberShape
     type MessageLevel = MessageLevel
     type MidiOutForm = MidiOutForm
+    type MixerRowKind = MixerRowKind
     type Mode = Mode
     type NestMeterMode = NestMeterMode
     type NestTempoMode = NestTempoMode
@@ -4538,6 +4890,10 @@ local record schema
     type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
+    type PromptCompletion = PromptCompletion
+    type PromptDraws = PromptDraws
+    type PromptPreview = PromptPreview
+    type PromptReadKind = PromptReadKind
     type Quantize = Quantize
     type RegionKind = RegionKind
     type RegionMade = RegionMade
@@ -4617,6 +4973,15 @@ local record schema
     type EditNotice = EditNotice
     type EditedClip = EditedClip
     type EventInput = EventInput
+    type ExAddress = ExAddress
+    type ExCommand = ExCommand
+    type ExName = ExName
+    type ExOffset = ExOffset
+    type ExPart = ExPart
+    type ExParts = ExParts
+    type ExRange = ExRange
+    type ExTime = ExTime
+    type ExWord = ExWord
     type FieldTest = FieldTest
     type Fold = Fold
     type FoldRow = FoldRow
@@ -4680,6 +5045,14 @@ local record schema
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
+    type MixerHere = MixerHere
+    type MixerHit = MixerHit
+    type MixerHitAction = MixerHitAction
+    type MixerNative = MixerNative
+    type MixerPlaced = MixerPlaced
+    type MixerRect = MixerRect
+    type MixerRow = MixerRow
+    type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
     type MovedCursor = MovedCursor
@@ -4711,6 +5084,7 @@ local record schema
     type OperatorRegion = OperatorRegion
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
+    type PaintedMixer = PaintedMixer
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo
@@ -4749,6 +5123,11 @@ local record schema
     type ProjectFile = ProjectFile
     type ProjectGraph = ProjectGraph
     type ProjectWire = ProjectWire
+    type PromptHeard = PromptHeard
+    type PromptMatch = PromptMatch
+    type PromptOpen = PromptOpen
+    type PromptRead = PromptRead
+    type PromptState = PromptState
     type Range = Range
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
