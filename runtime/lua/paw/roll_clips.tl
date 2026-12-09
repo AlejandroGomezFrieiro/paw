@@ -600,6 +600,14 @@ function M.context(): {context.Note}
   return asked and context.notes(asked) or {}
 end
 
+--- What the roll asks the kernel for to find its context notes
+--- (`paw.api.roll_context`), or nil with no MIDI clip open. The painter of
+--- the roll asks with it, and keeps the notes that it gives.
+function M.context_ask(): types.RollContextAsk
+  local asked = request()
+  return asked and asked.ask
+end
+
 --- The context note on `pitch` that sounds at roll beat `beat`, if any.
 function M.context_at(pitch: integer, beat: number): context.Note
   for _, n in ipairs(M.context()) do
