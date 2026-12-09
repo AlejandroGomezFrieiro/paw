@@ -49,13 +49,8 @@ pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
-<<<<<<< HEAD
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, Frozen, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
-pub(crate) use roll::{LaneNote, PlacedNote, RollGrid, RollKeys, RollLook, RollPainter, Spot, VelocityLane, draw_note, stamp as roll_stamp};
-=======
-pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use roll::{BehindNote, LaneNote, PlacedNote, RollGrid, RollKeys, RollLook, RollPainter, Spot, VelocityLane, draw_note, stamp as roll_stamp};
->>>>>>> main
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{Line, PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
