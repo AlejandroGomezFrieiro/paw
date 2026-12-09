@@ -1754,6 +1754,18 @@ local record schema
     path: {integer}
   end
 
+  --- The sections of the state of a part when it is the part of the cursor:
+  --- its devices and where its sound goes, as `paw.frontend.state` gives
+  --- them.
+  record FrontendPart
+    --- The `devices` section.
+    devices: base.FrontendPayload
+    --- The part.
+    id: integer
+    --- The `routing` section.
+    routing: base.FrontendPayload
+  end
+
   --- What `paw.api.part_graph_apply` did.
   record GraphApplied
     --- True when the project changed.
@@ -2588,6 +2600,29 @@ local record schema
     kind: MixerRowKind
   end
 
+  --- What a row of a strip is called and what it holds: `volume` and
+  --- `-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.
+  record MixerRowText
+    name: string
+    --- The text of the title bar: the part, the name and the value.
+    title: string
+    value: string
+  end
+
+  --- The title bar of a window of the mixer with the keys, as the view drew
+  --- it in a whole frame: a move of the cursor alone draws it again in the
+  --- kernel.
+  record MixerTitle
+    --- The window under the bar: the bar is its first line.
+    area: MixerRect
+    clip: MixerRect
+    --- The name of the window that the bar shows.
+    name: string
+    --- The window of the mixer: the row of the strip of its cursor is its
+    --- own (`mixer_row`).
+    window: integer
+  end
+
   --- A window of the mixer, as the view gives it to the painter.
   record MixerWindow
     --- The body of the window under its title bar, on the screen, and the
@@ -2608,6 +2643,9 @@ local record schema
     rows: integer
     --- The first column that showed in the frame before, from 0.
     scroll: integer
+    --- The title bar of the window when it has the keys and the kernel may
+    --- draw a move of its cursor.
+    title: MixerTitle
   end
 
   --- One modifier of a clip's stack: its kind, its values, whether it is off,
@@ -3060,9 +3098,6 @@ local record schema
     cursor_take: integer
     --- How the curves of the window are drawn (`paw.draw.curve_glyphs`).
     curve: CurveGlyphs
-    --- The screen shows pixels under the cells (`paw.ui.can_picture`): the
-    --- view draws the waveforms in pixels, and their cells stay blank.
-    pixels: boolean
     --- The columns of the heads, from the stripe up to the rule.
     heads: integer
     --- Each kind of part that an extension defines, by the name of the
@@ -3081,6 +3116,9 @@ local record schema
     other_heads: boolean
     --- The kind of each part of a row that has one (`paw.part_kinds.of`).
     part_kinds: {PartOfKind}
+    --- The screen shows pixels under the cells (`paw.ui.can_picture`): the
+    --- view draws the waveforms in pixels, and their cells stay blank.
+    pixels: boolean
     --- The ranges of visual mode.
     ranges: {Range}
     --- A take is being made.
@@ -3131,7 +3169,8 @@ local record schema
   end
 
   --- What a row drawn by the painter gives the view, in the lines and the
-  --- columns of the window: the cells of its head that a press reaches.
+  --- columns of the window: the cells of its head that a press reaches, and
+  --- the waveforms that the view draws in pixels under its timeline.
   record PaintedRow
     hits: {HeadHit}
     pictures: {PaintedPicture}
@@ -4106,6 +4145,9 @@ local record schema
     --- The notes of the selection of visual mode.
     chosen: {ChosenNote}
     clip: PaintRect
+    --- What the window asks for the notes of other parts behind its
+    --- notes, or nil when it shows none.
+    context: RollContextAsk
     cursor: RollCursorAt
     --- The cells of the grid on the screen, the columns of the keys at its
     --- left, the line of the ruler over it, and the cells that the window
@@ -4849,6 +4891,38 @@ local record schema
     to: number
   end
 
+  --- What a title bar shows, as `paw.ui.titlebar` takes it.
+  record TitleBar
+    --- The words after the name.
+    context: string
+    ellipsis: string
+    --- The window has the keys: the bar is in the colors of the focus.
+    focused: boolean
+    --- The glyph of the mark at the left end, and the glyph of a cut text.
+    mark: string
+    --- The name of the window.
+    name: string
+    --- A label before the name: its text and its highlight group.
+    pill: {string, string}
+    --- The columns kept free at the right end for the view's own items.
+    reserve: integer
+    --- The state at the right end.
+    right: string
+  end
+
+  --- What a title bar draws: the group of its row, and its texts.
+  record TitleLayout
+    pieces: {TitlePiece}
+    plain: string
+  end
+
+  --- A text of the bar: its column, its text and its highlight group.
+  record TitlePiece
+    group: string
+    text: string
+    x: integer
+  end
+
   --- The transport as Lua reads it (`paw.api.transport_get`).
   record Transport
     click_accent: boolean
@@ -5322,6 +5396,7 @@ local record schema
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
+    type FrontendPart = FrontendPart
     type GraphApplied = GraphApplied
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
@@ -5386,6 +5461,8 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowText = MixerRowText
+    type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
@@ -5547,6 +5624,9 @@ local record schema
     type TextState = TextState
     type TextWord = TextWord
     type TimeFold = TimeFold
+    type TitleBar = TitleBar
+    type TitleLayout = TitleLayout
+    type TitlePiece = TitlePiece
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

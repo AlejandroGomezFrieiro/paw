@@ -206,3 +206,164 @@ fn the_scroll_shows_the_cursor_and_goes_back_when_the_columns_fit() {
     let wrong: Vec<&str> = cases.iter().filter(|&&(count, index, scroll, w, sw, want, _)| scrolled(count, index, scroll, w, sw) != want).map(|case| case.6).collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// The look of the strips with plain glyphs.
+fn look() -> super::Look {
+    let text = |s: &str| s.to_owned();
+    super::Look {
+        h: text("-"),
+        tl: text("<"),
+        tr: text(">"),
+        more: text("+"),
+        strip_sep: '|',
+        closed: text("#"),
+        out: text("o"),
+        dot: text("."),
+        send: text("s"),
+        send_in: text("i"),
+        bypass: text("x"),
+        mark: text("*"),
+        fader_rail: ':',
+        zero: text("0"),
+        fader: text("="),
+        v: '!',
+        full: text("F"),
+        peak: text("^"),
+        upper: text("U"),
+        pan_rail: text("~"),
+        pan_mark: text("P"),
+        ellipsis: text("_"),
+        eighths: ["1", "2", "3", "4", "5", "6", "7", "8"].map(str::to_owned).to_vec(),
+        hues: vec![text("#336699")],
+    }
+}
+
+/// A style of its own for each highlight group, so that a cell drawn in
+/// another group differs.
+fn style_of(name: &str) -> Style {
+    let n = name.bytes().fold(7_u8, |h, b| h.wrapping_mul(31).wrapping_add(b));
+    Style { fg: Some(paw_scene::cells::Color::Indexed(n)), bg: Some(paw_scene::cells::Color::Indexed(n ^ 0x55)), ..Style::default() }
+}
+
+const MASTER: crate::model::Id = 100;
+
+/// What a frame of three columns and the master shows.
+#[derive(Clone)]
+struct Shown {
+    facts: Vec<super::Facts>,
+    folded: Vec<bool>,
+    cursor_part: Option<crate::model::Id>,
+    here: Option<Here>,
+    chosen: Vec<usize>,
+}
+
+fn facts_of(id: crate::model::Id, name: &str) -> super::Facts {
+    super::Facts {
+        id,
+        name: name.to_owned(),
+        master: id == MASTER,
+        bus: false,
+        volume: -6.0,
+        pan: 0.0,
+        flags: if id == MASTER { Vec::new() } else { vec![("mute", false), ("solo", false)] },
+        output: None,
+        devices: vec![("EQ".to_owned(), false)],
+        sends: vec![("Rev".to_owned(), -9.0)],
+        sends_in: 0,
+        plate: ("PlateA".to_owned(), "PlateB".to_owned()),
+    }
+}
+
+fn shown() -> Shown {
+    Shown {
+        facts: vec![facts_of(1, "Kick"), facts_of(2, "Bass"), facts_of(3, "Pad"), facts_of(MASTER, "Master")],
+        folded: vec![false; 3],
+        cursor_part: Some(1),
+        here: Some(Here { kind: RowKind::Volume, index: 0, field: None }),
+        chosen: Vec::new(),
+    }
+}
+
+const W: u16 = 120;
+const H: u16 = 30;
+
+/// Draw `shown` whole on `cells`, or over the cells of the frame of `kept`
+/// with only the strips whose stamp changed. None when the repaint finds
+/// the columns elsewhere.
+fn draw_frame(shown: &Shown, cells: &mut Cells, kept: Option<&super::Kept>) -> Option<super::Kept> {
+    let look = look();
+    let entries: Vec<super::Entry> = shown.facts[..3]
+        .iter()
+        .zip(&shown.folded)
+        .map(|(f, &folded)| super::Entry { id: f.id, name: f.name.clone(), around: Vec::new(), group: false, folded })
+        .collect();
+    let fact_of = |id: crate::model::Id| shown.facts.iter().find(|f| f.id == id).cloned().expect("a part of the frame");
+    let frame = super::Frame { columns: &entries, master: MASTER, cursor_part: shown.cursor_part, here: shown.here.as_ref(), chosen: &shown.chosen, scroll: 0, facts: &fact_of };
+    let rect = Rect { x: 0, y: 0, w: i32::from(W), h: i32::from(H) };
+    let mut pen = super::Pen { surface: cells, styles: &style_of, hits: Vec::new(), origin: (0, 0) };
+    let body = super::Area { x: 0, y: 0, w: rect.w, h: rect.h, clip: rect };
+    match kept {
+        Some(kept) => super::repaint(&mut pen, &look, body, &frame, kept),
+        None => Some(super::paint(&mut pen, &look, body, &frame).kept),
+    }
+}
+
+/// The frame of `shown` drawn whole, and what it kept.
+fn whole(shown: &Shown) -> (Cells, super::Kept) {
+    let mut cells = Cells::new(W, H);
+    let kept = draw_frame(shown, &mut cells, None).expect("a whole frame keeps its strips");
+    (cells, kept)
+}
+
+#[test]
+fn a_frame_that_keeps_the_strips_with_the_same_stamp_draws_the_cells_of_a_whole_frame() {
+    type Change = fn(&mut Shown);
+    let cases: [(&str, Change); 17] = [
+        ("the name", |s| s.facts[1].name = "Bass 2".to_owned()),
+        ("the master flag", |s| s.facts[1].master = true),
+        ("a bus", |s| s.facts[1].bus = true),
+        ("the volume", |s| s.facts[1].volume = 2.5),
+        ("the pan", |s| s.facts[1].pan = -0.5),
+        ("a switch", |s| s.facts[1].flags[0].1 = true),
+        ("the output", |s| s.facts[1].output = Some("Bus".to_owned())),
+        ("a device", |s| s.facts[1].devices[0].1 = true),
+        ("a send", |s| s.facts[1].sends[0].1 = -3.0),
+        ("the sends into a bus", |s| (s.facts[1].bus, s.facts[1].sends_in) = (true, 2)),
+        ("the plate", |s| s.facts[1].plate.0 = "PlateC".to_owned()),
+        ("the cursor on the strip", |s| s.cursor_part = Some(2)),
+        ("the strip in the set of visual mode", |s| s.chosen = vec![2]),
+        ("the row of the cursor", |s| s.here = Some(Here { kind: RowKind::Pan, index: 0, field: None })),
+        ("the switch of the cursor", |s| s.here = Some(Here { kind: RowKind::Toggle, index: 0, field: Some("solo".to_owned()) })),
+        ("the mark of a folded group", |s| s.folded[1] = true),
+        ("the master", |s| (s.facts[3].volume, s.cursor_part) = (0.0, Some(MASTER))),
+    ];
+    let before = shown();
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(what, change)| {
+            let mut after = before.clone();
+            change(&mut after);
+            let (mut cells, kept) = whole(&before);
+            draw_frame(&after, &mut cells, Some(&kept));
+            let (want, _) = whole(&after);
+            let differ = cells.cells.iter().zip(&want.cells).position(|(a, b)| a != b);
+            differ.map(|at| format!("{what}: the cell at {}, {} is not the cell of a whole frame", at % usize::from(W), at / usize::from(W)))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_frame_draws_only_the_strips_whose_stamp_changed() {
+    let before = shown();
+    let (_, kept) = whole(&before);
+    let mut blank = Cells::new(W, H);
+    assert!(draw_frame(&before, &mut blank, Some(&kept)).is_some(), "the same columns");
+    assert_eq!(blank, Cells::new(W, H), "no strip changed: no cell is drawn");
+    let mut other = before;
+    other.facts[0] = facts_of(5, "Keys");
+    let mut cells = Cells::new(W, H);
+    assert!(draw_frame(&other, &mut cells, Some(&kept)).is_none(), "another part in a column: the frame must be whole");
+    assert_eq!(cells, Cells::new(W, H), "another part in a column: no cell is drawn");
+}
+

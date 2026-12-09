@@ -82,6 +82,8 @@ pub(crate) struct Screen {
     pub redraws: Cell<u64>,
     /// How many of those were `ui_redraw_line`: only the line and the list.
     pub line_redraws: Cell<u64>,
+    /// How many of those were moves of a cursor alone (`ask_move`).
+    pub move_redraws: Cell<u64>,
     /// A frontend is showing the grid.
     pub attached: Cell<bool>,
     pub cursor: Cell<Option<(u16, u16)>>,
@@ -97,6 +99,13 @@ pub(crate) struct Screen {
     /// The ticker runs as if a terminal showed the screen
     /// (`paw.api.ui_ticks`).
     pub driven: Cell<bool>,
+    /// How many whole frames were drawn: the number of each
+    /// ([`crate::grid::WholeFrame`]).
+    pub whole_frames: Cell<u64>,
+    /// The window of the mixer with the keys that the whole frame drawn
+    /// last showed alone: a move of the cursor alone draws it again in the
+    /// kernel, with no call into Lua (`super::mixer::move_frame`).
+    pub mixer_move: RefCell<Option<super::mixer::MixerMove>>,
 }
 
 impl Default for Screen {
@@ -123,12 +132,15 @@ impl Default for Screen {
             kept_roll: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
+            move_redraws: Cell::new(0),
             attached: Cell::new(false),
             cursor: Cell::new(None),
             bars: crate::bars::Bars::default(),
             ticker: RefCell::default(),
             kernel_live: Cell::new(false),
             driven: Cell::new(false),
+            whole_frames: Cell::new(0),
+            mixer_move: RefCell::new(None),
         }
     }
 }
@@ -239,6 +251,10 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
         let session = shared.session.borrow();
         shared.screen.holds.borrow_mut().forget_gone(|part| session.doc.project.part(part).is_some());
     }
+    let number = shared.screen.whole_frames.get() + 1;
+    shared.screen.whole_frames.set(number);
+    shared.screen.grid.borrow_mut().whole = crate::grid::WholeFrame(number);
+    shared.screen.mixer_move.replace(None);
     super::surface::frame_start(shared);
     super::call_kernel(lua, shared, super::Entry::Render, (width, height))
 }
@@ -302,6 +318,7 @@ pub(crate) fn ask_redraw(sh: &Shared) {
 pub(crate) fn ask_move(sh: &Shared) {
     sh.screen.moved.set(Some(sh.view_state.borrow().seat()));
     sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+    sh.screen.move_redraws.set(sh.screen.move_redraws.get() + 1);
 }
 
 /// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).

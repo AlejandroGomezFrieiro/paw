@@ -1264,6 +1264,12 @@ local record schema
     path: {integer}
   end
 
+  record FrontendPart
+    devices: base.FrontendPayload
+    id: integer
+    routing: base.FrontendPayload
+  end
+
   record GraphApplied
     applied: boolean
     changes: {string}
@@ -1783,6 +1789,19 @@ local record schema
     kind: MixerRowKind
   end
 
+  record MixerRowText
+    name: string
+    title: string
+    value: string
+  end
+
+  record MixerTitle
+    area: MixerRect
+    clip: MixerRect
+    name: string
+    window: integer
+  end
+
   record MixerWindow
     body: MixerRect
     chosen: {integer}
@@ -1792,6 +1811,7 @@ local record schema
     master_colour: string
     rows: integer
     scroll: integer
+    title: MixerTitle
   end
 
   record Modifier
@@ -2056,7 +2076,6 @@ local record schema
     cursor_source: integer
     cursor_take: integer
     curve: CurveGlyphs
-    pixels: boolean
     heads: integer
     kinds: {string: KindLook}
     layers: boolean
@@ -2065,6 +2084,7 @@ local record schema
     nest_letters: {string: string}
     other_heads: boolean
     part_kinds: {PartOfKind}
+    pixels: boolean
     ranges: {Range}
     recording: boolean
     rows: {WindowRow}
@@ -2687,6 +2707,7 @@ local record schema
   record RollPaint
     chosen: {ChosenNote}
     clip: PaintRect
+    context: RollContextAsk
     cursor: RollCursorAt
     grid: PaintRect
     hi: number
@@ -3150,6 +3171,28 @@ local record schema
     to: number
   end
 
+  record TitleBar
+    context: string
+    ellipsis: string
+    focused: boolean
+    mark: string
+    name: string
+    pill: {string, string}
+    reserve: integer
+    right: string
+  end
+
+  record TitleLayout
+    pieces: {TitlePiece}
+    plain: string
+  end
+
+  record TitlePiece
+    group: string
+    text: string
+    x: integer
+  end
+
   record Transport
     click_accent: boolean
     click_level: number
@@ -3504,6 +3547,7 @@ local record schema
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
+    type FrontendPart = FrontendPart
     type GraphApplied = GraphApplied
     type GraphApplyOptions = GraphApplyOptions
     type GraphNode = GraphNode
@@ -3568,6 +3612,8 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowText = MixerRowText
+    type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow
     type Modifier = Modifier
     type ModifierScope = ModifierScope
@@ -3729,6 +3775,9 @@ local record schema
     type TextState = TextState
     type TextWord = TextWord
     type TimeFold = TimeFold
+    type TitleBar = TitleBar
+    type TitleLayout = TitleLayout
+    type TitlePiece = TitlePiece
     type Transport = Transport
     type TransportChanges = TransportChanges
     type Typing = Typing

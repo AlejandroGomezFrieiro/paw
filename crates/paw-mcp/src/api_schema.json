@@ -4253,6 +4253,31 @@
     ],
     "type": "object"
   },
+  "FrontendPart": {
+    "description": "The sections of the state of a part when it is the part of the cursor:\nits devices and where its sound goes, as `paw.frontend.state` gives\nthem.",
+    "properties": {
+      "devices": {
+        "description": "The `devices` section.",
+        "x-teal": "FrontendPayload"
+      },
+      "id": {
+        "description": "The part.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "routing": {
+        "description": "The `routing` section.",
+        "x-teal": "FrontendPayload"
+      }
+    },
+    "required": [
+      "id",
+      "devices",
+      "routing"
+    ],
+    "type": "object"
+  },
   "Gesture": {
     "description": "What a press on a cell of a head does (`paw.heads.gestures`): a switch\nof the part, the input menu, the volume, the clip light of the meter,\nthe pan.",
     "enum": [
@@ -7196,6 +7221,56 @@
     ],
     "type": "string"
   },
+  "MixerRowText": {
+    "description": "What a row of a strip is called and what it holds: `volume` and\n`-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "title": {
+        "description": "The text of the title bar: the part, the name and the value.",
+        "type": "string"
+      },
+      "value": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "value",
+      "title"
+    ],
+    "type": "object"
+  },
+  "MixerTitle": {
+    "description": "The title bar of a window of the mixer with the keys, as the view drew\nit in a whole frame: a move of the cursor alone draws it again in the\nkernel.",
+    "properties": {
+      "area": {
+        "$ref": "#/$defs/MixerRect",
+        "description": "The window under the bar: the bar is its first line."
+      },
+      "clip": {
+        "$ref": "#/$defs/MixerRect"
+      },
+      "name": {
+        "description": "The name of the window that the bar shows.",
+        "type": "string"
+      },
+      "window": {
+        "description": "The window of the mixer: the row of the strip of its cursor is its\nown (`mixer_row`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "window",
+      "name",
+      "area",
+      "clip"
+    ],
+    "type": "object"
+  },
   "MixerWindow": {
     "description": "A window of the mixer, as the view gives it to the painter.",
     "properties": {
@@ -7254,6 +7329,17 @@
         "format": "uint",
         "minimum": 0,
         "type": "integer"
+      },
+      "title": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MixerTitle"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The title bar of the window when it has the keys and the kernel may\ndraw a move of its cursor."
       }
     },
     "required": [
@@ -8960,6 +9046,11 @@
         },
         "type": "array"
       },
+      "pixels": {
+        "default": false,
+        "description": "The screen shows pixels under the cells (`paw.ui.can_picture`): the\nview draws the waveforms in pixels, and their cells stay blank.",
+        "type": "boolean"
+      },
       "ranges": {
         "description": "The ranges of visual mode.",
         "items": {
@@ -9076,18 +9167,70 @@
     ],
     "type": "object"
   },
+  "PaintedPicture": {
+    "description": "A waveform that the view draws in pixels under the body of a box on a\nrow, where the terminal shows pixels: the clip, the take of a take\nlane, the first column of the box on the timeline and its width in\ncells, how far into its first cell the clip begins, the color of its\npart, and whether it is faint (a muted clip, a take that does not play).",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "colour": {
+        "type": "string"
+      },
+      "faint": {
+        "type": "boolean"
+      },
+      "phase": {
+        "format": "double",
+        "type": "number"
+      },
+      "take": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clip",
+      "x",
+      "w",
+      "phase",
+      "colour",
+      "faint"
+    ],
+    "type": "object"
+  },
   "PaintedRow": {
-    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches.",
+    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches, and\nthe waveforms that the view draws in pixels under its timeline.",
     "properties": {
       "hits": {
         "items": {
           "$ref": "#/$defs/HeadHit"
         },
         "type": "array"
+      },
+      "pictures": {
+        "items": {
+          "$ref": "#/$defs/PaintedPicture"
+        },
+        "type": "array"
       }
     },
     "required": [
-      "hits"
+      "hits",
+      "pictures"
     ],
     "type": "object"
   },
@@ -12595,6 +12738,17 @@
       "clip": {
         "$ref": "#/$defs/PaintRect"
       },
+      "context": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollContextAsk"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What the window asks for the notes of other parts behind its\nnotes, or nil when it shows none."
+      },
       "cursor": {
         "$ref": "#/$defs/RollCursorAt"
       },
@@ -15612,6 +15766,114 @@
         "type": "string"
       }
     ]
+  },
+  "TitleBar": {
+    "additionalProperties": false,
+    "description": "What a title bar shows, as `paw.ui.titlebar` takes it.",
+    "properties": {
+      "context": {
+        "default": null,
+        "description": "The words after the name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ellipsis": {
+        "type": "string"
+      },
+      "focused": {
+        "default": false,
+        "description": "The window has the keys: the bar is in the colors of the focus.",
+        "type": "boolean"
+      },
+      "mark": {
+        "description": "The glyph of the mark at the left end, and the glyph of a cut text.",
+        "type": "string"
+      },
+      "name": {
+        "default": null,
+        "description": "The name of the window.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pill": {
+        "default": null,
+        "description": "A label before the name: its text and its highlight group.",
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "reserve": {
+        "default": 0,
+        "description": "The columns kept free at the right end for the view's own items.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "right": {
+        "default": "",
+        "description": "The state at the right end.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "mark",
+      "ellipsis"
+    ],
+    "type": "object"
+  },
+  "TitleLayout": {
+    "description": "What a title bar draws: the group of its row, and its texts.",
+    "properties": {
+      "pieces": {
+        "items": {
+          "$ref": "#/$defs/TitlePiece"
+        },
+        "type": "array"
+      },
+      "plain": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "plain",
+      "pieces"
+    ],
+    "type": "object"
+  },
+  "TitlePiece": {
+    "description": "A text of the bar: its column, its text and its highlight group.",
+    "properties": {
+      "group": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "text",
+      "group"
+    ],
+    "type": "object"
   },
   "Transport": {
     "description": "The transport as Lua reads it (`paw.api.transport_get`).",

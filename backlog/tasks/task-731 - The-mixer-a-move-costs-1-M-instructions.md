@@ -1,10 +1,10 @@
 ---
 id: TASK-731
 title: 'The mixer: a move costs 1 M instructions'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T23:56:00Z'
-updated_date: '2026-12-09T09:29:00Z'
+updated_date: '2026-12-09T16:13:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -41,4 +41,6 @@ From TASK-651. A j in the mixer costs 3.4 M warm instructions on the kernel path
 
 <!-- SECTION:NOTES:BEGIN -->
 12-09 split of a j (kernel thread, user space, 16 parts, mixer alone): whole 2.90 M; Rust part (mixer_moved decode, paint, result) 0.23 M (8%); Lua view:moved 1.38 M (48%: counts(), describe_row, the title bar, the kernel_window table); the rest 1.29 M (44%: kernel motion, frame loop, scene). The earlier 3.4 M counted all threads. First move the Lua part of moved to Rust, then the plumbing.
+
+On main in merge bd13414089cfb2 (2026-12-09), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -203,10 +203,13 @@ paw does not send an event whose payload is not valid JSON.
 `frontend.watch` is for programs that draw the project. paw sends a
 `frontend.state` event at once. After that, it sends one only when
 something to draw changed. A key, a call or an edit sends one after its
-turn, at most once in 8 milliseconds. While the song plays, and for a
-moment after it stops, paw sends what moves at most once in each
-`interval` milliseconds (16 or more). At rest, paw looks once a second for
-what changes slowly, such as the load of the engine.
+turn, at most once in 8 milliseconds. A move of the cursor that paw takes
+by itself, such as `j` in the arrange view, sends one at once.
+
+While the song plays, and for a moment after it stops, paw sends what
+moves at most once in each `interval` milliseconds (16 or more). At rest,
+paw looks once a second for what changes slowly, such as the load of the
+engine.
 
 `frontend.pace` changes the interval of a connection that watches. It also
 sets how often `scene.live` comes. The graphical window sends it with the

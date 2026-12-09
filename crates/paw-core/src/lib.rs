@@ -38,6 +38,7 @@ mod edits;
 mod ex;
 mod events;
 mod ext_api;
+mod frontend_state;
 mod audio;
 mod freeze;
 mod lane_lookup;
