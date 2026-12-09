@@ -513,6 +513,7 @@ impl Texts {
     pub(crate) fn both(&mut self, buffer: BufferId, window: WindowId) -> Option<(&mut Text, &mut Cursor)> {
         let text = self.texts.get_mut(&buffer)?;
         let cursor = self.cursors.entry(window).or_default();
+        cursor.clamp(text.lines(), true);
         Some((text, cursor))
     }
 

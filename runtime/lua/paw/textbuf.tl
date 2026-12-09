@@ -952,6 +952,8 @@ local function state(win: Window): Cursor
   if window_of[s] == win.id then
     return s
   end
+  -- A new state of the window (a new buffer in it) starts at the top.
+  api.textbuf_cursor_set(win.id, {row = 1, col = 0, top = 1})
   local c = setmetatable({} as Cursor, Cursor_mt)
   window_of[c] = win.id
   for k, v in pairs(s as {string: integer}) do
@@ -2042,6 +2044,7 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   end
   M.sync(buf)
   -- A copy of the cursor, which the frame reads often, written back once.
+  state(win)
   local t, s = st.text, api.textbuf_cursor(win.id) as Cursor
   clamp(t, s, ins and ins.win == win.id)
   local modified = t:modified()

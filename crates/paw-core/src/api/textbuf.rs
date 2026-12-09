@@ -197,6 +197,7 @@ fn run_motion_at(sh: &Shared, buffer: BufferId, window: WindowId, motion: Motion
     let mut last = texts.last_find;
     let lines = texts.get(buffer).ok_or_else(|| no_text(buffer))?.lines().clone();
     let mut cursor = texts.cursor(window);
+    cursor.clamp(&lines, true);
     motion.run(&lines, &mut cursor, moving, &mut last);
     texts.set_cursor(window, cursor);
     texts.last_find = last;
