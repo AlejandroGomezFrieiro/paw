@@ -1,10 +1,10 @@
 ---
 id: TASK-729
 title: tests/api_boundary.lua fills the Lua heap when a branch adds paw.api functions
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08T23:07:00Z'
-updated_date: '2026-12-09T00:51:00Z'
+updated_date: '2026-12-09T02:11:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -41,4 +41,6 @@ Two branches that add paw.api functions (the Ex and command line reader, the mix
 
 <!-- SECTION:NOTES:BEGIN -->
 12-09 cause: not the heap. The walk sends messages to the stepped engine and plays no block; the engine queue (MSG_CAPACITY 16384) fills, and Handle::send sleeps 1 ms in a loop for ever. Main stayed under 16384 in total; each branch crossed it. Main numbers: 10.6 s, 349 functions, 6185 calls, peak heap 25-54 MB, flat with the count. Fix 709b385: one block after each walked function. The design fault of send is a ticket of its own.
+
+On main in merge 1a00cc99a53765 (2026-12-09), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
