@@ -411,7 +411,7 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 5] = [
+    let cases: [(&str, Shows, Decline); 6] = [
         ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         (
@@ -423,6 +423,13 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             Decline::BareNames,
         ),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
+        (
+            "a clip with a modifier of a kind of an extension",
+            |session, shown| {
+                clip(session, shown.bass, json!({ "start": 0, "length": 2, "modifiers": [{ "kind": "echo.ext", "params": {} }] }));
+            },
+            Decline::Modifiers,
+        ),
         (
             "a volume curve on the master",
             |session, shown| {

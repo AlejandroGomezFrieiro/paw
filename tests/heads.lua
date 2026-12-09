@@ -474,6 +474,18 @@ local function timeline_song()
   local slow = parts.Vox:add_clip({ name = "slow", file = wav, start = 16, length = 4 })
   paw.stretch.set(slow.id, 1.5)
   paw.stretch.pitch(slow.id, -2)
+  for i, by in ipairs({ 1.25, 0.5, 1.0004, 12.5 }) do
+    local clip = parts.Audio:add_clip({ name = "by", file = wav, start = 26.5 + 3.5 * i, length = 3 })
+    paw.api.clip_set(clip.id, { stretch = math.min(by, 4), pitch = by })
+  end
+  for i, on in ipairs({ { true, true, true }, { true, false, true, false, true } }) do
+    local stack = {}
+    for k, is_on in ipairs(on) do
+      stack[k] = { kind = "transpose", params = { semitones = k }, off = not is_on }
+    end
+    local clip = notes:add_clip({ name = "on", start = 26 + 4 * i, length = 3.5 })
+    paw.api.clip_set(clip.id, { modifiers = stack })
+  end
   paw.api.transport_seek(400)
   T.after(function() paw.api.transport_seek(0) end)
   paw.flush()
@@ -656,6 +668,10 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 4, zoom = 4, loop = { 4, 9 } },
     -- the modifiers of a clip left out of its title
     { width = 140, height = 3, zoom = 8 },
+    -- the stretch at 1.25, 0.5, 1.0004 and 4 and the pitch at 12.5 not as
+    -- `%.3g` writes them; three modifiers that are on as `ƒ3`; a stack of
+    -- five with three on as `ƒ5`
+    { width = 140, height = 3, zoom = 8, scroll = 29 },
     -- `ascii` of the description ignored in `wave::cells`
     { width = 100, height = 2, zoom = 1.5, scroll = 3, ascii = true },
     -- `along` without `max(1)`
