@@ -77,7 +77,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `key.pre` | `{ key, mode, view }` | a key, before the keymap gets it. A handler can refuse: then the key does nothing more |
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |
 | `selection.changed` | `{ seat, window, clip, view, family, count }` | the selection of a seat opened, changed or closed. `window` is the window that holds it, or `clip` the clip of an editor while `paw.opt.editor_follow` is on. `family` is `ranges` (visual mode with `v`, `V` or `Ctrl-v`) or `objects` (things such as clips or notes), and `count` is the number of members. When the selection closes, `count` is 0 and there is no `family`. `paw.selection.get()` gives the members |
-| `command.pre`, `command.post` | `{ name, command, args }` | before and after a command |
+| `command.pre`, `command.post` | `{ name, command, args }` | before and after a command. A key that the kernel runs, such as `j`, `x` or `u`, sends neither |
 | `cursor.moved` | `{ seat, part, beat, lane, take, source }` | the edit cursor of a seat moved. `lane`, `take` and `source` name the row of the part that it is on, if it is on one. The cursor of another seat moves in a turn of that seat |
 | `view.scrolled` | `{ seat, window, view, left, top }` | a window of the arrange view or the mixer scrolled. `left` is the beat or the strip at the left edge, `top` the first row. `window` is 0 for a view that no window shows |
 | `view.focused` | `{ view, old }` | another view gets the keys |

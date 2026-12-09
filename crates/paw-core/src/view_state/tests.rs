@@ -548,6 +548,24 @@ fn the_keys_of_visual_mode_change_the_mode_and_the_set_together() {
 }
 
 #[test]
+fn a_listener_of_every_event_hears_the_events_of_a_key_but_not_the_moves_of_the_views() {
+    let rows: [(&[&str], &str, bool, bool); 5] = [
+        (&[], "undo", false, false),
+        (&["undo"], "undo", true, true),
+        (&["redo"], "undo", false, false),
+        (&["*"], "undo", false, true),
+        (&["cursor.*"], "cursor.moved", true, true),
+    ];
+    for (patterns, name, listens, or_every) in rows {
+        let mut states = ViewStates::default();
+        for pattern in patterns {
+            states.listen(pattern, true);
+        }
+        assert_eq!((states.listens(name), states.listens_or_every(name)), (listens, or_every), "{name} with listeners of {patterns:?}");
+    }
+}
+
+#[test]
 fn the_rows_of_the_windows_of_the_mixer_are_bounded() {
     let mut states = ViewStates::default();
     let max = WindowId::try_from(MIXER_ROWS_MAX).expect("a small bound");
