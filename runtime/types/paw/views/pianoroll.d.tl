@@ -82,8 +82,14 @@ end
 local record LaneHost
   draw: function(view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
   kernel: function(
-    view: PianoRoll, clip: objects.Clip, placed: {lanes.Placed}, names: integer, focused: boolean, x: integer,
-    top: integer, width: integer
+    view: PianoRoll,
+    clip: objects.Clip,
+    placed: {lanes.Placed},
+    names: integer,
+    focused: boolean,
+    x: integer,
+    top: integer,
+    width: integer
   ): {types.RollLane}
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
