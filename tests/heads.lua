@@ -127,8 +127,9 @@ end
 --- sound, the cursor on the master, two windows, a closed fold of two
 --- parts in one window again, a bus group that a send feeds, folded then
 --- linked, the bus made a strip again with its members still in it, a
---- folder, a part column without its folds, and a default head of an
---- extension. Each stays for the cases after it.
+--- folder, a frozen group with its parts held and then not frozen, a
+--- part column without its folds, and a default head of an extension. Each stays for the cases
+--- after it.
 local befores = {
   held = function()
     local meter = paw.api.part_meter
@@ -158,6 +159,36 @@ local befores = {
     local list = paw.api.part_list()
     paw.api.part_set(list[1], "mute", true)
     paw.groups.make({ list[1], list[2] }, "Rhythm", true)
+  end,
+  kinds = function()
+    load_ext("kindhead", [[paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })]])
+    local list = paw.api.part_list()
+    paw.part_kinds.set(list[2], "kit")
+    paw.api.part_set(list[5], { kind = "ghost" })
+  end,
+  kindhead = function()
+    paw.opt.partcolumn = { "number", "signs", "fold" }
+    load_ext(
+      "padhead",
+      [[paw.heads.define("pad", { render = function(ctx) ctx:line(0, { "name" }, {}) end })
+      paw.kinds.define("part", "pad", { title = "Pad part", letter = "P", head = "pad" })]]
+    )
+    paw.part_kinds.set(paw.api.part_list()[6], "pad")
+  end,
+  frozen = function()
+    local by = {}
+    for _, id in ipairs(paw.api.part_list()) do
+      by[paw.api.part_get(id, "name")] = id
+    end
+    paw.api.clip_add(by.Vocal, { start = 0, length = 4 })
+    paw.freeze.freeze(by.Strings, { wait = true })
+    T.settle()
+  end,
+  thaw = function()
+    for _, id in ipairs(paw.api.part_list()) do
+      if paw.freeze.frozen(id) then paw.freeze.unfreeze(id) end
+    end
+    T.settle()
   end,
   bare = function()
     local column = paw.opt.partcolumn
@@ -232,8 +263,14 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "linked" },
     { width = 100, height = 3, before = "strip" },
     { width = 140, height = 3, before = "folder" },
+    { width = 100, height = 3, before = "kinds" },
+    { width = 140, height = 1 },
     { width = 60, height = 3 },
+    { width = 140, height = 3, before = "frozen" },
+    { width = 60, height = 3 },
+    { width = 100, height = 3, before = "thaw" },
     { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
+    { width = 100, height = 3, before = "kindhead", declined = "a head of an extension or of the user" },
     { width = 100, height = 3, before = "own", declined = "a head of an extension or of the user" },
   }
   for _, case in ipairs(cases) do
@@ -371,6 +408,7 @@ local function timeline_song()
     target = "volume",
     points = { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } },
   })
+  parts.Auto:add_clip({ name = "under", start = 5, length = 2 })
   parts.pan = paw.api.lane_add(parts.Auto.id, { target = "pan" })
   paw.api.lane_set(parts.pan, { enabled = false })
   parts.Auto.sends = { { target = parts.Empty.id, level = -9 } }
@@ -386,7 +424,7 @@ local function timeline_song()
   end
   local riff = notes:add_clip({ name = "riff", start = 0, length = 4, notes = chord })
   paw.api.clip_link(riff.id)
-  notes:add_clip({
+  local ring = notes:add_clip({
     name = "ring",
     start = 9,
     length = 7,
@@ -397,6 +435,10 @@ local function timeline_song()
   local muted =
     notes:add_clip({ name = "muted", start = 17, length = 2, notes = { { pitch = 70, start = 0, length = 1 } } })
   muted.muted = true
+  local up = { kind = "transpose", params = { semitones = 3 } }
+  local grid = { kind = "quantize", params = { strength = 0.6, grid = 0.25 } }
+  paw.api.clip_set(riff.id, { modifiers = { up, { kind = "transpose", params = { semitones = 1 }, off = true } } })
+  paw.api.clip_set(ring.id, { modifiers = { up, grid, up, grid } })
   notes:add_clip({ name = "a name much too long", start = 20, length = 1.5 })
   notes:add_clip({
     name = "moves",
@@ -429,6 +471,9 @@ local function timeline_song()
   os.remove(gone)
   local tempo = parts.Vox:add_clip({ name = "tempo", file = wav, start = 10, length = 4 })
   tempo.timebase = "stretch"
+  local slow = parts.Vox:add_clip({ name = "slow", file = wav, start = 16, length = 4 })
+  paw.stretch.set(slow.id, 1.5)
+  paw.stretch.pitch(slow.id, -2)
   paw.api.transport_seek(400)
   T.after(function() paw.api.transport_seek(0) end)
   paw.flush()
@@ -445,10 +490,68 @@ end
 --- groups stay from the first case that names one, and the group Outer
 --- around Band from the first case that names it, so those cases come
 --- last.
+--- The marks of two layers of the arrange view on the parts of
+--- `timeline_song`, by the name of the layer. The set `true`: a clip lit,
+--- a count and a sign at the end of clips, a mark on a head, a line down
+--- the parts and a stretch of time with a word. The set `edges`: a sign of
+--- a second layer over the count of the first, a mark at the end of a
+--- head, a count too wide for its clip, a wide character, a word at the
+--- start of a clip that the left edge cuts, and words on a stretch of time
+--- of no length.
+local function marks_on(parts, set)
+  local function clip(part, name)
+    for _, c in ipairs(paw.api.clip_list(part.id)) do
+      if c.name == name then return c.id end
+    end
+  end
+  local left, first = clip(parts.Lanes, "left"), clip(parts.Takes, "first")
+  if set == "edges" then
+    return {
+      parity = {
+        priority = 5,
+        marks = {
+          { clip = left, text = "3", style = "ExCurrent", place = "end" },
+          { clip = clip(parts.Notes, "muted"), text = "112", style = "ExMatch", place = "end" },
+          { clip = first, text = "音", style = "Annotation", place = "end" },
+          { clip = clip(parts.Notes, "riff"), text = "long", style = "Annotation" },
+          { part = parts.Notes.id, text = "◆", style = "ExMatch", place = "end" },
+          { from = 10, to = 10, text = "x", style = "Annotation" },
+          { from = 14, to = 14, text = "xy", style = "Annotation" },
+        },
+      },
+      parity_over = {
+        priority = 6,
+        marks = { { clip = left, text = "9", style = "DiagnosticWarn", place = "end" } },
+      },
+    }
+  end
+  return {
+    parity = {
+      priority = 5,
+      marks = {
+        { clip = left, style = "ExMatch", place = "over" },
+        { clip = left, text = "3", style = "ExCurrent", place = "end" },
+        { clip = first, text = "E", style = "DiagnosticError", place = "end" },
+        { clip = first, text = "start", style = "Annotation" },
+        { part = parts.Notes.id, text = "▌", style = "ExCurrent" },
+        { part = parts.Takes.id, style = "ExMatch", place = "over" },
+        { from = 6, style = "SectionEdge", place = "over" },
+        { from = 10, to = 12.5, text = "v", style = "Annotation", place = "end" },
+      },
+    },
+  }
+end
+
 local function timeline_case(case, parts)
+  local layers = case.marks and marks_on(parts, case.marks) or {}
+  for _, name in ipairs({ "parity", "parity_over" }) do
+    paw.view.set_marks("arrange", name, layers[name])
+  end
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
   paw.opt.curve_glyphs = case.curve or "sextant"
+  paw.api.lane_set_points(parts.volume, case.points or { { 0, -6 }, { 4, 0 }, { 8, -40 }, { 12, 3 }, { 30, -12 } })
+  paw.api.lane_set(parts.volume, { enabled = not case.faint })
   paw.lanes.open(parts.Auto, case.lanes == true)
   paw.lanes.open(parts.Lanes, case.lanes == true)
   local audio_lane = paw.lanes.clip_lanes(parts.Lanes.id)[2]
@@ -539,15 +642,20 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     paw.takes.show_lanes(parts.Takes.id, false)
     paw.takes.show_lanes(parts.Vox.id, false)
     paw.ui.views:get("arrange").kernel_paints = true
+    paw.view.set_marks("arrange", "parity", nil)
+    paw.view.set_marks("arrange", "parity_over", nil)
   end)
   -- Each row names a change of the painter that fails it.
   local cases = {
     -- `cell` without its EDGE; the half blocks of `wave::cells` as full
     -- blocks; no link mark, no `offline ·`, no mark of the takes, no warp
-    -- tick, no `♩` badge
+    -- tick, no `♩` badge, no `×1.5 -2st` badge, no `+3` or `ƒ4` of the
+    -- modifiers
     { width = 120, height = 3, zoom = 2 },
     -- `LaneLoop` drawn as `Lane`; `LaneBeat` from 2 columns a beat
     { width = 120, height = 4, zoom = 4, loop = { 4, 9 } },
+    -- the modifiers of a clip left out of its title
+    { width = 140, height = 3, zoom = 8 },
     -- `ascii` of the description ignored in `wave::cells`
     { width = 100, height = 2, zoom = 1.5, scroll = 3, ascii = true },
     -- `along` without `max(1)`
@@ -575,6 +683,24 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, cursor = { "Notes", 2 }, visual = "Vj" },
     { width = 120, height = 3, zoom = 3, scope = { 3, 14 }, cursor = { "Audio", 12 }, visual = "vllllj" },
     { width = 120, height = 3, zoom = 2, lanes = true },
+    -- marks on a clip, a head and a stretch of time (`painter/marks.rs`):
+    -- clip marks under the cursor, cut at the left edge, after a fold
+    { width = 120, height = 3, zoom = 2, marks = true },
+    { width = 120, height = 3, zoom = 2, marks = true, cursor = { "Takes", 2 } },
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, marks = true },
+    { width = 120, height = 3, zoom = 2, marks = true, folds = { { 6, 9 } } },
+    { width = 120, height = 3, zoom = 2, marks = "edges" },
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, marks = "edges" },
+    -- the curve of the volume on the cursor's part: no `covered` columns,
+    -- `+ 60.0` as `+ 66.0`, a curve on a row of one line, the kept row
+    -- after the points change, `Faint` as `Automation` for a lane that is
+    -- off
+    { width = 120, height = 3, zoom = 2, cursor = { "Auto", 6 } },
+    { width = 120, height = 3, zoom = 2, cursor = { "Auto", 6 }, points = { { 0, -30 }, { 16, 0 } } },
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, cursor = { "Auto", 6 }, curve = "braille" },
+    { width = 120, height = 4, zoom = 3, cursor = { "Auto", 6 }, ascii = true },
+    { width = 120, height = 1, zoom = 2, cursor = { "Auto", 6 } },
+    { width = 120, height = 3, zoom = 2, cursor = { "Auto", 6 }, faint = true },
     { width = 120, height = 3, zoom = 3, lanes = true, curve = "braille" },
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },

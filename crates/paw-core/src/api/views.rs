@@ -52,6 +52,11 @@ functions! {
     fn view_marks_remove(_, sh, view: String, layer: String) -> bool {
         Ok(sh.views.borrow_mut().remove_marks(&view, &layer))
     }
+    /// The marks of each layer of the view `view`, in the order that they
+    /// draw: by priority, and in the order that they came for one priority.
+    fn view_mark_layers(_, sh, view: String) -> Vec<MarkLayer> {
+        Ok(sh.views.borrow().mark_layers(&view).cloned().collect())
+    }
     /// The marks of the layer `layer` of the view `view`, and their
     /// revision. Nil when the layer has none.
     fn view_marks(_, sh, view: String, layer: String) -> Many<(Option<MarkLayer>, Option<Revision>)> {

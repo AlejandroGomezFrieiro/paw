@@ -32,17 +32,26 @@ pub(crate) fn amount(n: f64, word: &str) -> String {
 /// `n` as C's `%g` writes it: six digits that count, no zeros at the end,
 /// and the form with an exponent below 1e-4 and from 1e6.
 fn short_number(n: f64) -> String {
+    general_number(n, 6)
+}
+
+/// `n` as C's `%.<digits>g` writes it: `digits` digits that count (one at
+/// least), no zeros at the end, and the form with an exponent below 1e-4
+/// and from `10^digits`.
+pub(crate) fn general_number(n: f64, digits: usize) -> String {
     if !n.is_finite() {
         return if n.is_nan() { "nan".into() } else if n > 0.0 { "inf".into() } else { "-inf".into() };
     }
     if n == 0.0 {
         return if n.is_sign_negative() { "-0".into() } else { "0".into() };
     }
-    let scientific = format!("{n:.5e}");
+    let digits = digits.max(1);
+    let scientific = format!("{n:.*e}", digits - 1);
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let exponent: i32 = exponent.parse().unwrap_or(0);
-    if (-4..6).contains(&exponent) {
-        let decimals = usize::try_from(5 - exponent).unwrap_or(0);
+    let most = i32::try_from(digits).unwrap_or(i32::MAX);
+    if (-4..most).contains(&exponent) {
+        let decimals = usize::try_from(most - 1 - exponent).unwrap_or(0);
         return without_zeros(&format!("{n:.decimals$}")).to_owned();
     }
     let sign = if exponent < 0 { '-' } else { '+' };
@@ -129,6 +138,13 @@ mod tests {
             (0.0001, "0.0001 beats"),
         ] {
             assert_eq!(amount(n, "beat"), want, "{n} beats");
+        }
+    }
+
+    #[test]
+    fn a_number_of_three_digits_is_written_as_percent_dot_3g_writes_it() {
+        for (n, want) in [(1.5, "1.5"), (2.0, "2"), (1.234_5, "1.23"), (9.996, "10"), (100.4, "100"), (1234.0, "1.23e+03"), (-0.75, "-0.75"), (0.000_01, "1e-05")] {
+            assert_eq!(general_number(n, 3), want, "{n}");
         }
     }
 }

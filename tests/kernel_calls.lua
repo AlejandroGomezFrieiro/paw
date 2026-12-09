@@ -61,7 +61,8 @@ end
 --- group, open or folded, or show a subproject in place under B, or add
 --- a sound on B, or close a fold of the beats 2 to 10, or close a block
 --- of B and C, or enter a subproject that B plays (`inside`), or a
---- subproject inside it (`inner`).
+--- subproject inside it (`inner`), or add a sound stretched and shifted
+--- in pitch on A, or a modifier on the first clip of A, or freeze A.
 local setups = {
   nest = in_place,
   inside = inside,
@@ -101,6 +102,40 @@ local setups = {
   sound = function(parts)
     local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
     parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
+  end,
+  marks = function(parts)
+    local clip = api.clip_list(parts[1].id)[1].id
+    paw.view.set_marks("arrange", "lint", {
+      marks = {
+        { clip = clip, text = "!", style = "DiagnosticError", place = "end" },
+        { part = parts[2].id, text = "▌", style = "ExCurrent" },
+        { from = 6, style = "SectionEdge", place = "over" },
+      },
+    })
+    T.after(function() paw.view.set_marks("arrange", "lint", nil) end)
+  end,
+  curve = function(parts)
+    api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 }, { 16, -30 } } })
+  end,
+  stretched = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-slow.wav", { 0, 0.5, -0.5, 0 })
+    local clip = parts[1]:add_clip({ name = "slow", file = wav, start = 0, length = 2 })
+    paw.stretch.set(clip.id, 1.5)
+    paw.stretch.pitch(clip.id, 2)
+    T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretched sound is made", 60000)
+  end,
+  modifiers = function(parts)
+    local clip = api.clip_list(parts[1].id)[1].id
+    api.clip_set(clip, { modifiers = { { kind = "transpose", params = { semitones = 3 } } } })
+  end,
+  frozen = function(parts)
+    paw.freeze.freeze(parts[1], { wait = true })
+    T.after(function() paw.freeze.unfreeze(parts[1]) end)
+  end,
+  kind = function(parts)
+    paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })
+    T.after(function() paw.kinds.remove("part", "kit") end)
+    paw.part_kinds.set(parts[2], "kit")
   end,
 }
 
@@ -149,6 +184,20 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "inside timefold", "w" }
   rows[#rows + 1] = { "inner", "j" }
   rows[#rows + 1] = { "inner", "w" }
+  rows[#rows + 1] = { "marks", "j" }
+  rows[#rows + 1] = { "marks", "w" }
+  rows[#rows + 1] = { "marks play", "j" }
+  rows[#rows + 1] = { "curve", "w" }
+  rows[#rows + 1] = { "curve", "j" }
+  rows[#rows + 1] = { "curve j", "k" }
+  rows[#rows + 1] = { "stretched", "j" }
+  rows[#rows + 1] = { "stretched", "w" }
+  rows[#rows + 1] = { "modifiers", "j" }
+  rows[#rows + 1] = { "modifiers", "w" }
+  rows[#rows + 1] = { "frozen", "j" }
+  rows[#rows + 1] = { "frozen j", "k" }
+  rows[#rows + 1] = { "kind", "j" }
+  rows[#rows + 1] = { "kind j", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -167,6 +216,69 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
     local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
     if first:match("^in") then eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key") end
+  end
+end)
+
+test("a change of the marks of a layer, or of the name of a part of a kind, draws one whole frame", function()
+  local changes = {
+    marks = function(parts)
+      paw.view.set_marks(
+        "arrange",
+        "lint",
+        { marks = { { clip = api.clip_list(parts[1].id)[2].id, text = "?", style = "Error" } } }
+      )
+    end,
+    kind = function(parts) parts[2].name = "Kit" end,
+  }
+  for _, word in ipairs({ "marks", "kind" }) do
+    local parts = song()
+    setups[word](parts)
+    T.input({})
+    local before, renders = api.ui_frames().full, api.kernel_calls().render
+    changes[word](parts)
+    T.input({})
+    eq({ api.kernel_calls().render - renders, api.ui_frames().full - before }, { 1, 1 }, word .. ": one whole frame")
+    local win = paw.layout.current()
+    eq(paw.ui.instance_of(win).kernel_declined, nil, word .. ": the kernel drew the rows")
+  end
+end)
+
+test("the screen after a change of how the volume curve shows is the frame that Lua draws whole", function()
+  local changes = {
+    glyphs = function() paw.opt.curve_glyphs = "braille" end,
+    lanes = function(parts) paw.lanes.open(parts[1].id, true) end,
+  }
+  local view = paw.ui.views:get("arrange")
+  T.after(function() view.kernel_paints = true end)
+  for _, word in ipairs({ "glyphs", "lanes" }) do
+    local parts = song()
+    setups.curve(parts)
+    T.input({})
+    changes[word](parts)
+    T.input("l")
+    T.input("h")
+    local shown = api.ui_screen_snapshot()
+    local width, height = api.ui_size()
+    view.kernel_paints = false
+    local whole = api.ui_frame_snapshot(width, height)
+    view.kernel_paints = true
+    for row = 1, height do
+      eq(shown.text[row], whole.text[row], word .. ", row " .. row)
+    end
+  end
+end)
+
+test("a kind of part that is defined or removed between keys asks for a whole frame", function()
+  song()
+  T.after(function() paw.kinds.remove("part", "kit") end)
+  for _, change in ipairs({
+    function() paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" }) end,
+    function() paw.kinds.remove("part", "kit") end,
+  }) do
+    T.input({})
+    eq(api.ui_whole_asked(), false, "no whole frame is asked for after the frame")
+    change()
+    eq(api.ui_whole_asked(), true, "the change asks for a whole frame")
   end
 end)
 
