@@ -42,6 +42,7 @@ tracing-subscriber.workspace = true
 jiff.workspace = true
 hex.workspace = true
 smallvec.workspace = true
+ropey.workspace = true
 # The kinds of news that wake the kernel's loop (doorbell.rs).
 bitflags.workspace = true
 include_dir = "0.7"

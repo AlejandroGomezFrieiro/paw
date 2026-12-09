@@ -57,6 +57,7 @@ mod jobs;
 mod io_runtime;
 mod kernel;
 mod keymap;
+mod textbuf;
 mod lua_heap;
 mod luadev_api;
 mod measure;

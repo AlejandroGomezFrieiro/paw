@@ -116,6 +116,9 @@ pub(crate) struct Shared {
     pub(crate) ex_names: RefCell<crate::ex::Names>,
     /// The prompt of the command line of each seat (`paw.ui.input`).
     pub(crate) prompts: RefCell<crate::cmdline::Prompts>,
+    /// The text of each text buffer and the cursor of each window on one
+    /// (`paw.api.textbuf_*`).
+    pub(crate) texts: RefCell<crate::textbuf::Texts>,
     /// How many times the kernel called each entry point of `paw._kernel`.
     pub(crate) calls: calls::CallCounts,
     /// The row map of each window of the arrange view of each seat.
@@ -783,6 +786,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         rows::signatures,
         scope::signatures,
         text::signatures,
+        textbuf::signatures,
         transport::signatures,
         undo::signatures,
         view_state::signatures,
@@ -821,6 +825,7 @@ mod view_state;
 mod pick;
 mod cmdline;
 mod ex;
+mod textbuf;
 mod scope;
 mod zoom;
 mod folds;
@@ -899,6 +904,7 @@ mixer::install(lua, &api, shared)?;
     kinds::install(lua, &api, shared)?;
     system::install(lua, &api, shared)?;
     text::install(lua, &api, shared)?;
+    textbuf::install(lua, &api, shared)?;
     calls::install(lua, &api, shared)?;
     bars::install(lua, &api, shared)?;
     messages::install(lua, &api, shared)?;

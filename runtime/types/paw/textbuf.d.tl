@@ -16,27 +16,19 @@ local record Line
   id: Id
   order: integer
 end
-local record Step
-  lines: {Line}
-  row: integer
-  col: integer
-end
 local record Text
+  buffer: integer
+  readonly: string
   lines: {Line}
   base: {Line}
-  undos: {Step}
-  redos: {Step}
-  open: boolean
-  tick: integer
-  readonly: string
   line: function(self: Text, row: integer): string
   len: function(self: Text, row: integer): integer
   count: function(self: Text): integer
+  row: function(self: Text, row: integer): Line
   modified: function(self: Text): boolean
+  changed: function(self: Text)
   begin: function(self: Text, row: integer, col: integer)
   finish: function(self: Text)
-  undo: function(self: Text, row: integer, col: integer): integer, integer
-  redo: function(self: Text, row: integer, col: integer): integer, integer
   reset: function(self: Text, lines: {Line})
   set: function(self: Text, row: integer, text: string)
   get_span: function(self: Text, r0: integer, c0: integer, r1: integer, c1: integer): string
@@ -134,7 +126,7 @@ local record M
   tilde: function(ctx?: KeyContext)
   write: function(buf: TextBuffer, force: boolean)
   buf: function(): TextBuffer
-  text: function(lines?: {Line}): Text
+  text: function(buffer: integer, name: string, lines?: {Line}, readonly?: string): Text
   kind: function<I is contracts.TextItem, F>(name: string, spec: contracts.TextKind<I, F>): contracts.TextKind<I, F>
   align: function(rows: {{string}}): {string}
   cells: function(text: string): {Cell}
