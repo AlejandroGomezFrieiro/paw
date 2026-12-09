@@ -9,7 +9,9 @@
 --- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
 --- piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
 --- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
---- and `Ctrl-r` run with no call into Lua.
+--- and `Ctrl-r` run with no call into Lua. In a text buffer, so do its
+--- motions (`w`, `b`, `e`, `j`, `k`), the edits of normal mode (`x`, `X`,
+--- `J`, `~`, `p`, `P`, `u`, `<C-r>`, `<C-a>`, `<C-x>`) and `dd`, `yy`.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
@@ -49,6 +51,9 @@ local record M
   --- view in the window `window`, when they changed (paw/heads.tl sets
   --- it): the kernel puts the scope of the cursor's row first.
   head_scopes: function(window: integer)
+  --- The text buffer of the focused window and the window, when the
+  --- kernel can take its keys (paw/textbuf.tl sets it). Nil when it cannot.
+  text: function(): integer, integer
 end
 
 --- True when the kernel can take the keys of the arrange view: it has
@@ -74,12 +79,16 @@ function M.shape(): types.Native
   if not win and M.roll then
     roll = M.roll()
   end
+  local text, text_window: integer, integer
+  if not (win or roll) and M.text then
+    text, text_window = M.text()
+  end
   local mixer: types.MixerNative
-  local rows = not (win or roll) and M.mixer and M.mixer() and paw.scope.window()
+  local rows = not (win or roll or text) and M.mixer and M.mixer() and paw.scope.window()
   if rows then
     mixer = {window = M.mixer()}
   end
-  if not (win or roll or mixer) then
+  if not (win or roll or text or mixer) then
     return nil
   end
   if win and M.head_scopes then
@@ -89,11 +98,12 @@ function M.shape(): types.Native
   local focused = paw.ui.focused
   return {
     roll = roll,
+    text = text and {buffer = text} or nil,
     scopes = win and keymap.view_scopes() or keymap.scopes(),
     hint_delay = opt.hint_delay,
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,
-    window = win and win.id or rows and rows.id or M.roll_window(),
+    window = win and win.id or text_window or rows and rows.id or M.roll_window(),
     mixer = mixer,
     ripple = opt.ripple,
     clip_length = opt.clip_length,
