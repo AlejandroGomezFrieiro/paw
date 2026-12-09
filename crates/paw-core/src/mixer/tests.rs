@@ -129,9 +129,14 @@ fn a_meter_lights_its_cells_from_the_bottom_over_60_db() {
         (25, levels(1.0, 0.0, 0.0, false), &format!("HHMMMMM{}|{}", "L".repeat(18), ".".repeat(25)), "a cell at 0.92 of the height is not the loudest color; at 0.76 it is the middle one"),
         (20, levels(1.0, 0.0, 0.0, false), &format!("HHMMM{}|{}", "L".repeat(15), ".".repeat(20)), "a cell at 0.75 of the height is not the middle color"),
     ];
-    for (h, levels, want, what) in cases {
-        assert_eq!(columns(&draw(meter(), 2, h, levels)), want, "{what}");
-    }
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(h, levels, want, what)| {
+            let got = columns(&draw(meter(), 2, *h, *levels));
+            (got != *want).then(|| format!("{what}: got {got}, want {want}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -154,12 +159,15 @@ fn the_peak_is_in_db_at_the_right_edge_and_red_when_it_clipped() {
         (0.0, false, "  -inf", INDEX, "no sound"),
         (0.5, true, "  -6.0", CLIP, "a clipped part, red at any level"),
     ];
-    for (hold, clipped, want, style, what) in cases {
-        let cells = draw(StripPiece::Peak, 6, 1, levels(0.0, 0.0, hold, clipped));
-        let text: String = cells.cells.iter().map(|cell| cell.ch).collect();
-        assert_eq!(text, want, "{what}");
-        assert_eq!(cells.cells[5].attrs & style, style, "the color of {what}");
-    }
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|&(hold, clipped, want, style, what)| {
+            let cells = draw(StripPiece::Peak, 6, 1, levels(0.0, 0.0, hold, clipped));
+            let text: String = cells.cells.iter().map(|cell| cell.ch).collect();
+            (text != want || cells.cells[5].attrs & style != style).then(|| format!("{what}: got {text:?} with attributes {}, want {want:?} with {style}", cells.cells[5].attrs))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -179,9 +187,8 @@ fn columns_fit_with_the_master_and_a_sign_that_more_follow() {
         (4, 1, 4, 44, 8, false, "one cell less and the master does not fit"),
         (10, 7, 10, 45, 8, true, "the columns from the seventh"),
     ];
-    for (count, first, last, w, sw, want, what) in cases {
-        assert_eq!(fits(count, first, last, w, sw), want, "{what}");
-    }
+    let wrong: Vec<&str> = cases.iter().filter(|&&(count, first, last, w, sw, want, _)| fits(count, first, last, w, sw) != want).map(|case| case.6).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
     assert_eq!(room(5, 1, 47, 8), 4, "how many of five columns show in 47 cells");
     assert_eq!(room(5, 1, 3, 8), 1, "one column at least");
 }
@@ -196,7 +203,6 @@ fn the_scroll_shows_the_cursor_and_goes_back_when_the_columns_fit() {
         (10, 4, 6, 120, 10, 0, "a wider body, the cursor in the middle"),
         (3, 3, 0, 120, 10, 0, "few columns"),
     ];
-    for (count, index, scroll, w, sw, want, what) in cases {
-        assert_eq!(scrolled(count, index, scroll, w, sw), want, "{what}");
-    }
+    let wrong: Vec<&str> = cases.iter().filter(|&&(count, index, scroll, w, sw, want, _)| scrolled(count, index, scroll, w, sw) != want).map(|case| case.6).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
