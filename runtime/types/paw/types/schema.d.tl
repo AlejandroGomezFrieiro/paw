@@ -446,6 +446,12 @@ local record schema
     "objects"
   end
 
+  enum SpanKind
+    "line"
+    "char"
+    "block"
+  end
+
   enum StretchMode
     "auto"
     "tonal"
@@ -486,6 +492,39 @@ local record schema
     "prefix"
     "suffix"
     "contains"
+  end
+
+  enum TextEditKind
+    "replace"
+    "replace_span"
+    "join"
+    "tilde"
+    "increment"
+    "increment_span"
+    "put"
+    "undo"
+    "insert"
+    "type"
+    "paste"
+    "finish_insert"
+  end
+
+  enum TextInsert
+    "before"
+    "after"
+    "nonblank"
+    "end"
+    "below"
+    "above"
+  end
+
+  enum TextOperator
+    "delete"
+    "yank"
+    "change"
+    "lower"
+    "upper"
+    "swapcase"
   end
 
   enum TextReading
@@ -1753,6 +1792,7 @@ local record schema
     ripple: boolean
     roll: RollNative
     scopes: {string}
+    text: TextNative
     view: string
     wait_draws_all: boolean
     window: integer
@@ -2862,10 +2902,62 @@ local record schema
     truth: boolean
   end
 
+  record TextBlock
+    append: boolean
+    before: string
+    col: integer
+    r0: integer
+    r1: integer
+  end
+
+  record TextCursor
+    col: integer
+    height: integer
+    row: integer
+    top: integer
+    want: integer
+  end
+
+  record TextEdit
+    before: boolean
+    block: TextBlock
+    by: integer
+    char: string
+    count: integer
+    how: TextInsert
+    key: string
+    kind: TextEditKind
+    redo: boolean
+    register: string
+    span: TextSpan
+    text: string
+  end
+
+  record TextEdited
+    block: TextBlock
+    insert: boolean
+    not_typed: boolean
+    said: Said
+  end
+
   record TextFound
     col: integer
     line: integer
     place: integer
+    text: string
+  end
+
+  record TextLine
+    id: integer | string
+    text: string
+  end
+
+  record TextNative
+    buffer: integer
+  end
+
+  record TextNumbered
+    col: integer
     text: string
   end
 
@@ -2879,6 +2971,26 @@ local record schema
     fold: boolean
     read: TextReading
     words: string
+  end
+
+  record TextSpan
+    c0: integer
+    c1: integer
+    kind: SpanKind
+    r0: integer
+    r1: integer
+  end
+
+  record TextState
+    count: integer
+    modified: boolean
+    open: boolean
+    tick: integer
+  end
+
+  record TextWord
+    c0: integer
+    c1: integer
   end
 
   record TimeFold
@@ -3150,10 +3262,14 @@ local record schema
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
+    type SpanKind = SpanKind
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextEditKind = TextEditKind
+    type TextInsert = TextInsert
+    type TextOperator = TextOperator
     type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
@@ -3434,9 +3550,19 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextBlock = TextBlock
+    type TextCursor = TextCursor
+    type TextEdit = TextEdit
+    type TextEdited = TextEdited
     type TextFound = TextFound
+    type TextLine = TextLine
+    type TextNative = TextNative
+    type TextNumbered = TextNumbered
     type TextPlace = TextPlace
     type TextQuery = TextQuery
+    type TextSpan = TextSpan
+    type TextState = TextState
+    type TextWord = TextWord
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges

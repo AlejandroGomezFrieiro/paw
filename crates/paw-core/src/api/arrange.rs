@@ -495,7 +495,7 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
             }
         }
         Edit::Paste | Edit::PasteBefore => Some(paste(sh, edit == Edit::PasteBefore, binding, typing, keys, &shape, cursor)),
-        Edit::DeleteNote | Edit::NotePitch { .. } | Edit::NoteVelocity { .. } | Edit::History { .. } => None,
+        Edit::DeleteNote | Edit::NotePitch { .. } | Edit::NoteVelocity { .. } | Edit::History { .. } | Edit::Text(_) => None,
     }
 }
 

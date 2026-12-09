@@ -79,6 +79,7 @@ comment next to the code:
 | Percent codes (`%20`) | `percent-encoding` | a loop over bytes |
 | A terminal | `crossterm` (paw uses it) | escape codes by hand where `crossterm` has them |
 | Windows, OpenGL | `winit`, `glutin`, `egui` (paw uses them) | |
+| Text with edits in the middle and cheap whole copies (a text buffer, its undo) | `ropey` 1 (`default-features = false, features = ["simd"]`: only `\n` breaks a line) | a `Vec<String>` of lines, or a `String` copied for each undo step |
 | Small vectors on the stack | `arrayvec`, `smallvec` | own fixed arrays with a length |
 | Benchmarks of Rust code | `criterion` or `divan` | `Instant::now()` loops |
 | Snapshot tests | `insta` | hand-written golden files |

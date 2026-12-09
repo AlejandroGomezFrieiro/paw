@@ -514,6 +514,13 @@ local record schema
     "objects"
   end
 
+  --- The shape of a span.
+  enum SpanKind
+    "line"
+    "char"
+    "block"
+  end
+
   --- How an audio clip is stretched.
   enum StretchMode
     "auto"
@@ -558,6 +565,41 @@ local record schema
     "prefix"
     "suffix"
     "contains"
+  end
+
+  enum TextEditKind
+    "replace"
+    "replace_span"
+    "join"
+    "tilde"
+    "increment"
+    "increment_span"
+    "put"
+    "undo"
+    "insert"
+    "type"
+    "paste"
+    "finish_insert"
+  end
+
+  --- Where insert mode opens.
+  enum TextInsert
+    "before"
+    "after"
+    "nonblank"
+    "end"
+    "below"
+    "above"
+  end
+
+  --- An operator of the text.
+  enum TextOperator
+    "delete"
+    "yank"
+    "change"
+    "lower"
+    "upper"
+    "swapcase"
   end
 
   --- How `text_find` reads a text.
@@ -2582,6 +2624,10 @@ local record schema
     --- the cursor's row is not in it: the kernel puts it first at each key
     --- (`RowAt`), so a move that the kernel takes changes it.
     scopes: {string}
+    --- The view is a text buffer: the kernel runs its motions, the edits
+    --- of normal mode and `dd`, `yy`. It gives each other key of a binding
+    --- to Lua.
+    text: TextNative
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
     view: string
@@ -4414,6 +4460,60 @@ local record schema
     truth: boolean
   end
 
+  --- A block insert: what is typed on the first row goes on the others.
+  record TextBlock
+    --- `A`: a row shorter than the block is filled with spaces up to it.
+    append: boolean
+    --- The first row before the insert.
+    before: string
+    col: integer
+    r0: integer
+    r1: integer
+  end
+
+  --- Where the cursor of a window that shows a text is, and what it shows.
+  record TextCursor
+    --- The column, from 0, in characters.
+    col: integer
+    --- How many rows the window shows, once it drew.
+    height: integer
+    --- The row, from 1.
+    row: integer
+    --- The first row that the window shows.
+    top: integer
+    --- The column that a move up or down wants; `u32::MAX` for the end
+    --- of the line. A `u32`, so that Lua reads and writes it back as it is.
+    want: integer
+  end
+
+  --- An edit of a text buffer at the cursor of a window, as a key runs it.
+  record TextEdit
+    before: boolean
+    block: TextBlock
+    by: integer
+    char: string
+    count: integer
+    how: TextInsert
+    key: string
+    kind: TextEditKind
+    redo: boolean
+    register: string
+    span: TextSpan
+    text: string
+  end
+
+  --- What an edit or an operator did: the message, whether a key of
+  --- insert mode was taken, and the insert that `c` opens.
+  record TextEdited
+    --- The block of a `c` on a block.
+    block: TextBlock
+    --- `c` goes on in insert mode.
+    insert: boolean
+    --- A key of insert mode that is not an edit (`Esc`, `<C-o>`).
+    not_typed: boolean
+    said: Said
+  end
+
   --- A line that holds the words.
   record TextFound
     --- The byte of the line where the words start, from 0.
@@ -4423,6 +4523,25 @@ local record schema
     --- The place, from 1, in the order that the caller gave them.
     place: integer
     --- The text of the line.
+    text: string
+  end
+
+  --- A line and the id of what it stands for. A line typed new has no id.
+  record TextLine
+    id: integer | string
+    text: string
+  end
+
+  --- What the kernel needs of a window that shows a text buffer.
+  record TextNative
+    --- The buffer that the window shows.
+    buffer: integer
+  end
+
+  --- A text with a number changed, and the column of the last character of
+  --- the number.
+  record TextNumbered
+    col: integer
     text: string
   end
 
@@ -4445,6 +4564,34 @@ local record schema
     --- The words to find. A run of spaces in them matches any run of
     --- spaces in the text.
     words: string
+  end
+
+  --- A span of a text that an operator acts on.
+  record TextSpan
+    c0: integer
+    c1: integer
+    kind: SpanKind
+    r0: integer
+    r1: integer
+  end
+
+  --- What Lua reads of a text at each frame.
+  record TextState
+    --- How many lines: 1 at least.
+    count: integer
+    --- The lines differ from the lines that the kind read.
+    modified: boolean
+    --- A change is open: insert mode, or an edit of Lua that has not ended.
+    open: boolean
+    --- Goes up at each change, undo, redo and read.
+    tick: integer
+  end
+
+  --- The columns of a word on the row of the cursor: from `c0` up to `c1`,
+  --- the end left out.
+  record TextWord
+    c0: integer
+    c1: integer
   end
 
   --- A closed fold of time of a window: the beats `from` to `to`, drawn in
@@ -4836,10 +4983,14 @@ local record schema
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
+    type SpanKind = SpanKind
     type StretchMode = StretchMode
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextEditKind = TextEditKind
+    type TextInsert = TextInsert
+    type TextOperator = TextOperator
     type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
@@ -5120,9 +5271,19 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextBlock = TextBlock
+    type TextCursor = TextCursor
+    type TextEdit = TextEdit
+    type TextEdited = TextEdited
     type TextFound = TextFound
+    type TextLine = TextLine
+    type TextNative = TextNative
+    type TextNumbered = TextNumbered
     type TextPlace = TextPlace
     type TextQuery = TextQuery
+    type TextSpan = TextSpan
+    type TextState = TextState
+    type TextWord = TextWord
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges
