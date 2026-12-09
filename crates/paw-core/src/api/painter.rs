@@ -681,7 +681,7 @@ impl PlayheadBase {
     /// The playhead, with the columns of the labels of the ruler.
     fn with_labels(self, labels: Vec<[i32; 2]>, follow: bool) -> Playhead {
         let PlayheadBase { area, clip, from, per, jumps, rows, glyph, cap, timing } = self;
-        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow, timing, bounds: None, under: Vec::new() }
+        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow, timing, bounds: None, under: Vec::new(), tint: Vec::new() }
     }
 }
 

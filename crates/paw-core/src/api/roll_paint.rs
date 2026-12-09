@@ -401,18 +401,20 @@ fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[P
 
 /// The playhead of `paint`: a line in the column of the song's beat, from
 /// the ruler down the grid, over the clips edited alone, under the notes.
-/// In cells, it is also under the ranges of visual mode and the cursor; a
-/// live playhead goes over them, as the view draws each.
+/// In cells, it is also under the ranges of visual mode and the cursor. A
+/// live playhead shows over the cursor, and in the colors of the ranges
+/// over them, as the view draws each.
 fn playhead(paint: &RollPaint, look: &RollLook, grid: Rect, clip: Rect, notes: &[PlacedNote], live: bool) -> Playhead {
     let area = Rect { x: grid.x, y: paint.ruler, w: grid.w, h: grid.y + grid.h - paint.ruler };
+    let to_area = |cell: Rect| Rect { y: cell.y + grid.y - paint.ruler, ..cell };
     let cursor = &paint.cursor;
-    let shown = (cursor.shown && !live).then_some(Rect { x: cursor.x, y: cursor.line, w: cursor.w, h: paint.per });
-    let ranges = cursor.ranges.iter().filter(|_| !live).map(|range| Rect { x: range.x, y: range.y, w: range.w, h: range.h });
-    let notes = notes.iter().map(|note| Rect { x: note.x, y: note.y, w: note.w, h: paint.per });
-    let under = notes.chain(ranges).chain(shown).map(|cell| Rect { y: cell.y + grid.y - paint.ruler, ..cell }).collect();
+    let ranges: Vec<(Rect, String)> = cursor.ranges.iter().map(|range| (to_area(Rect { x: range.x, y: range.y, w: range.w, h: range.h }), range.style.clone())).collect();
+    let shown = cursor.shown.then(|| to_area(Rect { x: cursor.x, y: cursor.line, w: cursor.w, h: paint.per }));
+    let notes = notes.iter().map(|note| to_area(Rect { x: note.x, y: note.y, w: note.w, h: paint.per }));
+    let (under, tint) = if live { (notes.collect(), ranges) } else { (notes.chain(ranges.into_iter().map(|(cell, _)| cell)).chain(shown).collect(), Vec::new()) };
     let rows = vec![Crossed { y: 1, h: area.h - 1, covered: Vec::new(), names: Vec::new(), curve: false }];
     let (from, bounds) = (paint.start + paint.scroll, Some((paint.start + paint.lo, paint.start + paint.hi)));
-    Playhead { area, clip, from, per: paint.zoom, jumps: Vec::new(), rows, labels: Vec::new(), glyph: look.playhead, cap: look.cap, follow: false, timing: Timing::Shift(0.0), bounds, under }
+    Playhead { area, clip, from, per: paint.zoom, jumps: Vec::new(), rows, labels: Vec::new(), glyph: look.playhead, cap: look.cap, follow: false, timing: Timing::Shift(0.0), bounds, under, tint }
 }
 
 /// Where the cursor is after a move of the cursor alone

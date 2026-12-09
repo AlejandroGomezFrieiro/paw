@@ -137,7 +137,7 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
 #[test]
 fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
     let note = |x: i32, velocity: u8| LaneNote { x, velocity, style: "fg".into(), chosen: false, under: false };
-    let notes = [note(1, 127), note(1, 40), note(3, 64), LaneNote { chosen: true, ..note(5, 100) }, LaneNote { under: true, ..note(7, 16) }, note(-2, 127), note(12, 127)];
+    let notes = [note(1, 127), note(1, 40), note(3, 64), LaneNote { style: "note".into(), ..note(3, 64) }, LaneNote { chosen: true, ..note(5, 100) }, LaneNote { under: true, ..note(7, 16) }, note(-2, 127), note(12, 127)];
     let bars = [(0, true), (4, false), (6, true)];
     let lane = VelocityLane { names: 4, width: 9, total: 14, rows: 2, bars: &bars, notes: &notes, name: "vel>", focused: true, chosen: None };
     let cells = lane.cells(&look(), &styles);
@@ -148,6 +148,7 @@ fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
     for (x, y, group) in rows {
         assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
     }
+    assert_eq!(fg(7, 1), index("fg"), "of two bars of one height in a column, the first stays");
     let chosen = VelocityLane { focused: false, chosen: Some("v1-9"), ..lane }.cells(&look(), &styles);
     assert_eq!(text(&chosen)[0], "vel>|8   v1-9 ", "the velocities of the chosen notes, in place of the one at the cursor");
 }

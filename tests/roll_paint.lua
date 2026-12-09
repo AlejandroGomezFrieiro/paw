@@ -75,6 +75,7 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "the playhead over the clip", at = 5.5 },
     { what = "the playhead before the clip", at = 2 },
     { what = "the playhead on the cursor", at = 4 },
+    { what = "the playhead on a range", notes = { { pitch = 60, start = 0, length = 3 } }, keys = "vl", at = 4 },
     { what = "plain text", opts = { ascii = true } },
     { what = "the palette of paw", opts = { termpalette = false } },
     { what = "256 colours", opts = { termcolors = "256" } },
@@ -208,6 +209,29 @@ test("a move of the cursor in a roll draws the frame that the view draws whole",
     roll.kernel_paints = true
     for y, row in ipairs(whole.cells) do
       eq(moved.cells[y], row, keys .. ", line " .. y)
+    end
+  end
+end)
+
+test("the live playhead of a roll on the cursor and on a range draws the frame that the view draws whole", function()
+  for _, case in ipairs({
+    { what = "on the cursor", at = 4 },
+    { what = "on a range", keys = "vl", at = 4 },
+  }) do
+    local roll = roll_on({ { pitch = 64, start = 0, length = 3 } })
+    if case.keys then T.input(case.keys) end
+    T.after(function() paw.api.transport_seek(0) end)
+    paw.api.transport_seek(5.5)
+    paw.api.ui_frame_snapshot(80, 24)
+    eq(roll.kernel_declined, nil, case.what .. ": the kernel paints it")
+    paw.api.transport_seek(case.at)
+    local live = paw.api.ui_frame_snapshot(80, 24, true)
+    eq(live ~= nil, true, case.what .. ": drawn by its live parts")
+    roll.kernel_paints = false
+    local whole = paw.api.ui_frame_snapshot(80, 24)
+    roll.kernel_paints = true
+    for y, row in ipairs(whole.cells) do
+      eq(live.cells[y], row, case.what .. ", line " .. y .. ":\n" .. live.text[y] .. "\n" .. whole.text[y])
     end
   end
 end)
