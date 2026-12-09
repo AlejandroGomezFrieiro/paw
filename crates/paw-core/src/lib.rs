@@ -80,6 +80,7 @@ mod toml_api;
 mod upload;
 mod view_state;
 mod views;
+mod surfaces;
 mod warp;
 mod watchdog;
 mod xml;

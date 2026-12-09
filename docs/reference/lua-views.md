@@ -114,6 +114,89 @@ What `stamp` gives is the state of the window that changes without an event, for
 
 A stamp that misses something shows an old picture. With `paw.opt.check_stamps`, paw draws each window anyway and logs each window that drew other cells with the same stamp. The test suite runs with it on, and a test fails on such a window. The arrange view, the piano roll and the mixer give a stamp.
 
+### A surface of boxes
+
+A view that a description cannot give, for example the staff of a score or the cards of a graph, draws a surface. A surface is a list of nodes, as a scene has, and a list of boxes: the things that the cursor and the pointer can reach. paw keeps the last surface of each window, scrolls it, and draws it with no call into Lua.
+
+A view gives its surface in one of two ways:
+
+- A maker, the field `surface` of the view, gives the surface of one window. paw calls it for the first frame of a window, when the size of the window changes, and after `paw.surface.changed(view)`.
+- `paw.surface.set(view, surface)` gives one surface to each window of the view.
+
+```lua
+paw.ui.view("staff", {
+  surface = function(self, ctx)
+    return { size = { 40, 3 }, root = { "note" }, nodes = {
+      { k = "note", t = "run", text = "C4", r = { 0, 1, 2, 1 } },
+    }, boxes = { { id = 1, kind = "note", rect = { 0, 1, 2, 1 }, info = "C4, a quarter" } } }
+  end,
+})
+```
+
+`ctx` gives the number of the window (`window`) and its size in cells (`width`, `height`). When a maker fails, or a surface is too large, the window keeps the last good surface and shows the error in its top row. `paw.surface.set` gives the error to the caller.
+
+In a window of a surface, these keys move the cursor over the boxes:
+
+| Keys | Command | What it does |
+| --- | --- | --- |
+| `j`, `k`, `h`, `l` | `box.down`, `box.up`, `box.left`, `box.right` | The nearest box in that direction |
+| `w`, `b` | `box.next`, `box.prev` | The next or the previous box in the order of the page |
+| `0`, `$` | `box.line_start`, `box.line_end` | The first or the last box of the row |
+| `^`, `e` | `box.path_start`, `box.path_end` | Along the links to the start or the end |
+| `gg`, `G` | `box.first`, `box.last` | The first or the last box, or box N with a count |
+| `K` | `box.info` | Shows the `info` of the box |
+| `Esc` | `surface.clear` | Clears the selection and the hover |
+| `Ctrl-e`, `Ctrl-y`, `Ctrl-d`, `Ctrl-u` | `surface.scroll` | Scrolls by a row or by half a page |
+
+Each motion takes `kind=` to go only to the boxes of one kind, for example `box.next kind=note`. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
+
+Some commands over the boxes have no key of their own:
+
+| Command | What it does |
+| --- | --- |
+| `box.follow` | Goes along a link from the box of the cursor, for example `box.follow link=audio` |
+| `box.back` | Goes back along a link to the box of the cursor |
+| `box.at` | Goes to the box at a beat on the row of the cursor, for example `box.at beat=4` |
+
+Two more functions change what a view shows:
+
+| Function | What it does |
+| --- | --- |
+| `paw.surface.forget(view)` | Takes the surfaces of the view away: what `paw.surface.set` gave, and what its maker gave each window |
+| `paw.api.surface_select(window, ids)` | Shows the boxes `ids` of the window as selected |
+
+#### The mouse over a surface
+
+paw takes the mouse over a window of a surface itself, with no Lua code, in the way the table shows:
+
+| Event | What it does |
+| --- | --- |
+| The wheel | Scrolls the window by three rows or three columns |
+| A move | Puts the hover on the box under the pointer |
+| A press on a box | Puts the cursor on the box. A window without the keyboard gets it. |
+| A press off the boxes | Goes to Lua, as in a window of another view |
+
+A view with `on_box(self, id, event)` hears each press on a box, after paw puts the cursor there. It also hears each move of a drag that starts on a box, with no `id` when the pointer is off the boxes. `event.kind` is `down` or `drag`, and `event.x` and `event.y` give the cell of the screen.
+
+A view with `on_mouse` takes each event of the mouse over its windows itself, as a view without a surface does.
+
+To see each event of the mouse, also the ones that paw takes, listen for the event `mouse` with `paw.on("mouse", fn)`. It gives the seat, `kind`, `button`, `x`, `y` and `mods`.
+
+#### Animations over a surface
+
+A view can draw something that moves over its surface, for example a playhead or a meter, with `paw.surface.animate(view, { fps = n })`. paw then calls `animate(self, ctx)` of the view for each window of it on the screen, at most `n` times a second and never more often than `paw.opt.fps`. `ctx` is the same as for the maker, with `ctx.t`, the time of the frame in milliseconds. `animate` gives a list of nodes, as in a surface, and paw draws them over the surface, in cells of the window. `fps = 0` stops the animation.
+
+paw keeps an animation from slowing the program down:
+
+| Case | What paw does |
+| --- | --- |
+| A window that no cell of the screen shows | Calls no `animate` for it |
+| A call that takes more than `paw.opt.animate_ms` of processor time | Draws nothing new for that frame |
+| Three such calls in thirty frames | Stops the animation, with a message |
+| A call that takes more than four times `paw.opt.animate_ms`, or an error | Stops the animation at once, with a message |
+
+`paw.surface.animate` gives `false` and a message when `paw.opt.lua_limit` is `0`, because then nothing could stop a call that does not return. A frame that runs while `paw.opt.lua_limit` is `0` stops the animation with a message.
+
 ### Pictures
 
 Where the terminal shows pictures, a view can keep a rectangle of its buffer for pixels under its cells, and it draws cells there only when it cannot show pixels.

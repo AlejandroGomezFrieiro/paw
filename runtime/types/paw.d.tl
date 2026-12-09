@@ -109,6 +109,7 @@ local type SnippetModule = require("paw.snippet")
 local type StatuslineModule = require("paw.statusline")
 local type StepModule = require("paw.step")
 local type StoreModule = require("paw.store")
+local type SurfaceModule = require("paw.surface")
 local type TakesModule = require("paw.takes")
 local type TemplatesModule = require("paw.templates")
 local type TempoModule = require("paw.tempo")
@@ -281,6 +282,7 @@ global record paw
    step: StepModule
    store: StoreModule
    stretch: Untyped
+   surface: SurfaceModule
    tab: LayoutModule.Tabs
    takes: TakesModule
    templates: TemplatesModule

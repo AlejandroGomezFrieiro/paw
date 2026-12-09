@@ -17,7 +17,7 @@
 //!
 //! A terminal that said with `ui.attach` that it shows images (its third
 //! parameter, `{ "graphics": true, "cell": [w, h], ... }`, see
-//! [`crate::grid::Caps`]) is also sent the surfaces views show pixels in,
+//! [`crate::grid::Caps`]) is also sent the strips views show pixels in,
 //!
 //!   "surfaces": [ { "key": "notation#3", "x": 0, "y": 3, "w": 80, "h": 30,
 //!                   "cell": [10, 20], "under": false,
@@ -39,7 +39,7 @@ use serde_json::{Value, json};
 
 use std::sync::Arc;
 
-use crate::grid::{Cell, Color, Grid, Rect, Style, Surface};
+use crate::grid::{Cell, Color, Grid, Rect, Style, Strip};
 use crate::kernel::{Frontend, InputEvent};
 use crate::rpc::{ClientId, Clients};
 
@@ -158,7 +158,7 @@ pub fn apply(grid: &mut Grid, payload: &Value) -> Result<Option<(u16, u16)>> {
         };
         grid.text(clip, x as i32, y as i32, text, style);
     }
-    let before = std::mem::take(&mut grid.surfaces);
+    let before = std::mem::take(&mut grid.strips);
     for s in payload["surfaces"].as_array().into_iter().flatten() {
         let number = |v: &Value| v.as_i64().unwrap_or(0) as i32;
         // The far side can send any number. A place stays where its sums
@@ -186,7 +186,7 @@ pub fn apply(grid: &mut Grid, payload: &Value) -> Result<Option<(u16, u16)>> {
             }
         }
         let size = |v: &Value| v.as_u64().unwrap_or(0).min(1000) as u16;
-        grid.surfaces.push(Surface {
+        grid.strips.push(Strip {
             key,
             rect,
             cell: (size(&s["cell"][0]), size(&s["cell"][1])),
@@ -234,19 +234,19 @@ impl Frontend for RemoteFrontend {
         let shown = self.shown.as_ref().filter(|_| same_size);
         let runs = runs(grid, shown);
         let same_mouse = shown.is_some_and(|s| s.mouse_off == grid.mouse_off);
-        let same_surfaces = self.shown.as_ref().is_some_and(|s| s.surfaces == grid.surfaces);
+        let same_surfaces = self.shown.as_ref().is_some_and(|s| s.strips == grid.strips);
         if runs.is_empty() && same_size && same_mouse && same_surfaces && cursor == self.cursor {
             return Ok(());
         }
-        let surfaces: Vec<Value> = grid
-            .surfaces
+        let strips: Vec<Value> = grid
+            .strips
             .iter()
             .map(|s| {
                 let mut out = json!({
                     "key": s.key, "x": s.rect.x, "y": s.rect.y, "w": s.rect.w, "h": s.rect.h,
                     "cell": [s.cell.0, s.cell.1], "under": s.under, "covered": s.covered_runs(),
                 });
-                let sent = self.shown.as_ref().and_then(|shown| shown.surfaces.iter().find(|b| b.key == s.key));
+                let sent = self.shown.as_ref().and_then(|shown| shown.strips.iter().find(|b| b.key == s.key));
                 if s.whole != (0, 0) {
                     out["offset"] = json!([s.offset.0, s.offset.1]);
                     out["whole"] = json!([s.whole.0, s.whole.1]);
@@ -260,7 +260,7 @@ impl Frontend for RemoteFrontend {
         let payload = json!({
             "w": grid.width, "h": grid.height, "full": !same_size,
             "cursor": cursor.map(|(x, y)| json!([x, y])), "runs": runs, "mouse": !grid.mouse_off,
-            "surfaces": surfaces,
+            "surfaces": strips,
         });
         if !self.clients.push(self.client, "ui.grid", &payload) {
             bail!("connection {} is gone", self.client);
@@ -401,20 +401,20 @@ mod tests {
     #[test]
     fn a_surface_arrives_with_what_covers_it_and_keeps_its_drawing_when_none_is_sent() {
         let mut near = Grid::new(12, 3);
-        let index = near.surface("notation#1", Rect { x: 2, y: 0, w: 6, h: 3 }, (10, 20), false).unwrap();
-        near.surfaces[index].ops = Arc::new(json!([["r", 0, 0, 5, 5, "#ffffff", "", 1, 0]]));
+        let index = near.strip("notation#1", Rect { x: 2, y: 0, w: 6, h: 3 }, (10, 20), false).unwrap();
+        near.strips[index].ops = Arc::new(json!([["r", 0, 0, 5, 5, "#ffffff", "", 1, 0]]));
         // The same view in a second window, a strip under its text.
-        let index = near.surface("notation#2", Rect { x: 9, y: 0, w: 3, h: 3 }, (10, 20), true).unwrap();
-        near.surfaces[index].ops = Arc::new(json!([["r", 0, 0, 9, 9, "#000000", "", 1, 0]]));
-        near.seal_surfaces();
+        let index = near.strip("notation#2", Rect { x: 9, y: 0, w: 3, h: 3 }, (10, 20), true).unwrap();
+        near.strips[index].ops = Arc::new(json!([["r", 0, 0, 9, 9, "#000000", "", 1, 0]]));
+        near.seal_strips();
         // A menu over two cells of its middle row.
         let clip = near.rect();
         near.text(clip, 4, 1, "ok", Style::default());
-        let s = &near.surfaces[0];
+        let s = &near.strips[0];
         assert_eq!(s.covered_runs(), vec![[2, 1, 2]]);
         let sent = |with_ops: bool| {
-            let surfaces: Vec<Value> = near
-                .surfaces
+            let strips: Vec<Value> = near
+                .strips
                 .iter()
                 .map(|s| {
                     let mut surface = json!({
@@ -427,17 +427,17 @@ mod tests {
                     surface
                 })
                 .collect();
-            json!({ "w": 12, "h": 3, "runs": [], "surfaces": surfaces })
+            json!({ "w": 12, "h": 3, "runs": [], "surfaces": strips })
         };
         let mut far = Grid::new(12, 3);
         apply(&mut far, &sent(true)).unwrap();
-        assert_eq!(far.surfaces, near.surfaces);
-        assert!(far.surfaces[1].under, "placed under the text there too");
+        assert_eq!(far.strips, near.strips);
+        assert!(far.strips[1].under, "placed under the text there too");
         apply(&mut far, &sent(false)).unwrap();
-        assert_eq!(far.surfaces[0].ops, near.surfaces[0].ops, "the drawing it had");
-        assert_eq!(far.surfaces[1].ops, near.surfaces[1].ops, "each by its key");
+        assert_eq!(far.strips[0].ops, near.strips[0].ops, "the drawing it had");
+        assert_eq!(far.strips[1].ops, near.strips[1].ops, "each by its key");
         apply(&mut far, &json!({ "w": 12, "h": 3, "runs": [] })).unwrap();
-        assert!(far.surfaces.is_empty(), "gone when not sent");
+        assert!(far.strips.is_empty(), "gone when not sent");
     }
 
     // Found while writing the fuzz target `remote`: a size of
@@ -452,7 +452,7 @@ mod tests {
         });
         let mut far = Grid::new(12, 3);
         apply(&mut far, &json!({ "w": 12, "h": 3, "surfaces": [surface] })).unwrap();
-        let s = &far.surfaces[0];
+        let s = &far.strips[0];
         assert_eq!(s.rect, Rect { x: 1000, y: -1000, w: 1000, h: 1000 });
         assert_eq!(s.covered_runs(), vec![[0, 1, 1000]], "the one row in range, cut to the width");
         // A second screen draws text with the surface still there.

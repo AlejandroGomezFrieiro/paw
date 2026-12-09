@@ -458,6 +458,12 @@ local record schema
     "percussive"
   end
 
+  enum SurfaceMouse
+    "kernel"
+    "box"
+    "view"
+  end
+
   enum TakeFreshness
     "fresh"
     "stale"
@@ -645,6 +651,11 @@ local record schema
     buffer: integer
     rate: number
     value: BoundValue
+  end
+
+  record BoxActed
+    ran: boolean
+    says: string
   end
 
   record ChainApplied
@@ -1213,11 +1224,15 @@ local record schema
     bar: Bar
     border: string
     edge: WindowEdge
+    focused: boolean
     h: integer
     key: string
     late_stamp: boolean
+    mouse: SurfaceMouse
+    overlay: boolean
     small: string
     stamp: string
+    surface: integer
     title: string
     view: string
     w: integer
@@ -1409,6 +1424,11 @@ local record schema
     row: integer
   end
 
+  record InfoSlot
+    rect: {number}
+    style: SceneStyle
+  end
+
   record Joins
     repeats: Repeat
     undo: Undo
@@ -1422,6 +1442,8 @@ local record schema
   end
 
   record KernelCalls
+    animate: integer
+    box_press: integer
     close_turn: integer
     cmdline_changed: integer
     cmdline_enter: integer
@@ -1455,6 +1477,7 @@ local record schema
     seat_open: integer
     startup: integer
     status: integer
+    surface: integer
     timer: integer
     zoom_reads: integer
   end
@@ -1792,6 +1815,7 @@ local record schema
     ripple: boolean
     roll: RollNative
     scopes: {string}
+    surface: boolean
     text: TextNative
     view: string
     wait_draws_all: boolean
@@ -2652,17 +2676,23 @@ local record schema
 
   record SceneNode
     bind: string
+    blob: string
     ch: string
     clip: {number}
     hit: base.Hit
     k: string
     kids: {string}
+    ops: base.PictureOps
     props: base.SceneProps
+    px: {number}
     r: {number}
     role: string
     s: SceneStyle
     t: SceneNodeT
     text: string
+    under: boolean
+    x: SceneAxis
+    y: SceneAxis
   end
 
   record ScenePicture
@@ -2821,18 +2851,30 @@ local record schema
 
   record Surface
     boxes: {SurfaceBox}
+    info: InfoSlot
+    links: {SurfaceLink}
     nodes: {SceneNode}
+    pinned: {string}
     plane: ScenePlane
     root: {string}
     size: {number}
+    viewport: {number}
   end
 
   record SurfaceBox
     beat: number
     id: integer
+    info: string
     kind: string
+    more: {{number}}
     rect: {number}
     row: number
+  end
+
+  record SurfaceLink
+    from: integer
+    kind: string
+    to: integer
   end
 
   record TabRowIn
@@ -3264,6 +3306,7 @@ local record schema
     type SelectionFamily = SelectionFamily
     type SpanKind = SpanKind
     type StretchMode = StretchMode
+    type SurfaceMouse = SurfaceMouse
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
@@ -3286,6 +3329,7 @@ local record schema
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
+    type BoxActed = BoxActed
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -3374,6 +3418,7 @@ local record schema
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
+    type InfoSlot = InfoSlot
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -3540,6 +3585,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
