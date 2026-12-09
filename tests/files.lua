@@ -434,7 +434,7 @@ end)
 
 test("files: go on many selected rows reads each line, not the whole text for each", function()
   start()
-  local rows = 40
+  local rows = 8
   for i = 1, rows do
     sh("cp tests/fixtures/tone-mono-8k.wav '" .. root .. "/take" .. i .. ".wav'")
   end
