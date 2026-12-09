@@ -3,10 +3,10 @@ id: TASK-710
 title: >-
   Arrange view: a window too small for its master row draws the playhead the
   same in a live frame and a whole frame
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T03:30:00Z'
-updated_date: '2026-12-09T00:41:00Z'
+updated_date: '2026-12-09T02:07:00Z'
 labels:
   - agent:worker
 milestone: m-23
