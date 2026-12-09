@@ -1,10 +1,10 @@
 ---
 id: TASK-745
 title: After u in the mixer, the next j goes to Lua as a key and not as a kernel move
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T14:34:00Z'
-updated_date: '2026-12-09T22:27:00Z'
+updated_date: '2026-12-09T23:39:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -39,4 +39,6 @@ Found by the TASK-731 fixes: after u in the mixer, the next j goes to Lua as a k
 
 <!-- SECTION:NOTES:BEGIN -->
 Not reproducible at 09a1fbd (likely fixed when TASK-731 landed). Guard tests added: 8 rows of undo/redo then a move, cell for cell; a mutation that makes the native shape stale after an undo fails them. Follow-ups: TASK-751 (2j leaves the status rows stale, m-23), TASK-752 (mixer u in the kernel, m-18).
+
+On main in merge daef4c3606ac7e (2026-12-10), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
