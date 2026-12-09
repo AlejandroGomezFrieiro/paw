@@ -4068,6 +4068,9 @@ local record schema
     --- The notes of the selection of visual mode.
     chosen: {ChosenNote}
     clip: PaintRect
+    --- What the window asks for the notes of other parts behind its
+    --- notes, or nil when it shows none.
+    context: RollContextAsk
     cursor: RollCursorAt
     --- The cells of the grid on the screen, the columns of the keys at its
     --- left, the line of the ruler over it, and the cells that the window
