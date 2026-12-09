@@ -3,9 +3,10 @@ id: TASK-751
 title: >-
   A count with j in the mixer leaves the status rows different from a whole
   frame
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T22:26:00Z'
+updated_date: '2026-12-09T23:30:00Z'
 labels:
   - agent:worker
   - m-23

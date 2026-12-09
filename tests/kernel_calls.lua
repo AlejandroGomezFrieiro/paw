@@ -684,6 +684,72 @@ test(
   end
 )
 
+--- Edit in the arrange view, then back to the mixer alone.
+local function arrange_edit(keys)
+  paw.ui.show("arrange")
+  paw.ui.focus("arrange")
+  T.input(keys)
+  paw.ui.focus("mixer")
+  paw.cmd("view.only")
+  T.input({})
+end
+
+--- An equalizer on the first part, in an undo step of its own.
+local function add_equalizer()
+  api.undo_checkpoint()
+  T.input(":lua paw.cursor.part():add_device('eq')<CR>")
+end
+
+test("a move in the mixer after an undo or a redo goes to the kernel", function()
+  for _, row in ipairs({
+    { what = "u after a volume edit", edit = "+", keys = "u", move = "j" },
+    { what = "u after a mute", edit = "m", keys = "u", move = "j" },
+    { what = "u after an edit of the arrange view", edit = function() arrange_edit("yyp") end, keys = "u", move = "j" },
+    { what = "u after a delete in the arrange view", edit = function() arrange_edit("dd") end, keys = "u", move = "j" },
+    { what = "Ctrl-r after u", edit = "+", keys = "u<C-r>", move = "j" },
+    { what = "u of two steps", edit = "+-", keys = "2u", move = "j" },
+    { what = "u of a device that the cursor is not on", edit = add_equalizer, keys = "u", move = "j" },
+    {
+      what = "u of the device that the row of the cursor is on",
+      edit = function()
+        add_equalizer()
+        T.input("G")
+      end,
+      keys = "u",
+      move = "k",
+    },
+  }) do
+    mixer_song()
+    if type(row.edit) == "function" then
+      row.edit()
+    else
+      T.input(row.edit)
+    end
+    T.input(row.keys)
+    local moved = api.ui_frames().moved
+    local calls = T.input(row.move)
+    eq(
+      { entries(calls), api.ui_frames().moved - moved },
+      { {}, 1 },
+      row.what .. ": the move draws one kernel frame with no call into Lua"
+    )
+    eq(rows_other_than_a_whole_frame(), {}, row.what .. ": the rows other than a whole frame")
+  end
+end)
+
+test("a count with j after an undo in the mixer is a move of the kernel", function()
+  mixer_song()
+  T.input("+")
+  T.input("u")
+  local moved = api.ui_frames().moved
+  local calls = T.input("2j")
+  eq(
+    { calls.key, calls.render, calls.render_view, api.ui_frames().moved - moved },
+    { 0, 0, 0, 1 },
+    "2j after u: no key and no render into Lua, one frame of the move"
+  )
+end)
+
 test("the mark of the row of the cursor in the mixer is on the row that j moved to", function()
   mixer_song()
   T.input("j")
