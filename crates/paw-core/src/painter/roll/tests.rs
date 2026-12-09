@@ -6,7 +6,7 @@ use super::*;
 
 /// The look in plain text.
 fn look() -> RollLook {
-    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("eighths", "12345678")];
+    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("ghost", ":"), ("bend_up", "/"), ("bend_down", "\\"), ("dropped", "x"), ("tick", "-"), ("eighths", "12345678")];
     let glyphs: BTreeMap<String, String> = glyphs.into_iter().map(|(name, glyph)| (name.to_owned(), glyph.to_owned())).collect();
     let description = ViewDescription { rows: Rows::Pitches, columns: Vec::new(), layers: Vec::new(), status: Vec::new(), glyphs, hues: Vec::new(), ascii: true, wave_scale: WaveScale::Linear, bands: Vec::new() };
     RollLook::of(&description).expect("a look")
@@ -37,10 +37,10 @@ fn grid<'a>(bars: &'a [(i32, bool)], steps: Option<&'a [i32]>) -> RollGrid<'a> {
 
 #[test]
 fn each_row_of_the_grid_draws_as_the_roll_draws_it() {
-    let note = |x: i32, w: i32, late: bool, label: &str| PlacedNote { x, y: 0, w, label: label.into(), late, style: "note".into(), clip: 1, place: 1 };
+    let note = |x: i32, w: i32, late: bool, label: &str| PlacedNote { x, y: 0, w, label: label.into(), late, style: "note".into(), clip: 1, place: 1, bend: None, dropped: false };
     let bars = [(0, true), (4, false)];
     let steps = [2, 6];
-    let behind = [BehindNote { x: 1, y: 2, w: 9, style: "body".into() }, BehindNote { x: 3, y: 0, w: 4, style: "body".into() }];
+    let behind = [BehindNote { x: 1, y: 2, w: 9, glyph: '-', style: "body".into(), label: None }, BehindNote { x: 3, y: 0, w: 4, glyph: '-', style: "body".into(), label: None }];
     let cells = grid(&bars, Some(&steps)).cells(&behind, &[note(5, 6, false, "D4"), note(11, 2, true, "D4")], &look(), &styles);
     let want = ["| .--[D4   (", "~ ~ ~ ~ ~ ~ ", "|---------  "];
     let got = text(&cells);
@@ -86,9 +86,10 @@ fn each_line_of_the_keys_shows_its_key_as_the_keyboard_role_does() {
 #[test]
 fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     let bars = [(0, true)];
-    let notes = [PlacedNote { x: 0, y: 0, w: 4, label: "D4".into(), late: false, style: "note".into(), clip: 1, place: 1 }];
+    let notes = [PlacedNote { x: 0, y: 0, w: 4, label: "D4".into(), late: false, style: "note".into(), clip: 1, place: 1, bend: None, dropped: false }];
+    let behind = [BehindNote { x: 0, y: 0, w: 2, glyph: ':', style: "body".into(), label: None }];
     let base = grid(&bars, None);
-    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, Some(1), notes, look, revision, full);
+    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, &behind, notes, look, revision, full);
     let first = at(&base, &notes, &look(), 1, false);
     let other_rows = [PitchRow { pitch: 62, count: 1 }];
     let other_bars = [(1, true)];
@@ -96,6 +97,9 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     let restyled = [PlacedNote { style: "Visual".into(), ..notes[0].clone() }];
     let relabeled = [PlacedNote { label: "lo".into(), ..notes[0].clone() }];
     let late = [PlacedNote { late: true, ..notes[0].clone() }];
+    let bent = [PlacedNote { bend: Some(true), ..notes[0].clone() }];
+    let dropped = [PlacedNote { dropped: true, ..notes[0].clone() }];
+    let labeled = [BehindNote { label: Some("D4".into()), ..behind[0].clone() }];
     let changes = [
         (at(&RollGrid { rows: &other_rows, ..base }, &notes, &look(), 1, false), "the rows"),
         (at(&RollGrid { per: 2, ..base }, &notes, &look(), 1, false), "the lines of a row"),
@@ -114,8 +118,10 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
         (at(&base, &notes, &RollLook { bar: "#".into(), ..look() }, 1, false), "a glyph"),
         (at(&base, &notes, &look(), 2, false), "the revision of the look"),
         (at(&base, &notes, &look(), 1, true), "24-bit colour"),
-        (stamp(&base, Some(2), &notes, &look(), 1, false), "the key of the context"),
-        (stamp(&base, None, &notes, &look(), 1, false), "no context"),
+        (at(&base, &bent, &look(), 1, false), "the bend of a note"),
+        (at(&base, &dropped, &look(), 1, false), "a dropped note"),
+        (stamp(&base, &labeled, &notes, &look(), 1, false), "the name of a note behind"),
+        (stamp(&base, &[], &notes, &look(), 1, false), "no notes behind"),
     ];
     for (changed, what) in changes {
         assert_ne!(changed, first, "the stamp changes with {what}");
@@ -145,10 +151,10 @@ fn lane<'a>(bars: &'a [(i32, bool)], body: LaneBody<'a>) -> RollLaneCells<'a> {
 
 #[test]
 fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
-    let note = |x: i32, velocity: u8| LaneNote { x, velocity, style: "fg".into(), chosen: false, under: false };
+    let note = |x: i32, velocity: u8| LaneNote { x, velocity, style: "fg".into(), chosen: false, under: false, plays: None };
     let notes = [note(1, 127), note(1, 40), note(3, 64), LaneNote { style: "note".into(), ..note(3, 64) }, LaneNote { chosen: true, ..note(5, 100) }, LaneNote { under: true, ..note(7, 16) }, note(-2, 127), note(12, 127)];
     let bars = [(0, true), (4, false), (6, true)];
-    let lane = lane(&bars, LaneBody::Velocity { notes: &notes, chosen: None });
+    let lane = lane(&bars, LaneBody::Velocity { notes: &notes, ticks: &[], chosen: None });
     let cells = lane.cells(&look(), &styles);
     assert_eq!(text(&cells), ["vel>|8   4v16 ", "    |8 8 8|2  "], "the tallest bar of a chord, a bar cut at the edges, the velocity at the cursor");
     let fg = |x: usize, y: usize| cells.cells[y * 14 + x].fg;
@@ -158,7 +164,7 @@ fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
         assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
     }
     assert_eq!(fg(7, 1), index("fg"), "of two bars of one height in a column, the first stays");
-    let chosen = RollLaneCells { focused: false, body: LaneBody::Velocity { notes: &notes, chosen: Some("v1-9") }, ..lane }.cells(&look(), &styles);
+    let chosen = RollLaneCells { focused: false, body: LaneBody::Velocity { notes: &notes, ticks: &[], chosen: Some("v1-9") }, ..lane }.cells(&look(), &styles);
     assert_eq!(text(&chosen)[0], "vel>|8   v1-9 ", "the velocities of the chosen notes, in place of the one at the cursor");
 }
 
@@ -213,4 +219,30 @@ fn the_pitch_wheel_at_a_scroll_rests_only_before_its_first_move() {
     assert_eq!(scrolled(&before), ["vel>8888  +0% ", "    8888      "], "the move before the left edge holds at the left edge");
     let after = [ControlMove { start: 3.0, value: 1.0, chosen: false }];
     assert_eq!(scrolled(&after), ["vel>  88  +0% ", "    8888      "], "no move before the left edge: the wheel rests until the move");
+}
+
+#[test]
+fn the_last_cell_of_a_note_shows_its_bend_or_its_drop() {
+    let grid = RollGrid { rows: &ROWS[..1], lines: 1, ..grid(&[], None) };
+    let note = |x: i32, w: i32, bend: Option<bool>, dropped: bool| PlacedNote { x, y: 0, w, label: "lalala".into(), late: false, style: "note".into(), clip: 1, place: 1, bend, dropped };
+    let cases = [
+        (note(0, 6, Some(true), false), "[lala/      ", "a bend up in the last cell"),
+        (note(0, 6, Some(false), false), "[lala\\      ", "a bend down"),
+        (note(0, 2, Some(true), false), "[/          ", "a short note keeps its arrow"),
+        (note(0, 6, None, true), "[lalax      ", "a dropped note"),
+        (note(0, 6, Some(true), true), "[lalax      ", "the cross over the arrow"),
+    ];
+    for (placed, want, what) in cases {
+        assert_eq!(text(&grid.cells(&[], &[placed], &look(), &styles))[0], want, "{what}");
+    }
+}
+
+#[test]
+fn the_legend_shows_the_entries_that_fit_whole() {
+    let entry = |sample: &str, text: &str| LegendEntry { sample: sample.into(), style: "Bright".into(), text: text.into() };
+    let entries = [entry("::", "plays"), entry("x", "dropped")];
+    let cases = [(20, " :: plays  x dropped"), (19, " :: plays          "), (9, " :: plays"), (8, "        ")];
+    for (width, want) in cases {
+        assert_eq!(text(&legend_cells(width, &entries, &styles)).concat(), want, "a line of {width} columns");
+    }
 }

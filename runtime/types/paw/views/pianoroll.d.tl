@@ -102,6 +102,8 @@ local enum Look
 end
 local record StackHost
   look: function(view: PianoRoll): Look
+  ink: function(view: PianoRoll, portion: Portion): integer
+  legend_entries: function(view: PianoRoll, width: integer): {types.RollLegendEntry}
   label: function(view: PianoRoll, c: types.Clip): string
   dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
   velocities: function(view: PianoRoll, portion: Portion): {types.Note}

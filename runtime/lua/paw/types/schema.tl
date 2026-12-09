@@ -490,6 +490,13 @@ local record schema
     "strip"
   end
 
+  --- How a window of the roll shows the stacks of its clips, when it shows
+  --- what plays: the notes and what plays behind them, or only what plays.
+  enum RollStackLook
+    "notes+played"
+    "played"
+  end
+
   enum SceneNodeT
     "group"
     "run"
@@ -4137,6 +4144,21 @@ local record schema
     value: number
   end
 
+  --- The line of the legend of the stacks: its cells on the screen and its
+  --- entries, from the left.
+  record RollLegend
+    entries: {RollLegendEntry}
+    place: PaintRect
+  end
+
+  --- One entry of the legend of the stacks under the lanes: a sample in the
+  --- highlight group that the roll draws it in, and what it is.
+  record RollLegendEntry
+    sample: string
+    style: string
+    text: string
+  end
+
   --- Where the cursor is after a move of the cursor alone
   --- (`paw.api.roll_moved`), as the fields of [`RollPaint`].
   record RollMoved
@@ -4177,6 +4199,8 @@ local record schema
     keys: integer
     --- The lanes under the grid, from the top.
     lanes: {RollLane}
+    --- The line of the legend of the stacks under the lanes, or nil.
+    legend: RollLegend
     --- The beats of the clips edited, from the start of the active clip.
     lo: number
     --- What the instrument calls its keys, and the keys that sound at the
@@ -4193,6 +4217,9 @@ local record schema
     ruler: integer
     scroll: number
     sounding: {integer}
+    --- How the window shows what the modifier stacks of its clips play,
+    --- or nil when it shows the notes alone.
+    stack: RollStackLook
     start: number
     --- The note grid of the window: nil for a grid of frames or seconds.
     time: RollGrid
@@ -4233,9 +4260,12 @@ local record schema
     said: {EditNotice}
   end
 
-  --- A clip whose notes the roll shows.
+  --- A clip whose notes the roll shows: its id, its offset in beats from the
+  --- start of the active clip, and the entries of its stack that the roll
+  --- edits as its notes (`paw.modifiers.prefix`).
   record RollPortion
     clip: integer
+    ink: integer
     offset: number
   end
 
@@ -5329,6 +5359,7 @@ local record schema
     type RegionMade = RegionMade
     type Repeat = Repeat
     type Role = Role
+    type RollStackLook = RollStackLook
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
@@ -5592,6 +5623,8 @@ local record schema
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
+    type RollLegend = RollLegend
+    type RollLegendEntry = RollLegendEntry
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint

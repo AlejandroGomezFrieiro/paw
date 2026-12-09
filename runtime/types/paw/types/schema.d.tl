@@ -424,6 +424,11 @@ local record schema
     "strip"
   end
 
+  enum RollStackLook
+    "notes+played"
+    "played"
+  end
+
   enum SceneNodeT
     "group"
     "run"
@@ -2702,6 +2707,17 @@ local record schema
     value: number
   end
 
+  record RollLegend
+    entries: {RollLegendEntry}
+    place: PaintRect
+  end
+
+  record RollLegendEntry
+    sample: string
+    style: string
+    text: string
+  end
+
   record RollMoved
     cursor: RollCursorAt
     sounding: {integer}
@@ -2723,6 +2739,7 @@ local record schema
     hi: number
     keys: integer
     lanes: {RollLane}
+    legend: RollLegend
     lo: number
     names: {KeyName}
     per: integer
@@ -2731,6 +2748,7 @@ local record schema
     ruler: integer
     scroll: number
     sounding: {integer}
+    stack: RollStackLook
     start: number
     time: RollGrid
     top: integer
@@ -2759,6 +2777,7 @@ local record schema
 
   record RollPortion
     clip: integer
+    ink: integer
     offset: number
   end
 
@@ -3466,6 +3485,7 @@ local record schema
     type RegionMade = RegionMade
     type Repeat = Repeat
     type Role = Role
+    type RollStackLook = RollStackLook
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
@@ -3729,6 +3749,8 @@ local record schema
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
+    type RollLegend = RollLegend
+    type RollLegendEntry = RollLegendEntry
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint

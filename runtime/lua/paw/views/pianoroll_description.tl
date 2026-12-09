@@ -34,6 +34,11 @@ local function describe(): types.ViewDescription
   end
   glyphs.key_line = ascii and "_" or "▁"
   glyphs.context = ascii and "-" or "╌"
+  glyphs.ghost = ascii and ":" or "░"
+  glyphs.bend_up = ascii and "/" or "↗"
+  glyphs.bend_down = ascii and "\\" or "↘"
+  glyphs.dropped = ascii and "x" or "✕"
+  glyphs.tick = ascii and "-" or "▔"
   glyphs.eighths = table.concat(sets.eighths)
   return {
     rows = "pitches",

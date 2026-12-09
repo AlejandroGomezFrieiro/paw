@@ -55,6 +55,36 @@ local MOVES = {
   { start = 2.25, type = "program", program = 12 },
 }
 
+--- Notes off the grid of a quantize, one of them over the range of a
+--- stack that drops it.
+local OFF_GRID = {
+  { pitch = 64, start = 0.25, length = 1 },
+  { pitch = 60, start = 1.25, length = 1 },
+  { pitch = 67, start = 2, length = 1 },
+  { pitch = 62, start = 3, length = 1 },
+}
+
+--- A stack that moves the notes to the beats, plays them harder, and
+--- drops each note over F4.
+local STACK = {
+  { kind = "quantize", params = { grid = 1, strength = 1 } },
+  { kind = "velocity", params = { add = 20 } },
+  { kind = "range", params = { low = 0, high = 65, mode = "drop" } },
+}
+
+--- Notes with their own bends: one up with a long lyric, one down, and a
+--- short one.
+local BENT = {
+  { pitch = 64, start = 0, length = 1, lyric = "lalala" },
+  { pitch = 60, start = 1, length = 2 },
+  { pitch = 67, start = 3, length = 0.25 },
+}
+local BENDS = {
+  { start = 0.5, type = "bend", value = 0.5, key = 64 },
+  { start = 1.5, type = "bend", value = -0.25, key = 60 },
+  { start = 3, type = "bend", value = 0.5, key = 67 },
+}
+
 local PIXELS = { graphics = true, under = true, cell = { w = 8, h = 16 } }
 
 --- Say that the terminal shows `caps`, and put back what it showed at the
@@ -179,6 +209,25 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "the notes of other parts under a lane", others = OTHERS, lanes = "default" },
     { what = "notes of two parts that overlap behind the notes", others = OVERLAP },
     { what = "a window that is not focused with the cursor on a note", pitch = 64, keys = "<C-w>v" },
+    { what = "what the stacks play behind the notes", notes = OFF_GRID, stack = STACK },
+    { what = "only what the stacks play", notes = OFF_GRID, stack = STACK, look = "played" },
+    { what = "what the stacks play at a scroll", notes = OFF_GRID, stack = STACK, scroll = 1, zoom = 4 },
+    { what = "what the stacks play in plain text", notes = OFF_GRID, stack = STACK, opts = { ascii = true } },
+    {
+      what = "what the stacks play and the legend",
+      notes = OFF_GRID,
+      stack = STACK,
+      opts = { roll_legend = "always" },
+    },
+    {
+      what = "the legend in plain text",
+      notes = OFF_GRID,
+      stack = STACK,
+      opts = { roll_legend = "always", ascii = true },
+    },
+    { what = "notes with their own bends", notes = BENT, controls = BENDS },
+    { what = "notes with their own bends in plain text", notes = BENT, controls = BENDS, opts = { ascii = true } },
+    { what = "notes with their own bends at a zoom", notes = BENT, controls = BENDS, zoom = 4 },
   }
   local lane = { kind = "velocity" }
   local lanes = {
@@ -210,6 +259,22 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "a lane in plain text", opts = { ascii = true }, lanes = "default" },
     { what = "a lane in the palette of paw", opts = { termpalette = false }, lanes = "default" },
     { what = "a lane in 256 colours", opts = { termcolors = "256" }, lanes = "default" },
+    { what = "a lane of what the stacks play", notes = OFF_GRID, stack = STACK, lanes = "default" },
+    {
+      what = "a lane of what the stacks play with the cursor on a note",
+      notes = OFF_GRID,
+      stack = STACK,
+      lanes = "default",
+      pitch = 62,
+      at_beat = 3,
+    },
+    {
+      what = "a lane of only what the stacks play",
+      notes = OFF_GRID,
+      stack = STACK,
+      look = "played",
+      lanes = "default",
+    },
     { what = "a lane of a control change", controls = MOVES, lanes = only(CC1) },
     { what = "a lane of a control change at the cursor", controls = MOVES, lanes = only(CC1), at_beat = 1.5 },
     { what = "a lane of a control change with no moves", lanes = only({ kind = "cc", number = 7 }) },
@@ -268,6 +333,12 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     if case.off then roll.tick = roll.tick + 7 end
     if case.at_beat then roll.tick = roll.tick + case.at_beat * paw.timegrid.TPQ end
     if case.choose then paw.controls.select(paw.parts()[1]:clips()[1].id, case.choose, "only") end
+    if case.stack then
+      paw.api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
+      paw.flush()
+      T.settle()
+    end
+    roll.look = case.look
     if case.keys then T.input(case.keys) end
     if case.at then
       paw.api.transport_seek(case.at)

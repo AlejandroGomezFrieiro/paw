@@ -283,24 +283,18 @@ local function legend(self: PianoRoll): boolean
   return mode == "always" or legend_on
 end
 
---- One entry of the legend: a sample in the style that the roll draws it
---- with, and what it is.
-local record Entry
-  sample: string
-  style: string
-  text: string
-end
-
---- The line of the legend: the ink, the ghosts, the cross of a dropped
---- note, the tick of a velocity, and the keys of the look and the panel
---- of the stack. A narrow window gets the short words.
-local function draw_legend(self: PianoRoll, buf: Buf)
+--- The entries of the legend, for a line `width` columns wide: the ink,
+--- the ghosts, the cross of a dropped note, the tick of a velocity, and
+--- the keys of the look and the panel of the stack, each a sample in the
+--- style that the roll draws it with and what it is. A narrow window gets
+--- the short words.
+local function legend_entries(self: PianoRoll, width: integer): {types.RollLegendEntry}
   local c = active(self)
   local hue = paw.draw.part_hue(api.part_get(c and c.part or 0))
   local ascii = paw.opt.ascii
-  local wide = buf.width >= 110
+  local wide = width >= 110
   local m = paw.keymap.human("<localleader>m")
-  local entries: {Entry} = {
+  return {
     {
       sample = (ascii and "|" or "▏") .. "C4", style = hue.note, text = wide and "notes (you edit them)" or "you edit"
     },
@@ -310,9 +304,13 @@ local function draw_legend(self: PianoRoll, buf: Buf)
     {sample = m, style = "Bright", text = wide and "notes · played · both" or "look"},
     {sample = "<Space>cs", style = "Bright", text = wide and "the stack" or "stack"},
   }
+end
+
+--- Draw the line of the legend in `buf`.
+local function draw_legend(self: PianoRoll, buf: Buf)
   buf:fill(0, 0, buf.width, 1, " ", "Normal")
   local x = 1
-  for _, e in ipairs(entries) do
+  for _, e in ipairs(legend_entries(self, buf.width)) do
     local need = api.str_width(e.sample) + 1 + api.str_width(e.text)
     if x + need > buf.width then
       break
@@ -323,8 +321,17 @@ local function draw_legend(self: PianoRoll, buf: Buf)
   end
 end
 
+--- The entries of the stack of the clip of `portion` that the roll edits
+--- as its notes (`paw.modifiers.prefix`).
+local function ink(_: PianoRoll, portion: Portion): integer
+  local c = clip_info(portion.id)
+  return c and modifiers.prefix(c.modifiers).entries or 0
+end
+
 view.stack_host = {
   look = M.look,
+  ink = ink,
+  legend_entries = legend_entries,
   label = label,
   dropped = dropped,
   velocities = velocities,
