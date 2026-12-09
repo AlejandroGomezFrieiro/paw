@@ -1893,7 +1893,7 @@ local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderCon
     x = cx,
     w = cw,
     style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor",
-    shown = not under_place or set ~= nil or inserting or off,
+    shown = not under_place or (set and true or false) or inserting or off,
     note = under_place and {clip = under_portion.id, place = under_place} or nil,
     ranges = ranges,
   }
