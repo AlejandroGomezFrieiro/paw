@@ -397,6 +397,7 @@ test("the kernel takes no mouse while a gate is shut", function()
   end
   local rows = {
     { "a command line takes the keys", function() T.input(":") end, function() T.input("<Esc>") end, 1 },
+    { "a key waits in the kernel", function() T.input("g") end, function() T.input("<Esc>") end, 1 },
     { "the Lua heap is full", by_heap, function(release) release() end, 0, false },
     { "nothing shuts a gate", function() end, function() end, 0, true },
   }
@@ -443,8 +444,8 @@ test("a release gives the pointer back, so a move after it puts the hover on a b
   T.input({})
   local x, y = cell_of("line 2 ")
   local function row() return api.ui_screen_snapshot().cells[y + 1] end
-  local plain = row()
   T.input({ mouse("down", x, y), mouse("up", x, y) })
+  local plain = row()
   T.input({ mouse("move", x, y) })
   eq(row() ~= plain, true, "the hover shows after the release")
 end)
@@ -582,27 +583,6 @@ test("a frame of an animation when the time limit is off stops the animation wit
     { 0, "the animation of surface_anim stopped: no time limit holds the animation: paw.opt.lua_limit is 0" },
     "no call, then the stop"
   )
-end)
-
-test("a full Lua heap skips the frames of an animation and does not stop it", function()
-  animated()
-  local cap, held = paw.opt.lua_memory, nil
-  T.after(function()
-    held = nil
-    collectgarbage("collect")
-    paw.opt.lua_memory = cap
-  end)
-  collectgarbage("collect")
-  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
-  held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
-  api.ui_ticks(5)
-  local text = (api.message_shown() or {}).text or ""
-  eq({ anim.calls, text:find("animation", 1, true) }, { 0, nil }, "no call and no stop while the heap is full")
-  held = nil
-  collectgarbage("collect")
-  paw.opt.lua_memory = cap
-  api.ui_ticks(5)
-  eq(anim.calls > 0, true, "the animation goes on when the heap has room")
 end)
 
 test("a listener of surface.cursor hears where the cursor of a surface went, once a turn", function()

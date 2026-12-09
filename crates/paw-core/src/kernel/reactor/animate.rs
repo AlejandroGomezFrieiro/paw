@@ -32,15 +32,29 @@ impl Reactor<'_> {
                 in_seat = key.seat;
             }
             let args = (view.as_str(), key.window, area.w, area.h, ms);
-            let frame = match api::try_call_kernel::<LuaValue>(self.lua, self.shared, Entry::Animate, args) {
-                Ok(Some(frame)) => Ok(frame),
-                Ok(None) => continue,
-                Err(error) => Err(error),
-            };
+            let Some(frame) = taken(api::try_call_kernel::<LuaValue>(self.lua, self.shared, Entry::Animate, args)) else { continue };
             api::animated(self.lua, self.shared, key, &view, area, frame, ms);
         }
         if in_seat != before {
             self.enter(before);
         }
+    }
+}
+
+/// The frame that a call gave, or None when the cap of the Lua heap
+/// refused the call: that frame is skipped, and judged by no strike.
+fn taken<T>(called: mlua::Result<Option<T>>) -> Option<mlua::Result<T>> {
+    called.transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_that_the_heap_refused_is_a_skipped_frame_and_an_error_is_a_failed_one() {
+        assert!(taken::<u8>(Ok(None)).is_none(), "refused: skipped");
+        assert_eq!(taken(Ok(Some(7))).and_then(Result::ok), Some(7), "a frame");
+        assert!(taken::<u8>(Err(mlua::Error::runtime("x"))).is_some_and(|frame| frame.is_err()), "an error is judged");
     }
 }
