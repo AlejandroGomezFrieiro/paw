@@ -298,3 +298,14 @@ test("a looped take whose repeat starts before its file starts the repeat silent
   end
   eq(loud, { false, false, true, false, false, false, true, false }, "the click is 0.25 s later than in its file")
 end)
+
+test("the click of a take under a tempo change is at the point of its beat", function()
+  local clip = two_take_clip({})
+  paw.tempo.set(0.5, 60)
+  local peaks = paw.takes.peaks(clip, 1, 200, 0, 4)
+  local loud = {}
+  for i, p in ipairs(peaks) do
+    if p[2] > 0.5 then loud[#loud + 1] = i - 1 end
+  end
+  eq(loud, { 37 }, "0.502 s is beat 0.752 when the tempo halves at beat 0.5, a point of 0.02 beats")
+end)

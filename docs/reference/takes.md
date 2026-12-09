@@ -307,7 +307,7 @@ loops.
 | `paw.frontend.act.take_click(part, n, beat)` | The click gesture. |
 | `paw.frontend.take_preview(clip, n, points)` | The drawing of a take that does not play. |
 | `paw.api.media_peaks(file, offset, seconds, points)` | The waveform of a part of a file. |
-| `paw.api.take_peaks(clip, n, points, from, to, time)` | The waveform of take n of an audio clip, from beat `from` to beat `to` of the clip. `paw.takes.peaks(clip, n, points, from, to)` gives the same in the time of the window. |
+| `paw.api.take_peaks(id, index, n, from, to, time)` | The waveform of take `index` of the audio clip `id`, in `n` points, from beat `from` to beat `to` of the clip. `paw.takes.peaks(clip, index, n, from, to)` gives the same in the time of the window. |
 
 - paw keeps the takes with the clip, and the project folder saves each
   MIDI take that doesn't play as a clip file of its own beside the clip's

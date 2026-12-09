@@ -577,6 +577,9 @@ local function timeline_case(case, parts)
   end
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
+  for _, audio in ipairs(paw.api.clip_list(parts.Audio.id)) do
+    paw.api.clip_set(audio.id, { muted = case.mute_audio == true })
+  end
   if case.pixels then
     paw.api.ui_caps_set({ graphics = true, cell = { w = 8, h = 16 }, under = true })
   else
@@ -759,8 +762,10 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 100, height = 2, zoom = 1.5, takes = "Vox", ascii = true, db = true },
     -- the waveforms in pixels: a picture where the view keeps none, one
     -- column off, the cells of its body not blank, the color of a take that
-    -- plays on one that does not, the clip cut at the left edge
+    -- plays on one that does not, the clip cut at the left edge, a muted
+    -- clip faint
     { width = 120, height = 3, zoom = 2, pixels = true },
+    { width = 120, height = 3, zoom = 2, pixels = true, mute_audio = true },
     { width = 120, height = 3, zoom = 2, takes = "Vox", pixels = true },
     { width = 100, height = 2, zoom = 1.5, scroll = 3, takes = "Vox", pixels = true },
     {
@@ -881,6 +886,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "curve_head",
       "takes",
       "pixels",
+      "mute_audio",
       "arm",
       "group",
       "colours",

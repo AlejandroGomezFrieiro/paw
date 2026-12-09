@@ -254,7 +254,7 @@ fn take_content(clip: &Clip, of: &LaneTake, rows: u16, timeline: &Timeline, sess
         return Ok((Content::Nothing, None));
     }
     let phase = timeline.axis.phase_at(clip.start);
-    let (_, w) = columns(timeline, clip).unwrap_or_default();
+    let (x, w) = columns(timeline, clip).unwrap_or_default();
     match take_shows(clip, take)? {
         TakeShows::Notes(notes) => {
             let repeat = clip.loop_length.map(|length| Repeat { start: clip.loop_start, length }).filter(|_| clip.looped);
@@ -262,7 +262,6 @@ fn take_content(clip: &Clip, of: &LaneTake, rows: u16, timeline: &Timeline, sess
             Ok((Content::Notes(clip::miniroll(&notes, w, i32::from(rows) - 1, phase, timeline.axis.zoom(), look)), None))
         }
         TakeShows::Sound if timeline.pixels => {
-            let (x, w) = columns(timeline, clip).unwrap_or_default();
             let picture = Picture { clip: clip.id, take: Some(take), x, w, phase, colour: of.colour.to_owned(), faint: !of.on };
             Ok((Content::Wave(Vec::new()), Some(picture)))
         }

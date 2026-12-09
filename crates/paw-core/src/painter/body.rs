@@ -152,6 +152,8 @@ pub(super) struct Stamp {
     lanes_open: bool,
     /// How the curves are drawn.
     curve: CurveGlyphs,
+    /// The waveforms are pictures under the cells, not cells.
+    pixels: bool,
 }
 
 impl Stamp {
@@ -316,6 +318,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         blocks: row.blocks.iter().map(|block| (block.from, block.to, block.shift)).collect(),
         lanes_open: row.lanes_open,
         curve: timeline.curve,
+        pixels: timeline.pixels,
     })
 }
 

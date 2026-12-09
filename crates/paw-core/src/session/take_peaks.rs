@@ -8,7 +8,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 
 use super::clip_time::Seconds;
-use super::{ClipTime, MAX_PEAKS, Session, sounds::Sounds};
+use super::{ClipTime, MAX_PEAKS, Session, finite, sounds::Sounds};
 use crate::model::{Clip, ClipContent, Id};
 use crate::rows::{WindowTime, window_seconds};
 use crate::sync::Ask;
@@ -216,8 +216,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// No clip has the id, there are too many points, or the take that
-    /// plays has no waveform ([`Session::clip_peaks`]).
+    /// No clip has the id, there are too many points, `from` or `to` is
+    /// not finite, or the take that plays has no waveform ([`Session::clip_peaks`]).
     pub(crate) fn take_peaks(&mut self, id: Id, index: usize, n: usize, from: Option<f64>, to: Option<f64>, window: WindowTime) -> Result<Vec<[f32; 3]>> {
         if n > MAX_PEAKS {
             bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
@@ -228,7 +228,7 @@ impl Session {
             return self.clip_peaks(id, n, from, to);
         }
         let clip = std::sync::Arc::clone(clip);
-        let span = (from.unwrap_or(0.0), to.unwrap_or(clip.length));
+        let span = (from.map(|b| finite("from", b)).transpose()?.unwrap_or(0.0), to.map(|b| finite("to", b)).transpose()?.unwrap_or(clip.length));
         let Some(take) = take_sound(&clip, index) else {
             return Ok(Vec::new());
         };
