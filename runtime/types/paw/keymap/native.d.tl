@@ -5,6 +5,7 @@ local record M
   roll: function(): types.RollNative
   roll_window: function(): integer
   head_scopes: function(window: integer)
+  text: function(): integer, integer
   shape: function(): types.Native
   turn: function()
 end

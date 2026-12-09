@@ -42,6 +42,8 @@ pub(crate) enum Action {
     Visual { shape: GrowShape },
     /// A motion of the piano roll (`super::roll`).
     Roll(RollMotion),
+    /// A motion of a text buffer (`crate::textbuf::motion`).
+    Text(crate::textbuf::motion::Motion),
 }
 
 /// The rows that a motion moves over: those of the row map of the
@@ -98,7 +100,11 @@ impl Action {
             "cursor.prev_clip" => Self::PrevClip,
             "jump.back" => Self::JumpBack,
             "jump.forward" => Self::JumpForward,
-            _ => return RollMotion::plain(name).map(Self::Roll),
+            _ => {
+                return RollMotion::plain(name)
+                    .map(Self::Roll)
+                    .or_else(|| crate::textbuf::motion::Motion::named(name).map(Self::Text));
+            }
         })
     }
 
@@ -142,7 +148,7 @@ impl Action {
                     place_tick(&mut at, to, map);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Text(_) => return None,
         }
         Some(Moved { cursor: at })
     }

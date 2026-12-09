@@ -1670,3 +1670,41 @@ test("the key after a message of the piano roll takes the message away with no L
   local calls = T.input("l")
   eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
 end)
+
+test("the motions and the edits of normal mode in a text buffer run in the kernel with no call of the key", function()
+  song()
+  local layout = paw.layout.capture()
+  T.after(function()
+    for _, buf in ipairs(paw.layout.buffers_list()) do
+      if buf.type == "textbuf" then paw.layout.buf_delete(buf) end
+    end
+    paw.layout.restore(layout)
+  end)
+  T.keys(":e paw://parts<CR>ggdGione two<CR>three four<Esc>gg0")
+  local function now()
+    local out = {}
+    for i, line in ipairs(paw.textbuf.buf().state.text.lines) do
+      out[i] = line.text
+    end
+    local _, _, _, cursor = paw.textbuf.here()
+    return { out, { cursor.row, cursor.col }, paw.ui.message and paw.ui.message.text }
+  end
+  for _, case in ipairs({
+    { "w", { "one two", "three four" }, { 1, 4 } },
+    { "e", { "one two", "three four" }, { 1, 6 } },
+    { "b", { "one two", "three four" }, { 1, 4 } },
+    { "j", { "one two", "three four" }, { 2, 4 } },
+    { "k", { "one two", "three four" }, { 1, 4 } },
+    { "x", { "one wo", "three four" }, { 1, 4 } },
+    { "dd", { "three four" }, { 1, 0 } },
+    { "p", { "three four", "one wo" }, { 2, 0 } },
+    { "kJ", { "three four one wo" }, { 1, 10 } },
+    { "0~", { "Three four one wo" }, { 1, 1 } },
+    { "u", { "three four one wo" }, { 1, 0 } },
+    { "<C-r>", { "Three four one wo" }, { 1, 1 } },
+    { "<C-r>", { "Three four one wo" }, { 1, 1 }, "already at the newest change" },
+  }) do
+    local calls = T.input(case[1])
+    eq({ calls.key, now() }, { 0, { case[2], case[3], case[4] } }, case[1])
+  end
+end)

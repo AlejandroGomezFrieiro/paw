@@ -282,7 +282,7 @@ pub(crate) fn edit(sh: &Shared, native: &Native, edit: Edit, binding: &Binding, 
     match edit {
         Edit::DeleteNote => delete_note(sh, native, binding, typing, keys, &map, &roll),
         Edit::Paste | Edit::PasteBefore => Some(paste(sh, native.window, roll_native, edit == Edit::PasteBefore, binding, typing, keys, &map, &roll)),
-        Edit::DeleteClip => None,
+        Edit::DeleteClip | Edit::Text(_) => None,
     }
 }
 

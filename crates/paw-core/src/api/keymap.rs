@@ -183,6 +183,10 @@ pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
         let native = sh.keymap.borrow().seats.native(seat).cloned();
         return native.is_some_and(|native| super::roll::run(sh, motion, count, &native));
     }
+    if let Action::Text(motion) = action {
+        let native = sh.keymap.borrow().seats.native(seat).cloned();
+        return native.is_some_and(|native| super::textbuf::run_motion(sh, &native, motion, count));
+    }
     shape(sh, seat).is_some_and(|shape| act(sh, action, count, &shape, jump))
 }
 
@@ -265,6 +269,10 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     if let Some(native) = roll {
         return super::roll::operate(sh, &native, operator, target, typing, key);
     }
+    let text = sh.keymap.borrow().seats.native(seat).filter(|native| native.text.is_some()).cloned();
+    if let Some(native) = text {
+        return text_operation(sh, &native, operator, target, typing, key);
+    }
     let cursor = sh.view_state.borrow().cursor();
     let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.folds_time()) else { return Operation::Key };
     let map = &shape.map;
@@ -310,10 +318,23 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
 pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
-    match roll {
-        Some(native) => super::roll::edit(sh, &native, edit, binding, typing, key),
-        None => super::arrange::edit(sh, edit, binding, typing, key),
+    let native = sh.keymap.borrow().seats.native(seat).cloned();
+    match (roll, edit) {
+        (Some(native), _) => super::roll::edit(sh, &native, edit, binding, typing, key),
+        (None, Edit::Text(text)) => super::textbuf::edit(sh, &native?, text, binding, typing, key),
+        (None, _) => super::arrange::edit(sh, edit, binding, typing, key),
     }
+}
+
+/// `dd` and `yy` in a text buffer run in the kernel; another operator or
+/// region goes to Lua with its last key.
+fn text_operation(sh: &Shared, native: &Native, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
+    let Some(builtin) = operator.text_operator() else { return Operation::Key };
+    if *target != Target::Rows {
+        return Operation::Key;
+    }
+    let repeats = operator.joins.repeats == Repeat::Atom;
+    super::textbuf::operate_rows(sh, native, builtin, typing, key, repeats).map_or(Operation::Key, Operation::Done)
 }
 
 /// Delete or yank the whole parts of `region`: the parts go to the

@@ -99,6 +99,8 @@ pub(crate) enum Edit {
     /// `edit.delete_note` (`x` of the piano roll): the operator `d` on the
     /// note under the cursor.
     DeleteNote,
+    /// An edit of normal mode in a text buffer (`text.join`).
+    Text(crate::textbuf::edit::TextKey),
 }
 
 impl Edit {
@@ -109,7 +111,7 @@ impl Edit {
             "edit.paste" => Self::Paste,
             "edit.paste_before" => Self::PasteBefore,
             "edit.delete_note" => Self::DeleteNote,
-            _ => return None,
+            _ => return crate::textbuf::edit::TextKey::named(name).map(Self::Text),
         })
     }
 }

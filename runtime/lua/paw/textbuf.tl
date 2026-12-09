@@ -20,6 +20,11 @@
 -- ends of a selection across lines stay in order when the grammar takes
 -- the smaller and the larger. The buffer keeps its own undo of the text.
 --
+-- The kernel keeps the text and the cursors (crates/paw-core/src/textbuf.rs),
+-- and runs the motions and the edits: a key of normal mode runs there with
+-- no call into Lua. This module keeps the kinds, the reads and writes of
+-- the project, the commands of the buffer and the frame.
+--
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local util = require("paw.util")
@@ -27,7 +32,9 @@ local events = require("paw.events")
 local commands = require("paw.commands")
 local registry = require("paw.registry")
 local selection = require("paw.selection")
+local native = require("paw.keymap.native")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type SeatsModule = require("paw.seats")
@@ -51,8 +58,11 @@ local type Context = contracts.TextContext
 
 -- The text -----------------------------------------------------------------------
 --
--- Lines are `{ text, id }`; `id` is nil on a line typed new. Positions are a
--- row (from 1) and a column (from 0, in characters).
+-- The kernel keeps the lines, their ids, the undo of each text and the
+-- cursor of each window (crates/paw-core/src/textbuf.rs), and runs the
+-- motions and the edits of the keys. Lines are `{ text, id }`; `id` is nil
+-- on a line typed new. Positions are a row (from 1) and a column (from 0,
+-- in characters).
 
 --- A line: its text, and the id of what it stands for.
 local record Line
@@ -61,26 +71,31 @@ local record Line
   order: integer
 end
 
---- A step of the text's undo: the lines, and where the cursor was.
-local record Step
-  lines: {Line}
-  row: integer
-  col: integer
-end
-
---- A text of lines that keeps its own undo (a buffer's `state.text`):
---- the lines, those it was read from (`base`), and `readonly`, what to
---- say when a change is tried.
+--- The text of a buffer (`state.text`), which the kernel keeps: `buffer`,
+--- the number of the buffer, and `readonly`, what to say when a change is
+--- tried. `lines` and `base` (the lines as read) are copies that each read
+--- of the field makes: a loop over the rows reads `t:row(r)`.
 local record Text
+  buffer: integer
+  readonly: string
   lines: {Line}
   base: {Line}
-  undos: {Step}
-  redos: {Step}
-  open: boolean
-  tick: integer
-  readonly: string
 end
-local Text_mt: metatable<Text> = {__index = Text}
+
+--- The copies that the fields `lines` and `base` of a text give.
+local copies: {string: function(buffer: integer): {Line}} = {
+  lines = function(buffer: integer): {Line} return api.textbuf_lines(buffer) as {Line} end,
+  base = function(buffer: integer): {Line} return api.textbuf_base(buffer) as {Line} end,
+}
+local Text_mt: metatable<Text> = {
+  __index = function(t: Text, key: string): {Line}
+    local copy = copies[key]
+    if copy then
+      return copy(t.buffer)
+    end
+    return (Text as {string: {Line}})[key]
+  end,
+}
 
 --- The payload of `textbuf.changed`: the count of changes of the text.
 local record Changed
@@ -299,14 +314,6 @@ M.BIG = BIG
 
 local CHAR = "[%z\1-\127\194-\244][\128-\191]*"
 
-local function chars(s: string): {string}
-  local out: {string} = {}
-  for ch in s:gmatch(CHAR) do
-    out[#out + 1] = ch
-  end
-  return out
-end
-
 --- How many characters a string has (UTF-8).
 local function width(s: string): integer
   local n = 0
@@ -349,20 +356,6 @@ local function char_at(s: string, col: integer): string
   return after:match("^" .. CHAR)
 end
 
---- What kind of character: 0 a space, 1 part of a word, 2 punctuation.
-local function class(ch: string, big?: boolean): integer
-  if ch == nil or ch == "\n" or ch:match("^%s$") then
-    return 0
-  end
-  if big then
-    return 1
-  end
-  if ch:match("^[%w_]$") or #ch > 1 then
-    return 1
-  end
-  return 2
-end
-
 --- An error as a person reads it: its first line, without where in the
 --- code it was raised.
 local function reason(err: string): string
@@ -379,112 +372,53 @@ local function copy_lines(lines: {Line}): {Line}
 end
 M.copy_lines = copy_lines
 
---- A text of lines (`{ text, id }`) that keeps its own undo, as a buffer's `state.text`.
-function M.text(lines?: {Line}): Text
-  local t = setmetatable({lines = copy_lines(lines or {}), undos = {}, redos = {}} as Text, Text_mt)
-  t.base = copy_lines(t.lines)
-  if #t.lines == 0 then
-    t.lines[1] = {text = ""}
-  end
-  return t
+--- The text of the buffer `buffer`, named `name`, read from `lines`. With
+--- `readonly`, it cannot change, and a change says `readonly`.
+function M.text(buffer: integer, name: string, lines?: {Line}, readonly?: string): Text
+  api.textbuf_open(buffer, name, copy_lines(lines or {}) as {types.TextLine}, readonly)
+  return setmetatable({buffer = buffer, readonly = readonly} as Text, Text_mt)
 end
 
 function Text:line(row: integer): string
-  return self.lines[row] and self.lines[row].text or ""
+  return api.textbuf_line(self.buffer, row)
 end
 function Text:len(row: integer): integer
-  return width(self:line(row))
+  return api.textbuf_len(self.buffer, row)
 end
 function Text:count(): integer
-  return #self.lines
+  return api.textbuf_state(self.buffer).count
+end
+--- Line `row` with its id, or nil past the last line.
+function Text:row(row: integer): Line
+  return api.textbuf_row(self.buffer, row) as Line
 end
 
 --- Whether the lines differ from what was read.
 function Text:modified(): boolean
-  local a, b = self.lines, self.base
-  -- An empty listing is shown as one empty line.
-  if #b == 0 and #a == 1 and a[1].text == "" then
-    return false
-  end
-  if #a ~= #b then
-    return true
-  end
-  for i = 1, #a do
-    if a[i].text ~= b[i].text or a[i].id ~= b[i].id then
-      return true
-    end
-  end
-  return false
+  return api.textbuf_state(self.buffer).modified
 end
 
---- Start a change: the lines as they are go on the undo list, once for the
---- whole change (an insert stays one change until it is left).
+--- Tell the listeners of `textbuf.changed` that the lines changed.
+function Text:changed()
+  events.emit(M.changed, {tick = api.textbuf_state(self.buffer).tick})
+end
+
+--- Start a change: the edits up to `finish` are one step of the undo (an
+--- insert stays one change until it is left).
 function Text:begin(row: integer, col: integer)
-  if self.open then
-    return
-  end
-  self.open = true
-  self.undos[#self.undos + 1] = {lines = copy_lines(self.lines), row = row, col = col}
-  if #self.undos > 500 then
-    table.remove(self.undos, 1)
-  end
-  self.redos = {}
+  api.textbuf_begin(self.buffer, row, col)
 end
 
+--- End the change. A change that changed nothing leaves nothing to undo.
 function Text:finish()
-  self.open = false
-  -- A change that changed nothing leaves nothing to undo.
-  local last = self.undos[#self.undos]
-  if last and #last.lines == #self.lines then
-    local same = true
-    for i, l in ipairs(last.lines) do
-      if l.text ~= self.lines[i].text or l.id ~= self.lines[i].id then
-        same = false
-        break
-      end
-    end
-    if same then
-      self.undos[#self.undos] = nil
-    end
-  end
-  self.tick = (self.tick or 0) + 1
-  events.emit(M.changed, {tick = self.tick})
-end
-
-function Text:undo(row: integer, col: integer): integer, integer
-  local step = table.remove(self.undos)
-  if not step then
-    return nil
-  end
-  self.redos[#self.redos + 1] = {lines = copy_lines(self.lines), row = row, col = col}
-  self.lines = step.lines
-  self.tick = (self.tick or 0) + 1
-  events.emit(M.changed, {tick = self.tick})
-  return step.row, step.col
-end
-
-function Text:redo(row: integer, col: integer): integer, integer
-  local step = table.remove(self.redos)
-  if not step then
-    return nil
-  end
-  self.undos[#self.undos + 1] = {lines = copy_lines(self.lines), row = row, col = col}
-  self.lines = step.lines
-  self.tick = (self.tick or 0) + 1
-  events.emit(M.changed, {tick = self.tick})
-  return step.row, step.col
+  api.textbuf_finish(self.buffer)
+  self:changed()
 end
 
 --- Put new lines in place of all, as read again; the undo list goes.
 function Text:reset(lines: {Line})
-  self.lines = copy_lines(lines)
-  self.base = copy_lines(lines)
-  if #self.lines == 0 then
-    self.lines[1] = {text = ""}
-  end
-  self.undos, self.redos, self.open = {}, {}, false
-  self.tick = (self.tick or 0) + 1
-  events.emit(M.changed, {tick = self.tick})
+  api.textbuf_reset(self.buffer, copy_lines(lines) as {types.TextLine})
+  self:changed()
 end
 
 -- A text that cannot be changed (a page of help, `readonly` being what to
@@ -501,23 +435,13 @@ function Text:set(row: integer, text: string)
   if frozen(self) then
     return
   end
-  self.lines[row].text = text
+  api.textbuf_splice(self.buffer, row, 0, row, self:len(row), text)
 end
 
 --- The text from (r0, c0) up to (r1, c1), the end left out, lines joined
 --- with "\n".
 function Text:get_span(r0: integer, c0: integer, r1: integer, c1: integer): string
-  if r0 == r1 then
-    local _, rest = split(self:line(r0), c0)
-    return (split(rest, c1 - c0))
-  end
-  local _, first = split(self:line(r0), c0)
-  local parts = {first}
-  for r = r0 + 1, r1 - 1 do
-    parts[#parts + 1] = self:line(r)
-  end
-  parts[#parts + 1] = (split(self:line(r1), c1))
-  return table.concat(parts, "\n")
+  return api.textbuf_span(self.buffer, r0, c0, r1, c1)
 end
 
 --- Remove the text from (r0, c0) up to (r1, c1); the lines between go, and
@@ -527,12 +451,7 @@ function Text:delete_span(r0: integer, c0: integer, r1: integer, c1: integer): s
     return ""
   end
   local gone = self:get_span(r0, c0, r1, c1)
-  local head = split(self:line(r0), c0)
-  local _, tail = split(self:line(r1), c1)
-  self.lines[r0].text = head .. tail
-  for _ = r0 + 1, r1 do
-    table.remove(self.lines, r0 + 1)
-  end
+  api.textbuf_splice(self.buffer, r0, c0, r1, c1, "")
   return gone
 end
 
@@ -542,20 +461,7 @@ function Text:insert(row: integer, col: integer, text: string): integer, integer
   if frozen(self) then
     return row, col
   end
-  local head, tail = split(self:line(row), col)
-  local parts: {string} = {}
-  for part in (text .. "\n"):gmatch("([^\n]*)\n") do
-    parts[#parts + 1] = part
-  end
-  if #parts == 1 then
-    self.lines[row].text = head .. parts[1] .. tail
-    return row, col + width(parts[1])
-  end
-  self.lines[row].text = head .. parts[1]
-  for i = 2, #parts do
-    table.insert(self.lines, row + i - 1, {text = parts[i] .. (i == #parts and tail or "")})
-  end
-  return row + #parts - 1, width(parts[#parts])
+  return api.textbuf_splice(self.buffer, row, col, row, col, text)
 end
 
 --- Remove whole lines; returns them.
@@ -563,31 +469,16 @@ function Text:delete_lines(r0: integer, r1: integer): {Line}
   if frozen(self) then
     return {}
   end
-  local out: {Line} = {}
-  for _ = r0, r1 do
-    if self.lines[r0] then
-      out[#out + 1] = table.remove(self.lines, r0)
-    end
-  end
-  if #self.lines == 0 then
-    self.lines[1] = {text = ""}
-  end
-  return out
+  return api.textbuf_delete_rows(self.buffer, r0, r1) as {Line}
 end
 
---- Put lines before row `at` (after the last with `#lines + 1`).
+--- Put lines before row `at` (after the last with the count + 1). Into an
+--- empty listing, the lines take the place of its one empty line.
 function Text:insert_lines(at: integer, lines: {Line})
   if frozen(self) then
     return
   end
-  -- Into an empty listing, the lines take the place of its one empty line.
-  if #self.lines == 1 and self.lines[1].text == "" and not self.lines[1].id then
-    self.lines = {}
-    at = 1
-  end
-  for i, l in ipairs(lines) do
-    table.insert(self.lines, at + i - 1, {text = l.text, id = l.id})
-  end
+  api.textbuf_insert_rows(self.buffer, at, copy_lines(lines) as {types.TextLine})
 end
 
 -- Kinds -------------------------------------------------------------------------------
@@ -1032,12 +923,42 @@ local function win_by_id(id: integer): Window
   return layout.get(id) or (loose and loose.id == id and loose) or nil
 end
 
+--- The fields of a cursor that the kernel keeps for each window.
+local CURSOR_FIELDS: {string: boolean} = {row = true, col = true, top = true, want = true, height = true}
+--- The window of each cursor, by the cursor.
+local window_of: {Cursor: integer} = setmetatable({}, {__mode = "k"})
+--- A cursor reads and writes its fields in the kernel: a key that the
+--- kernel runs moves it with no call into Lua.
+local Cursor_mt: metatable<Cursor> = {
+  __index = function(c: Cursor, key: string): integer
+    if CURSOR_FIELDS[key] then
+      return (api.textbuf_cursor(window_of[c]) as {string: integer})[key]
+    end
+  end,
+  __newindex = function(c: Cursor, key: string, value: integer)
+    if not CURSOR_FIELDS[key] then
+      rawset(c as {string: integer}, key, value)
+      return
+    end
+    local now = api.textbuf_cursor(window_of[c]) as {string: integer}
+    now[key] = value
+    api.textbuf_cursor_set(window_of[c], now as types.TextCursor)
+  end,
+}
+
+--- The cursor of a window (`win.state`), which the kernel keeps.
 local function state(win: Window): Cursor
   local s = win.state as Cursor
-  s.row = s.row or 1
-  s.col = s.col or 0
-  s.top = s.top or 1
-  return s
+  if window_of[s] == win.id then
+    return s
+  end
+  local c = setmetatable({} as Cursor, Cursor_mt)
+  window_of[c] = win.id
+  for k, v in pairs(s as {string: integer}) do
+    (c as {string: integer})[k] = v
+  end
+  win.state = c as {string: string | number | boolean}
+  return c
 end
 
 --- The window, its buffer, the buffer's text and the window's cursor.
@@ -1050,6 +971,19 @@ function M.here(): Window, TextBuffer, Text, Cursor
   return win, buf, buf.state.text, state(win)
 end
 local here = M.here
+
+--- The text buffer of the focused window and the window, when the kernel
+--- can take its keys: in normal mode, with no float, hover or grab.
+native.text = function(): integer, integer
+  local u = ui()
+  if keymap.mode ~= "n" or u.focused ~= "textbuf" or u.float or u.hovered or u.grabber then
+    return nil
+  end
+  local win, buf = here()
+  if win then
+    return buf.id, win.id
+  end
+end
 
 --- Keep the cursor on the text: on a line, and on a character of it (or
 --- at the end with `past`, as insert mode may be).
@@ -1076,280 +1010,57 @@ local function changed(buf: TextBuffer)
 end
 
 -- Motions --------------------------------------------------------------------------
-
---- The character at a position, "\n" at the end of a line, nil past the last.
-local function at(t: Text, row: integer, col: integer): string
-  if row > t:count() then
-    return nil
-  end
-  if col >= t:len(row) then
-    return row < t:count() and "\n" or nil
-  end
-  return char_at(t:line(row), col)
-end
-
-local function step(t: Text, row: integer, col: integer): integer, integer
-  if col < t:len(row) then
-    return row, col + 1
-  end
-  if row < t:count() then
-    return row + 1, 0
-  end
-  return nil
-end
-
-local function back(t: Text, row: integer, col: integer): integer, integer
-  if col > 0 then
-    return row, col - 1
-  end
-  if row > 1 then
-    return row - 1, t:len(row - 1)
-  end
-  return nil
-end
-
---- How a word motion finds its place: from a position, for words or WORDs.
-local type WordFn = function(t: Text, row: integer, col: integer, big: boolean): integer, integer
-
---- The start of the next word, `big` for WORDs.
-local function word_next(t: Text, row: integer, col: integer, big: boolean): integer, integer
-  local c = class(at(t, row, col), big)
-  local r, k = row, col
-  -- Out of this word.
-  -- With no word after it, the end of the text (past the last character).
-  if c ~= 0 then
-    while true do
-      local nr, nk = step(t, r, k)
-      if not nr then
-        return r, t:len(r)
-      end
-      r, k = nr, nk
-      if class(at(t, r, k), big) ~= c then
-        break
-      end
-    end
-  end
-  -- Over the spaces; an empty line is a word of its own.
-  while class(at(t, r, k), big) == 0 do
-    if k == 0 and t:len(r) == 0 and r ~= row then
-      return r, 0
-    end
-    local nr, nk = step(t, r, k)
-    if not nr then
-      return r, t:len(r)
-    end
-    r, k = nr, nk
-  end
-  return r, k
-end
-
-local function word_end(t: Text, row: integer, col: integer, big: boolean): integer, integer
-  local r, k = step(t, row, col)
-  if not r then
-    return row, col
-  end
-  while class(at(t, r, k), big) == 0 do
-    local nr, nk = step(t, r, k)
-    if not nr then
-      return r, k
-    end
-    r, k = nr, nk
-  end
-  local c = class(at(t, r, k), big)
-  while true do
-    local nr, nk = step(t, r, k)
-    if not nr or class(at(t, nr, nk), big) ~= c then
-      return r, k
-    end
-    r, k = nr, nk
-  end
-end
-
-local function word_back(t: Text, row: integer, col: integer, big: boolean): integer, integer
-  local r, k = back(t, row, col)
-  if not r then
-    return row, col
-  end
-  while class(at(t, r, k), big) == 0 do
-    if k == 0 and t:len(r) == 0 then
-      return r, 0
-    end
-    local nr, nk = back(t, r, k)
-    if not nr then
-      return r, k
-    end
-    r, k = nr, nk
-  end
-  local c = class(at(t, r, k), big)
-  while true do
-    local nr, nk = back(t, r, k)
-    if not nr or nr ~= r or class(at(t, nr, nk), big) ~= c then
-      return r, k
-    end
-    r, k = nr, nk
-  end
-end
-
---- The last `f`, `F`, `t` or `T`, for `;` and `,`.
-local record Find
-  how: string
-  ch: string
-end
-local last_find: Find
-
---- The column `f`, `F`, `t` or `T` and a character take the cursor to, `n`
---- times; `again` (for `;`) passes over the character `t` stopped before.
-local function find_char(t: Text, s: Cursor, how: string, ch: string, n: integer, again?: boolean): integer
-  local cs = chars(t:line(s.row))
-  local forward = how == "f" or how == "t"
-  local col = s.col
-  -- Where `t` or `T` stands, the character it stopped before is passed over.
-  if again and how == "t" then
-    col = col + 1
-  elseif again and how == "T" then
-    col = col - 1
-  end
-  for _ = 1, n do
-    local found: integer
-    if forward then
-      for k = col + 2, #cs do
-        if cs[k] == ch then
-          found = k - 1
-          break
-        end
-      end
-    else
-      for k = col, 1, -1 do
-        if cs[k] == ch then
-          found = k - 1
-          break
-        end
-      end
-    end
-    if not found then
-      return nil
-    end
-    col = found
-  end
-  if how == "t" then
-    col = col - 1
-  elseif how == "T" then
-    col = col + 1
-  end
-  return col
-end
-
---- What a motion does to the cursor: the text, the cursor, the count,
---- the key's context and the buffer.
-local type MoveFn = function(t: Text, s: Cursor, n: integer, ctx: KeyContext, buf: TextBuffer)
+--
+-- The kernel runs each motion (crates/paw-core/src/textbuf/motion.rs): a
+-- key in normal mode with no call into Lua, and here the same motion by
+-- its name, after an operator or in visual mode.
 
 --- The motions: each moves the cursor of the current window.
 local motions: {string: contracts.KeyFn} = {}
 
-local function move(fn: MoveFn): contracts.KeyFn
+--- The motion of the kernel named `name` (`text.word_next`, or `f`, `F`,
+--- `t`, `T` with the character typed).
+local function move(name: string): contracts.KeyFn
   return function(ctx?: KeyContext)
-    local win, buf, t, s = here()
+    local win, buf = here()
     if not win then
       return
     end
-    fn(t, s, ctx.count or 1, ctx, buf)
+    api.textbuf_move(buf.id, win.id, name, ctx.count, ctx.mode == "o", ctx.char)
     api.ui_redraw()
   end
 end
 
-motions.left = move(function(_: Text, s: Cursor, n: integer) s.col = math.max(0, s.col - n); s.want = s.col end)
-motions.right = move(
-  function(t: Text, s: Cursor, n: integer, ctx: KeyContext)
-    -- After an operator, `l` may take the last character of the line.
-    s.col = math.min(s.col + n, math.max(0, t:len(s.row) - (ctx.mode == "o" and 0 or 1)))
-    s.want = s.col
-  end
-)
-local function vertical(t: Text, s: Cursor, n: integer)
-  s.row = math.tointeger(util.clamp(s.row + n, 1, t:count()))
-  s.col = math.tointeger(math.min(s.want or s.col, math.max(0, t:len(s.row) - 1)))
+--- The motions of the kernel, by key: the name of each, which the kernel
+--- runs a key by.
+local MOTIONS: {{string}} = {
+  {"left", "text.left"},
+  {"right", "text.right"},
+  {"down", "text.down"},
+  {"up", "text.up"},
+  {"first", "text.first"},
+  {"last", "text.last"},
+  {"home", "text.home"},
+  {"nonblank", "text.nonblank"},
+  {"line_end", "text.line_end"},
+  {"w", "text.word_next"},
+  {"W", "text.big_word_next"},
+  {"b", "text.word_back"},
+  {"B", "text.big_word_back"},
+  {"e", "text.word_end"},
+  {"E", "text.big_word_end"},
+  {";", "text.find_again"},
+  {",", "text.find_back_again"},
+  {"half_down", "text.half_down"},
+  {"half_up", "text.half_up"},
+  {"f", "f"},
+  {"F", "F"},
+  {"t", "t"},
+  {"T", "T"},
+}
+for _, pair in ipairs(MOTIONS) do
+  motions[pair[1]] = move(pair[2])
 end
-motions.down = move(function(t: Text, s: Cursor, n: integer) vertical(t, s, n) end)
-motions.up = move(function(t: Text, s: Cursor, n: integer) vertical(t, s, -n) end)
-motions.first = move(
-  function(t: Text, s: Cursor, _: integer, ctx: KeyContext)
-    s.row = ctx.count and math.tointeger(util.clamp(ctx.count, 1, t:count())) or 1
-    s.col, s.want = first_nonblank(t, s.row), nil
-  end
-)
-motions.last = move(
-  function(t: Text, s: Cursor, _: integer, ctx: KeyContext)
-    s.row = ctx.count and math.tointeger(util.clamp(ctx.count, 1, t:count())) or t:count()
-    s.col, s.want = first_nonblank(t, s.row), nil
-  end
-)
-motions.home = move(function(_: Text, s: Cursor) s.col, s.want = 0, 0 end)
-motions.nonblank = move(function(t: Text, s: Cursor) s.col = first_nonblank(t, s.row); s.want = s.col end)
-motions.line_end = move(
-  function(t: Text, s: Cursor, n: integer, ctx: KeyContext)
-    if n > 1 then
-      s.row = math.min(t:count(), s.row + n - 1)
-    end
-    s.col = math.max(0, t:len(s.row) - (ctx.mode == "o" and 0 or 1))
-    s.want = math.huge
-  end
-)
-local function words(fn: WordFn, big: boolean): contracts.KeyFn
-  return move(
-    function(t: Text, s: Cursor, n: integer, ctx: KeyContext)
-      for _ = 1, n do
-        local r, k = fn(t, s.row, s.col, big)
-        -- After an operator a word ends at the end of its line, as in Vim.
-        if ctx.mode == "o" and fn == word_next and r > s.row then
-          r, k = s.row, t:len(s.row)
-          s.row, s.col = r, k
-          break
-        end
-        s.row, s.col = r, k
-      end
-      s.want = s.col
-    end
-  )
-end
-motions.w, motions.W = words(word_next, false), words(word_next, true)
-motions.b, motions.B = words(word_back, false), words(word_back, true)
-motions.e, motions.E = words(word_end, false), words(word_end, true)
-local OTHER_WAY: {string: string} = {f = "F", F = "f", t = "T", T = "t"}
-local function finder(how: string): contracts.KeyFn
-  return move(
-    function(t: Text, s: Cursor, n: integer, ctx: KeyContext)
-      local ch = ctx.char
-      if how == ";" or how == "," then
-        if not last_find then
-          return
-        end
-        local h = last_find.how
-        if how == "," then
-          h = OTHER_WAY[h]
-        end
-        local col = find_char(t, s, h, last_find.ch, n, true)
-        if col then
-          s.col, s.want = col, col
-        end
-        return
-      end
-      last_find = {how = how, ch = ch}
-      local col = find_char(t, s, how, ch, n)
-      if col then
-        s.col, s.want = col, col
-      end
-    end
-  )
-end
-for _, how in ipairs({"f", "F", "t", "T", ";", ","}) do
-  motions[how] = finder(how)
-end
-motions.half_down = move(
-  function(t: Text, s: Cursor, n: integer) vertical(t, s, n * math.max(1, math.floor((s.height or 20) / 2))) end
-)
-motions.half_up = move(
-  function(t: Text, s: Cursor, n: integer) vertical(t, s, -n * math.max(1, math.floor((s.height or 20) / 2))) end
-)
 
 -- Regions ---------------------------------------------------------------------------
 
@@ -1394,46 +1105,27 @@ local function region_of(r0: integer, c0: integer, r1: integer, c1: integer, kin
   }
 end
 
---- What a span holds, for a register.
-local function yank_span(t: Text, sp: Span, buf: TextBuffer): Register
-  if sp.kind == "line" then
-    local lines: {Line} = {}
-    for r = sp.r0, sp.r1 do
-      lines[#lines + 1] = {text = t:line(r), id = t.lines[r].id}
-    end
-    return {kind = "lines", lines = lines, source = buf.name}
-  elseif sp.kind == "block" then
-    local rows: {string} = {}
-    for r = sp.r0, sp.r1 do
-      local _, rest = split(t:line(r), sp.c0)
-      rows[#rows + 1] = (split(rest, sp.c1 - sp.c0))
-    end
-    return {kind = "block", rows = rows}
-  end
-  return {kind = "text", text = t:get_span(sp.r0, sp.c0, sp.r1, sp.c1)}
-end
-
-local function delete_span(t: Text, sp: Span)
-  if sp.kind == "line" then
-    t:delete_lines(sp.r0, sp.r1)
-    return
-  end
-  if sp.kind == "block" then
-    for r = sp.r0, sp.r1 do
-      if t.lines[r] then
-        local head, rest = split(t:line(r), sp.c0)
-        local _, tail = split(rest, sp.c1 - sp.c0)
-        t:set(r, head .. tail)
-      end
-    end
-    return
-  end
-  t:delete_span(sp.r0, sp.c0, sp.r1, sp.c1)
-end
-
 -- Insert mode ---------------------------------------------------------------------
+--
+-- The kernel types each key (crates/paw-core/src/textbuf/edit.rs); Lua
+-- holds the keyboard while insert mode lasts.
 
 local insert_key: function(key: string, pasted?: boolean)
+
+--- Show what an edit of the kernel says.
+local function say(said: types.Said)
+  if said then
+    paw.notify(said.text, said.level)
+  end
+end
+
+--- Run the edit `e` at the cursor of `win` on the text of `buf`, and show
+--- what it says.
+local function edit(win: Window, buf: TextBuffer, e: types.TextEdit): types.TextEdited
+  local done = api.textbuf_edit(buf.id, win.id, e)
+  say(done.said)
+  return done
+end
 
 local function insert_finish()
   local done = ins
@@ -1449,46 +1141,13 @@ local function insert_finish()
   if not (win and buf and buf.state.text) then
     return
   end
-  local t, s = buf.state.text, state(win)
-  -- A block insert: what was typed on the first line goes on the others.
-  local block = done.block
-  if block then
-    local before, now = block.before, t:line(block.r0)
-    local typed: string
-    if now ~= before then
-      local _, after = split(now, block.col)
-      typed = after
-    end
-    if typed then
-      local _, tail = split(before, block.col)
-      typed = typed:sub(1, #typed - #tail)
-      if typed ~= "" and not typed:find("\n") then
-        for r = block.r0 + 1, block.r1 do
-          if t.lines[r] then
-            local n = t:len(r)
-            if n >= block.col or block.append then
-              local col = block.col
-              if n < col then
-                t:set(r, t:line(r) .. string.rep(" ", col - n))
-              end
-              t:insert(r, col, typed)
-            end
-          end
-        end
-      end
-    end
-  end
-  t:finish()
-  s.col = math.max(0, s.col - 1)
-  clamp(t, s)
-  s.want = s.col
+  edit(win, buf, {kind = "finish_insert", block = done.block as types.TextBlock})
+  buf.state.text:changed()
   if keymap.mode == "i" then
     keymap.set_mode("n")
   end
   changed(buf)
 end
-
-local SPECIAL_CHARS: {string: string} = {["<Space>"] = " ", ["<lt>"] = "<", ["<Bar>"] = "|", ["<Bslash>"] = "\\"}
 
 insert_key = function(key: string, pasted?: boolean)
   local win = ins and win_by_id(ins.win)
@@ -1498,9 +1157,8 @@ insert_key = function(key: string, pasted?: boolean)
     ui().grabber = nil
     return
   end
-  local t, s = buf.state.text, state(win)
   if pasted then
-    s.row, s.col = t:insert(s.row, s.col, (key:gsub("\r\n?", "\n")))
+    edit(win, buf, {kind = "paste", text = key})
     return api.ui_redraw()
   end
   if key == "<Esc>" or key == "<C-c>" or key == "<C-[>" then
@@ -1517,58 +1175,7 @@ insert_key = function(key: string, pasted?: boolean)
     )
     return api.ui_redraw()
   end
-  if key == "<CR>" or key == "<C-j>" or key == "<C-m>" then
-    s.row, s.col = t:insert(s.row, s.col, "\n")
-  elseif key == "<BS>" or key == "<C-h>" then
-    if s.col > 0 then
-      t:delete_span(s.row, s.col - 1, s.row, s.col)
-      s.col = s.col - 1
-    elseif s.row > 1 then
-      local n = t:len(s.row - 1)
-      t:delete_span(s.row - 1, n, s.row, 0)
-      s.row, s.col = s.row - 1, n
-    end
-  elseif key == "<Del>" then
-    if s.col < t:len(s.row) then
-      t:delete_span(s.row, s.col, s.row, s.col + 1)
-    elseif s.row < t:count() then
-      t:delete_span(s.row, s.col, s.row + 1, 0)
-    end
-  elseif key == "<C-w>" then
-    local cs = chars(t:line(s.row))
-    local k = s.col
-    while k > 0 and cs[k]:match("^%s$") do
-      k = k - 1
-    end
-    local c = k > 0 and class(cs[k]) or 0
-    while k > 0 and class(cs[k]) == c and c ~= 0 do
-      k = k - 1
-    end
-    t:delete_span(s.row, k, s.row, s.col)
-    s.col = k
-  elseif key == "<C-u>" then
-    t:delete_span(s.row, 0, s.row, s.col)
-    s.col = 0
-  elseif key == "<Left>" then
-    s.col = math.max(0, s.col - 1)
-  elseif key == "<Right>" then
-    s.col = math.min(t:len(s.row), s.col + 1)
-  elseif key == "<Up>" or key == "<Down>" then
-    s.row = math.tointeger(util.clamp(s.row + (key == "<Up>" and -1 or 1), 1, t:count()))
-    s.col = math.min(s.col, t:len(s.row))
-  elseif key == "<Home>" then
-    s.col = 0
-  elseif key == "<End>" then
-    s.col = t:len(s.row)
-  elseif key == "<Tab>" then
-    -- Fields are two spaces apart.
-    s.row, s.col = t:insert(s.row, s.col, "  ")
-  else
-    local ch = SPECIAL_CHARS[key] or key
-    if not ch:match("^<.+>$") then
-      s.row, s.col = t:insert(s.row, s.col, ch)
-    end
-  end
+  edit(win, buf, {kind = "type", key = key})
   api.ui_redraw()
 end
 
@@ -1580,11 +1187,16 @@ local function begin_insert(win: Window, buf: TextBuffer, block?: Block)
   api.ui_redraw()
 end
 
+--- How insert mode starts, by the key of Vim.
+local INSERTS: {string: types.TextInsert} = {
+  i = "before", a = "after", I = "nonblank", A = "end", o = "below", O = "above"
+}
+
 --- Start insert mode at the cursor of the current window. `how` is "i"
 --- before the cursor, "a" after it, or "I" at the first character that is
 --- not a space. It is "A" at the end, "o" on a new line below, or "O" above.
 function M.insert(how: string, opts?: InsertOptions)
-  local win, buf, t, s = here()
+  local win, buf, t = here()
   if not win then
     return
   end
@@ -1594,20 +1206,7 @@ function M.insert(how: string, opts?: InsertOptions)
   if keymap.mode == "x" then
     keymap.set_mode("n")
   end
-  t:begin(s.row, s.col)
-  if how == "a" then
-    s.col = math.min(t:len(s.row), s.col + 1)
-  elseif how == "A" then
-    s.col = t:len(s.row)
-  elseif how == "I" then
-    s.col = first_nonblank(t, s.row)
-  elseif how == "o" then
-    t:insert_lines(s.row + 1, {{text = ""}})
-    s.row, s.col = math.min(s.row + 1, t:count()), 0
-  elseif how == "O" then
-    t:insert_lines(s.row, {{text = ""}})
-    s.col = 0
-  end
+  edit(win, buf, {kind = "insert", how = INSERTS[how]})
   begin_insert(win, buf, opts and opts.block)
 end
 
@@ -1626,119 +1225,34 @@ events.on(
 
 -- Operators -----------------------------------------------------------------------
 
---- What an operator does on a span; true keeps the change open (insert
---- mode carries it on).
-local type SpanFn = function(t: Text, sp: Span, ctx: KeyContext, s: Cursor, buf: TextBuffer): boolean
-
-local function on_span(fn: SpanFn): Operator
+--- The operator of the kernel named `operator`, on the region of each
+--- member of a selection. `c` goes on in insert mode.
+local function on_span(operator: types.TextOperator): Operator
   return function(region: Region, ctx?: KeyContext)
-    local win, buf, t, s = here()
+    local win, buf, t = here()
     if not win then
       return
     end
-    local sp = span(region, t)
-    t:begin(s.row, s.col)
-    local keep_open = fn(t, sp, ctx or {}, s, buf)
-    if not keep_open then
-      t:finish()
-      clamp(t, s)
-      changed(buf)
+    ctx = ctx or {}
+    local sp = span(region, t) as types.TextSpan
+    local done = api.textbuf_operate(buf.id, win.id, operator, sp, ctx.keys, ctx.register)
+    say(done.said)
+    if done.insert then
+      return begin_insert(win, buf, done.block as Block)
     end
+    t:changed()
+    changed(buf)
   end
 end
 
-local function to_start(t: Text, s: Cursor, sp: Span)
-  s.row = sp.r0
-  s.col = sp.kind == "line" and first_nonblank(t, sp.r0) or sp.c0
-  clamp(t, s)
-  s.want = s.col
-end
-
-M.ops = {}
-
-M.ops.delete = on_span(
-  function(t: Text, sp: Span, ctx: KeyContext, s: Cursor, buf: TextBuffer): boolean
-    keymap.setreg(yank_span(t, sp, buf), ctx.register)
-    delete_span(t, sp)
-    to_start(t, s, sp)
-  end
-)
-
-M.ops.yank = on_span(
-  function(t: Text, sp: Span, ctx: KeyContext, s: Cursor, buf: TextBuffer): boolean
-    local value = yank_span(t, sp, buf)
-    keymap.setreg(value, ctx.register, true)
-    if sp.kind ~= "line" then
-      to_start(t, s, sp)
-    end
-    local n = value.lines and #value.lines or 0
-    if n > 2 then
-      paw.notify(n .. " lines yanked")
-    end
-  end
-)
-
-M.ops.change = on_span(
-  function(t: Text, sp: Span, ctx: KeyContext, s: Cursor, buf: TextBuffer): boolean
-    -- `cw` changes the word and leaves the spaces after it, as `ce` would.
-    if sp.kind == "char" and (ctx.keys == "w" or ctx.keys == "W") and sp.r0 == sp.r1 then
-      local cs = chars(t:line(sp.r0))
-      while sp.c1 > sp.c0 + 1 and (cs[sp.c1] or ""):match("^%s$") do
-        sp.c1 = sp.c1 - 1
-      end
-    end
-    keymap.setreg(yank_span(t, sp, buf), ctx.register)
-    if sp.kind == "line" then
-      -- The lines go but the first, which is emptied: it stays what it was.
-      local first = t.lines[sp.r0]
-      if sp.r1 > sp.r0 then
-        t:delete_lines(sp.r0 + 1, sp.r1)
-      end
-      local lead = first.text:match("^%s*")
-      t:set(sp.r0, lead)
-      s.row, s.col = sp.r0, width(lead)
-    else
-      delete_span(t, sp)
-      s.row, s.col = sp.r0, sp.c0
-    end
-    -- Insert mode carries the change on, as one change with what is typed;
-    -- on a block, what is typed goes on each of its lines.
-    local block: Block = sp.kind == "block" and {r0 = sp.r0, r1 = sp.r1, col = sp.c0, before = t:line(sp.r0)} or nil
-    begin_insert(M.current(), buf, block)
-    return true
-  end
-)
-
-local function case_op(fn: function(string): string): Operator
-  return on_span(
-    function(t: Text, sp: Span, _: KeyContext, s: Cursor): boolean
-      if sp.kind == "line" then
-        for r = sp.r0, sp.r1 do
-          t:set(r, fn(t:line(r)))
-        end
-      elseif sp.kind == "block" then
-        for r = sp.r0, sp.r1 do
-          if t.lines[r] then
-            local head, rest = split(t:line(r), sp.c0)
-            local mid, tail = split(rest, sp.c1 - sp.c0)
-            t:set(r, head .. fn(mid) .. tail)
-          end
-        end
-      else
-        local text = t:get_span(sp.r0, sp.c0, sp.r1, sp.c1)
-        t:delete_span(sp.r0, sp.c0, sp.r1, sp.c1)
-        t:insert(sp.r0, sp.c0, fn(text))
-      end
-      to_start(t, s, sp)
-    end
-  )
-end
-local function swapcase(text: string): string
-  return (text:gsub("%a", function(c: string): string return c:match("%l") and c:upper() or c:lower() end))
-end
-M.ops.lower = case_op(string.lower)
-M.ops.upper = case_op(string.upper)
-M.ops.swapcase = case_op(swapcase)
+M.ops = {
+  delete = on_span("delete"),
+  yank = on_span("yank"),
+  change = on_span("change"),
+  lower = on_span("lower"),
+  upper = on_span("upper"),
+  swapcase = on_span("swapcase"),
+}
 
 -- Numbers: Ctrl-a and Ctrl-x -----------------------------------------------------------
 
@@ -1746,245 +1260,73 @@ M.ops.swapcase = case_op(swapcase)
 --- `limit`. A sign before it counts. Decimals also count, and paw keeps
 --- them. Returns the new text and the column of the last character of the number.
 function M.add_number(text: string, col: integer, n: number, limit?: integer): string, integer
-  local cs = chars(text)
-  -- Back to the start of the number under the cursor, if on one.
-  local k = col + 1
-  local function digit(i: integer): boolean
-    return cs[i] and cs[i]:match("^%d$") ~= nil
+  local done = api.textbuf_add_number(text, col, math.tointeger(n), limit)
+  if done then
+    return done.text, done.col
   end
-  if digit(k) or (cs[k] == "." and digit(k + 1) and digit(k - 1)) then
-    while k > 1 and (digit(k - 1) or (cs[k - 1] == "." and digit(k - 2))) do
-      k = k - 1
-    end
+end
+
+--- Run the edit `e` of a key in normal or visual mode at the cursor of
+--- the current window. A change that `.` does again tells the keymap.
+local function edit_here(e: types.TextEdit, repeats: boolean)
+  local win, buf, t = here()
+  if not win then
+    return
+  end
+  edit(win, buf, e)
+  t:changed()
+  if repeats then
+    changed(buf)
   else
-    while k <= #cs and not digit(k) and (not limit or k <= limit) do
-      k = k + 1
-    end
-    if not digit(k) or (limit and k > limit) then
-      return nil
-    end
+    api.ui_redraw()
   end
-  local s = k
-  if cs[s - 1] == "-" then
-    s = s - 1
-  end
-  local e = k
-  while digit(e + 1) or (cs[e + 1] == "." and digit(e + 2)) do
-    e = e + 1
-  end
-  local str = table.concat(cs, "", s, e)
-  local value = tonumber(str)
-  if not value then
-    return nil
-  end
-  local decimals = str:match("%.(%d+)$")
-  local new = value + n
-  local out = decimals and string.format("%." .. #decimals .. "f", new) or string.format("%d", math.tointeger(new))
-  local zeros = not decimals and str:match("^%-?(0%d+)$")
-  if zeros then
-    out = (new < 0 and "-" or "") .. string.format("%0" .. #zeros .. "d", math.abs(new))
-  end
-  return table.concat(cs, "", 1, s - 1) .. out .. table.concat(cs, "", e + 1), s - 1 + width(out) - 1
 end
 
 --- Add `n` to the number at or after the cursor (`Ctrl-a`, `Ctrl-x`).
 function M.increment(n: number)
-  local win, buf, t, s = here()
-  if not win then
-    return
-  end
-  local text, col = M.add_number(t:line(s.row), s.col, n)
-  if not text then
-    return
-  end
-  t:begin(s.row, s.col)
-  t:set(s.row, text)
-  t:finish()
-  s.col, s.want = col, col
-  changed(buf)
+  edit_here({kind = "increment", by = math.tointeger(n)}, true)
 end
 
 --- The operator that adds `by` times the count to the numbers selected.
 M.ops.increment = function(by: integer): Operator
-  return on_span(
-    function(t: Text, sp: Span, ctx: KeyContext, s: Cursor): boolean
-      local n = by * (ctx.count or 1)
-      local r0, r1 = sp.r0, sp.r1
-      for r = r0, r1 do
-        if t.lines[r] then
-          local from = (sp.kind == "block" or (sp.kind == "char" and r == r0)) and sp.c0 or 0
-          local limit = sp.kind == "block" and sp.c1 or nil
-          local text = M.add_number(t:line(r), from, n, limit)
-          if text then
-            t:set(r, text)
-          end
-        end
-      end
-      to_start(t, s, sp)
+  return function(region: Region, ctx?: KeyContext)
+    local _, _, t = here()
+    if t then
+      local n = by * (ctx and ctx.count or 1)
+      edit_here({kind = "increment_span", span = span(region, t) as types.TextSpan, by = n}, true)
     end
-  )
+  end
 end
 
 -- Putting ---------------------------------------------------------------------------
 
 --- Put a register's text after the cursor, or before it (`p`, `P`).
 function M.put(before: boolean, register?: string, count?: integer)
-  local win, buf, t, s = here()
-  if not win then
-    return
-  end
-  local value = keymap.getreg(register) as Register
-  if not value then
-    return paw.notify("nothing to put yet", "warn")
-  end
-  count = count or 1
-  t:begin(s.row, s.col)
-  if value.kind == "lines" or value.kind == "parts" then
-    local lines: {Line} = {}
-    for _ = 1, count do
-      for _, l in ipairs(value.lines or {}) do
-        -- An id means something only in the buffer it was yanked from.
-        lines[#lines + 1] = {text = l.text, id = value.source == buf.name and l.id or nil}
-      end
-    end
-    if #lines == 0 then
-      t:finish()
-      return paw.notify("that register holds " .. value.kind .. ", which is not text", "warn")
-    end
-    local to = before and s.row or s.row + 1
-    if t:count() == 1 and t:line(1) == "" and not t.lines[1].id then
-      to = 1
-    end
-    t:insert_lines(to, lines)
-    s.row = math.min(to, t:count())
-    s.col = first_nonblank(t, s.row)
-  elseif value.kind == "text" then
-    local col = before and s.col or math.min(t:len(s.row), s.col + 1)
-    local r, c = t:insert(s.row, col, string.rep(value.text, count))
-    if value.text:find("\n") then
-      s.col = col
-    else
-      s.row, s.col = r, math.max(0, c - 1)
-    end
-  elseif value.kind == "block" then
-    local col = before and s.col or math.min(t:len(s.row), s.col + 1)
-    local w = 0
-    for _, row in ipairs(value.rows) do
-      w = math.max(w, width(row))
-    end
-    for i, row in ipairs(value.rows) do
-      local r = s.row + i - 1
-      if not t.lines[r] then
-        t:insert_lines(r, {{text = ""}})
-      end
-      local n = t:len(r)
-      if n < col then
-        t:set(r, t:line(r) .. string.rep(" ", col - n))
-      end
-      local piece = row .. string.rep(" ", w - width(row))
-      t:insert(r, col, string.rep(piece, count))
-    end
-    s.col = col
-  else
-    t:finish()
-    return paw.notify("that register holds " .. tostring(value.kind) .. ", which is not text", "warn")
-  end
-  t:finish()
-  clamp(t, s)
-  s.want = s.col
-  changed(buf)
+  edit_here({kind = "put", before = before, register = register, count = count or 1}, true)
 end
 
 -- Small changes -----------------------------------------------------------------------
 
-local function small(fn: MoveFn): contracts.KeyFn
-  return function(ctx?: KeyContext)
-    local win, buf, t, s = here()
-    if not win then
-      return
-    end
-    t:begin(s.row, s.col)
-    fn(t, s, ctx.count or 1, ctx, buf)
-    t:finish()
-    clamp(t, s)
-    changed(buf)
+--- Replace the characters under the cursor with the one typed (`r`).
+function M.replace(ctx?: KeyContext)
+  if ctx.char and not ctx.char:match("^<.+>$") then
+    edit_here({kind = "replace", char = ctx.char, count = ctx.count or 1}, true)
   end
 end
 
---- Replace the characters under the cursor with the one typed (`r`).
-M.replace = small(
-  function(t: Text, s: Cursor, n: integer, ctx: KeyContext)
-    local ch = ctx.char
-    if not ch or ch:match("^<.+>$") then
-      return
-    end
-    if s.col + n > t:len(s.row) then
-      return
-    end
-    t:delete_span(s.row, s.col, s.row, s.col + n)
-    t:insert(s.row, s.col, string.rep(ch, n))
-    s.col = s.col + n - 1
-  end
-)
-
 --- Join lines (`J`).
-M.join = small(
-  function(t: Text, s: Cursor, n: integer)
-    for _ = 1, math.max(1, n - 1) do
-      if s.row >= t:count() then
-        break
-      end
-      local a = t:line(s.row):gsub("%s+$", "")
-      local b = t:line(s.row + 1):gsub("^%s+", "")
-      local col = width(a)
-      t:set(s.row, a .. (b ~= "" and a ~= "" and " " or "") .. b)
-      t:delete_lines(s.row + 1, s.row + 1)
-      s.col = col
-    end
-  end
-)
+function M.join(ctx?: KeyContext)
+  edit_here({kind = "join", count = ctx.count or 1}, true)
+end
 
 --- Swap the case of the characters under the cursor (`~`).
-M.tilde = small(
-  function(t: Text, s: Cursor, n: integer)
-    local stop = math.min(t:len(s.row), s.col + n)
-    if stop <= s.col then
-      return
-    end
-    local text = t:get_span(s.row, s.col, s.row, stop)
-    t:delete_span(s.row, s.col, s.row, stop)
-    t:insert(s.row, s.col, swapcase(text))
-    s.col = math.min(stop, t:len(s.row) - 1)
-  end
-)
+function M.tilde(ctx?: KeyContext)
+  edit_here({kind = "tilde", count = ctx.count or 1}, true)
+end
 
 --- Undo `n` changes of the text, or redo them.
 function M.undo(redo: boolean, n?: integer)
-  local win, buf, t, s = here()
-  if not win then
-    return
-  end
-  local done = 0
-  for _ = 1, n or 1 do
-    local row, col: integer, integer
-    if redo then
-      row, col = t:redo(s.row, s.col)
-    else
-      row, col = t:undo(s.row, s.col)
-    end
-    if not row then
-      break
-    end
-    s.row, s.col, done = row, col, done + 1
-  end
-  if done == 0 then
-    return paw.notify(
-      redo and "already at the newest change" or "already at the oldest change: the project's own undo is `:undo`"
-    )
-  end
-  clamp(t, s)
-  buf.state.modified = t:modified()
-  api.ui_redraw()
+  edit_here({kind = "undo", redo = redo, count = n or 1}, false)
 end
 
 -- Text objects ------------------------------------------------------------------------
@@ -1993,35 +1335,14 @@ local type Object = KeymapModule.TextObject
 
 local function word_object(around: boolean, big: boolean): Object
   return function(): Region
-    local win, _, t, s = here()
+    local win, buf, _, s = here()
     if not win then
       return nil
     end
-    local cs = chars(t:line(s.row))
-    if #cs == 0 then
-      return nil
+    local word = api.textbuf_word(buf.id, win.id, around, big)
+    if word then
+      return region_of(s.row, word.c0, s.row, word.c1)
     end
-    local k = s.col + 1
-    local c = class(cs[k], big)
-    local a, b = k, k
-    while a > 1 and class(cs[a - 1], big) == c do
-      a = a - 1
-    end
-    while b < #cs and class(cs[b + 1], big) == c do
-      b = b + 1
-    end
-    if around then
-      if b < #cs and class(cs[b + 1], big) == 0 then
-        while b < #cs and class(cs[b + 1], big) == 0 do
-          b = b + 1
-        end
-      else
-        while a > 1 and class(cs[a - 1], big) == 0 do
-          a = a - 1
-        end
-      end
-    end
-    return region_of(s.row, a - 1, s.row, b)
   end
 end
 
@@ -2195,7 +1516,7 @@ end
 local function sort_lines(t: Text, a: integer, b: integer, flags: string)
   local list: {Line} = {}
   for r = a, b do
-    list[#list + 1] = t.lines[r]
+    list[#list + 1] = t:row(r)
   end
   local numeric, fold, reverse = flags:find("n"), flags:find("i"), flags:find("!")
   local pat = flags:match("/(.-)/")
@@ -2233,10 +1554,11 @@ local function sort_lines(t: Text, a: integer, b: integer, flags: string)
       return x.order < y.order
     end
   )
-  for i, l in ipairs(list) do
+  for _, l in ipairs(list) do
     l.order = nil
-    t.lines[a + i - 1] = l
   end
+  t:insert_lines(a, list)
+  t:delete_lines(a + #list, b + #list)
 end
 
 --- What a command of the buffer's own gets: the window, the buffer, its
@@ -2328,17 +1650,23 @@ ex.s = edit_lines(
 ex.substitute = ex.s
 ex.sort = edit_lines(function(c: ExLine): string sort_lines(c.t, c.a, c.b, (c.bang and "!" or "") .. c.args) end)
 ex.sor = ex.sort
+--- The lines `a` to `b` of a buffer, for a register.
+local function rows_of(t: Text, a: integer, b: integer, buf: TextBuffer): Register
+  local lines: {Line} = {}
+  for r = a, b do
+    lines[#lines + 1] = t:row(r)
+  end
+  return {kind = "lines", lines = lines, source = buf.name}
+end
 ex.d = edit_lines(
   function(c: ExLine): string
-    keymap.setreg(yank_span(c.t, {kind = "line", r0 = c.a, r1 = c.b}, c.buf), c.args:match("^%S"))
+    keymap.setreg(rows_of(c.t, c.a, c.b, c.buf), c.args:match("^%S"))
     c.t:delete_lines(c.a, c.b)
     c.s.row = c.a
   end
 )
 ex.delete = ex.d
-ex.y = function(c: ExLine): boolean
-  keymap.setreg(yank_span(c.t, {kind = "line", r0 = c.a, r1 = c.b}, c.buf), c.args:match("^%S"), true)
-end
+ex.y = function(c: ExLine): boolean keymap.setreg(rows_of(c.t, c.a, c.b, c.buf), c.args:match("^%S"), true) end
 ex.yank = ex.y
 ex.m = edit_lines(
   function(c: ExLine): string
@@ -2651,7 +1979,8 @@ local function signs(buf: TextBuffer): {Sign}
   local st = buf.state
   local out: {Sign} = {}
   local seen: {Id: boolean} = {}
-  for row, line in ipairs(st.text.lines) do
+  local lines, as_read = st.text.lines, st.text.base
+  for row, line in ipairs(lines) do
     local blank = line.text:match("^%s*$") ~= nil
     local fields: Fields
     local err: string
@@ -2662,7 +1991,7 @@ local function signs(buf: TextBuffer): {Sign}
     if line.id ~= nil and st.order[line.id] and not seen[line.id] then
       seen[line.id] = true
       number = tostring(st.order[line.id])
-      local base = st.text.base[st.order[line.id]]
+      local base = as_read[st.order[line.id]]
       if base and base.text ~= line.text then
         sign, style = "~", "Warn"
       end
@@ -2712,11 +2041,13 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     return
   end
   M.sync(buf)
-  local t, s = st.text, state(win)
+  -- A copy of the cursor, which the frame reads often, written back once.
+  local t, s = st.text, api.textbuf_cursor(win.id) as Cursor
   clamp(t, s, ins and ins.win == win.id)
   local modified = t:modified()
+  local count = t:count()
   local title = st.kind.title and st.kind.title(ctx_of(buf)) or buf.name
-  local right = (modified and "[+] " or "") .. t:count() .. " line" .. (t:count() == 1 and "" or "s")
+  local right = (modified and "[+] " or "") .. count .. " line" .. (count == 1 and "" or "s")
   if st.conflict then
     right = "changed elsewhere · " .. right
   end
@@ -2726,6 +2057,7 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   local W, H = canvas.width, canvas.height
   local rows = H - 2
   if rows < 1 then
+    api.textbuf_cursor_set(win.id, s as types.TextCursor)
     return
   end
   s.height = rows
@@ -2735,6 +2067,7 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     s.top = s.row - rows + 1
   end
   s.top = math.max(1, s.top)
+  api.textbuf_cursor_set(win.id, s as types.TextCursor)
   local gs: {Sign} = st.text.readonly and {} or signs(buf)
   local G = gutter(buf)
   local tw = W - G
@@ -2745,7 +2078,7 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   for i = 0, rows - 1 do
     local row = s.top + i
     local y = 1 + i
-    if row > t:count() then
+    if row > count then
       canvas:text(0, y, "~", "Faint")
     else
       local g = gs[row]
@@ -2832,11 +2165,10 @@ local def: Def = layout.buftype(
     create = function(target: string, lbuf: LayoutBuffer): {string: string | number | boolean}
       local buf = lbuf as TextBuffer
       local kind, args = kind_of(target)
-      local st: State = {kind = kind, args = args, text = M.text({}), fields = {}, order = {}, parsed = {}}
       local readonly = kind and kind.readonly as string | boolean
-      if readonly then
-        st.text.readonly = readonly is string and readonly or "this buffer cannot be changed"
-      end
+      local frozen_by = readonly and (readonly is string and readonly or "this buffer cannot be changed") or nil
+      local text = M.text(buf.id, buf.name, {}, frozen_by)
+      local st: State = {kind = kind, args = args, text = text, fields = {}, order = {}, parsed = {}}
       buf.state = st
       if kind then
         M.reload(buf)
@@ -2844,6 +2176,7 @@ local def: Def = layout.buftype(
       return st as {string: string | number | boolean}
     end,
     render = render,
+    delete = function(buf: LayoutBuffer) api.textbuf_close(buf.id) end,
     window = function(): Window return loose end,
   } as Def
 )
@@ -2963,7 +2296,7 @@ def.on_mouse = function(win: Window, e: contracts.MouseEvent): boolean
     s.want = s.col
     -- A double click opens what the line stands for, as Enter does.
     if e.double and buf.state.kind.open then
-      buf.state.kind.open(ctx_of(buf), t.lines[s.row] as contracts.TextLine<Fields>, t:line(s.row))
+      buf.state.kind.open(ctx_of(buf), t:row(s.row) as contracts.TextLine<Fields>, t:line(s.row))
     end
   end
   api.ui_redraw()
@@ -3043,59 +2376,62 @@ local function tmap(lhs: string, rhs: contracts.KeyFn, desc: string, opts?: MapO
   o.view, o.desc = "textbuf", desc
   map(lhs, rhs, o)
 end
-local function motion(): MapOptions
-  return {motion = true}
+--- A motion, with `action` the name of the motion of the kernel.
+local function motion(action?: string): MapOptions
+  return {motion = true, action = action}
 end
-local function linewise(): MapOptions
-  return {motion = true, linewise = true}
+local function linewise(action?: string): MapOptions
+  return {motion = true, linewise = true, action = action}
 end
 --- A motion that takes the character it lands on after an operator.
-local function inclusive(): MapOptions
-  return {motion = true, inclusive = true}
+local function inclusive(action?: string): MapOptions
+  return {motion = true, inclusive = true, action = action}
 end
 local function with_count(fn: function(n: integer, ctx: KeyContext)): contracts.KeyFn
   return function(ctx?: KeyContext) fn(ctx.count or 1, ctx) end
 end
 
-tmap("h", motions.left, "Left", motion())
-tmap("<Left>", motions.left, "Left", motion())
-tmap("l", motions.right, "Right", motion())
-tmap("<Right>", motions.right, "Right", motion())
-tmap("j", motions.down, "Down a line", linewise())
-tmap("<Down>", motions.down, "Down a line", linewise())
-tmap("k", motions.up, "Up a line", linewise())
-tmap("<Up>", motions.up, "Up a line", linewise())
+tmap("h", motions.left, "Left", motion("text.left"))
+tmap("<Left>", motions.left, "Left", motion("text.left"))
+tmap("l", motions.right, "Right", motion("text.right"))
+tmap("<Right>", motions.right, "Right", motion("text.right"))
+tmap("j", motions.down, "Down a line", linewise("text.down"))
+tmap("<Down>", motions.down, "Down a line", linewise("text.down"))
+tmap("k", motions.up, "Up a line", linewise("text.up"))
+tmap("<Up>", motions.up, "Up a line", linewise("text.up"))
 tmap("gg", motions.first, "First line, or line N", {motion = true, linewise = true, jump = true})
 tmap("G", motions.last, "Last line, or line N", {motion = true, linewise = true, jump = true})
-tmap("0", motions.home, "Start of the line", motion())
-tmap("<Home>", motions.home, "Start of the line", motion())
-tmap("^", motions.nonblank, "First character of the line", motion())
-tmap("$", motions.line_end, "End of the line", inclusive())
-tmap("<End>", motions.line_end, "End of the line", inclusive())
-tmap("w", motions.w, "Next word", motion())
-tmap("W", motions.W, "Next WORD", motion())
-tmap("b", motions.b, "Previous word", motion())
-tmap("B", motions.B, "Previous WORD", motion())
-tmap("e", motions.e, "End of the word", inclusive())
-tmap("E", motions.E, "End of the WORD", inclusive())
+tmap("0", motions.home, "Start of the line", motion("text.home"))
+tmap("<Home>", motions.home, "Start of the line", motion("text.home"))
+tmap("^", motions.nonblank, "First character of the line", motion("text.nonblank"))
+tmap("$", motions.line_end, "End of the line", inclusive("text.line_end"))
+tmap("<End>", motions.line_end, "End of the line", inclusive("text.line_end"))
+tmap("w", motions.w, "Next word", motion("text.word_next"))
+tmap("W", motions.W, "Next WORD", motion("text.big_word_next"))
+tmap("b", motions.b, "Previous word", motion("text.word_back"))
+tmap("B", motions.B, "Previous WORD", motion("text.big_word_back"))
+tmap("e", motions.e, "End of the word", inclusive("text.word_end"))
+tmap("E", motions.E, "End of the WORD", inclusive("text.big_word_end"))
 tmap("f", motions.f, "To the next character typed", {motion = true, char = true, inclusive = true})
 tmap("F", motions.F, "To the previous character typed", {motion = true, char = true})
 tmap("t", motions.t, "Till the next character typed", {motion = true, char = true, inclusive = true})
 tmap("T", motions.T, "Till the previous character typed", {motion = true, char = true})
-tmap(";", motions[";"], "The last f, t, F or T again", inclusive())
-tmap(",", motions[","], "The last f, t, F or T, the other way", inclusive())
-tmap("<C-d>", motions.half_down, "Down half a window", linewise())
-tmap("<C-u>", motions.half_up, "Up half a window", linewise())
+tmap(";", motions[";"], "The last f, t, F or T again", inclusive("text.find_again"))
+tmap(",", motions[","], "The last f, t, F or T, the other way", inclusive("text.find_back_again"))
+tmap("<C-d>", motions.half_down, "Down half a window", linewise("text.half_down"))
+tmap("<C-u>", motions.half_up, "Up half a window", linewise("text.half_up"))
 
-local function op(lhs: string, fn: Operator, desc: string)
-  map(lhs, nil, {view = "textbuf", mode = nx, desc = desc, operator = selection.for_each(fn)})
+--- An operator, with `action` the name of the operator of the kernel:
+--- the kernel runs `dd`, `yy`, `guu` with no call into Lua.
+local function op(lhs: string, fn: Operator, desc: string, action: string)
+  map(lhs, nil, {view = "textbuf", mode = nx, desc = desc, operator = selection.for_each(fn), action = action})
 end
-op("d", M.ops.delete, "Delete")
-op("y", M.ops.yank, "Yank")
-op("c", M.ops.change, "Change")
-op("gu", M.ops.lower, "Make lowercase")
-op("gU", M.ops.upper, "Make uppercase")
-op("g~", M.ops.swapcase, "Swap case")
+op("d", M.ops.delete, "Delete", "text.delete")
+op("y", M.ops.yank, "Yank", "text.yank")
+op("c", M.ops.change, "Change", "text.change")
+op("gu", M.ops.lower, "Make lowercase", "text.lower")
+op("gU", M.ops.upper, "Make uppercase", "text.upper")
+op("g~", M.ops.swapcase, "Swap case", "text.swapcase")
 local function vop(lhs: string, fn: Operator, desc: string)
   map(lhs, nil, {view = "textbuf", mode = "x", desc = desc, operator = selection.for_each(fn)})
 end
@@ -3149,22 +2485,10 @@ map(
     if not (region and ch) or ch:match("^<.+>$") then
       return
     end
-    on_span(
-      function(t: Text, sp: Span, _: KeyContext, s: Cursor): boolean
-        for r = sp.r0, sp.r1 do
-          if t.lines[r] then
-            local a = (sp.kind == "line" or (sp.kind == "char" and r > sp.r0)) and 0 or sp.c0
-            local b = (sp.kind == "line" or (sp.kind == "char" and r < sp.r1)) and t:len(r) or sp.c1
-            b = math.min(b, t:len(r))
-            if b > a then
-              t:delete_span(r, a, r, b)
-              t:insert(r, a, string.rep(ch == " " and " " or ch, b - a))
-            end
-          end
-        end
-        to_start(t, s, sp)
-      end
-    )(region, ctx)
+    local _, _, t = here()
+    if t then
+      edit_here({kind = "replace_span", span = span(region, t) as types.TextSpan, char = ch}, true)
+    end
   end,
   {view = "textbuf", mode = "x", char = true, desc = "Replace every character selected with the one typed"}
 )
@@ -3194,17 +2518,20 @@ tmap("O", insert_at("O"), "A new line above")
 tmap(
   "x",
   normal(function(ctx: KeyContext): string return (ctx.count or 1) .. "dl" end),
-  "Delete the character under the cursor"
+  "Delete the character under the cursor",
+  {action = "text.delete_char"}
 )
 tmap(
   "<Del>",
   normal(function(ctx: KeyContext): string return (ctx.count or 1) .. "dl" end),
-  "Delete the character under the cursor"
+  "Delete the character under the cursor",
+  {action = "text.delete_char"}
 )
 tmap(
   "X",
   normal(function(ctx: KeyContext): string return (ctx.count or 1) .. "dh" end),
-  "Delete the character before the cursor"
+  "Delete the character before the cursor",
+  {action = "text.delete_before"}
 )
 tmap("D", normal(function(): string return "d$" end), "Delete to the end of the line")
 tmap("C", normal(function(): string return "c$" end), "Change to the end of the line")
@@ -3216,25 +2543,43 @@ tmap(
 tmap("S", normal(function(): string return "cc" end), "Change the line")
 tmap("Y", normal(function(ctx: KeyContext): string return (ctx.count or 1) .. "yy" end), "Yank the line")
 tmap(
-  "p", function(ctx?: KeyContext) M.put(false, ctx.register, ctx.count) end, "Put after the cursor, or below the line"
+  "p",
+  function(ctx?: KeyContext) M.put(false, ctx.register, ctx.count) end,
+  "Put after the cursor, or below the line",
+  {action = "text.put"}
 )
 tmap(
-  "P", function(ctx?: KeyContext) M.put(true, ctx.register, ctx.count) end, "Put before the cursor, or above the line"
+  "P",
+  function(ctx?: KeyContext) M.put(true, ctx.register, ctx.count) end,
+  "Put before the cursor, or above the line",
+  {action = "text.put_before"}
 )
 tmap("r", M.replace, "Replace the character under the cursor with the one typed", {char = true})
-tmap("~", M.tilde, "Swap the case of the character under the cursor")
-tmap("J", M.join, "Join the line below to this one")
-tmap("u", function(ctx?: KeyContext) M.undo(false, ctx.count) end, "Undo a change to the text", {repeatable = false})
-tmap("<C-r>", function(ctx?: KeyContext) M.undo(true, ctx.count) end, "Redo a change to the text", {repeatable = false})
+tmap("~", M.tilde, "Swap the case of the character under the cursor", {action = "text.tilde"})
+tmap("J", M.join, "Join the line below to this one", {action = "text.join"})
+tmap(
+  "u",
+  function(ctx?: KeyContext) M.undo(false, ctx.count) end,
+  "Undo a change to the text",
+  {repeatable = false, action = "text.undo"}
+)
+tmap(
+  "<C-r>",
+  function(ctx?: KeyContext) M.undo(true, ctx.count) end,
+  "Redo a change to the text",
+  {repeatable = false, action = "text.redo"}
+)
 tmap(
   "<C-a>",
   with_count(function(n: integer) M.increment(n) end),
-  "Add 1 to the number under or after the cursor, or the count"
+  "Add 1 to the number under or after the cursor, or the count",
+  {action = "text.increment"}
 )
 tmap(
   "<C-x>",
   with_count(function(n: integer) M.increment(-n) end),
-  "Take 1 from the number under or after the cursor, or the count"
+  "Take 1 from the number under or after the cursor, or the count",
+  {action = "text.decrement"}
 )
 tmap(
   "<CR>",
@@ -3247,7 +2592,7 @@ tmap(
     if not open then
       return paw.notify("nothing to open from this line", "warn")
     end
-    open(ctx_of(buf), t.lines[s.row] as contracts.TextLine<Fields>, t:line(s.row))
+    open(ctx_of(buf), t:row(s.row) as contracts.TextLine<Fields>, t:line(s.row))
   end,
   "Open what the line stands for: a part's devices",
   {repeatable = false}

@@ -8,7 +8,9 @@
 --- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
 --- piano roll (`dd`, `3dd`, `dj`, `yl`) and the edits `x`, `p` and `P` of
---- the arrange view run with no call into Lua.
+--- the arrange view run with no call into Lua. In a text buffer, so do
+--- its motions (`w`, `b`, `e`, `j`, `k`), the edits of normal mode (`x`,
+--- `X`, `J`, `~`, `p`, `P`, `u`, `<C-r>`, `<C-a>`, `<C-x>`) and `dd`, `yy`.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
@@ -46,6 +48,9 @@ local record M
   --- view in the window `window`, when they changed (paw/heads.tl sets
   --- it): the kernel puts the scope of the cursor's row first.
   head_scopes: function(window: integer)
+  --- The text buffer of the focused window and the window, when the
+  --- kernel can take its keys (paw/textbuf.tl sets it). Nil when it cannot.
+  text: function(): integer, integer
 end
 
 --- True when the kernel can take the keys of the arrange view: it has
@@ -73,7 +78,11 @@ function M.shape(): types.Native
   if not win and M.roll then
     roll = M.roll()
   end
-  if not (win or roll) then
+  local text, text_window: integer, integer
+  if not (win or roll) and M.text then
+    text, text_window = M.text()
+  end
+  if not (win or roll or text) then
     return nil
   end
   if win and M.head_scopes then
@@ -83,11 +92,12 @@ function M.shape(): types.Native
   local focused = paw.ui.focused
   return {
     roll = roll,
+    text = text and {buffer = text} or nil,
     scopes = win and keymap.view_scopes() or keymap.scopes(),
     hint_delay = opt.hint_delay,
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,
-    window = win and win.id or M.roll_window(),
+    window = win and win.id or text_window or M.roll_window(),
     ripple = opt.ripple,
     clip_length = opt.clip_length,
   }

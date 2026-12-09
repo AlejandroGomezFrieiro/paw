@@ -236,6 +236,7 @@ impl Kernel {
             pickers: RefCell::default(),
             ex_names: RefCell::default(),
             prompts: RefCell::default(),
+            texts: RefCell::default(),
             calls: Default::default(),
             rows: RefCell::default(),
             cmdline_seats: Default::default(),
@@ -288,6 +289,7 @@ impl Kernel {
         self.shared.timers.held.borrow_mut().clear();
         *self.shared.views.borrow_mut() = crate::views::Views::default();
         self.shared.view_state.borrow_mut().lua_started();
+        self.shared.texts.borrow_mut().clear();
         *self.shared.pickers.borrow_mut() = crate::pick::Pickers::default();
         *self.shared.keymap.borrow_mut() = crate::keymap::Keymap::default();
         // Extensions get the whole standard library, including `ffi` and `debug`.
