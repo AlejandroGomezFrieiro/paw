@@ -2153,7 +2153,7 @@ test("the motions and the edits of normal mode in a text buffer run in the kerne
   end
 end)
 
-test("a listener of textbuf.changed takes each edit key to Lua and the text is the same", function()
+test("an edit key of a text buffer runs in the kernel and a listener of textbuf.changed hears it once", function()
   song()
   local layout = paw.layout.capture()
   T.after(function()
@@ -2162,31 +2162,35 @@ test("a listener of textbuf.changed takes each edit key to Lua and the text is t
     end
     paw.layout.restore(layout)
   end)
+  local heard = {}
   local function run(typed)
     T.keys(":e! paw://parts<CR>ggdGione two<CR>three four<Esc>gg0")
+    heard = {}
     local calls = T.input(typed)
-    local out = {}
-    for i, line in ipairs(paw.textbuf.buf().state.text.lines) do
-      out[i] = line.text
-    end
     local _, _, _, cursor = paw.textbuf.here()
-    return { calls.key, out, { cursor.row, cursor.col } }
+    return { calls.key, #heard, { cursor.row, cursor.col }, calls.events }
   end
-  local typed = { "x", "dd", "J", "yyp" }
-  local without = {}
+  local typed = { "x", "dd", "J", "yyp", "u" }
+  local silent = {}
   for i, keys in ipairs(typed) do
-    without[i] = run(keys)
-    eq(without[i][1], 0, keys .. " runs in the kernel without a listener")
+    silent[i] = run(keys)
+    eq(
+      { silent[i][1], silent[i][2], silent[i][4] },
+      { 0, 0, 0 },
+      keys .. " with no listener: no event, no key call and no change events for Lua"
+    )
   end
-  local heard = 0
-  local handle = paw.on("textbuf.changed", function() heard = heard + 1 end)
+  local handle = paw.on("textbuf.changed", function(payload) heard[#heard + 1] = payload.tick end)
   T.after(function() paw.off(handle) end)
   for i, keys in ipairs(typed) do
-    local with = run(keys)
-    eq(with[1] > 0, true, keys .. " goes to Lua when a handler listens")
-    eq({ with[2], with[3] }, { without[i][2], without[i][3] }, keys .. " gives the same text and cursor")
+    local got = run(keys)
+    eq(
+      { got[1], got[2], got[3] },
+      { 0, 1, silent[i][3] },
+      keys .. " with a listener: no key call, one event, the same cursor"
+    )
+    eq(type(heard[1]), "number", keys .. " gives the tick")
   end
-  eq(heard > 0, true, "the handler heard the edits")
 end)
 
 --- The notes of the clip of the roll as `pitch@start/velocity`, in order,

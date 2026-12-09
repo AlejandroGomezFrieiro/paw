@@ -189,6 +189,10 @@ local record kernel
       id: integer
    end
 
+   record TextbufChanged is Payload
+      tick: integer
+   end
+
    record CursorMoved is Payload
       seat: integer
       part: integer
@@ -301,6 +305,7 @@ local record kernel
    mode_changed: events.Event<ModeChanged>
    mouse: events.Event<MouseHeard>
    surface_cursor: events.Event<SurfaceCursor>
+   textbuf_changed: events.Event<TextbufChanged>
    changes: events.Event<Changes>
 end
 
