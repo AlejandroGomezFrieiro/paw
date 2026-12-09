@@ -1,10 +1,10 @@
 ---
 id: TASK-731
 title: 'The mixer: a move costs 1 M instructions'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T23:56:00Z'
-updated_date: '2026-12-09T01:59:00Z'
+updated_date: '2026-12-09T09:29:00Z'
 labels:
   - agent:builder
 milestone: m-23
