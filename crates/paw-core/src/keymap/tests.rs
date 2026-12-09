@@ -575,7 +575,7 @@ fn the_range_of_visual_mode_is_the_region_that_lua_gives_an_operator() {
     let two_members = with("members", json!([{ "region": { "kind": "char", "r0": 1.0, "r1": 1.0, "c0": 0.0, "c1": 4.0 } }]));
     let objects = SelectionSet { family: SelectionFamily::Objects, ..growing(GrowShape::Time, 1.0, 0.0) };
     let no_range = SelectionSet { grow: None, ..growing(GrowShape::Time, 1.0, 0.0) };
-    let cases: [VisualCase; 15] = [
+    let cases: [VisualCase; 16] = [
         ("an empty range: a cell of the cursor and no more", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), region(RegionKind::Char, (1, 1), (0.0, 0.25))),
         ("a range of time over parts", growing(GrowShape::Time, 3.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(quarter), region(RegionKind::Char, (1, 3), (0.0, 0.25))),
         ("a range that ends at the end of the song", growing(GrowShape::Time, 2.0, 128.0), CursorPlace { row: 2, beat: 200.0 }, tick(200), Some(far), region(RegionKind::Char, (2, 2), (128.0, 200.0 + 0.25))),
@@ -583,6 +583,7 @@ fn the_range_of_visual_mode_is_the_region_that_lua_gives_an_operator() {
         ("whole rows need no cell", growing(GrowShape::Rows, 1.0, 0.0), CursorPlace { row: 1, beat: 6.0 }, tick(6), None, region(RegionKind::Line, (1, 1), (0.0, 6.0))),
         ("whole rows over a group", growing(GrowShape::Rows, 3.0, 4.0), CursorPlace { row: 2, beat: 2.0 }, tick(2), None, region(RegionKind::Line, (2, 3), (2.0, 4.0))),
         ("a cell that is not at the later end", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 4.0 }, tick(4), Some(quarter), None),
+        ("a cell that holds the later end and starts before it", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 4.0 }, tick(4), Some(TimeCell { at: 0, to: tick(8) }), None),
         ("no cell", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, None, None),
         ("a cell with no length", growing(GrowShape::Time, 1.0, 0.0), CursorPlace { row: 1, beat: 0.0 }, 0, Some(TimeCell { at: 0, to: 0 }), None),
         ("a rectangle", growing(GrowShape::Rectangle, 1.0, 0.0), CursorPlace { row: 2, beat: 0.0 }, 0, Some(quarter), None),
