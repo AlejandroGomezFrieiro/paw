@@ -596,6 +596,7 @@ local record M
   type Dropped = Dropped
   revision: integer
   bump: function()
+  forget_reads: function()
   max_params: integer
   peak_points: integer
   preview_notes: integer

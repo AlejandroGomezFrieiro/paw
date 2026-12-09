@@ -26,9 +26,11 @@ local type Opt = require("paw.opts")
 local record Watch
   handle: integer
   heard: {string: boolean}
+  given: {string: boolean}
   read: {string: boolean}
   start: function(self: Watch): {string: boolean}
   finish: function(self: Watch, outer: {string: boolean})
+  forget: function(self: Watch)
   run: function(self: Watch, fn: function())
 end
 local record Changed
