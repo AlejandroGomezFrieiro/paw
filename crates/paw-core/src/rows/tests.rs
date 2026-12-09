@@ -230,7 +230,7 @@ fn a_row_map_gives_the_closed_folds_of_time_and_the_blocks_of_its_window() {
 /// parts 6 and 7 from beat 12 to beat 16.
 fn folds_to_cross() -> (Vec<TimeFold>, Vec<BlockFold>) {
     let time = TimeFold { from: 4.0, to: 8.0, cells: 3, label: "Fold ▸ 1".into(), fold: Some(1), region: None };
-    (vec![time], vec![BlockFold { fold: 2, parts: vec![6, 7], from: 12.0, to: 16.0 }])
+    (vec![time], vec![BlockFold { fold: 2, parts: vec![6, 7], from: 12.0, to: 16.0, name: "Fold".into(), bars: 1 }])
 }
 
 /// Each row is a move of the cursor on a part from one beat to another,

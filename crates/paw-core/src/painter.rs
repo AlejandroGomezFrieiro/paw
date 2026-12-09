@@ -11,6 +11,7 @@ mod body;
 mod canvas;
 mod clip;
 mod clip_lanes;
+mod folds;
 mod group;
 mod head;
 mod hue;
@@ -40,6 +41,7 @@ use crate::session::Session;
 use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
+pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, stereo_group};
 pub(crate) use names::shown_names;
@@ -70,8 +72,6 @@ pub(crate) enum Decline {
     NoHue,
     #[error("a part column without its folds")]
     BareNames,
-    #[error("a window with time folds or folded blocks")]
-    Folds,
     #[error("a window of a subproject")]
     Nested,
     #[error("a layer of an extension over the clips")]
@@ -142,6 +142,10 @@ pub(crate) struct Look {
     pub nest_guide: char,
     pub nest_close: char,
     pub frame: FrameGlyphs,
+    /// The mark of a closed fold, and the dot between the words of its
+    /// top edge.
+    pub closed: String,
+    pub dot: String,
     pub meter_full: char,
     pub meter_half: char,
     pub playhead: char,
@@ -202,6 +206,8 @@ impl Look {
                 across: glyph("h")?,
                 down: glyph("v")?,
             },
+            closed: glyph("closed")?,
+            dot: glyph("dot")?,
             meter_full: one(&glyph("meter_full")?)?,
             meter_half: one(&glyph("meter_half")?)?,
             playhead: one(&glyph("playhead")?)?,

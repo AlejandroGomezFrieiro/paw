@@ -8,10 +8,12 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use paw_scene::props::Jump;
+
 use crate::grid::{KernelPart, Rect, Style};
 use crate::model::graph::Routes;
 use crate::model::{Id, Project};
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
+use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, FoldPaint, FoldTarget, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
 use crate::view_state::{WindowId, group_folded};
 
@@ -266,12 +268,18 @@ impl PaintedRowOut {
     }
 }
 
-/// The time axis of the window `window` of the arrange view: the beat at
-/// its left edge, which the kernel keeps, and the columns of a beat.
-fn time_axis(sh: &Shared, window: WindowId) -> TimeAxis {
+/// The beat at the left edge of the window `window` of the arrange view,
+/// which the kernel keeps, and the columns of a beat.
+fn left_and_zoom(sh: &Shared, window: WindowId) -> (f64, f64) {
     let states = sh.view_state.borrow();
     let left = states.view_named("arrange").map_or(0.0, |view| states.scroll(window, view).left);
-    TimeAxis { left, zoom: states.columns().per_beat() }
+    (left, states.columns().per_beat())
+}
+
+/// The closed time folds of `map` at `zoom` columns a beat, each with its
+/// width in the beats of the view.
+fn jumps(map: &RowMap, zoom: f64) -> Vec<Jump> {
+    map.time_folds.iter().map(|fold| Jump(fold.from, fold.to, f64::from(fold.cells) / zoom)).collect()
 }
 
 impl WindowRow {
@@ -335,7 +343,9 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, paint.facts) {
         return declined(decline);
     }
-    let axis = time_axis(sh, paint.window);
+    let (left, zoom) = left_and_zoom(sh, paint.window);
+    let folds = jumps(&map, zoom);
+    let axis = TimeAxis::new(left, zoom, &folds);
     let views = sh.views.borrow();
     let Some((description, look_revision)) = views.get("arrange") else {
         return declined(Decline::NoLook);
@@ -402,6 +412,8 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     }
     let place = Place { x, y, lanes_x, timeline_width: i32::from(paint.timeline_width), heads_width: paint.timeline_x - 1, axis, scope_end: first(&look.scope_end) };
     let (caret, heads_over) = draw_fills(&mut grid, paint, place, clip, &styles);
+    let folds_over = FoldsOver { paint, rows: &rows, map: &map, axis, at: (lanes_x, y), area: lanes };
+    folds_over.draw(&mut grid, &session.doc.project, &look, &styles);
     let glyphs = MeterGlyphs { full: look.meter_full, half: look.meter_half, off: first(&look.meter_off), upper: first(&look.upper), ascii: look.ascii };
     let meters = meters_of(&painted, paint, (heads_x, y), clip, &glyphs);
     drop(grid);
@@ -410,7 +422,7 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let live = show_meters(sh, meters, overlays);
     let crossed = crossed(&painted);
     let timeline = Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) };
-    let playhead = PlayheadBase { area: timeline, clip, from: axis.left, per: axis.zoom, rows: crossed, glyph: look.playhead, cap: look.cap };
+    let playhead = PlayheadBase { area: timeline, clip, from: axis.origin(), per: axis.zoom(), jumps: folds.clone(), rows: crossed, glyph: look.playhead, cap: look.cap };
     if overlays != Overlays::Kept {
         sh.screen.last_over.borrow_mut().insert(paint.window, LastOver { heads: heads_over, playhead });
     }
@@ -419,6 +431,53 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         rows: painted.iter().map(|row| PaintedRowOut::of(row, paint.column)).collect(),
         caret,
         live: u32::try_from(live).unwrap_or(u32::MAX),
+    }
+}
+
+/// The time folds and the closed blocks of a window over its rows: the
+/// window, its placed rows, its row map and axis, the place of its
+/// timeline on the screen and the cells that the folds may draw on.
+struct FoldsOver<'a> {
+    paint: &'a PaintWindow,
+    rows: &'a [PlacedRow],
+    map: &'a RowMap,
+    axis: TimeAxis<'a>,
+    at: (i32, i32),
+    area: Rect,
+}
+
+impl FoldsOver<'_> {
+    /// Draw the folds on `grid`, with the cursor of the window on them.
+    fn draw(&self, grid: &mut crate::grid::Grid, project: &Project, look: &Look, styles: &dyn Fn(&str) -> Style) {
+        let paint = self.paint;
+        let style = if paint.cursor.as_ref().is_some_and(|cursor| cursor.style == "CursorVisual") { "CursorVisual" } else { "Cursor" };
+        let folds = FoldPaint {
+            rows: self.rows,
+            axis: self.axis,
+            width: i32::from(paint.timeline_width),
+            time_folds: &self.map.time_folds,
+            blocks: &self.map.blocks,
+            cursor: paint.cursor_part.map(|part| FoldCursor { part, beat: paint.cursor_beat, style }),
+        };
+        folds.draw(&mut OnGrid { grid, at: self.at, area: self.area }, project, look, styles);
+    }
+}
+
+/// The timeline of a window on the grid of the screen, from `at`, drawn
+/// only inside `area`.
+struct OnGrid<'a> {
+    grid: &'a mut crate::grid::Grid,
+    at: (i32, i32),
+    area: Rect,
+}
+
+impl FoldTarget for OnGrid<'_> {
+    fn under(&self, x: i32, y: i32, w: i32, h: u16) -> paw_scene::cells::Cells {
+        self.grid.cells_at(self.at.0 + x, self.at.1 + y, u16::try_from(w.max(0)).unwrap_or(u16::MAX), h)
+    }
+
+    fn put(&mut self, x: i32, y: i32, cells: &paw_scene::cells::Cells) {
+        self.grid.put_cells(cells, self.at.0 + x, self.at.1 + y, self.area);
     }
 }
 
@@ -439,13 +498,13 @@ fn crossed(painted: &[PaintedRow]) -> Vec<Crossed> {
 /// timeline, the columns of the timeline and of the heads that a range of
 /// whole rows lights, its time axis, and the glyph of the end of a scope.
 #[derive(Clone, Copy)]
-struct Place {
+struct Place<'a> {
     x: i32,
     y: i32,
     lanes_x: i32,
     timeline_width: i32,
     heads_width: i32,
-    axis: TimeAxis,
+    axis: TimeAxis<'a>,
     scope_end: char,
 }
 
@@ -460,7 +519,7 @@ fn first(glyph: &str) -> char {
 /// Lua. Gives the cell of the cursor on a row of a part,
 /// on the screen, and the ranges of whole rows over the heads, which go
 /// over what the view draws on the heads after.
-fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place, clip: Rect, styles: &dyn Fn(&str) -> Style) -> (Option<PaintRect>, Vec<Fill>) {
+fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place<'_>, clip: Rect, styles: &dyn Fn(&str) -> Style) -> (Option<PaintRect>, Vec<Fill>) {
     let mut fills = Vec::new();
     let mut heads = Vec::new();
     let mut boxes = Vec::new();
@@ -533,7 +592,7 @@ fn meters_of(painted: &[PaintedRow], paint: &PaintWindow, at: (i32, i32), clip: 
 /// columns of the timeline and the lines of the window), as the view draws
 /// it over what it puts over the rows: dimmed before the scope, blank
 /// after it, and its hard edge at its end.
-fn scope_fills(scope: Span, boxes: &[Rect], place: Place) -> Vec<Fill> {
+fn scope_fills(scope: Span, boxes: &[Rect], place: Place<'_>) -> Vec<Fill> {
     let width = place.timeline_width;
     let before = place.axis.x_of(scope.from).max(0);
     let end = place.axis.x_of(scope.to);
@@ -597,6 +656,7 @@ struct PlayheadBase {
     clip: Rect,
     from: f64,
     per: f64,
+    jumps: Vec<Jump>,
     rows: Vec<Crossed>,
     glyph: char,
     cap: char,
@@ -605,8 +665,8 @@ struct PlayheadBase {
 impl PlayheadBase {
     /// The playhead, with the columns of the labels of the ruler.
     fn with_labels(self, labels: Vec<[i32; 2]>, follow: bool) -> Playhead {
-        let PlayheadBase { area, clip, from, per, rows, glyph, cap } = self;
-        Playhead { area, clip, from, per, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow }
+        let PlayheadBase { area, clip, from, per, jumps, rows, glyph, cap } = self;
+        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow }
     }
 }
 
@@ -622,6 +682,11 @@ fn draw_last_over(sh: &Shared, window: WindowId, labels: Vec<[i32; 2]>, follow: 
         }
     }
     u32::from(show_live(sh, LiveOverlay::Playhead(over.playhead.with_labels(labels, follow)), live))
+}
+
+/// The time folds `list` of `paw.api.fold_view`.
+fn as_jumps(list: &[[f64; 3]]) -> Vec<Jump> {
+    list.iter().map(|&[from, to, width]| Jump(from, to, width)).collect()
 }
 
 /// Draw the window `window` kept from the last whole frame again with the
@@ -660,6 +725,19 @@ functions! {
             kept.remove(&paint.window);
         }
         Ok(painted)
+    }
+    /// Where the beat `beat` is in the beats of a view with the time folds
+    /// `jumps` (`{ from, to, width }` each, in order of time, `width` in
+    /// the beats of the view): each fold before it takes only its width,
+    /// and a beat inside a fold is at the start of its column.
+    fn fold_view(_, _, jumps: Vec<[f64; 3]>, beat: f64) -> f64 {
+        Ok(Jump::view(&as_jumps(&jumps), beat))
+    }
+    /// The beat at the place `v` in the beats of a view with the time
+    /// folds `jumps`, as `fold_view` has them: on the column of a fold,
+    /// the start of what it folds.
+    fn fold_unview(_, _, jumps: Vec<[f64; 3]>, v: f64) -> f64 {
+        Ok(Jump::unview(&as_jumps(&jumps), v))
     }
     /// Draw the window `window` that `arrange_paint` drew with its live
     /// parts in the last whole frame again, with the cursor at `moved`: the

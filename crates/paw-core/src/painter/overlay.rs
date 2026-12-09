@@ -10,6 +10,8 @@
 
 use std::collections::HashMap;
 
+use paw_scene::props::Jump;
+
 use crate::grid::{Grid, Rect, Style};
 use crate::model::Id;
 
@@ -67,9 +69,11 @@ pub(crate) struct Playhead {
     /// down to the master row, and the cells that it may draw on.
     pub area: Rect,
     pub clip: Rect,
-    /// The beat at the left edge, and the columns of a beat.
+    /// The place of the left edge in the beats of the view, the columns
+    /// of a beat, and the time folds that the playhead waits on.
     pub from: f64,
     pub per: f64,
+    pub jumps: Vec<Jump>,
     pub rows: Vec<Crossed>,
     /// The columns of the ruler where a label is: the cap stays off them.
     pub labels: Vec<(i32, i32)>,
@@ -84,13 +88,14 @@ impl Playhead {
     /// Whether the window must scroll to follow the playhead at the beat
     /// `at`: it follows, and `at` is out of the time that it shows.
     pub(crate) fn left_behind(&self, at: f64) -> bool {
+        let at = Jump::view(&self.jumps, at);
         self.follow && (at < self.from || (at - self.from) * self.per >= f64::from(self.area.w))
     }
 
     /// The column of the window that the beat `at` is in, or none when it
     /// is out of the window.
     pub(crate) fn column(&self, at: f64) -> Option<i32> {
-        let x = cell((at - self.from) * self.per);
+        let x = cell((Jump::view(&self.jumps, at) - self.from) * self.per);
         (x >= 0 && x < self.area.w && at >= 0.0).then_some(x)
     }
 
@@ -313,7 +318,7 @@ mod tests {
     fn playhead() -> Playhead {
         let area = Rect { x: 10, y: 0, w: 20, h: 8 };
         let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)], names: Vec::new(), curve: false }, Crossed { y: 5, h: 1, covered: vec![(4, 8)], names: Vec::new(), curve: false }];
-        Playhead { area, clip: area, from: 0.0, per: 2.0, rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true }
+        Playhead { area, clip: area, from: 0.0, per: 2.0, jumps: Vec::new(), rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true }
     }
 
     #[test]

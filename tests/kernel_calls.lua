@@ -31,7 +31,8 @@ end
 --- of the first part, play the song, show the take lanes, add a sound on
 --- a clip lane, close a fold of the parts B and C, or make B and C a bus
 --- group, open or folded, or show a subproject in place under B, or add
---- a sound on B.
+--- a sound on B, or close a fold of the beats 2 to 10, or close a block
+--- of B and C.
 local setups = {
   nest = in_place,
   lanes = function(parts)
@@ -64,6 +65,8 @@ local setups = {
     paw.cursor.set_part(parts[1].id)
   end,
   folded = function(parts) paw.groups.fold(parts.group, true) end,
+  timefold = function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end,
+  block = function(parts) paw.folds.make({ kind = "range", parts = { parts[2].id, parts[3].id }, from = 0, to = 16 }) end,
   sound = function(parts)
     local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
     parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
@@ -103,6 +106,12 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "nest jj", "w" }
   rows[#rows + 1] = { "nest jj", "b" }
   rows[#rows + 1] = { "nest jj", "j" }
+  rows[#rows + 1] = { "timefold", "j" }
+  rows[#rows + 1] = { "timefold", "w" }
+  rows[#rows + 1] = { "timefold w", "w" }
+  rows[#rows + 1] = { "block", "j" }
+  rows[#rows + 1] = { "block j", "w" }
+  rows[#rows + 1] = { "block j", "j" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then

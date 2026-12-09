@@ -406,7 +406,7 @@ pub(crate) fn build(inputs: &Inputs) -> RowMap {
         time,
         places,
         time_folds: inputs.time_folds(time),
-        blocks: inputs.blocks(),
+        blocks: inputs.blocks(time),
         whole: inputs.whole(),
         fold_rows,
     }

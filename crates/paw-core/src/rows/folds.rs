@@ -40,13 +40,16 @@ pub(crate) struct TimeFold {
 
 /// A closed block fold of a window: the parts `parts` from beat `from` to
 /// beat `to` in one frame. `fold` is its place among the folds of the
-/// window, from 1.
+/// window, from 1. `name` is its name (`Fold` when it has none), and
+/// `bars` the bars of its time.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct BlockFold {
     pub fold: u32,
     pub parts: Vec<Id>,
     pub from: f64,
     pub to: f64,
+    pub name: String,
+    pub bars: i64,
 }
 
 impl BlockFold {
@@ -186,13 +189,15 @@ impl Inputs<'_> {
 
     /// The closed block folds that the window draws, in the order they
     /// were made: a block that holds the whole scope is open there.
-    pub(super) fn blocks(&self) -> Vec<BlockFold> {
+    pub(super) fn blocks(&self, time: WindowTime) -> Vec<BlockFold> {
         self.folds()
             .iter()
             .enumerate()
             .filter(|(_, fold)| is_block(fold) && fold.closed == Some(true) && !self.holds_whole_scope(fold))
             .filter_map(|(index, fold)| {
-                Some(BlockFold { fold: place(index), parts: fold.parts.clone()?, from: fold.from?, to: fold.to? })
+                let (from, to) = (fold.from?, fold.to?);
+                let name = fold.name.clone().unwrap_or_else(|| "Fold".to_owned());
+                Some(BlockFold { fold: place(index), parts: fold.parts.clone()?, from, to, name, bars: self.bars(time, from, to) })
             })
             .collect()
     }

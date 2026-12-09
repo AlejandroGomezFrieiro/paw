@@ -80,7 +80,7 @@ fn lane_box(clip: &Clip, timeline: &Timeline, label: String, groups: (String, St
         x,
         w,
         phase: timeline.axis.phase_at(clip.start),
-        zoom: timeline.axis.zoom,
+        zoom: timeline.axis.zoom(),
         label,
         mark: None,
         title_group,
@@ -261,7 +261,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
             let phase = timeline.axis.phase_at(clip.start);
             let (_, w) = columns(timeline, clip).unwrap_or_default();
             let notes = clip::sounding(take_notes(clip, take)?, repeat, clip.length);
-            Content::Notes(clip::miniroll(&notes, w, i32::from(row.height) - 1, phase, timeline.axis.zoom, look))
+            Content::Notes(clip::miniroll(&notes, w, i32::from(row.height) - 1, phase, timeline.axis.zoom(), look))
         } else {
             Content::Nothing
         };

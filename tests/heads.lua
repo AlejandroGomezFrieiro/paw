@@ -409,6 +409,15 @@ local function timeline_case(case, parts)
     paw.tempo.set_points({ { beat = 0, bpm = 120 } }, { { beat = 0, num = 4, den = 4 } })
   end
   paw.scope.widen(true)
+  paw.folds.clear()
+  for _, spec in ipairs(case.folds or {}) do
+    local ids = nil
+    for i, name in ipairs(spec.parts or {}) do
+      ids = ids or {}
+      ids[i] = parts[name].id
+    end
+    paw.folds.make({ kind = "range", from = spec[1], to = spec[2], parts = ids, name = spec.name })
+  end
   if case.scope then
     paw.scope.enter({
       kind = "range",
@@ -447,6 +456,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
   local parts = timeline_song()
   T.after(function()
     paw.scope.widen(true)
+    paw.folds.clear()
     paw.transport.loop_enabled = false
     paw.lanes.open(parts.Auto, false)
     paw.lanes.open(parts.Lanes, false)
@@ -551,6 +561,42 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "outer", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Notes", 0 }, visual = "Vjzf" },
+    -- the folds of the axis left out; a piece of a clip cut at a fold
+    -- without its `‹`; the cursor on a fold drawn on each row
+    { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } } },
+    {
+      width = 120,
+      height = 3,
+      zoom = 4,
+      scroll = 2,
+      folds = { { 3, 5 }, { 7, 20, name = "Bridge" } },
+      cursor = { "Notes", 8 },
+    },
+    { width = 100, height = 2, zoom = 1.5, folds = { { 1, 3 } }, ascii = true, loop = { 2, 9 }, playhead = 2 },
+    {
+      width = 120,
+      height = 3,
+      zoom = 3,
+      folds = { { 4, 6 } },
+      scope = { 3, 14 },
+      cursor = { "Audio", 12 },
+      playhead = 12,
+    },
+    { width = 120, height = 4, zoom = 2, folds = { { 2, 6 } }, lanes = true },
+    { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } }, group = "folded", cursor = { "Vox", 0 } },
+    { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } }, group = "open", cursor = { "Band", 2 } },
+    -- a block without its overview, its bars or the names of its parts,
+    -- the cursor on a block not on its top edge
+    { width = 120, height = 3, zoom = 2, folds = { { 2, 12, parts = { "Notes", "Audio" } } }, cursor = { "Notes", 3 } },
+    { width = 120, height = 1, zoom = 2, folds = { { 2, 12, parts = { "Notes", "Audio", "Vox", "Empty" } } } },
+    { width = 60, height = 2, zoom = 3, folds = { { 0, 6, parts = { "Audio" }, name = "Intro" } }, ascii = true },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      folds = { { 4, 6 }, { 8, 14, parts = { "Notes", "Vox" } } },
+      cursor = { "Vox", 9 },
+    },
   }
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
@@ -572,6 +618,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       "arm",
       "group",
       "colours",
+      "folds",
     }) do
       if case[key] then what = what .. ", " .. key end
     end

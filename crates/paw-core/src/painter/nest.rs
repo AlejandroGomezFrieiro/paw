@@ -160,7 +160,7 @@ pub(super) fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, block
     canvas.fill(area, 0, 0, area.w, area.clip.h, "Lane");
     let last = axis.beat_of(f64::from(timeline.width));
     for block in blocks {
-        let (from, to) = (axis.left.max(block.from), last.min(block.to));
+        let (from, to) = (axis.left().max(block.from), last.min(block.to));
         if to > from {
             let (x, w) = axis.along(from, to - from);
             super::body::ground(canvas, area.cut(x, x + w), timeline, timeline.looped, look, lane);

@@ -285,7 +285,8 @@ A visual block over some of the parts, then `zf`, makes a block fold.
 The block shows as a frame over the rows of its parts and over its
 bars. The top edge has `▸`, the name, the number of bars and the parts,
 and each part has a line of `━` where it has clips. The bottom edge
-shows the keys `za` and `znn` when the block holds more than one part.
+shows the keys `za` and `znn` when the block holds more than one part
+and is wide enough for them.
 
 ```
  5 │█ Piano        MSRI │▏Piano                          ╭▸ Piano, Pad 9-24 · 16 bars ──────────────

@@ -204,6 +204,8 @@ local record api
    events_take: function(): kernel_events.Changes
    files_hash: function(paths: {string}): {string: string}
    flush: function()
+   fold_unview: function(jumps: {{number}}, v: number): number
+   fold_view: function(jumps: {{number}}, beat: number): number
    folds_get: function(window: integer): types.WindowFolds
    folds_set: function(window: integer, folds: types.WindowFolds): integer, integer
    free_pages: function()
