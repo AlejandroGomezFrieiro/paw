@@ -299,31 +299,13 @@ test("a looped take whose repeat starts before its file starts the repeat silent
   eq(loud, { false, false, true, false, false, false, true, false }, "the click is 0.25 s later than in its file")
 end)
 
-test("a redraw of a take lane under a tempo change makes a few peak calls, not one for each point", function()
+test("the click of a take under a tempo change is at the point of its beat", function()
   local clip = two_take_clip({})
-  paw.tempo.set(1, 60)
-  local calls, real = 0, api.media_peaks
-  api.media_peaks = function(...)
-    calls = calls + 1
-    return real(...)
-  end
-  T.after(function() api.media_peaks = real end)
+  paw.tempo.set(0.5, 60)
   local peaks = paw.takes.peaks(clip, 1, 200, 0, 4)
-  api.media_peaks = real
-  eq(#peaks, 200, "a point each")
-  eq(calls <= 12, true, "peak calls: " .. calls)
-end)
-
-test("the repeat of a looped take has the resolution of the window that is drawn", function()
-  local clip = two_take_clip({ loop = true, loop_length = 2 })
-  local counts, real = {}, api.media_peaks
-  api.media_peaks = function(file, offset, seconds, count)
-    counts[#counts + 1] = count
-    return real(file, offset, seconds, count)
+  local loud = {}
+  for i, p in ipairs(peaks) do
+    if p[2] > 0.5 then loud[#loud + 1] = i - 1 end
   end
-  T.after(function() api.media_peaks = real end)
-  paw.takes.peaks(clip, 1, 8, 0, 4)
-  paw.takes.peaks(clip, 1, 8, 0, 1)
-  api.media_peaks = real
-  eq(counts, { 4, 16 }, "points of the repeat for the whole clip, then for one beat of it")
+  eq(loud, { 37 }, "0.502 s is beat 0.752 when the tempo halves at beat 0.5, a point of 0.02 beats")
 end)

@@ -9046,6 +9046,11 @@
         },
         "type": "array"
       },
+      "pixels": {
+        "default": false,
+        "description": "The screen shows pixels under the cells (`paw.ui.can_picture`): the\nview draws the waveforms in pixels, and their cells stay blank.",
+        "type": "boolean"
+      },
       "ranges": {
         "description": "The ranges of visual mode.",
         "items": {
@@ -9162,18 +9167,70 @@
     ],
     "type": "object"
   },
+  "PaintedPicture": {
+    "description": "A waveform that the view draws in pixels under the body of a box on a\nrow, where the terminal shows pixels: the clip, the take of a take\nlane, the first column of the box on the timeline and its width in\ncells, how far into its first cell the clip begins, the color of its\npart, and whether it is faint (a muted clip, a take that does not play).",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "colour": {
+        "type": "string"
+      },
+      "faint": {
+        "type": "boolean"
+      },
+      "phase": {
+        "format": "double",
+        "type": "number"
+      },
+      "take": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clip",
+      "x",
+      "w",
+      "phase",
+      "colour",
+      "faint"
+    ],
+    "type": "object"
+  },
   "PaintedRow": {
-    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches.",
+    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches, and\nthe waveforms that the view draws in pixels under its timeline.",
     "properties": {
       "hits": {
         "items": {
           "$ref": "#/$defs/HeadHit"
         },
         "type": "array"
+      },
+      "pictures": {
+        "items": {
+          "$ref": "#/$defs/PaintedPicture"
+        },
+        "type": "array"
       }
     },
     "required": [
-      "hits"
+      "hits",
+      "pictures"
     ],
     "type": "object"
   },

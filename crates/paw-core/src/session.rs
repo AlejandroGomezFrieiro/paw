@@ -77,6 +77,7 @@ mod clipops;
 mod snapshot;
 pub(crate) use snapshot::Fields;
 mod clip_time;
+mod take_peaks;
 pub(crate) use clip_time::{ClipTime, EPS, Moved};
 mod cut;
 mod paste;

@@ -2084,6 +2084,7 @@ local record schema
     nest_letters: {string: string}
     other_heads: boolean
     part_kinds: {PartOfKind}
+    pixels: boolean
     ranges: {Range}
     recording: boolean
     rows: {WindowRow}
@@ -2103,8 +2104,19 @@ local record schema
     sw: integer
   end
 
+  record PaintedPicture
+    clip: integer
+    colour: string
+    faint: boolean
+    phase: number
+    take: integer
+    w: integer
+    x: integer
+  end
+
   record PaintedRow
     hits: {HeadHit}
+    pictures: {PaintedPicture}
   end
 
   record PaintedWindow
@@ -3637,6 +3649,7 @@ local record schema
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
     type PaintedMixer = PaintedMixer
+    type PaintedPicture = PaintedPicture
     type PaintedRow = PaintedRow
     type PaintedWindow = PaintedWindow
     type ParamInfo = ParamInfo

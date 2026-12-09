@@ -78,16 +78,12 @@ pub(crate) enum Decline {
     Recording,
     #[error("a clip of a kind that the painter does not draw")]
     ClipKind,
-    #[error("a clip with modifiers")]
+    #[error("a modifier of a kind of an extension on a clip, or a modifier on a clip lane")]
     Modifiers,
-    #[error("a waveform in pixels")]
-    Pixels,
     #[error("a clip whose sound is being made again")]
     Stretching,
     #[error("a clip lane that a producer writes")]
     Derived,
-    #[error("a take of sound on a take lane")]
-    TakeSound,
     #[error("a head of an extension or of the user")]
     Head,
     #[error("the volume curve of the master")]
