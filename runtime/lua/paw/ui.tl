@@ -159,6 +159,7 @@ local record InputOptions
   ghost: string
   select: boolean
   still: boolean
+  ex: boolean
 end
 
 --- What `paw.ui.ask_value` takes (paw/views/cmdline.lua).

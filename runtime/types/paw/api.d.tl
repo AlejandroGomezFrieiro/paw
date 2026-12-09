@@ -147,7 +147,21 @@ local record api
    clip_words: function(part: integer): {types.ClipWords}
    clips_hash: function(ids: {integer}): string
    clock: function(): string
+   cmdline_choose: function(step: integer): types.PromptRead
+   cmdline_close: function()
+   cmdline_complete: function(): {types.PromptMatch}
+   cmdline_edit: function(key: string): types.PromptRead
+   cmdline_keys_take: function(): {string}
+   cmdline_matches_set: function(matches?: {types.PromptMatch})
+   cmdline_note: function(note?: string, level?: string)
+   cmdline_open: function(open: types.PromptOpen)
+   cmdline_paste: function(text: string)
    cmdline_seats: function(): {integer}
+   cmdline_set: function(text: string)
+   cmdline_settle: function(read: types.PromptRead): types.PromptHeard
+   cmdline_state: function(): types.PromptState
+   cmdline_text: function(): string
+   cmdline_unselect: function(key: string): types.PromptRead
    cmdrow_set: function(row: types.CommandRow)
    control_owners: function(notes: {types.Note}, controls: {types.Control}): {integer}
    cpu_ms: function(): number
@@ -202,6 +216,11 @@ local record api
    events_listen: function(pattern: string, on: boolean)
    events_listen_name: function(pattern: string, name: string, on: boolean)
    events_take: function(): kernel_events.Changes
+   ex_command: function(rest: string): types.ExCommand, string
+   ex_complete_names: function(typed: string): {types.PromptMatch}
+   ex_names_set: function(names: {types.ExName})
+   ex_range: function(line: string, from: integer, parts: boolean): types.ExRange, string
+   ex_words: function(text: string): {types.ExWord}
    files_hash: function(paths: {string}): {string: string}
    flush: function()
    folds_get: function(window: integer): types.WindowFolds

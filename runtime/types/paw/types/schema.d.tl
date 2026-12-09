@@ -111,6 +111,33 @@ local record schema
     "closed"
   end
 
+  enum ExAddressKind
+    "bar"
+    "beat"
+    "cursor"
+    "last"
+    "mark"
+  end
+
+  enum ExPartKind
+    "number"
+    "cursor"
+    "last"
+  end
+
+  enum ExPartsKind
+    "all"
+    "named"
+    "selection"
+    "span"
+  end
+
+  enum ExTimeKind
+    "whole"
+    "selection"
+    "span"
+  end
+
   enum Gesture
     "mute"
     "solo"
@@ -326,6 +353,31 @@ local record schema
     "live"
     "kernel"
     "bake"
+  end
+
+  enum PromptCompletion
+    "none"
+    "lua"
+    "ex"
+  end
+
+  enum PromptDraws
+    "whole"
+    "line"
+  end
+
+  enum PromptPreview
+    "none"
+    "each"
+    "ex"
+  end
+
+  enum PromptReadKind
+    "moved"
+    "edited"
+    "chose"
+    "enter"
+    "closes"
   end
 
   enum Quantize
@@ -1001,6 +1053,73 @@ local record schema
     y: integer
   end
 
+  record ExAddress
+    bar: integer
+    beat: integer
+    kind: ExAddressKind
+    name: string
+    offsets: {ExOffset}
+    song: boolean
+    text: string
+  end
+
+  record ExCommand
+    args: string
+    bang: boolean
+    name: string
+    register: string
+    steps: integer
+  end
+
+  record ExName
+    completes: boolean
+    desc: string
+    name: string
+    previews: boolean
+  end
+
+  record ExOffset
+    by: integer
+    from: integer
+    to: integer
+  end
+
+  record ExPart
+    by: integer
+    kind: ExPartKind
+    number: integer
+    text: string
+  end
+
+  record ExParts
+    first: ExPart
+    kind: ExPartsKind
+    last: ExPart
+    name: string
+    text: string
+  end
+
+  record ExRange
+    count: integer
+    parts: ExParts
+    parts_stop: integer
+    stop: integer
+    time: ExTime
+  end
+
+  record ExTime
+    first: ExAddress
+    kind: ExTimeKind
+    second: ExAddress
+    text: string
+  end
+
+  record ExWord
+    key: string
+    quoted: boolean
+    value: string
+  end
+
   record FieldTest
     field: TestField
     op: TestOp
@@ -1253,6 +1372,8 @@ local record schema
 
   record KernelCalls
     close_turn: integer
+    cmdline_changed: integer
+    cmdline_enter: integer
     cmdline_key: integer
     cmdline_paste: integer
     cursor_reads: integer
@@ -2163,6 +2284,46 @@ local record schema
     to: WireEnd
   end
 
+  record PromptHeard
+    lua: boolean
+    refresh: boolean
+  end
+
+  record PromptMatch
+    desc: string
+    label: string
+    text: string
+  end
+
+  record PromptOpen
+    complete: PromptCompletion
+    draws: PromptDraws
+    history: {string}
+    preview: PromptPreview
+    prompt: string
+    reads: boolean
+    selected: boolean
+    text: string
+  end
+
+  record PromptRead
+    kind: PromptReadKind
+    refresh: boolean
+  end
+
+  record PromptState
+    after: string
+    before: string
+    chosen: integer
+    first: integer
+    level: string
+    matches: {PromptMatch}
+    note: string
+    prompt: string
+    selected: boolean
+    total: integer
+  end
+
   record Range
     c0: number
     c1: number
@@ -2836,6 +2997,10 @@ local record schema
     type CurveGlyphs = CurveGlyphs
     type DeviceStatus = DeviceStatus
     type EditorState = EditorState
+    type ExAddressKind = ExAddressKind
+    type ExPartKind = ExPartKind
+    type ExPartsKind = ExPartsKind
+    type ExTimeKind = ExTimeKind
     type Gesture = Gesture
     type Grammar = Grammar
     type GrowShape = GrowShape
@@ -2867,6 +3032,10 @@ local record schema
     type PitchFoldMode = PitchFoldMode
     type PreviewState = PreviewState
     type ProducerTier = ProducerTier
+    type PromptCompletion = PromptCompletion
+    type PromptDraws = PromptDraws
+    type PromptPreview = PromptPreview
+    type PromptReadKind = PromptReadKind
     type Quantize = Quantize
     type RegionKind = RegionKind
     type RegionMade = RegionMade
@@ -2944,6 +3113,15 @@ local record schema
     type EditNotice = EditNotice
     type EditedClip = EditedClip
     type EventInput = EventInput
+    type ExAddress = ExAddress
+    type ExCommand = ExCommand
+    type ExName = ExName
+    type ExOffset = ExOffset
+    type ExPart = ExPart
+    type ExParts = ExParts
+    type ExRange = ExRange
+    type ExTime = ExTime
+    type ExWord = ExWord
     type FieldTest = FieldTest
     type Fold = Fold
     type FoldRow = FoldRow
@@ -3075,6 +3253,11 @@ local record schema
     type ProjectFile = ProjectFile
     type ProjectGraph = ProjectGraph
     type ProjectWire = ProjectWire
+    type PromptHeard = PromptHeard
+    type PromptMatch = PromptMatch
+    type PromptOpen = PromptOpen
+    type PromptRead = PromptRead
+    type PromptState = PromptState
     type Range = Range
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
