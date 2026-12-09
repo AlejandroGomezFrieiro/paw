@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-09T12:53:00Z'
-updated_date: '2026-12-09T13:04:00Z'
+updated_date: '2026-12-09T20:03:00Z'
 labels:
   - agent:worker
   - m-24
@@ -23,9 +23,9 @@ The status component derived (runtime/lua/paw/statusline.tl, derived.tl) reads a
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The derived component reads no wall clock; under the manual clock of a test its text depends only on the advance of the test
-- [ ] #2 A test that advances the manual clock past the threshold sees the component change, and one that does not sees no change, under load
-- [ ] #3 The T.settle() added after the freeze rows of tests/heads.lua is removed, and heads.lua passes
+- [x] #1 The derived component reads no wall clock; under the manual clock of a test its text depends only on the advance of the test
+- [x] #2 A test that advances the manual clock past the threshold sees the component change, and one that does not sees no change, under load
+- [x] #3 The T.settle() added after the freeze rows of tests/heads.lua is removed, and heads.lua passes
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,4 +44,6 @@ The status component derived (runtime/lua/paw/statusline.tl, derived.tl) reads a
 
 <!-- SECTION:NOTES:BEGIN -->
 12-09: derived.tl reads api.now() (commit d167dd7 on task-744-derived-clock); new test in tests/derived.lua NOT RUN (cargo queue full 40 min). Left: run the test + mutations (real_ms back; after), remove the T.settle() of heads.lua after TASK-702 step 4 lands, checks. Other screen risks: limit.tl 'slow:' messages, doctor report seconds.
+
+derived.tl reads api.now(); test 'derived: the status component shows a job after one second of the clock of the kernel' (999 ms: none, 1000 ms: derived 66%); mutation back to real_ms fails it; heads.lua settle after the freeze rows removed. Full suite passed. Reviewed by the orchestrator (3 lines of code).
 <!-- SECTION:NOTES:END -->
