@@ -55,6 +55,8 @@ mod io;
 mod jobs;
 #[cfg(feature = "native")]
 mod io_runtime;
+#[cfg(target_os = "linux")]
+mod jit_profile;
 mod kernel;
 mod keymap;
 mod textbuf;
