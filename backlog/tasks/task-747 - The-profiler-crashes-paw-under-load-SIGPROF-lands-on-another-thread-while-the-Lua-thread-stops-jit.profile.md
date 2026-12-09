@@ -3,10 +3,10 @@ id: TASK-747
 title: >-
   The profiler crashes paw under load: SIGPROF lands on another thread while the
   Lua thread stops jit.profile
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T16:50:00Z'
-updated_date: '2026-12-09T18:29:00Z'
+updated_date: '2026-12-09T20:21:00Z'
 labels:
   - agent:builder
   - m-24
@@ -46,4 +46,6 @@ tests/startuptime.lua ('the profiler runs') crashed paw with SIGSEGV in LuaJIT p
 
 <!-- SECTION:NOTES:BEGIN -->
 Stress test: without the relay 100 of 100 runs failed (about 68 SIGSEGV, 32 killed by a late SIGPROF); with it 200 of 200 passed, two times. Review: MERGE, no hard finding; soft findings in TASK-748. ADR 0160 accepted.
+
+On main in merge a06dfc83b879ed (2026-12-09), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
