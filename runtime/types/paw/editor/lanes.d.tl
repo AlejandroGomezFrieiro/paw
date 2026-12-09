@@ -40,6 +40,7 @@ local record Kind
   choices: function(): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
+  picture: function(ctx: Context): boolean
   describe: function(lane: Lane, clip: objects.Clip): contracts.Description
   curve: function(lane: Lane, clip: objects.Clip): string
   scope: string
@@ -88,9 +89,11 @@ local record M
   resize: function(state: Lanes, index: integer, by: integer, h: integer): integer
   most: function(h: integer): integer
   place: function(state: Lanes, h: integer, room: integer): {Placed}
+  key: function(state: Lanes): string
   rows: function(placed: {Placed}): integer
   name_text: function(lane: Lane, width: integer, focused: boolean): string
   hits: function(buf: Buf, frame: Frame)
+  pictures: function(buf: Buf, frame: Frame)
   paint: function(buf: Buf, frame: Frame)
 end
 

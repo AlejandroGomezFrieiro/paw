@@ -12,10 +12,11 @@ use crate::grid::Rect;
 use crate::keymap::NoteGrid;
 use crate::model::nest::Timing;
 use crate::model::{Id, Project};
-use crate::painter::{BehindNote, Crossed, LaneNote, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLook, Spot, TimeAxis, VelocityLane, draw_note, hue_groups, part_colour, roll_stamp};
+use crate::model::ControlKind;
+use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, LaneBody, LaneNote, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, part_colour, roll_stamp};
 use crate::rows::pitch::PitchRow;
 use crate::session::notes::NoteRange;
-use crate::session::{ContextAsk, RollContext, Session};
+use crate::session::{ContextAsk, Document, RollContext, Session};
 use crate::view_state::{WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -72,14 +73,21 @@ pub(crate) struct RollPaint {
     context: Option<ContextAsk>,
 }
 
-/// A lane under the grid of the roll: its kind, its cells on the screen
-/// from the left edge of the window, the text of its name, and whether it
-/// has the keys. A lane of velocity also has the notes of the active clip
-/// that visual mode chose, and the text of their velocities.
+/// A lane under the grid of the roll: its kind (and the number of the
+/// controller of a lane of control changes), its cells on the screen from
+/// the left edge of the window, the text of its name, and whether it has
+/// the keys. `chosen` holds what visual mode chose in the active clip: the
+/// ids of the notes for a lane of velocity, with the text of their
+/// velocities, or the places of the moves (from 1) for a lane of a
+/// controller. A lane of a controller that has the keys has the cursor of
+/// its curve. With `pictured`, the pixels of the view show its curve under
+/// the cells.
 #[derive(Clone, Deserialize, JsonSchema)]
 #[schemars(rename = "RollLane")]
 pub(crate) struct LanePaint {
     kind: String,
+    #[serde(default)]
+    number: Option<u8>,
     place: PaintRect,
     name: String,
     #[serde(default)]
@@ -88,12 +96,81 @@ pub(crate) struct LanePaint {
     chosen: Vec<u64>,
     #[serde(default)]
     chosen_text: Option<String>,
+    #[serde(default)]
+    cursor: Option<LaneCursor>,
+    #[serde(default)]
+    pictured: bool,
 }
 
-/// The kinds of lane that the painter draws.
-const LANE_KINDS: [&str; 1] = ["velocity"];
+/// The cursor of the curve of a lane: the value of the controller there,
+/// and its highlight group.
+#[derive(Clone, Deserialize, JsonSchema)]
+#[schemars(rename = "RollLaneCursor")]
+pub(crate) struct LaneCursor {
+    value: f64,
+    style: String,
+}
 
-/// Where the cursor of the roll is: its pitch, the first line of its row
+/// What a lane under the grid shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LaneShows {
+    Velocity,
+    Control(Controller),
+    Program,
+}
+
+impl LanePaint {
+    /// What the lane shows, or None for a kind that the painter does not draw.
+    fn shows(&self) -> Option<LaneShows> {
+        match (self.kind.as_str(), self.number) {
+            ("velocity", _) => Some(LaneShows::Velocity),
+            ("cc", Some(number)) => Some(LaneShows::Control(Controller::Cc(number))),
+            ("bend", _) => Some(LaneShows::Control(Controller::Bend)),
+            ("pressure", _) => Some(LaneShows::Control(Controller::Pressure)),
+            ("program", _) => Some(LaneShows::Program),
+            _ => None,
+        }
+    }
+}
+
+/// What the model gives a lane of a controller or of the program: the
+/// controller, its moves and the length of the clip, or the program
+/// changes.
+enum LaneData {
+    Velocity,
+    Control(Controller, Vec<ControlMove>, f64),
+    Program(Vec<(f64, u8)>),
+}
+
+/// The data of the lane `lane` that shows `shows` in the clip `clip`: its
+/// moves with no key, in the order of their start.
+fn lane_data(doc: &Document, clip: Id, lane: &LanePaint, shows: LaneShows) -> Result<LaneData, &'static str> {
+    let read = "a clip whose moves cannot be read";
+    let controls = doc.clip_controls(clip).map_err(|_| read)?;
+    let own = controls.iter().enumerate().filter(|(_, control)| control.key.is_none());
+    match shows {
+        LaneShows::Velocity => Ok(LaneData::Velocity),
+        LaneShows::Program => Ok(LaneData::Program(own.filter_map(|(_, control)| match control.what {
+            ControlKind::Program { program, .. } => Some((control.start, program)),
+            _ => None,
+        }).collect())),
+        LaneShows::Control(controller) => {
+            let length = doc.project.clip(clip).ok_or(read)?.length;
+            let chosen: HashSet<u64> = lane.chosen.iter().copied().collect();
+            let moves = own
+                .filter(|(_, control)| match (controller, control.what) {
+                    (Controller::Cc(number), ControlKind::Cc { number: own }) => number == own,
+                    (Controller::Bend, ControlKind::Bend) | (Controller::Pressure, ControlKind::Pressure) => true,
+                    _ => false,
+                })
+                .map(|(place, control)| ControlMove { start: control.start, value: control.value, chosen: u64::try_from(place + 1).is_ok_and(|place| chosen.contains(&place)) })
+                .collect();
+            Ok(LaneData::Control(controller, moves, length))
+        }
+    }
+}
+
+/// Where the cursor of the roll is: its pitch, its beat, the first line of its row
 /// in the grid, its cells along the grid, their highlight group, whether
 /// the cell shows (not on a note), the note that shows it in place (its
 /// clip and its place, from 1), and the ranges of visual mode in the cells
@@ -102,6 +179,9 @@ const LANE_KINDS: [&str; 1] = ["velocity"];
 #[schemars(rename = "RollCursorAt")]
 pub(crate) struct RollCursorAt {
     pitch: i32,
+    /// The beat of the cursor from the start of the active clip.
+    #[serde(default)]
+    beat: f64,
     line: i32,
     x: i32,
     w: i32,
@@ -329,9 +409,9 @@ fn context_colours(context: &RollContext, active: Option<Id>) -> Vec<(Id, String
 fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted {
     let read = super::roll::read(sh, paint.window);
     let map = &read.map;
-    if paint.lanes.iter().any(|lane| !LANE_KINDS.contains(&lane.kind.as_str())) {
+    let Some(shows) = paint.lanes.iter().map(LanePaint::shows).collect::<Option<Vec<LaneShows>>>() else {
         return RollPainted::declined("a lane that the painter does not draw");
-    }
+    };
     let Some(rows) = shown_rows(&map.rows, map.near(i64::from(paint.top)), paint.top, paint.rows) else {
         return RollPainted::declined("the rows of the window changed");
     };
@@ -372,12 +452,20 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         Err(reason) => return RollPainted::declined(reason),
     };
     let fg = |clip: Id| groups.get(&clip).and_then(|groups| groups.get("fg").cloned());
-    let chosen: HashSet<u64> = paint.lanes.iter().flat_map(|lane| lane.chosen.iter().copied()).collect();
-    let lane_notes = if paint.lanes.is_empty() { Vec::new() } else {
+    let chosen: HashSet<u64> = paint.lanes.iter().zip(&shows).filter(|(_, shows)| **shows == LaneShows::Velocity).flat_map(|(lane, _)| lane.chosen.iter().copied()).collect();
+    let lane_notes = if shows.contains(&LaneShows::Velocity) {
         match lane_notes(&session, paint, axis, width, &chosen, &fg) {
             Ok(notes) => notes,
             Err(reason) => return RollPainted::declined(reason),
         }
+    } else { Vec::new() };
+    let active = paint.portions.first().map(|portion| portion.clip);
+    let lane_data = match active.map(|clip| paint.lanes.iter().zip(&shows).map(|(lane, shows)| lane_data(&session.doc, clip, lane, *shows)).collect::<Result<Vec<LaneData>, _>>()).transpose() {
+        Ok(data) => data.unwrap_or_default(),
+        Err(reason) => return RollPainted::declined(reason),
+    };
+    let Some(fg_active) = active.map_or(Some(String::new()), fg) else {
+        return RollPainted::declined("a clip of no part");
     };
     drop(session);
     let highlights = sh.screen.highlights.borrow();
@@ -395,10 +483,18 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         let mut over = screen.cells_at(area.x, area.y, u16::try_from(area.w.max(0)).unwrap_or(0), u16::try_from(area.h.max(0)).unwrap_or(0));
         cursor_over(&mut over, paint, &notes, &look, &styles);
         screen.put_cells(&over, area.x, area.y, clip.intersect(&area));
-        for lane in &paint.lanes {
+        for (lane, data) in paint.lanes.iter().zip(&lane_data) {
             let place = Rect::from(lane.place);
-            let velocity = VelocityLane { names: paint.keys, width, total: place.w, rows: place.h, bars: &bars, notes: &lane_notes, name: &lane.name, focused: lane.focused, chosen: lane.chosen_text.as_deref() };
-            screen.put_cells(&velocity.cells(&look, &styles), place.x, place.y, clip);
+            let body = match data {
+                LaneData::Velocity => LaneBody::Velocity { notes: &lane_notes, chosen: lane.chosen_text.as_deref() },
+                LaneData::Control(controller, moves, length) => {
+                    let cursor = lane.cursor.as_ref().map(|cursor| CurveCursor { value: cursor.value, style: &cursor.style });
+                    LaneBody::Control { controller: *controller, moves, length: *length, style: &fg_active, cursor, pictured: lane.pictured }
+                }
+                LaneData::Program(changes) => LaneBody::Program { changes, style: &fg_active },
+            };
+            let cells = RollLaneCells { names: paint.keys, width, total: place.w, rows: place.h, bars: &bars, axis, cursor: paint.cursor.beat, name: &lane.name, focused: lane.focused, body };
+            screen.put_cells(&cells.cells(&look, &styles), place.x, place.y, clip);
         }
     }
     drop(highlights);
@@ -511,5 +607,23 @@ functions! {
     /// drew again, with the cursor `moved` (a move of the cursor alone).
     fn roll_moved(_, sh, window: WindowId, moved: Data<RollMoved>) -> RollPainted {
         Ok(paint_moved(&sh, window, moved.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lane_of_a_clip_whose_moves_cannot_be_read_gives_the_reason() {
+        let lane = |kind: &str| -> LanePaint {
+            serde_json::from_value(serde_json::json!({ "kind": kind, "number": 1, "place": { "x": 0, "y": 0, "w": 1, "h": 1 }, "name": "" })).unwrap()
+        };
+        let doc = Document::default();
+        let shows = [("velocity", LaneShows::Velocity), ("cc", LaneShows::Control(Controller::Cc(1))), ("program", LaneShows::Program)];
+        for (kind, shows) in shows {
+            let got = lane_data(&doc, 99, &lane(kind), shows).err();
+            assert_eq!(got, Some("a clip whose moves cannot be read"), "the lane of {kind} of a clip that is not there");
+        }
     }
 }

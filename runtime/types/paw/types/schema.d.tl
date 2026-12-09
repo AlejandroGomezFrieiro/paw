@@ -2638,6 +2638,7 @@ local record schema
   end
 
   record RollCursorAt
+    beat: number
     line: integer
     note: NoteKey
     pitch: integer
@@ -2662,10 +2663,18 @@ local record schema
   record RollLane
     chosen: {integer}
     chosen_text: string
+    cursor: RollLaneCursor
     focused: boolean
     kind: string
     name: string
+    number: integer
+    pictured: boolean
     place: PaintRect
+  end
+
+  record RollLaneCursor
+    style: string
+    value: number
   end
 
   record RollMoved
@@ -3686,6 +3695,7 @@ local record schema
     type RollFolds = RollFolds
     type RollGrid = RollGrid
     type RollLane = RollLane
+    type RollLaneCursor = RollLaneCursor
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint
