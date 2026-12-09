@@ -33,6 +33,7 @@ local function describe(): types.ViewDescription
     glyphs[name] = set[name]
   end
   glyphs.key_line = ascii and "_" or "▁"
+  glyphs.context = ascii and "-" or "╌"
   glyphs.eighths = table.concat(sets.eighths)
   return {
     rows = "pitches",

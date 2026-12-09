@@ -17,7 +17,7 @@ use crate::painter::part_colour;
 use crate::view_state::{group_of, is_group};
 
 /// A toggle of the window over the choice of the parts.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[schemars(rename = "RollContextToggle")]
 pub(crate) struct Toggle {
     pub part: Id,
@@ -26,7 +26,7 @@ pub(crate) struct Toggle {
 
 /// The colors of the theme that a part takes when it has no color of its
 /// own: `paw.theme.hues` and the color of the master.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 #[schemars(rename = "RollContextTheme")]
 pub(crate) struct Theme {
     /// A color for each part in turn, by its place in the part list.
@@ -44,7 +44,7 @@ impl Theme {
 }
 
 /// What a window of the roll asks for.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[schemars(rename = "RollContextAsk")]
 pub(crate) struct ContextAsk {
     /// The active clip of the window.

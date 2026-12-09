@@ -2669,6 +2669,7 @@ local record schema
   record RollPaint
     chosen: {ChosenNote}
     clip: PaintRect
+    context: RollContextAsk
     cursor: RollCursorAt
     grid: PaintRect
     hi: number
