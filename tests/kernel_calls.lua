@@ -1468,7 +1468,7 @@ end)
 --- from beat 4) open in the piano roll with each row open, after its first
 --- frame, with the cursor on C4 at the start of the clip. With `engine`,
 --- the part plays a synth. Gives the roll.
-local function roll_on_riff(engine, notes, others)
+local function roll_on_riff(engine, notes, others, controls)
   local parts = {
     {
       name = "Keys",
@@ -1478,6 +1478,7 @@ local function roll_on_riff(engine, notes, others)
           start = 4,
           length = 4,
           notes = notes or { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
+          controls = controls,
         },
       },
     },
@@ -1519,6 +1520,14 @@ test("the motions of the piano roll run in the kernel with no call of the key", 
   end
 end)
 
+local MOVES = {
+  { start = 0.5, type = "cc", number = 1, value = 0.2 },
+  { start = 2.5, type = "cc", number = 1, value = 0.5 },
+  { start = 1, type = "bend", value = -0.5 },
+  { start = 0.75, type = "pressure", value = 0.4 },
+  { start = 0, type = "program", program = 5 },
+}
+
 test("a motion in a roll that the kernel paints draws a frame of the move alone", function()
   local bass = { { pitch = 60, start = 0, length = 2 }, { pitch = 59, start = 2, length = 2 } }
   for _, case in ipairs({
@@ -1528,13 +1537,20 @@ test("a motion in a roll that the kernel paints draws a frame of the move alone"
       others = { { name = "Bass", clips = { { start = 4, length = 4, notes = bass } } } },
     },
     { what = "a roll with a lane of a controller", lanes = { { kind = "cc", number = 1 } } },
+    {
+      what = "a roll with a lane of a controller that has the keys",
+      lanes = { { kind = "cc", number = 1 } },
+      focus = 1,
+    },
+    { what = "a roll with the lane of the pitch wheel", lanes = { { kind = "bend" } } },
+    { what = "a roll with the lane of the pressure", lanes = { { kind = "pressure" } } },
     { what = "a roll with the lane of the program", lanes = { { kind = "program" } } },
   }) do
-    local roll = roll_on_riff(nil, nil, case.others)
+    local roll = roll_on_riff(nil, nil, case.others, MOVES)
     local win = require("paw.roll_window").window()
     eq(#win.lanes.list, 1, case.what .. ": the roll opens with its lane of velocity")
     eq(#paw.roll_clips.context(), case.others and 2 or 0, case.what .. ": the notes behind it")
-    if case.lanes then win.lanes = { list = case.lanes, focus = 0, custom = true } end
+    if case.lanes then win.lanes = { list = case.lanes, focus = case.focus or 0, custom = true } end
     T.input("<Esc>jk")
     local before = api.ui_frames().moved
     local calls = T.input("jklh")

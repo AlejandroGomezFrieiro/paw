@@ -55,6 +55,16 @@ local MOVES = {
   { start = 2.25, type = "program", program = 12 },
 }
 
+local PIXELS = { graphics = true, under = true, cell = { w = 8, h = 16 } }
+
+--- Say that the terminal shows `caps`, and put back what it showed at the
+--- end of the test.
+local function show_caps(caps)
+  local before = paw.api.ui_caps()
+  T.after(function() paw.api.ui_caps_set(before) end)
+  paw.api.ui_caps_set(caps)
+end
+
 --- The lanes of a window: `lane` alone, with the keys when `focus`.
 local function only(lane, focus) return { list = { lane }, focus = focus and 1 or 0, custom = true } end
 local CC1, BEND = { kind = "cc", number = 1 }, { kind = "bend" }
@@ -228,7 +238,7 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       what = "a lane of a controller in pixels",
       controls = MOVES,
       lanes = only(CC1, true),
-      caps = { pixels = true, under = true, cell = { w = 8, h = 16 } },
+      caps = PIXELS,
     },
   }
   for _, case in ipairs(lanes) do
@@ -331,35 +341,79 @@ test("the notes of other parts behind a roll follow an edit of those parts", fun
 end)
 
 test("a move of the cursor in a roll draws the frame that the view draws whole", function()
-  for _, lanes in ipairs({ "default", only(CC1), only({ kind = "program" }) }) do
-    local roll = roll_on(RIFF, nil, lanes, nil, MOVES)
+  local function choose_a_move() paw.controls.select(paw.parts()[1]:clips()[1].id, 2, "only") end
+  for _, case in ipairs({
+    { what = "velocity", lanes = "default" },
+    { what = "a controller", lanes = only(CC1) },
+    { what = "a controller that has the keys", lanes = only(CC1, true), keys = { "l", "h" } },
+    {
+      what = "a controller with a move chosen",
+      lanes = only(CC1),
+      setup = choose_a_move,
+      keys = { "l" },
+      whole = true,
+    },
+    { what = "the pitch wheel", lanes = only(BEND) },
+    { what = "the pressure", lanes = only({ kind = "pressure" }) },
+    { what = "the program", lanes = only({ kind = "program" }) },
+    { what = "a controller in pixels", lanes = only(CC1), caps = PIXELS },
+  }) do
+    local roll = roll_on(RIFF, nil, case.lanes, nil, MOVES)
+    if case.setup then case.setup() end
+    if case.caps then show_caps(case.caps) end
     paw.api.transport_seek(5.5)
     T.after(function() paw.api.transport_seek(0) end)
-    local what = lanes == "default" and "velocity" or lanes.list[1].kind
-    for _, keys in ipairs({ "j", "k", "l", "h", "w", "kk" }) do
+    for _, keys in ipairs(case.keys or { "j", "k", "l", "h", "w", "kk" }) do
       paw.api.ui_frame_snapshot(80, 24)
       T.keys(keys)
       local moved = paw.api.ui_move_snapshot(80, 24)
-      eq(moved ~= nil, true, what .. ", " .. keys .. ": drawn as a move")
-      roll.kernel_paints = false
-      local whole = paw.api.ui_frame_snapshot(80, 24)
-      roll.kernel_paints = true
-      for y, row in ipairs(whole.cells) do
-        eq(moved.cells[y], row, what .. ", " .. keys .. ", line " .. y)
+      local lua, kernel
+      if moved then
+        roll.kernel_paints = false
+        lua = paw.api.ui_frame_snapshot(80, 24)
+        roll.kernel_paints = true
+        kernel = moved
+      else
+        lua, kernel = frames(roll)
+        eq(roll.kernel_declined, nil, case.what .. ", " .. keys .. ": the kernel paints the whole frame")
       end
+      for y, row in ipairs(lua.cells) do
+        eq(kernel.cells[y], row, case.what .. ", " .. keys .. ", line " .. y)
+      end
+      eq(moved ~= nil, not (case.whole or case.caps), case.what .. ", " .. keys .. ": drawn as a move")
     end
   end
 end)
 
 test("a change of the lanes or of an option between two moves draws the frame that the view draws whole", function()
+  local caps = paw.api.ui_caps()
+  T.after(function() paw.api.ui_caps_set(caps) end)
   for _, case in ipairs({
     { what = "a lane shown", change = function(win) win.lanes = only(CC1) end },
     { what = "a lane hidden", lanes = only(CC1), change = function(win) win.lanes = only({ kind = "program" }) end },
     { what = "the keys to the lane", lanes = only(CC1), change = function(win) win.lanes = only(CC1, true) end },
     { what = "plain text", lanes = only(CC1), change = function() paw.opt.ascii = true end },
+    {
+      what = "a lane made taller",
+      lanes = only(CC1),
+      change = function(win) win.lanes = only({ kind = "cc", number = 1, height = 5 }) end,
+    },
+    {
+      what = "another controller",
+      lanes = only(CC1),
+      change = function(win) win.lanes = only({ kind = "cc", number = 7 }) end,
+    },
+    { what = "pixels shown", lanes = only(CC1), change = function() paw.api.ui_caps_set(PIXELS) end },
+    {
+      what = "pixels hidden",
+      lanes = only(CC1),
+      caps = PIXELS,
+      change = function() paw.api.ui_caps_set({}) end,
+    },
   }) do
     local ascii = paw.opt.ascii
     local roll, win = roll_on(RIFF, nil, case.lanes, nil, MOVES)
+    paw.api.ui_caps_set(case.caps or {})
     paw.api.ui_frame_snapshot(80, 24)
     T.keys("l")
     paw.api.ui_move_snapshot(80, 24)
@@ -374,6 +428,15 @@ test("a change of the lanes or of an option between two moves draws the frame th
       eq(got.cells[y], row, case.what .. ", line " .. y)
     end
   end
+end)
+
+test("insert mode in a lane that has the keys draws the frame that the view draws whole", function()
+  local roll = roll_on(RIFF, nil, only(CC1, true), nil, MOVES)
+  paw.api.ui_frame_snapshot(80, 24)
+  T.keys("i")
+  local lua, kernel, declined = frames(roll)
+  eq(declined, "notes being drawn", "the kernel declines it: the pencil of notes starts with the curve")
+  eq(kernel, lua, "the same frame")
 end)
 
 test("the live playhead of a roll on the cursor and on a range draws the frame that the view draws whole", function()

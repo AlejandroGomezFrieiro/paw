@@ -16,7 +16,7 @@ use crate::model::ControlKind;
 use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, LaneBody, LaneNote, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, part_colour, roll_stamp};
 use crate::rows::pitch::PitchRow;
 use crate::session::notes::NoteRange;
-use crate::session::{ContextAsk, RollContext, Session};
+use crate::session::{ContextAsk, Document, RollContext, Session};
 use crate::view_state::{WindowId, beat_of, tick_of};
 
 use super::Shared;
@@ -144,9 +144,9 @@ enum LaneData {
 
 /// The data of the lane `lane` that shows `shows` in the clip `clip`: its
 /// moves with no key, in the order of their start.
-fn lane_data(session: &Session, clip: Id, lane: &LanePaint, shows: LaneShows) -> Result<LaneData, &'static str> {
+fn lane_data(doc: &Document, clip: Id, lane: &LanePaint, shows: LaneShows) -> Result<LaneData, &'static str> {
     let read = "a clip whose moves cannot be read";
-    let controls = session.doc.clip_controls(clip).map_err(|_| read)?;
+    let controls = doc.clip_controls(clip).map_err(|_| read)?;
     let own = controls.iter().enumerate().filter(|(_, control)| control.key.is_none());
     match shows {
         LaneShows::Velocity => Ok(LaneData::Velocity),
@@ -155,7 +155,7 @@ fn lane_data(session: &Session, clip: Id, lane: &LanePaint, shows: LaneShows) ->
             _ => None,
         }).collect())),
         LaneShows::Control(controller) => {
-            let length = session.doc.project.clip(clip).ok_or(read)?.length;
+            let length = doc.project.clip(clip).ok_or(read)?.length;
             let chosen: HashSet<u64> = lane.chosen.iter().copied().collect();
             let moves = own
                 .filter(|(_, control)| match (controller, control.what) {
@@ -460,7 +460,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         }
     } else { Vec::new() };
     let active = paint.portions.first().map(|portion| portion.clip);
-    let lane_data = match active.map(|clip| paint.lanes.iter().zip(&shows).map(|(lane, shows)| lane_data(&session, clip, lane, *shows)).collect::<Result<Vec<LaneData>, _>>()).transpose() {
+    let lane_data = match active.map(|clip| paint.lanes.iter().zip(&shows).map(|(lane, shows)| lane_data(&session.doc, clip, lane, *shows)).collect::<Result<Vec<LaneData>, _>>()).transpose() {
         Ok(data) => data.unwrap_or_default(),
         Err(reason) => return RollPainted::declined(reason),
     };
@@ -607,5 +607,23 @@ functions! {
     /// drew again, with the cursor `moved` (a move of the cursor alone).
     fn roll_moved(_, sh, window: WindowId, moved: Data<RollMoved>) -> RollPainted {
         Ok(paint_moved(&sh, window, moved.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lane_of_a_clip_whose_moves_cannot_be_read_gives_the_reason() {
+        let lane = |kind: &str| -> LanePaint {
+            serde_json::from_value(serde_json::json!({ "kind": kind, "number": 1, "place": { "x": 0, "y": 0, "w": 1, "h": 1 }, "name": "" })).unwrap()
+        };
+        let doc = Document::default();
+        let shows = [("velocity", LaneShows::Velocity), ("cc", LaneShows::Control(Controller::Cc(1))), ("program", LaneShows::Program)];
+        for (kind, shows) in shows {
+            let got = lane_data(&doc, 99, &lane(kind), shows).err();
+            assert_eq!(got, Some("a clip whose moves cannot be read"), "the lane of {kind} of a clip that is not there");
+        }
     }
 }

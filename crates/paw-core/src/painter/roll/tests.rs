@@ -201,3 +201,16 @@ fn a_lane_of_a_controller_or_of_the_program_draws_each_column_as_the_view_draws_
         }
     }
 }
+
+#[test]
+fn the_pitch_wheel_at_a_scroll_rests_only_before_its_first_move() {
+    let scrolled = |moves: &[ControlMove]| {
+        let body = control(Controller::Bend, moves, None, false);
+        let axis = TimeAxis::plain(2.0, 2.0);
+        text(&RollLaneCells { axis, ..lane(&[], body) }.cells(&look(), &styles))
+    };
+    let before = [ControlMove { start: 1.0, value: 1.0, chosen: false }];
+    assert_eq!(scrolled(&before), ["vel>8888  +0% ", "    8888      "], "the move before the left edge holds at the left edge");
+    let after = [ControlMove { start: 3.0, value: 1.0, chosen: false }];
+    assert_eq!(scrolled(&after), ["vel>  88  +0% ", "    8888      "], "no move before the left edge: the wheel rests until the move");
+}

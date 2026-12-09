@@ -325,7 +325,7 @@ local record Frame
   hi: number
   --- The rows of the legend of the stack under the lanes: 0 or 1.
   legend: integer
-  --- The lanes that the frame placed, as `paw.editor.lanes.key` gives them.
+  --- The lanes that the frame placed and the pixels of its seat, as `lanes_key` gives them.
   lanes_key: string
 end
 
@@ -1287,6 +1287,13 @@ end
 
 -- Drawing -----------------------------------------------------------------------------
 
+--- What the kernel's frame keeps of the lanes of a window: the lanes
+--- placed (`paw.editor.lanes.key`) and whether the seat that draws shows
+--- pixels under the cells, which the kept frame has drawn or not drawn.
+local function lanes_key(self: PianoRoll, clip: objects.Clip): string
+  return lanes.key(self:lanes(clip)) .. (paw.ui.can_picture(true) and " pixels" or "")
+end
+
 --- The rows of the ruler of a window `h` rows tall: its own
 --- (`rulerrows`), else the bars, and the chords on a row of their own at
 --- 30 rows or more when `paw.opt.chords` asks for them.
@@ -1360,7 +1367,7 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
     lo = lo,
     hi = hi,
     legend = legend,
-    lanes_key = lanes.key(self:lanes(clip)),
+    lanes_key = lanes_key(self, clip),
   }
 end
 
@@ -2154,7 +2161,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   if not (f and clip and win and f.clip == clip.id and f.w == buf.width and f.h == buf.height) then
     return false
   end
-  if lanes.key(self:lanes(clip)) ~= f.lanes_key then
+  if lanes_key(self, clip) ~= f.lanes_key then
     return false
   end
   local scroll, top = self.scroll, self.top
