@@ -3,10 +3,10 @@ id: TASK-744
 title: >-
   The status component derived reads the wall clock, so a screen test can see
   derived 100%
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T12:53:00Z'
-updated_date: '2026-12-09T20:03:00Z'
+updated_date: '2026-12-09T21:18:00Z'
 labels:
   - agent:worker
   - m-24
@@ -46,4 +46,6 @@ The status component derived (runtime/lua/paw/statusline.tl, derived.tl) reads a
 12-09: derived.tl reads api.now() (commit d167dd7 on task-744-derived-clock); new test in tests/derived.lua NOT RUN (cargo queue full 40 min). Left: run the test + mutations (real_ms back; after), remove the T.settle() of heads.lua after TASK-702 step 4 lands, checks. Other screen risks: limit.tl 'slow:' messages, doctor report seconds.
 
 derived.tl reads api.now(); test 'derived: the status component shows a job after one second of the clock of the kernel' (999 ms: none, 1000 ms: derived 66%); mutation back to real_ms fails it; heads.lua settle after the freeze rows removed. Full suite passed. Reviewed by the orchestrator (3 lines of code).
+
+On main in merge 1323513ed862ec (2026-12-09), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
