@@ -644,6 +644,14 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     {
       width = 120,
       height = 3,
+      zoom = 2,
+      takes = "Takes",
+      folds = { { 1, 3 } },
+      declined = "a clip of a take or source lane across a time fold",
+    },
+    {
+      width = 120,
+      height = 3,
       zoom = 4,
       scroll = 2,
       folds = { { 3, 5 }, { 7, 20, name = "Bridge" } },

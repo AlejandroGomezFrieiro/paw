@@ -183,15 +183,23 @@ fn source_head(part: &Part, lane: &ClipLane, row: ClipRow, width: u16, stripe: &
 ///
 /// The lane or its part is gone, a producer may write the lane, or the
 /// lane has modifiers.
+/// Decline a clip of a take or source lane that a time fold cuts or
+/// hides: the view draws each piece of it with its own edges.
+fn whole(clip: &Clip, timeline: &Timeline) -> Result<(), Decline> {
+    let pieces = timeline.axis.unfolded(clip.start, clip.start + clip.length);
+    if pieces.len() == 1 && pieces[0] == (clip.start, clip.start + clip.length) { Ok(()) } else { Err(Decline::FoldedLane) }
+}
+
 pub(crate) fn source_row(row: ClipRow, lane: Id, head_width: u16, timeline: &Timeline, session: &Session, sources: &Sources) -> Result<RowCells, Decline> {
     let (part, colour) = part_of(row, session, sources)?;
     let lane = part.clip_lanes().find(|l| l.id.get() == lane).ok_or(Decline::NoPart)?;
     lane_decline(part, lane)?;
     let head = source_head(part, lane, row, head_width, &hue("fg", colour), sources);
     let groups = || if lane.mute { ("TakeLaneName".to_owned(), "TakeLane".to_owned()) } else { (hue("title", colour), hue("body", colour)) };
-    let boxes: Vec<ClipBox> = in_view(part, timeline)
+    let shown: Vec<&Arc<Clip>> = in_view(part, timeline).into_iter().filter(|clip| clip.take == Some(lane.active)).collect();
+    shown.iter().try_for_each(|clip| whole(clip, timeline))?;
+    let boxes: Vec<ClipBox> = shown
         .into_iter()
-        .filter(|clip| clip.take == Some(lane.active))
         .filter_map(|clip| lane_box(clip, timeline, clip.name.clone(), groups(), Content::Nothing))
         .collect();
     let body = lane_body(timeline, row.height, &boxes, Vec::new(), sources);
@@ -246,6 +254,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
     let mut names = Vec::with_capacity(clips.len());
     let (mut plays, mut under) = (0, false);
     for clip in &clips {
+        whole(clip, timeline)?;
         let Some(takes) = clip.takes.as_ref() else {
             continue;
         };
