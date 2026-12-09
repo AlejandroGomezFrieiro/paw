@@ -204,6 +204,7 @@ local record M
   render_view: function(name: string, buf: Buf)
   render_scene: function(name: string, w: number, h: number, cell: types.Size, win?: Node)
   open: function(name: string, opts?: contracts.FloatOptions)
+  box_pressed: function(win: integer, id: integer, event: MouseEvent)
   mouse: function(event: MouseEvent)
   hl: function(name: string, def: string | types.CellStyle)
   theme: function(groups: {string:string | types.CellStyle})

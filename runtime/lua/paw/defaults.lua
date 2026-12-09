@@ -14,6 +14,7 @@ for _, part in ipairs({
   "modal",
   "keys",
   "selection",
+  "surface",
   "sizes",
   "values",
   "lanes",

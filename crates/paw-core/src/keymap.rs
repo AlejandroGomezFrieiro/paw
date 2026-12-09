@@ -20,6 +20,7 @@
 //! option moves every binding on it.
 
 mod actions;
+mod boxes;
 mod operators;
 mod registers;
 mod roll;
@@ -36,6 +37,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use actions::{Action, MixerMotion, Over, part_of, set_part, set_tick};
+pub(crate) use boxes::{BoxAction, only as box_only};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
 pub(crate) use registers::{Change, Registers};
 pub(crate) use roll::{Aimed, RollMotion, RollNative, RollTarget, aim, pitch_moved, roll_cursor_at};

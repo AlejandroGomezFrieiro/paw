@@ -528,6 +528,13 @@ local record schema
     "percussive"
   end
 
+  --- Who takes the mouse of a window of a surface.
+  enum SurfaceMouse
+    "kernel"
+    "box"
+    "view"
+  end
+
   --- Whether a derived take is what its producer makes now.
   enum TakeFreshness
     "fresh"
@@ -774,6 +781,14 @@ local record schema
     buffer: integer
     rate: number
     value: BoundValue
+  end
+
+  --- What an action over the boxes did (`paw.api.surface_act`).
+  record BoxActed
+    --- The kernel ran it: the window shows a surface.
+    ran: boolean
+    --- The text that `box.info` shows.
+    says: string
   end
 
   --- What `paw.api.chain_apply` did.
@@ -1482,12 +1497,13 @@ local record schema
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
-  --- of the mouse, or text pasted (`kind` "paste").
+  --- of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
+  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
   record EventInput
     --- "left", "middle" or "right", or "" for a move or a scroll.
     button: string
     --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left", "scroll_right", or "paste".
+    --- "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
     kind: string
     --- The modifiers held: "C", "A" and "S", in that order.
     mods: string
@@ -1664,6 +1680,9 @@ local record schema
     --- What goes along the edge of the window, out of where its view
     --- draws: a rule in the column on its left, or a box around it.
     edge: WindowEdge
+    --- The window has the keyboard: the kernel puts the cursor of the
+    --- terminal on the box of the cursor of its surface.
+    focused: boolean
     h: integer
     --- The key that the kernel keeps the cells of the window under: one
     --- for each seat and window.
@@ -1672,11 +1691,20 @@ local record schema
     --- are composed (`stamp_of`): the window takes its time from one of
     --- them.
     late_stamp: boolean
+    --- Who takes the mouse of a window that shows a surface: the kernel
+    --- (the default), the kernel and `on_box` of the view, or the view.
+    mouse: SurfaceMouse
+    --- The window is a box over the windows of the screen (a float, a
+    --- hover, the hints of the keys, a menu).
+    overlay: boolean
     --- The window is too small for its view: this text shows in its place.
     small: string
     --- A text of all that the drawing of the window reads. A window
     --- without one is drawn in each frame.
     stamp: string
+    --- The window shows the surface of its view (`paw.surface`): the
+    --- number of the window, whose surface the kernel keeps and draws.
+    surface: integer
     --- The title on the top line of a box.
     title: string
     --- The view of the window.
@@ -1967,6 +1995,13 @@ local record schema
     row: integer
   end
 
+  --- The place in the window where the `info` of the box of the cursor
+  --- shows, and its style.
+  record InfoSlot
+    rect: {number}
+    style: SceneStyle
+  end
+
   --- How a binding joins the dot repeat and the undo steps. Lua declares it
   --- for each binding; the kernel and a test read it from the binding.
   record Joins
@@ -1992,6 +2027,10 @@ local record schema
   --- `paw._kernel`, how many calls the cap of the Lua heap refused,
   --- and how many change events it gave to Lua.
   record KernelCalls
+    --- A frame of the animation of a view over a window of its surface.
+    animate: integer
+    --- A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.
+    box_press: integer
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer
     --- A key that the kernel read in a prompt changed its text, and Lua hears the change: it finds the completions or shows what the line acts on.
@@ -2060,6 +2099,8 @@ local record schema
     startup: integer
     --- The segments of the status row that Lua gives again at an interval, when they are due in a frame.
     status: integer
+    --- The maker of a view that shows a surface, for a window that needs a new one.
+    surface: integer
     --- A timer of Lua that fired.
     timer: integer
     --- The reads of the vertical zoom of a window that Lua made (`view_zoom`).
@@ -2616,6 +2657,10 @@ local record schema
     --- the cursor's row is not in it: the kernel puts it first at each key
     --- (`RowAt`), so a move that the kernel takes changes it.
     scopes: {string}
+    --- The window shows a surface (`paw.surface`): the kernel runs the
+    --- actions over its boxes (`box.*`, `surface.scroll`), and gives each
+    --- other key of a binding to Lua.
+    surface: boolean
     --- The view is a text buffer: the kernel runs its motions, the edits
     --- of normal mode and `dd`, `yy`. It gives each other key of a binding
     --- to Lua.
@@ -4054,6 +4099,9 @@ local record schema
   record SceneNode
     --- A live value the frontend moves it by (`position`, `meter:12`).
     bind: string
+    --- Or the content key of a drawing too big to send each time, which a
+    --- frontend asks for once (`scene.blob`).
+    blob: string
     ch: string
     --- What it is cut to, in its parent's space; its parent's cut without.
     clip: {number}
@@ -4062,13 +4110,22 @@ local record schema
     --- Its name, unique in the scene: what it is kept and diffed by.
     k: string
     kids: {string}
+    --- The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
+    --- big, which a frontend scales to the node's.
+    ops: base.PictureOps
     props: base.SceneProps
+    px: {number}
     --- Where it is, in units of its parent's space.
     r: {number}
     role: string
     s: SceneStyle
     t: SceneNodeT
     text: string
+    --- Under the cells drawn in its rectangle (their backgrounds under it,
+    --- their text over it), as `buf:strip` with `under` keeps it; else over.
+    under: boolean
+    x: SceneAxis
+    y: SceneAxis
   end
 
   --- A drawing over a node's rectangle.
@@ -4302,34 +4359,66 @@ local record schema
 
   --- The drawing of a surface and its boxes.
   record Surface
+    --- The boxes in the order of the page: the only order of the motions.
     boxes: {SurfaceBox}
+    --- Where the kernel writes the `info` of the box of the cursor, in
+    --- cells of the window.
+    info: InfoSlot
+    --- The links between boxes (the wires of a graph).
+    links: {SurfaceLink}
     --- The nodes of the drawing, each with the keys of its kids.
     nodes: {SceneNode}
+    --- The keys of the nodes at the top that do not scroll (a title bar),
+    --- drawn after `root`, in cells of the window.
+    pinned: {string}
     --- The axes of the view when the surface uses its plane: then the
     --- rectangles of the nodes and the boxes are in the domain of the
     --- plane (beats along x, and pitch or rows along y).
     plane: ScenePlane
-    --- The keys of the nodes at the top, in the order of drawing.
+    --- The keys of the nodes at the top that scroll, in the order of
+    --- drawing.
     root: {string}
     --- The size in cell units.
     size: {number}
+    --- The rectangle of the window where the part that scrolls shows, in
+    --- cells of the window. The whole window when it is not given.
+    viewport: {number}
   end
 
   --- An object of a surface that a cursor or a pointer can reach: a note
-  --- head, a measure, a handle of a curve.
+  --- head, a measure, a handle of a curve, a card. The first box of an id in
+  --- the order of the page is the stop of the id. A later box of the same id
+  --- is an echo: the cursor shows on it, but a motion does not stop on it.
   record SurfaceBox
     --- The beat of the object, for the motions to a beat and the playhead.
     beat: number
     --- The id of the object, which the view knows it by.
     id: integer
+    --- A short text that shows in the `info` slot while the cursor is on
+    --- the box, and that `K` shows.
+    info: string
     --- The kind of the object: the motions over boxes go to the next box
     --- of a kind (`note`, `rest`, `measure`).
     kind: string
+    --- More rectangles of the same box, in the space of the surface (a
+    --- wire over many cells).
+    more: {{number}}
     --- Where the box is, in the space of the surface.
     rect: {number}
     --- The row of the object (a line of a staff, a pitch), for the motions
-    --- up and down.
+    --- up and down. A larger row is higher on the page, as a pitch is: a
+    --- motion down goes to a smaller row. Two boxes with a row are on one
+    --- row when their rows are equal.
     row: number
+  end
+
+  --- A link from one box to another, by their ids.
+  record SurfaceLink
+    from: integer
+    --- What the link is (`audio`, `master`): the motions along links can
+    --- take only one kind.
+    kind: string
+    to: integer
   end
 
   --- The tab line as Lua describes it.
@@ -4966,6 +5055,7 @@ local record schema
     type SelectionFamily = SelectionFamily
     type SpanKind = SpanKind
     type StretchMode = StretchMode
+    type SurfaceMouse = SurfaceMouse
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
@@ -4988,6 +5078,7 @@ local record schema
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
+    type BoxActed = BoxActed
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -5076,6 +5167,7 @@ local record schema
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
+    type InfoSlot = InfoSlot
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -5240,6 +5332,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
