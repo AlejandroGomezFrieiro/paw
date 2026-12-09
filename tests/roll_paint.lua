@@ -65,6 +65,19 @@ local OTHERS = {
   },
 }
 
+--- Two parts whose notes of one pitch overlap behind the riff, each in
+--- the color of its part.
+local OVERLAP = {
+  {
+    name = "Bass",
+    clips = { { name = "low", start = 4, length = 4, notes = { { pitch = 62, start = 0, length = 2 } } } },
+  },
+  {
+    name = "Pad",
+    clips = { { name = "pad", start = 4, length = 4, notes = { { pitch = 62, start = 1, length = 2 } } } },
+  },
+}
+
 test("the kernel paints the roll as the view draws it, for each edge of a window", function()
   local cases = {
     { what = "notes on a plain roll" },
@@ -133,6 +146,8 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "the notes of other parts in plain text", others = OTHERS, opts = { ascii = true } },
     { what = "the notes of other parts in the palette of paw", others = OTHERS, opts = { termpalette = false } },
     { what = "the notes of other parts under a lane", others = OTHERS, lanes = "default" },
+    { what = "notes of two parts that overlap behind the notes", others = OVERLAP },
+    { what = "a window that is not focused with the cursor on a note", pitch = 64, keys = "<C-w>v" },
   }
   local lane = { kind = "velocity" }
   local lanes = {

@@ -155,3 +155,14 @@ fn the_lane_of_velocity_draws_a_bar_for_each_column_of_a_start() {
     let chosen = VelocityLane { focused: false, chosen: Some("v1-9"), ..lane }.cells(&look(), &styles);
     assert_eq!(text(&chosen)[0], "vel>|8   v1-9 ", "the velocities of the chosen notes, in place of the one at the cursor");
 }
+
+#[test]
+fn a_window_that_closes_takes_its_context_with_it() {
+    let mut painter = RollPainter::default();
+    for (window, key) in [(1, 7), (2, 8)] {
+        painter.keep_context(window, Rc::new(RollContext { key, ..RollContext::default() }));
+    }
+    painter.forget_window(1);
+    let keys = [1, 2].map(|window| painter.context(window).map(|context| context.key));
+    assert_eq!(keys, [None, Some(8)], "the closed window has no context, the other keeps its own");
+}

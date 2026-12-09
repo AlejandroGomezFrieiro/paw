@@ -294,10 +294,10 @@ fn steps_of(time: Option<&NoteGrid>, axis: TimeAxis<'_>, width: i32, start: f64)
 /// The context of `paint`: the one that the painter keeps for its window
 /// while the session gives it the same key, else the new one, which the
 /// painter then keeps. None when the window asks for no context.
-fn context_of(sh: &Shared, session: &Session, paint: &RollPaint) -> Result<Option<Rc<RollContext>>, &'static str> {
+fn context_of(sh: &Shared, session: &Session, paint: &RollPaint) -> Result<Option<Rc<RollContext>>, String> {
     let Some(ask) = &paint.context else { return Ok(None) };
     let kept = sh.screen.roll.borrow().context(paint.window);
-    let fresh = session.roll_context(ask, kept.as_ref().map(|kept| kept.key)).map_err(|_| "notes of other parts that cannot be read")?;
+    let fresh = session.roll_context(ask, kept.as_ref().map(|kept| kept.key)).map_err(|error| format!("notes of other parts that cannot be read: {error}"))?;
     let Some(fresh) = fresh else { return Ok(kept) };
     let fresh = Rc::new(fresh);
     sh.screen.roll.borrow_mut().keep_context(paint.window, Rc::clone(&fresh));
@@ -349,7 +349,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     let project = &session.doc.project;
     let context = match context_of(sh, &session, paint) {
         Ok(context) => context,
-        Err(reason) => return RollPainted::declined(reason),
+        Err(reason) => return RollPainted::declined(&reason),
     };
     let found: Vec<(Id, String)> = paint.portions.iter().filter_map(|portion| Some((portion.clip, colour_of_clip(sh, project, portion.clip)?))).collect();
     let groups = shades(sh, &found);
