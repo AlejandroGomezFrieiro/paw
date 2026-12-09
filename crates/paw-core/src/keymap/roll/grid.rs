@@ -117,6 +117,26 @@ impl NoteGrid {
     pub(crate) fn prev(&self, t: i64) -> i64 {
         self.floor(t.max(1) - 1)
     }
+
+    /// The lines from the tick `from` up to the tick `to`, `to` not
+    /// included (`Grid:lines` of `paw.timegrid`).
+    pub(crate) fn lines(&self, from: i64, to: i64) -> impl Iterator<Item = i64> + '_ {
+        let first = self.ceil(from);
+        std::iter::successors(Some(first), move |&t| Some(self.next(t)).filter(|&after| after > t)).take_while(move |&t| t < to)
+    }
+
+    /// The step of the grid in ticks at tick 0: its step, else the bar
+    /// there (`paw.timegrid.step_of`).
+    pub(crate) fn step_ticks(&self) -> f64 {
+        #[expect(clippy::cast_precision_loss, reason = "a tick count far under 2^52")]
+        match self.step {
+            Some(step) => step.num as f64 / step.den as f64,
+            None => {
+                let (start, after) = self.bar(0);
+                (after - start) as f64
+            }
+        }
+    }
 }
 
 #[cfg(test)]

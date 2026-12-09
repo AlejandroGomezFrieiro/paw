@@ -149,8 +149,8 @@ function M.draw(input: Input): {Span}, {Span}
   local ax = input.axis
   local hw, tw = input.headers.width, input.timeline.width
   local part = api.part_get(input.id)
-  local hue = draw.part_hue(part, input.index)
-  local colour = draw.part_colour(part, input.index)
+  local hue = draw.part_hue(part)
+  local colour = draw.part_colour(part)
   local names, covered: {Span}, {Span} = {}, {}
   local clips = clips_with(input)
   draw_head(input, clips, hue)

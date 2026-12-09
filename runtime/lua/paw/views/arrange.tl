@@ -1178,7 +1178,7 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
   local tw = timeline.width
   local on = cursor_lane == l.id
   local part = api.part_get(row.id)
-  local hue = draw.part_hue(part, row.index)
+  local hue = draw.part_hue(part)
   heads.draw_lane_row(
     {
       buf = headers,
@@ -1204,7 +1204,7 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
     points = {},
     style = l.enabled and "Automation" or "Faint",
     axis = ax,
-    color = draw.part_colour(part, row.index),
+    color = draw.part_colour(part),
     enabled = l.enabled,
   }
   if l.target == "state" then
@@ -1533,8 +1533,8 @@ function view:draw_source_row(
   local tw = timeline.width
   local on = cursor_source == lane.id and cursor_part == row.id
   local part = api.part_get(row.id)
-  local hue = draw.part_hue(part, row.index)
-  local colour = draw.part_colour(part, row.index)
+  local hue = draw.part_hue(part)
+  local colour = draw.part_colour(part)
   local style = on and "PartHeaderSel" or "PartHeader"
   lane_header(headers, y, h, hue, style)
   source_head(headers, y, row.id, lane, style)
@@ -2372,9 +2372,8 @@ local function draw_rows(self: Arrange, F: Frame)
       at = at + 1
       local r = data[at]
       local selected = row.id == F.cursor_part
-      local colour = draw.colour_of(r.part, r.color, r.master, r.index)
-      local head_colour = draw.colour_of(r.part, r.color, r.master, r.index or row.index)
-      local hue = draw.hue(head_colour)
+      local colour = draw.colour_of(r.part)
+      local hue = draw.hue(colour)
       local on_part = selected and not F.cursor_lane and not F.cursor_take and not F.cursor_source
       add_hits(
         self,
@@ -2385,7 +2384,7 @@ local function draw_rows(self: Arrange, F: Frame)
             h = row.h,
             id = row.id,
             input = r.input,
-            colour = head_colour,
+            colour = colour,
             index = row.index,
             selected = on_part,
             hue = hue,

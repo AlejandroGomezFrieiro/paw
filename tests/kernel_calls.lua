@@ -1626,23 +1626,24 @@ end)
 --- from beat 4) open in the piano roll with each row open, after its first
 --- frame, with the cursor on C4 at the start of the clip. With `engine`,
 --- the part plays a synth. Gives the roll.
-local function roll_on_riff(engine, notes)
-  T.start({
-    engine = engine,
-    parts = {
-      {
-        name = "Keys",
-        clips = {
-          {
-            name = "riff",
-            start = 4,
-            length = 4,
-            notes = notes or { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
-          },
+local function roll_on_riff(engine, notes, others)
+  local parts = {
+    {
+      name = "Keys",
+      clips = {
+        {
+          name = "riff",
+          start = 4,
+          length = 4,
+          notes = notes or { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
         },
       },
     },
-  })
+  }
+  for _, part in ipairs(others or {}) do
+    parts[#parts + 1] = part
+  end
+  T.start({ engine = engine, parts = parts })
   paw.opt.note_grid = "1/4"
   if engine then paw.parts()[1]:add_device("synth", { wave = 0, attack = 0.001, release = 0.02, sustain = 1 }) end
   T.keys(":e roll://riff<CR>")
@@ -1673,6 +1674,29 @@ test("the motions of the piano roll run in the kernel with no call of the key", 
     end
     local calls = T.input(case[1])
     eq({ roll.pitch, roll.tick / TPQ, calls.key }, { case[2], case[3], case[4] }, case.what or case[1])
+  end
+end)
+
+test("a motion in a roll that the kernel paints draws a frame of the move alone", function()
+  local bass = { { pitch = 60, start = 0, length = 2 }, { pitch = 59, start = 2, length = 2 } }
+  for _, case in ipairs({
+    { what = "a roll alone" },
+    {
+      what = "a roll with the notes of another part",
+      others = { { name = "Bass", clips = { { start = 4, length = 4, notes = bass } } } },
+    },
+  }) do
+    local roll = roll_on_riff(nil, nil, case.others)
+    eq(#require("paw.roll_window").window().lanes.list, 1, case.what .. ": the roll opens with its lane of velocity")
+    eq(#paw.roll_clips.context(), case.others and 2 or 0, case.what .. ": the notes behind it")
+    T.input("<Esc>jk")
+    local before = api.ui_frames().moved
+    local calls = T.input("jklh")
+    eq(
+      { calls.key, calls.render, api.ui_frames().moved - before, roll.pitch },
+      { 0, 0, 4, 60 },
+      case.what .. ": four moves of the cursor alone"
+    )
   end
 end)
 

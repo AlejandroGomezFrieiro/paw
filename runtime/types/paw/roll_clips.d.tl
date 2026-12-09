@@ -79,6 +79,7 @@ local record M
   parts: function(): {context.Part}
   show_part: function(id: integer, on?: boolean)
   context: function(): {context.Note}
+  context_ask: function(): types.RollContextAsk
   context_at: function(pitch: integer, beat: number): context.Note
   sounding: function(beat: number): {integer}, string
   visible: function(): {integer}

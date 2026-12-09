@@ -13,11 +13,11 @@ use serde::{Deserialize, Serialize};
 use super::notes::NoteRange;
 use super::{EPS, PartListOpts, Session};
 use crate::model::{Clip, Id, Part, Project};
-use crate::painter::{colour_by_place, is_colour};
-use crate::view_state::{GROUP_DEPTH, group_of, is_group};
+use crate::painter::part_colour;
+use crate::view_state::{group_of, is_group};
 
 /// A toggle of the window over the choice of the parts.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[schemars(rename = "RollContextToggle")]
 pub(crate) struct Toggle {
     pub part: Id,
@@ -26,7 +26,7 @@ pub(crate) struct Toggle {
 
 /// The colors of the theme that a part takes when it has no color of its
 /// own: `paw.theme.hues` and the color of the master.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 #[schemars(rename = "RollContextTheme")]
 pub(crate) struct Theme {
     /// A color for each part in turn, by its place in the part list.
@@ -36,32 +36,15 @@ pub(crate) struct Theme {
 }
 
 impl Theme {
-    /// The color of `part`, as `paw.draw.colour_of` gives it: its own
-    /// color, else the color of the master, else the color of its group,
-    /// else the hue of its place. None when the theme has no hues.
+    /// The color of `part` by the one rule of the colors of parts
+    /// (`crate::painter::part_colour`). None when the theme has no hues.
     fn colour_of<'a>(&'a self, project: &'a Project, part: &'a Part) -> Option<&'a str> {
-        let mut last = part;
-        let groups = std::iter::successors(Some(part), |at| group_of(project, at.id()).and_then(|id| project.part(id)).map(|group| &**group));
-        for at in groups.take(GROUP_DEPTH) {
-            if let Some(own) = at.color.as_deref().filter(|colour| is_colour(colour)) {
-                return Some(own);
-            }
-            if at.id() == project.master.id() {
-                return Some(&self.master);
-            }
-            last = at;
-        }
-        colour_by_place(None, place(project, last.id()), &self.hues)
+        part_colour(project, part, &self.hues, Some(&self.master))
     }
 }
 
-/// The place of the part `id` in the part list, from 1, or 0.
-fn place(project: &Project, id: Id) -> usize {
-    project.parts.iter().position(|other| other.id() == id).map_or(0, |at| at + 1)
-}
-
 /// What a window of the roll asks for.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[schemars(rename = "RollContextAsk")]
 pub(crate) struct ContextAsk {
     /// The active clip of the window.

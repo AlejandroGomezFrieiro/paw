@@ -70,6 +70,13 @@ pub(crate) struct Screen {
     /// that it drew with its live parts in the last whole frame: a move of
     /// the cursor draws the window again from it (`paw.api.arrange_moved`).
     pub kept_paint: RefCell<HashMap<crate::view_state::WindowId, super::painter::PaintWindow>>,
+    /// The grids of the windows of the piano roll that the painter drew
+    /// (`crate::painter::RollPainter`). A change of a highlight forgets
+    /// them.
+    pub roll: RefCell<crate::painter::RollPainter>,
+    /// What the view gave the painter for each window of the piano roll
+    /// that it drew in the last whole frame (`paw.api.roll_moved`).
+    pub kept_roll: RefCell<HashMap<crate::view_state::WindowId, Rc<super::roll_paint::RollPaint>>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -119,6 +126,8 @@ impl Default for Screen {
             holds: RefCell::default(),
             last_over: RefCell::default(),
             kept_paint: RefCell::default(),
+            roll: RefCell::default(),
+            kept_roll: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
@@ -649,6 +658,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             // Kept cells have their colours: they are drawn again.
             sh.screen.kept_cells.borrow_mut().clear();
             sh.screen.painter.borrow_mut().forget();
+            sh.screen.roll.borrow_mut().forget();
             sh.screen.kept_windows.borrow_mut().clear();
             let mut highlights = sh.screen.highlights.borrow_mut();
             highlights.set(&name, highlight);

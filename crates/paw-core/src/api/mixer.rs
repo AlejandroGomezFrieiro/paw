@@ -194,7 +194,7 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
     let id = part.id();
     let master = id == project.master.id();
     let name_of = |target: Id| project.part(target).map_or_else(|| "?".to_owned(), |t| t.name.clone());
-    let colour = if master { Some(master_colour) } else { part_colour(project, part, &look.hues) };
+    let colour = if master { Some(master_colour) } else { part_colour(project, part, &look.hues, None) };
     let plate = colour.and_then(hue_groups).map(|groups| (groups["plate"].clone(), groups["title_cur"].clone())).unwrap_or_default();
     crate::mixer::Facts {
         id,
@@ -228,7 +228,7 @@ fn with_frame<R>(sh: &Shared, window: &MixerWindow, draw: impl FnOnce(&mut Pen<'
     let routes = Routes::of(project);
     {
         let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
-        let mut colours = parts.iter().filter_map(|&id| project.part(id)).filter_map(|t| part_colour(project, t, &look.hues));
+        let mut colours = parts.iter().filter_map(|&id| project.part(id)).filter_map(|t| part_colour(project, t, &look.hues, None));
         if !colours.all(|colour| hues.make(colour, &mut highlights)) || !hues.make(&window.master_colour, &mut highlights) {
             return Err(Decline::NoPalette);
         }
