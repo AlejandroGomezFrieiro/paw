@@ -189,6 +189,9 @@ pub(crate) struct BodyCells {
     pub cells: Cells,
     pub covered: Vec<(i32, i32)>,
     pub names: Vec<(i32, i32)>,
+    /// Each piece of a clip that the row draws: the clip, and the columns
+    /// from and up to which the piece is. Marks on a clip go there.
+    pub clips: Vec<(Id, (i32, i32))>,
 }
 
 impl RowPainter {
@@ -363,6 +366,10 @@ fn in_blocks<'a>(part: &'a Part, timeline: &Timeline, blocks: &[InPlace]) -> Vec
     out
 }
 
+/// A clip as the body draws it: its box, the clip whose sound it shows,
+/// its first column and the column after it, and its id.
+type Boxed = (ClipBox, Option<Id>, (i32, i32), Id);
+
 /// The cells of the timeline of `row`, which `stamp` found that the
 /// painter can draw.
 fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: &Sources) -> BodyCells {
@@ -374,14 +381,17 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
         let project = &session.doc.project;
         let part = project.part(row.part).expect("a part that `stamp` found");
         let colour = look.colour(project, part).to_owned();
-        let boxes: Vec<(ClipBox, Option<Id>, (i32, i32))> = in_blocks(part, timeline, row.blocks)
+        let boxes: Vec<Boxed> = in_blocks(part, timeline, row.blocks)
             .into_iter()
-            .filter_map(|shown| clip_box(session, part.id(), shown, &colour, timeline, sources, height))
+            .filter_map(|shown| {
+                let id = shown.clip.id;
+                clip_box(session, part.id(), shown, &colour, timeline, sources, height).map(|(clip_box, sound, columns)| (clip_box, sound, columns, id))
+            })
             .collect();
         (boxes, colour)
     };
     let sounds = row.folded.then(|| group::sounds(session, row.part, timeline, look, row.height));
-    for (clip_box, sound, _) in &mut boxes {
+    for (clip_box, sound, _, _) in &mut boxes {
         if let Some(id) = sound {
             let columns = f64::from(clip_box.w);
             let (from, to) = (timeline.axis.beats(-clip_box.phase), timeline.axis.beats(columns - clip_box.phase));
@@ -397,7 +407,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
     } else {
         nest::ground(&mut canvas, area, timeline, row.blocks, look, &lane);
     }
-    for (clip_box, _, _) in &boxes {
+    for (clip_box, _, _, _) in &boxes {
         clip_box.paint(&mut canvas, area, look);
     }
     nest::edges(&mut canvas, area, timeline, row.blocks, look);
@@ -406,8 +416,9 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
         group::paint(&mut canvas, area, project, row.part, sounds.as_ref(), timeline, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
-    let covered = boxes.iter().map(|&(_, _, columns)| columns).collect();
-    BodyCells { cells, covered, names: Vec::new() }
+    let covered = boxes.iter().map(|&(_, _, columns, _)| columns).collect();
+    let clips = boxes.iter().map(|&(_, _, columns, id)| (id, columns)).collect();
+    BodyCells { cells, covered, names: Vec::new(), clips }
 }
 
 /// The first column of `clip` on the timeline and its columns: none for a

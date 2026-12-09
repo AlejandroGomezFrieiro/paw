@@ -414,18 +414,18 @@ paw.ruler.row("sections", {
   end,
 })
 
---- A faint line down the parts in the column where each section starts.
-function M.draw(_, layer)
+--- A faint line down the parts in the column where each section starts: marks
+--- of the arrange view, which paw keeps and draws on each frame.
+local function mark_edges()
+  local marks = {}
   for _, s in ipairs(S.list()) do
-    local x = layer.x(s.start)
-    if x >= 0 and x < layer.lanes.width then layer.lanes:fill(x, 0, 1, layer.lanes.height, nil, "SectionEdge") end
+    marks[#marks + 1] = { from = s.start, style = "SectionEdge", place = "over" }
   end
+  paw.view.set_marks("arrange", "sections", #marks > 0 and { priority = 10, marks = marks } or nil)
 end
+mark_edges()
 
-local arrange = paw.ui.views:get("arrange")
-if arrange and arrange.layers then arrange.layers.sections = M.draw end
-
--- A change made elsewhere (undo, loading) redraws the ruler.
-paw.on("sections.changed", function() api.ui_redraw() end)
+-- A change made elsewhere (undo, loading) draws the lines again.
+paw.on("sections.changed", mark_edges)
 
 return M

@@ -743,6 +743,7 @@ local record api
    view_define: function(name: string, description: types.ViewDescription, owner?: string): integer
    view_extend: function(name: string, extension: types.ViewExtension, owner?: string): integer
    view_get: function(name: string): types.ViewDescription, integer
+   view_mark_layers: function(view: string): {types.MarkLayer}
    view_marks: function(view: string, layer: string): types.MarkLayer, integer
    view_marks_remove: function(view: string, layer: string): boolean
    view_marks_set: function(view: string, layer: string, marks: types.MarkLayer, owner?: string): integer

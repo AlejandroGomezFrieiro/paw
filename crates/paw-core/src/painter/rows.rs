@@ -129,7 +129,7 @@ fn lane_head(facts: &LaneFacts, enabled: bool, row: LaneRow, width: u16, stripe:
         canvas.text(area, 2 + (room - state_width).max(0), 1, state, if enabled { "Automation" } else { "FlagOff" });
         canvas.text(area, 4, 1, &fit(&facts.value, (room - state_width - 2).max(1), &look.ellipsis), "PartInfo");
     }
-    HeadCells { cells, hits: Vec::new(), meter: None, input: None }
+    HeadCells { cells, hits: Vec::new(), meter: None, input: None, name_at: None }
 }
 
 /// The timeline of the row of a lane: its ground, its curve, and a mark
@@ -159,7 +159,7 @@ fn lane_body(facts: &LaneFacts, lane: &Lane, row: LaneRow, timeline: &Timeline, 
         }
     }
     scope_edges(&mut canvas, area, timeline, look);
-    BodyCells { cells, covered: Vec::new(), names: Vec::new() }
+    BodyCells { cells, covered: Vec::new(), names: Vec::new(), clips: Vec::new() }
 }
 
 /// A curve over the rows of `area`, as `paw.draw.curve` draws it:

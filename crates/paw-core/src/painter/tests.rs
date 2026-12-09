@@ -64,8 +64,10 @@ pub(super) fn look() -> Look {
     }
 }
 
+static NO_KINDS: std::sync::LazyLock<HashMap<Id, super::KindShown>> = std::sync::LazyLock::new(HashMap::new);
+
 fn sources<'a>(look: &'a Look, routes: &'a Routes, places: &'a Places) -> Sources<'a> {
-    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes, places }
+    Sources { look, look_revision: 1, master_colour: "#808080", full_colour: false, styles: &|_| Style::default(), known: &|_| true, routes, places, kinds: &NO_KINDS }
 }
 
 fn session() -> Session {
@@ -89,11 +91,15 @@ fn patch(session: &mut Session, part: Id, value: serde_json::Value) {
 }
 
 /// Paint the rows of `parts` and give how many the painter drew again.
-fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 {
+fn paint(painter: &mut RowPainter, session: &Session, parts: &[Id]) -> u64 { paint_kinds(painter, session, parts, &NO_KINDS) }
+
+/// Paint the rows of `parts`, each part of `kinds` with its kind, and give
+/// how many the painter drew again.
+fn paint_kinds(painter: &mut RowPainter, session: &Session, parts: &[Id], kinds: &HashMap<Id, super::KindShown>) -> u64 {
     let look = look();
     let routes = Routes::of(&session.doc.project);
     let places = Places::default();
-    let sources = sources(&look, &routes, &places);
+    let sources = Sources { kinds, ..sources(&look, &routes, &places) };
     let before = painter.drawn;
     for part in parts {
         let row = HeadRow { window: 1, part: *part, height: 3, selected: false, name: None, place: None };
@@ -119,6 +125,11 @@ fn a_row_is_drawn_again_only_when_what_it_shows_changes() {
     assert_eq!(paint(&mut painter, &session, &all), 3, "a name that a send of another part shows");
     patch(&mut session, bass, json!({ "input": "1" }));
     assert_eq!(paint(&mut painter, &session, &all), 1, "an input");
+    let mut kinds = HashMap::from([(bass, super::KindShown::Letter("K".into()))]);
+    assert_eq!(paint_kinds(&mut painter, &session, &all, &kinds), 1, "a kind of part with a letter");
+    kinds.insert(bass, super::KindShown::Absent("kit".into()));
+    assert_eq!(paint_kinds(&mut painter, &session, &all, &kinds), 1, "the extension of the kind unloaded");
+    assert_eq!(paint_kinds(&mut painter, &session, &all, &kinds), 0, "the same kinds");
     let signal = TestSignal::Sine { frequency: 440.0, level: -12.0 };
     let test_input = Some(TestInput { signal, channels: 2 });
     session.engine_restart(&BackendOptions { backend: BackendChoice::Null, test_input, ..Default::default() }).expect("the engine opens a test input");

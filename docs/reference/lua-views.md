@@ -597,6 +597,12 @@ clip. A layer that needs more of the clip asks `paw.api.clip_get`.
 now. The arrange view skips the cells of each clip of a kept row when it
 is false.
 
+A layer of the arrange view runs Lua on each frame, also when the cursor
+only moves. To put a sign or a color on a clip, the head of a part or a
+stretch of time, give marks with `paw.view.set_marks` instead: paw draws
+them with no call to Lua. The diagnostics, the matches of an Ex command
+and the edges of the sections use marks.
+
 `paw.ui.locator(view, { at, position, place, go })` tells how a view
 places locations:
 

@@ -80,6 +80,13 @@ end
 --- with a lower one. Gives the revision of the marks, or nil when nil
 --- took the layer away.
 ---
+--- In the arrange view, a mark on a clip goes on the first line of the
+--- clip, a mark on a part on the first line of its head, before the name,
+--- and a mark on a time down the timeline from the first part to the
+--- master. `place` puts the text at the first cell (`start`), at the last
+--- cell (`end`), or colors each cell (`over`). The kernel draws the marks
+--- on each frame, with no call to Lua, also when the cursor moves.
+---
 --- ```lua
 --- paw.view.set_marks("arrange", "diagnostics", {
 ---   priority = 30,
@@ -88,10 +95,13 @@ end
 --- ```
 function M.set_marks(view: string, layer: string, marks?: types.MarkLayer): integer
   if marks == nil then
-    api.view_marks_remove(view, layer)
+    if api.view_marks_remove(view, layer) then
+      api.ui_redraw()
+    end
     return nil
   end
   local revision = checked(pcall(api.view_marks_set, view, layer, marks, owner()))
+  api.ui_redraw()
   return revision
 end
 

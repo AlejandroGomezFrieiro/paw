@@ -159,6 +159,21 @@ local befores = {
     paw.api.part_set(list[1], "mute", true)
     paw.groups.make({ list[1], list[2] }, "Rhythm", true)
   end,
+  kinds = function()
+    load_ext("kindhead", [[paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })]])
+    local list = paw.api.part_list()
+    paw.part_kinds.set(list[2], "kit")
+    paw.api.part_set(list[5], { kind = "ghost" })
+  end,
+  kindhead = function()
+    paw.opt.partcolumn = { "number", "signs", "fold" }
+    load_ext(
+      "padhead",
+      [[paw.heads.define("pad", { render = function(ctx) ctx:line(0, { "name" }, {}) end })
+      paw.kinds.define("part", "pad", { title = "Pad part", letter = "P", head = "pad" })]]
+    )
+    paw.part_kinds.set(paw.api.part_list()[6], "pad")
+  end,
   bare = function()
     local column = paw.opt.partcolumn
     paw.opt.partcolumn = { "number", "signs" }
@@ -232,8 +247,11 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "linked" },
     { width = 100, height = 3, before = "strip" },
     { width = 140, height = 3, before = "folder" },
+    { width = 100, height = 3, before = "kinds" },
+    { width = 140, height = 1 },
     { width = 60, height = 3 },
     { width = 100, height = 3, before = "bare", declined = "a part column without its folds" },
+    { width = 100, height = 3, before = "kindhead", declined = "a head of an extension or of the user" },
     { width = 100, height = 3, before = "own", declined = "a head of an extension or of the user" },
   }
   for _, case in ipairs(cases) do
@@ -445,7 +463,33 @@ end
 --- groups stay from the first case that names one, and the group Outer
 --- around Band from the first case that names it, so those cases come
 --- last.
+--- The marks of a layer of the arrange view on the parts of
+--- `timeline_song`: a clip lit, a count and a sign at the end of clips, a
+--- mark on a head, a line down the parts and a stretch of time with a word.
+local function marks_on(parts)
+  local function clip(part, name)
+    for _, c in ipairs(paw.api.clip_list(part.id)) do
+      if c.name == name then return c.id end
+    end
+  end
+  local left, first = clip(parts.Lanes, "left"), clip(parts.Takes, "first")
+  return {
+    priority = 5,
+    marks = {
+      { clip = left, style = "ExMatch", place = "over" },
+      { clip = left, text = "3", style = "ExCurrent", place = "end" },
+      { clip = first, text = "E", style = "DiagnosticError", place = "end" },
+      { clip = first, text = "start", style = "Annotation" },
+      { part = parts.Notes.id, text = "▌", style = "ExCurrent" },
+      { part = parts.Takes.id, style = "ExMatch", place = "over" },
+      { from = 6, style = "SectionEdge", place = "over" },
+      { from = 10, to = 12.5, text = "v", style = "Annotation", place = "end" },
+    },
+  }
+end
+
 local function timeline_case(case, parts)
+  paw.view.set_marks("arrange", "parity", case.marks and marks_on(parts) or nil)
   paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
   paw.opt.wave_scale = case.db and "db" or "linear"
   paw.opt.curve_glyphs = case.curve or "sextant"
@@ -539,6 +583,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     paw.takes.show_lanes(parts.Takes.id, false)
     paw.takes.show_lanes(parts.Vox.id, false)
     paw.ui.views:get("arrange").kernel_paints = true
+    paw.view.set_marks("arrange", "parity", nil)
   end)
   -- Each row names a change of the painter that fails it.
   local cases = {
@@ -575,6 +620,12 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, cursor = { "Notes", 2 }, visual = "Vj" },
     { width = 120, height = 3, zoom = 3, scope = { 3, 14 }, cursor = { "Audio", 12 }, visual = "vllllj" },
     { width = 120, height = 3, zoom = 2, lanes = true },
+    -- marks on a clip, a head and a stretch of time (`painter/marks.rs`):
+    -- clip marks under the cursor, cut at the left edge, after a fold
+    { width = 120, height = 3, zoom = 2, marks = true },
+    { width = 120, height = 3, zoom = 2, marks = true, cursor = { "Takes", 2 } },
+    { width = 100, height = 2, zoom = 1.5, scroll = 3, marks = true },
+    { width = 120, height = 3, zoom = 2, marks = true, folds = { { 6, 9 } } },
     { width = 120, height = 3, zoom = 3, lanes = true, curve = "braille" },
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },

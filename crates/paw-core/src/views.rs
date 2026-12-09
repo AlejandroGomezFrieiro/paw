@@ -194,6 +194,12 @@ impl Views {
         view.layers.len() < count
     }
 
+    /// The marks of each layer of the view `view`, in the order that they
+    /// draw.
+    pub(crate) fn mark_layers(&self, view: &str) -> impl Iterator<Item = &MarkLayer> {
+        self.views.get(view).into_iter().flat_map(|view| view.layers.iter().map(|layer| &layer.marks))
+    }
+
     /// The marks of one layer of a view, and their revision.
     pub(crate) fn marks(&self, view: &str, layer: &str) -> Option<(&MarkLayer, Revision)> {
         let found = self.views.get(view)?.layers.iter().find(|old| old.name == layer)?;

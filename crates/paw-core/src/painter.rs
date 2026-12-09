@@ -15,6 +15,7 @@ mod folds;
 mod group;
 mod head;
 mod hue;
+mod marks;
 mod names;
 mod nest;
 mod overlay;
@@ -42,6 +43,7 @@ use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
+pub(crate) use marks::MarksPlace;
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
@@ -62,8 +64,6 @@ pub(crate) enum Decline {
     Master,
     #[error("a part that is not a strip")]
     NotStrip,
-    #[error("a part of a kind")]
-    Kind,
     #[error("a frozen part")]
     Frozen,
     #[error("a color whose highlight group is not set")]
@@ -338,6 +338,18 @@ pub(crate) struct Sources<'a> {
     /// How many places the song plays each subproject in, counted once
     /// for the frame.
     pub places: &'a Places,
+    /// What the head of each part of a kind shows of its kind
+    /// (`paw.part_kinds`), by part. A part that is not here has no kind.
+    pub kinds: &'a HashMap<Id, KindShown>,
+}
+
+/// What the head of a part of a kind shows of its kind: the letter of a
+/// kind that an extension defines (the piece `badge`), or the name of a
+/// kind that no loaded extension defines, dim after the name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum KindShown {
+    Letter(String),
+    Absent(String),
 }
 
 /// Where a row is kept: a part in a window at one size, with or without
@@ -401,10 +413,10 @@ impl RowPainter {
         let master = row.part == project.master.id();
         let colour = if master { master_colour(part, sources)? } else { colour_of(session, part, sources)? };
         let role = head_role(project, sources.routes, part, row.place);
+        let shown_kind = sources.kinds.get(&row.part);
         let shown = {
             let mut hash = FxHasher::default();
-            (row.name, colour, role).hash(&mut hash);
-
+            (row.name, colour, role, shown_kind).hash(&mut hash);
             hash.finish()
         };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
@@ -425,7 +437,8 @@ impl RowPainter {
             Entry::Occupied(kept) if kept.get().0 == stamp => Ok(Rc::clone(&kept.get().1)),
             entry => {
                 let kind = if master { HeadKind::Master } else { HeadKind::Part };
-                let facts = head_facts(session, sources.routes, part, hue("fg", colour), row.name, role);
+                let mut facts = head_facts(session, sources.routes, part, hue("fg", colour), row.name, role);
+                facts.kind = shown_kind.cloned();
                 let paint = HeadPaint { facts: &facts, look: sources.look, kind, width, height: row.height, selected: row.selected };
                 let cells = Rc::new(paint.cells(sources.styles)?);
                 self.drawn += 1;
@@ -449,9 +462,6 @@ fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> 
     }
     if !matches!(part.role(), Some(Role::Strip | Role::Bus)) && !is_folder(part) {
         return Err(Decline::NotStrip);
-    }
-    if part.kind.is_some() {
-        return Err(Decline::Kind);
     }
     if session.freeze_played(id).is_some() {
         return Err(Decline::Frozen);
@@ -562,5 +572,6 @@ fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name
         devices: part.devices().iter().map(|device| session.device_shown_name(device).to_string()).collect(),
         hue,
         input_label: session.input_label(part.input().map(|input| input.to_string()).as_deref(), part.midi_input()),
+        kind: None,
     }
 }

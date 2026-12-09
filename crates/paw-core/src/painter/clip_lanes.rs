@@ -67,7 +67,7 @@ fn lane_body(timeline: &Timeline, height: u16, boxes: &[ClipBox], names: Vec<(i3
     }
     scope_edges(&mut canvas, area, timeline, look);
     let covered = boxes.iter().map(|clip_box| (clip_box.x, clip_box.x + clip_box.w)).collect();
-    BodyCells { cells, covered, names }
+    BodyCells { cells, covered, names, clips: Vec::new() }
 }
 
 /// The box of `clip` on a lane: its name row and a body that `content`
@@ -174,7 +174,7 @@ fn source_head(part: &Part, lane: &ClipLane, row: ClipRow, width: u16, stripe: &
         }
         _ => canvas.text(area, 2, 0, &fit(&name, (chips_x - 4).max(1), &look.ellipsis), style),
     }
-    HeadCells { cells, hits: Vec::new(), meter: None, input: None }
+    HeadCells { cells, hits: Vec::new(), meter: None, input: None, name_at: None }
 }
 
 /// Decline a clip of a take or source lane that a time fold cuts or
@@ -291,7 +291,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
     if row.on {
         canvas.paint(area, Rect { x: 1, y: 0, w: i32::from(head_width) - 1, h: 1 }, None, "PartHeaderSel");
     }
-    let head = HeadCells { cells, hits: Vec::new(), meter: None, input: None };
+    let head = HeadCells { cells, hits: Vec::new(), meter: None, input: None, name_at: None };
     let body = lane_body(timeline, row.height, &boxes, names, sources);
     Ok((Rc::new(head), Rc::new(body)))
 }

@@ -102,6 +102,22 @@ local setups = {
     local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
     parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
   end,
+  marks = function(parts)
+    local clip = api.clip_list(parts[1].id)[1].id
+    paw.view.set_marks("arrange", "lint", {
+      marks = {
+        { clip = clip, text = "!", style = "DiagnosticError", place = "end" },
+        { part = parts[2].id, text = "▌", style = "ExCurrent" },
+        { from = 6, style = "SectionEdge", place = "over" },
+      },
+    })
+    T.after(function() paw.view.set_marks("arrange", "lint", nil) end)
+  end,
+  kind = function(parts)
+    paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })
+    T.after(function() paw.kinds.remove("part", "kit") end)
+    paw.part_kinds.set(parts[2], "kit")
+  end,
 }
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
@@ -149,6 +165,11 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "inside timefold", "w" }
   rows[#rows + 1] = { "inner", "j" }
   rows[#rows + 1] = { "inner", "w" }
+  rows[#rows + 1] = { "marks", "j" }
+  rows[#rows + 1] = { "marks", "w" }
+  rows[#rows + 1] = { "marks play", "j" }
+  rows[#rows + 1] = { "kind", "j" }
+  rows[#rows + 1] = { "kind j", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -167,6 +188,30 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
     local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
     if first:match("^in") then eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key") end
+  end
+end)
+
+test("a change of the marks of a layer or of a part of a kind draws one whole frame", function()
+  local changes = {
+    marks = function(parts)
+      paw.view.set_marks(
+        "arrange",
+        "lint",
+        { marks = { { clip = api.clip_list(parts[1].id)[2].id, text = "?", style = "Error" } } }
+      )
+    end,
+    kind = function(parts) parts[2].name = "Kit" end,
+  }
+  for _, word in ipairs({ "marks", "kind" }) do
+    local parts = song()
+    setups[word](parts)
+    T.input({})
+    local before, renders = api.ui_frames().full, api.kernel_calls().render
+    changes[word](parts)
+    T.input({})
+    eq({ api.kernel_calls().render - renders, api.ui_frames().full - before }, { 1, 1 }, word .. ": one whole frame")
+    local win = paw.layout.current()
+    eq(paw.ui.instance_of(win).kernel_declined, nil, word .. ": the kernel drew the rows")
   end
 end)
 

@@ -24,6 +24,7 @@ local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local A = require("paw.address")
 local type types = require("paw.types")
+local described = require("paw.view")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
@@ -425,8 +426,35 @@ local function normalize(ns: string, doc: Document, d: Published): Diagnostic
   return out
 end
 
+--- The marks of the arrange view: the sign of the worst severity at the
+--- end of each clip that a diagnostic is about.
+local function clip_marks()
+  local worst: {integer: integer} = {}
+  for _, docs in pairs(store) do
+    for _, list in pairs(docs) do
+      for _, d in ipairs(list) do
+        if d.clip then
+          worst[d.clip] = math.min(worst[d.clip] or 4, d.severity)
+        end
+      end
+    end
+  end
+  local marks: {types.ViewMark} = {}
+  for clip, severity in pairs(worst) do
+    marks[#marks + 1] = {
+      clip = clip,
+      text = severity == 1 and paw.draw.g.error or paw.draw.g.warn,
+      style = M.group("Diagnostic", severity),
+      place = "end",
+    }
+  end
+  table.sort(marks, function(a: types.ViewMark, b: types.ViewMark): boolean return a.clip < b.clip end)
+  described.set_marks("arrange", "diagnostics", #marks > 0 and {priority = 30, marks = marks} or nil)
+end
+
 local function changed(ns: string, doc: Document)
   M.revision = M.revision + 1
+  clip_marks()
   events.emit(M.changed, {namespace = ns, document = doc, clip = doc is integer and doc or nil})
   api.ui_redraw()
 end
@@ -1034,24 +1062,10 @@ local function sign(buf: contracts.Buf, x: integer, y: integer, room: integer, s
   end
 end
 
--- What the arrange view, the mixer and the devices view show, as layers of
--- theirs (`paw.ui.layer`), so that other modules' marks go beside them.
-paw.ui.layer(
-  "arrange",
-  "clip",
-  "diagnostics",
-  30,
-  function(c: PartLayer)
-    if c.width < 3 or not next(store) then
-      return
-    end
-    local worst = M.worst(A.clip(c.clip.id))
-    if worst then
-      c.buf:text(c.width - 1, 0, worst == 1 and g().error or g().warn, M.group("Diagnostic", worst))
-    end
-  end,
-  function(): boolean return next(store) ~= nil end
-)
+-- What the mixer and the devices view show, as layers of theirs
+-- (`paw.ui.layer`), so that other modules' marks go beside them. The arrange
+-- view shows a sign at the end of each clip that a diagnostic is about, as
+-- marks that the kernel keeps (`paw.view.set_marks`).
 -- A sign in the part column (paw/partcolumn.tl), as in Neovim's sign
 -- column: the worst said of the part, its devices, its sends or its clips.
 -- Its glyphs (`error`, `warn`) and styles (`error`, `warn`) can be set

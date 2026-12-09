@@ -174,6 +174,9 @@ local record M
   out: {string: string}
   --- The gestures that the pieces of the core start.
   gestures: Gestures
+  --- The marks on each part (`paw.view.set_marks`) for the frame that the
+  --- arrange view draws in Lua, by part.
+  part_marks: {integer: {types.ViewMark}}
   define: function(name: string, spec: Head): Head
   builtin: function(name: string, spec: Head): Head
   remove: function(name: string)
@@ -194,6 +197,7 @@ local record M
 end
 M.draws = 0
 M.out = {}
+M.part_marks = {}
 M.gestures = {}
 
 local limit_ms = options.define("head_limit", 5, {min = 0})
@@ -819,6 +823,20 @@ function M.draw(row: Row): {Hit}
   end
   -- What other modules mark on the head: `x` is the free column before
   -- the name, in the columns of `buf`.
+  local marks = M.part_marks[row.id]
+  if marks then
+    local x = 1 + mark_at
+    local box = buf:sub(x, row.y, buf.width - x, 1)
+    for _, m in ipairs(marks) do
+      local text = m.text or ""
+      if m.place == "over" then
+        box:fill(0, 0, box.width, 1, nil, m.style)
+      end
+      if text ~= "" then
+        box:text(m.place == "end" and box.width - api.str_width(text) or 0, 0, text, m.style)
+      end
+    end
+  end
   if paw.ui.painting("arrange", "header") then
     paw.ui.paint(
       "arrange", "header", {buf = buf, x = 1 + mark_at, y = row.y, width = buf.width, height = row.h, part = row.id}
