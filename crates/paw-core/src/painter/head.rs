@@ -634,7 +634,7 @@ pub(crate) struct HeadCells {
     /// The cell of the level at the audio input of the part.
     pub input: Option<Rect>,
     /// The column where a mark on the part goes (`paw.view.set_marks`):
-    /// the column before the name of the part, in the cells of the head.
+    /// the column of the name of the part, in the cells of the head.
     pub name_at: Option<i32>,
 }
 

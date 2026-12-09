@@ -84,7 +84,9 @@ end
 --- clip, a mark on a part on the first line of its head, before the name,
 --- and a mark on a time down the timeline from the first part to the
 --- master. `place` puts the text at the first cell (`start`), at the last
---- cell (`end`), or colors each cell (`over`). The kernel draws the marks
+--- cell (`end`), or colors each cell (`over`). The text shows whole or
+--- not at all: only when the cells of the clip, the head or the time hold
+--- it, and a clip keeps 2 more cells of its own. The kernel draws the marks
 --- on each frame, with no call to Lua, also when the cursor moves.
 ---
 --- ```lua

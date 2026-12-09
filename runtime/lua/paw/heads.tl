@@ -832,7 +832,7 @@ function M.draw(row: Row): {Hit}
       if m.place == "over" then
         box:fill(0, 0, box.width, 1, nil, m.style)
       end
-      if text ~= "" then
+      if text ~= "" and api.str_width(text) <= box.width then
         box:text(m.place == "end" and box.width - api.str_width(text) or 0, 0, text, m.style)
       end
     end

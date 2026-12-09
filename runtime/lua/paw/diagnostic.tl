@@ -433,8 +433,10 @@ local function clip_marks()
   for _, docs in pairs(store) do
     for _, list in pairs(docs) do
       for _, d in ipairs(list) do
-        if d.clip then
-          worst[d.clip] = math.min(worst[d.clip] or 4, d.severity)
+        local p = A.parse(d.location.uri)
+        local clip = p and p.clip
+        if clip then
+          worst[clip] = math.min(worst[clip] or 4, d.severity)
         end
       end
     end
@@ -1063,9 +1065,7 @@ local function sign(buf: contracts.Buf, x: integer, y: integer, room: integer, s
 end
 
 -- What the mixer and the devices view show, as layers of theirs
--- (`paw.ui.layer`), so that other modules' marks go beside them. The arrange
--- view shows a sign at the end of each clip that a diagnostic is about, as
--- marks that the kernel keeps (`paw.view.set_marks`).
+-- (`paw.ui.layer`), so that other modules' marks go beside them.
 -- A sign in the part column (paw/partcolumn.tl), as in Neovim's sign
 -- column: the worst said of the part, its devices, its sends or its clips.
 -- Its glyphs (`error`, `warn`) and styles (`error`, `warn`) can be set

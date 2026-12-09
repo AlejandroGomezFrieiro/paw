@@ -191,7 +191,7 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   end
 end)
 
-test("a change of the marks of a layer or of a part of a kind draws one whole frame", function()
+test("a change of the marks of a layer, or of the name of a part of a kind, draws one whole frame", function()
   local changes = {
     marks = function(parts)
       paw.view.set_marks(
@@ -212,6 +212,20 @@ test("a change of the marks of a layer or of a part of a kind draws one whole fr
     eq({ api.kernel_calls().render - renders, api.ui_frames().full - before }, { 1, 1 }, word .. ": one whole frame")
     local win = paw.layout.current()
     eq(paw.ui.instance_of(win).kernel_declined, nil, word .. ": the kernel drew the rows")
+  end
+end)
+
+test("a kind of part that is defined or removed between keys asks for a whole frame", function()
+  song()
+  T.after(function() paw.kinds.remove("part", "kit") end)
+  for _, change in ipairs({
+    function() paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" }) end,
+    function() paw.kinds.remove("part", "kit") end,
+  }) do
+    T.input({})
+    eq(api.ui_whole_asked(), false, "no whole frame is asked for after the frame")
+    change()
+    eq(api.ui_whole_asked(), true, "the change asks for a whole frame")
   end
 end)
 

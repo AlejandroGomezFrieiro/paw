@@ -425,7 +425,6 @@ local function mark_edges()
 end
 mark_edges()
 
--- A change made elsewhere (undo, loading) draws the lines again.
 paw.on("sections.changed", mark_edges)
 
 return M

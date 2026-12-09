@@ -379,8 +379,6 @@ impl PaintWindow {
     }
 }
 
-/// Draw the rows of `paint` on the grid, or nothing when the painter
-/// declines the window.
 /// Put the heads and the timelines of `rows` on `grid`, from the columns
 /// of the heads and of the timelines and the first line of the window
 /// `at`, each in its area of `areas`.
@@ -394,6 +392,8 @@ fn put_rows(grid: &mut crate::grid::Grid, rows: &[PaintedRow], at: (i32, i32, i3
     }
 }
 
+/// Draw the rows of `paint` on the grid, or nothing when the painter
+/// declines the window.
 fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> PaintedWindow {
     let declined = |decline: Decline| PaintedWindow::declined(decline.to_string());
     let map = super::rows::row_map(sh, paint.window);

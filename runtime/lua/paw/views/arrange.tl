@@ -804,10 +804,14 @@ end
 --- Draw the mark `m` on the cells of `box`, `lines` lines tall, where what
 --- it is on takes the columns from `from` up to `to` (they can be out of
 --- the box): `over` gives each cell its style, and the text goes at the
---- first column, or ends at the last for `end`. The painter of the kernel
+--- first column, or ends at the last for `end`. The text shows only when
+--- those columns hold it and `margin` more columns. The painter of the kernel
 --- draws the same (crates/paw-core/src/painter/marks.rs).
-local function draw_mark(box: Buf, from: integer, to: integer, lines: integer, m: types.ViewMark)
+local function draw_mark(box: Buf, from: integer, to: integer, lines: integer, m: types.ViewMark, margin: integer)
   local text = m.text or ""
+  if api.str_width(text) + margin > to - from then
+    text = ""
+  end
   local at = from
   if m.place == "over" then
     box:fill(0, 0, box.width, lines, nil, m.style)
@@ -823,7 +827,7 @@ end
 --- columns wide.
 local function clip_marks(box: Buf, width: integer, id: integer)
   for _, m in ipairs(frame_marks.clips[id] or {}) do
-    draw_mark(box, 0, width, 1, m)
+    draw_mark(box, 0, width, 1, m, 2)
   end
 end
 
@@ -836,7 +840,7 @@ local function time_marks(lanes: Buf, ax: Axis, top: integer, bottom: integer)
     local x = math.max(0, first)
     local w = math.min(after, lanes.width) - x
     if w > 0 and bottom > top then
-      draw_mark(lanes:sub(x, top, w, bottom - top), first - x, after - x, bottom - top, m)
+      draw_mark(lanes:sub(x, top, w, bottom - top), first - x, after - x, bottom - top, m, 0)
     end
   end
 end
