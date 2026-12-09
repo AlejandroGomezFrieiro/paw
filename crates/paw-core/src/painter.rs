@@ -399,9 +399,7 @@ impl RowPainter {
         let shown = {
             let mut hash = FxHasher::default();
             (row.name, colour, role).hash(&mut hash);
-            if part.input().is_some() {
-                session.input_device().hash(&mut hash);
-            }
+
             hash.finish()
         };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);

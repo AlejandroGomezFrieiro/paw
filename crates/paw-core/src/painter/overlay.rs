@@ -9,6 +9,7 @@
 //! into Lua.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use paw_scene::props::Jump;
 
@@ -246,29 +247,40 @@ pub(crate) struct InputLevel {
     pub rect: Rect,
     pub clip: Rect,
     pub channels: InputChannels,
-    pub dot: String,
-    pub eighths: Vec<String>,
+    /// The dot of a quiet input, then the blocks of one to eight eighths.
+    pub glyphs: Arc<[String]>,
 }
 
 impl InputLevel {
     /// Draw the cell with the linear `level` of now on `grid`.
     pub(crate) fn draw(&self, grid: &mut Grid, level: f32, styles: &dyn Fn(&str) -> Style) {
-        let (glyph, style) = if level <= FLOOR {
-            (self.dot.as_str(), "PartIndex")
-        } else {
-            let at = input_eighths(level);
-            (self.eighths.get(at - 1).map_or(" ", String::as_str), "Input")
-        };
-        grid.text(self.clip, self.rect.x, self.rect.y, glyph, styles(style));
+        let at = input_eighths(level);
+        let glyph = self.glyphs.get(at).map_or(" ", String::as_str);
+        grid.text(self.clip, self.rect.x, self.rect.y, glyph, styles(if at == 0 { "PartIndex" } else { "Input" }));
     }
 }
 
-/// How many eighths of a cell the level `level` (over -60 dB) fills, from
-/// 1 to 8.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the count is clamped from 1 to 8")]
+/// How many eighths of a cell the linear level `level` fills: 0 at or
+/// under -60 dB, else 1 to 8, one for each 7.5 dB over -60 dB.
 fn input_eighths(level: f32) -> usize {
-    let db = 20.0 * f64::from(level).log10();
-    (((db + 60.0) / 60.0 * 8.0).floor() + 1.0).clamp(1.0, 8.0) as usize
+    if level <= FLOOR {
+        return 0;
+    }
+    let over = (20.0 * f64::from(level).log10() + 60.0) / 7.5;
+    1 + (1..8).filter(|&step| over >= f64::from(step)).count()
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::input_eighths;
+
+    #[test]
+    fn an_input_level_fills_an_eighth_of_a_cell_for_each_step_of_7_5_db() {
+        let levels = [(0.0, 0), (0.001, 0), (0.001_01, 1), (0.0023, 1), (0.0024, 2), (0.42, 7), (0.5, 8), (1.0, 8), (4.0, 8)];
+        for (level, eighths) in levels {
+            assert_eq!(input_eighths(level), eighths, "the eighths of the level {level}");
+        }
+    }
 }
 
 /// What moves on its own over a window that the painter drew: a live part

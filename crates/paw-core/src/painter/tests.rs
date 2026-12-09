@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::{BackendChoice, BackendOptions, TestInput, TestSignal};
 use paw_scene::props::Jump;
 use serde_json::json;
 
@@ -117,6 +117,12 @@ fn a_row_is_drawn_again_only_when_what_it_shows_changes() {
     assert_eq!(paint(&mut painter, &session, &all), 1, "a solo, which only its own row shows");
     patch(&mut session, reverb, json!({ "name": "Hall" }));
     assert_eq!(paint(&mut painter, &session, &all), 3, "a name that a send of another part shows");
+    patch(&mut session, bass, json!({ "input": "1" }));
+    assert_eq!(paint(&mut painter, &session, &all), 1, "an input");
+    let signal = TestSignal::Sine { frequency: 440.0, level: -12.0 };
+    let test_input = Some(TestInput { signal, channels: 2 });
+    session.engine_restart(&BackendOptions { backend: BackendChoice::Null, test_input, ..Default::default() }).expect("the engine opens a test input");
+    assert_eq!(paint(&mut painter, &session, &all), 3, "another input device: the restart of the engine changes each part");
 }
 
 fn clip(session: &mut Session, part: Id, value: serde_json::Value) -> Id {

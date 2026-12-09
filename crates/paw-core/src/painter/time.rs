@@ -188,6 +188,12 @@ mod tests {
         let after = TimeAxis::new(13.0, 2.0, &FOLDS);
         assert_eq!((after.x_of(13.0), after.x_of(20.0), after.beat_of(0.0).to_bits()), (0, 14, 13f64.to_bits()), "a left edge after a fold");
         assert_eq!(TimeAxis::plain(3.0, 2.0).x_of(5.0), 4, "an axis with no fold");
+        let touching = [Jump(0.0, 4.0, 1.0), Jump(4.0, 8.0, 1.0)];
+        let axis = TimeAxis::new(0.0, 2.0, &touching);
+        let cells: Vec<i32> = [0.0, 3.0, 4.0, 5.0, 8.0].into_iter().map(|beat| axis.x_of(beat)).collect();
+        assert_eq!(cells, [0, 0, 2, 2, 4], "a fold at beat 0 and a fold that touches it");
+        let beats: Vec<f64> = [0.0, 2.0, 4.0].into_iter().map(|x| axis.beat_of(x)).collect();
+        assert_eq!(beats, [0.0, 4.0, 8.0], "the beats of the columns of two folds that touch");
     }
 
     #[test]

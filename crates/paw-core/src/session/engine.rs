@@ -578,17 +578,11 @@ impl Session {
             .fold(0.0, f32::max)
     }
 
-    /// The input device as a head names it: its name and its count of
-    /// channels, which change when the engine opens another device.
-    pub(crate) fn input_device(&self) -> (&str, u32) {
-        let info = &self.engine.stream.info;
-        (&info.input_device, info.input_channels)
-    }
-
     /// The short name of the input device for a part head, `input` for a
     /// device with no name, none when the engine has no input channel.
     pub(crate) fn input_device_short(&self) -> Option<String> {
-        let (name, channels) = self.input_device();
+        let info = &self.engine.stream.info;
+        let (name, channels) = (&info.input_device, info.input_channels);
         (channels > 0).then(|| short_device_name(name).unwrap_or_else(|| "input".to_owned()))
     }
 

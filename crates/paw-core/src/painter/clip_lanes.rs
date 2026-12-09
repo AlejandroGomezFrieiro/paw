@@ -177,12 +177,6 @@ fn source_head(part: &Part, lane: &ClipLane, row: ClipRow, width: u16, stripe: &
     HeadCells { cells, hits: Vec::new(), meter: None, input: None }
 }
 
-/// The cells of the row of the clip lane `lane` of the part of `row`.
-///
-/// # Errors
-///
-/// The lane or its part is gone, a producer may write the lane, or the
-/// lane has modifiers.
 /// Decline a clip of a take or source lane that a time fold cuts or
 /// hides: the view draws each piece of it with its own edges.
 fn whole(clip: &Clip, timeline: &Timeline) -> Result<(), Decline> {
@@ -190,6 +184,12 @@ fn whole(clip: &Clip, timeline: &Timeline) -> Result<(), Decline> {
     if pieces.len() == 1 && pieces[0] == (clip.start, clip.start + clip.length) { Ok(()) } else { Err(Decline::FoldedLane) }
 }
 
+/// The cells of the row of the clip lane `lane` of the part of `row`.
+///
+/// # Errors
+///
+/// The lane or its part is gone, a producer may write the lane, or the
+/// lane has modifiers.
 pub(crate) fn source_row(row: ClipRow, lane: Id, head_width: u16, timeline: &Timeline, session: &Session, sources: &Sources) -> Result<RowCells, Decline> {
     let (part, colour) = part_of(row, session, sources)?;
     let lane = part.clip_lanes().find(|l| l.id.get() == lane).ok_or(Decline::NoPart)?;

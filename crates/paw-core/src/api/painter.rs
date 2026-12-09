@@ -592,11 +592,12 @@ fn meters_of(painted: &[PaintedRow], paint: &PaintWindow, at: (i32, i32), clip: 
 /// heads from the column and the line `at` of the screen.
 fn inputs_of<'a>(painted: &'a [PaintedRow], project: &'a Project, at: (i32, i32), clip: Rect, look: &'a Look) -> impl Iterator<Item = InputLevel> + 'a {
     let (heads_x, y) = at;
+    let glyphs: Arc<[String]> = std::iter::once(look.dot.clone()).chain(look.eighths.iter().cloned()).collect();
     painted.iter().filter_map(move |row| {
         let cell = row.head.input?;
         let channels = project.part(row.row.part)?.input()?;
         let rect = Rect { x: heads_x + 1 + cell.x, y: y + row.row.y + cell.y, w: cell.w, h: cell.h };
-        Some(InputLevel { rect, clip, channels, dot: look.dot.clone(), eighths: look.eighths.clone() })
+        Some(InputLevel { rect, clip, channels, glyphs: Arc::clone(&glyphs) })
     })
 }
 
@@ -634,7 +635,7 @@ fn scope_fills(scope: Span, boxes: &[Rect], place: Place<'_>) -> Vec<Fill> {
 fn show_meters(sh: &Shared, meters: Vec<LiveOverlay>, overlays: Overlays) -> usize {
     match overlays {
         Overlays::Kept => 0,
-        Overlays::Live | Overlays::Cells => meters.into_iter().filter(|meter| show_live(sh, meter.clone(), overlays == Overlays::Live)).count(),
+        Overlays::Live | Overlays::Cells => meters.into_iter().map(|meter| show_live(sh, meter, overlays == Overlays::Live)).filter(|&live| live).count(),
     }
 }
 

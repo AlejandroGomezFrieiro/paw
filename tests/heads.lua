@@ -638,9 +638,9 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "outer", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Notes", 0 }, visual = "Vjzf" },
-    -- the folds of the axis left out; a piece of a clip cut at a fold
-    -- without its `‹`; the cursor on a fold drawn on each row
-    { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } } },
+    { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } }, name = "a clip cut at a fold" },
+    { width = 120, height = 3, zoom = 2, folds = { { 0, 3 } }, playhead = 1, name = "a fold at beat 0" },
+    { width = 120, height = 3, zoom = 2, folds = { { 2, 4 }, { 4, 7 } }, playhead = 9, name = "two folds that touch" },
     {
       width = 120,
       height = 3,
@@ -658,6 +658,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
       cursor = { "Notes", 8 },
     },
     { width = 100, height = 2, zoom = 1.5, folds = { { 1, 3 } }, ascii = true, loop = { 2, 9 }, playhead = 2 },
+    { width = 100, height = 2, zoom = 1.5, folds = { { 1, 3 } }, playhead = 5, name = "the playhead after a fold" },
     {
       width = 120,
       height = 3,
@@ -670,9 +671,14 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 4, zoom = 2, folds = { { 2, 6 } }, lanes = true },
     { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } }, group = "folded", cursor = { "Vox", 0 } },
     { width = 120, height = 3, zoom = 2, folds = { { 4, 10 } }, group = "open", cursor = { "Band", 2 } },
-    -- a block without its overview, its bars or the names of its parts,
-    -- the cursor on a block not on its top edge
-    { width = 120, height = 3, zoom = 2, folds = { { 2, 12, parts = { "Notes", "Audio" } } }, cursor = { "Notes", 3 } },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      folds = { { 2, 12, parts = { "Notes", "Audio" } } },
+      cursor = { "Notes", 3 },
+      name = "the cursor inside a block",
+    },
     { width = 120, height = 1, zoom = 2, folds = { { 2, 12, parts = { "Notes", "Audio", "Vox", "Empty" } } } },
     { width = 60, height = 2, zoom = 3, folds = { { 0, 6, parts = { "Audio" }, name = "Intro" } }, ascii = true },
     {
@@ -686,6 +692,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
   for _, case in ipairs(cases) do
     local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
     if case.playhead then what = what .. ", the playhead at " .. case.playhead end
+    if case.name then what = what .. ", " .. case.name end
     for _, key in ipairs({
       "scroll",
       "ascii",
