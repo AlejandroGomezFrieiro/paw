@@ -564,3 +564,16 @@ fn a_listener_of_every_event_hears_the_events_of_a_key_but_not_the_moves_of_the_
         assert_eq!((states.listens(name), states.listens_or_every(name)), (listens, or_every), "{name} with listeners of {patterns:?}");
     }
 }
+
+#[test]
+fn the_rows_of_the_windows_of_the_mixer_are_bounded() {
+    let mut states = ViewStates::default();
+    let max = WindowId::try_from(MIXER_ROWS_MAX).expect("a small bound");
+    assert!((0..max).all(|window| states.set_mixer_row(window, "pan".to_owned())), "windows under the bound keep a row");
+    assert!(!states.set_mixer_row(max, "pan".to_owned()), "a new window over the bound keeps none");
+    assert!(states.set_mixer_row(0, "mute".to_owned()), "a window that has a row can change it");
+    assert!(states.copy_mixer_row(0, 1), "a copy into a window that has a row");
+    assert!(!states.copy_mixer_row(0, max), "a copy into a new window over the bound");
+    states.forget_mixer_row(3);
+    assert!(states.set_mixer_row(max, "pan".to_owned()), "a window that closed makes room");
+}

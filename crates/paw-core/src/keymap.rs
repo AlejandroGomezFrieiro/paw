@@ -35,7 +35,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use actions::{Action, Over, part_of, set_part, set_tick};
+pub(crate) use actions::{Action, MixerMotion, Over, part_of, set_part, set_tick};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
 pub(crate) use registers::{Change, Registers};
 pub(crate) use roll::{Aimed, RollMotion, RollNative, RollTarget, aim, pitch_moved, roll_cursor_at};
