@@ -365,3 +365,34 @@ fn a_note_is_picked_by_its_region_and_its_selection() {
         assert_eq!(region.picks(selected.then_some(&chosen), clip, 7, 60, 1.0), want, "{what}");
     }
 }
+
+#[test]
+fn a_change_of_the_value_of_a_note_finds_the_note_in_the_clips_of_the_roll_and_keeps_its_range() {
+    let rows: [(i64, f64, NoteValue, i32, &str, &str); 7] = [
+        (60, 0.5, NoteValue::Pitch(2), 0, "62@0+1 64@1+1 67@2.5+1", "62@0+1"),
+        (64, 1.0, NoteValue::Pitch(100), 0, "60@0+1 127@1+1 67@2.5+1", "62@0+1"),
+        (60, 0.0, NoteValue::Pitch(-100), 0, "0@0+1 64@1+1 67@2.5+1", "62@0+1"),
+        (65, 4.0, NoteValue::Pitch(1), 3, "60@0+1 64@1+1 67@2.5+1", "63@0+1"),
+        (62, 4.0, NoteValue::Pitch(1), 3, "60@0+1 64@1+1 67@2.5+1", "62@0+1"),
+        (61, 0.0, NoteValue::Pitch(1), 0, "60@0+1 64@1+1 67@2.5+1", "62@0+1"),
+        (67, 3.4, NoteValue::Pitch(-1), 0, "60@0+1 64@1+1 66@2.5+1", "62@0+1"),
+    ];
+    for (pitch, beat, change, shift, a, b) in rows {
+        let mut song = song();
+        let clips = song.both(shift);
+        let changed = song.session.roll_note_value(&clips, pitch, beat, change).expect("the change");
+        assert_eq!((song.notes(song.a), song.notes(song.b)), (a.to_owned(), b.to_owned()), "{change:?} on {pitch} at {beat}, b shifted by {shift}");
+        assert_eq!(changed, a != "60@0+1 64@1+1 67@2.5+1" || b != "62@0+1", "whether a note changed: {change:?} on {pitch} at {beat}");
+    }
+}
+
+#[test]
+fn a_change_of_the_velocity_of_a_note_stays_from_1_to_127() {
+    for (by, want) in [(10, 110), (100, 127), (-99, 1), (-200, 1)] {
+        let mut song = song();
+        let clips = song.only_a();
+        assert!(song.session.roll_note_value(&clips, 60, 0.0, NoteValue::Velocity(by)).expect("the change"), "a note changed");
+        let velocity = song.session.doc.clip_notes(song.a).expect("notes")[0].velocity.0;
+        assert_eq!(velocity, want, "the velocity after {by}");
+    }
+}

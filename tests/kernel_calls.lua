@@ -1541,3 +1541,84 @@ test("the key after a message of the piano roll takes the message away with no L
   local calls = T.input("l")
   eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
 end)
+
+--- The notes of the clip of the roll as `pitch@start/velocity`, in order,
+--- and the pitch of the cursor.
+local function notes_and_cursor(roll)
+  local notes = {}
+  for _, n in ipairs(paw.parts()[1]:clips()[1]:notes()) do
+    notes[#notes + 1] = ("%d@%g/%d"):format(n.pitch, n.start, n.velocity)
+  end
+  table.sort(notes)
+  return { table.concat(notes, " "), roll.pitch }
+end
+
+for _, row in ipairs({
+  { "+" },
+  { "-" },
+  { "3+" },
+  { "<C-a>" },
+  { "2<C-x>" },
+  { "]" },
+  { "[" },
+  { "5]", what = "] with a count stops at the loudest" },
+  { "20[", what = "[ with a count stops at the softest" },
+  { "+", what = "on a row with no note", pitch = 70 },
+  { "+", what = "at the highest pitch", notes = { { pitch = 127, start = 0, length = 1 } }, pitch = 127 },
+  { "-", what = "on the second note of a chord", pitch = 62, beat = 1 },
+}) do
+  local keys = row[1]
+  local what = row.what or keys
+  test("a key of the value of a note in the piano roll runs in the kernel as in Lua: " .. what, function()
+    local function ready()
+      local roll = roll_on_riff(false, row.notes or ROLL_NOTES)
+      roll.pitch = row.pitch or 60
+      roll.tick = (4 + (row.beat or 0)) * paw.timegrid.TPQ
+      roll.want = roll.tick
+      return roll
+    end
+    local roll = ready()
+    local before = notes_and_cursor(roll)
+    T.keys(keys)
+    local lua = notes_and_cursor(roll)
+    roll = ready()
+    local calls = T.input(keys)
+    eq({ notes_and_cursor(roll), calls.key }, { lua, 0 }, what .. ": the kernel does what Lua does, with no key call")
+    if lua[1] ~= before[1] then
+      T.input("u")
+      eq(notes_and_cursor(roll)[1], before[1], what .. ": one u puts the note back")
+    end
+  end)
+end
+
+--- Each row: the keys before, the keys of the undo tree, the parts left,
+--- and what the message says.
+for _, case in ipairs({
+  { "ggdd", "u", 3, "undid Delete" },
+  { "ggdddd", "2u", 3, "undid Delete, Delete" },
+  { "ggddu", "<C-r>", 2, "redid Delete" },
+  { "999u", "u", 0, "nothing to undo" },
+  { "ggddu", "3<C-r>", 2, "redid Delete" },
+}) do
+  test("u and Ctrl-r run in the kernel and say what they moved: " .. case[1] .. " then " .. case[2], function()
+    song()
+    api.undo_checkpoint()
+    T.input(case[1])
+    local calls = T.input(case[2])
+    eq(
+      { #paw.parts(), calls.key, paw.ui.message and paw.ui.message.text },
+      { case[3], 0, case[4] },
+      case[1] .. " then " .. case[2]
+    )
+  end)
+end
+
+test("u goes to Lua while a listener hears the undo", function()
+  song()
+  T.input("ggdd")
+  local heard = 0
+  local handle = paw.on("undo", function() heard = heard + 1 end)
+  local calls = T.input("u")
+  paw.off(handle)
+  eq({ calls.key, heard, #paw.parts() }, { 1, 1, 3 }, "a listener of undo hears u")
+end)

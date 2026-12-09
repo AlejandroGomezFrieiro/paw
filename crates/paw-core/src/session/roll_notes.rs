@@ -404,6 +404,17 @@ impl PutPlan {
     }
 }
 
+/// A change of the value of one note in the piano roll, as `view:change`
+/// of the roll makes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoteValue {
+    /// The pitch that the roll shows, this many semitones higher, kept in
+    /// the MIDI range.
+    Pitch(i32),
+    /// The velocity, this much louder, kept from 1 to 127.
+    Velocity(i32),
+}
+
 impl Session {
     /// The notes of `clip` that `region` holds, at the pitches that the
     /// roll shows, and only the notes of `chosen` when it is given
@@ -419,6 +430,32 @@ impl Session {
                 region.picks(chosen, Some(clip.clip), note.id, pitch, note.start).then(|| Shown { place, note: Note { pitch, ..note.clone() } })
             })
             .collect())
+    }
+
+    /// Change the note of `clips` that the roll shows on `pitch` and that
+    /// sounds at `beat` of the roll by `change`: the note of the first clip
+    /// that has one (`paw.roll_clips.note_in`). False when no clip has a
+    /// note there.
+    pub(crate) fn roll_note_value(&mut self, clips: &[RollClip], pitch: i64, beat: f64, change: NoteValue) -> Result<bool> {
+        for clip in clips {
+            let Ok(stored) = u8::try_from(pitch - i64::from(clip.shift)) else { continue };
+            let Some((place, note)) = self.doc.clip_note_at(clip.clip, stored, beat - clip.offset)? else { continue };
+            let mut set = super::document::notes::NoteChange::default();
+            match change {
+                NoteValue::Pitch(by) => {
+                    let shown = (i32::from(note.pitch) + clip.shift + by).clamp(0, 127);
+                    let stored = u8::try_from(shown - clip.shift).context("the note goes out of the range of MIDI pitches")?;
+                    set.pitch = super::document::values::Patch::Set(stored);
+                }
+                NoteValue::Velocity(by) => {
+                    let louder = u8::try_from((i32::from(note.velocity.0) + by).clamp(1, 127)).unwrap_or(127);
+                    set.velocity = super::document::values::Patch::Set(Velocity(louder));
+                }
+            }
+            self.doc.clip_note_set(clip.clip, place, &set)?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     /// The notes of `region` in `clips` as a register value
