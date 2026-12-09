@@ -179,6 +179,13 @@ impl Binding {
         self.command.as_deref().and_then(Operator::named)
     }
 
+    /// The operator of a text buffer of an operator binding, if the kernel
+    /// has it.
+    pub(crate) fn text_operator(&self) -> Option<crate::textbuf::edit::Operator> {
+        (self.grammar == Grammar::Operator).then_some(())?;
+        self.command.as_deref().and_then(crate::textbuf::edit::Operator::named)
+    }
+
     /// The built-in text object of an object binding, if the kernel has it.
     pub(crate) fn object(&self) -> Option<Object> {
         (self.grammar == Grammar::Object).then_some(())?;

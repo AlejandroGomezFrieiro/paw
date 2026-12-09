@@ -522,7 +522,7 @@ local function follow()
   local kind = buf and buf.state.kind
   local path
   if paw.opt.files_hear and kind and kind.files then
-    local line = t.lines[s.row]
+    local line = t:row(s.row)
     path = line and line.id
   end
   if path ~= heard.path then
@@ -700,7 +700,7 @@ end
 
 files_key("za", function(buf, t, s)
   if not buf.state.kind.tree then return paw.notify("folders open in a tree: `:Files`", "warn") end
-  local line = t.lines[s.row]
+  local line = t:row(s.row)
   local stat = line and line.id and api.fs_stat(line.id)
   if stat and stat.dir then toggle(buf, line.id) end
 end, "Files: open or close the folder")
@@ -741,7 +741,7 @@ files_key("g.", function(buf)
 end, "Files: show or hide the files whose names start with a dot")
 
 files_key("gh", function(buf, t, s)
-  local line = t.lines[s.row]
+  local line = t:row(s.row)
   if not (line and line.id) then return paw.notify("no file on this line to hear", "warn") end
   if not hearable(line.id) then return paw.notify(basename(line.id) .. " is not a sound or MIDI file", "warn") end
   if hear(line.id) then paw.notify("hearing " .. basename(line.id)) end
@@ -755,7 +755,7 @@ end, "Files: hear each sound file as the cursor rests on it, or stop doing so")
 
 -- A new part for the file, or one each for the lines selected.
 files_key("go", function(buf, t, s)
-  local line = t.lines[s.row]
+  local line = t:row(s.row)
   if line and line.id then place(line.id, true) end
 end, "Files: bring the file in on a new part")
 files_key("go", function(buf, t, s)
@@ -763,7 +763,7 @@ files_key("go", function(buf, t, s)
   paw.keymap.set_mode("n")
   if not region then return end
   for row = region.r0, region.r1 do
-    local line = t.lines[row]
+    local line = t:row(row)
     if line and line.id and not (api.fs_stat(line.id) or {}).dir then place(line.id, true) end
   end
 end, "Files: bring each file selected in on a part of its own", "x")

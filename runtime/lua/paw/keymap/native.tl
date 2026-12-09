@@ -8,10 +8,12 @@
 --- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`), the operators `d` and `y` with a motion of the
 --- piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
---- both views, `+`, `-`, `[` and `]` on a note of the piano roll, `u`
+--- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
 --- and `Ctrl-r`, and the actions over the boxes of a window that shows a
 --- surface (`box.*`, `surface.scroll`; paw/defaults/surface.tl) run with
---- no call into Lua.
+--- no call into Lua. In a text buffer, so do its
+--- motions (`w`, `b`, `e`, `j`, `k`), the edits of normal mode (`x`, `X`,
+--- `J`, `~`, `p`, `P`, `u`, `<C-r>`, `<C-a>`, `<C-x>`) and `dd`, `yy`.
 --- Each other key goes to Lua, which goes on from the keys that wait in
 --- the kernel (`paw.keymap.dispatch`). The kernel puts the places that
 --- the built-in actions jump from on the jump list of the view.
@@ -20,7 +22,6 @@
 local api = require("paw.api")
 local keymap = require("paw.keymap")
 local options = require("paw.options")
-local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type CursorModule = require("paw.cursor")
@@ -54,20 +55,21 @@ local record M
   --- view in the window `window`, when they changed (paw/heads.tl sets
   --- it): the kernel puts the scope of the cursor's row first.
   head_scopes: function(window: integer)
+  --- The text buffer of the focused window and the window, when the
+  --- kernel can take its keys (paw/textbuf.tl sets it). Nil when it cannot.
+  text: function(): integer, integer
 end
 
 --- True when the kernel can take the keys of the arrange view: it has
---- the keyboard, with no float, no hover and no grab, no bound of time and
---- no part that a pinned window gives in place of the cursor. The kernel
---- reads the rows, the folds of time and the blocks of its window from the
---- row map. While the window folds time or has a closed block, it moves
---- the cursor and gives the operators, the edits and visual mode to Lua.
+--- the keyboard, with no float, no hover and no grab, and no part that a
+--- pinned window gives in place of the cursor. The kernel reads the rows,
+--- the folds of time, the blocks and the time of the scope of its window
+--- from the row map. While the window folds time, has a closed block or
+--- shows a scope with an end in time, it moves the cursor and gives the
+--- operators, the edits and visual mode to Lua.
 local function plain_arrange(): boolean
   local ui = paw.ui
   if ui.focused ~= "arrange" or ui.float or ui.hovered or ui.grabber then
-    return false
-  end
-  if timegrid.bounds and timegrid.bounds() then
     return false
   end
   return not (paw.cursor.lens and paw.cursor.lens())
@@ -104,12 +106,16 @@ function M.shape(): types.Native
   if not win and M.roll then
     roll = M.roll()
   end
+  local text, text_window: integer, integer
+  if not (win or roll) and M.text then
+    text, text_window = M.text()
+  end
   local mixer: types.MixerNative
-  local rows = not (win or roll) and M.mixer and M.mixer() and paw.scope.window()
+  local rows = not (win or roll or text) and M.mixer and M.mixer() and paw.scope.window()
   if rows then
     mixer = {window = M.mixer()}
   end
-  if not (win or roll or mixer) then
+  if not (win or roll or text or mixer) then
     return nil
   end
   if win and M.head_scopes then
@@ -119,11 +125,12 @@ function M.shape(): types.Native
   local focused = paw.ui.focused
   return {
     roll = roll,
+    text = text and {buffer = text} or nil,
     scopes = win and keymap.view_scopes() or keymap.scopes(),
     hint_delay = opt.hint_delay,
     wait_draws_all = status and (status.winbar(focused, true) or status.winbar(focused, false)) and true or false,
     view = focused,
-    window = win and win.id or rows and rows.id or M.roll_window(),
+    window = win and win.id or text_window or rows and rows.id or M.roll_window(),
     mixer = mixer,
     ripple = opt.ripple,
     clip_length = opt.clip_length,

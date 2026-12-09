@@ -659,9 +659,8 @@ local function state_of(known: integer): State
   end
   -- What arrives at each part's audio input, armed or not: 0 without one.
   local inputs: {number} = {}
-  local device_levels = paw.audio.levels()
   for i, id in ipairs(ids) do
-    inputs[i] = not songmaster.is(id) and paw.audio.level({input = part_text(id, "input")}, device_levels) or 0
+    inputs[i] = not songmaster.is(id) and paw.audio.level({input = part_text(id, "input")}) or 0
   end
   local num, den = paw.tempo.signature_at(t.position)
   local out: State = {

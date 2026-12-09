@@ -553,3 +553,27 @@ test("insert mode in a text buffer: Ctrl-o runs one motion, operator or command,
     end
   end
 end)
+
+test("a move of the cursor in a long text buffer reads no whole copy of its text", function()
+  start()
+  for i = 1, 30 do
+    paw.add_part({ name = "Part " .. i })
+  end
+  paw.flush()
+  keys(":e paw://parts<CR>")
+  T.settle()
+  T.input("j")
+  local copies = 0
+  for _, name in ipairs({ "textbuf_lines", "textbuf_base" }) do
+    local original = api[name]
+    api[name] = function(...)
+      copies = copies + 1
+      return original(...)
+    end
+    T.after(function() api[name] = original end)
+  end
+  local calls = T.input("jjjjkkjjjjjjjjkkk")
+  eq({ calls.key, copies }, { 0, 0 }, "moves run in the kernel and draw without a copy of the text")
+  T.input("x")
+  eq(copies <= 2, true, "an edit makes the signs again, with one copy of each")
+end)

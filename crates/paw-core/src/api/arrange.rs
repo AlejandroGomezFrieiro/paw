@@ -466,12 +466,13 @@ fn change_to_clip(sh: &Shared, mut at: Cursor, plan: &Plan, name: Option<String>
 /// Run the built-in edit `edit` of the binding `binding`, after the keys of
 /// `typing` and the last key `key` of the seat whose turn it is: what it
 /// leaves to Lua, oldest first. None when the kernel cannot run it: Lua
-/// has no shape for the seat, the window folds time or has a closed block,
-/// or the cursor is on the master or on no row (Lua says why there).
+/// has no shape for the seat, the kernel takes only the motions in the
+/// window (`RowMap::moves_only`), or the cursor is on the master or on no
+/// row (Lua says why there).
 pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, key: &str) -> Option<Vec<Done>> {
     let seat = sh.view_state.borrow().seat();
     let cursor = sh.view_state.borrow().cursor();
-    let shape = super::keymap::shape(sh, seat).filter(|shape| !shape.map.folds_time())?;
+    let shape = super::keymap::shape(sh, seat).filter(|shape| !shape.map.moves_only())?;
     let map = &shape.map;
     let row = {
         let session = sh.session.borrow();
@@ -494,7 +495,7 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
             }
         }
         Edit::Paste | Edit::PasteBefore => Some(paste(sh, edit == Edit::PasteBefore, binding, typing, keys, &shape, cursor)),
-        Edit::DeleteNote | Edit::NotePitch { .. } | Edit::NoteVelocity { .. } | Edit::History { .. } => None,
+        Edit::DeleteNote | Edit::NotePitch { .. } | Edit::NoteVelocity { .. } | Edit::History { .. } | Edit::Text(_) => None,
     }
 }
 

@@ -75,7 +75,7 @@ local record AudioInput
 end
 local record Audio
   levels: function(): {number}
-  level: function(t: AudioInput, levels?: {number}): number
+  level: function(t: AudioInput): number
   load: function(cpu?: number): number
 end
 local record Time
@@ -321,7 +321,6 @@ local function live(): Live
   local peaks: {string: number} = {}
   local clips: {string: boolean} = {}
   local inputs: {string: number} = {}
-  local levels = paw.audio.levels()
   local function round(v: number): number
     return math.floor(v * 10000 + 0.5) / 10000
   end
@@ -335,7 +334,7 @@ local function live(): Live
   local part_input = api.part_get as function(id: integer, key: string): string
   for _, id in ipairs(api.part_list({all = true})) do
     meter(id)
-    inputs[tostring(id)] = round(paw.audio.level({input = part_input(id, "input")}, levels))
+    inputs[tostring(id)] = round(paw.audio.level({input = part_input(id, "input")}))
   end
   -- The master's, as part 0.
   meter(0)

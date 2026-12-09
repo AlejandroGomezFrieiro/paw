@@ -111,18 +111,7 @@ role("keyboard", {
 --- folds of the view (`jumps`).
 local function playhead_column(buf, p)
   local at = p.at
-  if p.jumps then
-    local cut, on = 0, nil
-    for _, j in ipairs(p.jumps) do
-      if p.at <= j[1] then break end
-      if p.at < j[2] then
-        on = j[1] - cut
-        break
-      end
-      cut = cut + j[2] - j[1] - j[3]
-    end
-    at = on or p.at - cut
-  end
+  if p.jumps and #p.jumps > 0 then at = paw.api.fold_view(p.jumps, p.at) end
   local x = paw.axis.cell((at - p.from) * p.per)
   if x < 0 or x >= buf.width or p.at < p.lo or p.at > p.hi then return nil end
   return x

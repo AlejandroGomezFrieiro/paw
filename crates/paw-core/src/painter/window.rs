@@ -41,10 +41,6 @@ pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts
         Some(Decline::Head)
     } else if facts.layers {
         Some(Decline::Layers)
-    } else if map.nest.is_some() {
-        Some(Decline::Nested)
-    } else if map.folds_time() {
-        Some(Decline::Folds)
     } else if facts.bare_names && (!map.fold_rows.is_empty() || map.parts.iter().any(grouped)) {
         Some(Decline::BareNames)
     } else {
