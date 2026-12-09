@@ -21,6 +21,7 @@ local kernel = require("paw.events.kernel")
 local seats = require("paw.seats")
 local type FrontendModule = require("paw.frontend")
 local type SceneModule = require("paw.scene")
+local type types = require("paw.types")
 
 --- A value that a connection sends or is sent, which this module passes on.
 local record Value
@@ -29,13 +30,10 @@ end
 --- A method of the remote API: what the connection `client` sent, and the answer.
 local type Method = function(client: integer, ...: Value): Value
 
---- A connection that watches the state of the frontend: the revision of
---- the project it has, the last tick it was sent, the JSON of each section
---- it was sent, and the milliseconds between two pushes.
+--- A connection that watches the state of the frontend: the milliseconds
+--- between two pushes. The kernel keeps what it was sent
+--- (`paw.api.frontend_push`).
 local record Watcher
-  revision: integer
-  tick: string
-  sent: {string: string}
   interval: number
 end
 
@@ -51,22 +49,6 @@ local record Listener
   client: integer
   patterns: {string}
   watching: boolean
-end
-
---- The parts of the state that only change with the project.
-local record View
-  selected: integer
-  cursor: number
-end
-local record Sections
-  project: {string: Value}
-  lines: {FrontendModule.Line}
-  parts: {FrontendModule.PartState}
-  clips: {FrontendModule.ClipState}
-  devices: {FrontendModule.DeviceState}
-  routing: FrontendModule.Routing | boolean
-  kinds: {string}
-  view: View
 end
 
 -- What this module reads of `paw`, which paw/init.lua makes, and of the
@@ -95,11 +77,7 @@ end
 M.methods = {}
 
 local subs: {integer: {string}} = {} -- connection -> list of event patterns
-local watchers: {integer: Watcher} = {} -- connection -> { revision, tick, sent = { section -> its JSON } }
--- connection -> the number of the last `frontend.state` sent to it. The
--- numbers start at 1 and go up by one for each state. They go on after
--- `frontend.unwatch` and stop when the connection closes.
-local sequence: {integer: integer} = {}
+local watchers: {integer: Watcher} = {}
 local timer: integer
 
 local function matches(pattern: string, name: string): boolean
@@ -195,30 +173,6 @@ M.methods.unsubscribe = function(client: integer, ...: string): {string}
   return keep
 end as Method
 
--- The parts of `paw.frontend.state` that only change with the project, each
--- sent again only when it differs from what the connection last got. The
--- bar and beat lines are a part of their own: they are most of a long
--- song's state and change least.
-local function sections_of(state: FrontendModule.State): Sections
-  local project: {string: Value} = {}
-  for k, v in pairs(state.project as {string: Value}) do
-    project[k] = v
-  end
-  project.lines = nil
-  return {
-    project = project,
-    lines = state.project.lines or {},
-    parts = state.parts or {},
-    clips = state.clips or {},
-    devices = state.devices or {},
-    routing = state.routing or false,
-    kinds = state.kinds,
-    view = {selected = state.selected, cursor = state.cursor},
-  }
-end
-
-local SECTION_KEYS = {"project", "parts", "clips", "devices", "routing", "kinds", "selected", "cursor"}
-
 -- Numbers that tremble (a meter falling towards nothing) are rounded to
 -- what a frontend can show, so that an idle program has nothing new to
 -- say; the engine's load comes steady already (`paw.audio.load`).
@@ -229,44 +183,27 @@ local function steady(list: {number})
 end
 
 --- Send to a connection the changes of the state of the frontend after the
---- last send. Send nothing when nothing changed.
-function M.push(client: integer)
-  local w = watchers[client]
-  if not w then
+--- last send. Send nothing when nothing changed. The kernel keeps what the
+--- connection has (`paw.api.frontend_push`): only the sections that changed
+--- go, with the number of the state. `known` is the revision of the state
+--- to build from (-1 for all of it); else the revision that the connection
+--- has.
+function M.push(client: integer, known?: integer)
+  if not watchers[client] then
     return
   end
-  -- What the window draws is seen from its own seat.
-  local state = seats.within(client, paw.frontend.state, w.revision)
-  local fields = state as {string: Value}
-  local changed: {string: Value}
-  if state.project then
-    w.revision = state.revision
-    for name, value in pairs(sections_of(state) as {string: Value}) do
-      local text = api.json_encode(value)
-      if w.sent[name] ~= text then
-        w.sent[name] = text
-        changed = changed or {}
-        changed[name] = value
-      end
+  -- What the window draws is seen from its own seat, and so is what the
+  -- kernel reads to make the state of a move.
+  local message = seats.within(
+    client,
+    function(): types.FrontendPayload
+      local state = paw.frontend.state(known or api.frontend_known(client))
+      steady(state.levels)
+      steady(state.inputs)
+      return api.frontend_push(client, state as types.FrontendPayload, paw.frontend.kernel_moves())
     end
-    for _, key in ipairs(SECTION_KEYS) do
-      fields[key] = nil
-    end
-  end
-  steady(state.levels)
-  steady(state.inputs)
-  local text = api.json_encode(state)
-  if not changed and text == w.tick then
-    return
-  end
-  w.tick = text
-  fields.sections = changed as Value
-  -- The number goes in after the comparison with the last state, which
-  -- it would make different each time.
-  local seq = (sequence[client] or 0) + 1
-  sequence[client] = seq
-  fields.seq = seq as Value
-  if not api.rpc_push(client, "frontend.state", state) then
+  )
+  if message and not api.rpc_push(client, "frontend.state", message) then
     M.closed(client)
   end
 end
@@ -352,7 +289,8 @@ M.methods["frontend.watch"] = function(client: integer, opts: WatchOptions): boo
     error("only a connection can watch", 0)
   end
   local interval = type(opts) == "table" and tonumber(opts.interval) or 33
-  watchers[client] = {revision = -1, sent = {}, interval = math.max(16, interval)}
+  api.frontend_forget(client, false)
+  watchers[client] = {interval = math.max(16, interval)}
   api.turn_on_redraw("frontend.state", true)
   -- A window has a seat of its own, unless it shares the instance's (one
   -- that started its kernel itself, and is the instance's only face).
@@ -395,11 +333,12 @@ M.methods["frontend.sync"] = function(client: integer): integer
     paw.scene.sync(client)
   end
   M.push(client)
-  return sequence[client] or 0
+  return api.frontend_sequence(client)
 end as Method
 
 M.methods["frontend.unwatch"] = function(client: integer): boolean
   watchers[client] = nil
+  api.frontend_forget(client, false)
   api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
   if not next(watchers) then
     paw.frontend.forget_reads()
@@ -413,7 +352,7 @@ end as Method
 function M.closed(client: integer)
   subs[client] = nil
   sync_relays()
-  sequence[client] = nil
+  api.frontend_forget(client, true)
   if watchers[client] then
     watchers[client] = nil
     api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
