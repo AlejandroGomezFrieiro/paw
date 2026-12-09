@@ -12572,6 +12572,17 @@
       "clip": {
         "$ref": "#/$defs/PaintRect"
       },
+      "context": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollContextAsk"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What the window asks for the notes of other parts behind its\nnotes, or nil when it shows none."
+      },
       "cursor": {
         "$ref": "#/$defs/RollCursorAt"
       },
