@@ -7531,6 +7531,17 @@
     "additionalProperties": false,
     "description": "What Lua alone knows of the focused view of a seat, when the kernel\ncan take its keys. The rows, the parts, the master, the subproject and\nthe time of the window are in its row map (`crate::rows`).",
     "properties": {
+      "cell": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TimeCell"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The grid cell that holds the cursor of the arrange view: a range of\ntime in visual mode ends at its end."
+      },
       "clip_length": {
         "default": 0.0,
         "description": "`paw.opt.clip_length`: the length of the clip that `c` makes on a\nregion with no length, in beats.",
@@ -12520,8 +12531,14 @@
     "type": "object"
   },
   "RollCursorAt": {
-    "description": "Where the cursor of the roll is: its pitch, the first line of its row\nin the grid, its cells along the grid, their highlight group, whether\nthe cell shows (not on a note), the note that shows it in place (its\nclip and its place, from 1), and the ranges of visual mode in the cells\nof the grid.",
+    "description": "Where the cursor of the roll is: its pitch, its beat, the first line of its row\nin the grid, its cells along the grid, their highlight group, whether\nthe cell shows (not on a note), the note that shows it in place (its\nclip and its place, from 1), and the ranges of visual mode in the cells\nof the grid.",
     "properties": {
+      "beat": {
+        "default": 0.0,
+        "description": "The beat of the cursor from the start of the active clip.",
+        "format": "double",
+        "type": "number"
+      },
       "line": {
         "format": "int32",
         "type": "integer"
@@ -12627,7 +12644,7 @@
     "type": "object"
   },
   "RollLane": {
-    "description": "A lane under the grid of the roll: its kind, its cells on the screen\nfrom the left edge of the window, the text of its name, and whether it\nhas the keys. A lane of velocity also has the notes of the active clip\nthat visual mode chose, and the text of their velocities.",
+    "description": "A lane under the grid of the roll: its kind (and the number of the\ncontroller of a lane of control changes), its cells on the screen from\nthe left edge of the window, the text of its name, and whether it has\nthe keys. `chosen` holds what visual mode chose in the active clip: the\nids of the notes for a lane of velocity, with the text of their\nvelocities, or the places of the moves (from 1) for a lane of a\ncontroller. A lane of a controller that has the keys has the cursor of\nits curve. With `pictured`, the pixels of the view show its curve under\nthe cells.",
     "properties": {
       "chosen": {
         "default": [],
@@ -12645,6 +12662,16 @@
           "null"
         ]
       },
+      "cursor": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollLaneCursor"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "focused": {
         "default": false,
         "type": "boolean"
@@ -12655,6 +12682,20 @@
       "name": {
         "type": "string"
       },
+      "number": {
+        "default": null,
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "pictured": {
+        "default": false,
+        "type": "boolean"
+      },
       "place": {
         "$ref": "#/$defs/PaintRect"
       }
@@ -12663,6 +12704,23 @@
       "kind",
       "place",
       "name"
+    ],
+    "type": "object"
+  },
+  "RollLaneCursor": {
+    "description": "The cursor of the curve of a lane: the value of the controller there,\nand its highlight group.",
+    "properties": {
+      "style": {
+        "type": "string"
+      },
+      "value": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "value",
+      "style"
     ],
     "type": "object"
   },
@@ -15700,6 +15758,25 @@
     "required": [
       "c0",
       "c1"
+    ],
+    "type": "object"
+  },
+  "TimeCell": {
+    "additionalProperties": false,
+    "description": "The grid cell that holds the cursor, as Lua read it at the end of its\nlast turn: the tick of the cursor, and the tick of the next line of the\ngrid after it. A range of time in visual mode ends at the end of the\ncell of its later end, and only Lua knows the grid.",
+    "properties": {
+      "at": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "to": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at",
+      "to"
     ],
     "type": "object"
   },
