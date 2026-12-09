@@ -114,6 +114,26 @@ test("the motions only move: j k along the column, l h along the signal, $ to th
   eq(gain(p.bass), 0, "the gain of Bass stays")
 end)
 
+test("e and ^ walk the whole path along the signal, across a send, and stop before the master", function()
+  local p = song()
+  keys("<Space>mg")
+  local view = paw.ui.views:get("graph")
+  local rows = {
+    { "kick", "", "e", "Drums", "e goes up to the group, the node before the master" },
+    { "drums", "", "^", "Kick", "^ goes back to the node that feeds the group" },
+    { "reverb", "", "^", "Vocal", "^ goes back across the send of Vocal: three stops, two steps" },
+    { "reverb", "", "e", "Reverb", "e at the end of the path stays: the master is not a stop" },
+    { "vocal", "w", "e", "Reverb", "e from the send label of Vocal goes to the bus" },
+    { "vocal", "w", "^", "Vocal", "^ from the send label goes back to Vocal" },
+    { "pad", "", "e", "Pad", "e on a node that feeds only the master stays" },
+  }
+  for _, row in ipairs(rows) do
+    view:go(paw.graph.head(p[row[1]].id))
+    keys(row[2] .. row[3])
+    eq(view:item().name, row[4], row[5])
+  end
+end)
+
 test("]w then dd on the wire of a send removes the send, and u gives it back", function()
   local p = song()
   keys("<Space>mg")
