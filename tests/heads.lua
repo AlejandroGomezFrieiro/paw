@@ -223,7 +223,6 @@ local befores = {
     end
     paw.api.clip_add(by.Vocal, { start = 0, length = 4 })
     paw.freeze.freeze(by.Strings, { wait = true })
-    T.settle()
   end,
   thaw = function()
     for _, id in ipairs(paw.api.part_list()) do
