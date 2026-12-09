@@ -84,6 +84,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // `paw.seats` calls it.
         // @return nil
         fn ui_seat(_, sh, seat => u64) {
+            sh.seats.entered.set(None);
             sh.view_state.borrow_mut().enter(seat);
             // The screen is the size of the terminal of the seat entered;
             // a seat without one (a window's) has the size there was at first.

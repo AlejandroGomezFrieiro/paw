@@ -217,5 +217,5 @@ pub(super) fn closing_line(project: &Project, row: Id, blocks: &[InPlace], width
         }
         super::body::scope_edges(&mut canvas, area, timeline, look);
     }
-    (HeadCells { cells: head, hits: Vec::new(), meter: None, input: None }, BodyCells { cells: body, covered: Vec::new(), names: Vec::new() })
+    (HeadCells { cells: head, hits: Vec::new(), meter: None, input: None, name_at: None }, BodyCells { cells: body, covered: Vec::new(), names: Vec::new(), clips: Vec::new() })
 }

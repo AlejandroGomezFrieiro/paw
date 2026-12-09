@@ -61,7 +61,8 @@ end
 --- group, open or folded, or show a subproject in place under B, or add
 --- a sound on B, or close a fold of the beats 2 to 10, or close a block
 --- of B and C, or enter a subproject that B plays (`inside`), or a
---- subproject inside it (`inner`).
+--- subproject inside it (`inner`), or add a sound stretched and shifted
+--- in pitch on A, or a modifier on the first clip of A, or freeze A.
 local setups = {
   nest = in_place,
   inside = inside,
@@ -101,6 +102,40 @@ local setups = {
   sound = function(parts)
     local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
     parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
+  end,
+  marks = function(parts)
+    local clip = api.clip_list(parts[1].id)[1].id
+    paw.view.set_marks("arrange", "lint", {
+      marks = {
+        { clip = clip, text = "!", style = "DiagnosticError", place = "end" },
+        { part = parts[2].id, text = "▌", style = "ExCurrent" },
+        { from = 6, style = "SectionEdge", place = "over" },
+      },
+    })
+    T.after(function() paw.view.set_marks("arrange", "lint", nil) end)
+  end,
+  curve = function(parts)
+    api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 }, { 16, -30 } } })
+  end,
+  stretched = function(parts)
+    local wav = T.write_wav(T.scratch .. "/kernel-calls-slow.wav", { 0, 0.5, -0.5, 0 })
+    local clip = parts[1]:add_clip({ name = "slow", file = wav, start = 0, length = 2 })
+    paw.stretch.set(clip.id, 1.5)
+    paw.stretch.pitch(clip.id, 2)
+    T.advance_until(function() return not api.clip_get(clip.id).stretching end, "the stretched sound is made", 60000)
+  end,
+  modifiers = function(parts)
+    local clip = api.clip_list(parts[1].id)[1].id
+    api.clip_set(clip, { modifiers = { { kind = "transpose", params = { semitones = 3 } } } })
+  end,
+  frozen = function(parts)
+    paw.freeze.freeze(parts[1], { wait = true })
+    T.after(function() paw.freeze.unfreeze(parts[1]) end)
+  end,
+  kind = function(parts)
+    paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" })
+    T.after(function() paw.kinds.remove("part", "kit") end)
+    paw.part_kinds.set(parts[2], "kit")
   end,
 }
 
@@ -149,6 +184,20 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "inside timefold", "w" }
   rows[#rows + 1] = { "inner", "j" }
   rows[#rows + 1] = { "inner", "w" }
+  rows[#rows + 1] = { "marks", "j" }
+  rows[#rows + 1] = { "marks", "w" }
+  rows[#rows + 1] = { "marks play", "j" }
+  rows[#rows + 1] = { "curve", "w" }
+  rows[#rows + 1] = { "curve", "j" }
+  rows[#rows + 1] = { "curve j", "k" }
+  rows[#rows + 1] = { "stretched", "j" }
+  rows[#rows + 1] = { "stretched", "w" }
+  rows[#rows + 1] = { "modifiers", "j" }
+  rows[#rows + 1] = { "modifiers", "w" }
+  rows[#rows + 1] = { "frozen", "j" }
+  rows[#rows + 1] = { "frozen j", "k" }
+  rows[#rows + 1] = { "kind", "j" }
+  rows[#rows + 1] = { "kind j", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -170,7 +219,81 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   end
 end)
 
-test("a move in the mixer draws its frame in the kernel with no call of a key or a whole frame of Lua", function()
+test("a change of the marks of a layer, or of the name of a part of a kind, draws one whole frame", function()
+  local changes = {
+    marks = function(parts)
+      paw.view.set_marks(
+        "arrange",
+        "lint",
+        { marks = { { clip = api.clip_list(parts[1].id)[2].id, text = "?", style = "Error" } } }
+      )
+    end,
+    kind = function(parts) parts[2].name = "Kit" end,
+  }
+  for _, word in ipairs({ "marks", "kind" }) do
+    local parts = song()
+    setups[word](parts)
+    T.input({})
+    local before, renders = api.ui_frames().full, api.kernel_calls().render
+    changes[word](parts)
+    T.input({})
+    eq({ api.kernel_calls().render - renders, api.ui_frames().full - before }, { 1, 1 }, word .. ": one whole frame")
+    local win = paw.layout.current()
+    eq(paw.ui.instance_of(win).kernel_declined, nil, word .. ": the kernel drew the rows")
+  end
+end)
+
+test("the screen after a change of how the volume curve shows is the frame that Lua draws whole", function()
+  local changes = {
+    glyphs = function() paw.opt.curve_glyphs = "braille" end,
+    lanes = function(parts) paw.lanes.open(parts[1].id, true) end,
+  }
+  local view = paw.ui.views:get("arrange")
+  T.after(function() view.kernel_paints = true end)
+  for _, word in ipairs({ "glyphs", "lanes" }) do
+    local parts = song()
+    setups.curve(parts)
+    T.input({})
+    changes[word](parts)
+    T.input("l")
+    T.input("h")
+    local shown = api.ui_screen_snapshot()
+    local width, height = api.ui_size()
+    view.kernel_paints = false
+    local whole = api.ui_frame_snapshot(width, height)
+    view.kernel_paints = true
+    for row = 1, height do
+      eq(shown.text[row], whole.text[row], word .. ", row " .. row)
+    end
+  end
+end)
+
+test("a kind of part that is defined or removed between keys asks for a whole frame", function()
+  song()
+  T.after(function() paw.kinds.remove("part", "kit") end)
+  for _, change in ipairs({
+    function() paw.kinds.define("part", "kit", { title = "Kit part", letter = "K" }) end,
+    function() paw.kinds.remove("part", "kit") end,
+  }) do
+    T.input({})
+    eq(api.ui_whole_asked(), false, "no whole frame is asked for after the frame")
+    change()
+    eq(api.ui_whole_asked(), true, "the change asks for a whole frame")
+  end
+end)
+
+--- The entries of `paw._kernel` that `calls` called, by name: what is not
+--- a read or a build of the kernel.
+local function entries(calls)
+  local reads = { refused = true, events = true, rows_built = true, rows_read = true }
+  local called = {}
+  for name, n in pairs(calls) do
+    if n ~= 0 and not reads[name] and not name:match("_reads$") then called[name] = n end
+  end
+  return called
+end
+
+test("a move in the mixer draws its frame in the kernel with no call into Lua", function()
   for _, row in ipairs({
     { "", "j" },
     { "", "k" },
@@ -178,6 +301,7 @@ test("a move in the mixer draws its frame in the kernel with no call of a key or
     { "", "h" },
     { "j", "k" },
     { "l", "j" },
+    { "jj", "j" },
     { "play", "j" },
     { "play", "l" },
     { "group", "l" },
@@ -199,11 +323,157 @@ test("a move in the mixer draws its frame in the kernel with no call of a key or
     local before = api.ui_frames().moved
     local calls = T.input(row[2])
     eq(
-      { calls.key, calls.render, api.ui_frames().moved - before },
-      { 0, 0, 1 },
-      row[1] .. " " .. row[2] .. " in the mixer: no key and no whole frame of Lua, one frame of the move"
+      { entries(calls), api.ui_frames().moved - before },
+      { {}, 1 },
+      row[1] .. " " .. row[2] .. " in the mixer: no call into Lua, one frame of the move"
     )
   end
+end)
+
+--- The mixer alone on the screen, the cursor on its first part (which has
+--- an equalizer), and the frame that waits drawn.
+local function mixer_song()
+  local parts = song()
+  parts[1]:add_device("eq")
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  paw.cmd("view.only")
+  paw.cursor.set_part(parts[1].id)
+  T.input({})
+  return parts
+end
+
+--- The rows of the screen that the loop showed last, other than the rows
+--- of a whole frame drawn now.
+local function rows_other_than_a_whole_frame()
+  local width, height = api.ui_size()
+  local shown = api.ui_screen_snapshot()
+  local whole = api.ui_frame_snapshot(width, height)
+  local rows = {}
+  for row = 1, height do
+    if shown.cells[row] ~= whole.cells[row] then rows[#rows + 1] = row end
+  end
+  return rows
+end
+
+test(
+  "a move in the mixer goes to the kernel or to Lua by what the screen shows, and the cells are those of a whole frame",
+  function()
+    for _, row in ipairs({
+      { what = "after an edit", before = function() T.input("+") end, kernel = true },
+      {
+        what = "after a message of the status line",
+        before = function() T.input(":lua paw.notify('hi')<CR>") end,
+        kernel = true,
+      },
+      { what = "in visual mode", before = function() T.input("v") end, kernel = false },
+      { what = "under the box of K", before = function() T.input("K") end, kernel = false },
+      {
+        what = "beside another window",
+        before = function()
+          paw.ui.show("arrange")
+          paw.ui.focus("mixer")
+          T.input({})
+        end,
+        kernel = false,
+      },
+    }) do
+      mixer_song()
+      row.before()
+      local moved = api.ui_frames().moved
+      local calls = T.input("j")
+      eq(
+        { next(entries(calls)) == nil, api.ui_frames().moved - moved },
+        row.kernel and { true, 1 } or { false, 0 },
+        row.what .. ": j in the " .. (row.kernel and "kernel" or "runtime")
+      )
+      eq(rows_other_than_a_whole_frame(), {}, row.what .. ": the rows that j drew other than a whole frame")
+    end
+  end
+)
+
+test("the mark of the row of the cursor in the mixer is on the row that j moved to", function()
+  mixer_song()
+  T.input("j")
+  local text = api.ui_screen_snapshot().text
+  local values, marked
+  marked = {}
+  for row, line in ipairs(text) do
+    if row > 1 and line:find("▌", 1, true) then marked[#marked + 1] = row end
+    if line:find("          0.0       0.0       0.0 ", 1, true) == 1 then values = row end
+  end
+  eq(marked, { values + 1 }, "the mark is on the line under the values, which is the row of the pan")
+  eq(text[values + 1]:find("    ▌───┃", 1, true), 1, "the mark is in the first strip")
+  eq(text[1]:find("A pan +0.00", 1, true) ~= nil, true, "the title bar names the row")
+end)
+
+test("a move in the mixer is not drawn from a frame that another seat, another screen or another mode made", function()
+  local width, height = api.ui_size()
+  mixer_song()
+  paw.seats.open(31, "window")
+  T.after(function() paw.seats.close(31, "window") end)
+  for _, row in ipairs({
+    {
+      what = "the frame of the same seat and screen",
+      act = function() api.ui_frame_snapshot(width, height) end,
+      drawn = true,
+    },
+    {
+      what = "the frame of a seat that went into visual mode since",
+      act = function()
+        api.ui_frame_snapshot(width, height)
+        T.keys("v")
+      end,
+      drawn = false,
+    },
+    {
+      what = "the frame of another seat",
+      act = function()
+        api.ui_frame_snapshot(width, height)
+        return 31
+      end,
+      drawn = false,
+    },
+    {
+      what = "a frame that an older whole frame of the screen followed",
+      act = function()
+        api.ui_frame_snapshot(width, height)
+        T.input({})
+      end,
+      drawn = false,
+    },
+  }) do
+    local seat = row.act()
+    local lua_moves = api.kernel_calls().moved
+    local moved
+    if seat then
+      moved = paw.seats.within(seat, function() return api.ui_move_snapshot(width, height) end)
+    else
+      moved = api.ui_move_snapshot(width, height)
+    end
+    eq(
+      moved ~= nil and api.kernel_calls().moved == lua_moves,
+      row.drawn,
+      row.what .. ": the kernel draws the move, with no call of the runtime"
+    )
+    T.keys("<Esc>")
+  end
+end)
+
+test("a key goes to the seat whose turn it is after Lua entered another seat", function()
+  mixer_song()
+  paw.seats.open(31, "window")
+  T.after(function()
+    paw.seats.enter(0)
+    paw.seats.close(31, "window")
+  end)
+  paw.seats.enter(31)
+  local calls = T.input("j")
+  eq(
+    { paw.seats.current, next(entries(calls)) == nil, require("paw.mixer_rows").current().key ~= "volume" },
+    { 0, true, true },
+    "the key is a move of the first seat in the kernel"
+  )
 end)
 
 test("a motion of the mixer runs in the kernel and goes where Lua goes", function()
@@ -1854,7 +2124,7 @@ test("the motions and the edits of normal mode in a text buffer run in the kerne
   end
 end)
 
-test("a listener of textbuf.changed takes each edit key to Lua and the text is the same", function()
+test("an edit key of a text buffer runs in the kernel and a listener of textbuf.changed hears it once", function()
   song()
   local layout = paw.layout.capture()
   T.after(function()
@@ -1863,31 +2133,35 @@ test("a listener of textbuf.changed takes each edit key to Lua and the text is t
     end
     paw.layout.restore(layout)
   end)
+  local heard = {}
   local function run(typed)
     T.keys(":e! paw://parts<CR>ggdGione two<CR>three four<Esc>gg0")
+    heard = {}
     local calls = T.input(typed)
-    local out = {}
-    for i, line in ipairs(paw.textbuf.buf().state.text.lines) do
-      out[i] = line.text
-    end
     local _, _, _, cursor = paw.textbuf.here()
-    return { calls.key, out, { cursor.row, cursor.col } }
+    return { calls.key, #heard, { cursor.row, cursor.col }, calls.events }
   end
-  local typed = { "x", "dd", "J", "yyp" }
-  local without = {}
+  local typed = { "x", "dd", "J", "yyp", "u" }
+  local silent = {}
   for i, keys in ipairs(typed) do
-    without[i] = run(keys)
-    eq(without[i][1], 0, keys .. " runs in the kernel without a listener")
+    silent[i] = run(keys)
+    eq(
+      { silent[i][1], silent[i][2], silent[i][4] },
+      { 0, 0, 0 },
+      keys .. " with no listener: no event, no key call and no change events for Lua"
+    )
   end
-  local heard = 0
-  local handle = paw.on("textbuf.changed", function() heard = heard + 1 end)
+  local handle = paw.on("textbuf.changed", function(payload) heard[#heard + 1] = payload.tick end)
   T.after(function() paw.off(handle) end)
   for i, keys in ipairs(typed) do
-    local with = run(keys)
-    eq(with[1] > 0, true, keys .. " goes to Lua when a handler listens")
-    eq({ with[2], with[3] }, { without[i][2], without[i][3] }, keys .. " gives the same text and cursor")
+    local got = run(keys)
+    eq(
+      { got[1], got[2], got[3] },
+      { 0, 1, silent[i][3] },
+      keys .. " with a listener: no key call, one event, the same cursor"
+    )
+    eq(type(heard[1]), "number", keys .. " gives the tick")
   end
-  eq(heard > 0, true, "the handler heard the edits")
 end)
 
 --- The notes of the clip of the roll as `pitch@start/velocity`, in order,
