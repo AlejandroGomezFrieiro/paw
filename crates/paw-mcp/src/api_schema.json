@@ -3285,6 +3285,529 @@
     ],
     "type": "object"
   },
+  "ExAddress": {
+    "description": "A place of time (`5`, `5.3`, `.`, `$`, `'a`, `'<`), with its offsets.",
+    "oneOf": [
+      {
+        "description": "A bar by its number, from 1. `song`: after `@`, a bar of the song\nwhatever bar the scope shows there.",
+        "properties": {
+          "bar": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "bar",
+            "type": "string"
+          },
+          "offsets": {
+            "items": {
+              "$ref": "#/$defs/ExOffset"
+            },
+            "type": "array"
+          },
+          "song": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "bar",
+          "song",
+          "offsets"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "A beat of a bar (`5.3`). `text` is the address without `@`.",
+        "properties": {
+          "bar": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "beat": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "beat",
+            "type": "string"
+          },
+          "offsets": {
+            "items": {
+              "$ref": "#/$defs/ExOffset"
+            },
+            "type": "array"
+          },
+          "song": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "bar",
+          "beat",
+          "song",
+          "text",
+          "offsets"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "The bar of the cursor: `.`, or an offset with no place before it.",
+        "properties": {
+          "kind": {
+            "const": "cursor",
+            "type": "string"
+          },
+          "offsets": {
+            "items": {
+              "$ref": "#/$defs/ExOffset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "offsets"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "The last bar: `$`.",
+        "properties": {
+          "kind": {
+            "const": "last",
+            "type": "string"
+          },
+          "offsets": {
+            "items": {
+              "$ref": "#/$defs/ExOffset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "offsets"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "A mark: `'a`, or `'<` and `'>`, the ends of the last selection.",
+        "properties": {
+          "kind": {
+            "const": "mark",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "offsets": {
+            "items": {
+              "$ref": "#/$defs/ExOffset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "offsets"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "ExCommand": {
+    "description": "The command of a line: its name and the text after it.",
+    "properties": {
+      "args": {
+        "description": "The text after the name.",
+        "type": "string"
+      },
+      "bang": {
+        "description": "The name ends with `!`.",
+        "type": "boolean"
+      },
+      "name": {
+        "description": "The name as typed, with its `!`: `d!`, `quantize`, `>`, `&&`.",
+        "type": "string"
+      },
+      "register": {
+        "description": "The text after the name is one name of a register (`:5,8y a`).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "steps": {
+        "description": "How many times `>` or `<` was typed.",
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "bang",
+      "args"
+    ],
+    "type": "object"
+  },
+  "ExName": {
+    "additionalProperties": false,
+    "description": "A command as Lua keeps it (`paw.commands`), for the reading and the\ncompletion of a line.",
+    "properties": {
+      "completes": {
+        "default": false,
+        "description": "Lua completes its arguments.",
+        "type": "boolean"
+      },
+      "desc": {
+        "description": "What the command does, or `→ name` for another name of a command.",
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "previews": {
+        "default": false,
+        "description": "The command line tells Lua about a line of this command as it is\ntyped, for a preview (`:s`, `:g`, `:v`).",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "name",
+      "desc"
+    ],
+    "type": "object"
+  },
+  "ExOffset": {
+    "description": "A move of an address or of a part, as typed: `+2`, `-`, `+`.",
+    "properties": {
+      "by": {
+        "description": "The bars, beats or parts, with the sign.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "from": {
+        "description": "The byte from 1 where the address of this offset starts.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "to": {
+        "description": "The byte from 1 where this offset ends. The text of the address up\nto this offset is the line from `from` to `to`.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "by",
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
+  "ExPart": {
+    "description": "A part by its place in the parts of the scope (`2`, `.`, `$`), with\nits offsets.",
+    "oneOf": [
+      {
+        "description": "The part with this number, from 1.",
+        "properties": {
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "number",
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "number",
+          "by",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "The part of the cursor.",
+        "properties": {
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "cursor",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "by",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "The last part.",
+        "properties": {
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "last",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "by",
+          "text"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "ExParts": {
+    "description": "A range of parts, after `t`.",
+    "oneOf": [
+      {
+        "description": "`t*`: each part of the scope.",
+        "properties": {
+          "kind": {
+            "const": "all",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "`t/Drums/`: the parts whose name holds `name`.",
+        "properties": {
+          "kind": {
+            "const": "named",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "`t'<,'>`: the parts of the last selection.",
+        "properties": {
+          "kind": {
+            "const": "selection",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "`t2`, `t2,t4`, `t.,$`. `text` is the whole range, with `t`.",
+        "properties": {
+          "first": {
+            "$ref": "#/$defs/ExPart"
+          },
+          "kind": {
+            "const": "span",
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "first",
+          "text"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "ExRange": {
+    "description": "The range at the start of a line: parts, time or both.",
+    "properties": {
+      "count": {
+        "description": "One plain number and no parts (`:5`): a count to a command that\ntakes no range.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "parts": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ExParts"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "parts_stop": {
+        "description": "Where the range of parts ends, before the spaces after it.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "stop": {
+        "description": "Where the range ends: after its time, else after its parts.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "time": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ExTime"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "parts_stop",
+      "stop"
+    ],
+    "type": "object"
+  },
+  "ExTime": {
+    "description": "A range of time.",
+    "oneOf": [
+      {
+        "description": "`%`: the time of the scope, or the whole song.",
+        "properties": {
+          "kind": {
+            "const": "whole",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "`'<,'>`: the last selection.",
+        "properties": {
+          "kind": {
+            "const": "selection",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "One place, or two with `,` or `;` between them. `text` is the\nrange as typed.",
+        "properties": {
+          "first": {
+            "$ref": "#/$defs/ExAddress"
+          },
+          "kind": {
+            "const": "span",
+            "type": "string"
+          },
+          "second": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExAddress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "first",
+          "text"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "ExWord": {
+    "description": "A word of the arguments: `Bass`, `volume=-6`, `\"Lead Guitar\"`.",
+    "properties": {
+      "key": {
+        "description": "The name before `=`, for a named argument.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "quoted": {
+        "description": "The word had quotes: its value is text, never a number.",
+        "type": "boolean"
+      },
+      "value": {
+        "description": "The value, without its quotes and without `key=`.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "value",
+      "quoted"
+    ],
+    "type": "object"
+  },
   "FieldTest": {
     "additionalProperties": false,
     "description": "A test of one field: `pitch>=c5`, `name*=pizz`, `muted`. The query\ngives a test of text (`^=`, `$=`, `*=`) only on a field of text or of\ntrue and false, and a test of a number field only with values that are\nnumbers, pitches or true and false. Other tests stay in Lua.",
@@ -4650,6 +5173,18 @@
         "minimum": 0,
         "type": "integer"
       },
+      "cmdline_changed": {
+        "description": "A key that the kernel read in a prompt changed its text, and Lua hears the change: it finds the completions or shows what the line acts on.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cmdline_enter": {
+        "description": "Enter in a prompt whose keys the kernel reads: the prompt runs its text.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "cmdline_key": {
         "description": "A key of a seat whose keys go to the command line, or `:`, while the Lua heap is over its cap.",
         "format": "uint64",
@@ -4853,6 +5388,8 @@
       "cmdline_key",
       "operator",
       "replay",
+      "cmdline_changed",
+      "cmdline_enter",
       "pick_moved",
       "paste",
       "cmdline_paste",
@@ -10218,6 +10755,290 @@
       "kind",
       "default",
       "store"
+    ],
+    "type": "object"
+  },
+  "PromptCompletion": {
+    "description": "Who finds what could finish the text of a prompt.",
+    "oneOf": [
+      {
+        "const": "none",
+        "description": "The prompt has no completion.",
+        "type": "string"
+      },
+      {
+        "const": "lua",
+        "description": "Lua completes after each change.",
+        "type": "string"
+      },
+      {
+        "const": "ex",
+        "description": "A command line: the kernel completes the names of commands, Lua the\nrest (a range, a pattern, the arguments of a command that has a\ncompleter).",
+        "type": "string"
+      }
+    ]
+  },
+  "PromptDraws": {
+    "description": "What a key that the kernel read in a prompt draws again.",
+    "oneOf": [
+      {
+        "const": "whole",
+        "description": "The whole screen: the prompt shows beside what it is about, or its\npreview changes the views.",
+        "type": "string"
+      },
+      {
+        "const": "line",
+        "description": "Only the line and the list of completions.",
+        "type": "string"
+      }
+    ]
+  },
+  "PromptHeard": {
+    "description": "What the kernel must ask of Lua after a key that it read.",
+    "properties": {
+      "lua": {
+        "description": "Lua hears the change: it finds the completions when `refresh`, and\nruns the preview.",
+        "type": "boolean"
+      },
+      "refresh": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "lua",
+      "refresh"
+    ],
+    "type": "object"
+  },
+  "PromptMatch": {
+    "description": "A candidate of completion: the whole text it makes, the part shown,\nand what it is.",
+    "properties": {
+      "desc": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "label"
+    ],
+    "type": "object"
+  },
+  "PromptOpen": {
+    "additionalProperties": false,
+    "description": "What Lua gives when a prompt opens (`paw.api.cmdline_open`).",
+    "properties": {
+      "complete": {
+        "$ref": "#/$defs/PromptCompletion",
+        "default": "none"
+      },
+      "draws": {
+        "$ref": "#/$defs/PromptDraws"
+      },
+      "history": {
+        "default": [],
+        "description": "The lines of the history of the prompt, the oldest first.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "preview": {
+        "$ref": "#/$defs/PromptPreview",
+        "default": "none"
+      },
+      "prompt": {
+        "default": "",
+        "description": "What the prompt asks, before the text.",
+        "type": "string"
+      },
+      "reads": {
+        "default": false,
+        "description": "The kernel can read the keys of the prompt: it has no keys of its\nown in Lua.",
+        "type": "boolean"
+      },
+      "selected": {
+        "default": false,
+        "description": "The start text is selected: the first key typed replaces it.",
+        "type": "boolean"
+      },
+      "text": {
+        "default": "",
+        "description": "The text that the prompt starts with.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "PromptPreview": {
+    "description": "Who hears the text of a prompt as it changes.",
+    "oneOf": [
+      {
+        "const": "none",
+        "description": "Nobody.",
+        "type": "string"
+      },
+      {
+        "const": "each",
+        "description": "Lua hears each change.",
+        "type": "string"
+      },
+      {
+        "const": "ex",
+        "description": "A command line: Lua hears a line with a range, a pattern command\n(`:s`, `:g`, `:v`) or an error of its syntax, and the line after\nsuch a line, so that the views show what the line acts on.",
+        "type": "string"
+      }
+    ]
+  },
+  "PromptRead": {
+    "description": "What a key did to a prompt.",
+    "oneOf": [
+      {
+        "description": "The cursor moved: the line draws again.",
+        "properties": {
+          "kind": {
+            "const": "moved",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "The text changed. With `refresh`, the list of completions is found\nagain.",
+        "properties": {
+          "kind": {
+            "const": "edited",
+            "type": "string"
+          },
+          "refresh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "refresh"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "A candidate of the list went into the text.",
+        "properties": {
+          "kind": {
+            "const": "chose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "Enter: the prompt runs its text.",
+        "properties": {
+          "kind": {
+            "const": "enter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      {
+        "description": "Backspace with no text: the prompt closes.",
+        "properties": {
+          "kind": {
+            "const": "closes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "PromptState": {
+    "description": "What a prompt is, for Lua and the frontends (`paw.api.cmdline_state`).",
+    "properties": {
+      "after": {
+        "type": "string"
+      },
+      "before": {
+        "description": "The text before the cursor, and after it.",
+        "type": "string"
+      },
+      "chosen": {
+        "description": "The candidate chosen, from 1, or 0.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "first": {
+        "description": "The place of the first candidate in view, from 1.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "level": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "matches": {
+        "description": "The candidates in view, `VISIBLE_MATCHES` at most, the first at the\nplace `first` of the list. None when they are not found yet.",
+        "items": {
+          "$ref": "#/$defs/PromptMatch"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "note": {
+        "description": "The few words that the preview of the text says, and \"error\" when\nthey say what is wrong.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "selected": {
+        "type": "boolean"
+      },
+      "total": {
+        "description": "How many candidates there are.",
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "prompt",
+      "before",
+      "after",
+      "selected",
+      "first",
+      "total",
+      "chosen"
     ],
     "type": "object"
   },
