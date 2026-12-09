@@ -1433,22 +1433,27 @@ local function move_note(dir)
 end
 pmap("L", move_note(1), "Move the note a grid step later")
 pmap("H", move_note(-1), "Move the note a grid step earlier")
+--- The note under the cursor `sign` semitones higher for each of the
+--- count. The kernel runs the action `note.pitch` of these keys, and this
+--- function, as the functions of `]` and `[`, runs only when the kernel
+--- gives the key to Lua: a clip that refuses edits, or another seat.
 local function transpose(sign)
   return function(ctx)
     local by = sign * (ctx.count or 1)
     if roll:change(function(n) n.pitch = util.clamp(n.pitch + by, 0, 127) end) then roll:move_pitch(by) end
   end
 end
-pmap("+", transpose(1), "Move the note up a semitone", { role = "main+" })
-pmap("-", transpose(-1), "Move the note down a semitone", { role = "main-" })
-pmap("<C-a>", transpose(1), "Move the note up a semitone for each of the count", { role = "main+" })
-pmap("<C-x>", transpose(-1), "Move the note down a semitone for each of the count", { role = "main-" })
+local up, down = { role = "main+", action = "note.pitch by=1" }, { role = "main-", action = "note.pitch by=-1" }
+pmap("+", transpose(1), "Move the note up a semitone", up)
+pmap("-", transpose(-1), "Move the note down a semitone", down)
+pmap("<C-a>", transpose(1), "Move the note up a semitone for each of the count", up)
+pmap("<C-x>", transpose(-1), "Move the note down a semitone for each of the count", down)
 pmap("]", function(ctx)
   roll:change(function(n) n.velocity = math.min(127, n.velocity + 10 * (ctx.count or 1)) end)
-end, "Louder", { role = "second+" })
+end, "Louder", { role = "second+", action = "note.velocity by=10" })
 pmap("[", function(ctx)
   roll:change(function(n) n.velocity = math.max(1, n.velocity - 10 * (ctx.count or 1)) end)
-end, "Softer", { role = "second-" })
+end, "Softer", { role = "second-", action = "note.velocity by=-10" })
 pmap("gh", function() roll:audition() end, "Hear the pitch under the cursor")
 -- The clips the roll edits (`paw.roll_clips`). The parts it shows are
 -- REAPER's editable and visible: `Tab` `Shift-Tab` make the next or

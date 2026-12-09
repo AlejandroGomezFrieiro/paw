@@ -69,6 +69,22 @@ impl Session {
         self.read_back_states();
         self.move_in_history(History::redo).is_some()
     }
+
+    /// Undo `count` steps, or redo them with `redo`, as the commands
+    /// `undo` and `redo` do: the name of each step that moved, from the
+    /// first. It stops where the tree ends.
+    pub(crate) fn undo_steps(&mut self, redo: bool, count: u32) -> Vec<String> {
+        let mut moved = Vec::new();
+        for _ in 0..count {
+            let before = if redo { None } else { self.doc.step_name() };
+            if !(if redo { self.redo() } else { self.undo() }) {
+                break;
+            }
+            let name = if redo { self.doc.step_name() } else { before };
+            moved.push(name.unwrap_or_else(|| "a change".to_owned()));
+        }
+        moved
+    }
 }
 
 /// Make the engine build again each clip of `synced`, the project as the
