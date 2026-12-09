@@ -266,14 +266,20 @@ impl<'a> Reactor<'a> {
         self.shared.session.borrow_mut().push_edits();
         self.run_modifier_jobs();
         // c to e. In Lua, when it has work: deliver the events, the edit
-        // hooks, the scenes and the state of the connections.
-        if self.lua_has_work() {
-            let turn_end = &self.shared.turn_end;
-            turn_end.calling();
-            if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
-                self.report("close_turn", err);
+        // hooks, the scenes and the state of the connections. The state
+        // after moves of a cursor alone the kernel sends itself.
+        let turn_end = &self.shared.turn_end;
+        let screen = &self.shared.screen;
+        match self.work() {
+            crate::kernel::Work::Lua => {
+                turn_end.calling();
+                if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
+                    self.report("close_turn", err);
+                }
+                turn_end.called(screen.redraws.get(), screen.move_redraws.get());
             }
-            turn_end.called(self.shared.screen.redraws.get());
+            crate::kernel::Work::Kernel => turn_end.called(screen.redraws.get(), screen.move_redraws.get()),
+            crate::kernel::Work::None => {}
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
@@ -291,9 +297,9 @@ impl<'a> Reactor<'a> {
         }
     }
 
-    /// True when the part in Lua of the end of a turn has work. Takes
-    /// what the view state tells into [`crate::kernel::TurnEnd`].
-    fn lua_has_work(&self) -> bool {
+    /// Who does the work of the end of a turn. Takes what the view state
+    /// tells into [`crate::kernel::TurnEnd`].
+    fn work(&self) -> crate::kernel::Work {
         let shared = self.shared;
         let told = shared.view_state.borrow_mut().take_heard();
         shared.turn_end.keep(told);
@@ -302,9 +308,10 @@ impl<'a> Reactor<'a> {
             events: shared.session.borrow().has_events(),
             done: shared.keymap.borrow().seats.has_done(seat),
             redraws: shared.screen.redraws.get(),
+            moves: shared.screen.move_redraws.get(),
             heap: crate::lua_heap::of(self.lua).map_or(0, |heap| heap.in_use()),
         };
-        shared.turn_end.due(found)
+        shared.turn_end.work(found, || crate::frontend_state::send_move(shared))
     }
 
     /// Step 4b: the entries of modifier kinds of extensions that the sync

@@ -4171,6 +4171,31 @@
     ],
     "type": "object"
   },
+  "FrontendPart": {
+    "description": "The sections of the state of a part when it is the part of the cursor:\nits devices and where its sound goes, as `paw.frontend.state` gives\nthem.",
+    "properties": {
+      "devices": {
+        "description": "The `devices` section.",
+        "x-teal": "FrontendPayload"
+      },
+      "id": {
+        "description": "The part.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "routing": {
+        "description": "The `routing` section.",
+        "x-teal": "FrontendPayload"
+      }
+    },
+    "required": [
+      "id",
+      "devices",
+      "routing"
+    ],
+    "type": "object"
+  },
   "Gesture": {
     "description": "What a press on a cell of a head does (`paw.heads.gestures`): a switch\nof the part, the input menu, the volume, the clip light of the meter,\nthe pan.",
     "enum": [

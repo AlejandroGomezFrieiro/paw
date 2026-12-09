@@ -26,6 +26,7 @@ const API: &[(&str, &str)] = &[
     ("folds.rs", include_str!("../../paw-core/src/api/folds.rs")),
     ("formats.rs", include_str!("../../paw-core/src/api/formats.rs")),
     ("frame.rs", include_str!("../../paw-core/src/api/frame.rs")),
+    ("frontend.rs", include_str!("../../paw-core/src/api/frontend.rs")),
     ("graph.rs", include_str!("../../paw-core/src/api/graph.rs")),
     ("harmony.rs", include_str!("../../paw-core/src/api/harmony.rs")),
     ("jumps.rs", include_str!("../../paw-core/src/api/jumps.rs")),

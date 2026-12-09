@@ -38,31 +38,113 @@ test("the window is told how many frames a second to draw while the song plays",
   paw.opt.window_cache = "auto"
 end, { tier = "window" })
 
---- Watch the state of the instance as connection 77. Gives the parts
---- under the cursor that the pushes of `frontend.state` name.
-local function watch_state()
-  local selected = {}
+--- Watch the state as the connections `clients` (77 if none), the first
+--- from the instance's seat and the others each from a seat of its own.
+--- Gives the states that Lua sends, as `{ client, payload }`: the kernel
+--- sends the state of a move itself, and it counts in
+--- `api.frontend_sequence`.
+local function watch_state(clients)
+  local sent = {}
   local push = api.rpc_push
-  api.rpc_push = function(_, name, payload)
-    local view = name == "frontend.state" and payload.sections and payload.sections.view
-    if view then selected[#selected + 1] = view.selected end
+  api.rpc_push = function(client, name, payload)
+    if name == "frontend.state" then sent[#sent + 1] = { client, payload } end
     return true
   end
+  clients = clients or { 77 }
   T.after(function()
-    paw.remote.methods["frontend.unwatch"](77)
+    for _, client in ipairs(clients) do
+      paw.remote.methods["frontend.unwatch"](client)
+    end
     api.rpc_push = push
   end)
-  paw.remote.methods["frontend.watch"](77, { seat = "instance", interval = 1000 })
+  for i, client in ipairs(clients) do
+    paw.remote.methods["frontend.watch"](client, { seat = i == 1 and "instance" or nil, interval = 1000 })
+  end
+  -- The keys of the test are the instance's.
+  require("paw.seats").enter(0)
   advance(100)
-  return selected
+  return sent
 end
 
-test("a move that the kernel takes reaches a connection that watches the state", function()
-  local parts = T.start({ parts = { { name = "a" }, { name = "b" } } })
-  local selected = watch_state()
-  eq(selected, { parts[1].id }, "the whole state at once")
-  local calls = T.input("j")
-  eq({ calls.key, selected[2] }, { 0, parts[2].id }, "j ran in the kernel, and its turn sent the part under the cursor")
+--- Show a subproject of one part in place under the part `under`.
+local function subproject_in_place(under)
+  local nest = api.nest_add({ name = "Ballad", length = 32 })
+  api.clip_add(api.part_add({ name = "Piano", nest = nest }), { start = 0, length = 4 })
+  api.clip_add(under, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(under)
+  T.keys("za")
+end
+
+test("a move that the kernel takes sends the state that Lua builds, with no Lua at the end of its turn", function()
+  local rows = {
+    { what = "the arrange view", keys = "jkwbG", kernel = true },
+    { what = "a fold of time", keys = "jw", kernel = true, setup = function() T.keys("Vjzf") end },
+    {
+      what = "a group folded",
+      keys = "jk",
+      kernel = true,
+      setup = function(parts) paw.groups.fold(paw.groups.make({ parts[2], parts[3] }, "G"), true) end,
+    },
+    {
+      what = "a subproject in place",
+      keys = "jjw",
+      kernel = true,
+      setup = function(parts) subproject_in_place(parts[2].id) end,
+    },
+    {
+      what = "a row of an automation lane",
+      keys = "j",
+      kernel = false,
+      setup = function(parts)
+        api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
+        paw.lanes.open(parts[1].id, true)
+      end,
+    },
+    { what = "the mixer", keys = "jk", kernel = false, setup = function() paw.ui.focus("mixer") end },
+    { what = "a float", keys = "j", kernel = false, setup = function() T.keys(":messages<CR>") end },
+    { what = "two seats", keys = "jw", kernel = true, clients = { 77, 78 } },
+    {
+      what = "a resize of the window",
+      keys = "jw",
+      kernel = true,
+      setup = function()
+        paw.panes.area(100, 30)
+        paw.ui.hide("devices")
+        T.input("<Esc>")
+        paw.panes.area(90, 26)
+      end,
+    },
+  }
+  for _, row in ipairs(rows) do
+    local parts = T.start({
+      parts = { { name = "a", clips = { { start = 4, length = 4 } } }, { name = "b" }, { name = "c" } },
+    })
+    parts[1]:add_device("synth")
+    if row.setup then row.setup(parts) end
+    local clients = row.clients or { 77 }
+    local sent = watch_state(clients)
+    for _, client in ipairs(clients) do
+      paw.remote.push(client)
+    end
+    local last = clients[1]
+    local before, by_lua = api.frontend_sequence(last), #sent
+    local calls = T.input(row.keys)
+    by_lua = #sent - by_lua
+    local by_kernel = api.frontend_sequence(last) - before > by_lua
+    eq(
+      { calls.close_turn == 0, by_kernel },
+      { row.kernel, row.kernel },
+      row.what .. ": " .. row.keys .. " sent by the kernel alone"
+    )
+    -- Lua sends at most one state in 8 ms: the last one waits for its timer.
+    advance(20)
+    local seen = #sent
+    for _, client in ipairs(clients) do
+      paw.remote.push(client, -1)
+    end
+    eq(sent[seen + 1], nil, row.what .. ": the state that Lua builds is the one that each connection has")
+  end
 end)
 
 test("a move after a connection stopped to watch the state calls no Lua", function()
