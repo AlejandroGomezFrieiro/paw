@@ -94,6 +94,7 @@ local record schema
     "stripe"
     "chips"
     "timeline"
+    "keys"
     "strip"
     "meter"
   end
@@ -514,11 +515,25 @@ local record schema
     "objects"
   end
 
+  --- The shape of a span.
+  enum SpanKind
+    "line"
+    "char"
+    "block"
+  end
+
   --- How an audio clip is stretched.
   enum StretchMode
     "auto"
     "tonal"
     "percussive"
+  end
+
+  --- Who takes the mouse of a window of a surface.
+  enum SurfaceMouse
+    "kernel"
+    "box"
+    "view"
   end
 
   --- Whether a derived take is what its producer makes now.
@@ -560,6 +575,41 @@ local record schema
     "contains"
   end
 
+  enum TextEditKind
+    "replace"
+    "replace_span"
+    "join"
+    "tilde"
+    "increment"
+    "increment_span"
+    "put"
+    "undo"
+    "insert"
+    "type"
+    "paste"
+    "finish_insert"
+  end
+
+  --- Where insert mode opens.
+  enum TextInsert
+    "before"
+    "after"
+    "nonblank"
+    "end"
+    "below"
+    "above"
+  end
+
+  --- An operator of the text.
+  enum TextOperator
+    "delete"
+    "yank"
+    "change"
+    "lower"
+    "upper"
+    "swapcase"
+  end
+
   --- How `text_find` reads a text.
   enum TextReading
     "lines"
@@ -596,6 +646,7 @@ local record schema
   --- What the rows of a view are.
   enum ViewRows
     "parts"
+    "pitches"
   end
 
   --- How tall a waveform draws a sample: `linear` in its size, `db` in
@@ -715,10 +766,13 @@ local record schema
 
   --- A closed block fold of a window: the parts `parts` from beat `from` to
   --- beat `to` in one frame. `fold` is its place among the folds of the
-  --- window, from 1.
+  --- window, from 1. `name` is its name (`Fold` when it has none), and
+  --- `bars` the bars of its time.
   record BlockFold
+    bars: integer
     fold: integer
     from: number
+    name: string
     parts: {integer}
     to: number
   end
@@ -729,6 +783,14 @@ local record schema
     buffer: integer
     rate: number
     value: BoundValue
+  end
+
+  --- What an action over the boxes did (`paw.api.surface_act`).
+  record BoxActed
+    --- The kernel ran it: the window shows a surface.
+    ran: boolean
+    --- The text that `box.info` shows.
+    says: string
   end
 
   --- What `paw.api.chain_apply` did.
@@ -886,6 +948,14 @@ local record schema
   record ChosenClip
     clip: integer
     --- The first of a set of more than one.
+    primary: boolean
+  end
+
+  --- A note of the selection: its clip, its id, and whether it is the first
+  --- of a set of more than one.
+  record ChosenNote
+    clip: integer
+    id: integer
     primary: boolean
   end
 
@@ -1437,12 +1507,13 @@ local record schema
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
-  --- of the mouse, or text pasted (`kind` "paste").
+  --- of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
+  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
   record EventInput
     --- "left", "middle" or "right", or "" for a move or a scroll.
     button: string
     --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left", "scroll_right", or "paste".
+    --- "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
     kind: string
     --- The modifiers held: "C", "A" and "S", in that order.
     mods: string
@@ -1619,6 +1690,9 @@ local record schema
     --- What goes along the edge of the window, out of where its view
     --- draws: a rule in the column on its left, or a box around it.
     edge: WindowEdge
+    --- The window has the keyboard: the kernel puts the cursor of the
+    --- terminal on the box of the cursor of its surface.
+    focused: boolean
     h: integer
     --- The key that the kernel keeps the cells of the window under: one
     --- for each seat and window.
@@ -1627,11 +1701,20 @@ local record schema
     --- are composed (`stamp_of`): the window takes its time from one of
     --- them.
     late_stamp: boolean
+    --- Who takes the mouse of a window that shows a surface: the kernel
+    --- (the default), the kernel and `on_box` of the view, or the view.
+    mouse: SurfaceMouse
+    --- The window is a box over the windows of the screen (a float, a
+    --- hover, the hints of the keys, a menu).
+    overlay: boolean
     --- The window is too small for its view: this text shows in its place.
     small: string
     --- A text of all that the drawing of the window reads. A window
     --- without one is drawn in each frame.
     stamp: string
+    --- The window shows the surface of its view (`paw.surface`): the
+    --- number of the window, whose surface the kernel keeps and draws.
+    surface: integer
     --- The title on the top line of a box.
     title: string
     --- The view of the window.
@@ -1889,6 +1972,9 @@ local record schema
     bg: string
     --- The text that is dimmed.
     dim: string
+    --- The colors that the parts with no color of their own take in turn,
+    --- by their place in the part list (`paw.theme.hues`).
+    hues: {string}
     --- The lines that are lit.
     line_hi: string
     --- The colors of a meter: unlit, low, middle and high.
@@ -1922,6 +2008,13 @@ local record schema
     row: integer
   end
 
+  --- The place in the window where the `info` of the box of the cursor
+  --- shows, and its style.
+  record InfoSlot
+    rect: {number}
+    style: SceneStyle
+  end
+
   --- How a binding joins the dot repeat and the undo steps. Lua declares it
   --- for each binding; the kernel and a test read it from the binding.
   record Joins
@@ -1947,6 +2040,10 @@ local record schema
   --- `paw._kernel`, how many calls the cap of the Lua heap refused,
   --- and how many change events it gave to Lua.
   record KernelCalls
+    --- A frame of the animation of a view over a window of its surface.
+    animate: integer
+    --- A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.
+    box_press: integer
     --- The end of a turn: the events, the hooks and the scenes.
     close_turn: integer
     --- A key that the kernel read in a prompt changed its text, and Lua hears the change: it finds the completions or shows what the line acts on.
@@ -2015,6 +2112,8 @@ local record schema
     startup: integer
     --- The segments of the status row that Lua gives again at an interval, when they are due in a frame.
     status: integer
+    --- The maker of a view that shows a surface, for a window that needs a new one.
+    surface: integer
     --- A timer of Lua that fired.
     timer: integer
     --- The reads of the vertical zoom of a window that Lua made (`view_zoom`).
@@ -2035,6 +2134,12 @@ local record schema
     --- The key as `paw.harmony` names it (`"D minor"`). The kernel keeps
     --- the text and does not read it.
     key: string
+  end
+
+  --- What an instrument calls the key `pitch`.
+  record KeyName
+    name: string
+    pitch: integer
   end
 
   --- One kind as `paw.api.kinds_list` gives it.
@@ -2574,6 +2679,14 @@ local record schema
     --- the cursor's row is not in it: the kernel puts it first at each key
     --- (`RowAt`), so a move that the kernel takes changes it.
     scopes: {string}
+    --- The window shows a surface (`paw.surface`): the kernel runs the
+    --- actions over its boxes (`box.*`, `surface.scroll`), and gives each
+    --- other key of a binding to Lua.
+    surface: boolean
+    --- The view is a text buffer: the kernel runs its motions, the edits
+    --- of normal mode and `dd`, `yy`. It gives each other key of a binding
+    --- to Lua.
+    text: TextNative
     --- The name of the view: its jump list takes the jumps of the
     --- built-in actions.
     view: string
@@ -2779,6 +2892,22 @@ local record schema
     place: {integer}
     start: {number}
     velocity: {integer}
+  end
+
+  --- A note that the painter drew: its clip, its place (from 1), its pitch,
+  --- its start in beats of the active clip and its length.
+  record NoteDrawn
+    clip: integer
+    length: number
+    pitch: integer
+    place: integer
+    start: number
+  end
+
+  --- A note by its clip and its place there, from 1.
+  record NoteKey
+    clip: integer
+    place: integer
   end
 
   --- Which of a clip's notes to return. Bounds left out are open.
@@ -3703,6 +3832,15 @@ local record schema
     r1: integer
   end
 
+  --- A range of visual mode: cells of the grid and their highlight group.
+  record RangeFill
+    h: integer
+    style: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
   --- A line of a recipe that does not read, with why.
   record RecipeError
     --- The line, from 1.
@@ -3857,6 +3995,22 @@ local record schema
     part: integer
   end
 
+  --- Where the cursor of the roll is: its pitch, the first line of its row
+  --- in the grid, its cells along the grid, their highlight group, whether
+  --- the cell shows (not on a note), the note that shows it in place (its
+  --- clip and its place, from 1), and the ranges of visual mode in the cells
+  --- of the grid.
+  record RollCursorAt
+    line: integer
+    note: NoteKey
+    pitch: integer
+    ranges: {RangeFill}
+    shown: boolean
+    style: string
+    w: integer
+    x: integer
+  end
+
   --- The folds of the rows of pitch of a window: the pitches that they hide.
   --- A pitch with a note always shows.
   record RollFolds
@@ -3876,6 +4030,26 @@ local record schema
     swing: integer
   end
 
+  --- A lane under the grid of the roll: its kind, its cells on the screen
+  --- from the left edge of the window, the text of its name, and whether it
+  --- has the keys. A lane of velocity also has the notes of the active clip
+  --- that visual mode chose, and the text of their velocities.
+  record RollLane
+    chosen: {integer}
+    chosen_text: string
+    focused: boolean
+    kind: string
+    name: string
+    place: PaintRect
+  end
+
+  --- Where the cursor is after a move of the cursor alone
+  --- (`paw.api.roll_moved`), as the fields of [`RollPaint`].
+  record RollMoved
+    cursor: RollCursorAt
+    sounding: {integer}
+  end
+
   --- What the kernel needs of a window of the piano roll for its motions,
   --- beside its pitch map: what only Lua knows.
   record RollNative
@@ -3890,6 +4064,54 @@ local record schema
     step: number
     --- The velocity of a pitch that sounds (`paw.opt.velocity`).
     velocity: number
+  end
+
+  --- A window of the piano roll as the view lays it out.
+  record RollPaint
+    --- The notes of the selection of visual mode.
+    chosen: {ChosenNote}
+    clip: PaintRect
+    cursor: RollCursorAt
+    --- The cells of the grid on the screen, the columns of the keys at its
+    --- left, the line of the ruler over it, and the cells that the window
+    --- may draw on.
+    grid: PaintRect
+    hi: number
+    keys: integer
+    --- The lanes under the grid, from the top.
+    lanes: {RollLane}
+    --- The beats of the clips edited, from the start of the active clip.
+    lo: number
+    --- What the instrument calls its keys, and the keys that sound at the
+    --- cursor.
+    names: {KeyName}
+    --- The lines of a row of pitch, the columns of a beat, the beat at the
+    --- left edge (from the start of the active clip) and the start of the
+    --- active clip in the song.
+    per: integer
+    --- The clips whose notes show: each with its offset in beats from the
+    --- start of the active clip.
+    portions: {RollPortion}
+    rows: integer
+    ruler: integer
+    scroll: number
+    sounding: {integer}
+    start: number
+    --- The note grid of the window: nil for a grid of frames or seconds.
+    time: RollGrid
+    --- The pitch of the top row, and the rows that show.
+    top: integer
+    window: integer
+    zoom: number
+  end
+
+  --- What the painter gives the view: why it declined the window, or the
+  --- notes that it drew (for the hits of the view) and how many live parts
+  --- paw added.
+  record RollPainted
+    declined: string
+    live: integer
+    notes: {NoteDrawn}
   end
 
   --- The cursor of a window of the roll and the clips that it edits, where
@@ -3912,6 +4134,12 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  --- A clip whose notes the roll shows.
+  record RollPortion
+    clip: integer
+    offset: number
   end
 
   --- What a paste of notes did: the beat where the pasted stretch ends (nil
@@ -4008,6 +4236,9 @@ local record schema
   record SceneNode
     --- A live value the frontend moves it by (`position`, `meter:12`).
     bind: string
+    --- Or the content key of a drawing too big to send each time, which a
+    --- frontend asks for once (`scene.blob`).
+    blob: string
     ch: string
     --- What it is cut to, in its parent's space; its parent's cut without.
     clip: {number}
@@ -4016,13 +4247,22 @@ local record schema
     --- Its name, unique in the scene: what it is kept and diffed by.
     k: string
     kids: {string}
+    --- The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
+    --- big, which a frontend scales to the node's.
+    ops: base.PictureOps
     props: base.SceneProps
+    px: {number}
     --- Where it is, in units of its parent's space.
     r: {number}
     role: string
     s: SceneStyle
     t: SceneNodeT
     text: string
+    --- Under the cells drawn in its rectangle (their backgrounds under it,
+    --- their text over it), as `buf:strip` with `under` keeps it; else over.
+    under: boolean
+    x: SceneAxis
+    y: SceneAxis
   end
 
   --- A drawing over a node's rectangle.
@@ -4256,34 +4496,66 @@ local record schema
 
   --- The drawing of a surface and its boxes.
   record Surface
+    --- The boxes in the order of the page: the only order of the motions.
     boxes: {SurfaceBox}
+    --- Where the kernel writes the `info` of the box of the cursor, in
+    --- cells of the window.
+    info: InfoSlot
+    --- The links between boxes (the wires of a graph).
+    links: {SurfaceLink}
     --- The nodes of the drawing, each with the keys of its kids.
     nodes: {SceneNode}
+    --- The keys of the nodes at the top that do not scroll (a title bar),
+    --- drawn after `root`, in cells of the window.
+    pinned: {string}
     --- The axes of the view when the surface uses its plane: then the
     --- rectangles of the nodes and the boxes are in the domain of the
     --- plane (beats along x, and pitch or rows along y).
     plane: ScenePlane
-    --- The keys of the nodes at the top, in the order of drawing.
+    --- The keys of the nodes at the top that scroll, in the order of
+    --- drawing.
     root: {string}
     --- The size in cell units.
     size: {number}
+    --- The rectangle of the window where the part that scrolls shows, in
+    --- cells of the window. The whole window when it is not given.
+    viewport: {number}
   end
 
   --- An object of a surface that a cursor or a pointer can reach: a note
-  --- head, a measure, a handle of a curve.
+  --- head, a measure, a handle of a curve, a card. The first box of an id in
+  --- the order of the page is the stop of the id. A later box of the same id
+  --- is an echo: the cursor shows on it, but a motion does not stop on it.
   record SurfaceBox
     --- The beat of the object, for the motions to a beat and the playhead.
     beat: number
     --- The id of the object, which the view knows it by.
     id: integer
+    --- A short text that shows in the `info` slot while the cursor is on
+    --- the box, and that `K` shows.
+    info: string
     --- The kind of the object: the motions over boxes go to the next box
     --- of a kind (`note`, `rest`, `measure`).
     kind: string
+    --- More rectangles of the same box, in the space of the surface (a
+    --- wire over many cells).
+    more: {{number}}
     --- Where the box is, in the space of the surface.
     rect: {number}
     --- The row of the object (a line of a staff, a pitch), for the motions
-    --- up and down.
+    --- up and down. A larger row is higher on the page, as a pitch is: a
+    --- motion down goes to a smaller row. Two boxes with a row are on one
+    --- row when their rows are equal.
     row: number
+  end
+
+  --- A link from one box to another, by their ids.
+  record SurfaceLink
+    from: integer
+    --- What the link is (`audio`, `master`): the motions along links can
+    --- take only one kind.
+    kind: string
+    to: integer
   end
 
   --- The tab line as Lua describes it.
@@ -4395,6 +4667,60 @@ local record schema
     truth: boolean
   end
 
+  --- A block insert: what is typed on the first row goes on the others.
+  record TextBlock
+    --- `A`: a row shorter than the block is filled with spaces up to it.
+    append: boolean
+    --- The first row before the insert.
+    before: string
+    col: integer
+    r0: integer
+    r1: integer
+  end
+
+  --- Where the cursor of a window that shows a text is, and what it shows.
+  record TextCursor
+    --- The column, from 0, in characters.
+    col: integer
+    --- How many rows the window shows, once it drew.
+    height: integer
+    --- The row, from 1.
+    row: integer
+    --- The first row that the window shows.
+    top: integer
+    --- The column that a move up or down wants; `u32::MAX` for the end
+    --- of the line. A `u32`, so that Lua reads and writes it back as it is.
+    want: integer
+  end
+
+  --- An edit of a text buffer at the cursor of a window, as a key runs it.
+  record TextEdit
+    before: boolean
+    block: TextBlock
+    by: integer
+    char: string
+    count: integer
+    how: TextInsert
+    key: string
+    kind: TextEditKind
+    redo: boolean
+    register: string
+    span: TextSpan
+    text: string
+  end
+
+  --- What an edit or an operator did: the message, whether a key of
+  --- insert mode was taken, and the insert that `c` opens.
+  record TextEdited
+    --- The block of a `c` on a block.
+    block: TextBlock
+    --- `c` goes on in insert mode.
+    insert: boolean
+    --- A key of insert mode that is not an edit (`Esc`, `<C-o>`).
+    not_typed: boolean
+    said: Said
+  end
+
   --- A line that holds the words.
   record TextFound
     --- The byte of the line where the words start, from 0.
@@ -4404,6 +4730,25 @@ local record schema
     --- The place, from 1, in the order that the caller gave them.
     place: integer
     --- The text of the line.
+    text: string
+  end
+
+  --- A line and the id of what it stands for. A line typed new has no id.
+  record TextLine
+    id: integer | string
+    text: string
+  end
+
+  --- What the kernel needs of a window that shows a text buffer.
+  record TextNative
+    --- The buffer that the window shows.
+    buffer: integer
+  end
+
+  --- A text with a number changed, and the column of the last character of
+  --- the number.
+  record TextNumbered
+    col: integer
     text: string
   end
 
@@ -4426,6 +4771,34 @@ local record schema
     --- The words to find. A run of spaces in them matches any run of
     --- spaces in the text.
     words: string
+  end
+
+  --- A span of a text that an operator acts on.
+  record TextSpan
+    c0: integer
+    c1: integer
+    kind: SpanKind
+    r0: integer
+    r1: integer
+  end
+
+  --- What Lua reads of a text at each frame.
+  record TextState
+    --- How many lines: 1 at least.
+    count: integer
+    --- The lines differ from the lines that the kind read.
+    modified: boolean
+    --- A change is open: insert mode, or an edit of Lua that has not ended.
+    open: boolean
+    --- Goes up at each change, undo, redo and read.
+    tick: integer
+  end
+
+  --- The columns of a word on the row of the cursor: from `c0` up to `c1`,
+  --- the end left out.
+  record TextWord
+    c0: integer
+    c1: integer
   end
 
   --- The grid cell that holds the cursor, as Lua read it at the end of its
@@ -4634,6 +5007,10 @@ local record schema
     --- The glyphs are the ASCII set of `paw.opt.ascii`: a waveform then
     --- draws with no half blocks and no cells in reverse.
     ascii: boolean
+    --- The rows over and under the rows of a view of pitches, by name:
+    --- `ruler`, `velocity`, a controller, `takes`, `legend`. A window shows
+    --- those that its clip and its state ask for.
+    bands: {string}
     columns: {ViewColumn}
     --- The glyphs that the painter draws the rows with, by name, as the
     --- glyph set of `paw.opt.ascii` gives them: the glyphs of a head
@@ -4826,10 +5203,15 @@ local record schema
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
+    type SpanKind = SpanKind
     type StretchMode = StretchMode
+    type SurfaceMouse = SurfaceMouse
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextEditKind = TextEditKind
+    type TextInsert = TextInsert
+    type TextOperator = TextOperator
     type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
@@ -4846,6 +5228,7 @@ local record schema
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
+    type BoxActed = BoxActed
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -4859,6 +5242,7 @@ local record schema
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
+    type ChosenNote = ChosenNote
     type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
@@ -4934,11 +5318,13 @@ local record schema
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
+    type InfoSlot = InfoSlot
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
     type KernelEntry = KernelEntry
     type KeyChange = KeyChange
+    type KeyName = KeyName
     type KindInfo = KindInfo
     type Lane = Lane
     type LaneArm = LaneArm
@@ -4993,6 +5379,8 @@ local record schema
     type NoteAttr = NoteAttr
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
+    type NoteDrawn = NoteDrawn
+    type NoteKey = NoteKey
     type NoteRange = NoteRange
     type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
@@ -5050,6 +5438,7 @@ local record schema
     type PromptRead = PromptRead
     type PromptState = PromptState
     type Range = Range
+    type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
@@ -5063,11 +5452,17 @@ local record schema
     type RollContextPart = RollContextPart
     type RollContextTheme = RollContextTheme
     type RollContextToggle = RollContextToggle
+    type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGrid = RollGrid
+    type RollLane = RollLane
+    type RollMoved = RollMoved
     type RollNative = RollNative
+    type RollPaint = RollPaint
+    type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow
     type RowMap = RowMap
@@ -5098,6 +5493,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
@@ -5108,9 +5504,19 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextBlock = TextBlock
+    type TextCursor = TextCursor
+    type TextEdit = TextEdit
+    type TextEdited = TextEdited
     type TextFound = TextFound
+    type TextLine = TextLine
+    type TextNative = TextNative
+    type TextNumbered = TextNumbered
     type TextPlace = TextPlace
     type TextQuery = TextQuery
+    type TextSpan = TextSpan
+    type TextState = TextState
+    type TextWord = TextWord
     type TimeCell = TimeCell
     type TimeFold = TimeFold
     type Transport = Transport

@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::model::graph::Role;
-use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
+use crate::model::{Clip, ClipContent, Id, MAX_DEPTH, Nest, NestId, NestPlay, Part, Project};
 use crate::tempo_api::NestTime;
 use paw_types::TempoMap;
 use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_folded, group_of, parts_of};
@@ -129,6 +129,11 @@ pub(crate) struct RowMap {
     /// The part whose row stands for each closed fold of parts, and the
     /// place of the fold (from 1).
     pub fold_rows: Vec<FoldRow>,
+    /// The time that the scope of the window shows, in beats of the
+    /// window (`paw.scope.span`): the cursor stays in it. None for all of
+    /// the time.
+    #[serde(skip)]
+    pub scope: Option<(f64, f64)>,
 }
 
 /// The row of a part that stands for a closed fold of parts.
@@ -160,6 +165,14 @@ impl RowMap {
     /// Whether the window has a closed fold of time or a closed block.
     pub(crate) fn folds_time(&self) -> bool {
         !self.time_folds.is_empty() || !self.blocks.is_empty()
+    }
+
+    /// Whether the kernel takes only the motions of the cursor in the
+    /// window: the window folds time, has a closed block, or shows a scope
+    /// with an end in time. Lua takes the operators, the edits, visual mode
+    /// and the walks of the jump list there.
+    pub(crate) fn moves_only(&self) -> bool {
+        self.folds_time() || self.scope.is_some()
     }
 
     /// Where the cursor on `part` goes when it moves from beat `old` to
@@ -248,16 +261,24 @@ impl Inputs<'_> {
             || self.folds().iter().any(|fold| fold.closed == Some(true) && (fold.kind == ScopeKind::Region || (fold.kind == ScopeKind::Range && fold.parts.is_none())))
     }
 
-    /// The song's beat of beat 0 of the subproject level under `below`,
-    /// through the clips that the levels entered by: 0 when a clip is gone
-    /// or plays another subproject.
-    fn song_offset(&self, below: usize) -> f64 {
-        let Some((at, level)) = self.nest_level(below) else { return 0.0 };
-        let clip = level.clip.and_then(|clip| self.project.clip(clip));
-        match clip.map(|clip| (clip.start, &clip.content)) {
-            Some((start, ClipContent::Nest { nest, offset, .. })) if Some(nest.0) == level.id => self.song_offset(at) + start - offset,
-            _ => 0.0,
+    /// The song's beat of beat 0 of the innermost subproject level,
+    /// through the clips that the levels entered by, from the inside out:
+    /// a level whose clip is gone or plays another subproject counts as
+    /// the song, with the levels inside it. It reads at most `MAX_DEPTH`
+    /// levels, the most that subprojects can be inside each other.
+    fn song_offset(&self) -> f64 {
+        let mut sum = 0.0;
+        let mut below = self.levels.len();
+        for _ in 0..MAX_DEPTH {
+            let Some((at, level)) = self.nest_level(below) else { break };
+            let clip = level.clip.and_then(|clip| self.project.clip(clip));
+            match clip.map(|clip| (clip.start, &clip.content)) {
+                Some((start, ClipContent::Nest { nest, offset, .. })) if Some(nest.0) == level.id => sum += start - offset,
+                _ => break,
+            }
+            below = at;
         }
+        sum
     }
 
     /// How the window counts time: in the own time of the subproject that
@@ -268,7 +289,7 @@ impl Inputs<'_> {
         let own = self.nest_level(self.levels.len()).and_then(|(_, level)| level.clip).filter(|&clip| NestTime::of(self.project, clip).is_some());
         match own {
             Some(clip) => WindowTime { clip: Some(clip), origin: 0.0, folds },
-            None => WindowTime { clip: None, origin: self.song_offset(self.levels.len()), folds },
+            None => WindowTime { clip: None, origin: self.song_offset(), folds },
         }
     }
 }
@@ -406,9 +427,10 @@ pub(crate) fn build(inputs: &Inputs) -> RowMap {
         time,
         places,
         time_folds: inputs.time_folds(time),
-        blocks: inputs.blocks(),
+        blocks: inputs.blocks(time),
         whole: inputs.whole(),
         fold_rows,
+        scope: inputs.scope_span(),
     }
 }
 

@@ -22,9 +22,12 @@
 --
 -- Time folds: a folded stretch is one narrow column of `cells` cells. The
 -- axis counts in the beats of the view (`view`): a folded stretch is
--- `cells` cells of them wide, and the beats after it move left.
+-- `cells` cells of them wide, and the beats after it move left. The kernel
+-- has the one rule of a fold (`paw.api.fold_view`), which the painter of
+-- the kernel draws with too.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 
 -- A beat on the edge of a cell is in the cell after it. Sums of beats in
 -- floating point can come a little short of the edge: this much of a cell
@@ -41,12 +44,15 @@ local record M
 
   --- The axis of a view. `scroll` is the beat at its left edge, `zoom`
   --- the cells a beat, `spans` the time folds in order (none when empty),
-  --- `left` the place of `scroll` in the beats of the view.
+  --- `left` the place of `scroll` in the beats of the view, and `jumps`
+  --- each fold as the kernel reads it: its beats and its width in the
+  --- beats of the view.
   record Axis
     scroll: number
     zoom: number
     spans: {Folded}
     left: number
+    jumps: {{number, number, number}}
   end
 end
 
@@ -64,41 +70,31 @@ end
 --- The place of a beat in the beats of the view: the beats of a folded
 --- stretch are at its column's start, and the beats after it move left.
 function Axis:view(beat: number): number
-  local cut = 0.0
-  for _, s in ipairs(self.spans) do
-    if beat <= s.from then
-      break
-    end
-    if beat < s.to then
-      return s.from - cut
-    end
-    cut = cut + (s.to - s.from) - s.cells / self.zoom
+  if #self.jumps == 0 then
+    return beat
   end
-  return beat - cut
+  return api.fold_view(self.jumps, beat)
 end
 
 --- The beat at a place in the beats of the view: on a folded column, the
 --- start of what it folds.
 function Axis:unview(v: number): number
-  local cut = 0.0
-  for _, s in ipairs(self.spans) do
-    local at = s.from - cut
-    if v < at then
-      break
-    end
-    local width = s.cells / self.zoom
-    if v < at + width then
-      return s.from
-    end
-    cut = cut + (s.to - s.from) - width
+  if #self.jumps == 0 then
+    return v
   end
-  return v + cut
+  return api.fold_unview(self.jumps, v)
 end
 
 --- A new axis: `scroll` the beat at the left edge, `zoom` the cells a
 --- beat, `spans` the time folds in order of their beats (optional).
 function M.new(scroll: number, zoom: number, spans?: {Folded}): Axis
-  local ax = setmetatable({scroll = scroll, zoom = zoom, spans = spans or {}, left = scroll} as Axis, AxisMeta)
+  local jumps: {{number, number, number}} = {}
+  for i, s in ipairs(spans or {}) do
+    jumps[i] = {s.from, s.to, s.cells / zoom}
+  end
+  local ax = setmetatable(
+    {scroll = scroll, zoom = zoom, spans = spans or {}, left = scroll, jumps = jumps} as Axis, AxisMeta
+  )
   ax.left = ax:view(scroll)
   return ax
 end

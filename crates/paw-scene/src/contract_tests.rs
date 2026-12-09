@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::description::{Align, Column, ColumnInsert, Content, ContractError, Place, Rows, Size, ViewDescription, ViewExtension, WaveScale};
 use crate::marks::{Mark, MarkLayer, MarkPlace, Target};
-use crate::surface::{Surface, SurfaceBox};
+use crate::surface::{InfoSlot, Surface, SurfaceBox, SurfaceLink};
 use crate::{Axis, Kind, Node, Picture, Plane};
 
 /// `value` as JSON, and that JSON read again.
@@ -45,6 +45,7 @@ fn arrange() -> ViewDescription {
         hues: Vec::new(),
         ascii: false,
         wave_scale: WaveScale::Linear,
+        bands: Vec::new(),
     }
 }
 
@@ -59,6 +60,14 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
     assert_eq!((wire.get("ascii"), wire.get("wave_scale")), (None, None), "plain glyphs and a linear waveform are the default");
     let wire = round_trip(&ViewDescription { ascii: true, wave_scale: WaveScale::Db, ..arrange() }, "a description in ASCII in dB");
     assert_eq!((&wire["ascii"], &wire["wave_scale"]), (&json!(true), &json!("db")), "the glyphs and the scale as Lua writes them");
+    let roll = ViewDescription {
+        rows: Rows::Pitches,
+        columns: vec![column(Content::Keys, Size::Width(5), Align::Left), column(Content::Timeline { lane: "notes".into() }, Size::Flex(1), Align::Left)],
+        bands: vec!["ruler".into(), "velocity".into()],
+        ..arrange()
+    };
+    let wire = round_trip(&roll, "a description of the rows of pitch");
+    assert_eq!((&wire["rows"], &wire["columns"][0], &wire["bands"]), (&json!("pitches"), &json!({ "widget": "keys", "width": 5 }), &json!(["ruler", "velocity"])), "a roll as Lua writes it");
     let extension = ViewExtension {
         columns: vec![
             ColumnInsert { column: column(Content::Field { field: "meta.lyrics".into(), format: None }, Size::Width(8), Align::Left), place: Place::After("name".into()) },
@@ -92,9 +101,13 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
         root: vec!["ink".into(), "head:7".into()],
         nodes: vec![ink, head, stem],
         boxes: vec![
-            SurfaceBox { id: 7, kind: "note".into(), rect: [2.0, 3.0, 0.25, 1.0], beat: Some(2.0), row: Some(3.0) },
-            SurfaceBox { id: 1, kind: "measure".into(), rect: [0.0, 0.0, 4.0, 5.0], beat: None, row: None },
+            SurfaceBox { id: 7, kind: "note".into(), rect: [2.0, 3.0, 0.25, 1.0], beat: Some(2.0), row: Some(3.0), more: Vec::new(), info: Some("C4".into()) },
+            SurfaceBox { id: 1, kind: "measure".into(), rect: [0.0, 0.0, 4.0, 5.0], beat: None, row: None, more: vec![[0.0, 6.0, 4.0, 2.0]], info: None },
         ],
+        pinned: vec!["title".into()],
+        viewport: Some([0.0, 1.0, 40.0, 9.0]),
+        info: Some(InfoSlot { rect: [20.0, 0.0, 20.0, 1.0], style: crate::cells::Style::default() }),
+        links: vec![SurfaceLink { from: 1, to: 7, kind: Some("audio".into()) }],
     };
     round_trip(&surface, "a surface");
 }

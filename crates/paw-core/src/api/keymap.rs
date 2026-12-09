@@ -32,15 +32,15 @@ pub(crate) struct Shape {
 
 impl Shape {
     /// The shape of the view that `native` describes, with the row map of
-    /// its window. None outside normal mode while the window folds time or
-    /// has a closed block: visual mode there runs in Lua.
+    /// its window. None outside normal mode while the kernel takes only the
+    /// motions there (`RowMap::moves_only`): visual mode runs in Lua.
     fn of(sh: &Shared, native: Native) -> Option<Self> {
         if native.roll.is_some() {
             return None;
         }
         let map = super::rows::row_map(sh, native.window);
         let normal = sh.view_state.borrow().mode() == Mode::Normal;
-        (normal || !map.folds_time()).then_some(Self { native, map })
+        (normal || !map.moves_only()).then_some(Self { native, map })
     }
 
     /// The rows that a motion moves over: the lane rows count for a move
@@ -135,11 +135,11 @@ pub(crate) fn escape_visual(sh: &Shared) -> bool {
 /// view. In visual mode, the range that grows follows a motion. Gives
 /// false when the kernel cannot run it: the cursor is on no row of the
 /// view, a walk of the jump list goes to a place that needs Lua, or a
-/// scroll needs the time of Lua. While the window folds time or has a
-/// closed block, a walk of the jump list and visual mode run in Lua.
+/// scroll needs the time of Lua. While the kernel takes only the motions
+/// in the window (`RowMap::moves_only`), a walk of the jump list and
+/// visual mode run in Lua.
 fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: bool) -> bool {
-    let folds = shape.map.folds_time();
-    if folds && (action.jump_steps(count).is_some() || matches!(action, Action::Visual { .. })) {
+    if shape.map.moves_only() && (action.jump_steps(count).is_some() || matches!(action, Action::Visual { .. })) {
         return false;
     }
     if let Some(steps) = action.jump_steps(count) {
@@ -188,6 +188,10 @@ pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
     if let Action::Roll(motion) = action {
         let native = sh.keymap.borrow().seats.native(seat).cloned();
         return native.is_some_and(|native| super::roll::run(sh, motion, count, &native));
+    }
+    if let Action::Text(motion) = action {
+        let native = sh.keymap.borrow().seats.native(seat).cloned();
+        return native.is_some_and(|native| super::textbuf::run_motion(sh, &native, motion, count));
     }
     shape(sh, seat).is_some_and(|shape| act(sh, action, count, &shape, jump))
 }
@@ -263,8 +267,8 @@ fn refused(text: String) -> Operation {
 /// is: a built-in operator on whole parts or on a stretch of time in the
 /// kernel, else in Lua. On a part open in place, Lua does not run it: the
 /// kernel refuses, and on whole parts it refuses where no block is under
-/// the cursor. While the window folds time or has a closed block, Lua
-/// takes the key. In the piano roll, [`super::roll::operate`] runs it.
+/// the cursor. While the kernel takes only the motions in the window
+/// (`RowMap::moves_only`), Lua takes the key. In the piano roll, [`super::roll::operate`] runs it.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     if matches!(target, Target::Visual) {
         return operate_visual(sh, operator, typing, key);
@@ -274,8 +278,12 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     if let Some(native) = roll {
         return super::roll::operate(sh, &native, operator, target, typing, key);
     }
+    let text = sh.keymap.borrow().seats.native(seat).filter(|native| native.text.is_some()).cloned();
+    if let Some(native) = text {
+        return text_operation(sh, &native, operator, target, typing, key);
+    }
     let cursor = sh.view_state.borrow().cursor();
-    let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.folds_time()) else { return Operation::Key };
+    let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.moves_only()) else { return Operation::Key };
     let map = &shape.map;
     let (region, off, on_in_place) = {
         let session = sh.session.borrow();
@@ -317,8 +325,8 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
 /// members, a text object made it, or it is a rectangle; the later end of a
 /// stretch of time is not where Lua read the grid cell; a part is open in
 /// place; the range or the cursor is on the master or after the last part.
-/// The window that folds time or has a closed block is not in [`shape`] in
-/// visual mode, and a bound of time is not in the shape of the view.
+/// The window that folds time, has a closed block or shows a scope with an
+/// end in time is not in [`shape`] in visual mode.
 fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing, key: &str) -> Operation {
     let Some(builtin) = operator.operator().filter(|builtin| builtin.takes_visual_range()) else { return Operation::Key };
     let seat = sh.view_state.borrow().seat();
@@ -359,10 +367,23 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
     }
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
-    match roll {
-        Some(native) => super::roll::edit(sh, &native, edit, binding, typing, key),
-        None => super::arrange::edit(sh, edit, binding, typing, key),
+    let native = sh.keymap.borrow().seats.native(seat).cloned();
+    match (roll, edit) {
+        (Some(native), _) => super::roll::edit(sh, &native, edit, binding, typing, key),
+        (None, Edit::Text(text)) => super::textbuf::edit(sh, &native?, text, binding, typing, key),
+        (None, _) => super::arrange::edit(sh, edit, binding, typing, key),
     }
+}
+
+/// `dd` and `yy` in a text buffer run in the kernel; another operator or
+/// region goes to Lua with its last key.
+fn text_operation(sh: &Shared, native: &Native, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
+    let Some(builtin) = operator.text_operator() else { return Operation::Key };
+    if *target != Target::Rows {
+        return Operation::Key;
+    }
+    let repeats = operator.joins.repeats == Repeat::Atom;
+    super::textbuf::operate_rows(sh, native, builtin, typing, key, repeats).map_or(Operation::Key, Operation::Done)
 }
 
 /// The events that Lua sends for a move in the undo tree: a listener of

@@ -333,8 +333,20 @@ fn each_built_in_action_moves_the_cursor_as_its_command() {
         ("w after the last start goes to the end of the last clip", Action::NextClip, None, at(1, 12 * T), Some(at(1, 14 * T))),
         ("b goes back over the starts of clips to the start of the song", Action::PrevClip, Some(3), at(1, 13 * T), Some(at(1, 0))),
     ];
+    let scoped = RowMap { scope: Some((2.0, 13.0)), ..rows.clone() };
+    let asked = |part, tick, want| Some(Cursor { want, ..at(part, tick) });
+    let in_scope = [
+        ("w in a scope stops at its end", Action::NextClip, None, at(1, 12 * T), asked(1, 13 * T, 14 * T)),
+        ("b in a scope stops at its start", Action::PrevClip, Some(3), at(1, 13 * T), asked(1, 2 * T, 0)),
+        ("j from the edge that w asked past stays at the edge", Action::Down, None, Cursor { want: 14 * T, ..at(1, 13 * T) }, asked(2, 13 * T, 14 * T)),
+        ("k from the edge that w asked past stays at the edge", Action::Up, None, Cursor { want: 14 * T, ..at(2, 13 * T) }, asked(1, 13 * T, 14 * T)),
+    ];
     for (name, action, count, from, want) in cases {
         let moved = action.run(count, from, over(&rows), &song).map(|moved| moved.cursor);
+        assert_eq!(moved, want, "{name}");
+    }
+    for (name, action, count, from, want) in in_scope {
+        let moved = action.run(count, from, over(&scoped), &song).map(|moved| moved.cursor);
         assert_eq!(moved, want, "{name}");
     }
 }
@@ -532,6 +544,30 @@ fn the_keys_of_a_text_are_split_as_paw_keymap_parse_splits_them() {
         assert_eq!(split_keys(text), keys(want), "{text}");
     }
     assert_eq!(Bindings::default().parse("<leader>x"), keys("<Space> x"), "a leader is the keys of its option");
+}
+
+#[test]
+fn the_kernel_reads_an_action_over_boxes_only_with_the_arguments_it_takes() {
+    use paw_scene::surface::Motion;
+    let rows = [
+        ("a motion", "box.down", Some(BoxAction::Motion(Motion::Down))),
+        ("a motion of a kind", "box.next kind=note", Some(BoxAction::Motion(Motion::Next))),
+        ("a walk along links of a kind", "box.follow link=audio", Some(BoxAction::Motion(Motion::Follow))),
+        ("a link on a motion that takes none", "box.down link=audio", None),
+        ("a beat", "box.at beat=4", Some(BoxAction::Motion(Motion::At(4.0)))),
+        ("no beat", "box.at", None),
+        ("a beat that is no number", "box.at beat=x", None),
+        ("a scroll by rows", "surface.scroll by=-1", Some(BoxAction::Scroll { rows: -1.0, columns: 0.0, pages: 0.0 })),
+        ("a scroll by pages", "surface.scroll page=0.5", Some(BoxAction::Scroll { rows: 0.0, columns: 0.0, pages: 0.5 })),
+        ("a scroll by nothing", "surface.scroll", None),
+        ("a scroll by no number", "surface.scroll by=inf", None),
+        ("info", "box.info", Some(BoxAction::Info)),
+        ("an unknown action", "box.jump", None),
+    ];
+    for (what, line, want) in rows {
+        assert_eq!(BoxAction::named(line), want, "{what}: {line}");
+        assert_eq!(Action::named(line), want.map(Action::Box), "{what} as an action: {line}");
+    }
 }
 
 /// A set of ranges that the range `grow` grows, with no other member.

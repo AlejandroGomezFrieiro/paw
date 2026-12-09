@@ -156,9 +156,10 @@ end
 -- `tag` on a flattened enum: `oneOf` of objects) has the properties of
 -- each variant too, and its tag (a property that is a `const` in each
 -- variant) is a field of an enum of the consts, named by the definition
--- and the tag: `Control` and `type` give `ControlType`. Gives the
--- properties and the enums of the tags.
-local function properties_of(name: string, def: Schema): {string: Schema}, {model.SchemaEnum}
+-- and the tag: `Control` and `type` give `ControlType`. A variant that
+-- wraps one type (`$ref` beside its tag) has the properties of that type
+-- too. Gives the properties and the enums of the tags.
+local function properties_of(name: string, def: Schema, defs: {string: Schema}): {string: Schema}, {model.SchemaEnum}
   local props: {string: Schema} = {}
   for field, property in pairs(def.properties or {}) do
     props[field] = property
@@ -166,6 +167,13 @@ local function properties_of(name: string, def: Schema): {string: Schema}, {mode
   local tags: {string: {string}} = {}
   local order: {string} = {}
   for _, variant in ipairs(def.oneOf or {}) do
+    local ref = keys(variant)["$ref"]
+    local wrapped = ref and defs[ref:match("^#/%$defs/(.+)$")]
+    for field, property in pairs(wrapped and wrapped.properties or {}) do
+      if not props[field] then
+        props[field] = property
+      end
+    end
     for field, property in pairs(variant.properties or {}) do
       if property.const then
         if not tags[field] then
@@ -207,7 +215,7 @@ local function records_of(defs: {string: Schema}): {Record}, {model.SchemaEnum}
     elseif values then
       enums[#enums + 1] = {name = name, doc = lines(def.description), values = values}
     elseif def.properties or def.oneOf then
-      local props, tags = properties_of(name, def)
+      local props, tags = properties_of(name, def, defs)
       for _, enum in ipairs(tags) do
         enums[#enums + 1] = enum
       end

@@ -76,7 +76,7 @@ impl Caps {
 /// drawn after it covers (a menu, a floating view), where the pixels must
 /// not show.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Surface {
+pub struct Strip {
     /// What the strip is: images and their placements are kept by it, so
     /// two strips of one view, or one view in two windows, are apart.
     pub key: String,
@@ -88,7 +88,7 @@ pub struct Surface {
     /// A flag for each cell, row by row.
     pub covered: Vec<bool>,
     pub ops: std::sync::Arc<serde_json::Value>,
-    /// Still being drawn by its view ([`Grid::seal_surfaces`]): what is
+    /// Still being drawn by its view ([`Grid::seal_strips`]): what is
     /// written in its cells now is the view's own, not something over it.
     pub open: bool,
     /// How many cells of the whole strip are left of and above what shows
@@ -100,7 +100,7 @@ pub struct Surface {
     pub whole: (i32, i32),
 }
 
-impl Surface {
+impl Strip {
     /// The whole strip's size in cells: what shows, and what is off its window.
     pub fn whole(&self) -> (i32, i32) {
         if self.whole == (0, 0) { (self.rect.w, self.rect.h) } else { self.whole }
@@ -114,7 +114,7 @@ impl Surface {
     }
 
     /// Covered cells as runs along rows: `[col, row, cols]` each, from the
-    /// surface's corner.
+    /// strip's corner.
     pub fn covered_runs(&self) -> Vec<[u16; 3]> {
         let w = self.rect.w.max(0) as usize;
         let mut out = Vec::new();
@@ -240,7 +240,7 @@ pub struct Grid {
     /// The terminal keeps the pointer for its own selection instead of
     /// reporting it (`paw.opt.mouse` off); set by the runtime as it draws.
     pub mouse_off: bool,
-    pub surfaces: Vec<Surface>,
+    pub strips: Vec<Strip>,
     /// The rows that were written since the last [`Grid::clear_written`].
     written: Rows,
     /// The area of the live part that is drawn now. Its rows are marked
@@ -311,7 +311,7 @@ impl Grid {
             height,
             cells: vec![Cell::default(); width as usize * height as usize],
             mouse_off: false,
-            surfaces: Vec::new(),
+            strips: Vec::new(),
             written: Rows::all(height),
             drawing: None,
             live: Vec::new(),
@@ -354,13 +354,13 @@ impl Grid {
         self.cells.fill(Cell::default());
         self.written = Rows::all(self.height);
         self.drawing = None;
-        self.surfaces.clear();
+        self.strips.clear();
         self.live.clear();
         self.live_before.clear();
     }
 
     /// Keep what the screen shows in `into` (what a frontend was shown
-    /// last): the cells, the surfaces and the pointer, not the live parts,
+    /// last): the cells, the strips and the pointer, not the live parts,
     /// and in the memory it has when it is as big.
     pub fn copy_shown(&self, into: &mut Option<Grid>) {
         match into {
@@ -369,7 +369,7 @@ impl Grid {
                 shown.height = self.height;
                 shown.cells.copy_from_slice(&self.cells);
                 shown.mouse_off = self.mouse_off;
-                shown.surfaces.clone_from(&self.surfaces);
+                shown.strips.clone_from(&self.strips);
             }
             _ => {
                 *into = Some(Grid {
@@ -377,7 +377,7 @@ impl Grid {
                     height: self.height,
                     cells: self.cells.clone(),
                     mouse_off: self.mouse_off,
-                    surfaces: self.surfaces.clone(),
+                    strips: self.strips.clone(),
                     ..Grid::default()
                 });
             }
@@ -392,7 +392,7 @@ impl Grid {
             Some(shown) if (shown.width, shown.height) == (self.width, self.height) && rows.len() == self.height as usize => {
                 self.copy_rows(rows, shown);
                 shown.mouse_off = self.mouse_off;
-                shown.surfaces.clone_from(&self.surfaces);
+                shown.strips.clone_from(&self.strips);
                 true
             }
             _ => {
@@ -441,6 +441,19 @@ impl Grid {
         }
         self.written.mark_span(rect.y, rect.h);
         true
+    }
+
+    /// The cells of `w` columns and `h` lines from `(x, y)` as they are
+    /// now, blank off the grid.
+    pub(crate) fn cells_at(&self, x: i32, y: i32, w: u16, h: u16) -> paw_scene::cells::Cells {
+        let mut out = paw_scene::cells::Cells::new(w, h);
+        let area = Rect { x, y, w: i32::from(w), h: i32::from(h) }.intersect(&self.rect());
+        for row in area.y..area.y + area.h {
+            for col in area.x..area.x + area.w {
+                out.cells[((row - y) * i32::from(w) + col - x) as usize] = self.cells[(row * i32::from(self.width) + col) as usize];
+            }
+        }
+        out
     }
 
     /// Put `cells` with their first cell at `(x, y)`, only inside `clip`.
@@ -685,18 +698,18 @@ impl Grid {
     /// the text (`under` false) its cells are made blank, in the terminal's
     /// own colours, so that nothing in them breaks the image; under the
     /// text they are left to the view, which goes on drawing them until it
-    /// is done ([`Grid::seal_surfaces`]). Returns the surface's index, or
+    /// is done ([`Grid::seal_strips`]). Returns the index of the strip, or
     /// nothing when the rectangle is off the screen.
-    pub fn surface(&mut self, key: &str, area: Rect, cell: (u16, u16), under: bool) -> Option<usize> {
+    pub fn strip(&mut self, key: &str, area: Rect, cell: (u16, u16), under: bool) -> Option<usize> {
         let area = area.intersect(&self.rect());
         if area.w <= 0 || area.h <= 0 {
             return None;
         }
         if !under {
-            // Covered by one shown later, a surface already there shows less.
+            // Covered by one shown later, a strip already there shows less.
             self.fill(area, area, Some(' '), Style { fg: Some(Color::Default), bg: Some(Color::Default), on: 0, off: 0xff });
         }
-        self.surfaces.push(Surface {
+        self.strips.push(Strip {
             key: key.to_string(),
             rect: area,
             cell,
@@ -707,14 +720,14 @@ impl Grid {
             offset: (0, 0),
             whole: (0, 0),
         });
-        Some(self.surfaces.len() - 1)
+        Some(self.strips.len() - 1)
     }
 
-    /// [`Grid::surface`] for the part of `whole` inside `clip` that is on
+    /// [`Grid::strip`] for the part of `whole` inside `clip` that is on
     /// the screen, keeping where that part is in the whole.
-    pub fn surface_part(&mut self, key: &str, whole: Rect, clip: Rect, cell: (u16, u16), under: bool) -> Option<usize> {
-        let index = self.surface(key, whole.intersect(&clip), cell, under)?;
-        let s = &mut self.surfaces[index];
+    pub fn strip_part(&mut self, key: &str, whole: Rect, clip: Rect, cell: (u16, u16), under: bool) -> Option<usize> {
+        let index = self.strip(key, whole.intersect(&clip), cell, under)?;
+        let s = &mut self.strips[index];
         s.offset = (s.rect.x - whole.x, s.rect.y - whole.y);
         if (s.rect.w, s.rect.h) != (whole.w, whole.h) {
             s.whole = (whole.w, whole.h);
@@ -722,11 +735,11 @@ impl Grid {
         Some(index)
     }
 
-    /// The view that kept the open surfaces is done: what is written over
+    /// The view that kept the open strips is done: what is written over
     /// them from now on (a menu, a floating view) covers them.
-    pub fn seal_surfaces(&mut self) {
-        for surface in &mut self.surfaces {
-            surface.open = false;
+    pub fn seal_strips(&mut self) {
+        for strip in &mut self.strips {
+            strip.open = false;
         }
     }
 
@@ -755,15 +768,15 @@ impl Grid {
     /// columns the text takes, whether or not all of it was visible.
     pub fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) -> i32 {
         self.mark_drawn(y, 1);
-        let surfaces = &mut self.surfaces;
-        paw_scene::cells::write_text(&mut self.cells, self.width, clip, x, y, text, style, |x, y| cover(surfaces, x, y))
+        let strips = &mut self.strips;
+        paw_scene::cells::write_text(&mut self.cells, self.width, clip, x, y, text, style, |x, y| cover(strips, x, y))
     }
 
     /// Restyle an area and, when `ch` is given, overwrite its characters.
     pub fn fill(&mut self, clip: Rect, area: Rect, ch: Option<char>, style: Style) {
         self.mark_drawn(area.y, area.h);
-        let surfaces = &mut self.surfaces;
-        paw_scene::cells::write_fill(&mut self.cells, self.width, clip, area, ch, style, |x, y| cover(surfaces, x, y))
+        let strips = &mut self.strips;
+        paw_scene::cells::write_fill(&mut self.cells, self.width, clip, area, ch, style, |x, y| cover(strips, x, y))
     }
 
     /// The grid as rows of runs of one style each, with the terminal's own
@@ -773,12 +786,12 @@ impl Grid {
     }
 }
 
-/// Mark the cell at `(x, y)` covered in any surface it is in.
-fn cover(surfaces: &mut [Surface], x: i32, y: i32) {
-    for surface in surfaces {
-        let r = surface.rect;
-        if !surface.open && r.contains(x, y) {
-            surface.covered[((y - r.y) * r.w + (x - r.x)) as usize] = true;
+/// Mark the cell at `(x, y)` covered in any strip it is in.
+fn cover(strips: &mut [Strip], x: i32, y: i32) {
+    for strip in strips {
+        let r = strip.rect;
+        if !strip.open && r.contains(x, y) {
+            strip.covered[((y - r.y) * r.w + (x - r.x)) as usize] = true;
         }
     }
 }
@@ -1170,32 +1183,32 @@ mod tests {
         let lane = Style { bg: Some(Color::Rgb(1, 2, 3)), ..Style::default() };
         grid.fill(clip, clip, Some(' '), lane);
         let area = Rect { x: 1, y: 1, w: 6, h: 2 };
-        grid.surface("curve:1", area, (10, 20), false).unwrap();
+        grid.strip("curve:1", area, (10, 20), false).unwrap();
         // Over the text: blank, in the terminal's colours.
         assert_eq!(grid.cells[11], Cell::default());
-        grid.surfaces.clear();
+        grid.strips.clear();
         grid.fill(clip, clip, Some(' '), lane);
-        grid.surface("curve:1", area, (10, 20), true).unwrap();
+        grid.strip("curve:1", area, (10, 20), true).unwrap();
         assert_eq!(grid.cells[11].bg, Color::Rgb(1, 2, 3), "under the text the cells stay");
         // The view's own cursor and points: drawn, and not covers.
         grid.text(clip, 2, 1, "+", Style::default());
         assert_eq!(grid.cells[12].ch, '+');
-        assert!(grid.surfaces[0].covered.iter().all(|c| !c));
+        assert!(grid.strips[0].covered.iter().all(|c| !c));
         // Once the view is done, a menu over it covers it.
-        grid.seal_surfaces();
+        grid.seal_strips();
         grid.text(clip, 3, 2, "ok", Style::default());
-        assert_eq!(grid.surfaces[0].covered_runs(), vec![[2, 1, 2]]);
+        assert_eq!(grid.strips[0].covered_runs(), vec![[2, 1, 2]]);
     }
 
     #[test]
     fn two_strips_side_by_side_are_each_covered_by_what_falls_in_them() {
         let mut grid = Grid::new(10, 4);
         let clip = grid.rect();
-        grid.surface("a", Rect { x: 0, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
-        grid.surface("b", Rect { x: 4, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
+        grid.strip("a", Rect { x: 0, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
+        grid.strip("b", Rect { x: 4, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
         grid.text(clip, 3, 1, "xy", Style::default());
-        assert_eq!(grid.surfaces[0].covered_runs(), vec![[3, 1, 1]]);
-        assert_eq!(grid.surfaces[1].covered_runs(), vec![[0, 1, 1]]);
+        assert_eq!(grid.strips[0].covered_runs(), vec![[3, 1, 1]]);
+        assert_eq!(grid.strips[1].covered_runs(), vec![[0, 1, 1]]);
     }
 
     #[test]

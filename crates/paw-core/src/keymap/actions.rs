@@ -5,6 +5,7 @@
 //! runtime/lua/paw/defaults does, over the rows of the row map of the
 //! window ([`RowMap`]).
 
+use super::boxes::BoxAction;
 use super::roll::RollMotion;
 use crate::model::{Id, Project};
 use crate::rows::{Row, RowKind, RowMap};
@@ -42,6 +43,10 @@ pub(crate) enum Action {
     Visual { shape: GrowShape },
     /// A motion of the piano roll (`super::roll`).
     Roll(RollMotion),
+    /// An action over the boxes of a surface (`super::boxes`).
+    Box(BoxAction),
+    /// A motion of a text buffer (`crate::textbuf::motion`).
+    Text(crate::textbuf::motion::Motion),
     /// A motion of the mixer: along a strip or to the next column.
     Mixer(MixerMotion),
 }
@@ -77,13 +82,17 @@ pub(crate) struct Moved {
 }
 
 impl Action {
-    /// Whether the action only moves the cursor of the arrange view.
+    /// Whether the action only moves the cursor: of the arrange view, or of
+    /// the piano roll.
     pub(crate) fn moves_cursor_only(&self) -> bool {
-        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip | Self::Mixer(_))
+        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip | Self::Roll(_) | Self::Mixer(_))
     }
 
     /// The action of the command line `line`, if the kernel has it.
     pub(crate) fn named(line: &str) -> Option<Self> {
+        if line.starts_with("box.") || line.starts_with("surface.") {
+            return BoxAction::named(line).map(Self::Box);
+        }
         let mut words = line.split_whitespace();
         let name = words.next()?;
         let arg = words.next();
@@ -117,7 +126,11 @@ impl Action {
             "mixer.up" => Self::Mixer(MixerMotion::Up),
             "mixer.right" => Self::Mixer(MixerMotion::Right),
             "mixer.left" => Self::Mixer(MixerMotion::Left),
-            _ => return RollMotion::plain(name).map(Self::Roll),
+            _ => {
+                return RollMotion::plain(name)
+                    .map(Self::Roll)
+                    .or_else(|| crate::textbuf::motion::Motion::named(name).map(Self::Text));
+            }
         })
     }
 
@@ -161,7 +174,7 @@ impl Action {
                     place_tick(&mut at, to, map);
                 }
             }
-            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Mixer(_) => return None,
+            Self::JumpBack | Self::JumpForward | Self::Scroll { .. } | Self::Zoom { .. } | Self::Visual { .. } | Self::Roll(_) | Self::Box(_) | Self::Mixer(_) | Self::Text(_) => return None,
         }
         Some(Moved { cursor: at })
     }
@@ -190,23 +203,29 @@ pub(crate) fn set_tick(at: &mut Cursor, to: i64) {
     at.want = to;
 }
 
-/// The tick where the cursor goes from its tick to the tick `to`, no
-/// earlier than 0: over a closed fold of time or a closed block of its
-/// part as one step.
-fn placed(at: &Cursor, to: i64, map: &RowMap) -> i64 {
+/// The tick `to`, no earlier than 0 and inside the scope of the window
+/// (`paw.timegrid.bounds`).
+fn bounded(to: i64, map: &RowMap) -> i64 {
     let to = to.max(0);
+    map.scope.map_or(to, |(from, end)| to.max(tick_of(from)).min(tick_of(end)))
+}
+
+/// The tick where the cursor goes from its tick to the tick `to`: over a
+/// closed fold of time or a closed block of its part as one step.
+fn placed(at: &Cursor, to: i64, map: &RowMap) -> i64 {
     if !map.folds_time() {
         return to;
     }
     tick_of(map.over(at.part, beat_of(at.tick), beat_of(to)))
 }
 
-/// Put the cursor at the tick `to` as `paw.cursor.set_tick` does: over a
-/// fold as one step. The tick asked for is `to`, or where the cursor
-/// lands when a fold moved it.
+/// Put the cursor at the tick `to` as `paw.cursor.set_tick` does: inside
+/// the scope, and over a fold as one step. The tick asked for is `to`, or
+/// where the cursor lands when a fold moved it.
 fn place_tick(at: &mut Cursor, to: i64, map: &RowMap) {
-    let tick = placed(at, to, map);
-    at.want = if tick == to.max(0) { to } else { tick };
+    let bounded = bounded(to, map);
+    let tick = placed(at, bounded, map);
+    at.want = if tick == bounded { to } else { tick };
     at.tick = tick;
 }
 
@@ -285,7 +304,7 @@ fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
         _ => set_row(at, lines[index]),
     }
     if at.want != at.tick {
-        at.tick = placed(at, at.want, map);
+        at.tick = placed(at, bounded(at.want, map), map);
     }
     Some(())
 }

@@ -27,13 +27,45 @@ local function in_place(parts)
   paw.cursor.set_part(parts[1].id)
 end
 
+--- Enter the subproject Ballad that the part B plays in a block at beat
+--- 8: Piano and Cello, each with clips at 0+4 and 8+2, and Hold, which
+--- plays the subproject Inner (Deep, a clip at 0+4) at beat 2. At `depth`
+--- 2 enter Inner too. The cursor goes to the first part inside.
+local function inside(parts, depth)
+  local nest = api.nest_add({ name = "Ballad", length = 32 })
+  local inner = api.nest_add({ name = "Inner", length = 8 })
+  for _, name in ipairs({ "Piano", "Cello" }) do
+    local part = api.part_add({ name = name, nest = nest })
+    api.clip_add(part, { start = 0, length = 4 })
+    api.clip_add(part, { start = 8, length = 2 })
+  end
+  local hold = api.part_add({ name = "Hold", nest = nest })
+  api.clip_add(hold, { nest = inner, start = 2, length = 4 })
+  api.clip_add(api.part_add({ name = "Deep", nest = inner }), { start = 0, length = 4 })
+  api.clip_add(parts[2].id, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(parts[2].id)
+  paw.cursor.set_beat(9)
+  T.keys("znn")
+  if depth == 2 then
+    paw.cursor.set_part(hold)
+    paw.cursor.set_beat(3)
+    T.keys("znn")
+  end
+  T.keys("gg0")
+end
+
 --- What a row of the moves does first, by its word: open the curve lanes
 --- of the first part, play the song, show the take lanes, add a sound on
 --- a clip lane, close a fold of the parts B and C, or make B and C a bus
 --- group, open or folded, or show a subproject in place under B, or add
---- a sound on B.
+--- a sound on B, or close a fold of the beats 2 to 10, or close a block
+--- of B and C, or enter a subproject that B plays (`inside`), or a
+--- subproject inside it (`inner`).
 local setups = {
   nest = in_place,
+  inside = inside,
+  inner = function(parts) inside(parts, 2) end,
   lanes = function(parts)
     api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
     api.lane_add(parts[1].id, { target = "pan" })
@@ -64,6 +96,8 @@ local setups = {
     paw.cursor.set_part(parts[1].id)
   end,
   folded = function(parts) paw.groups.fold(parts.group, true) end,
+  timefold = function() paw.folds.make({ kind = "range", from = 2, to = 10 }) end,
+  block = function(parts) paw.folds.make({ kind = "range", parts = { parts[2].id, parts[3].id }, from = 0, to = 16 }) end,
   sound = function(parts)
     local wav = T.write_wav(T.scratch .. "/kernel-calls-hum-b.wav", { 0, 0.5, -0.5, 0 })
     parts[2]:add_clip({ name = "hum", file = wav, start = 0, length = 2 })
@@ -103,6 +137,18 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "nest jj", "w" }
   rows[#rows + 1] = { "nest jj", "b" }
   rows[#rows + 1] = { "nest jj", "j" }
+  rows[#rows + 1] = { "timefold", "j" }
+  rows[#rows + 1] = { "timefold", "w" }
+  rows[#rows + 1] = { "timefold w", "w" }
+  rows[#rows + 1] = { "block", "j" }
+  rows[#rows + 1] = { "block j", "w" }
+  rows[#rows + 1] = { "block j", "j" }
+  rows[#rows + 1] = { "inside", "j" }
+  rows[#rows + 1] = { "inside", "w" }
+  rows[#rows + 1] = { "inside j", "k" }
+  rows[#rows + 1] = { "inside timefold", "w" }
+  rows[#rows + 1] = { "inner", "j" }
+  rows[#rows + 1] = { "inner", "w" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -120,6 +166,7 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
     local calls = T.input(keys)
     local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
+    if first:match("^in") then eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key") end
   end
 end)
 
@@ -176,6 +223,22 @@ test("a motion of the mixer runs in the kernel and goes where Lua goes", functio
     end
     eq(got[1], got[2], keys .. " in the mixer through the kernel, then through Lua")
   end
+end)
+
+test("j after w past the edge of a subproject keeps the cursor in its scope with no key call", function()
+  local parts = song()
+  local nest = api.nest_add({ name = "Ballad", length = 8 })
+  api.clip_add(api.part_add({ name = "Piano", nest = nest }), { start = 0, length = 12 })
+  api.clip_add(api.part_add({ name = "Cello", nest = nest }), { start = 0, length = 12 })
+  api.clip_add(parts[2].id, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(parts[2].id)
+  paw.cursor.set_beat(9)
+  T.keys("znn")
+  T.keys("gg0")
+  local calls = T.input("wwwwj")
+  eq(calls.key, 0, "no key went to Lua")
+  eq({ paw.cursor.part().name, paw.cursor.tick }, { "Cello", 8 * paw.timegrid.TPQ }, "j keeps the edge of the scope")
 end)
 
 test("a key after a message of the arrange view runs in the kernel and leaves the message", function()
@@ -1345,6 +1408,7 @@ test("each entry point of paw._kernel has one row in the table of the kernel, wi
     paste = "input",
     cmdline_paste = "reserved",
     mouse = "input",
+    box_press = "input",
     resize = "free",
     focus = "free",
     timer = "guarded",
@@ -1354,6 +1418,8 @@ test("each entry point of paw._kernel has one row in the table of the kernel, wi
     render_live = "guarded",
     moved = "guarded",
     render_view = "guarded",
+    surface = "guarded",
+    animate = "guarded",
     status = "guarded",
     heap_full = "reserved",
     rpc = "request",
@@ -1450,6 +1516,19 @@ test("the motions of the piano roll run in the kernel with no call of the key", 
     local calls = T.input(case[1])
     eq({ roll.pitch, roll.tick / TPQ, calls.key }, { case[2], case[3], case[4] }, case.what or case[1])
   end
+end)
+
+test("a motion in a roll that the kernel paints draws a frame of the move alone", function()
+  local roll = roll_on_riff()
+  eq(#require("paw.roll_window").window().lanes.list, 1, "the roll opens with its lane of velocity")
+  T.input("<Esc>jk")
+  local before = api.ui_frames().moved
+  local calls = T.input("jklh")
+  eq(
+    { calls.key, calls.render, api.ui_frames().moved - before, roll.pitch },
+    { 0, 0, 4, 60 },
+    "four moves of the cursor alone"
+  )
 end)
 
 test("a burst of motions in one turn of the piano roll moves as each key does", function()
@@ -1724,6 +1803,80 @@ test("the key after a message of the piano roll takes the message away with no L
   eq(paw.ui.message.text, "piano roll: 2 rows per key", "z+ says what it did")
   local calls = T.input("l")
   eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
+end)
+
+test("the motions and the edits of normal mode in a text buffer run in the kernel with no call of the key", function()
+  song()
+  local layout = paw.layout.capture()
+  T.after(function()
+    for _, buf in ipairs(paw.layout.buffers_list()) do
+      if buf.type == "textbuf" then paw.layout.buf_delete(buf) end
+    end
+    paw.layout.restore(layout)
+  end)
+  T.keys(":e paw://parts<CR>ggdGione two<CR>three four<Esc>gg0")
+  local function now()
+    local out = {}
+    for i, line in ipairs(paw.textbuf.buf().state.text.lines) do
+      out[i] = line.text
+    end
+    local _, _, _, cursor = paw.textbuf.here()
+    return { out, { cursor.row, cursor.col }, paw.ui.message and paw.ui.message.text }
+  end
+  for _, case in ipairs({
+    { "w", { "one two", "three four" }, { 1, 4 } },
+    { "e", { "one two", "three four" }, { 1, 6 } },
+    { "b", { "one two", "three four" }, { 1, 4 } },
+    { "j", { "one two", "three four" }, { 2, 4 } },
+    { "k", { "one two", "three four" }, { 1, 4 } },
+    { "x", { "one wo", "three four" }, { 1, 4 } },
+    { "dd", { "three four" }, { 1, 0 } },
+    { "p", { "three four", "one wo" }, { 2, 0 } },
+    { "kJ", { "three four one wo" }, { 1, 10 } },
+    { "0~", { "Three four one wo" }, { 1, 1 } },
+    { "u", { "three four one wo" }, { 1, 0 } },
+    { "<C-r>", { "Three four one wo" }, { 1, 1 } },
+    { "<C-r>", { "Three four one wo" }, { 1, 1 }, "already at the newest change" },
+  }) do
+    local calls = T.input(case[1])
+    eq({ calls.key, now() }, { 0, { case[2], case[3], case[4] } }, case[1])
+  end
+end)
+
+test("a listener of textbuf.changed takes each edit key to Lua and the text is the same", function()
+  song()
+  local layout = paw.layout.capture()
+  T.after(function()
+    for _, buf in ipairs(paw.layout.buffers_list()) do
+      if buf.type == "textbuf" then paw.layout.buf_delete(buf) end
+    end
+    paw.layout.restore(layout)
+  end)
+  local function run(typed)
+    T.keys(":e! paw://parts<CR>ggdGione two<CR>three four<Esc>gg0")
+    local calls = T.input(typed)
+    local out = {}
+    for i, line in ipairs(paw.textbuf.buf().state.text.lines) do
+      out[i] = line.text
+    end
+    local _, _, _, cursor = paw.textbuf.here()
+    return { calls.key, out, { cursor.row, cursor.col } }
+  end
+  local typed = { "x", "dd", "J", "yyp" }
+  local without = {}
+  for i, keys in ipairs(typed) do
+    without[i] = run(keys)
+    eq(without[i][1], 0, keys .. " runs in the kernel without a listener")
+  end
+  local heard = 0
+  local handle = paw.on("textbuf.changed", function() heard = heard + 1 end)
+  T.after(function() paw.off(handle) end)
+  for i, keys in ipairs(typed) do
+    local with = run(keys)
+    eq(with[1] > 0, true, keys .. " goes to Lua when a handler listens")
+    eq({ with[2], with[3] }, { without[i][2], without[i][3] }, keys .. " gives the same text and cursor")
+  end
+  eq(heard > 0, true, "the handler heard the edits")
 end)
 
 --- The notes of the clip of the roll as `pitch@start/velocity`, in order,

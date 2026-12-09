@@ -20,6 +20,7 @@
 //! option moves every binding on it.
 
 mod actions;
+mod boxes;
 mod operators;
 mod registers;
 mod roll;
@@ -36,9 +37,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use actions::{Action, MixerMotion, Over, part_of, set_part, set_tick};
-pub(crate) use operators::{TimeCell, CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
+pub(crate) use boxes::{BoxAction, only as box_only};
+pub(crate) use operators::{CursorPlace, TimeCell, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, settle};
 pub(crate) use registers::{Change, Registers};
-pub(crate) use roll::{Aimed, RollMotion, RollNative, RollTarget, aim, pitch_moved, roll_cursor_at};
+pub(crate) use roll::{Aimed, NoteGrid, RollMotion, RollNative, RollTarget, aim, pitch_moved, roll_cursor_at};
 pub(crate) use row_scope::{HeadScope, HeadScopes, RowAt};
 pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
@@ -175,6 +177,13 @@ impl Binding {
     pub(crate) fn operator(&self) -> Option<Operator> {
         (self.grammar == Grammar::Operator).then_some(())?;
         self.command.as_deref().and_then(Operator::named)
+    }
+
+    /// The operator of a text buffer of an operator binding, if the kernel
+    /// has it.
+    pub(crate) fn text_operator(&self) -> Option<crate::textbuf::edit::Operator> {
+        (self.grammar == Grammar::Operator).then_some(())?;
+        self.command.as_deref().and_then(crate::textbuf::edit::Operator::named)
     }
 
     /// The built-in text object of an object binding, if the kernel has it.

@@ -160,7 +160,7 @@ pub(super) fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, block
     canvas.fill(area, 0, 0, area.w, area.clip.h, "Lane");
     let last = axis.beat_of(f64::from(timeline.width));
     for block in blocks {
-        let (from, to) = (axis.left.max(block.from), last.min(block.to));
+        let (from, to) = (axis.left().max(block.from), last.min(block.to));
         if to > from {
             let (x, w) = axis.along(from, to - from);
             super::body::ground(canvas, area.cut(x, x + w), timeline, timeline.looped, look, lane);
@@ -217,5 +217,5 @@ pub(super) fn closing_line(project: &Project, row: Id, blocks: &[InPlace], width
         }
         super::body::scope_edges(&mut canvas, area, timeline, look);
     }
-    (HeadCells { cells: head, hits: Vec::new(), meter: None }, BodyCells { cells: body, covered: Vec::new(), names: Vec::new() })
+    (HeadCells { cells: head, hits: Vec::new(), meter: None, input: None }, BodyCells { cells: body, covered: Vec::new(), names: Vec::new() })
 }

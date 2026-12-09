@@ -81,6 +81,7 @@ local record schema
     "stripe"
     "chips"
     "timeline"
+    "keys"
     "strip"
     "meter"
   end
@@ -446,10 +447,22 @@ local record schema
     "objects"
   end
 
+  enum SpanKind
+    "line"
+    "char"
+    "block"
+  end
+
   enum StretchMode
     "auto"
     "tonal"
     "percussive"
+  end
+
+  enum SurfaceMouse
+    "kernel"
+    "box"
+    "view"
   end
 
   enum TakeFreshness
@@ -488,6 +501,39 @@ local record schema
     "contains"
   end
 
+  enum TextEditKind
+    "replace"
+    "replace_span"
+    "join"
+    "tilde"
+    "increment"
+    "increment_span"
+    "put"
+    "undo"
+    "insert"
+    "type"
+    "paste"
+    "finish_insert"
+  end
+
+  enum TextInsert
+    "before"
+    "after"
+    "nonblank"
+    "end"
+    "below"
+    "above"
+  end
+
+  enum TextOperator
+    "delete"
+    "yank"
+    "change"
+    "lower"
+    "upper"
+    "swapcase"
+  end
+
   enum TextReading
     "lines"
     "joined"
@@ -517,6 +563,7 @@ local record schema
 
   enum ViewRows
     "parts"
+    "pitches"
   end
 
   enum WaveScale
@@ -593,8 +640,10 @@ local record schema
   end
 
   record BlockFold
+    bars: integer
     fold: integer
     from: number
+    name: string
     parts: {integer}
     to: number
   end
@@ -604,6 +653,11 @@ local record schema
     buffer: integer
     rate: number
     value: BoundValue
+  end
+
+  record BoxActed
+    ran: boolean
+    says: string
   end
 
   record ChainApplied
@@ -704,6 +758,12 @@ local record schema
 
   record ChosenClip
     clip: integer
+    primary: boolean
+  end
+
+  record ChosenNote
+    clip: integer
+    id: integer
     primary: boolean
   end
 
@@ -1172,11 +1232,15 @@ local record schema
     bar: Bar
     border: string
     edge: WindowEdge
+    focused: boolean
     h: integer
     key: string
     late_stamp: boolean
+    mouse: SurfaceMouse
+    overlay: boolean
     small: string
     stamp: string
+    surface: integer
     title: string
     view: string
     w: integer
@@ -1347,6 +1411,7 @@ local record schema
   record HuePalette
     bg: string
     dim: string
+    hues: {string}
     line_hi: string
     meter: {string}
     shown_bg: {string: integer | string}
@@ -1368,6 +1433,11 @@ local record schema
     row: integer
   end
 
+  record InfoSlot
+    rect: {number}
+    style: SceneStyle
+  end
+
   record Joins
     repeats: Repeat
     undo: Undo
@@ -1381,6 +1451,8 @@ local record schema
   end
 
   record KernelCalls
+    animate: integer
+    box_press: integer
     close_turn: integer
     cmdline_changed: integer
     cmdline_enter: integer
@@ -1414,6 +1486,7 @@ local record schema
     seat_open: integer
     startup: integer
     status: integer
+    surface: integer
     timer: integer
     zoom_reads: integer
   end
@@ -1426,6 +1499,11 @@ local record schema
   record KeyChange
     beat: number
     key: string
+  end
+
+  record KeyName
+    name: string
+    pitch: integer
   end
 
   record KindInfo
@@ -1747,6 +1825,8 @@ local record schema
     ripple: boolean
     roll: RollNative
     scopes: {string}
+    surface: boolean
+    text: TextNative
     view: string
     wait_draws_all: boolean
     window: integer
@@ -1864,6 +1944,19 @@ local record schema
     place: {integer}
     start: {number}
     velocity: {integer}
+  end
+
+  record NoteDrawn
+    clip: integer
+    length: number
+    pitch: integer
+    place: integer
+    start: number
+  end
+
+  record NoteKey
+    clip: integer
+    place: integer
   end
 
   record NoteRange
@@ -2425,6 +2518,14 @@ local record schema
     r1: integer
   end
 
+  record RangeFill
+    h: integer
+    style: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
   record RecipeError
     line: integer
     message: string
@@ -2517,6 +2618,17 @@ local record schema
     part: integer
   end
 
+  record RollCursorAt
+    line: integer
+    note: NoteKey
+    pitch: integer
+    ranges: {RangeFill}
+    shown: boolean
+    style: string
+    w: integer
+    x: integer
+  end
+
   record RollFolds
     hidden: {integer}
     mode: PitchFoldMode
@@ -2528,11 +2640,54 @@ local record schema
     swing: integer
   end
 
+  record RollLane
+    chosen: {integer}
+    chosen_text: string
+    focused: boolean
+    kind: string
+    name: string
+    place: PaintRect
+  end
+
+  record RollMoved
+    cursor: RollCursorAt
+    sounding: {integer}
+  end
+
   record RollNative
     custom_refusal: boolean
     grid: RollGrid
     step: number
     velocity: number
+  end
+
+  record RollPaint
+    chosen: {ChosenNote}
+    clip: PaintRect
+    cursor: RollCursorAt
+    grid: PaintRect
+    hi: number
+    keys: integer
+    lanes: {RollLane}
+    lo: number
+    names: {KeyName}
+    per: integer
+    portions: {RollPortion}
+    rows: integer
+    ruler: integer
+    scroll: number
+    sounding: {integer}
+    start: number
+    time: RollGrid
+    top: integer
+    window: integer
+    zoom: number
+  end
+
+  record RollPainted
+    declined: string
+    live: integer
+    notes: {NoteDrawn}
   end
 
   record RollPasteSpot
@@ -2546,6 +2701,11 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  record RollPortion
+    clip: integer
+    offset: number
   end
 
   record RollPut
@@ -2599,17 +2759,23 @@ local record schema
 
   record SceneNode
     bind: string
+    blob: string
     ch: string
     clip: {number}
     hit: base.Hit
     k: string
     kids: {string}
+    ops: base.PictureOps
     props: base.SceneProps
+    px: {number}
     r: {number}
     role: string
     s: SceneStyle
     t: SceneNodeT
     text: string
+    under: boolean
+    x: SceneAxis
+    y: SceneAxis
   end
 
   record ScenePicture
@@ -2768,18 +2934,30 @@ local record schema
 
   record Surface
     boxes: {SurfaceBox}
+    info: InfoSlot
+    links: {SurfaceLink}
     nodes: {SceneNode}
+    pinned: {string}
     plane: ScenePlane
     root: {string}
     size: {number}
+    viewport: {number}
   end
 
   record SurfaceBox
     beat: number
     id: integer
+    info: string
     kind: string
+    more: {{number}}
     rect: {number}
     row: number
+  end
+
+  record SurfaceLink
+    from: integer
+    kind: string
+    to: integer
   end
 
   record TabRowIn
@@ -2849,10 +3027,62 @@ local record schema
     truth: boolean
   end
 
+  record TextBlock
+    append: boolean
+    before: string
+    col: integer
+    r0: integer
+    r1: integer
+  end
+
+  record TextCursor
+    col: integer
+    height: integer
+    row: integer
+    top: integer
+    want: integer
+  end
+
+  record TextEdit
+    before: boolean
+    block: TextBlock
+    by: integer
+    char: string
+    count: integer
+    how: TextInsert
+    key: string
+    kind: TextEditKind
+    redo: boolean
+    register: string
+    span: TextSpan
+    text: string
+  end
+
+  record TextEdited
+    block: TextBlock
+    insert: boolean
+    not_typed: boolean
+    said: Said
+  end
+
   record TextFound
     col: integer
     line: integer
     place: integer
+    text: string
+  end
+
+  record TextLine
+    id: integer | string
+    text: string
+  end
+
+  record TextNative
+    buffer: integer
+  end
+
+  record TextNumbered
+    col: integer
     text: string
   end
 
@@ -2866,6 +3096,26 @@ local record schema
     fold: boolean
     read: TextReading
     words: string
+  end
+
+  record TextSpan
+    c0: integer
+    c1: integer
+    kind: SpanKind
+    r0: integer
+    r1: integer
+  end
+
+  record TextState
+    count: integer
+    modified: boolean
+    open: boolean
+    tick: integer
+  end
+
+  record TextWord
+    c0: integer
+    c1: integer
   end
 
   record TimeCell
@@ -3006,6 +3256,7 @@ local record schema
 
   record ViewDescription
     ascii: boolean
+    bands: {string}
     columns: {ViewColumn}
     glyphs: {string: string}
     hues: {string}
@@ -3142,10 +3393,15 @@ local record schema
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
+    type SpanKind = SpanKind
     type StretchMode = StretchMode
+    type SurfaceMouse = SurfaceMouse
     type TakeFreshness = TakeFreshness
     type TestField = TestField
     type TestOp = TestOp
+    type TextEditKind = TextEditKind
+    type TextInsert = TextInsert
+    type TextOperator = TextOperator
     type TextReading = TextReading
     type Timebase = Timebase
     type Undo = Undo
@@ -3162,6 +3418,7 @@ local record schema
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
+    type BoxActed = BoxActed
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
     type ChainCheck = ChainCheck
@@ -3175,6 +3432,7 @@ local record schema
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
+    type ChosenNote = ChosenNote
     type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
@@ -3250,11 +3508,13 @@ local record schema
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
+    type InfoSlot = InfoSlot
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
     type KernelEntry = KernelEntry
     type KeyChange = KeyChange
+    type KeyName = KeyName
     type KindInfo = KindInfo
     type Lane = Lane
     type LaneArm = LaneArm
@@ -3309,6 +3569,8 @@ local record schema
     type NoteAttr = NoteAttr
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
+    type NoteDrawn = NoteDrawn
+    type NoteKey = NoteKey
     type NoteRange = NoteRange
     type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
@@ -3366,6 +3628,7 @@ local record schema
     type PromptRead = PromptRead
     type PromptState = PromptState
     type Range = Range
+    type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
@@ -3379,11 +3642,17 @@ local record schema
     type RollContextPart = RollContextPart
     type RollContextTheme = RollContextTheme
     type RollContextToggle = RollContextToggle
+    type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGrid = RollGrid
+    type RollLane = RollLane
+    type RollMoved = RollMoved
     type RollNative = RollNative
+    type RollPaint = RollPaint
+    type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow
     type RowMap = RowMap
@@ -3414,6 +3683,7 @@ local record schema
     type StatusTime = StatusTime
     type Surface = Surface
     type SurfaceBox = SurfaceBox
+    type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
     type TakeContent = TakeContent
@@ -3424,9 +3694,19 @@ local record schema
     type TapView = TapView
     type TempoChange = TempoChange
     type TestValue = TestValue
+    type TextBlock = TextBlock
+    type TextCursor = TextCursor
+    type TextEdit = TextEdit
+    type TextEdited = TextEdited
     type TextFound = TextFound
+    type TextLine = TextLine
+    type TextNative = TextNative
+    type TextNumbered = TextNumbered
     type TextPlace = TextPlace
     type TextQuery = TextQuery
+    type TextSpan = TextSpan
+    type TextState = TextState
+    type TextWord = TextWord
     type TimeCell = TimeCell
     type TimeFold = TimeFold
     type Transport = Transport

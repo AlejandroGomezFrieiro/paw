@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use paw_scene::cells::{Cells, Rect};
+use paw_scene::props::Jump;
 use rustc_hash::FxHasher;
 
 use super::canvas::{Area, Canvas};
@@ -54,7 +55,7 @@ pub(crate) struct BodyRow<'a> {
 /// of visual mode, whether a take is being made, and whether the terminal
 /// shows pixels.
 pub(crate) struct Timeline<'a> {
-    pub axis: TimeAxis,
+    pub axis: TimeAxis<'a>,
     pub width: u16,
     pub lines: &'a [(f64, bool)],
     pub looped: Option<(f64, f64)>,
@@ -70,7 +71,8 @@ pub(crate) struct Timeline<'a> {
 }
 
 impl Timeline<'_> {
-    /// A hash of what the ground of each row shows besides the axis.
+    /// A hash of what the ground of each row shows besides the left edge
+    /// and the zoom: the lines, the loop, the scope and the time folds.
     fn ground(&self) -> u64 {
         let mut hash = FxHasher::default();
         for (beat, bar) in self.lines {
@@ -81,6 +83,9 @@ impl Timeline<'_> {
             (from.to_bits(), to.to_bits()).hash(&mut hash);
         }
         (self.looped.is_some(), self.scope.is_some()).hash(&mut hash);
+        for &Jump(from, to, width) in self.axis.folds() {
+            (from.to_bits(), to.to_bits(), width.to_bits()).hash(&mut hash);
+        }
         hash.finish()
     }
 }
@@ -252,8 +257,8 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         look: sources.look_revision,
         colour,
         full_colour: sources.full_colour,
-        left: timeline.axis.left,
-        zoom: timeline.axis.zoom,
+        left: timeline.axis.left(),
+        zoom: timeline.axis.zoom(),
         ground: timeline.ground(),
         keeps: !group_sound && !clips.iter().any(|shown| reads_file(&shown.clip)),
         clips,
@@ -267,18 +272,30 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
 pub(super) fn in_view<'a>(part: &'a Part, timeline: &Timeline) -> Vec<&'a Arc<Clip>> {
     let axis = timeline.axis;
     let cell = axis.beats(1.0);
-    let span = (axis.left - cell, axis.beat_of(f64::from(timeline.width)) + cell);
+    let span = (axis.left() - cell, axis.beat_of(f64::from(timeline.width)) + cell);
     Session::clips_in(part, Some(span))
 }
 
+/// A piece of a clip that the time folds leave (`unfolded` of the axis):
+/// its beats on the row, and whether the clip is cut there, which it is
+/// when the folds leave more than one piece of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Piece {
+    pub from: f64,
+    pub to: f64,
+    pub cut: bool,
+}
+
 /// A clip that a row shows, and where: `shift` beats later than in its
-/// part, and cut to the beats of `block` of a return row that shows its
-/// part in place.
+/// part, cut to the beats of `block` of a return row that shows its part
+/// in place, and in a window with time folds the piece of it that the
+/// row draws.
 #[derive(Clone, Copy)]
 pub(super) struct InView<'a> {
     pub clip: &'a Arc<Clip>,
     pub shift: f64,
     pub block: Option<(f64, f64)>,
+    pub piece: Option<Piece>,
 }
 
 impl InView<'_> {
@@ -286,24 +303,61 @@ impl InView<'_> {
     fn start(&self) -> f64 {
         self.clip.start + self.shift
     }
+
+    /// Where the box of the clip starts in the beats of the view: where the
+    /// clip would start were the stretch of its piece not folded.
+    fn place(&self, axis: TimeAxis<'_>) -> f64 {
+        match self.piece {
+            Some(piece) => axis.view(piece.from) - (piece.from - self.start()),
+            None => axis.view(self.start()),
+        }
+    }
+
+    /// The beats where the row cuts the clip: the block, the scope and the
+    /// piece, where each is.
+    fn span(&self, scope: Option<(f64, f64)>) -> Option<(f64, f64)> {
+        let piece = self.piece.filter(|piece| piece.cut).map(|piece| (piece.from, piece.to));
+        [self.block, scope, piece].into_iter().flatten().reduce(|(a, b), (from, to)| (a.max(from), b.min(to)))
+    }
+
+    /// The pieces of the clip that `axis` leaves, each one an `InView`:
+    /// the whole clip when the axis has no time fold, none when a fold
+    /// holds all of it.
+    fn pieces(self, axis: TimeAxis<'_>) -> Vec<Self> {
+        if axis.folds().is_empty() {
+            return vec![self];
+        }
+        let start = self.start();
+        let stretches = axis.unfolded(start, start + self.clip.length);
+        let cut = stretches.len() > 1;
+        stretches.into_iter().map(|(from, to)| InView { piece: Some(Piece { from, to, cut }), ..self }).collect()
+    }
+
+    /// The columns of the timeline that the piece takes: its first, and the
+    /// one after its last.
+    fn columns(&self, axis: TimeAxis<'_>) -> (i32, i32) {
+        let (from, to) = self.piece.map_or((self.start(), self.start() + self.clip.length), |piece| (piece.from, piece.to));
+        let first = axis.x_of(from);
+        (first, (first + 1).max(axis.x_of(to)))
+    }
 }
 
 /// The clips that the row of `part` shows: those in view, or for a part in
 /// place the clips that each block of `blocks` plays, in each block where
 /// it plays them, and none outside the blocks.
 fn in_blocks<'a>(part: &'a Part, timeline: &Timeline, blocks: &[InPlace]) -> Vec<InView<'a>> {
-    if blocks.is_empty() {
-        return in_view(part, timeline).into_iter().map(|clip| InView { clip, shift: 0.0, block: None }).collect();
-    }
     let axis = timeline.axis;
+    if blocks.is_empty() {
+        return in_view(part, timeline).into_iter().flat_map(|clip| InView { clip, shift: 0.0, block: None, piece: None }.pieces(axis)).collect();
+    }
     let cell = axis.beats(1.0);
-    let (first, last) = (axis.left - cell, axis.beat_of(f64::from(timeline.width)) + cell);
+    let (first, last) = (axis.left() - cell, axis.beat_of(f64::from(timeline.width)) + cell);
     let mut out = Vec::new();
     for block in blocks {
         let (from, to) = (first.max(block.from), last.min(block.to));
         if to > from {
             let shown = Session::clips_in(part, Some((from - block.shift, to - block.shift)));
-            out.extend(shown.into_iter().map(|clip| InView { clip, shift: block.shift, block: Some((block.from, block.to)) }));
+            out.extend(shown.into_iter().flat_map(|clip| InView { clip, shift: block.shift, block: Some((block.from, block.to)), piece: None }.pieces(axis)));
         }
     }
     out
@@ -320,14 +374,14 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
         let project = &session.doc.project;
         let part = project.part(row.part).expect("a part that `stamp` found");
         let colour = look.colour(project, part).to_owned();
-        let boxes: Vec<(ClipBox, Option<Id>)> = in_blocks(part, timeline, row.blocks)
+        let boxes: Vec<(ClipBox, Option<Id>, (i32, i32))> = in_blocks(part, timeline, row.blocks)
             .into_iter()
             .filter_map(|shown| clip_box(session, part.id(), shown, &colour, timeline, sources, height))
             .collect();
         (boxes, colour)
     };
     let sounds = row.folded.then(|| group::sounds(session, row.part, timeline, look, row.height));
-    for (clip_box, sound) in &mut boxes {
+    for (clip_box, sound, _) in &mut boxes {
         if let Some(id) = sound {
             let columns = f64::from(clip_box.w);
             let (from, to) = (timeline.axis.beats(-clip_box.phase), timeline.axis.beats(columns - clip_box.phase));
@@ -343,7 +397,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
     } else {
         nest::ground(&mut canvas, area, timeline, row.blocks, look, &lane);
     }
-    for (clip_box, _) in &boxes {
+    for (clip_box, _, _) in &boxes {
         clip_box.paint(&mut canvas, area, look);
     }
     nest::edges(&mut canvas, area, timeline, row.blocks, look);
@@ -352,7 +406,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
         group::paint(&mut canvas, area, project, row.part, sounds.as_ref(), timeline, look);
     }
     scope_edges(&mut canvas, area, timeline, look);
-    let covered = boxes.iter().map(|(clip_box, _)| (clip_box.x, clip_box.x + clip_box.w)).collect();
+    let covered = boxes.iter().map(|&(_, _, columns)| columns).collect();
     BodyCells { cells, covered, names: Vec::new() }
 }
 
@@ -384,13 +438,10 @@ fn cuts(start: f64, length: f64, span: Option<(f64, f64)>) -> (Option<f64>, Opti
     span.map_or((None, None), |(from, to)| (cut(from), cut(to)))
 }
 
-/// Where the scope of the window and the block of `shown` cut its clip.
+/// Where the scope of the window, the block of `shown` and the time folds
+/// cut its clip.
 fn cuts_in_view(shown: InView, timeline: &Timeline) -> (Option<f64>, Option<f64>) {
-    let span = match (shown.block, timeline.scope) {
-        (Some((from, to)), Some((a, b))) => Some((from.max(a), to.min(b))),
-        (block, scope) => block.or(scope),
-    };
-    cuts(shown.start(), shown.clip.length, span)
+    cuts(shown.start(), shown.clip.length, shown.span(timeline.scope))
 }
 
 /// The ground of a row (the role `beats`) in the style `lane`: the loop
@@ -404,7 +455,7 @@ pub(super) fn ground(canvas: &mut Canvas, area: Area, timeline: &Timeline, loope
             canvas.paint(area, Rect { x: x0, y: 0, w: x1 - x0, h }, None, "LaneLoop");
         }
     }
-    let beats = axis.zoom >= 4.0;
+    let beats = axis.zoom() >= 4.0;
     for &(beat, bar) in timeline.lines {
         let line = Rect { x: axis.x_of(beat), y: 0, w: 1, h };
         if bar {
@@ -491,12 +542,18 @@ fn busiest(clip: &Clip) -> Option<Vec<Timed>> {
 }
 
 /// The box of `clip` on the row of `part`, `height` lines tall, with the
-/// clip whose sound fills its body: none for a clip out of view.
-fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timeline: &Timeline, sources: &Sources, height: i32) -> Option<(ClipBox, Option<Id>)> {
+/// clip whose sound fills its body and the columns that its piece takes:
+/// none for a clip out of view.
+fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timeline: &Timeline, sources: &Sources, height: i32) -> Option<(ClipBox, Option<Id>, (i32, i32))> {
     let (look, clip, start) = (sources.look, &**shown_at.clip, shown_at.start());
     let axis = timeline.axis;
-    let (x, w) = columns_at(timeline, start, clip.length)?;
-    let phase = axis.phase_at(start);
+    let (first, after) = shown_at.columns(axis);
+    if first >= i32::from(timeline.width) || after <= 0 {
+        return None;
+    }
+    let place = shown_at.place(axis);
+    let (x, w) = axis.along_view(place, clip.length);
+    let phase = axis.phase_of_view(place);
     let shown = session.clip_shown(clip, part);
     let mut label = if shown.offline { format!("offline · {}", clip.name) } else { clip.name.clone() };
     if clip.muted {
@@ -528,26 +585,26 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
     let moves = busiest(clip).map(|list| {
         let mut list = clip::sounding(list, repeat, clip.length);
         list.sort_by(|a, b| a.start.total_cmp(&b.start));
-        clip::heights(&list, phase, axis.zoom, clip.length)
+        clip::heights(&list, phase, axis.zoom(), clip.length)
     });
     let mut sound = None;
     let content = match &clip.content {
         ClipContent::Midi { notes, .. } if height >= 2 && !notes.is_empty() => {
             let notes = notes.iter().map(|n| Timed { start: n.start, length: n.length, value: f64::from(n.pitch) }).collect();
-            Content::Notes(clip::miniroll(&clip::sounding(notes, repeat, clip.length), w, height - 1, phase, axis.zoom, look))
+            Content::Notes(clip::miniroll(&clip::sounding(notes, repeat, clip.length), w, height - 1, phase, axis.zoom(), look))
         }
         ClipContent::Audio { .. } if height >= 2 => {
             sound = Some(clip.id);
             Content::Wave(Vec::new())
         }
-        ClipContent::Nest { .. } if height >= 2 => Content::Notes(clip::miniroll(&nest::notes(&session.doc.project, clip), w, height - 1, phase, axis.zoom, look)),
+        ClipContent::Nest { .. } if height >= 2 => Content::Notes(clip::miniroll(&nest::notes(&session.doc.project, clip), w, height - 1, phase, axis.zoom(), look)),
         _ => Content::Nothing,
     };
     let clip_box = ClipBox {
         x,
         w,
         phase,
-        zoom: axis.zoom,
+        zoom: axis.zoom(),
         label,
         mark: clip.takes.as_ref().map(|takes| format!("{}/{}", takes.active + 1, takes.list.len())),
         title_group,
@@ -560,5 +617,5 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
         content,
         frame: matches!(clip.content, ClipContent::Nest { .. }),
     };
-    Some((clip_box, sound))
+    Some((clip_box, sound, (first, after)))
 }

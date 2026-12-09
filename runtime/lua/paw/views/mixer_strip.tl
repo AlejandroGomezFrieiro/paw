@@ -548,12 +548,12 @@ local function fresh(buf: Buf, x: integer, c: Column): Drawn
   local body = buf:sub(0, c.top, buf.width, area)
   body:fill(x, 0, w, area, " ", c.selected and "PartHeaderSel" or "PartHeader")
   hit(body, drawn, x, 0, w, area, {kind = "strip", part = t.id})
-  local hue = paw.draw.part_hue(t, c.index)
+  local hue = paw.draw.part_hue(t)
   local chip: contracts.ChipMark = {
     text = (c.mark or "") .. t.name,
     style = c.selected and hue.title_cur or hue.plate,
     selected = c.selected,
-    color = paw.draw.part_colour(t, c.index),
+    color = paw.draw.part_colour(t),
     number = c.index,
   }
   body:mark("chip", x, 0, w, 1, chip)
@@ -644,12 +644,12 @@ function M.draw_lane(buf: Buf, x: integer, c: LaneColumn): Placed
   end
   body:fill(x, 0, w, area, " ", c.selected and "PartHeaderSel" or "PartHeader")
   body:hit(x, 0, w, area, on("strip"))
-  local hue = paw.draw.part_hue(c.part, c.index)
+  local hue = paw.draw.part_hue(c.part)
   local chip: contracts.ChipMark = {
     text = node.name:match("[^/]*$"),
     style = c.selected and hue.title_cur or hue.plate,
     selected = c.selected,
-    color = paw.draw.part_colour(c.part, c.index),
+    color = paw.draw.part_colour(c.part),
   }
   body:mark("chip", x, 0, w, 1, chip)
   if buf.height >= 14 then

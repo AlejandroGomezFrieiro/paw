@@ -70,6 +70,13 @@ pub(crate) struct Screen {
     /// that it drew with its live parts in the last whole frame: a move of
     /// the cursor draws the window again from it (`paw.api.arrange_moved`).
     pub kept_paint: RefCell<HashMap<crate::view_state::WindowId, super::painter::PaintWindow>>,
+    /// The grids of the windows of the piano roll that the painter drew
+    /// (`crate::painter::RollPainter`). A change of a highlight forgets
+    /// them.
+    pub roll: RefCell<crate::painter::RollPainter>,
+    /// What the view gave the painter for each window of the piano roll
+    /// that it drew in the last whole frame (`paw.api.roll_moved`).
+    pub kept_roll: RefCell<HashMap<crate::view_state::WindowId, Rc<super::roll_paint::RollPaint>>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -112,6 +119,8 @@ impl Default for Screen {
             holds: RefCell::default(),
             last_over: RefCell::default(),
             kept_paint: RefCell::default(),
+            roll: RefCell::default(),
+            kept_roll: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             attached: Cell::new(false),
@@ -230,6 +239,7 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
         let session = shared.session.borrow();
         shared.screen.holds.borrow_mut().forget_gone(|part| session.doc.project.part(part).is_some());
     }
+    super::surface::frame_start(shared);
     super::call_kernel(lua, shared, super::Entry::Render, (width, height))
 }
 
@@ -487,13 +497,13 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let cell_px = sh.screen.caps.borrow().get(&sh.screen.seat.get()).map_or((0, 0), |c| c.cell);
             let clip = Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) };
             let whole = Rect { x: cell(x), y: cell(y), w: cell(w), h: cell(h) };
-            Ok(sh.screen.grid.borrow_mut().surface_part(&key, whole, clip, cell_px, under.unwrap_or(false)).map(|i| i + 1))
+            Ok(sh.screen.grid.borrow_mut().strip_part(&key, whole, clip, cell_px, under.unwrap_or(false)).map(|i| i + 1))
         }
-        // The view being drawn is done with the surfaces it kept: what is
+        // The view being drawn is done with the strips it kept: what is
         // drawn over them from now on covers them.
         // @return nil
         fn grid_surfaces_seal(_, sh, () => ()) {
-            sh.screen.grid.borrow_mut().seal_surfaces();
+            sh.screen.grid.borrow_mut().seal_strips();
             Ok(())
         }
         // The drawing a surface shows: the operations of `paw.canvas.paint`.
@@ -501,7 +511,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param ops {types.CanvasOp}
         fn grid_surface_ops(lua, sh, (index, ops) => (usize, LuaValue)) {
             let ops: Value = lua.from_value(ops)?;
-            if let Some(surface) = sh.screen.grid.borrow_mut().surfaces.get_mut(index.wrapping_sub(1)) {
+            if let Some(surface) = sh.screen.grid.borrow_mut().strips.get_mut(index.wrapping_sub(1)) {
                 surface.ops = Arc::new(ops);
             }
             Ok(())
@@ -635,6 +645,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             // Kept cells have their colours: they are drawn again.
             sh.screen.kept_cells.borrow_mut().clear();
             sh.screen.painter.borrow_mut().forget();
+            sh.screen.roll.borrow_mut().forget();
             sh.screen.kept_windows.borrow_mut().clear();
             let mut highlights = sh.screen.highlights.borrow_mut();
             highlights.set(&name, highlight);

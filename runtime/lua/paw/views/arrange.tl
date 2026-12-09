@@ -1178,7 +1178,7 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
   local tw = timeline.width
   local on = cursor_lane == l.id
   local part = api.part_get(row.id)
-  local hue = draw.part_hue(part, row.index)
+  local hue = draw.part_hue(part)
   heads.draw_lane_row(
     {
       buf = headers,
@@ -1204,7 +1204,7 @@ function view:draw_lane_row(headers: Buf, timeline: Buf, row: Row, lines: {GridL
     points = {},
     style = l.enabled and "Automation" or "Faint",
     axis = ax,
-    color = draw.part_colour(part, row.index),
+    color = draw.part_colour(part),
     enabled = l.enabled,
   }
   if l.target == "state" then
@@ -1533,8 +1533,8 @@ function view:draw_source_row(
   local tw = timeline.width
   local on = cursor_source == lane.id and cursor_part == row.id
   local part = api.part_get(row.id)
-  local hue = draw.part_hue(part, row.index)
-  local colour = draw.part_colour(part, row.index)
+  local hue = draw.part_hue(part)
+  local colour = draw.part_colour(part)
   local style = on and "PartHeaderSel" or "PartHeader"
   lane_header(headers, y, h, hue, style)
   source_head(headers, y, row.id, lane, style)
@@ -2372,9 +2372,8 @@ local function draw_rows(self: Arrange, F: Frame)
       at = at + 1
       local r = data[at]
       local selected = row.id == F.cursor_part
-      local colour = draw.colour_of(r.part, r.color, r.master, r.index)
-      local head_colour = draw.colour_of(r.part, r.color, r.master, r.index or row.index)
-      local hue = draw.hue(head_colour)
+      local colour = draw.colour_of(r.part)
+      local hue = draw.hue(colour)
       local on_part = selected and not F.cursor_lane and not F.cursor_take and not F.cursor_source
       add_hits(
         self,
@@ -2385,7 +2384,7 @@ local function draw_rows(self: Arrange, F: Frame)
             h = row.h,
             id = row.id,
             input = r.input,
-            colour = head_colour,
+            colour = colour,
             index = row.index,
             selected = on_part,
             hue = hue,
@@ -2505,16 +2504,33 @@ local function draw_scope_edges(F: Frame, scope_from: number, scope_to: number)
   end
 end
 
---- Each time fold: one narrow column with its name and its bars, on the
---- ruler and down the parts (paw/folds.tl), and the cursor on it.
-local function draw_time_folds(F: Frame)
-  local L, cursor = F.L, paw.cursor
+--- The column of each time fold on the ruler, with its name and its bars.
+local function time_folds_ruler(F: Frame)
   for _, s in ipairs(F.spans) do
     local x0 = F.ax:x_of(s.from)
-    if x0 < L.tw and x0 + s.cells > 0 then
-      local label = util.fit(s.label, math.max(1, s.cells - 1))
+    if x0 < F.L.tw and x0 + s.cells > 0 then
       F.ruler:fill(x0, 0, s.cells, 1, " ", "TimeFold")
-      F.ruler:text(x0 + 1, 0, label, "TimeFold")
+      F.ruler:text(x0 + 1, 0, util.fit(s.label, math.max(1, s.cells - 1)), "TimeFold")
+    end
+  end
+end
+
+--- Each time fold: one narrow column with its name and its bars, on the
+--- ruler and down the parts (paw/folds.tl), and the cursor on it. Over
+--- the rows that the painter of the kernel drew, the kernel draws them.
+local function draw_time_folds(F: Frame)
+  local L, cursor = F.L, paw.cursor
+  time_folds_ruler(F)
+  for _, s in ipairs(F.spans) do
+    local x0 = F.ax:x_of(s.from)
+    if F.kernel_band and x0 < L.tw and x0 + s.cells > 0 then
+      for _, band in ipairs({{L.ruler_rows, F.kernel_band[1]}, {F.kernel_band[2], L.master.y}}) do
+        if band[2] > band[1] then
+          F.lanes:fill(x0, band[1], s.cells, band[2] - band[1], " ", "TimeFoldBody")
+        end
+      end
+    elseif x0 < L.tw and x0 + s.cells > 0 then
+      local label = util.fit(s.label, math.max(1, s.cells - 1))
       F.lanes:fill(x0, L.ruler_rows, s.cells, L.master.y - L.ruler_rows, " ", "TimeFoldBody")
       for _, row in ipairs(L.rows) do
         if row.kind == "part" then
@@ -2569,6 +2585,9 @@ end
 --- The other parts show that time as usual. The cursor on the block
 --- marks its top edge: the block is one row and one step for the cursor.
 local function draw_block_folds(F: Frame)
+  if F.kernel_band then
+    return
+  end
   local L, g, ax = F.L, draw.g, F.ax
   for _, f in ipairs(paw.folds.blocks()) do
     local x0 = math.max(0, ax:x_of(f.from))
@@ -2611,6 +2630,9 @@ local function draw_block_folds(F: Frame)
         if bottom > top and not lines[bottom] then
           local hint = #f.parts > 1 and (" za opens " .. g.dot .. " znn enters ") or ""
           local edge = g.bl .. g.h .. hint
+          if api.str_width(edge) > x1 - x0 then
+            edge = g.bl .. g.h
+          end
           F.lanes:text(x0, bottom, edge .. g.h:rep(math.max(0, x1 - x0 - api.str_width(edge))), "TimeFold")
         end
         local beat = F.cursor_beat
@@ -2861,15 +2883,10 @@ function view:operator_shown(): boolean
 end
 
 --- Whether the window of `F` can draw a move of the cursor alone on its
---- cells: the kernel paints its rows, no scope, fold or layer changes what
---- a row shows, and the mode is normal.
+--- cells: the kernel paints its rows and the folds over them, no layer
+--- changes what a row shows, and the mode is normal.
 local function moves_alone(self: Arrange, F: Frame): boolean
-  return F.kernel_band
-    and not paw.scope.span()
-    and #paw.folds.time_spans() == 0
-    and #paw.folds.blocks() == 0
-    and not layered(self)
-    and paw.keymap.mode == "n"
+  return F.kernel_band and not layered(self) and paw.keymap.mode == "n"
 end
 
 --- Whether the rows of the window stay where the last whole frame put
@@ -3008,6 +3025,8 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   L.time.cursor = F.cursor_beat
   self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw)
   paint_ruler(F, self.geometry.ruler)
+  draw_scope_edges(F, paw.scope.span())
+  time_folds_ruler(F)
   local cw = L.column.width
   if cw > 0 then
     local column = buf:sub(0, 0, cw, buf.height)

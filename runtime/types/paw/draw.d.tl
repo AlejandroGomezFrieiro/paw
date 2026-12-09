@@ -71,9 +71,9 @@ local record M
   send_palette: function()
   hue: function(colour: string): Hue
   reset: function()
-  colour_of: function(id: integer, color: string, master: boolean, index: integer): string
-  part_colour: function(part: types.Part, index?: integer): string
-  part_hue: function(part: types.Part, index?: integer): Hue
+  colour_of: function(id: integer): string
+  part_colour: function(part: types.Part): string
+  part_hue: function(part: types.Part): Hue
   note_style: function(hue: Hue, velocity: number): string
   level: function(peak: number): number
   meter: function(buf: Buf, x: integer, y: integer, width: integer, peak: number, hold?: number)

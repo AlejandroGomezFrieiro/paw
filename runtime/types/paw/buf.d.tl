@@ -12,6 +12,7 @@ local record Buf is contracts.Buf
   hit: function(self: Buf, x: number, y: number, w: number, h: number, action: contracts.HitAction)
   plane: function(self: Buf, x: number, y: number, w: number, h: number, opts: contracts.PlaneOptions): contracts.Plane
   columns: function(self: Buf, widths: {integer | string}, gap?: integer): Buf...
+  writes: integer
   text: function(self: Buf, x: number, y: number, text: string, style?: contracts.Style): integer
   keep: function(self: Buf, key: string, x: number, y: number, w: number, h: number)
   put_kept: function(self: Buf, key: string, x: number, y: number, w: number, h: number): boolean

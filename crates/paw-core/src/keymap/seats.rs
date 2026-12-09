@@ -63,6 +63,16 @@ pub(crate) struct Native {
     /// to Lua.
     #[serde(default)]
     pub roll: Option<super::RollNative>,
+    /// The window shows a surface (`paw.surface`): the kernel runs the
+    /// actions over its boxes (`box.*`, `surface.scroll`), and gives each
+    /// other key of a binding to Lua.
+    #[serde(default)]
+    pub surface: bool,
+    /// The view is a text buffer: the kernel runs its motions, the edits
+    /// of normal mode and `dd`, `yy`. It gives each other key of a binding
+    /// to Lua.
+    #[serde(default)]
+    pub text: Option<TextNative>,
     /// The view is the mixer: the kernel runs its motions along a strip
     /// and to the next column, and gives each other key to Lua.
     #[serde(default)]
@@ -71,6 +81,14 @@ pub(crate) struct Native {
     /// time in visual mode ends at its end.
     #[serde(default)]
     pub cell: Option<super::TimeCell>,
+}
+
+/// What the kernel needs of a window that shows a text buffer.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TextNative {
+    /// The buffer that the window shows.
+    pub buffer: crate::textbuf::BufferId,
 }
 
 /// The window of the mixer whose keys the kernel takes.
@@ -408,10 +426,16 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
     typing.joined.push_str(key);
     let found = bindings.lookup(mode, scopes, &typing.joined);
     let roll = native.roll.is_some();
+    let text = native.text.is_some();
     let fed = match (found.exact, found.longer) {
+        (Some(_), false) if text && seat_mode != Mode::Normal => Fed::Lua,
         (Some(binding), false) if mode == Mode::Operator => {
             typing.operator.as_ref().map_or(Fed::Lua, |operator| target(&operator.binding, binding))
         }
+        (Some(binding), false) if native.surface => match binding.action() {
+            Some(action @ Action::Box(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
+            _ => Fed::Lua,
+        },
         (Some(binding), false) if native.mixer.is_some() => match binding.action() {
             Some(action @ Action::Mixer(_)) => Fed::Runs { action, binding: Rc::clone(binding) },
             _ => Fed::Lua,
@@ -422,6 +446,7 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
                 _ => Fed::Lua,
             }
         }
+        (Some(binding), false) if text && !takes_in_text(binding) => Fed::Lua,
         (Some(binding), false) if mode == Mode::Visual && binding.grammar == Grammar::Operator && binding.operator().is_some_and(Operator::takes_visual_range) => {
             Fed::Operates { operator: Rc::clone(binding), target: Target::Visual }
         }
@@ -467,6 +492,14 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
 fn takes_in_roll(binding: &Binding, mode: Mode) -> bool {
     let normal = mode == Mode::Normal && (binding.operator().is_some_and(Operator::edits_notes) || binding.edit().is_some());
     normal || binding.register_command().is_some()
+}
+
+/// True when the kernel takes `binding` in a text buffer in normal mode:
+/// a motion of the text, an edit of normal mode, the operators `d` and
+/// `y`, and a command of the registers (`q`, `@`, `.`).
+fn takes_in_text(binding: &Binding) -> bool {
+    let operator = binding.text_operator().is_some_and(|operator| !operator.opens_insert());
+    matches!(binding.action(), Some(Action::Text(_))) || matches!(binding.edit(), Some(Edit::Text(_))) || operator || binding.register_command().is_some()
 }
 
 /// What a binding of the mode `o` does after the operator that waits: a

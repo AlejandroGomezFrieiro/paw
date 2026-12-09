@@ -21,8 +21,10 @@ end
 --- The kernel has `cursor.down`, `cursor.up`, `cursor.first_part`,
 --- `cursor.last_part`, `cursor.next_clip`, `cursor.prev_clip`, `jump.back`,
 --- `jump.forward`, `scroll by=N` and `zoom by=N`. It runs
---- them when the arrange view is alone on the screen and has the keyboard,
---- with no fold, no open lane and no bound of time. In the piano roll it
+--- them when the arrange view has the keyboard and no key waits in Lua:
+--- in a fold, a closed block or a scope with an end in time, `jump.back`
+--- and `jump.forward` run in Lua, and the moves stop at the edges of the
+--- scope. In the piano roll it
 --- has `roll.down`, `roll.up`, `roll.left`, `roll.right`,
 --- `roll.octave_down` and `roll.octave_up`, the commands of `j`, `k`,
 --- `h`, `l`, `J` and `K`. Any other command, or another view, runs as

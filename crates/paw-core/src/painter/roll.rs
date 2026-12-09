@@ -1,0 +1,346 @@
+//! The painter of the piano roll (ADR 0153): the keys, the grid and the
+//! notes of a window, in cells, from its rows of pitch, its time and the
+//! notes of the clips that it edits. It keeps the cells of the grid and
+//! the notes of each window by a stamp of all that they show, so that a
+//! move of the cursor draws only the keys and the overlays again.
+//!
+//! The rules are those of `paw/views/pianoroll.tl` (`draw_rows`), of the
+//! roles `note` and `keyboard` (`paw/roles/notes.lua`) and of
+//! `paw.draw.piano_key`. The parity tests of the roll compare both, cell
+//! for cell.
+
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
+use paw_scene::cells::{Cells, Rect, Style, fit};
+use paw_scene::description::{Rows, ViewDescription};
+use paw_types::pitch;
+use rustc_hash::FxHasher;
+
+use crate::model::Id;
+use crate::rows::pitch::PitchRow;
+use crate::view_state::WindowId;
+
+use super::Decline;
+use super::time::{TimeAxis, cell};
+
+mod lane;
+pub(crate) use lane::{LaneNote, VelocityLane};
+
+/// The glyphs of the description of the piano roll.
+#[derive(Clone, Debug, PartialEq, Hash)]
+pub(crate) struct RollLook {
+    pub bar: String,
+    pub beat: String,
+    pub step: String,
+    pub gap: String,
+    pub clip_start: String,
+    pub late_start: String,
+    /// The line under the E and the B of the keys.
+    pub key_line: char,
+    pub ellipsis: String,
+    pub playhead: char,
+    pub cap: char,
+    /// The eight glyphs of a bar from one eighth of a row to a whole row.
+    pub eighths: Vec<String>,
+}
+
+impl RollLook {
+    /// The look that `description` gives.
+    ///
+    /// # Errors
+    ///
+    /// The description is not of rows of pitch, or lacks a glyph.
+    pub(crate) fn of(description: &ViewDescription) -> Result<Self, Decline> {
+        if description.rows != Rows::Pitches {
+            return Err(Decline::NoLook);
+        }
+        let glyph = |name: &str| description.glyphs.get(name).cloned().ok_or(Decline::NoLook);
+        let one = |name: &str| glyph(name)?.chars().next().ok_or(Decline::NoLook);
+        Ok(RollLook {
+            bar: glyph("bar")?,
+            beat: glyph("beat")?,
+            step: glyph("step")?,
+            gap: glyph("gap")?,
+            clip_start: glyph("clip_start")?,
+            late_start: glyph("late_start")?,
+            key_line: one("key_line")?,
+            ellipsis: glyph("ellipsis")?,
+            playhead: one("playhead")?,
+            cap: one("cap")?,
+            eighths: eighths(&glyph("eighths")?)?,
+        })
+    }
+}
+
+/// The eight glyphs of `text`, one for each eighth of a row.
+fn eighths(text: &str) -> Result<Vec<String>, Decline> {
+    let glyphs: Vec<String> = text.chars().map(String::from).collect();
+    if glyphs.len() == 8 { Ok(glyphs) } else { Err(Decline::NoLook) }
+}
+
+/// True for the pitch of a black key.
+fn is_black(pitch: u8) -> bool {
+    matches!(pitch % 12, 1 | 3 | 6 | 8 | 10)
+}
+
+/// The cells of `width` columns on `lines` lines, or fewer: as many as
+/// `rows` rows of `per` lines take. The lines under the last row stay as
+/// the view filled them.
+fn sized(width: i32, lines: i32, rows: &[PitchRow], per: i32) -> Cells {
+    let size = |n: i32| u16::try_from(n.max(0)).unwrap_or(u16::MAX);
+    let taken = i32::try_from(rows.len()).unwrap_or(i32::MAX).saturating_mul(per.max(1));
+    Cells::new(size(width), size(lines.min(taken)))
+}
+
+/// The grid of a window: the rows of pitch that it shows from the top,
+/// `per` lines each, `width` columns of time on `lines` lines, its time
+/// axis from the beat at its left edge (beats of the active clip), the
+/// columns of its bar and beat lines, the columns of its step lines when
+/// it shows them, and the columns where the clips start and end.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RollGrid<'a> {
+    pub rows: &'a [PitchRow],
+    pub per: i32,
+    pub width: i32,
+    pub lines: i32,
+    pub axis: TimeAxis<'static>,
+    pub bars: &'a [(i32, bool)],
+    pub steps: Option<&'a [i32]>,
+    pub clips: (i32, i32),
+}
+
+/// A note placed on the grid: its first column, its first line and its
+/// columns, its label, whether it starts in the second half of its first
+/// cell, its highlight group, and its clip and place there (from 1).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct PlacedNote {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub label: String,
+    pub late: bool,
+    pub style: String,
+    pub clip: Id,
+    pub place: usize,
+}
+
+/// Where a note goes on the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Spot {
+    /// Its first column, its first line and its columns.
+    On(i32, i32, i32),
+    /// Off the rows that the grid shows.
+    Off,
+    /// In a gap row: the painter does not draw it.
+    Folded,
+}
+
+impl RollGrid<'_> {
+    /// Where the note at `start` beats for `length` beats on `pitch`
+    /// goes: the cells of its edges along (one at least), on the lines of
+    /// its row (`Plane:cells` of `paw/roles.tl`).
+    pub(crate) fn spot(&self, start: f64, length: f64, pitch: u8) -> Spot {
+        let row = self.rows.iter().position(|row| pitch <= row.pitch && i32::from(pitch) > i32::from(row.pitch) - i32::from(row.count));
+        match row.map(|at| (at, self.rows[at].count)) {
+            None => Spot::Off,
+            Some((_, count)) if count > 1 => Spot::Folded,
+            Some((at, _)) => {
+                let (x, w) = self.axis.along(start, length);
+                Spot::On(x, i32::try_from(at).unwrap_or(i32::MAX / 4) * self.per, w)
+            }
+        }
+    }
+
+    /// True when the note at `start` beats starts in the second half of
+    /// its first cell.
+    pub(crate) fn late(&self, start: f64) -> bool {
+        let at = self.axis.exact(start);
+        at - f64::from(cell(at)) >= 0.5
+    }
+
+    /// The cells of the grid and of `notes` on it.
+    pub(crate) fn cells(&self, notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
+        let mut cells = sized(self.width, self.lines, self.rows, self.per);
+        let all = cells.rect();
+        let per = self.per.max(1);
+        for line in 0..self.lines {
+            let Some(row) = usize::try_from(line / per).ok().and_then(|at| self.rows.get(at)) else { break };
+            self.row(&mut cells, all, line, *row, look, styles);
+        }
+        for note in notes {
+            draw_note(&mut cells, all, note, per, look, styles(&note.style));
+        }
+        cells
+    }
+
+    /// The line `line` of the row `row`: its ground, its steps or the dots
+    /// of a gap row, its bar and beat lines, and the shade out of the
+    /// clips.
+    fn row(&self, cells: &mut Cells, all: Rect, line: i32, row: PitchRow, look: &RollLook, styles: &dyn Fn(&str) -> Style) {
+        let black = is_black(row.pitch);
+        let across = Rect { x: 0, y: line, w: self.width, h: 1 };
+        cells.fill(all, across, Some(' '), styles(if black { "RollRowBlack" } else { "RollRow" }));
+        if row.count > 1 {
+            let outside = styles("RollOutside");
+            cells.fill(all, across, Some(' '), outside);
+            for x in (0..self.width).step_by(2) {
+                cells.text(all, x, line, &look.gap, outside);
+            }
+        } else {
+            if let Some(steps) = self.steps {
+                let style = styles(if black { "RollStepBlack" } else { "RollStep" });
+                cells.fill(all, across, Some(' '), style);
+                for &x in steps {
+                    cells.text(all, x, line, &look.step, style);
+                }
+            }
+            for &(x, bar) in self.bars {
+                let (glyph, style) = if bar { (&look.bar, "RollBar") } else { (&look.beat, "RollBeat") };
+                cells.text(all, x, line, glyph, styles(style));
+            }
+        }
+        let outside = styles(if black { "RollOutsideBlack" } else { "RollOutside" });
+        let (start, end) = self.clips;
+        if start > 0 {
+            cells.fill(all, Rect { x: 0, y: line, w: start.min(self.width), h: 1 }, None, outside);
+        }
+        if end < self.width {
+            cells.fill(all, Rect { x: end.max(0), y: line, w: self.width, h: 1 }, None, outside);
+        }
+    }
+}
+
+/// Draw `note` in `style`: a bar `per` lines tall, the mark of its start,
+/// and its label when it is four cells or longer (the role `note`).
+pub(crate) fn draw_note(cells: &mut Cells, all: Rect, note: &PlacedNote, per: i32, look: &RollLook, style: Style) {
+    cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(' '), style);
+    let area = all.intersect(&Rect { x: note.x, y: note.y, w: note.w, h: per });
+    let mark = if note.late { &look.late_start } else { &look.clip_start };
+    cells.text(area, note.x, note.y, mark, Style::default());
+    if note.w >= 4 {
+        let room = usize::try_from(note.w - 1).unwrap_or(0);
+        let label = note.label.get(..note.label.len().min(room)).unwrap_or(&note.label);
+        cells.text(area, note.x + 1, note.y, label, Style::default());
+    }
+}
+
+/// The keys beside the rows of a window: `width` columns on `lines`
+/// lines, the pitch of the cursor, what the instrument calls a key, and
+/// the keys that sound at the cursor.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RollKeys<'a> {
+    pub rows: &'a [PitchRow],
+    pub per: i32,
+    pub width: i32,
+    pub lines: i32,
+    pub cursor: i32,
+    pub names: &'a HashMap<u8, String>,
+    pub sounding: &'a [u8],
+}
+
+impl RollKeys<'_> {
+    /// The cells of the keys (the role `keyboard`).
+    pub(crate) fn cells(&self, look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
+        let mut cells = sized(self.width, self.lines, self.rows, self.per);
+        let all = cells.rect();
+        let per = self.per.max(1);
+        for line in 0..self.lines {
+            let Some(row) = usize::try_from(line / per).ok().and_then(|at| self.rows.get(at)) else { break };
+            if row.count > 1 {
+                cells.fill(all, Rect { x: 0, y: line, w: self.width, h: 1 }, Some(' '), styles("PianoBlack"));
+                cells.text(all, 0, line, &format!("{}{}", look.gap, row.count), styles("PianoC"));
+                continue;
+            }
+            let first = line % per == 0;
+            self.key(&mut cells, all, KeyLine { line, key: row.pitch, first, last: line % per == per - 1 }, look, styles);
+            if first && self.sounding.contains(&row.pitch) {
+                cells.text(all, self.width - 1, line, "\u{2022}", styles("PianoCursor"));
+            }
+        }
+        cells
+    }
+
+    /// A line of a key: its name and its marks on its first line, the line
+    /// between E and F (B and C) under its last (`paw.draw.piano_key`).
+    fn key(&self, cells: &mut Cells, all: Rect, at: KeyLine, look: &RollLook, styles: &dyn Fn(&str) -> Style) {
+        let KeyLine { line, key, first, last } = at;
+        let w = self.width;
+        let name = self.names.get(&key);
+        let across = |x: i32, w: i32| Rect { x, y: line, w, h: 1 };
+        if is_black(key) {
+            cells.fill(all, across(0, w - 2), Some(' '), styles("PianoBlack"));
+            cells.fill(all, across(w - 2, 2), Some(' '), styles("PianoWhite"));
+        } else {
+            let step = key % 12;
+            let glyph = if last && (step == 0 || step == 5) { look.key_line } else { ' ' };
+            cells.fill(all, across(0, w), Some(glyph), styles("PianoWhite"));
+            if first && step == 0 && name.is_none() {
+                cells.text(all, 1, line, &pitch::name(i32::from(key)), styles("PianoC"));
+            }
+        }
+        if let Some(name) = name.filter(|_| first) {
+            cells.text(all, 0, line, &fit(name, w - 1, &look.ellipsis), styles("PianoC"));
+        }
+        if i32::from(key) == self.cursor {
+            let text = if first { format!("{} ", fit(&pitch::name(i32::from(key)), w - 1, &look.ellipsis)) } else { " ".repeat(usize::try_from(w - 1).unwrap_or(0)) };
+            cells.text(all, 0, line, &text, styles("PianoCursor"));
+        }
+    }
+}
+
+/// A line of the keys: the line, the pitch of its key, and whether it is
+/// the first and the last line of the key.
+#[derive(Clone, Copy)]
+struct KeyLine {
+    line: i32,
+    key: u8,
+    first: bool,
+    last: bool,
+}
+
+/// What the grid of a window shows, as a number: its look, its grid and
+/// its notes. The cells kept for the window serve while it is the same.
+pub(crate) fn stamp(grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
+    let mut hash = FxHasher::default();
+    (look, look_revision, full_colour, grid.rows, grid.per, grid.width, grid.lines).hash(&mut hash);
+    (grid.axis.left().to_bits(), grid.axis.zoom().to_bits(), grid.bars, grid.steps, grid.clips, notes).hash(&mut hash);
+    hash.finish()
+}
+
+/// The cells of the grid of each window of the roll that the painter drew,
+/// by the stamp of what they show.
+#[derive(Default)]
+pub(crate) struct RollPainter {
+    kept: HashMap<WindowId, (u64, Rc<Cells>)>,
+    /// How many times it made the cells of a grid, for tests.
+    pub made: u64,
+}
+
+impl RollPainter {
+    /// The cells of the grid of `window` with the stamp `stamp`: the kept
+    /// ones when the stamp is the same, else those that `make` makes.
+    pub(crate) fn grid(&mut self, window: WindowId, stamp: u64, make: impl FnOnce() -> Cells) -> Rc<Cells> {
+        if let Some((_, cells)) = self.kept.get(&window).filter(|(kept, _)| *kept == stamp) {
+            return Rc::clone(cells);
+        }
+        self.made += 1;
+        let cells = Rc::new(make());
+        self.kept.insert(window, (stamp, cells.clone()));
+        cells
+    }
+
+    /// Forget the cells of each window: their colors changed.
+    pub(crate) fn forget(&mut self) {
+        self.kept.clear();
+    }
+
+    /// Forget the cells of `window`, which closed.
+    pub(crate) fn forget_window(&mut self, window: WindowId) {
+        self.kept.remove(&window);
+    }
+}
+
+#[cfg(test)]
+mod tests;

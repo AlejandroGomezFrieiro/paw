@@ -73,11 +73,16 @@ local record Buf is contracts.Buf
   hit: function(self: Buf, x: number, y: number, w: number, h: number, action: contracts.HitAction)
   plane: function(self: Buf, x: number, y: number, w: number, h: number, opts: contracts.PlaneOptions): contracts.Plane
   columns: function(self: Buf, widths: {integer | string}, gap?: integer): Buf...
+  --- How many times a buffer wrote cells: text, a fill, kept cells, a
+  --- surface, a strip or an image. A view finds whether a step of its draw
+  --- wrote anything.
+  writes: integer
 end
 
 -- The class is the metatable of its buffers, as in Lua.
 local Meta = Buf as metatable<Buf>
 Meta.__index = Buf
+Buf.writes = 0
 
 local function new(
   x: integer, y: integer, width: integer, height: integer, cx: integer, cy: integer, cw: integer, ch: integer
@@ -93,6 +98,7 @@ end
 --- Write `text` at column `x`, row `y` of this buffer in highlight group
 --- `style`, clipped to the buffer. Returns the number of columns written.
 function Buf:text(x: number, y: number, text: string, style?: contracts.Style): integer
+  Buf.writes = Buf.writes + 1
   if style is string then
     local id = style_ids[style] or style_id(style)
     return grid_text(self.x + x, self.y + y, text, id, self.cx, self.cy, self.cw, self.ch)
@@ -111,11 +117,13 @@ end
 --- Put back the cells kept under `key` (`buf:keep`), if they were kept
 --- from the same place on the screen: true when they were.
 function Buf:put_kept(key: string, x: number, y: number, w: number, h: number): boolean
+  Buf.writes = Buf.writes + 1
   return api.grid_put(key, self.x + x, self.y + y, w, h, self.cx, self.cy, self.cw, self.ch)
 end
 
 --- Fill a `w` by `h` area at `x`, `y` with `char` in `style`, clipped.
 function Buf:fill(x: number, y: number, w: number, h: number, char?: string, style?: contracts.Style)
+  Buf.writes = Buf.writes + 1
   if style is string then
     local id = style_ids[style] or style_id(style)
     grid_fill(self.x + x, self.y + y, w, h, char, id, self.cx, self.cy, self.cw, self.ch)
@@ -131,6 +139,7 @@ end
 --- Then the view draws them:
 ---   if buf:surface(0, 1, buf.width, buf.height - 1) then return end
 function Buf:surface(x: number, y: number, w: number, h: number, name?: string): boolean
+  Buf.writes = Buf.writes + 1
   return runtime.ui.surface(self, x, y, w, h, name)
 end
 
@@ -152,6 +161,7 @@ end
 ---     draw = function(g, px) paw.plot.curve(g, px, { ... }) end,
 ---   })
 function Buf:strip(x: number, y: number, w: number, h: number, opts: contracts.StripOptions): boolean
+  Buf.writes = Buf.writes + 1
   return runtime.ui.strip(self, x, y, w, h, opts)
 end
 
@@ -163,6 +173,7 @@ end
 ---   local key = paw.canvas.image(png_bytes)
 ---   buf:image(0, 0, buf.width, buf.height, key)
 function Buf:image(x: number, y: number, w: number, h: number, key: string): boolean
+  Buf.writes = Buf.writes + 1
   return runtime.canvas.place(self, x, y, w, h, key)
 end
 

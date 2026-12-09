@@ -195,6 +195,7 @@ local record api
    device_set: function(id: integer, patch: types.DeviceChanges)
    device_set: function(id: integer, key: string, value: nil)
    device_set_param: function(id: integer, name: string, value: number | string)
+   device_short: function(name?: string): string
    device_snapshot: function(id: integer): types.Meta
    device_state: function(id: integer): string
    device_types: function(): {types.DeviceType}
@@ -223,6 +224,8 @@ local record api
    ex_words: function(text: string): {types.ExWord}
    files_hash: function(paths: {string}): {string: string}
    flush: function()
+   fold_unview: function(jumps: {{number}}, v: number): number
+   fold_view: function(jumps: {{number}}, beat: number): number
    folds_get: function(window: integer): types.WindowFolds
    folds_set: function(window: integer, folds: types.WindowFolds): integer, integer
    free_pages: function()
@@ -274,7 +277,9 @@ local record api
    hue_palette: function(palette: types.HuePalette)
    in_place_set: function(row: integer, nest?: integer): integer, integer
    inflate: function(data: string, format: string): string, integer | string
+   input_device_short: function(): string
    input_keys: function(keys: {string | types.EventInput}, one_turn?: boolean): types.KernelCalls
+   input_level: function(input: string): number
    input_levels: function(): {number}
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
@@ -462,11 +467,13 @@ local record api
    part_attr_delay: function(id: integer, attr?: types.NoteAttr): number
    part_chain_file: function(part: integer, file: string, refer?: boolean): integer
    part_collect: function(): integer, integer
+   part_colour: function(part: integer): string
    part_get: function(id: integer): types.Part
    part_graph_apply: function(part: integer, text: string, opts?: types.GraphApplyOptions): types.GraphApplied
    part_graph_context: function(part: integer): string
    part_graph_text: function(part: integer): string
    part_import_folder: function(folder: string, index?: integer): integer
+   part_input_label: function(part: integer): string
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)
@@ -562,7 +569,9 @@ local record api
    roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
    roll_delete: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
    roll_inside_each: function(region: types.NoteRegion, notes: {types.NoteAt}, clip?: integer, only?: {types.ChosenNotes}): {boolean}
+   roll_moved: function(window: integer, moved: types.RollMoved): types.RollPainted
    roll_notes: function(clip: types.RollClip, region: types.NoteRegion, only?: {types.ChosenNotes}): {types.Note}, {integer}
+   roll_paint: function(window: types.RollPaint, live: boolean): types.RollPainted
    roll_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.RollPasteSpot): types.RollPasted
    roll_put: function(clips: {types.RollClip}, value: types.Meta, pitch: integer, beat: number, into?: integer, step: number): types.RollPut
    roll_window: function(window: integer): types.RollWindow
@@ -634,6 +643,16 @@ local record api
    step: function()
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
+   surface_act: function(window: integer, line: string, count?: integer): types.BoxActed
+   surface_animate: function(view: string, fps: number)
+   surface_changed: function(view: string)
+   surface_cursor: function(window: integer): integer
+   surface_cursor_set: function(window: integer, id: integer): boolean
+   surface_forget: function(view: string)
+   surface_pushed: function(view: string): boolean
+   surface_select: function(window: integer, ids: {integer})
+   surface_set: function(view: string, surface: types.Surface)
+   surface_window_closed: function(window: integer)
    tabrow_set: function(row: types.TabRowIn)
    taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number
@@ -657,6 +676,28 @@ local record api
    test_panic: function(why: string, inside?: boolean)
    text_find: function(places: {types.TextPlace}, query: types.TextQuery): {types.TextFound}
    text_hash: function(text: string): string
+   textbuf_add_number: function(text: string, col: integer, by: integer, limit?: integer): types.TextNumbered
+   textbuf_base: function(buffer: integer): {types.TextLine}
+   textbuf_begin: function(buffer: integer, row: integer, col: integer)
+   textbuf_close: function(buffer: integer)
+   textbuf_cursor: function(window: integer): types.TextCursor
+   textbuf_cursor_set: function(window: integer, cursor: types.TextCursor)
+   textbuf_delete_rows: function(buffer: integer, r0: integer, r1: integer): {types.TextLine}
+   textbuf_edit: function(buffer: integer, window: integer, edit: types.TextEdit): types.TextEdited
+   textbuf_finish: function(buffer: integer): boolean
+   textbuf_insert_rows: function(buffer: integer, at: integer, lines: {types.TextLine})
+   textbuf_len: function(buffer: integer, row: integer): integer
+   textbuf_line: function(buffer: integer, row: integer): string
+   textbuf_lines: function(buffer: integer): {types.TextLine}
+   textbuf_move: function(buffer: integer, window: integer, name: string, count?: integer, operator?: boolean, char?: string)
+   textbuf_open: function(buffer: integer, name: string, lines: {types.TextLine}, readonly?: string)
+   textbuf_operate: function(buffer: integer, window: integer, operator: types.TextOperator, span: types.TextSpan, keys?: string, register?: string): types.TextEdited
+   textbuf_reset: function(buffer: integer, lines: {types.TextLine})
+   textbuf_row: function(buffer: integer, row: integer): types.TextLine
+   textbuf_span: function(buffer: integer, r0: integer, c0: integer, r1: integer, c1: integer): string
+   textbuf_splice: function(buffer: integer, r0: integer, c0: integer, r1: integer, c1: integer, text: string): integer, integer
+   textbuf_state: function(buffer: integer): types.TextState
+   textbuf_word: function(buffer: integer, window: integer, around: boolean, big: boolean): types.TextWord
    timer_start: function(ms: number, repeat_: boolean, func: function(), idle?: boolean): integer
    timer_stop: function(id: integer)
    toml_decode: function(text: string): any, string

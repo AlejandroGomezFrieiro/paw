@@ -9,8 +9,13 @@
 //! into Lua.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use paw_scene::props::Jump;
 
 use crate::grid::{Grid, Rect, Style};
+use crate::model::InputChannels;
+use crate::model::nest::Timing;
 use crate::model::Id;
 
 use super::time::cell;
@@ -67,9 +72,11 @@ pub(crate) struct Playhead {
     /// down to the master row, and the cells that it may draw on.
     pub area: Rect,
     pub clip: Rect,
-    /// The beat at the left edge, and the columns of a beat.
+    /// The place of the left edge in the beats of the view, the columns
+    /// of a beat, and the time folds that the playhead waits on.
     pub from: f64,
     pub per: f64,
+    pub jumps: Vec<Jump>,
     pub rows: Vec<Crossed>,
     /// The columns of the ruler where a label is: the cap stays off them.
     pub labels: Vec<(i32, i32)>,
@@ -78,20 +85,35 @@ pub(crate) struct Playhead {
     /// The window follows the playhead (`paw.opt.follow`): it scrolls when
     /// the playhead leaves its time.
     pub follow: bool,
+    /// Where the beats of the window are in the song: a window of a
+    /// subproject draws the beat of the song at the beat of the window.
+    pub timing: Timing,
+    /// The beats of the song where it shows, both included: the piano
+    /// roll shows it over its clips alone. None: at each beat.
+    pub bounds: Option<(f64, f64)>,
+    /// The cells of the area that the line goes under: the notes of a
+    /// piano roll, which draws its playhead before its notes.
+    pub under: Vec<Rect>,
+    /// The cells of the area where the line shows in another highlight
+    /// group: the ranges and the cursor of a piano roll, which take the
+    /// line into their color. The last rect that holds a cell wins.
+    pub tint: Vec<(Rect, String)>,
 }
 
 impl Playhead {
-    /// Whether the window must scroll to follow the playhead at the beat
-    /// `at`: it follows, and `at` is out of the time that it shows.
+    /// Whether the window must scroll to follow the playhead at the song's
+    /// beat `at`: it follows, and `at` is out of the time that it shows.
     pub(crate) fn left_behind(&self, at: f64) -> bool {
+        let at = Jump::view(&self.jumps, self.timing.nest_beat(at));
         self.follow && (at < self.from || (at - self.from) * self.per >= f64::from(self.area.w))
     }
 
-    /// The column of the window that the beat `at` is in, or none when it
-    /// is out of the window.
+    /// The column of the window that the song's beat `at` is in, or none
+    /// when it is out of the window.
     pub(crate) fn column(&self, at: f64) -> Option<i32> {
-        let x = cell((at - self.from) * self.per);
-        (x >= 0 && x < self.area.w && at >= 0.0).then_some(x)
+        let x = cell((Jump::view(&self.jumps, self.timing.nest_beat(at)) - self.from) * self.per);
+        let inside = self.bounds.is_none_or(|(lo, hi)| at >= lo && at <= hi);
+        (x >= 0 && x < self.area.w && at >= 0.0 && inside).then_some(x)
     }
 
     /// The pieces of the line in the column `x`, as the arrange view
@@ -113,7 +135,7 @@ impl Playhead {
         }))
     }
 
-    /// Draw the playhead at the beat `at` on `grid`.
+    /// Draw the playhead at the song's beat `at` on `grid`.
     pub(crate) fn draw(&self, grid: &mut Grid, at: f64, styles: &dyn Fn(&str) -> Style) {
         let Some(x) = self.column(at) else { return };
         for piece in self.pieces(x) {
@@ -122,8 +144,11 @@ impl Playhead {
                 (true, 0) => Some(self.cap),
                 (true, _) => Some(self.glyph),
             };
-            let rect = Rect { x: self.area.x + x, y: self.area.y + piece.y, w: 1, h: piece.h };
-            grid.fill(self.clip, rect, glyph, styles(piece.style));
+            let shown = |y: &i32| !self.under.iter().any(|cell| cell.contains(x, *y));
+            for y in (piece.y..piece.y + piece.h).filter(shown) {
+                let tint = self.tint.iter().rev().find(|(cell, _)| cell.contains(x, y)).map(|(_, style)| style.as_str());
+                grid.fill(self.clip, Rect { x: self.area.x + x, y: self.area.y + y, w: 1, h: 1 }, glyph, styles(tint.unwrap_or(piece.style)));
+            }
         }
     }
 }
@@ -230,6 +255,52 @@ fn held_cell(hold: f32, width: i32) -> i32 {
     ((level(f64::from(hold)) * f64::from(width)).floor() as i32).min(width - 1)
 }
 
+/// The level at the audio input of a part, in one cell of its head: a dot
+/// while it is under -60 dB, else a block of one to eight eighths of a
+/// cell, an eighth for each 7.5 dB (`level_glyph` of `paw.heads.pieces`).
+/// The level is that of the input whether or not the part hears it, so
+/// that a guitar shows before anything is armed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InputLevel {
+    pub rect: Rect,
+    pub clip: Rect,
+    pub channels: InputChannels,
+    /// The dot of a quiet input, then the blocks of one to eight eighths.
+    pub glyphs: Arc<[String]>,
+}
+
+impl InputLevel {
+    /// Draw the cell with the linear `level` of now on `grid`.
+    pub(crate) fn draw(&self, grid: &mut Grid, level: f32, styles: &dyn Fn(&str) -> Style) {
+        let at = input_eighths(level);
+        let glyph = self.glyphs.get(at).map_or(" ", String::as_str);
+        grid.text(self.clip, self.rect.x, self.rect.y, glyph, styles(if at == 0 { "PartIndex" } else { "Input" }));
+    }
+}
+
+/// How many eighths of a cell the linear level `level` fills: 0 at or
+/// under -60 dB, else 1 to 8, one for each 7.5 dB over -60 dB.
+fn input_eighths(level: f32) -> usize {
+    if level <= FLOOR {
+        return 0;
+    }
+    let over = (20.0 * f64::from(level).log10() + 60.0) / 7.5;
+    1 + (1..8).filter(|&step| over >= f64::from(step)).count()
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::input_eighths;
+
+    #[test]
+    fn an_input_level_fills_an_eighth_of_a_cell_for_each_step_of_7_5_db() {
+        let levels = [(0.0, 0), (0.001, 0), (0.001_01, 1), (0.0023, 1), (0.0024, 2), (0.42, 7), (0.5, 8), (1.0, 8), (4.0, 8)];
+        for (level, eighths) in levels {
+            assert_eq!(input_eighths(level), eighths, "the eighths of the level {level}");
+        }
+    }
+}
+
 /// What moves on its own over a window that the painter drew: a live part
 /// of the screen that the kernel draws.
 #[derive(Clone, Debug, PartialEq)]
@@ -238,6 +309,7 @@ pub(crate) enum LiveOverlay {
     Meter(Meter),
     /// A meter or a peak of a strip of the mixer.
     Strip(crate::mixer::StripLive),
+    Input(InputLevel),
 }
 
 impl LiveOverlay {
@@ -247,6 +319,7 @@ impl LiveOverlay {
             Self::Playhead(playhead) => playhead.area.intersect(&playhead.clip),
             Self::Meter(meter) => meter.rect.intersect(&meter.clip),
             Self::Strip(part) => part.area(),
+            Self::Input(input) => input.rect.intersect(&input.clip),
         }
     }
 }
@@ -316,7 +389,7 @@ mod tests {
     fn playhead() -> Playhead {
         let area = Rect { x: 10, y: 0, w: 20, h: 8 };
         let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)], names: Vec::new(), curve: false }, Crossed { y: 5, h: 1, covered: vec![(4, 8)], names: Vec::new(), curve: false }];
-        Playhead { area, clip: area, from: 0.0, per: 2.0, rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true }
+        Playhead { area, clip: area, from: 0.0, per: 2.0, jumps: Vec::new(), rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true, timing: Timing::Shift(0.0), bounds: None, under: Vec::new(), tint: Vec::new() }
     }
 
     #[test]
@@ -361,6 +434,25 @@ mod tests {
         assert_eq!(columns, [None, Some(0), Some(4), Some(19), None], "the columns of the beats");
         let behind: Vec<_> = beats.into_iter().map(|at| playhead.left_behind(at)).collect();
         assert_eq!(behind, [true, false, false, false, true], "where the window scrolls");
+        let bounded = Playhead { bounds: Some((1.0, 3.0)), ..playhead };
+        let columns: Vec<_> = [0.5, 1.0, 3.0, 3.5].into_iter().map(|at| bounded.column(at)).collect();
+        assert_eq!(columns, [None, Some(2), Some(6), None], "a playhead over the beats of its clips alone");
+    }
+
+    #[test]
+    fn the_playhead_of_a_roll_goes_under_its_notes() {
+        let area = Rect { x: 0, y: 0, w: 3, h: 5 };
+        let rows = vec![Crossed { y: 1, h: 4, covered: Vec::new(), names: Vec::new(), curve: false }];
+        let under = vec![Rect { x: 1, y: 2, w: 2, h: 2 }];
+        let playhead = Playhead { area, clip: area, from: 0.0, per: 1.0, jumps: Vec::new(), rows, labels: Vec::new(), glyph: '|', cap: 'v', follow: false, timing: Timing::Shift(0.0), bounds: None, under, tint: vec![(Rect { x: 0, y: 3, w: 3, h: 2 }, "Visual".into()), (Rect { x: 1, y: 4, w: 1, h: 1 }, "RollCursor".into())] };
+        let mut grid = Grid::new(3, 5);
+        let styles = |name: &str| Style { fg: Some(paw_scene::cells::Color::Indexed(match name { "Visual" => 1, "RollCursor" => 2, _ => 0 })), ..Style::default() };
+        playhead.draw(&mut grid, 1.0, &styles);
+        let cells = grid.cells_at(1, 0, 1, 5);
+        let column: String = cells.cells.iter().map(|cell| cell.ch).collect();
+        assert_eq!(column, "v|  |", "the line stops on the lines of the note");
+        let tints: Vec<_> = cells.cells.iter().map(|cell| cell.fg).collect();
+        assert_eq!([tints[1], tints[4]], [paw_scene::cells::Color::Indexed(0), paw_scene::cells::Color::Indexed(2)], "the line takes the color of the last cell over it");
     }
 
     #[test]

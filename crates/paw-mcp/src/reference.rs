@@ -12,6 +12,7 @@ static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
 /// A file left out of this list loses its functions from the reference:
 /// the test `every_file_of_the_api_is_read` checks it.
 const API: &[(&str, &str)] = &[
+    ("animate.rs", include_str!("../../paw-core/src/api/animate.rs")),
     ("arrange.rs", include_str!("../../paw-core/src/api/arrange.rs")),
     ("automation.rs", include_str!("../../paw-core/src/api/automation.rs")),
     ("bakes.rs", include_str!("../../paw-core/src/api/bakes.rs")),
@@ -40,15 +41,19 @@ const API: &[(&str, &str)] = &[
     ("painter.rs", include_str!("../../paw-core/src/api/painter.rs")),
     ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
     ("pick.rs", include_str!("../../paw-core/src/api/pick.rs")),
+    ("pointer.rs", include_str!("../../paw-core/src/api/pointer.rs")),
     ("processes.rs", include_str!("../../paw-core/src/api/processes.rs")),
     ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
     ("registers.rs", include_str!("../../paw-core/src/api/registers.rs")),
     ("roll.rs", include_str!("../../paw-core/src/api/roll.rs")),
+    ("roll_paint.rs", include_str!("../../paw-core/src/api/roll_paint.rs")),
     ("rows.rs", include_str!("../../paw-core/src/api/rows.rs")),
     ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
     ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
+    ("surface.rs", include_str!("../../paw-core/src/api/surface.rs")),
     ("system.rs", include_str!("../../paw-core/src/api/system.rs")),
     ("text.rs", include_str!("../../paw-core/src/api/text.rs")),
+    ("textbuf.rs", include_str!("../../paw-core/src/api/textbuf.rs")),
     ("timers.rs", include_str!("../../paw-core/src/api/timers.rs")),
     ("transport.rs", include_str!("../../paw-core/src/api/transport.rs")),
     ("typed.rs", include_str!("../../paw-core/src/api/typed.rs")),

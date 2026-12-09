@@ -17,7 +17,7 @@ use crate::view_state::beat_of;
 use crate::grid::{Grid, Highlights, KernelPart, Rect};
 use crate::painter::{Levels, LiveOverlay};
 use crate::kernel::Reactor;
-use crate::ticker::Moves;
+use crate::ticker::{Busy, Moves};
 
 use super::calls::KernelCalls;
 use super::typed::Data;
@@ -36,7 +36,8 @@ impl Shared {
     /// What the ticker reads of the kernel now.
     pub(crate) fn moves(&self) -> Moves {
         let (playing, _, counting, _) = self.session.borrow().playhead();
-        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, counting: counting > 0 }
+        let animating = self.surfaces.borrow().animating();
+        Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, busy: Busy { counting: counting > 0, animating } }
     }
 
     /// Whether the meter of a part is still lit.
@@ -159,6 +160,10 @@ impl Shared {
                 let (hold, clipped) = self.screen.holds.borrow_mut().read(part.part, left, right, self.clock.now().as_ms());
                 part.draw(grid, crate::mixer::StripLevels { left, right, hold, clipped }, &styles);
             }
+            LiveOverlay::Input(input) => {
+                let level = self.session.borrow().input_level(input.channels);
+                input.draw(grid, level, &styles);
+            }
         }
     }
 }
@@ -227,7 +232,7 @@ pub(crate) fn bars_frame(shared: &Shared) {
 pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
     let parts = {
         let mut grid = shared.screen.grid.borrow_mut();
-        if !grid.surfaces.is_empty() || shared.screen.bars.live_lua.get() || !grid.live_all_kernel() {
+        if !grid.strips.is_empty() || shared.screen.bars.live_lua.get() || !grid.live_all_kernel() {
             return Ok(false);
         }
         grid.live_restore();
