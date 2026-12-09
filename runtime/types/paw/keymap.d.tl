@@ -181,7 +181,7 @@ local record M
   take_done: function()
   operate: function(spec: types.Operate)
   on_next_key: function(fn: function())
-  reader: function(): string
+  reader: function(prompt?: string): string
   dispatch: function(key: string)
   replay_kernel: function(keys: {string})
   feed: function(keys: string)

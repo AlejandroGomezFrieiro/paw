@@ -4,19 +4,15 @@
 local api = paw.api
 local M = {}
 
-local active -- { prompt, chars, pos, on_submit, complete, preview, note, history, index, matches, match, anchor, on_key, ghost }
+local active -- { prompt, on_submit, complete, preview, history, history_name, open, popup, on_key, anchor, ghost, ... }
 -- A prompt open in one seat is that seat's; the history is everyone's.
+-- The kernel keeps the text, the cursor, the completions and the note of
+-- the prompt of each seat (crates/paw-core/src/cmdline.rs).
 paw.seats.keep("cmdline", function() return active end, function(a) active = a end, function() return nil end)
 
-local function text() return table.concat(active.chars) end
+local function text() return api.cmdline_text() or "" end
 
-local function set_text(value)
-  active.chars = {}
-  for ch in value:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    active.chars[#active.chars + 1] = ch
-  end
-  active.pos = #active.chars
-end
+local function set_text(value) api.cmdline_set(value) end
 
 --- Tell the preview what the line is now (nil when the prompt closes),
 --- and keep the few words it says back. While the Lua heap is full, only
@@ -25,13 +21,14 @@ local function preview(value)
   local a = active
   if not (a and a.preview) or value and paw.limit.full() then return end
   local ok, note, level = pcall(a.preview, value)
-  a.note, a.note_level = ok and note or nil, ok and level or nil
+  if value and active == a then api.cmdline_note(ok and note or nil, ok and level or nil) end
 end
 
 local function finish(submit)
   local state, value = active, text()
   preview(nil)
   active = nil
+  api.cmdline_close()
   paw.ui.grabber = nil
   paw.keymap.set_mode(state.back or "n")
   api.ui_redraw()
@@ -59,25 +56,20 @@ local function candidates()
   return out
 end
 
---- Work out what could finish the text as it is now; nothing is chosen yet.
+--- Work out what could finish the text as it is now; nothing is chosen
+--- yet. The kernel finds the names of commands itself.
 local function refresh()
   if not active.complete then return end
-  local matches = candidates()
-  -- One candidate that is what is typed already has nothing to offer.
-  if #matches == 1 and matches[1].text == text() then matches = {} end
-  active.matches, active.match = matches, 0
+  api.cmdline_matches_set(api.cmdline_complete() or candidates())
 end
 
 --- Move through the candidates, putting the one chosen in the line.
 local function complete(step)
   if not active.complete then return end
-  if not active.matches then refresh() end
-  local n = #active.matches
-  if n == 0 then return end
-  active.match = (active.match - 1 + step) % n + 1
-  local matches, match = active.matches, active.match
-  set_text(matches[match].text)
-  active.matches, active.match = matches, match
+  if not api.cmdline_choose(step) then
+    refresh()
+    api.cmdline_choose(step)
+  end
 end
 
 --- Ask for the screen to be drawn after a key typed in the prompt. When the
@@ -93,47 +85,40 @@ local function redraw()
   api.ui_redraw()
 end
 
---- A key or a paste in the prompt. The list of completions follows what
---- is typed, while the Lua heap is not full: `<Tab>` still completes then.
+--- After a key changed the prompt: the completions that Lua finds, the
+--- preview when the kernel says that Lua hears the line, and the frame.
+--- The list of completions follows what is typed, while the Lua heap is
+--- not full: `<Tab>` still completes then.
+local function settle(read)
+  local heard = api.cmdline_settle(read)
+  if heard.refresh and not paw.limit.full() then refresh() end
+  if heard.lua then preview(text()) end
+  redraw()
+end
+
+--- A key that the kernel read changed the prompt, and Lua hears it
+--- (`K.cmdline_changed`).
+function M.changed(find)
+  if not active then return end
+  if find and not paw.limit.full() then refresh() end
+  preview(text())
+  redraw()
+end
+
+local COMPLETES = { ["<Tab>"] = 1, ["<C-n>"] = 1, ["<Down>"] = 1, ["<S-Tab>"] = -1, ["<C-p>"] = -1, ["<Up>"] = -1 }
+
+--- A key or a paste in the prompt. The kernel edits the text
+--- (`paw.api.cmdline_edit`); a key of the prompt's own comes first.
 local function on_key(key, pasted)
   local a = active
+  if pasted then
+    api.cmdline_paste(key)
+    return settle({ kind = "edited", refresh = false })
+  end
   -- Text a prompt came with is selected: the first key typed replaces it, a
   -- key that deletes clears it, and a motion key takes the selection off.
-  local selected = a.selected
-  a.selected = false
-  if
-    selected
-    and (
-      pasted
-      or key == "<Space>"
-      or key == "<lt>"
-      or not key:match("^<.+>$")
-      or key == "<BS>"
-      or key == "<Del>"
-      or key == "<C-u>"
-      or key == "<C-w>"
-    )
-  then
-    set_text("")
-    if key == "<BS>" or key == "<Del>" or key == "<C-u>" or key == "<C-w>" then
-      if a.complete then refresh() end
-      preview(text())
-      return redraw()
-    end
-  elseif selected and (key == "<Left>" or key == "<Home>" or key == "<C-a>") then
-    a.pos = 0
-    return redraw()
-  end
-  if pasted then
-    for ch in key:gsub("[\r\n]", " "):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-      a.pos = a.pos + 1
-      table.insert(a.chars, a.pos, ch)
-    end
-    preview(text())
-    return redraw()
-  end
-  local keep_matches = false
-  local chosen = a.matches and a.matches[a.match]
+  local unselected = api.cmdline_unselect(key)
+  if unselected then return settle(unselected) end
   -- The prompt's own keys first: a lyric's Space puts the syllable down
   -- and goes on to the next note with the prompt still open.
   if a.on_key then
@@ -141,7 +126,7 @@ local function on_key(key, pasted)
     if ok and took ~= nil and active == a then
       if type(took) == "string" then
         set_text(took)
-        a.matches = nil
+        api.cmdline_matches_set(nil)
       end
       preview(text())
       return redraw()
@@ -151,67 +136,20 @@ local function on_key(key, pasted)
     -- The history of the prompt, in a window to edit as text (paw/cmdwin.tl).
     return require("paw.cmdwin").edit()
   end
+  local read = api.cmdline_edit(key)
+  if read and read.kind == "enter" then return finish(true) end
+  if read and read.kind == "closes" then return finish(false) end
+  if read then return settle(read) end
   if key == "<CR>" then
     -- A directory chosen from the list is gone into rather than run.
-    if chosen and chosen.label:match("/$") then
-      refresh()
-      return redraw()
-    end
-    return finish(true)
+    refresh()
+    return redraw()
   elseif key == "<Esc>" or key == "<C-c>" then
     return finish(false)
-  elseif
-    key == "<Tab>"
-    or key == "<S-Tab>"
-    or key == "<C-n>"
-    or key == "<C-p>"
-    or (chosen and (key == "<Down>" or key == "<Up>"))
-  then
-    complete((key == "<Tab>" or key == "<C-n>" or key == "<Down>") and 1 or -1)
-    keep_matches = true
-  elseif key == "<BS>" then
-    if #a.chars == 0 then return finish(false) end
-    if a.pos > 0 then
-      table.remove(a.chars, a.pos)
-      a.pos = a.pos - 1
-    end
-  elseif key == "<Del>" then
-    table.remove(a.chars, a.pos + 1)
-  elseif key == "<Left>" then
-    a.pos = math.max(0, a.pos - 1)
-  elseif key == "<Right>" then
-    a.pos = math.min(#a.chars, a.pos + 1)
-  elseif key == "<Home>" or key == "<C-a>" then
-    a.pos = 0
-  elseif key == "<End>" or key == "<C-e>" then
-    a.pos = #a.chars
-  elseif key == "<C-u>" then
-    set_text("")
-  elseif key == "<C-w>" then
-    while a.pos > 0 and a.chars[a.pos] == " " do
-      table.remove(a.chars, a.pos)
-      a.pos = a.pos - 1
-    end
-    while a.pos > 0 and a.chars[a.pos] ~= " " do
-      table.remove(a.chars, a.pos)
-      a.pos = a.pos - 1
-    end
-  elseif key == "<Up>" or key == "<Down>" then
-    local h = a.history
-    a.index = paw.util.clamp((a.index or #h + 1) + (key == "<Up>" and -1 or 1), 1, #h + 1)
-    set_text(h[a.index] or "")
-  else
-    local ch = key == "<Space>" and " " or key == "<lt>" and "<" or key
-    if not ch:match("^<.+>$") then
-      a.pos = a.pos + 1
-      table.insert(a.chars, a.pos, ch)
-    end
+  elseif COMPLETES[key] then
+    complete(COMPLETES[key])
+    return settle({ kind = "chose" })
   end
-  if not keep_matches then
-    a.matches = nil
-    if a.complete and #a.chars > 0 and key ~= "<Up>" and key ~= "<Down>" and not paw.limit.full() then refresh() end
-  end
-  preview(text())
   redraw()
 end
 
@@ -238,7 +176,10 @@ local own
 --- does the `:` line). Candidates are strings, or
 --- `{ text = whole line, label = the part shown, desc = ... }`. They are
 --- listed above the prompt as it is typed; Tab and Shift-Tab (or Ctrl-n,
---- Ctrl-p) choose one into the line, Enter runs the line.
+--- Ctrl-p) choose one into the line, Enter runs the line. `ex` marks the
+--- command line: the kernel completes the names of commands, and the
+--- preview hears only the lines that can act on something
+--- (crates/paw-core/src/cmdline.rs).
 function M.open(opts, on_submit)
   opts = opts or {}
   local name = opts.history or opts.prompt or ""
@@ -257,12 +198,26 @@ function M.open(opts, on_submit)
     label = opts.label or (opts.prompt or ""):match("^(%a[^:]*%a)"),
     history = paw.cmdline.history.lines(name),
     history_name = name,
-    chars = {},
-    pos = 0,
   }
-  set_text(opts.text or "")
-  active.selected = #active.chars > 0 and opts.select ~= false and opts.prompt ~= ":"
-  if #active.chars > 0 then preview(text()) end
+  local history = {}
+  for i = 1, #active.history do
+    history[i] = active.history[i]
+  end
+  local start = opts.text or ""
+  local preview_kind = not active.preview and "none" or opts.ex and "ex" or "each"
+  active.open = {
+    prompt = active.prompt,
+    text = start,
+    selected = start ~= "" and opts.select ~= false and opts.prompt ~= ":",
+    history = history,
+    reads = opts.on_key == nil,
+    complete = not opts.complete and "none" or opts.ex and "ex" or "lua",
+    preview = preview_kind,
+    draws = not opts.anchor and (opts.still or not active.preview) and "line" or "whole",
+  }
+  if opts.ex then paw.commands.sync_names() end
+  api.cmdline_open(active.open)
+  if start ~= "" then preview(start) end
   own = on_key
   paw.ui.grabber = on_key
   paw.keymap.set_mode("c")
@@ -273,11 +228,13 @@ end
 --- prompt shows until a key is typed, and `on_key(key)` gets it (`<Esc>`
 --- too). It may ask again. Asked from insert mode, it keeps the insert.
 function M.ask_key(prompt, on_key)
-  active = { prompt = prompt, chars = {}, pos = 0, history = {}, single = true }
+  active = { prompt = prompt, history = {}, single = true }
+  api.cmdline_open({ prompt = prompt })
   local back = paw.keymap.inserting() and "i" or "n"
   own = function(key)
     if active and active.single then
       active = nil
+      api.cmdline_close()
       paw.ui.grabber = nil
       paw.keymap.set_mode(back)
     end
@@ -300,16 +257,19 @@ end
 --- the text so far, and how many characters of it are before the cursor;
 --- `anchored` when it is drawn beside what it is about.
 function M.state()
-  if not active then return nil end
+  local s = active and api.cmdline_state()
+  if not s then return nil end
   return {
     prompt = active.prompt,
-    before = table.concat(active.chars, "", 1, active.pos),
-    after = table.concat(active.chars, "", active.pos + 1),
-    selected = active.selected or nil,
-    matches = active.matches,
-    match = active.match,
-    note = active.note,
-    note_level = active.note_level,
+    before = s.before,
+    after = s.after,
+    selected = s.selected or nil,
+    matches = s.matches,
+    first = s.first,
+    total = s.total,
+    match = s.chosen,
+    note = s.note,
+    note_level = s.level,
     anchored = active.anchor ~= nil,
     history = active.history_name,
     ghost = active.ghost,
@@ -331,7 +291,7 @@ end
 --- typed there and Enter was pressed: the line goes in its history.
 function M.resume(state, line)
   active = state
-  state.selected, state.matches, state.match, state.index = false, nil, nil, nil
+  api.cmdline_open(state.open)
   set_text(line)
   finish(true)
 end
@@ -341,6 +301,10 @@ local MAX_ROWS = 10
 --- A description in the list: its first line, without the examples.
 local draw_list
 local function brief(desc) return (desc:match("^[^\n]*"):gsub(":? `.*$", "")) end
+
+--- The candidate at the place `i` of the whole list, which the state holds
+--- only around the one chosen.
+local function candidate(v, i) return v.matches[i - v.first + 1] end
 
 --- The list of candidates, over the bottom of the screen immediately above
 --- the command line. It starts below the word that they complete.
@@ -359,15 +323,16 @@ end
 --- The candidates of the line, in `buf`: the rows just above the line.
 function draw_list(buf)
   local a = active
-  if not (a and a.matches and #a.matches > 0) then return end
-  local n = #a.matches
+  local v = M.state()
+  if not (v and v.total > 0) then return end
+  local n = v.total
   local rows = math.min(MAX_ROWS, n, buf.y + buf.height - 1)
   if rows < 1 then return end
   local top = 1
-  if a.match > rows then top = a.match - rows + 1 end
+  if v.match > rows then top = v.match - rows + 1 end
   local label_w, desc_w = 0, 0
   for i = top, top + rows - 1 do
-    local c = a.matches[i]
+    local c = candidate(v, i)
     label_w = math.max(label_w, api.str_width(c.label))
     if c.desc and c.desc ~= "" then desc_w = math.max(desc_w, api.str_width(brief(c.desc))) end
   end
@@ -377,9 +342,9 @@ function draw_list(buf)
   width = math.min(width, buf.width)
   desc_w = math.max(0, width - 2 - label_w - 2 - 2)
   -- Under the start of the word being completed.
-  local current = a.matches[math.max(1, a.match)]
+  local current = candidate(v, math.max(1, v.match))
   local offset = api.str_width(current.text) - api.str_width(current.label)
-  if a.match == 0 then
+  if v.match == 0 then
     -- Nothing chosen yet: the typed text is a prefix of what it completes.
     offset = math.min(offset, api.str_width(text()))
   end
@@ -389,8 +354,8 @@ function draw_list(buf)
   a.popup = { x = x, y = buf.y + y, w = width, rows = rows, top = top }
   for row = 0, rows - 1 do
     local i = top + row
-    local c = a.matches[i]
-    local sel = i == a.match
+    local c = candidate(v, i)
+    local sel = i == v.match
     buf:fill(x, y + row, width, 1, " ", sel and "PmenuSel" or "Pmenu")
     if sel then buf:text(x, y + row, "▶", "PmenuSel") end
     buf:text(x + 2, y + row, paw.util.fit(c.label, label_w), sel and "PmenuSel" or "Pmenu")
@@ -421,8 +386,9 @@ end
 --- float with the few words its preview says, and the candidates under it
 --- (over it when there is no room below).
 function M.draw_anchored(buf, a, at)
-  local typed = text()
-  local note = a.note or ""
+  local v = M.state()
+  local typed = v.before .. v.after
+  local note = v.note or ""
   local ghost = typed == "" and a.ghost or nil
   local width = api.str_width(a.prompt)
     + math.max(api.str_width(typed) + 1, ghost and api.str_width(ghost) + 1 or 12)
@@ -440,22 +406,22 @@ function M.draw_anchored(buf, a, at)
   if note ~= "" then
     local w = math.min(api.str_width(note), math.max(0, room - api.str_width(typed) - 2))
     if w >= 4 then
-      buf:text(x + width - 1 - w, y, paw.util.fit(note, w), a.note_level == "error" and "Warn" or "PmenuDesc")
+      buf:text(x + width - 1 - w, y, paw.util.fit(note, w), v.note_level == "error" and "Warn" or "PmenuDesc")
     end
   end
-  local before = table.concat(a.chars, "", 1, a.pos)
+  local before = v.before
   api.ui_cursor(x + 1 + used + api.str_width(before), y)
   a.popup = nil
-  local n = a.matches and #a.matches or 0
+  local n = v.total
   if n == 0 then return end
   local below = buf.height - y - 2
   local rows = math.min(MAX_ROWS, n, math.max(below, y))
   if rows < 1 then return end
   local top = 1
-  if a.match > rows then top = a.match - rows + 1 end
+  if v.match > rows then top = v.match - rows + 1 end
   local label_w, desc_w = 0, 0
   for i = top, top + rows - 1 do
-    local c = a.matches[i]
+    local c = candidate(v, i)
     label_w = math.max(label_w, api.str_width(c.label))
     if c.desc and c.desc ~= "" then desc_w = math.max(desc_w, api.str_width(brief(c.desc))) end
   end
@@ -466,8 +432,8 @@ function M.draw_anchored(buf, a, at)
   a.popup = { x = lx, y = ly, w = list_w, rows = rows, top = top }
   for row = 0, rows - 1 do
     local i = top + row
-    local c = a.matches[i]
-    local sel = i == a.match
+    local c = candidate(v, i)
+    local sel = i == v.match
     buf:fill(lx, ly + row, list_w, 1, " ", sel and "PmenuSel" or "Pmenu")
     buf:text(lx + 1, ly + row, paw.util.fit(c.label, label_w), sel and "PmenuSel" or "Pmenu")
     if desc_w > 0 and c.desc then
@@ -486,13 +452,14 @@ end
 -- the list.
 paw.mouse.overlays[#paw.mouse.overlays + 1] = function(e)
   local a = active
-  local p = a and a.matches and #a.matches > 0 and a.popup
+  local v = M.state()
+  local p = v and v.total > 0 and a.popup
   if not p or e.x < p.x or e.x >= p.x + p.w or e.y < p.y or e.y >= p.y + p.rows then return false end
   if e.kind == "down" then
     local i = p.top + e.y - p.y
-    if a.matches[i] then
-      local again = i == a.match
-      complete(i - a.match)
+    if i >= 1 and i <= v.total then
+      local again = i == v.match
+      complete(i - v.match)
       if again or e.double then on_key("<CR>") end
     end
   else
@@ -569,13 +536,14 @@ end)
 
 --- The prompt on its line.
 local function draw_line(buf, ctx)
+  local v = M.state()
   local used = buf:text(0, 0, active.prompt, "Accent")
-  local typed = buf:text(used, 0, text(), active.selected and "Visual" or "Normal")
+  local typed = buf:text(used, 0, v.before .. v.after, v.selected and "Visual" or "Normal")
   if typed == 0 and active.ghost then
     buf:text(used, 0, paw.util.fit(active.ghost, math.max(1, buf.width - used - 1)), "Dim")
   end
   -- What the line would do, at the right end while there is room.
-  local note = active.note
+  local note = v.note
   if note and note ~= "" then
     local w = api.str_width(note)
     local room = buf.width - used - typed - 3
@@ -584,11 +552,11 @@ local function draw_line(buf, ctx)
         buf.width - math.min(w, room) - 1,
         0,
         w > room and paw.util.fit(note, room) or note,
-        active.note_level == "error" and "Warn" or "Dim"
+        v.note_level == "error" and "Warn" or "Dim"
       )
     end
   end
-  local before = table.concat(active.chars, "", 1, active.pos)
+  local before = v.before
   api.ui_cursor(ctx.x + used + api.str_width(before), ctx.y)
 end
 
@@ -614,6 +582,10 @@ end
 --- Whether the keys go to a prompt of the command line, and not to
 --- another grabber (a menu, `:step.learn`).
 function M.grabbing() return own ~= nil and paw.ui.grabber == own end
+
+--- The reader of the keys while a prompt of the command line has them
+--- and the kernel can read them (crates/paw-core/src/cmdline.rs), or nil.
+function M.reader() return M.grabbing() and active and active.open and active.open.reads and "cmdline" or nil end
 
 --- While the Lua heap is full, Lua draws no frame (paw/limit.tl): the
 --- kernel draws the command row, with the prompt and what is typed in it.

@@ -109,7 +109,7 @@ test(
     eq(prompt(), nil, "Esc closes the prompt")
     lacks(screen(100, 30), "Toggle mute", "and the list with it")
     paw.keymap.feed(":part.")
-    eq(#prompt().matches > 10, true, "more than ten part commands")
+    eq(prompt().total > 10, true, "more than ten part commands")
     local rows = 0
     for line in screen(100, 30):gmatch("[^\n]+") do
       if line:find("Toggle mute", 1, true) or line:find("Toggle solo", 1, true) or line:find("part%.") then

@@ -2163,10 +2163,15 @@ end
 --- The modal view that takes the next key with nothing before it: no
 --- prompt, no function that waits for the next key, and no macro that
 --- records. Nil when something else takes the key first. The kernel reads
---- the keys of a picker while it is the picker's view.
-function M.reader(): string
-  if paw.ui.grabber or #next_key > 0 or registers.recording() then
+--- the keys of a picker while it is the picker's view. While a grabber has
+--- the keys, the reader is `prompt`: the reader of the prompt of the
+--- command line when it has them.
+function M.reader(prompt?: string): string
+  if #next_key > 0 or registers.recording() then
     return nil
+  end
+  if paw.ui.grabber then
+    return prompt
   end
   local name = paw.ui.focused
   local view = paw.ui.views:get(name)
@@ -2210,6 +2215,9 @@ function M.dispatch(key: string)
   end
   if not command.keys then
     command.keys, command.edits, command.texts = {}, edits(), text_changes
+  end
+  for _, read in ipairs(api.cmdline_keys_take()) do
+    command.keys[#command.keys + 1] = read
   end
   command.keys[#command.keys + 1] = key
   -- The hover that `K` showed closes after the next key, which does what
