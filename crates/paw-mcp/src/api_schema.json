@@ -7454,6 +7454,17 @@
     "additionalProperties": false,
     "description": "What Lua alone knows of the focused view of a seat, when the kernel\ncan take its keys. The rows, the parts, the master, the subproject and\nthe time of the window are in its row map (`crate::rows`).",
     "properties": {
+      "cell": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TimeCell"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The grid cell that holds the cursor of the arrange view: a range of\ntime in visual mode ends at its end."
+      },
       "clip_length": {
         "default": 0.0,
         "description": "`paw.opt.clip_length`: the length of the clip that `c` makes on a\nregion with no length, in beats.",
@@ -15534,6 +15545,25 @@
     "required": [
       "c0",
       "c1"
+    ],
+    "type": "object"
+  },
+  "TimeCell": {
+    "additionalProperties": false,
+    "description": "The grid cell that holds the cursor, as Lua read it at the end of its\nlast turn: the tick of the cursor, and the tick of the next line of the\ngrid after it. A range of time in visual mode ends at the end of the\ncell of its later end, and only Lua knows the grid.",
+    "properties": {
+      "at": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "to": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at",
+      "to"
     ],
     "type": "object"
   },

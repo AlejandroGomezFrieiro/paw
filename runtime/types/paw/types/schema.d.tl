@@ -1824,6 +1824,7 @@ local record schema
   end
 
   record Native
+    cell: TimeCell
     clip_length: number
     hint_delay: number
     mixer: MixerNative
@@ -3124,6 +3125,11 @@ local record schema
     c1: integer
   end
 
+  record TimeCell
+    at: integer
+    to: integer
+  end
+
   record TimeFold
     cells: integer
     fold: integer
@@ -3709,6 +3715,7 @@ local record schema
     type TextSpan = TextSpan
     type TextState = TextState
     type TextWord = TextWord
+    type TimeCell = TimeCell
     type TimeFold = TimeFold
     type Transport = Transport
     type TransportChanges = TransportChanges
