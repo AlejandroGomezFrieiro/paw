@@ -1,9 +1,10 @@
 --- The keys and the commands of the graph view (paw/views/graph.tl). The
 --- motions only move: along the signal (`h` `l`), in a column (`j` `k`),
 --- in the order of reading (`w` `b`), to the ends of the path (`e` `^`
---- `$`). `+ -` change the gain or the level, `[ ]` the pan, `K` describes
---- and `Esc` cancels the wire mode. The keys of the view only are on
---- `<localleader>`.
+--- `$`). `j k h l w b 0 $ gg G` are actions over the boxes of the surface
+--- of the graph, which the kernel runs with no call into Lua. `+ -` change
+--- the gain or the level, `[ ]` the pan, `K` describes and `Esc` cancels
+--- the wire mode. The keys of the view only are on `<localleader>`.
 local graph = require("paw.graph")
 local gv = require("paw.views.graph")
 local type contracts = require("paw.contracts")
@@ -15,15 +16,43 @@ local type Item = gv.Item
 
 local view = gv.view
 
+--- Map `lhs` in the graph to `fn`. The surface of the graph is made
+--- again after it: the key can change what the graph shows.
 local function map(lhs: string, fn: function(ctx: KeyContext), desc: string, opts?: KeymapModule.MapOptions)
   local o: KeymapModule.MapOptions = opts or {}
   o.view, o.desc = "graph", desc
-  paw.keymap.set(lhs, fn, o)
+  paw.keymap.set(lhs, function(ctx: KeyContext) fn(ctx); paw.surface.changed("graph") end, o)
 end
 
 local function motion(lhs: string, fn: function(ctx: KeyContext), desc: string)
-  map(lhs, fn, desc, {motion = true})
+  paw.keymap.set(lhs, fn, {view = "graph", desc = desc, motion = true})
 end
+
+--- The kinds of the boxes of the graph that each motion stops on: the
+--- cards, the master (`sink`), the labels of the sends and the rows of
+--- the VCAs. No motion of the kernel stops on a wire.
+local NODES = "card|sink"
+local STOPS = "card|send|vca|sink"
+
+--- The motions that the kernel runs over the boxes of the graph.
+local BOX_MOTIONS: {{string, string, string}} = {
+  {"j", "box.down kind=" .. NODES, "The next node in the column"},
+  {"k", "box.up kind=" .. NODES, "The node above in the column"},
+  {"l", "box.follow kind=" .. NODES, "Follow the signal: the node that this one feeds"},
+  {"h", "box.back kind=" .. NODES, "Back along the signal: a node that feeds this one"},
+  {"w", "box.next kind=" .. STOPS, "The next node, column by column"},
+  {"b", "box.prev kind=" .. STOPS, "The node before, column by column"},
+  {"gg", "box.first kind=" .. STOPS, "The first node"},
+  {"0", "box.first kind=" .. STOPS, "The first column"},
+  {"G", "box.last kind=sink", "The master"},
+  {"$", "box.last kind=sink", "The master"},
+}
+for _, m in ipairs(BOX_MOTIONS) do
+  paw.keymap.set(m[1], m[2], {view = "graph", desc = m[3], motion = true})
+end
+paw.keymap.set(
+  "K", "describe", {view = "graph", desc = "Describe the node or the wire under the cursor", role = "describe"}
+)
 
 --- The graph that the window shows now.
 local function model(): gv.Model
@@ -61,17 +90,6 @@ local function step_column(n: integer)
   if column then
     view:go(column[math.max(1, math.min(#column, i + n))])
   end
-end
-
-local function step_stops(n: integer)
-  local stops = model().stops
-  local at, now = 1, here()
-  for i, id in ipairs(stops) do
-    if id == now then
-      at = i
-    end
-  end
-  view:go(stops[math.max(1, math.min(#stops, at + n))])
 end
 
 --- The node that the cursor node feeds (`next`), or a node that feeds it,
@@ -112,14 +130,8 @@ local function master_stop(): integer
   return last and last[1]
 end
 
-motion("j", function(ctx: KeyContext) step_column(ctx.count or 1) end, "The next node in the column")
-motion("k", function(ctx: KeyContext) step_column(-(ctx.count or 1)) end, "The node above in the column")
 motion("<C-d>", function() step_column(4) end, "Four nodes down the column")
 motion("<C-u>", function() step_column(-4) end, "Four nodes up the column")
-motion("l", function() view:go(along(true)) end, "Follow the signal: the node that this one feeds")
-motion("h", function() view:go(along(false)) end, "Back along the signal: a node that feeds this one")
-motion("w", function(ctx: KeyContext) step_stops(ctx.count or 1) end, "The next node, column by column")
-motion("b", function(ctx: KeyContext) step_stops(-(ctx.count or 1)) end, "The node before, column by column")
 motion(
   "e",
   function()
@@ -151,30 +163,28 @@ motion(
   end,
   "The start of the path to the cursor"
 )
-motion("0", function() local first = model().laid.columns[1]; view:go(first and first[1]) end, "The first column")
-motion("$", function() view:go(master_stop()) end, "The master")
-motion("G", function() view:go(master_stop()) end, "The master")
-motion("gg", function() local stops = model().stops; view:go(stops and stops[1]) end, "The first node")
-motion(
-  ")w",
-  function()
-    local lines = view:lines_of(here())
-    if #lines > 0 then
-      view.wire = (view.wire or 0) % #lines + 1
+--- Put the cursor on the wire `by` wires after the wire of the cursor
+--- among the wires of the node of the cursor that have a box, or on the
+--- first or the last of them from the node.
+local function step_wire(by: integer)
+  local lines: {gv.Line} = {}
+  local at = 0
+  local line = view:line()
+  for _, l in ipairs(view:lines_of(here())) do
+    if l.box then
+      lines[#lines + 1] = l
+      if l == line then
+        at = #lines
+      end
     end
-  end,
-  "The next wire of the node"
-)
-motion(
-  "(w",
-  function()
-    local lines = view:lines_of(here())
-    if #lines > 0 then
-      view.wire = ((view.wire or 1) - 2) % #lines + 1
-    end
-  end,
-  "The wire before of the node"
-)
+  end
+  if #lines > 0 then
+    local from = at > 0 and at or (by > 0 and 0 or 1)
+    view:go(lines[(from + by - 1) % #lines + 1].box)
+  end
+end
+motion(")w", function() step_wire(1) end, "The next wire of the node")
+motion("(w", function() step_wire(-1) end, "The wire before of the node")
 
 --- The node whose value `+ -` change: the send of a wire, else the node.
 local function valued(): Item
@@ -292,7 +302,7 @@ local function remove()
   end
   say(ok, message)
   if ok then
-    view.wire = nil
+    view:go(view.cursor)
   end
 end
 map("dd", remove, "Remove the wire, or the send, under the cursor")
@@ -305,7 +315,9 @@ map(
       view.mode = nil
       return paw.notify("no wire made")
     end
-    view.wire = nil
+    if view:line() then
+      view:go(view.cursor)
+    end
   end,
   "Leave the wire mode, or the wire"
 )
@@ -405,14 +417,14 @@ map(
     local item = view:item()
     if item and item.part then
       gv.open(item.part)
-      view.cursor = graph.head(item.part)
+      view:go(graph.head(item.part))
     end
   end,
   "Go into the part graph of the node"
 )
 map(
   "zw",
-  function() local scope = view.scope; gv.open(nil); view.cursor = scope and graph.head(scope) end,
+  function() local scope = view.scope; gv.open(nil); view:go(scope and graph.head(scope)) end,
   "Back to the project graph"
 )
 

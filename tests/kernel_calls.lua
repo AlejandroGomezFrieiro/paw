@@ -268,6 +268,54 @@ test("the motions of the arrange view run in the kernel with no call of the key"
   eq(paw.cursor.part().name, "A", "gg went back to the first part")
 end)
 
+--- A song for the graph view: A and B send to the bus R, and the VCA V
+--- moves A and B. The graph view shows the project graph alone.
+local function graph_song()
+  local parts = T.start({ parts = { { name = "A" }, { name = "B" }, { name = "R" } } })
+  api.node_set(paw.graph.head(parts[3].id), { role = "bus" })
+  parts[1]:send(parts[3], -9)
+  parts[2]:send(parts[3], -6)
+  paw.vca.make({ parts[1], parts[2] }, "V")
+  api.undo_checkpoint()
+  paw.cursor.set_part(parts[1].id)
+  T.input("<Space>mg")
+  T.input({})
+  return parts, paw.ui.views:get("graph")
+end
+
+test("the motions of the graph view run in the kernel with no call of a key or of its render", function()
+  local _, view = graph_song()
+  local calls = T.input("jkhlwbGgg")
+  eq({ calls.key, calls.render, calls.render_view }, { 0, 0, 0 }, "no key and no render of Lua")
+  eq(view:item().name, "A", "gg is the first node")
+end)
+
+--- The screen cell of the first `text` of the screen shown last below its
+--- two top rows: its column and row, from 0.
+local function graph_cell(text)
+  for y, row in ipairs(api.ui_screen_snapshot().text) do
+    local x = y > 2 and row:find(text, 1, true)
+    if x then return #(row:sub(1, x - 1):gsub("[\128-\191]", "")), y - 1 end
+  end
+end
+
+test("a click on a card, a send, a row of a VCA and a wire of the graph puts the cursor there with one call", function()
+  for _, row in ipairs({
+    { "B", function(view) return view:item().name end, "B" },
+    { "◇-6.0", function(view) return view:item().kind end, "send" },
+    { "◆ V", function(view) return view:item().name end, "V" },
+    { "─", function(view) return view:line() ~= nil end, true },
+  }) do
+    local _, view = graph_song()
+    local x, y = graph_cell(row[1])
+    local calls = T.input({
+      { kind = "down", button = "left", x = x, y = y, mods = "" },
+      { kind = "up", button = "left", x = x, y = y, mods = "" },
+    })
+    eq({ calls.mouse, calls.box_press, row[2](view) }, { 0, 1, row[3] }, "a click on " .. row[1])
+  end
+end)
+
 --- Close the region from beat `from` to beat `to` with `za` on it, and put
 --- the cursor back at beat 0.
 local function closed_region(from, to)
