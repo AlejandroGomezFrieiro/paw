@@ -648,6 +648,16 @@ local record api
    step: function()
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
+   surface_act: function(window: integer, line: string, count?: integer): types.BoxActed
+   surface_animate: function(view: string, fps: number)
+   surface_changed: function(view: string)
+   surface_cursor: function(window: integer): integer
+   surface_cursor_set: function(window: integer, id: integer): boolean
+   surface_forget: function(view: string)
+   surface_pushed: function(view: string): boolean
+   surface_select: function(window: integer, ids: {integer})
+   surface_set: function(view: string, surface: types.Surface)
+   surface_window_closed: function(window: integer)
    tabrow_set: function(row: types.TabRowIn)
    taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number

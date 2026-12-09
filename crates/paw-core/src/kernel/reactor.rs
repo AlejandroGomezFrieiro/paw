@@ -29,7 +29,9 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
+mod animate;
 mod keys;
+mod mouse;
 mod reader;
 
 use std::collections::HashMap;
@@ -190,6 +192,8 @@ impl<'a> Reactor<'a> {
         ticker.look(moves, now);
         if ticker.tick(moves, now, screen.frames.get(), || self.shared.meters_up()) {
             screen.kernel_live.set(true);
+            drop(ticker);
+            self.animate(now);
         }
     }
 
@@ -303,6 +307,7 @@ impl<'a> Reactor<'a> {
         let shared = self.shared;
         let told = shared.view_state.borrow_mut().take_heard();
         shared.turn_end.keep(told);
+        api::tell_surface_cursors(shared);
         let seat = shared.view_state.borrow().seat();
         let found = crate::kernel::turn_end::Found {
             events: shared.session.borrow().has_events(),
@@ -606,6 +611,16 @@ impl<'a> Reactor<'a> {
     /// A terminal's keys, pointer and size, in its own seat.
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
+        if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
+            let seat = self.shared.view_state.borrow().seat();
+            if self.kernel_mouse(seat, &mouse::Mouse { kind, button, x: *x, y: *y, mods }) {
+                return;
+            }
+        }
+        if matches!(event, InputEvent::Focus(false)) {
+            let seat = self.shared.view_state.borrow().seat();
+            self.shared.surfaces.borrow_mut().hold(seat, None);
+        }
         if !matches!(event, InputEvent::Key(_) | InputEvent::CellSize(..)) {
             self.give_to_lua(self.shared.view_state.borrow().seat());
         }
@@ -962,13 +977,16 @@ impl<'a> Reactor<'a> {
             let mut drawn_move = false;
             let can_live = {
                 let grid = self.shared.screen.grid.borrow();
-                live_only && !grid.live.is_empty() && grid.surfaces.is_empty()
+                live_only && !grid.live.is_empty() && grid.strips.is_empty()
             };
             if moves_here && !crate::lua_heap::full(self.lua) {
                 self.shared.screen.cursor.set(kept.cursor);
-                match api::move_frame(self.lua, self.shared) {
-                    Ok(done) => drawn_move = done,
-                    Err(err) => self.report("moved", err),
+                drawn_move = api::surface_move_frame(self.shared);
+                if !drawn_move {
+                    match api::move_frame(self.lua, self.shared) {
+                        Ok(done) => drawn_move = done,
+                        Err(err) => self.report("moved", err),
+                    }
                 }
                 if !drawn_move && !entered {
                     self.enter(client);

@@ -93,6 +93,11 @@ impl TurnEnd {
         }
     }
 
+    /// Keep an event that a listener hears, for the end of the turn.
+    pub(crate) fn tell(&self, event: KernelEvent) {
+        self.told.borrow_mut().push(event);
+    }
+
     /// Give the events of the view state that were kept, oldest first.
     pub(crate) fn take_told(&self) -> Vec<KernelEvent> {
         std::mem::take(&mut *self.told.borrow_mut())

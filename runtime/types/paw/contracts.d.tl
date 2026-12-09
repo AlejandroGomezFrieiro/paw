@@ -498,6 +498,13 @@ local record contracts
     follower: boolean
   end
 
+  record SurfaceContext
+    window: integer
+    width: integer
+    height: integer
+    t: number
+  end
+
   record Share
     column: number
     least: number
@@ -538,6 +545,8 @@ local record contracts
     operator_shown: function(self: View): boolean
     on_key: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
+    on_box: function(self: View, id: integer, e: MouseEvent)
+    animate: function(self: View, ctx: SurfaceContext): {types.SceneNode}
     on_show: function(self: View)
     on_hide: function(self: View)
     on_close: function(self: View)
@@ -553,7 +562,7 @@ local record contracts
     paint: function(self: View, g: Painter, ctx?: PaintContext)
     pointer: function(self: View, e: PointerEvent): boolean
     hits: Hits
-    surface: boolean
+    surface: boolean | function(self: View, ctx: SurfaceContext): types.Surface
     painted: string
     window: boolean
     window_keys: {string: string}
