@@ -788,7 +788,7 @@ local function state_of(known: integer): State
       -- What the part takes in, in words (`UR22mkII · 1/2`), or nil.
       input_label = not part.master and paw.audio.label(part) or nil,
       -- The colour everything of the part's is drawn in, as in the terminal.
-      color = paw.draw.part_colour(part, i),
+      color = paw.draw.part_colour(part),
       chain = table.concat(chain, " › "),
       -- Its kind, in a few words ("Vocal part · Kitane"), or nil.
       kind = not part.master and paw.part_kinds.describe(id) or nil,

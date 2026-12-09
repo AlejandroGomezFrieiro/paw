@@ -138,7 +138,7 @@ function view:render(buf, ctx)
     local id = parts[i]
     if not id then break end
     local t = api.part_get(id)
-    local hue = draw.part_hue(t, i)
+    local hue = draw.part_hue(t)
     local x = GUTTER + col * cw
     local selected = id == cursor_part
     columns[#columns + 1] = { id = id, x = x }

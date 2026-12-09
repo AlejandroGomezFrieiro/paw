@@ -218,7 +218,7 @@ mod tests {
     }
 
     fn description(columns: &[&str]) -> ViewDescription {
-        ViewDescription { rows: Rows::Parts, columns: columns.iter().map(|name| field(name)).collect(), layers: vec!["marks".into()], status: Vec::new(), glyphs: Default::default(), hues: Vec::new(), ascii: false, wave_scale: Default::default() }
+        ViewDescription { rows: Rows::Parts, columns: columns.iter().map(|name| field(name)).collect(), layers: vec!["marks".into()], status: Vec::new(), glyphs: Default::default(), hues: Vec::new(), ascii: false, wave_scale: Default::default(), bands: Vec::new() }
     }
 
     fn after(name: &str, anchor: &str) -> ViewExtension {

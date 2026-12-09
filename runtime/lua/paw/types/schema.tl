@@ -94,6 +94,7 @@ local record schema
     "stripe"
     "chips"
     "timeline"
+    "keys"
     "strip"
     "meter"
   end
@@ -645,6 +646,7 @@ local record schema
   --- What the rows of a view are.
   enum ViewRows
     "parts"
+    "pitches"
   end
 
   --- How tall a waveform draws a sample: `linear` in its size, `db` in
@@ -946,6 +948,14 @@ local record schema
   record ChosenClip
     clip: integer
     --- The first of a set of more than one.
+    primary: boolean
+  end
+
+  --- A note of the selection: its clip, its id, and whether it is the first
+  --- of a set of more than one.
+  record ChosenNote
+    clip: integer
+    id: integer
     primary: boolean
   end
 
@@ -1962,6 +1972,9 @@ local record schema
     bg: string
     --- The text that is dimmed.
     dim: string
+    --- The colors that the parts with no color of their own take in turn,
+    --- by their place in the part list (`paw.theme.hues`).
+    hues: {string}
     --- The lines that are lit.
     line_hi: string
     --- The colors of a meter: unlit, low, middle and high.
@@ -2121,6 +2134,12 @@ local record schema
     --- The key as `paw.harmony` names it (`"D minor"`). The kernel keeps
     --- the text and does not read it.
     key: string
+  end
+
+  --- What an instrument calls the key `pitch`.
+  record KeyName
+    name: string
+    pitch: integer
   end
 
   --- One kind as `paw.api.kinds_list` gives it.
@@ -2878,6 +2897,22 @@ local record schema
     place: {integer}
     start: {number}
     velocity: {integer}
+  end
+
+  --- A note that the painter drew: its clip, its place (from 1), its pitch,
+  --- its start in beats of the active clip and its length.
+  record NoteDrawn
+    clip: integer
+    length: number
+    pitch: integer
+    place: integer
+    start: number
+  end
+
+  --- A note by its clip and its place there, from 1.
+  record NoteKey
+    clip: integer
+    place: integer
   end
 
   --- Which of a clip's notes to return. Bounds left out are open.
@@ -3813,6 +3848,15 @@ local record schema
     r1: integer
   end
 
+  --- A range of visual mode: cells of the grid and their highlight group.
+  record RangeFill
+    h: integer
+    style: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
   --- A line of a recipe that does not read, with why.
   record RecipeError
     --- The line, from 1.
@@ -3967,6 +4011,22 @@ local record schema
     part: integer
   end
 
+  --- Where the cursor of the roll is: its pitch, the first line of its row
+  --- in the grid, its cells along the grid, their highlight group, whether
+  --- the cell shows (not on a note), the note that shows it in place (its
+  --- clip and its place, from 1), and the ranges of visual mode in the cells
+  --- of the grid.
+  record RollCursorAt
+    line: integer
+    note: NoteKey
+    pitch: integer
+    ranges: {RangeFill}
+    shown: boolean
+    style: string
+    w: integer
+    x: integer
+  end
+
   --- The folds of the rows of pitch of a window: the pitches that they hide.
   --- A pitch with a note always shows.
   record RollFolds
@@ -3986,6 +4046,26 @@ local record schema
     swing: integer
   end
 
+  --- A lane under the grid of the roll: its kind, its cells on the screen
+  --- from the left edge of the window, the text of its name, and whether it
+  --- has the keys. A lane of velocity also has the notes of the active clip
+  --- that visual mode chose, and the text of their velocities.
+  record RollLane
+    chosen: {integer}
+    chosen_text: string
+    focused: boolean
+    kind: string
+    name: string
+    place: PaintRect
+  end
+
+  --- Where the cursor is after a move of the cursor alone
+  --- (`paw.api.roll_moved`), as the fields of [`RollPaint`].
+  record RollMoved
+    cursor: RollCursorAt
+    sounding: {integer}
+  end
+
   --- What the kernel needs of a window of the piano roll for its motions,
   --- beside its pitch map: what only Lua knows.
   record RollNative
@@ -4000,6 +4080,54 @@ local record schema
     step: number
     --- The velocity of a pitch that sounds (`paw.opt.velocity`).
     velocity: number
+  end
+
+  --- A window of the piano roll as the view lays it out.
+  record RollPaint
+    --- The notes of the selection of visual mode.
+    chosen: {ChosenNote}
+    clip: PaintRect
+    cursor: RollCursorAt
+    --- The cells of the grid on the screen, the columns of the keys at its
+    --- left, the line of the ruler over it, and the cells that the window
+    --- may draw on.
+    grid: PaintRect
+    hi: number
+    keys: integer
+    --- The lanes under the grid, from the top.
+    lanes: {RollLane}
+    --- The beats of the clips edited, from the start of the active clip.
+    lo: number
+    --- What the instrument calls its keys, and the keys that sound at the
+    --- cursor.
+    names: {KeyName}
+    --- The lines of a row of pitch, the columns of a beat, the beat at the
+    --- left edge (from the start of the active clip) and the start of the
+    --- active clip in the song.
+    per: integer
+    --- The clips whose notes show: each with its offset in beats from the
+    --- start of the active clip.
+    portions: {RollPortion}
+    rows: integer
+    ruler: integer
+    scroll: number
+    sounding: {integer}
+    start: number
+    --- The note grid of the window: nil for a grid of frames or seconds.
+    time: RollGrid
+    --- The pitch of the top row, and the rows that show.
+    top: integer
+    window: integer
+    zoom: number
+  end
+
+  --- What the painter gives the view: why it declined the window, or the
+  --- notes that it drew (for the hits of the view) and how many live parts
+  --- paw added.
+  record RollPainted
+    declined: string
+    live: integer
+    notes: {NoteDrawn}
   end
 
   --- The cursor of a window of the roll and the clips that it edits, where
@@ -4022,6 +4150,12 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  --- A clip whose notes the roll shows.
+  record RollPortion
+    clip: integer
+    offset: number
   end
 
   --- What a paste of notes did: the beat where the pasted stretch ends (nil
@@ -4880,6 +5014,10 @@ local record schema
     --- The glyphs are the ASCII set of `paw.opt.ascii`: a waveform then
     --- draws with no half blocks and no cells in reverse.
     ascii: boolean
+    --- The rows over and under the rows of a view of pitches, by name:
+    --- `ruler`, `velocity`, a controller, `takes`, `legend`. A window shows
+    --- those that its clip and its state ask for.
+    bands: {string}
     columns: {ViewColumn}
     --- The glyphs that the painter draws the rows with, by name, as the
     --- glyph set of `paw.opt.ascii` gives them: the glyphs of a head
@@ -5111,6 +5249,7 @@ local record schema
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
+    type ChosenNote = ChosenNote
     type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
@@ -5192,6 +5331,7 @@ local record schema
     type KernelCalls = KernelCalls
     type KernelEntry = KernelEntry
     type KeyChange = KeyChange
+    type KeyName = KeyName
     type KindInfo = KindInfo
     type KindLook = KindLook
     type Lane = Lane
@@ -5247,6 +5387,8 @@ local record schema
     type NoteAttr = NoteAttr
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
+    type NoteDrawn = NoteDrawn
+    type NoteKey = NoteKey
     type NoteRange = NoteRange
     type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
@@ -5305,6 +5447,7 @@ local record schema
     type PromptRead = PromptRead
     type PromptState = PromptState
     type Range = Range
+    type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
@@ -5318,11 +5461,17 @@ local record schema
     type RollContextPart = RollContextPart
     type RollContextTheme = RollContextTheme
     type RollContextToggle = RollContextToggle
+    type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGrid = RollGrid
+    type RollLane = RollLane
+    type RollMoved = RollMoved
     type RollNative = RollNative
+    type RollPaint = RollPaint
+    type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow
     type RowMap = RowMap

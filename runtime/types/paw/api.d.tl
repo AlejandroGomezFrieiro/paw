@@ -467,6 +467,7 @@ local record api
    part_attr_delay: function(id: integer, attr?: types.NoteAttr): number
    part_chain_file: function(part: integer, file: string, refer?: boolean): integer
    part_collect: function(): integer, integer
+   part_colour: function(part: integer): string
    part_get: function(id: integer): types.Part
    part_graph_apply: function(part: integer, text: string, opts?: types.GraphApplyOptions): types.GraphApplied
    part_graph_context: function(part: integer): string
@@ -568,7 +569,9 @@ local record api
    roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
    roll_delete: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
    roll_inside_each: function(region: types.NoteRegion, notes: {types.NoteAt}, clip?: integer, only?: {types.ChosenNotes}): {boolean}
+   roll_moved: function(window: integer, moved: types.RollMoved): types.RollPainted
    roll_notes: function(clip: types.RollClip, region: types.NoteRegion, only?: {types.ChosenNotes}): {types.Note}, {integer}
+   roll_paint: function(window: types.RollPaint, live: boolean): types.RollPainted
    roll_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.RollPasteSpot): types.RollPasted
    roll_put: function(clips: {types.RollClip}, value: types.Meta, pitch: integer, beat: number, into?: integer, step: number): types.RollPut
    roll_window: function(window: integer): types.RollWindow

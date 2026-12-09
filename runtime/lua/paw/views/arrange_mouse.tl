@@ -334,7 +334,7 @@ local function ghost(self: Arrange, row: Row, start: number, length: number, tex
   local props: roles.ClipProps = {
     ghost = true,
     name = text,
-    color = paw.draw.part_colour(api.part_get(row.id), row.index),
+    color = paw.draw.part_colour(api.part_get(row.id)),
   }
   self.plane:mark("clip", self:current_axis():view(start), row.y, length, row.h, props)
 end
@@ -430,7 +430,7 @@ local function redrawn(self: Arrange, row: Row, c: types.Clip, change: function(
     return
   end
   local part = api.part_get(row.id)
-  local hue = paw.draw.part_hue(part, row.index)
+  local hue = paw.draw.part_hue(part)
   local ax = self:current_axis()
   local props = view.clip_props(c, paw.draw.part_colour(part), hue, "", ax, ax:view(c.start))
   props.key = "drag:clip"

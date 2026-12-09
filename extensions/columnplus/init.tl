@@ -57,7 +57,7 @@ paw.partcolumn.add(
     width = 1,
     glyphs = {strip = "▎"},
     render = function(part: integer, ctx: Ctx): Cells
-      local hue = paw.draw.part_hue(paw.api.part_get(part), ctx.row)
+      local hue = paw.draw.part_hue(paw.api.part_get(part))
       local glyph = paw.opt.ascii and "|" or ctx.glyphs.strip
       return {{glyph, hue.fg}}
     end,
