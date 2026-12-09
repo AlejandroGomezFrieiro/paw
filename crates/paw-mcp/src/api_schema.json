@@ -5731,6 +5731,22 @@
     ],
     "type": "object"
   },
+  "KindLook": {
+    "description": "What the head of a part shows of a kind that an extension defines: its\nletter, and whether the kind names a head of its own that a registry\nholds (then Lua draws the head).",
+    "properties": {
+      "head": {
+        "default": false,
+        "type": "boolean"
+      },
+      "letter": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "letter"
+    ],
+    "type": "object"
+  },
   "Lane": {
     "description": "A lane as `paw.api.lane_get` gives it, without its points.",
     "properties": {
@@ -7212,6 +7228,56 @@
     ],
     "type": "string"
   },
+  "MixerRowText": {
+    "description": "What a row of a strip is called and what it holds: `volume` and\n`-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "title": {
+        "description": "The text of the title bar: the part, the name and the value.",
+        "type": "string"
+      },
+      "value": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "value",
+      "title"
+    ],
+    "type": "object"
+  },
+  "MixerTitle": {
+    "description": "The title bar of a window of the mixer with the keys, as the view drew\nit in a whole frame: a move of the cursor alone draws it again in the\nkernel.",
+    "properties": {
+      "area": {
+        "$ref": "#/$defs/MixerRect",
+        "description": "The window under the bar: the bar is its first line."
+      },
+      "clip": {
+        "$ref": "#/$defs/MixerRect"
+      },
+      "name": {
+        "description": "The name of the window that the bar shows.",
+        "type": "string"
+      },
+      "window": {
+        "description": "The window of the mixer: the row of the strip of its cursor is its\nown (`mixer_row`).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "window",
+      "name",
+      "area",
+      "clip"
+    ],
+    "type": "object"
+  },
   "MixerWindow": {
     "description": "A window of the mixer, as the view gives it to the painter.",
     "properties": {
@@ -7270,6 +7336,17 @@
         "format": "uint",
         "minimum": 0,
         "type": "integer"
+      },
+      "title": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MixerTitle"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The title bar of the window when it has the keys and the kernel may\ndraw a move of its cursor."
       }
     },
     "required": [
@@ -7461,6 +7538,17 @@
     "additionalProperties": false,
     "description": "What Lua alone knows of the focused view of a seat, when the kernel\ncan take its keys. The rows, the parts, the master, the subproject and\nthe time of the window are in its row map (`crate::rows`).",
     "properties": {
+      "cell": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TimeCell"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The grid cell that holds the cursor of the arrange view: a range of\ntime in visual mode ends at its end."
+      },
       "clip_length": {
         "default": 0.0,
         "description": "`paw.opt.clip_length`: the length of the clip that `c` makes on a\nregion with no length, in beats.",
@@ -8929,6 +9017,13 @@
         "minimum": 0,
         "type": "integer"
       },
+      "kinds": {
+        "additionalProperties": {
+          "$ref": "#/$defs/KindLook"
+        },
+        "description": "Each kind of part that an extension defines, by the name of the\nkind.",
+        "type": "object"
+      },
       "layers": {
         "default": false,
         "description": "An extension draws a layer over the window.",
@@ -8960,6 +9055,18 @@
       "other_heads": {
         "default": false,
         "description": "A head of an extension or of the user draws a row of the window.",
+        "type": "boolean"
+      },
+      "part_kinds": {
+        "description": "The kind of each part of a row that has one (`paw.part_kinds.of`).",
+        "items": {
+          "$ref": "#/$defs/PartOfKind"
+        },
+        "type": "array"
+      },
+      "pixels": {
+        "default": false,
+        "description": "The screen shows pixels under the cells (`paw.ui.can_picture`): the\nview draws the waveforms in pixels, and their cells stay blank.",
         "type": "boolean"
       },
       "ranges": {
@@ -9078,18 +9185,70 @@
     ],
     "type": "object"
   },
+  "PaintedPicture": {
+    "description": "A waveform that the view draws in pixels under the body of a box on a\nrow, where the terminal shows pixels: the clip, the take of a take\nlane, the first column of the box on the timeline and its width in\ncells, how far into its first cell the clip begins, the color of its\npart, and whether it is faint (a muted clip, a take that does not play).",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "colour": {
+        "type": "string"
+      },
+      "faint": {
+        "type": "boolean"
+      },
+      "phase": {
+        "format": "double",
+        "type": "number"
+      },
+      "take": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "w": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clip",
+      "x",
+      "w",
+      "phase",
+      "colour",
+      "faint"
+    ],
+    "type": "object"
+  },
   "PaintedRow": {
-    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches.",
+    "description": "What a row drawn by the painter gives the view, in the lines and the\ncolumns of the window: the cells of its head that a press reaches, and\nthe waveforms that the view draws in pixels under its timeline.",
     "properties": {
       "hits": {
         "items": {
           "$ref": "#/$defs/HeadHit"
         },
         "type": "array"
+      },
+      "pictures": {
+        "items": {
+          "$ref": "#/$defs/PaintedPicture"
+        },
+        "type": "array"
       }
     },
     "required": [
-      "hits"
+      "hits",
+      "pictures"
     ],
     "type": "object"
   },
@@ -9923,6 +10082,24 @@
         "description": "The parts of this subproject, without its master."
       }
     },
+    "type": "object"
+  },
+  "PartOfKind": {
+    "description": "A part and the name of its kind.",
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "kind"
+    ],
     "type": "object"
   },
   "PartOptions": {
@@ -12361,8 +12538,14 @@
     "type": "object"
   },
   "RollCursorAt": {
-    "description": "Where the cursor of the roll is: its pitch, the first line of its row\nin the grid, its cells along the grid, their highlight group, whether\nthe cell shows (not on a note), the note that shows it in place (its\nclip and its place, from 1), and the ranges of visual mode in the cells\nof the grid.",
+    "description": "Where the cursor of the roll is: its pitch, its beat, the first line of its row\nin the grid, its cells along the grid, their highlight group, whether\nthe cell shows (not on a note), the note that shows it in place (its\nclip and its place, from 1), and the ranges of visual mode in the cells\nof the grid.",
     "properties": {
+      "beat": {
+        "default": 0.0,
+        "description": "The beat of the cursor from the start of the active clip.",
+        "format": "double",
+        "type": "number"
+      },
       "line": {
         "format": "int32",
         "type": "integer"
@@ -12468,7 +12651,7 @@
     "type": "object"
   },
   "RollLane": {
-    "description": "A lane under the grid of the roll: its kind, its cells on the screen\nfrom the left edge of the window, the text of its name, and whether it\nhas the keys. A lane of velocity also has the notes of the active clip\nthat visual mode chose, and the text of their velocities.",
+    "description": "A lane under the grid of the roll: its kind (and the number of the\ncontroller of a lane of control changes), its cells on the screen from\nthe left edge of the window, the text of its name, and whether it has\nthe keys. `chosen` holds what visual mode chose in the active clip: the\nids of the notes for a lane of velocity, with the text of their\nvelocities, or the places of the moves (from 1) for a lane of a\ncontroller. A lane of a controller that has the keys has the cursor of\nits curve. With `pictured`, the pixels of the view show its curve under\nthe cells.",
     "properties": {
       "chosen": {
         "default": [],
@@ -12486,6 +12669,16 @@
           "null"
         ]
       },
+      "cursor": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollLaneCursor"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "focused": {
         "default": false,
         "type": "boolean"
@@ -12496,6 +12689,20 @@
       "name": {
         "type": "string"
       },
+      "number": {
+        "default": null,
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "pictured": {
+        "default": false,
+        "type": "boolean"
+      },
       "place": {
         "$ref": "#/$defs/PaintRect"
       }
@@ -12504,6 +12711,23 @@
       "kind",
       "place",
       "name"
+    ],
+    "type": "object"
+  },
+  "RollLaneCursor": {
+    "description": "The cursor of the curve of a lane: the value of the controller there,\nand its highlight group.",
+    "properties": {
+      "style": {
+        "type": "string"
+      },
+      "value": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "value",
+      "style"
     ],
     "type": "object"
   },
@@ -15560,6 +15784,25 @@
     ],
     "type": "object"
   },
+  "TimeCell": {
+    "additionalProperties": false,
+    "description": "The grid cell that holds the cursor, as Lua read it at the end of its\nlast turn: the tick of the cursor, and the tick of the next line of the\ngrid after it. A range of time in visual mode ends at the end of the\ncell of its later end, and only Lua knows the grid.",
+    "properties": {
+      "at": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "to": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "at",
+      "to"
+    ],
+    "type": "object"
+  },
   "TimeFold": {
     "description": "A closed fold of time of a window: the beats `from` to `to`, drawn in\n`cells` columns with `label` (`Bridge ▸ 8`). `fold` is its place\namong the folds of the window, from 1; none for a region that the\nfold level closes, which has no entry. `region` is its region.",
     "properties": {
@@ -15623,6 +15866,114 @@
         "type": "string"
       }
     ]
+  },
+  "TitleBar": {
+    "additionalProperties": false,
+    "description": "What a title bar shows, as `paw.ui.titlebar` takes it.",
+    "properties": {
+      "context": {
+        "default": null,
+        "description": "The words after the name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ellipsis": {
+        "type": "string"
+      },
+      "focused": {
+        "default": false,
+        "description": "The window has the keys: the bar is in the colors of the focus.",
+        "type": "boolean"
+      },
+      "mark": {
+        "description": "The glyph of the mark at the left end, and the glyph of a cut text.",
+        "type": "string"
+      },
+      "name": {
+        "default": null,
+        "description": "The name of the window.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pill": {
+        "default": null,
+        "description": "A label before the name: its text and its highlight group.",
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "reserve": {
+        "default": 0,
+        "description": "The columns kept free at the right end for the view's own items.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "right": {
+        "default": "",
+        "description": "The state at the right end.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "mark",
+      "ellipsis"
+    ],
+    "type": "object"
+  },
+  "TitleLayout": {
+    "description": "What a title bar draws: the group of its row, and its texts.",
+    "properties": {
+      "pieces": {
+        "items": {
+          "$ref": "#/$defs/TitlePiece"
+        },
+        "type": "array"
+      },
+      "plain": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "plain",
+      "pieces"
+    ],
+    "type": "object"
+  },
+  "TitlePiece": {
+    "description": "A text of the bar: its column, its text and its highlight group.",
+    "properties": {
+      "group": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "x",
+      "text",
+      "group"
+    ],
+    "type": "object"
   },
   "Transport": {
     "description": "The transport as Lua reads it (`paw.api.transport_get`).",
@@ -16437,7 +16788,7 @@
         ]
       },
       "from": {
-        "description": "The beat where a mark on the ruler starts.",
+        "description": "The beat where a mark on a stretch of time starts.",
         "format": "double",
         "type": [
           "number",
@@ -16472,7 +16823,7 @@
         "type": "string"
       },
       "to": {
-        "description": "The beat where a mark on the ruler ends: `from` if not given.",
+        "description": "The beat where a mark on a stretch of time ends: `from` if not given.",
         "format": "double",
         "type": [
           "number",
