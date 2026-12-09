@@ -86,6 +86,15 @@ impl FrameViews for ScreenViews<'_> {
     fn bar(&mut self, index: usize, bar: crate::bars::Bar) {
         self.shared.draw_bar(bar, self.windows[index].area);
     }
+
+    fn surface(&mut self, index: usize) -> mlua::Result<()> {
+        let shown = &self.windows[index];
+        if let crate::compose::Content::Surface { window, focused } = shown.content {
+            let placed = super::surface::Placed { window, view: &shown.view, area: shown.area, background: shown.background.as_deref(), focused };
+            super::surface::draw_whole(self.lua, self.shared, &placed);
+        }
+        Ok(())
+    }
 }
 
 /// A layout that asks `fit` for the rows of each window that fits its
@@ -126,7 +135,11 @@ functions! {
     /// `check`, each window is drawn, and `misses` tells each one that
     /// drew other cells with the same stamp.
     fn ui_compose(lua, sh, windows: Data<Vec<FrameWindow>>, glyphs: Data<FrameGlyphs>, check: bool, stamp_of: StampOf) -> Composed {
+        let flags: Vec<_> = windows.0.iter().map(|window| (window.overlay, window.mouse)).collect();
         let windows = windows.0.into_iter().map(Window::try_from).collect::<Result<Vec<_>, _>>().map_err(mlua::Error::external)?;
+        for (window, (overlay, mouse)) in windows.iter().zip(flags) {
+            super::surface::composed(&sh, window, overlay, mouse);
+        }
         let frame = Frame {
             grid: &sh.screen.grid,
             highlights: &sh.screen.highlights,

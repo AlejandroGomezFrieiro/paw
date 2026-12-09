@@ -29,7 +29,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use paw_core::grid::{self, Color, Grid, Surface};
+use paw_core::grid::{self, Color, Grid, Strip};
 use paw_raster::kitty::{Images, Place, Transfer};
 use paw_raster::tiles::{self, Cells};
 use paw_raster::{Drawing, Layers, straight_rgba};
@@ -50,7 +50,7 @@ pub(crate) struct Graphics {
     /// of its own (a sprite) rather than baked into the page.
     pub layered: bool,
     /// By key.
-    surfaces: HashMap<String, Shown>,
+    strips: HashMap<String, Shown>,
 }
 
 /// Where a strip's page and overlay are placed: above the text, or under it.
@@ -63,30 +63,30 @@ impl Graphics {
         Self {
             images: Images::new(transfer),
             layered,
-            surfaces: HashMap::new(),
+            strips: HashMap::new(),
         }
     }
 
     /// Delete every image: on a change of size and when leaving.
     pub(crate) fn clear(&mut self, out: &mut Vec<u8>) {
         self.images.clear(out);
-        self.surfaces.clear();
+        self.strips.clear();
     }
 
-    /// Place the surfaces of a grid that has just been drawn, after its
+    /// Place the strips of a grid that has just been drawn, after its
     /// cells: `written(x, y)` says whether the cell at a screen position
     /// was written in this frame, which takes an image away from it in
     /// some terminals, so whatever is placed there is placed again.
     pub(crate) fn frame(&mut self, out: &mut Vec<u8>, grid: &Grid, written: impl Fn(i32, i32) -> bool) {
         self.images.begin();
-        for surface in &grid.surfaces {
-            self.surface(out, surface, &written);
+        for strip in &grid.strips {
+            self.strip(out, strip, &written);
         }
-        self.surfaces.retain(|key, _| grid.surfaces.iter().any(|s| &s.key == key));
+        self.strips.retain(|key, _| grid.strips.iter().any(|s| &s.key == key));
         self.images.end(out);
     }
 
-    fn surface(&mut self, out: &mut Vec<u8>, surface: &Surface, written: &impl Fn(i32, i32) -> bool) {
+    fn strip(&mut self, out: &mut Vec<u8>, surface: &Strip, written: &impl Fn(i32, i32) -> bool) {
         let (cw, ch) = surface.cell;
         let (cols, rows) = (surface.rect.w.max(0) as u16, surface.rect.h.max(0) as u16);
         if cw == 0 || ch == 0 || cols == 0 || rows == 0 {
@@ -98,7 +98,7 @@ impl Graphics {
         let (whole_w, whole_h) = (whole_w.clamp(0, u16::MAX as i32) as u16, whole_h.clamp(0, u16::MAX as i32) as u16);
         let (ox, oy) = (surface.offset.0.max(0) as u16, surface.offset.1.max(0) as u16);
         let (page_z, overlay_z) = depth(surface.under);
-        let shown = self.surfaces.entry(surface.key.clone()).or_insert_with(|| Shown {
+        let shown = self.strips.entry(surface.key.clone()).or_insert_with(|| Shown {
             ops: Arc::default(),
             drawing: Drawing::default(),
             pieces: HashMap::new(),
@@ -215,14 +215,14 @@ impl Backing {
     /// The grid as such a terminal is shown it; nothing when it has no
     /// strip under the text.
     pub(crate) fn backed(&mut self, grid: &Grid) -> Option<Grid> {
-        if !grid.surfaces.iter().any(|s| s.under) {
+        if !grid.strips.iter().any(|s| s.under) {
             self.seen.clear();
             return None;
         }
-        self.seen.retain(|key, _| grid.surfaces.iter().any(|s| s.under && &s.key == key));
+        self.seen.retain(|key, _| grid.strips.iter().any(|s| s.under && &s.key == key));
         let mut out = grid.clone();
         let width = grid.width as usize;
-        for surface in out.surfaces.iter_mut().filter(|s| s.under) {
+        for surface in out.strips.iter_mut().filter(|s| s.under) {
             let r = surface.rect;
             let (cw, ch) = (surface.cell.0 as i32, surface.cell.1 as i32);
             let (ox, oy) = surface.offset;
@@ -323,7 +323,7 @@ fn placement(key: &str, part: Cells) -> String {
 /// Whether the cell at a screen position shows a surface's pixels over
 /// its text: the terminal's cursor is not shown there.
 pub(crate) fn under_pixels(grid: &Grid, x: u16, y: u16) -> bool {
-    grid.surfaces.iter().filter(|s| !s.under).any(|s| {
+    grid.strips.iter().filter(|s| !s.under).any(|s| {
         let (col, row) = (x as i32 - s.rect.x, y as i32 - s.rect.y);
         col >= 0 && row >= 0 && col < s.rect.w && row < s.rect.h && !s.is_covered(col as u16, row as u16)
     })
@@ -337,8 +337,8 @@ mod tests {
 
     fn grid_with(ops: Value) -> Grid {
         let mut grid = Grid::new(20, 6);
-        let index = grid.surface("notation#1", Rect { x: 2, y: 1, w: 8, h: 4 }, (10, 20), false).unwrap();
-        grid.surfaces[index].ops = Arc::new(ops);
+        let index = grid.strip("notation#1", Rect { x: 2, y: 1, w: 8, h: 4 }, (10, 20), false).unwrap();
+        grid.strips[index].ops = Arc::new(ops);
         grid
     }
 
@@ -461,8 +461,8 @@ mod tests {
         let page = json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]);
         let other = json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]);
         for (key, x, ops) in [("lanes:1/a", 0, &page), ("lanes:1/b", 10, &other)] {
-            let index = grid.surface(key, Rect { x, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
-            grid.surfaces[index].ops = Arc::new(ops.clone());
+            let index = grid.strip(key, Rect { x, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
+            grid.strips[index].ops = Arc::new(ops.clone());
         }
         let mut out = Vec::new();
         graphics.frame(&mut out, &grid, |_, _| false);
@@ -473,7 +473,7 @@ mod tests {
         // One of them changes: only it is sent again.
         out.clear();
         let mut grid2 = grid.clone();
-        grid2.surfaces[1].ops = Arc::new(json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]]));
+        grid2.strips[1].ops = Arc::new(json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]]));
         graphics.frame(&mut out, &grid2, |_, _| false);
         let sent = text(&out);
         assert_eq!(sent.matches("a=t,").count(), 1, "{sent:?}");
@@ -486,8 +486,8 @@ mod tests {
         let mut graphics = Graphics::new(Transfer::Zlib, false);
         let mut grid = Grid::new(20, 6);
         for (key, x) in [("notation#1", 0), ("notation#2", 10)] {
-            let index = grid.surface(key, Rect { x, y: 1, w: 8, h: 4 }, (10, 20), false).unwrap();
-            grid.surfaces[index].ops = Arc::new(page());
+            let index = grid.strip(key, Rect { x, y: 1, w: 8, h: 4 }, (10, 20), false).unwrap();
+            grid.strips[index].ops = Arc::new(page());
         }
         let mut out = Vec::new();
         graphics.frame(&mut out, &grid, |_, _| false);
@@ -509,13 +509,13 @@ mod tests {
         let mut grid = Grid::new(20, 6);
         let clip = grid.rect();
         grid.fill(clip, clip, Some('.'), Style::default());
-        let index = grid.surface("curve:3", Rect { x: 2, y: 1, w: 8, h: 4 }, (10, 20), true).unwrap();
-        grid.surfaces[index].ops = Arc::new(page());
+        let index = grid.strip("curve:3", Rect { x: 2, y: 1, w: 8, h: 4 }, (10, 20), true).unwrap();
+        grid.strips[index].ops = Arc::new(page());
         grid.text(clip, 4, 2, "+", Style::default());
-        grid.seal_surfaces();
+        grid.seal_strips();
         assert_eq!(grid.cells[2 * 20 + 3].ch, '.', "its cells are not blanked");
         assert_eq!(grid.cells[2 * 20 + 4].ch, '+', "and the view's own are kept");
-        assert!(grid.surfaces[0].covered.iter().all(|c| !c), "nor are they covers");
+        assert!(grid.strips[0].covered.iter().all(|c| !c), "nor are they covers");
         let mut out = Vec::new();
         graphics.frame(&mut out, &grid, |_, _| false);
         let sent = text(&out);
@@ -550,8 +550,8 @@ mod tests {
             let mut grid = Grid::new(20, 6);
             let clip = grid.rect();
             grid.fill(clip, clip, Some(' '), lane);
-            let index = grid.surface("curve:3", Rect { x: 2, y: 1, w: 16, h: 4 }, (10, 20), true).unwrap();
-            grid.surfaces[index].ops = Arc::new(page());
+            let index = grid.strip("curve:3", Rect { x: 2, y: 1, w: 16, h: 4 }, (10, 20), true).unwrap();
+            grid.strips[index].ops = Arc::new(page());
             // Two notes on two rows, a small selection over two rows, the
             // cursor block and a point.
             grid.fill(clip, Rect { x: 4, y: 3, w: 4, h: 1 }, None, if on_note { lit } else { note });
@@ -559,7 +559,7 @@ mod tests {
             grid.fill(clip, Rect { x: 15, y: 1, w: 2, h: 2 }, None, select);
             grid.text(clip, cursor, 2, " ", Style { bg: Some(Color::Rgb(200, 0, 0)), ..Style::default() });
             grid.text(clip, 6, 4, "o", Style::default());
-            grid.seal_surfaces();
+            grid.seal_strips();
             grid
         };
         let mut backing = Backing::default();
@@ -571,8 +571,8 @@ mod tests {
         assert_eq!(shown.cells[20 + 15].bg, Color::Default, "and a small selection, the line over it");
         assert_eq!(shown.cells[20 + 1].bg, Color::Rgb(16, 32, 48), "outside the strip as it was");
         assert_eq!(shown.cells[2 * 20 + 4].bg, Color::Rgb(200, 0, 0));
-        assert_eq!(shown.surfaces[0].covered_runs(), vec![[2, 1, 1]], "the cursor shows as a cell");
-        let ops = shown.surfaces[0].ops.as_array().unwrap().clone();
+        assert_eq!(shown.strips[0].covered_runs(), vec![[2, 1, 1]], "the cursor shows as a cell");
+        let ops = shown.strips[0].ops.as_array().unwrap().clone();
         assert_eq!(ops[0], json!(["r", 0, 0, 130, 20, "#102030", "", 1, 0]));
         assert_eq!(ops[1], json!(["r", 130, 0, 20, 20, "#3c3250", "", 1, 0]));
         assert_eq!(ops[ops.len() - page().as_array().unwrap().len()], page()[0], "the drawing over them");
@@ -583,7 +583,7 @@ mod tests {
         for (cursor, on_note) in [(9, false), (5, true), (9, false)] {
             out.clear();
             let moved = backing.backed(&screen(cursor, on_note)).unwrap();
-            assert_eq!(moved.surfaces[0].ops, shown.surfaces[0].ops, "cursor at {cursor}");
+            assert_eq!(moved.strips[0].ops, shown.strips[0].ops, "cursor at {cursor}");
             graphics.frame(&mut out, &moved, |_, _| false);
             assert!(!text(&out).contains("a=t"), "{:?}", text(&out));
         }
@@ -597,14 +597,14 @@ mod tests {
             let mut grid = Grid::new(30, 6);
             let clip = Rect { x: 0, y: 0, w: 30, h: 6 };
             // A clip 200 cells long, `left` cells of it off the left edge.
-            let index = grid.surface_part("wave:7", Rect { x: -left, y: 1, w: 200, h: 4 }, clip, (10, 20), true).unwrap();
-            grid.surfaces[index].ops = Arc::new(ops.clone());
+            let index = grid.strip_part("wave:7", Rect { x: -left, y: 1, w: 200, h: 4 }, clip, (10, 20), true).unwrap();
+            grid.strips[index].ops = Arc::new(ops.clone());
             grid
         };
         let mut graphics = Graphics::new(Transfer::Zlib, false);
         let mut out = Vec::new();
         let first = at(0);
-        assert_eq!((first.surfaces[0].offset, first.surfaces[0].whole), ((0, 0), (200, 4)));
+        assert_eq!((first.strips[0].offset, first.strips[0].whole), ((0, 0), (200, 4)));
         graphics.frame(&mut out, &first, |_, _| false);
         let sent = text(&out).matches("a=t,").count();
         assert!(sent >= 2, "{sent}");

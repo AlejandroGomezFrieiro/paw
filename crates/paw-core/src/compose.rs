@@ -13,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::bars::Bar;
+use crate::view_state::WindowId;
 use crate::grid::{BOLD, DIM, Grid, Highlights, ITALIC, KernelPart, KeptCells, REVERSE, Rect, STRIKE, Style, UNDERLINE};
 use paw_scene::layout::Edge;
 
@@ -59,6 +60,22 @@ pub(crate) struct FrameWindow {
     /// (`crate::bars`).
     #[serde(default)]
     pub bar: Option<Bar>,
+    /// The window shows the surface of its view (`paw.surface`): the
+    /// number of the window, whose surface the kernel keeps and draws.
+    #[serde(default)]
+    pub surface: Option<WindowId>,
+    /// The window has the keyboard: the kernel puts the cursor of the
+    /// terminal on the box of the cursor of its surface.
+    #[serde(default)]
+    pub focused: bool,
+    /// The window is a box over the windows of the screen (a float, a
+    /// hover, the hints of the keys, a menu).
+    #[serde(default)]
+    pub overlay: bool,
+    /// Who takes the mouse of a window that shows a surface: the kernel
+    /// (the default), the kernel and `on_box` of the view, or the view.
+    #[serde(default)]
+    pub mouse: crate::surfaces::SurfaceMouse,
 }
 
 /// A window of a frame that is not possible.
@@ -72,6 +89,8 @@ pub(crate) enum WindowError {
     TwoStamps(String),
     #[error("the window {0} is a row that the kernel draws, and has a stamp or a text")]
     BarWithView(String),
+    #[error("the window {0} shows a surface, and has a stamp, a text or a row")]
+    SurfaceWithView(String),
 }
 
 /// What goes along the edge of a window, out of its area.
@@ -106,6 +125,9 @@ pub(crate) enum Content {
     View(Stamp),
     /// The kernel draws the row in each frame, as a live part.
     Bar(Bar),
+    /// The kernel draws the surface of the view in the window with the
+    /// number `window` (`crate::surfaces`).
+    Surface { window: WindowId, focused: bool },
 }
 
 /// A window of a frame, where its view draws, in the order of the screen.
@@ -126,13 +148,19 @@ impl TryFrom<FrameWindow> for Window {
     type Error = WindowError;
 
     fn try_from(window: FrameWindow) -> Result<Self, WindowError> {
-        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar } = window;
+        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused, overlay: _, mouse: _ } = window;
         let edge = match (edge, border, title) {
             (None, None, None) => WindowEdge::None,
             (Some(Edge::Rule), None, None) => WindowEdge::Rule,
             (Some(Edge::Box), border, title) => WindowEdge::Box { border: border.unwrap_or_else(|| "Border".into()), title },
             _ => return Err(WindowError::EdgeWithoutBox(view)),
         };
+        if let Some(number) = surface {
+            if bar.is_some() || small.is_some() || stamp.is_some() || late_stamp {
+                return Err(WindowError::SurfaceWithView(view));
+            }
+            return Ok(Self { key, view, area: Rect { x, y, w, h }, edge, background, content: Content::Surface { window: number, focused } });
+        }
         let content = match (bar, small, stamp, late_stamp) {
             (Some(bar), None, None, false) => Content::Bar(bar),
             (Some(_), ..) => return Err(WindowError::BarWithView(view)),
@@ -163,6 +191,9 @@ pub(crate) trait FrameViews {
 
     /// Draw the row `bar` in the window number `index`, as a live part.
     fn bar(&mut self, index: usize, bar: Bar);
+
+    /// Draw the surface of the window number `index`.
+    fn surface(&mut self, index: usize) -> Result<(), Self::Error>;
 }
 
 /// The characters of the edges of windows.
@@ -245,6 +276,11 @@ impl Frame<'_> {
                     views.bar(index, *bar);
                     false
                 }
+                Content::Surface { .. } => {
+                    self.background(window);
+                    views.surface(index)?;
+                    false
+                }
                 Content::View(stamp) => {
                     let stamp = match stamp {
                         Stamp::None => None,
@@ -272,14 +308,14 @@ impl Frame<'_> {
             return Ok(true);
         }
         self.background(window);
-        let (surfaces, live) = {
+        let (strips, live) = {
             let grid = self.grid.borrow();
-            (grid.surfaces.len(), grid.live.len())
+            (grid.strips.len(), grid.live.len())
         };
         views.draw(index)?;
         let grid = self.grid.borrow();
         let mut kept = self.kept.borrow_mut();
-        let cells = stamp.filter(|_| grid.surfaces.len() == surfaces).and_then(|stamp| Some((stamp, grid.keep(area)?)));
+        let cells = stamp.filter(|_| grid.strips.len() == strips).and_then(|stamp| Some((stamp, grid.keep(area)?)));
         match cells {
             Some((stamp, cells)) => {
                 let parts: Vec<_> = (live..grid.live.len()).filter_map(|i| grid.live_part(i)).collect();
@@ -396,7 +432,7 @@ mod tests {
             let mut grid = self.grid.borrow_mut();
             grid.text(area, area.x, area.y, self.text, Style::default());
             if self.pixels {
-                grid.surface("pixels", area, (1, 1), true);
+                grid.strip("pixels", area, (1, 1), true);
             }
             Ok(())
         }
@@ -407,6 +443,11 @@ mod tests {
 
         fn bar(&mut self, index: usize, _: Bar) {
             self.drew.push(index);
+        }
+
+        fn surface(&mut self, index: usize) -> Result<(), ()> {
+            self.drew.push(index);
+            Ok(())
         }
     }
 
@@ -528,6 +569,10 @@ mod tests {
             late_stamp,
             small: small.map(str::to_string),
             bar: None,
+            surface: None,
+            focused: false,
+            overlay: false,
+            mouse: Default::default(),
         };
         let cases = [
             (lua(Some(Edge::Rule), Some("Border"), None, false, None), WindowError::EdgeWithoutBox("v".into())),
@@ -536,6 +581,7 @@ mod tests {
             (lua(None, None, None, true, Some("small")), WindowError::SmallWithStamp("v".into())),
             (lua(None, None, Some("a"), true, None), WindowError::TwoStamps("v".into())),
             (FrameWindow { bar: Some(Bar::Status), ..lua(None, None, Some("a"), false, None) }, WindowError::BarWithView("v".into())),
+            (FrameWindow { surface: Some(1), ..lua(None, None, Some("a"), false, None) }, WindowError::SurfaceWithView("v".into())),
         ];
         for (window, error) in cases {
             assert_eq!(Window::try_from(window), Err(error.clone()), "{error}");

@@ -158,6 +158,7 @@ paw.roles
 paw.roles.*
 paw.ui
 paw.view
+paw.surface
 paw.menu
 paw.plot
 paw.statusline

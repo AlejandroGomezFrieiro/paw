@@ -7,6 +7,7 @@ local record Opts
    type Value = string | number | boolean | {string | number}
 
    ab_match: boolean
+   animate_ms: number
    ascii: boolean
    audio_reconnect: boolean
    audition_delay: number

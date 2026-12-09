@@ -76,6 +76,8 @@ paw.attr = require("paw.attr")
 paw.params = require("paw.params")
 paw.ui = require("paw.ui")
 paw.view = require("paw.view")
+-- The surfaces that views draw themselves (paw/surface.tl).
+paw.surface = require("paw.surface")
 -- Buffers, windows and tabs (paw/layout.tl).
 paw.layout = require("paw.layout")
 paw.buf, paw.win, paw.tab = paw.layout.buf, paw.layout.win, paw.layout.tabs
@@ -536,6 +538,17 @@ function K.mouse(event)
   paw.ui.mouse(event)
 end
 
+--- A frame of the animation of the view `name` in the window `win` of
+--- `w` by `h` cells, at `t` ms of the schedule clock.
+function K.animate(name, win, w, h, t) return paw.surface.frame(name, win, w, h, t) end
+
+--- A press on a box of a surface that the kernel took, or a move of a
+--- drag after it.
+function K.box_press(win, id, event)
+  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  paw.ui.box_pressed(win, id, event)
+end
+
 --- The terminal or the window got the focus of the desktop, or lost it.
 function K.focus(on)
   paw.ui.has_focus = on
@@ -655,6 +668,10 @@ function K.render_view(name, width, height, window)
   if window then return paw.ui.render_window(window) end
   paw.ui.render_view(name, paw.ui.Buf.root(width, height))
 end
+
+--- The surface that the maker of the view `name` gives the window
+--- `window` of `width` by `height` cells.
+function K.surface(name, window, width, height) return paw.surface.make(name, window, width, height) end
 
 --- Calls from the control socket: `eval`, `cmd`, `keys`, what `paw.remote`
 --- offers a connection (`client` is its number), or any `paw.api` function.
