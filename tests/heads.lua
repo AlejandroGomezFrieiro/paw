@@ -81,15 +81,20 @@ end
 --- with the rows that the painter of the kernel drew, and why the painter
 --- declined a window (nil: it drew the rows of each). The view draws
 --- first, so that the colors of the parts have their highlight groups.
---- Each frame has `hits`, the cells of its heads that a press reaches.
+--- Each frame has `hits`, the cells of its heads that a press reaches, and
+--- `caret`, where the view keeps the cursor on the screen (nil: none).
 local function frames(width)
   local view = paw.ui.views:get("arrange")
+  local function caret()
+    local at = view.caret
+    return at and { x = at.x, y = at.y, w = at.w, h = at.h } or false
+  end
   view.kernel_paints = false
   local lua = paw.api.ui_frame_snapshot(width, 45)
-  lua.hits = head_hits()
+  lua.hits, lua.caret = head_hits(), caret()
   view.kernel_paints = true
   local kernel = paw.api.ui_frame_snapshot(width, 45)
-  kernel.hits = head_hits()
+  kernel.hits, kernel.caret = head_hits(), caret()
   return lua, kernel, declined_now()
 end
 
@@ -253,6 +258,50 @@ test("the painter of the kernel draws the first frame of a part of a color that 
   eq(declined_now(), nil, "the kernel made the shades of the color")
 end)
 
+--- A part with its volume lane and its pan lane open, the cursor on the
+--- part at beat 4 and the screen drawn.
+local function lane_song()
+  fresh()
+  paw.cmd("view.only")
+  local part = paw.add_part({ name = "Keys" })
+  paw.api.lane_add(part.id, { target = "volume", points = { { 4, -6 }, { 13, -3 } } })
+  paw.api.lane_add(part.id, { target = "pan", points = { { 4, 0.2 } } })
+  paw.lanes.open(part.id, true)
+  paw.opt.zoom = 2
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(4)
+  T.input("<Esc>")
+  T.settle()
+  return part
+end
+
+test(
+  "a key that moves the cursor onto a lane row shows its cursor cell, and a key that moves off takes it away",
+  function()
+    lane_song()
+    local view = paw.ui.views:get("arrange")
+    local region = { rows = { 1, 9 }, cols = { 1, 50 } }
+    local function caret() return { view.caret.x, view.caret.y, view.caret.w } end
+    local on_part = caret()
+    expect_screen("lane_cursor_on_part", 60, 18, region)
+    T.input("j")
+    T.settle()
+    eq(paw.cursor.lane_id() ~= nil, true, "j moved the cursor onto the volume lane row")
+    local on_volume = caret()
+    eq(on_volume[2], on_part[2] + 3, "the caret is on the line of the volume lane row")
+    eq(on_volume[1], on_part[1], "and in the column of the cursor")
+    expect_screen("lane_cursor_on_volume", 60, 18, region)
+    T.input("j")
+    T.settle()
+    eq(caret()[2], on_part[2] + 5, "the caret is on the line of the pan lane row")
+    expect_screen("lane_cursor_on_pan", 60, 18, region)
+    T.input("kk")
+    T.settle()
+    eq(caret(), on_part, "two k bring the caret back to the part row")
+    expect_screen("lane_cursor_back_on_part", 60, 18, region)
+  end
+)
+
 --- A song for the timelines of the rows. Notes: a riff and its linked
 --- copy, a looped clip, a muted clip, a name too long, and the moves of a
 --- controller. Audio: a sound that starts loud after a silence and fades.
@@ -384,6 +433,7 @@ local function timeline_case(case, parts)
   if case.group and not parts.Band then
     parts.Band = paw.groups.make({ parts.Notes, parts.Empty }, "Band")
     parts.Sound = paw.groups.make({ parts.Audio }, "Sound", true)
+    parts.Voices = paw.groups.make({ parts.Vox }, "Voices", true)
   end
   if (case.group == "nested" or case.group == "outer") and not parts.Outer then
     parts.Outer = paw.groups.make({ parts.Band }, "Outer")
@@ -391,6 +441,7 @@ local function timeline_case(case, parts)
   if parts.Band then
     paw.groups.fold(parts.Band, case.group == "folded")
     paw.groups.fold(parts.Sound, case.group == "sound")
+    paw.groups.fold(parts.Voices, case.group == "voices")
   end
   if parts.Outer then paw.groups.fold(parts.Outer, case.group == "outer") end
   for _, name in ipairs({ "Band", "Outer" }) do
@@ -491,6 +542,7 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 100, height = 2, zoom = 1.5, lanes = true, ascii = true },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 4, lane = "volume" }, scope = { 3, 14 } },
     { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6 }, playhead = 5 },
+    { width = 120, height = 3, zoom = 2, lanes = true, cursor = { "Auto", 6.5, lane = "pan" } },
     { width = 120, height = 3, zoom = 2, takes = "Takes" },
     { width = 120, height = 2, zoom = 3, takes = "Takes", ascii = true, scope = { 1, 9 } },
     { width = 120, height = 1, zoom = 2, takes = "Takes", lanes = true },
@@ -542,14 +594,10 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     { width = 120, height = 3, zoom = 2, group = "folded", cursor = { "Vox", 0 } },
     { width = 120, height = 2, zoom = 3, group = "folded", cursor = { "Vox", 0 }, ascii = true },
     { width = 120, height = 3, zoom = 3, group = "folded", cursor = { "Vox", 4 }, scope = { 3, 14 } },
-    {
-      width = 120,
-      height = 3,
-      zoom = 2,
-      group = "sound",
-      cursor = { "Vox", 0 },
-      declined = "a sound in a folded group",
-    },
+    { width = 120, height = 3, zoom = 2, group = "sound", cursor = { "Vox", 0 } },
+    { width = 120, height = 2, zoom = 3, group = "sound", cursor = { "Vox", 2 }, ascii = true },
+    { width = 120, height = 3, zoom = 2, group = "voices", cursor = { "Notes", 0 } },
+    { width = 120, height = 1, zoom = 2, group = "sound", cursor = { "Notes", 0 } },
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "outer", cursor = { "Vox", 0 }, colours = { Outer = "#c05030" } },
     { width = 120, height = 3, zoom = 2, group = "nested", cursor = { "Notes", 0 }, visual = "Vjzf" },
@@ -583,6 +631,135 @@ test("the painter of the kernel draws the timelines of a window as the view draw
     eq(declined, case.declined, "what the painter declines at " .. what)
     eq(kernel.text, lua.text, "the text at " .. what)
     eq(kernel.cells, lua.cells, "the cells at " .. what)
+    if not case.declined then eq(kernel.caret, lua.caret, "the cursor on the screen at " .. what) end
+  end
+end)
+
+--- A song with a subproject: Lead, then Row, which plays the subproject
+--- Bridge in two blocks (the second from beat 2 of Bridge), then After.
+--- Bridge holds Piano and Bass, each with notes. Gives the parts by name.
+local function nest_song(blocks)
+  fresh()
+  paw.cmd("view.only")
+  local api = paw.api
+  local parts = {}
+  for _, name in ipairs({ "Lead", "Row", "After" }) do
+    parts[name] = paw.add_part({ name = name }).id
+  end
+  local notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 67, start = 2, length = 1 } }
+  api.clip_add(parts.Lead, { name = "lead", start = 0, length = 6, notes = notes })
+  parts.nest = api.nest_add({ name = "Bridge", length = 16 })
+  parts.Piano = api.part_add({ name = "Piano", nest = parts.nest })
+  parts.Bass = api.part_add({ name = "Bass", nest = parts.nest })
+  api.clip_add(parts.Piano, { name = "keys", start = 0, length = 4, notes = notes })
+  api.clip_add(parts.Bass, { name = "low", start = 2, length = 6, notes = { { pitch = 36, start = 1, length = 3 } } })
+  for _, block in ipairs(blocks or { { start = 4, length = 8 }, { start = 16, length = 6, offset = 2 } }) do
+    api.clip_add(
+      parts.Row,
+      { name = "Bridge", nest = parts.nest, start = block.start, length = block.length, offset = block.offset }
+    )
+  end
+  paw.flush()
+  return parts
+end
+
+test("the painter of the kernel draws a subproject in place as the view draws it, cell for cell", function()
+  local parts = nest_song()
+  local unicode = paw.draw.glyphs.unicode
+  local nest_guide = unicode.nest_guide
+  T.after(function()
+    paw.scope.widen(true)
+    unicode.nest_guide = nest_guide
+    paw.opt.ascii = not paw.opt.ascii
+    paw.opt.ascii = false
+    paw.draw.use_glyphs()
+    paw.ui.views:get("arrange").kernel_paints = true
+  end)
+  local cases = {
+    { width = 120, height = 3, zoom = 2 },
+    { width = 60, height = 2, zoom = 1.5, ascii = true },
+    { width = 120, height = 3, zoom = 2, open = true },
+    { width = 120, height = 3, zoom = 2, open = true, cursor = { "Piano", 5 } },
+    { width = 120, height = 4, zoom = 3, open = true, scroll = 6 },
+    { width = 120, height = 1, zoom = 2, open = true },
+    { width = 100, height = 2, zoom = 1.5, open = true, ascii = true },
+    { width = 120, height = 3, zoom = 2, open = true, scope = { 2, 14 } },
+    { width = 120, height = 3, zoom = 2, open = true, letter = true },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 0.5 } } },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 1 } } },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      open = true,
+      blocks = { { start = 4, length = 4 }, { start = 8, length = 4 } },
+    },
+    { width = 120, height = 3, zoom = 2, open = true, blocks = { { start = 4, length = 2 } } },
+    { width = 20, height = 3, zoom = 2, open = true, scroll = 6, blocks = { { start = 2, length = 16 } } },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      open = true,
+      wide_glyph = true,
+      declined = "the view gives no glyphs and no hues",
+    },
+    {
+      width = 120,
+      height = 3,
+      zoom = 2,
+      open = true,
+      nest_head = true,
+      declined = "a head of an extension or of the user",
+    },
+  }
+  for _, case in ipairs(cases) do
+    local what = string.format("%d columns, %d rows, zoom %g", case.width, case.height, case.zoom)
+    for _, key in ipairs({ "open", "ascii", "cursor", "scroll", "scope", "letter", "nest_head", "blocks", "wide_glyph" }) do
+      if case[key] then what = what .. ", " .. key end
+    end
+    if case.blocks then parts = nest_song(case.blocks) end
+    paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height, case.zoom, case.ascii == true
+    if unicode.nest_guide ~= (case.wide_glyph and "┆┆" or nest_guide) then
+      unicode.nest_guide = case.wide_glyph and "┆┆" or nest_guide
+      paw.opt.ascii = not paw.opt.ascii
+      paw.opt.ascii = case.ascii == true
+    end
+    paw.scope.widen(true)
+    if case.letter then
+      load_ext("nestkind", [[paw.nest.define_kind("pattern", { letter = "P" })]])
+      paw.api.nest_set(parts.nest, { kind = "pattern" })
+    end
+    if case.nest_head then
+      load_ext(
+        "nesthead",
+        [[paw.heads.define("nest", { render = function(ctx) ctx:text(1, 0, ctx.width - 2, "mine", "PartInfo") end })]]
+      )
+    end
+    if paw.nest.is_open(parts.Row) ~= (case.open == true) then
+      paw.cursor.set_part(parts.Row)
+      T.keys("za")
+    end
+    if case.scope then
+      paw.scope.enter({
+        kind = "range",
+        parts = paw.api.part_list(),
+        from = case.scope[1],
+        to = case.scope[2],
+        name = "Verse",
+      })
+    end
+    local cursor = case.cursor or { "Lead", 0 }
+    paw.cursor.set_part(parts[cursor[1]])
+    paw.cursor.set_beat(cursor[2])
+    paw.ui.views:get("arrange").scroll = case.scroll or 0
+    paw.flush()
+    T.settle()
+    local lua, kernel, declined = frames(case.width)
+    eq(declined, case.declined, "what the painter declines at " .. what)
+    eq(kernel.text, lua.text, "the text at " .. what)
+    eq(kernel.cells, lua.cells, "the cells at " .. what)
+    eq(kernel.hits, lua.hits, "the cells of the heads that a press reaches at " .. what)
   end
 end)
 

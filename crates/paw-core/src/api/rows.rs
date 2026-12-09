@@ -62,7 +62,7 @@ functions! {
     fn row_returns(_, sh, part: Id, nest: Option<Id>) -> Option<NestId> {
         let session = sh.session.borrow();
         let shown = session.doc.project.part(part).is_some_and(|row| shows_place(nest, row));
-        Ok(if shown { session.nest_returned(part).ok().flatten() } else { None })
+        Ok(if shown { session.doc.project.part(part).and_then(|part| part.returned_nest()) } else { None })
     }
     /// Forget the row maps of the window `window`, which closed, the
     /// scopes of the keys of its heads, and the paint that the painter

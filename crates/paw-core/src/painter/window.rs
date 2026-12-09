@@ -9,10 +9,11 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::clip_lanes::{self, ClipRow};
+use super::nest;
 use super::rows::LaneRow;
 use super::{BodyCells, BodyRow, Decline, HeadCells, HeadRow, RowPainter, Sources, Timeline};
 use crate::model::{Id, Project, Target};
-use crate::rows::{RowKind, RowMap};
+use crate::rows::{InPlace, RowKind, RowMap};
 use crate::session::Session;
 use crate::view_state::WindowId;
 
@@ -42,8 +43,6 @@ pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts
         Some(Decline::Layers)
     } else if map.nest.is_some() {
         Some(Decline::Nested)
-    } else if !map.places.is_empty() {
-        Some(Decline::InPlace)
     } else if map.folds_time() {
         Some(Decline::Folds)
     } else if facts.bare_names && (!map.fold_rows.is_empty() || map.parts.iter().any(grouped)) {
@@ -53,12 +52,21 @@ pub(crate) fn window_decline(map: &RowMap, project: &Project, facts: WindowFacts
     }
 }
 
-/// A row of a window in the lines of the view: its part, what it shows
-/// of the part, its first line and how many lines it has.
+/// What a line of a window shows: a row of the row map, or the closing
+/// line under the parts that a return row shows in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Line {
+    Row(RowKind),
+    Closing,
+}
+
+/// A row of a window in the lines of the view: its part (the return row
+/// for a closing line), what it shows, its first line and how many lines
+/// it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PlacedRow {
     pub part: Id,
-    pub kind: RowKind,
+    pub line: Line,
     pub y: i32,
     pub h: u16,
 }
@@ -67,7 +75,8 @@ pub(crate) struct PlacedRow {
 /// master, the columns of the heads, the row of the cursor (its part and
 /// what it shows of the part), the beat of the cursor, the parts whose
 /// curve lanes are rows, the names that heads show in place of the names
-/// of their parts, and the groups that the window folds.
+/// of their parts, the groups that the window folds, and the blocks of the
+/// return rows that show parts in place.
 pub(crate) struct WindowPaint<'a> {
     pub window: WindowId,
     pub rows: &'a [PlacedRow],
@@ -79,6 +88,9 @@ pub(crate) struct WindowPaint<'a> {
     pub open_lanes: &'a [Id],
     pub names: &'a HashMap<Id, String>,
     pub folded: &'a [Id],
+    pub places: &'a [InPlace],
+    /// The subproject that the window shows, none for the song.
+    pub place: Option<Id>,
 }
 
 /// The cells of a row of a window: its head, and its timeline (none on the
@@ -88,6 +100,14 @@ pub(crate) struct PaintedRow {
     pub row: PlacedRow,
     pub head: Rc<HeadCells>,
     pub body: Option<Rc<BodyCells>>,
+}
+
+/// The blocks of `places` that show `part` in place, in order of time:
+/// none for a part in its own place.
+fn in_place(places: &[InPlace], part: Id) -> &[InPlace] {
+    let Some(first) = places.iter().position(|place| place.part == part) else { return &[] };
+    let count = places[first..].iter().take_while(|place| place.part == part).count();
+    &places[first..first + count]
 }
 
 /// Whether the master draws a curve of its volume beside its head.
@@ -109,27 +129,36 @@ impl RowPainter {
         let mut painted = Vec::with_capacity(paint.rows.len() + 1);
         for &row in paint.rows {
             let on_part = paint.cursor_part == Some(row.part);
-            let (head, body) = match row.kind {
+            let kind = match row.line {
+                Line::Row(kind) => kind,
+                Line::Closing => {
+                    let (head, body) = nest::closing_line(&session.doc.project, row.part, paint.places, paint.head_width, timeline, sources);
+                    painted.push(PaintedRow { row, head: Rc::new(head), body: Some(Rc::new(body)) });
+                    continue;
+                }
+            };
+            let (head, body) = match kind {
                 RowKind::Part => {
                     let selected = on_part && paint.cursor_row == RowKind::Part;
                     let name = paint.names.get(&row.part).map(String::as_str);
-                    let head_row = HeadRow { window: paint.window, part: row.part, height: row.h, selected, name };
+                    let head_row = HeadRow { window: paint.window, part: row.part, height: row.h, selected, name, place: paint.place };
                     let head = self.head(head_row, paint.head_width, session, sources)?;
                     let lanes_open = paint.open_lanes.contains(&row.part);
                     let folded = paint.folded.contains(&row.part);
-                    let body_row = BodyRow { window: paint.window, part: row.part, height: row.h, selected: on_part, lanes_open, folded };
+                    let blocks = in_place(paint.places, row.part);
+                    let body_row = BodyRow { window: paint.window, part: row.part, height: row.h, selected: on_part, lanes_open, folded, blocks };
                     (head, self.body(body_row, timeline, session, sources)?)
                 }
                 RowKind::Lane { lane } => {
-                    let lane_row = LaneRow { part: row.part, lane, height: row.h, on: on_part && paint.cursor_row == row.kind, beat: paint.cursor_beat };
+                    let lane_row = LaneRow { part: row.part, lane, height: row.h, on: on_part && paint.cursor_row == kind, beat: paint.cursor_beat };
                     super::rows::lane_row(lane_row, paint.head_width, timeline, session, sources)?
                 }
                 RowKind::Source { lane } => {
-                    let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == row.kind };
+                    let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == kind };
                     clip_lanes::source_row(clip_row, lane, paint.head_width, timeline, session, sources)?
                 }
                 RowKind::Take { n } => {
-                    let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == row.kind };
+                    let clip_row = ClipRow { part: row.part, height: row.h, on: on_part && paint.cursor_row == kind };
                     let beat = on_part.then_some(paint.cursor_beat);
                     clip_lanes::take_row(clip_row, n, beat, paint.head_width, timeline, session, sources)?
                 }
@@ -141,7 +170,7 @@ impl RowPainter {
                 return Err(Decline::MasterCurve);
             }
             let selected = paint.cursor_part == Some(row.part);
-            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, name: None }, paint.head_width, session, sources)?;
+            let head = self.head(HeadRow { window: paint.window, part: row.part, height: row.h, selected, name: None, place: paint.place }, paint.head_width, session, sources)?;
             painted.push(PaintedRow { row, head, body: None });
         }
         Ok(painted)

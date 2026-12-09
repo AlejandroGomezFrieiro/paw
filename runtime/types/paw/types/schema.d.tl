@@ -1774,6 +1774,7 @@ local record schema
     layers: boolean
     master: WindowRow
     master_colour: string
+    nest_letters: {string: string}
     other_heads: boolean
     ranges: {Range}
     recording: boolean
@@ -2826,6 +2827,7 @@ local record schema
   end
 
   record WindowRow
+    closing: boolean
     h: integer
     index: integer
     lane: integer

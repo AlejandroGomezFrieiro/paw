@@ -55,6 +55,8 @@ pub(super) struct ClipBox {
     pub cut_in: Option<f64>,
     pub cut_out: Option<f64>,
     pub content: Content,
+    /// A block of a subproject: a frame around all of it.
+    pub frame: bool,
 }
 
 /// A whitespace character of a Lua pattern (`%s`).
@@ -106,9 +108,29 @@ impl ClipBox {
         let text = title(&self.label, self.mark.as_deref(), w - x0, &look.ellipsis);
         canvas.text(area, x0, 0, &text, None);
         let free = x0 + text_width(&text);
+        let framed = self.frame && w > 2;
+        if framed && free + 1 < w - 1 {
+            canvas.paint(area, Rect { x: free + 1, y: 0, w: w - 1 - (free + 1), h: 1 }, look.frame.across.chars().next(), "ClipEdge");
+        }
         self.marks(canvas, area, look, free);
         canvas.paint(area, Rect { x: 0, y: 0, w: 1, h: 1 }, look.clip_start.chars().next(), "ClipEdge");
+        if framed {
+            Self::frame(canvas, area, look, w, h);
+        }
         self.cuts(canvas, area, look);
+    }
+
+    /// The frame of a block of a subproject: its corners on the name row,
+    /// and its edges down the body in its first and its last columns.
+    fn frame(canvas: &mut Canvas, area: Area, look: &Look, w: i32, h: i32) {
+        canvas.text(area, 0, 0, &look.frame.top_left, "ClipEdge");
+        canvas.text(area, w - 1, 0, &look.frame.top_right, "ClipEdge");
+        if h >= 2 {
+            let down = look.frame.down.chars().next();
+            for x in [0, w - 1] {
+                canvas.paint(area, Rect { x, y: 1, w: 1, h: h - 1 }, down, "ClipEdge");
+            }
+        }
     }
 
     fn body(&self, canvas: &mut Canvas, area: Area, look: &Look, h: i32) {

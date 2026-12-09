@@ -13,6 +13,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `paw.on("*", fn)` | listens to all events |
 | `paw.on(name, fn, { names = { ... } })` | calls `fn` only for a payload whose field `name` is in the list, for example `paw.on("option.changed", fn, { names = { "ascii" } })`. A name can hold one `*`, which stands for any text, as in `"*_width"` |
 | `paw.events.hear(handle, name)` | adds a name to the list of the handler that `paw.on` gave `handle` |
+| `paw.events.unhear(handle, name)` | takes a name out of that list again; the kernel stops giving the name when no handler hears it |
 | `paw.emit(name, payload)` | sends an event of your own |
 | `paw.flush()` | sends the edits to the engine and delivers their change events now |
 

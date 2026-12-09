@@ -2693,6 +2693,9 @@ local record schema
     master: WindowRow
     --- The color of the master in the theme (`#rrggbb`).
     master_colour: string
+    --- The letter of each kind of subproject that an extension defines,
+    --- by the name of the kind.
+    nest_letters: {string: string}
     --- A head of an extension or of the user draws a row of the window.
     other_heads: boolean
     --- The ranges of visual mode.
@@ -4427,6 +4430,9 @@ local record schema
   --- A row of a window: its part, its number in the scope, its first line,
   --- its lines, and the lane of the part that it shows.
   record WindowRow
+    --- The row is the closing line under the parts that the return row
+    --- `part` shows in place.
+    closing: boolean
     h: integer
     index: integer
     --- The curve lane, the clip lane or the take lane (from 1) of the part

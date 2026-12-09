@@ -401,6 +401,9 @@ end as Method
 M.methods["frontend.unwatch"] = function(client: integer): boolean
   watchers[client] = nil
   api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
+  if not next(watchers) then
+    paw.frontend.forget_reads()
+  end
   retime()
   seats.close(client, "window")
   return true
@@ -414,6 +417,9 @@ function M.closed(client: integer)
   if watchers[client] then
     watchers[client] = nil
     api.turn_on_redraw("frontend.state", next(watchers) ~= nil)
+    if not next(watchers) then
+      paw.frontend.forget_reads()
+    end
     retime()
     seats.close(client, "window")
   end
