@@ -65,12 +65,13 @@ pub(crate) struct Lines {
     rope: Rope,
     ids: Rc<Vec<Option<LineId>>>,
     /// How many characters the motions read: a test counts the work.
+    #[cfg(test)]
     reads: Cell<u64>,
 }
 
 impl Default for Lines {
     fn default() -> Self {
-        Self { rope: Rope::new(), ids: Rc::new(vec![None]), reads: Cell::new(0) }
+        Self { rope: Rope::new(), ids: Rc::new(vec![None]), #[cfg(test)] reads: Cell::new(0) }
     }
 }
 
@@ -103,7 +104,7 @@ impl Lines {
             return Self::default();
         }
         let (text, ids) = split_lines(lines);
-        Self { rope: Rope::from_str(&text), ids: Rc::new(ids), reads: Cell::new(0) }
+        Self { rope: Rope::from_str(&text), ids: Rc::new(ids), #[cfg(test)] reads: Cell::new(0) }
     }
 
     /// How many lines: 1 at least.
@@ -156,6 +157,7 @@ impl Lines {
     /// The character at the index `at`: `\n` at the end of a line that is
     /// not the last, none past the last character.
     pub(crate) fn char_at(&self, at: usize) -> Option<char> {
+        #[cfg(test)]
         self.reads.set(self.reads.get() + 1);
         (at < self.rope.len_chars()).then(|| self.rope.char(at))
     }
@@ -175,7 +177,10 @@ impl Lines {
     pub(crate) fn chars_from(&self, row: usize, col: usize) -> impl Iterator<Item = char> + '_ {
         let start = self.index(row, col);
         let end = self.start(row.clamp(1, self.count())) + self.len(row);
-        self.rope.slice(start..end.max(start)).chars().inspect(|_| self.reads.set(self.reads.get() + 1))
+        let chars = self.rope.slice(start..end.max(start)).chars();
+        #[cfg(test)]
+        let chars = chars.inspect(|_| self.reads.set(self.reads.get() + 1));
+        chars
     }
 
     /// Each line with its id.

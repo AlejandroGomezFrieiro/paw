@@ -476,6 +476,28 @@ fn lines_keep_their_ids_through_a_split_and_a_join() {
 }
 
 #[test]
+fn an_undo_and_a_redo_give_back_the_ids_of_the_lines() {
+    let ids = |text: &Text| -> Vec<Option<LineId>> { text.lines().to_vec().into_iter().map(|line| line.id).collect() };
+    let first = vec![Some(LineId::Number(1)), Some(LineId::Number(2)), Some(LineId::Number(3))];
+    let mut text = Text::of((1..=3).map(|n| Line { text: format!("l{n}"), id: Some(LineId::Number(n)) }).collect());
+    text.begin((1, 0));
+    text.edit().delete_rows(2, 2);
+    text.finish();
+    assert_eq!(ids(&text), [Some(LineId::Number(1)), Some(LineId::Number(3))]);
+    text.undo((1, 0));
+    assert_eq!(ids(&text), first, "undo gives the deleted line its id");
+    text.redo((1, 0));
+    assert_eq!(ids(&text), [Some(LineId::Number(1)), Some(LineId::Number(3))], "redo takes it away again");
+}
+
+#[test]
+fn a_carriage_return_is_a_character_of_its_line_and_does_not_break_it() {
+    let lines = Lines::of(vec![Line::new("a\rb"), Line::new("c")]);
+    assert_eq!((lines.count(), lines.len(1), lines.line(1)), (2, 3, "a\rb".to_string()));
+    assert_eq!(lines.line(2), "c");
+}
+
+#[test]
 fn an_empty_listing_is_one_line_that_is_not_modified() {
     let text = Text::of(Vec::new());
     assert_eq!(rows(&text), [""]);

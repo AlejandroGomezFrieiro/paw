@@ -1763,3 +1763,39 @@ test("the motions and the edits of normal mode in a text buffer run in the kerne
     eq({ calls.key, now() }, { 0, { case[2], case[3], case[4] } }, case[1])
   end
 end)
+
+test("a listener of textbuf.changed takes each edit key to Lua and the text is the same", function()
+  song()
+  local layout = paw.layout.capture()
+  T.after(function()
+    for _, buf in ipairs(paw.layout.buffers_list()) do
+      if buf.type == "textbuf" then paw.layout.buf_delete(buf) end
+    end
+    paw.layout.restore(layout)
+  end)
+  local function run(typed)
+    T.keys(":e! paw://parts<CR>ggdGione two<CR>three four<Esc>gg0")
+    local calls = T.input(typed)
+    local out = {}
+    for i, line in ipairs(paw.textbuf.buf().state.text.lines) do
+      out[i] = line.text
+    end
+    local _, _, _, cursor = paw.textbuf.here()
+    return { calls.key, out, { cursor.row, cursor.col } }
+  end
+  local typed = { "x", "dd", "J", "yyp" }
+  local without = {}
+  for i, keys in ipairs(typed) do
+    without[i] = run(keys)
+    eq(without[i][1], 0, keys .. " runs in the kernel without a listener")
+  end
+  local heard = 0
+  local handle = paw.on("textbuf.changed", function() heard = heard + 1 end)
+  T.after(function() paw.off(handle) end)
+  for i, keys in ipairs(typed) do
+    local with = run(keys)
+    eq(with[1] > 0, true, keys .. " goes to Lua when a handler listens")
+    eq({ with[2], with[3] }, { without[i][2], without[i][3] }, keys .. " gives the same text and cursor")
+  end
+  eq(heard > 0, true, "the handler heard the edits")
+end)

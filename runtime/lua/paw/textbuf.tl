@@ -20,11 +20,6 @@
 -- ends of a selection across lines stay in order when the grammar takes
 -- the smaller and the larger. The buffer keeps its own undo of the text.
 --
--- The kernel keeps the text and the cursors (crates/paw-core/src/textbuf.rs),
--- and runs the motions and the edits: a key of normal mode runs there with
--- no call into Lua. This module keeps the kinds, the reads and writes of
--- the project, the commands of the buffer and the frame.
---
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local util = require("paw.util")
@@ -57,12 +52,6 @@ local type Fields = {string: Data}
 local type Context = contracts.TextContext
 
 -- The text -----------------------------------------------------------------------
---
--- The kernel keeps the lines, their ids, the undo of each text and the
--- cursor of each window (crates/paw-core/src/textbuf.rs), and runs the
--- motions and the edits of the keys. Lines are `{ text, id }`; `id` is nil
--- on a line typed new. Positions are a row (from 1) and a column (from 0,
--- in characters).
 
 --- A line: its text, and the id of what it stands for.
 local record Line
@@ -952,7 +941,6 @@ local function state(win: Window): Cursor
   if window_of[s] == win.id then
     return s
   end
-  -- A new state of the window (a new buffer in it) starts at the top.
   api.textbuf_cursor_set(win.id, {row = 1, col = 0, top = 1})
   local c = setmetatable({} as Cursor, Cursor_mt)
   window_of[c] = win.id
@@ -1012,10 +1000,6 @@ local function changed(buf: TextBuffer)
 end
 
 -- Motions --------------------------------------------------------------------------
---
--- The kernel runs each motion (crates/paw-core/src/textbuf/motion.rs): a
--- key in normal mode with no call into Lua, and here the same motion by
--- its name, after an operator or in visual mode.
 
 --- The motions: each moves the cursor of the current window.
 local motions: {string: contracts.KeyFn} = {}
@@ -1108,9 +1092,6 @@ local function region_of(r0: integer, c0: integer, r1: integer, c1: integer, kin
 end
 
 -- Insert mode ---------------------------------------------------------------------
---
--- The kernel types each key (crates/paw-core/src/textbuf/edit.rs); Lua
--- holds the keyboard while insert mode lasts.
 
 local insert_key: function(key: string, pasted?: boolean)
 
@@ -1977,8 +1958,22 @@ local record Sign
   error: string
 end
 
+local record SignCache
+  tick: integer
+  signs: {Sign}
+end
+local sign_cache: {Text: SignCache} = setmetatable({}, {__mode = "k"} as metatable<{Text: SignCache}>)
+
+--- The signs of the rows of a text. They are made again only when the
+--- text changed (its `tick`), so a key that only moves the cursor reads no
+--- line.
 local function signs(buf: TextBuffer): {Sign}
   local st = buf.state
+  local tick = api.textbuf_state(st.text.buffer).tick
+  local cached = sign_cache[st.text]
+  if cached and cached.tick == tick then
+    return cached.signs
+  end
   local out: {Sign} = {}
   local seen: {Id: boolean} = {}
   local lines, as_read = st.text.lines, st.text.base
@@ -2010,6 +2005,7 @@ local function signs(buf: TextBuffer): {Sign}
       sign = sign, number = number, style = style, error = not blank and not fields and (err or "does not read") or nil
     }
   end
+  sign_cache[st.text] = {tick = tick, signs = out}
   return out
 end
 
@@ -2043,7 +2039,6 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     return
   end
   M.sync(buf)
-  -- A copy of the cursor, which the frame reads often, written back once.
   state(win)
   local t, s = st.text, api.textbuf_cursor(win.id) as Cursor
   clamp(t, s, ins and ins.win == win.id)
