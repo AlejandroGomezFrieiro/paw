@@ -330,6 +330,8 @@ fn each_built_in_action_moves_the_cursor_as_its_command() {
     let in_scope = [
         ("w in a scope stops at its end", Action::NextClip, None, at(1, 12 * T), asked(1, 13 * T, 14 * T)),
         ("b in a scope stops at its start", Action::PrevClip, Some(3), at(1, 13 * T), asked(1, 2 * T, 0)),
+        ("j from the edge that w asked past stays at the edge", Action::Down, None, Cursor { want: 14 * T, ..at(1, 13 * T) }, asked(2, 13 * T, 14 * T)),
+        ("k from the edge that w asked past stays at the edge", Action::Up, None, Cursor { want: 14 * T, ..at(2, 13 * T) }, asked(1, 13 * T, 14 * T)),
     ];
     for (name, action, count, from, want) in cases {
         let moved = action.run(count, from, over(&rows), &song).map(|moved| moved.cursor);

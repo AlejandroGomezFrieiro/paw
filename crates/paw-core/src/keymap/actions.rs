@@ -272,7 +272,7 @@ fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
         _ => set_row(at, lines[index]),
     }
     if at.want != at.tick {
-        at.tick = placed(at, at.want, map);
+        at.tick = placed(at, bounded(at.want, map), map);
     }
     Some(())
 }
