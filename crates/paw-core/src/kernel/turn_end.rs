@@ -5,7 +5,9 @@
 //! hooks, the commands that the kernel ran, the state and the scenes of a
 //! connection that watches the screen, the collector, and what Lua gives
 //! the kernel for the next keys. A turn in which only the kernel ran
-//! calls no Lua at its end.
+//! calls no Lua at its end. When the only work is the state of the
+//! frontend after moves of the cursor, the kernel sends it itself
+//! (`crate::frontend_state`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -35,6 +37,9 @@ pub(crate) struct TurnEnd {
     on_redraw: RefCell<BTreeSet<String>>,
     /// The count of redraws (`Screen::redraws`) at the last call.
     seen_redraws: Cell<u64>,
+    /// The count of the redraws of moves (`Screen::move_redraws`) at the
+    /// last call.
+    seen_moves: Cell<u64>,
     /// The size of the Lua heap in bytes, under and over which the
     /// collector of Lua has work (`paw.api.turn_heap`). None until Lua
     /// gives it: then each end of a turn is work.
@@ -51,8 +56,27 @@ pub(crate) struct Found {
     pub done: bool,
     /// The count of redraws now.
     pub redraws: u64,
+    /// The count of the redraws of moves of a cursor now.
+    pub moves: u64,
     /// The bytes of the Lua heap now.
     pub heap: u64,
+}
+
+/// The module of Lua that sends the state of the frontend to a
+/// connection (runtime/lua/paw/remote.tl), as it names itself to
+/// [`TurnEnd::on_redraw`].
+const STATE: &str = "frontend.state";
+
+/// Who does the work of the end of a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Work {
+    /// No one: the end of the turn calls no Lua.
+    None,
+    /// The kernel sent the state of the frontend after moves of the
+    /// cursor, and there is no other work.
+    Kernel,
+    /// The part in Lua.
+    Lua,
 }
 
 impl TurnEnd {
@@ -96,17 +120,29 @@ impl TurnEnd {
         self.heap.set(Some((low, high)));
     }
 
-    /// True when the part in Lua of the end of a turn has work.
-    pub(crate) fn due(&self, found: Found) -> bool {
+    /// Who does the work of the end of a turn. A redraw while a module
+    /// sends the screen is work for Lua, except when only the state of the
+    /// frontend is sent, each redraw since the last call was a move of a
+    /// cursor, and `send_by_kernel` sent the state (true).
+    pub(crate) fn work(&self, found: Found, send_by_kernel: impl FnOnce() -> bool) -> Work {
         let heap_out = self.heap.get().is_none_or(|(low, high)| found.heap < low || found.heap > high);
-        let redrawn = found.redraws != self.seen_redraws.get() && !self.on_redraw.borrow().is_empty();
-        self.lua_ran.get()
+        let other = self.lua_ran.get()
             || found.events
             || found.done
             || !self.told.borrow().is_empty()
             || self.reshaped.get()
-            || redrawn
-            || heap_out
+            || heap_out;
+        if other {
+            return Work::Lua;
+        }
+        let redraws = found.redraws.wrapping_sub(self.seen_redraws.get());
+        let on_redraw = self.on_redraw.borrow();
+        if redraws == 0 || on_redraw.is_empty() {
+            return Work::None;
+        }
+        let moves_only = redraws == found.moves.wrapping_sub(self.seen_moves.get());
+        let state_only = on_redraw.len() == 1 && on_redraw.contains(STATE);
+        if moves_only && state_only && send_by_kernel() { Work::Kernel } else { Work::Lua }
     }
 
     /// The part in Lua starts: what Lua runs from now is work for the next
@@ -116,19 +152,21 @@ impl TurnEnd {
         self.reshaped.set(false);
     }
 
-    /// The part in Lua ended with `redraws` redraws asked.
-    pub(crate) fn called(&self, redraws: u64) {
+    /// The work of the end of a turn ended with `redraws` redraws asked,
+    /// `moves` of them moves of a cursor.
+    pub(crate) fn called(&self, redraws: u64, moves: u64) {
         self.seen_redraws.set(redraws);
+        self.seen_moves.set(moves);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Found, TurnEnd};
+    use super::{Found, STATE, TurnEnd, Work};
     use crate::view_state::Heard;
 
     /// Gives the work of one case to a quiet turn end.
-    type Work = fn(&TurnEnd) -> Found;
+    type Case = fn(&TurnEnd) -> Found;
 
     /// A turn end after a call of the part in Lua, with the collector in
     /// bounds and no module that sends the screen.
@@ -136,13 +174,18 @@ mod tests {
         let end = TurnEnd::default();
         end.heap_bounds(0, 100);
         end.calling();
-        end.called(0);
+        end.called(0, 0);
         end
+    }
+
+    /// Lua work or not, when the kernel cannot send the state.
+    fn due(end: &TurnEnd, found: Found) -> bool {
+        end.work(found, || false) == Work::Lua
     }
 
     #[test]
     fn each_kind_of_work_alone_makes_the_end_of_a_turn_call_lua() {
-        let cases: [(&str, Work); 9] = [
+        let cases: [(&str, Case); 9] = [
             ("nothing", |_| Found::default()),
             ("lua ran", |end| {
                 end.lua_ran();
@@ -168,11 +211,31 @@ mod tests {
         let got: Vec<(&str, bool)> = cases.iter().map(|(name, found)| {
             let end = quiet();
             let found = found(&end);
-            (*name, end.due(found))
+            (*name, due(&end, found))
         }).collect();
         let want = [false, true, true, true, true, true, false, true, true];
         let want: Vec<(&str, bool)> = cases.iter().map(|(name, _)| *name).zip(want).collect();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_kernel_sends_the_state_only_after_moves_alone_while_only_the_state_is_watched() {
+        let moves = |redraws, moves| Found { redraws, moves, ..Found::default() };
+        let rows: [(&str, &[&str], Found, bool, Work); 6] = [
+            ("two moves", &[STATE], moves(2, 2), true, Work::Kernel),
+            ("a move and a whole redraw", &[STATE], moves(2, 1), true, Work::Lua),
+            ("a move with a scene watched too", &[STATE, "scene"], moves(1, 1), true, Work::Lua),
+            ("a move that the kernel cannot send", &[STATE], moves(1, 1), false, Work::Lua),
+            ("a move with an edit", &[STATE], Found { done: true, ..moves(1, 1) }, true, Work::Lua),
+            ("no redraw", &[STATE], Found::default(), true, Work::None),
+        ];
+        for (what, watched, found, sends, want) in rows {
+            let end = quiet();
+            for name in watched {
+                end.on_redraw(name, true);
+            }
+            assert_eq!(end.work(found, || sends), want, "{what}");
+        }
     }
 
     #[test]
@@ -181,21 +244,21 @@ mod tests {
         end.on_redraw("state", true);
         end.lua_ran();
         end.keep(Heard { events: Vec::new(), reshaped: true });
-        assert!(end.due(Found { redraws: 3, ..Found::default() }));
+        assert!(due(&end, Found { redraws: 3, ..Found::default() }));
         end.calling();
-        end.called(3);
-        assert!(!end.due(Found { redraws: 3, ..Found::default() }), "the call took the work");
+        end.called(3, 0);
+        assert!(!due(&end, Found { redraws: 3, ..Found::default() }), "the call took the work");
         end.on_redraw("state", false);
-        assert!(!end.due(Found { redraws: 4, ..Found::default() }), "no module sends the screen now");
+        assert!(!due(&end, Found { redraws: 4, ..Found::default() }), "no module sends the screen now");
     }
 
     #[test]
     fn with_no_bounds_of_the_heap_each_end_of_a_turn_calls_lua() {
         let end = TurnEnd::default();
         end.calling();
-        assert!(end.due(Found::default()));
+        assert!(due(&end, Found::default()));
         end.heap_bounds(10, 20);
-        assert!(end.due(Found { heap: 9, ..Found::default() }), "under the low bound");
-        assert!(!end.due(Found { heap: 15, ..Found::default() }));
+        assert!(due(&end, Found { heap: 9, ..Found::default() }), "under the low bound");
+        assert!(!due(&end, Found { heap: 15, ..Found::default() }));
     }
 }

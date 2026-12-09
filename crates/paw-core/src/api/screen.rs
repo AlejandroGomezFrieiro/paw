@@ -82,6 +82,8 @@ pub(crate) struct Screen {
     pub redraws: Cell<u64>,
     /// How many of those were `ui_redraw_line`: only the line and the list.
     pub line_redraws: Cell<u64>,
+    /// How many of those were moves of a cursor alone (`ask_move`).
+    pub move_redraws: Cell<u64>,
     /// A frontend is showing the grid.
     pub attached: Cell<bool>,
     pub cursor: Cell<Option<(u16, u16)>>,
@@ -123,6 +125,7 @@ impl Default for Screen {
             kept_roll: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
+            move_redraws: Cell::new(0),
             attached: Cell::new(false),
             cursor: Cell::new(None),
             bars: crate::bars::Bars::default(),
@@ -302,6 +305,7 @@ pub(crate) fn ask_redraw(sh: &Shared) {
 pub(crate) fn ask_move(sh: &Shared) {
     sh.screen.moved.set(Some(sh.view_state.borrow().seat()));
     sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+    sh.screen.move_redraws.set(sh.screen.move_redraws.get() + 1);
 }
 
 /// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).
