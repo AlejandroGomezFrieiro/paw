@@ -151,6 +151,9 @@ fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: boo
             let mut states = sh.view_state.borrow_mut();
             let columns = states.columns().times(by);
             states.set_columns(columns);
+            let seat = states.seat();
+            drop(states);
+            sh.keymap.borrow_mut().seats.forget_cell(seat);
             return true;
         }
         Action::Visual { shape: grow } => {
@@ -343,7 +346,7 @@ fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing, key: &str) -
         let set = states.selections().and_then(|sets| sets.open_at(&at.place)).filter(|set| set.view.as_deref() == Some(shape.native.view.as_str()));
         let region = set.and_then(|set| Region::of_visual(set, CursorPlace { row, beat: beat_of(cursor.tick) }, cursor.tick, shape.native.cell));
         let len = u32::try_from(map.parts.len()).unwrap_or(u32::MAX);
-        let Some(region) = region.filter(|region| region.r0 >= 1 && region.r1 <= len) else { return Operation::Key };
+        let Some(region) = region.filter(|region| region.r1 <= len) else { return Operation::Key };
         let first = region.parts(&map.parts).first().copied().filter(|&first| part_of(cursor, project) != Some(first));
         (region, first)
     };

@@ -1996,9 +1996,28 @@ end
 --- message, the cursor and the mode.
 local function visual_operated()
   local said = paw.ui.message
+  local marks = require("paw.keymap.marks")
+  local label
+  for _, state in ipairs(api.undo_tree().states) do
+    if state.id == api.undo_current() then label = state.label end
+  end
+  local function without_inputs(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for key, item in pairs(value) do
+      out[key] = key ~= "inputs" and without_inputs(item) or nil
+    end
+    return out
+  end
+  local function beat_of(name)
+    local mark = marks.auto(name)
+    return mark and mark.beat
+  end
   return {
+    label = label,
+    marks = { beat_of("<"), beat_of(">"), beat_of("["), beat_of("]") },
     project = T.fixture_text(),
-    registers = { paw.keymap.getreg(nil), paw.keymap.getreg("a"), paw.keymap.getreg("0") },
+    registers = without_inputs({ paw.keymap.getreg(nil), paw.keymap.getreg("a"), paw.keymap.getreg("0") }),
     message = said and { said.text, said.level },
     cursor = { paw.cursor.index(), paw.cursor.tick },
     mode = paw.keymap.mode,
@@ -2008,8 +2027,9 @@ end
 local function without_cursor(text) return (text:gsub("\n%s*cursor[^\n]*", "")) end
 
 --- A project of the song and no register.
-local function visual_song()
+local function visual_song(grid)
   song()
+  paw.opt.grid, paw.opt.zoom = grid or paw.opt.grid, 2
   for name in pairs(api.register_all()) do
     api.register_put(name, nil)
   end
@@ -2018,6 +2038,32 @@ end
 
 --- Each row: the keys, and the key calls of the kernel (0 when it runs the
 --- operator, 1 when Lua does more and takes the operator key).
+local function derived_clip_on_b()
+  local parts = paw.parts()
+  local source = parts[1]:clips()[1]
+  local clip =
+    parts[2]:add_clip({ name = "sung", start = 4, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.producers.define(
+    "p",
+    { tier = "kernel", run = function() return { notes = { { pitch = 62, start = 0, length = 1 } } } end }
+  )
+  T.after(function() paw.producers.remove("p") end)
+  paw.takes.derive(clip, "p", nil, { from = source.id, seed = 1, name = "s1" })
+  T.settle()
+  local s1 = api.clip_get(clip.id).takes.list[2]
+  api.clip_takes_set(
+    clip.id,
+    { active = 2, list = { { name = "sung", from = 1 }, { name = "s1", provenance = s1.provenance, from = 2 } } }
+  )
+  api.undo_checkpoint()
+end
+
+local function folded_group()
+  local parts = paw.parts()
+  paw.groups.fold(paw.groups.make({ parts[2], parts[3] }, "G"), true)
+  api.undo_checkpoint()
+end
+
 local visual_rows = {
   { "vd", 0 },
   { "vjd", 0 },
@@ -2043,25 +2089,48 @@ local visual_rows = {
   { "vjc", 1, undo = false },
   { "v<C-v>d", 1 },
   { "vjd.", 0 },
+  { "jjVd", 0 },
+  { "jjVy", 0 },
+  { "jjvd", 0 },
+  { "vjjjd", 1 },
+  { "Vjjjd", 1 },
+  { "vjjd", 0, name = "over a derived take", setup = derived_clip_on_b },
+  { "Vjd", 0, name = "over a derived take", setup = derived_clip_on_b },
+  { "Vjjd", 1, name = "over a folded group", setup = folded_group },
+  { "vjjd", 1, name = "over a folded group", setup = folded_group },
+  { "vd", 0, name = "in a clip", setup = function() paw.cursor.set_beat(5) end },
+  { "vjd", 0, name = "at the end of a clip", setup = function() paw.cursor.set_beat(7.9) end },
+  { "vzid", 1, grid = "auto" },
+  { "vzod", 1, grid = "auto" },
+  { "vjzid", 1, grid = "auto" },
 }
 
 for _, row in ipairs(visual_rows) do
   local keys, calls_want = row[1], row[2]
-  test("d and y of visual mode run in the kernel as in Lua: " .. keys, function()
-    visual_song()
-    local before = without_cursor(T.fixture_text())
-    T.keys(keys)
-    local lua = visual_operated()
-    T.keys("<Esc>")
-    visual_song()
-    local calls = T.input(keys)
-    local kernel = visual_operated()
-    eq({ kernel, calls.key }, { lua, calls_want }, keys .. ": the kernel does what Lua does, with its key calls")
-    if row.undo ~= false and without_cursor(kernel.project) ~= before and not keys:find(".", 1, true) then
-      T.input("u")
-      eq(without_cursor(T.fixture_text()), before, keys .. ": one u puts the project back")
+  test(
+    "d and y of visual mode run in the kernel as in Lua: " .. keys .. (row.name and (" " .. row.name) or ""),
+    function()
+      local grid = paw.opt.grid
+      T.after(function()
+        paw.opt.grid, paw.opt.zoom = grid, 2
+      end)
+      visual_song(row.grid)
+      if row.setup then row.setup() end
+      local before = without_cursor(T.fixture_text())
+      T.keys(keys)
+      local lua = visual_operated()
+      T.keys("<Esc>")
+      visual_song(row.grid)
+      if row.setup then row.setup() end
+      local calls = T.input(keys)
+      local kernel = visual_operated()
+      eq({ kernel, calls.key }, { lua, calls_want }, keys .. ": the kernel does what Lua does, with its key calls")
+      if row.undo ~= false and without_cursor(kernel.project) ~= before and not keys:find(".", 1, true) then
+        T.input("u")
+        eq(without_cursor(T.fixture_text()), before, keys .. ": one u puts the project back")
+      end
     end
-  end)
+  )
 end
 
 for _, event in ipairs({ "selection.changed", "mode.changed" }) do

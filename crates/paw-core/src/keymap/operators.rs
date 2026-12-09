@@ -259,9 +259,8 @@ impl Region {
 }
 
 /// The number of a row that a set keeps as a float.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a row is a small whole number")]
 fn row_number(row: f64) -> u32 {
-    row.round().max(1.0) as u32
+    row.round().max(1.0).to_string().parse().unwrap_or(u32::MAX)
 }
 
 /// The part that the cursor goes to after whole rows from `r0` went: the

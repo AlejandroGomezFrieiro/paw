@@ -294,6 +294,14 @@ impl Seats {
         };
     }
 
+    /// The grid of `seat` changed in the kernel (a zoom): the cell that Lua
+    /// read for the cursor is stale until Lua gives the shape again.
+    pub(crate) fn forget_cell(&mut self, seat: SeatId) {
+        if let Some(native) = self.native.get_mut(&seat) {
+            native.cell = None;
+        }
+    }
+
     /// The window of the last view that gave `seat` a shape: the window
     /// of its arrange view, also while Lua takes its keys.
     pub(crate) fn window(&self, seat: SeatId) -> Option<WindowId> {
