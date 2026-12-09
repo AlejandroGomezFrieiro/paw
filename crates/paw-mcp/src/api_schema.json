@@ -24,6 +24,102 @@
       }
     ]
   },
+  "ArrangeHead": {
+    "description": "A head that the view draws itself on a row of a window of the arrange\nview (`paw.api.arrange_heads`): the part of the row, the curve lane\nthat the row shows (none for the row of the part or of the master), the\nkey of all that the head reads, and the place of the head on the\nscreen, from its stripe up to the rule.",
+    "properties": {
+      "at": {
+        "$ref": "#/$defs/PaintRect"
+      },
+      "key": {
+        "type": "string"
+      },
+      "lane": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "key",
+      "at"
+    ],
+    "type": "object"
+  },
+  "ArrangeHeadDrawn": {
+    "description": "What the view drew of a head of [`ArrangeHead`] in one state of its row\n(`paw.api.arrange_head_keep`): the row, whether the cursor is on it,\nthe place of the meter and of the level at the input in the cells of\nthe head after its stripe, the column of the marks on the part in the\ncells of the head, whether the head shows pixels, and whether its draw\nread the cursor or a level.",
+    "properties": {
+      "input": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PaintRect"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "lane": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "meter": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PaintRect"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "moving": {
+        "default": false,
+        "type": "boolean"
+      },
+      "name_at": {
+        "default": null,
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pictured": {
+        "default": false,
+        "type": "boolean"
+      },
+      "selected": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "part",
+      "selected"
+    ],
+    "type": "object"
+  },
   "ArrangeRow": {
     "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
     "properties": {
@@ -5732,12 +5828,8 @@
     "type": "object"
   },
   "KindLook": {
-    "description": "What the head of a part shows of a kind that an extension defines: its\nletter, and whether the kind names a head of its own that a registry\nholds (then Lua draws the head).",
+    "description": "What the head of a part shows of a kind that an extension defines: its\nletter.",
     "properties": {
-      "head": {
-        "default": false,
-        "type": "boolean"
-      },
       "letter": {
         "type": "string"
       }
@@ -9051,11 +9143,6 @@
         "default": {},
         "description": "The letter of each kind of subproject that an extension defines,\nby the name of the kind.",
         "type": "object"
-      },
-      "other_heads": {
-        "default": false,
-        "description": "A head of an extension or of the user draws a row of the window.",
-        "type": "boolean"
       },
       "part_kinds": {
         "description": "The kind of each part of a row that has one (`paw.part_kinds.of`).",

@@ -2,6 +2,24 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
+--- The file whose text the head `pad` of the setup `head` shows on its
+--- third line. The head has a hit named `pad` there while the cursor is
+--- on its row.
+local pad = T.scratch .. "/kernel-calls-pad.txt"
+
+--- Load the extension `name` of the code `code` once in a test.
+local function extension(name, code)
+  if paw.ext.loaded[name] then return end
+  local dir = T.scratch .. "/kernel_calls/" .. name
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/manifest.lua", 'return { version = "1.0.0" }')
+  T.write_file(dir .. "/init.lua", code)
+  eq(paw.ext.load(dir).ok, true, "the extension " .. name .. " loads")
+  T.after(function()
+    if paw.ext.loaded[name] then paw.ext.unload(name) end
+  end)
+end
+
 local function two_parts() return T.start({ parts = { { name = "A" }, { name = "B" } } }) end
 
 local function song()
@@ -143,6 +161,38 @@ local setups = {
     T.after(function() paw.kinds.remove("part", "kit") end)
     paw.part_kinds.set(parts[2], "kit")
   end,
+  head = function(parts)
+    T.write_file(pad, "one")
+    extension(
+      "padhead",
+      string.format(
+        [[local function word()
+          local f = io.open(%q)
+          local text = f:read("*a")
+          f:close()
+          return text
+        end
+        paw.heads.define("pad", {
+          stamp = word,
+          render = function(ctx)
+            ctx:line(0, { "badge", "name" }, { "chips" })
+            ctx:line(1, { "meter" }, {})
+            ctx:text(1, 2, ctx.width - 2, word(), "PartInfo")
+            if ctx.selected then ctx:hit(1, 2, 3, 1, "echo pad", "pad") end
+          end,
+        })
+        paw.kinds.define("part", "pad", { title = "Pad part", letter = "P", head = "pad" })]],
+        pad
+      )
+    )
+    paw.part_kinds.set(parts[2], "pad")
+  end,
+  own = function()
+    extension(
+      "ownhead",
+      [[paw.heads.define("default", { render = function(ctx) ctx:line(0, { "name" }, { "chips" }) end })]]
+    )
+  end,
 }
 
 test("a move of the cursor alone draws its frame with no whole frame of Lua", function()
@@ -206,6 +256,13 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "frozen j", "k" }
   rows[#rows + 1] = { "kind", "j" }
   rows[#rows + 1] = { "kind j", "k" }
+  rows[#rows + 1] = { "head", "j" }
+  rows[#rows + 1] = { "head j", "k" }
+  rows[#rows + 1] = { "head j", "j" }
+  rows[#rows + 1] = { "head j", "w" }
+  rows[#rows + 1] = { "head play j", "j" }
+  rows[#rows + 1] = { "own", "j" }
+  rows[#rows + 1] = { "own j", "k" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -223,7 +280,9 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
     local calls = T.input(keys)
     local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
-    if first:match("^in") then eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key") end
+    if first:match("^in") or first:match("^head") or first:match("^own") then
+      eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key")
+    end
   end
 end)
 
@@ -293,6 +352,210 @@ test(
       for row = 1, height do
         eq(shown.text[row], whole.text[row], word .. ", row " .. row)
       end
+    end
+  end
+)
+
+test(
+  "the moves after a new stamp of a head of an extension are move frames with the hits of the state of each row",
+  function()
+    local parts = song()
+    setups.head(parts)
+    T.input("j")
+    T.write_file(pad, "two")
+    paw.ui.redraw()
+    local before, renders = api.ui_frames().full, api.kernel_calls().render
+    T.input({})
+    eq({ api.kernel_calls().render - renders, api.ui_frames().full - before }, { 1, 1 }, "one whole frame")
+    eq(paw.ui.instance_of(paw.layout.current()).kernel_declined, nil, "the kernel draws the new head")
+    local function pad_hits()
+      local n = 0
+      for _, hit in ipairs(paw.ui.instance_of(paw.layout.current()).head_hits) do
+        if hit.name == "pad" then n = n + 1 end
+      end
+      return n
+    end
+    eq(pad_hits(), 1, "the head on the row of the cursor has its hit")
+    local moved = api.ui_frames().moved
+    local calls = T.input("k")
+    eq(
+      { calls.key, calls.render, api.ui_frames().moved - moved, pad_hits() },
+      { 0, 0, 1, 0 },
+      "k after it: one move frame, and the hit goes"
+    )
+    calls = T.input("j")
+    eq({ calls.render, pad_hits() }, { 0, 1 }, "j: the hit comes back with no whole frame")
+  end
+)
+
+--- The cells of the head of each row that a press reaches in the arrange
+--- window now: `{ y, x, w, h, name }` each, in order.
+local function hits_now()
+  local out = {}
+  for _, hit in ipairs(paw.ui.instance_of(paw.layout.current()).head_hits) do
+    out[#out + 1] = { hit.y, hit.x, hit.w, hit.h, hit.name }
+  end
+  table.sort(out, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    return a[2] < b[2]
+  end)
+  return out
+end
+
+--- The rows of the screen that the loop showed last, other than the rows
+--- of the frame that Lua draws whole, and the hits of the heads of the
+--- screen, of that frame and of the whole frame that the painter of the
+--- kernel draws (the view of Lua gives no hits for a head of a lane).
+local function rows_other_than_lua_frame()
+  local view = paw.ui.views:get("arrange")
+  T.after(function() view.kernel_paints = true end)
+  local width, height = api.ui_size()
+  local shown, shown_hits = api.ui_screen_snapshot(), hits_now()
+  view.kernel_paints = false
+  local whole = api.ui_frame_snapshot(width, height)
+  local whole_hits = hits_now()
+  view.kernel_paints = true
+  api.ui_frame_snapshot(width, height)
+  local rows = {}
+  for row = 1, height do
+    if shown.cells[row] ~= whole.cells[row] then rows[#rows + 1] = row end
+  end
+  return rows, shown_hits, whole_hits, hits_now()
+end
+
+--- The rows of the screen that a key changed.
+local function rows_changed(before, after)
+  local rows = {}
+  for row = 1, #after do
+    if before[row] ~= after[row] then rows[#rows + 1] = row end
+  end
+  return rows
+end
+
+for _, case in ipairs({
+  {
+    what = "a piece of an extension, so that the lane heads go through Lua, shows the value of the lane at the cursor",
+    setup = function(parts)
+      setups.lanes(parts)
+      extension(
+        "chipspiece",
+        [[paw.heads.piece("chips", { width = function() return 2 end, draw = function(ctx, x, y)
+            ctx.buf:text(x, y, "ch", "PartInfo")
+            return 2
+          end })]]
+      )
+    end,
+    first = "j",
+    keys = "w",
+    changes = true,
+  },
+  {
+    what = "a head of an extension that reads the beat of the cursor",
+    setup = function(parts)
+      extension(
+        "beathead",
+        [[paw.heads.define("beat", { render = function(ctx)
+            ctx:line(0, { "name" }, {})
+            ctx:text(1, 1, ctx.width - 2, string.format("beat %g", paw.cursor.beat), "PartInfo")
+          end })
+          paw.kinds.define("part", "beat", { title = "Beat part", letter = "B", head = "beat" })]]
+      )
+      paw.part_kinds.set(parts[1], "beat")
+    end,
+    first = "",
+    keys = "w",
+    changes = true,
+  },
+  {
+    what = "a head of an extension that reads the row of the cursor",
+    setup = function(parts)
+      extension(
+        "rowhead",
+        [[paw.heads.define("row", { render = function(ctx)
+            ctx:line(0, { "name" }, {})
+            ctx:text(1, 1, ctx.width - 2, paw.cursor.part_id() == ctx.part.id and "here" or "away", "PartInfo")
+          end })
+          paw.kinds.define("part", "row", { title = "Row part", letter = "R", head = "row" })]]
+      )
+      paw.part_kinds.set(parts[1], "row")
+      paw.part_kinds.set(parts[2], "row")
+    end,
+    first = "",
+    keys = "j",
+    changes = true,
+  },
+  {
+    what = "a head of an extension that reads the level of its part",
+    setup = function(parts)
+      extension(
+        "peakhead",
+        [[paw.heads.define("peak", { render = function(ctx)
+            ctx:line(0, { "name" }, {})
+            ctx:text(1, 1, ctx.width - 2, string.format("peak %.2f", paw.draw.part_peak(ctx.part.id)), "PartInfo")
+          end })
+          paw.kinds.define("part", "peak", { title = "Peak part", letter = "P", head = "peak" })]]
+      )
+      paw.part_kinds.set(parts[1], "peak")
+    end,
+    first = "",
+    keys = "j",
+  },
+}) do
+  test("a key that moves the cursor shows what a head reads, as a whole frame does: " .. case.what, function()
+    local parts = song()
+    case.setup(parts)
+    if case.first ~= "" then T.input(case.first) end
+    T.input({})
+    eq(paw.ui.instance_of(paw.layout.current()).kernel_declined, nil, case.what .. ": the kernel draws the rows")
+    local before = api.ui_screen_snapshot().cells
+    local calls = T.input(case.keys)
+    local rows, shown_hits, whole_hits = rows_other_than_lua_frame()
+    eq(rows, {}, case.what .. ": the rows other than the frame that Lua draws whole")
+    eq(shown_hits, whole_hits, case.what .. ": the hits of its heads")
+    eq(calls.render, 1, case.what .. ": a frame that Lua draws, as the head read what moved")
+    if case.changes then
+      eq(#rows_changed(before, api.ui_screen_snapshot().cells) > 0, true, case.what .. ": the key changed the screen")
+    end
+  end)
+end
+
+test(
+  "the heads of a lane row and of the master show their selected state and its hits after a move, as a whole frame does",
+  function()
+    for _, case in ipairs({
+      { what = "j onto the volume lane", keys = "j", row = "the lane" },
+      { what = "j then k, back on the part", keys = "jk", row = "the part" },
+      { what = "G then j onto the master", keys = "Gj", row = "the master" },
+      { what = "G then j then k, back on the last part", keys = "Gjk", row = "the part" },
+    }) do
+      local parts = song()
+      setups.lanes(parts)
+      extension(
+        "selectedhead",
+        [[local function render(ctx)
+        ctx:line(0, { "name" }, {})
+        ctx:text(ctx.width - 5, 0, 4, ctx.selected and "SEL" or "off", "PartInfo")
+        if ctx.selected then ctx:hit(ctx.width - 5, 0, 3, 1, "echo pad", "pad") end
+      end
+      paw.heads.define("curve", { render = render })
+      paw.heads.define("master", { render = render })
+      paw.heads.define("default", { render = render })]]
+      )
+      T.input({})
+      local calls = T.input(case.keys)
+      local rows, shown_hits, _, whole_hits = rows_other_than_lua_frame()
+      eq(calls.key, 0, case.what .. ": the kernel takes the keys")
+      eq(rows, {}, case.what .. ": the rows other than the frame that Lua draws whole")
+      eq(shown_hits, whole_hits, case.what .. ": the hits of the heads, as a whole frame of the painter gives them")
+      local selected = 0
+      for _, line in ipairs(api.ui_screen_snapshot().text) do
+        if line:find("SEL", 1, true) then selected = selected + 1 end
+      end
+      local pads = 0
+      for _, hit in ipairs(shown_hits) do
+        if hit[5] == "pad" then pads = pads + 1 end
+      end
+      eq({ selected, pads }, { 1, 1 }, case.what .. ": " .. case.row .. " is the one row in its selected state")
     end
   end
 )
@@ -420,6 +683,72 @@ test(
     end
   end
 )
+
+--- Edit in the arrange view, then back to the mixer alone.
+local function arrange_edit(keys)
+  paw.ui.show("arrange")
+  paw.ui.focus("arrange")
+  T.input(keys)
+  paw.ui.focus("mixer")
+  paw.cmd("view.only")
+  T.input({})
+end
+
+--- An equalizer on the first part, in an undo step of its own.
+local function add_equalizer()
+  api.undo_checkpoint()
+  T.input(":lua paw.cursor.part():add_device('eq')<CR>")
+end
+
+test("a move in the mixer after an undo or a redo goes to the kernel", function()
+  for _, row in ipairs({
+    { what = "u after a volume edit", edit = "+", keys = "u", move = "j" },
+    { what = "u after a mute", edit = "m", keys = "u", move = "j" },
+    { what = "u after an edit of the arrange view", edit = function() arrange_edit("yyp") end, keys = "u", move = "j" },
+    { what = "u after a delete in the arrange view", edit = function() arrange_edit("dd") end, keys = "u", move = "j" },
+    { what = "Ctrl-r after u", edit = "+", keys = "u<C-r>", move = "j" },
+    { what = "u of two steps", edit = "+-", keys = "2u", move = "j" },
+    { what = "u of a device that the cursor is not on", edit = add_equalizer, keys = "u", move = "j" },
+    {
+      what = "u of the device that the row of the cursor is on",
+      edit = function()
+        add_equalizer()
+        T.input("G")
+      end,
+      keys = "u",
+      move = "k",
+    },
+  }) do
+    mixer_song()
+    if type(row.edit) == "function" then
+      row.edit()
+    else
+      T.input(row.edit)
+    end
+    T.input(row.keys)
+    local moved = api.ui_frames().moved
+    local calls = T.input(row.move)
+    eq(
+      { entries(calls), api.ui_frames().moved - moved },
+      { {}, 1 },
+      row.what .. ": the move draws one kernel frame with no call into Lua"
+    )
+    eq(rows_other_than_a_whole_frame(), {}, row.what .. ": the rows other than a whole frame")
+  end
+end)
+
+test("a count with j after an undo in the mixer is a move of the kernel", function()
+  mixer_song()
+  T.input("+")
+  T.input("u")
+  local moved = api.ui_frames().moved
+  local calls = T.input("2j")
+  eq(
+    { calls.key, calls.render, calls.render_view, api.ui_frames().moved - moved },
+    { 0, 0, 0, 1 },
+    "2j after u: no key and no render into Lua, one frame of the move"
+  )
+end)
 
 test("the mark of the row of the cursor in the mixer is on the row that j moved to", function()
   mixer_song()

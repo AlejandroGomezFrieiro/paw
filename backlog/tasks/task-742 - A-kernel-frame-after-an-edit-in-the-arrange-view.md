@@ -1,9 +1,10 @@
 ---
 id: TASK-742
 title: A kernel frame after an edit in the arrange view
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T06:04:00Z'
+updated_date: '2026-12-09T23:30:00Z'
 labels:
   - agent:builder
 milestone: m-23
