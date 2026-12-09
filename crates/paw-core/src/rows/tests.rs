@@ -139,9 +139,20 @@ fn a_row_map_shows_what_each_row_of_the_window_shows() {
 #[test]
 fn a_window_inside_a_block_counts_from_the_song_beat_where_the_block_starts() {
     let project = song();
-    let view = View { levels: vec![ScopeLevel { clip: Some(60), ..level(ScopeKind::Nest, 10) }], ..View::default() };
-    let time = build(&view.inputs(&project)).time;
-    assert_eq!((time.clip, time.origin, time.folds), (None, 32.0, false));
+    let entered = ScopeLevel { clip: Some(60), ..level(ScopeKind::Nest, 10) };
+    let gone = ScopeLevel { clip: Some(999), ..entered.clone() };
+    let rows: [(&str, Vec<ScopeLevel>, f64); 5] = [
+        ("one block at beat 32", vec![entered.clone()], 32.0),
+        ("a block inside a block", vec![entered.clone(), entered.clone()], 64.0),
+        ("a block inside a level whose clip is gone", vec![gone.clone(), entered.clone()], 32.0),
+        ("a level whose clip is gone, inside a block", vec![entered.clone(), gone], 0.0),
+        ("more levels than subprojects can be deep", vec![entered; MAX_DEPTH + 12], 32.0 * 8.0),
+    ];
+    for (what, levels, origin) in rows {
+        let view = View { levels, ..View::default() };
+        let time = build(&view.inputs(&project)).time;
+        assert_eq!((time.clip, time.origin, time.folds), (None, origin, false), "{what}");
+    }
 }
 
 /// A closed range of time from beat `from` to beat `to`, a block when it

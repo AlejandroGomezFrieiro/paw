@@ -10,7 +10,6 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::model::{Id, NestId, Project, Region};
-use crate::tempo_api::NestTime;
 use crate::view_state::{Fold, ScopeKind, ScopeLevel, parts_of};
 
 use super::{Inputs, WindowTime};
@@ -160,7 +159,7 @@ fn depths(regions: &[Region]) -> Vec<u32> {
 
 impl Inputs<'_> {
     /// The time that the scope of the window shows.
-    fn scope_span(&self) -> Option<(f64, f64)> {
+    pub(super) fn scope_span(&self) -> Option<(f64, f64)> {
         scope_span(self.levels, self.project)
     }
 
@@ -205,11 +204,8 @@ impl Inputs<'_> {
     /// The number of bars from beat `from` to beat `to` of the window, in
     /// the time `time`.
     fn bars(&self, time: WindowTime, from: f64, to: f64) -> i64 {
-        let own = time.clip.and_then(|clip| NestTime::of(self.project, clip));
-        let (map, origin) = match &own {
-            Some(own) => (&own.map, 0.0),
-            None => (&**self.project.tempo_map(), time.origin),
-        };
+        let clock = time.clock(self.project);
+        let (map, origin) = clock.bars(self.project.tempo_map());
         map.bar_of(from.max(to - 1e-6) + origin) - map.bar_of(from + origin) + 1
     }
 

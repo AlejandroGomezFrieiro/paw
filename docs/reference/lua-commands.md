@@ -132,7 +132,7 @@ In the piano roll, the built-in actions are `roll.down` and `roll.up` (`j` and `
 A key that you map to the name of one of these commands, as in `paw.keymap.set("<C-n>", "cursor.down")`, runs in the kernel with no Lua when all of these are true:
 
 - The arrange view has the keyboard, in any window. Or the piano roll has it, in normal mode, with a clip open and no scope in its window.
-- No bound of time is set. Closed groups, closed folds of parts, closed folds of time, closed blocks, open lanes and parts open in place under their return row are fine. While a fold of time or a block is closed in the window, the moves still run in the kernel, but `jump.back`, `jump.forward` and `scroll by=N` run in Lua.
+- Closed groups, closed folds of parts, closed folds of time, closed blocks, open lanes, parts open in place under their return row, and a scope with an end in time, such as a subproject or a region, are fine. In a scope with an end in time, the moves stop at its edges. While a fold of time or a block is closed in the window, or the scope has an end in time, the moves still run in the kernel, but `jump.back` and `jump.forward` run in Lua. `scroll by=N` runs in Lua while a fold of time or a block is closed, and in a subproject with its own tempo or meter.
 - No other key waits in Lua.
 
 In the piano roll, only its own built-in actions run in the kernel, and `h` or `l` runs in Lua when the note grid is a grid of frames or of seconds. Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.

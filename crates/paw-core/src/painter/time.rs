@@ -141,14 +141,17 @@ impl<'a> TimeAxis<'a> {
 
     /// The bar lines and the beat lines that `width` columns show, as
     /// `paw.draw.grid_lines` gives them: each beat, and whether a bar
-    /// starts there. None inside a time fold.
-    pub(crate) fn grid_lines(&self, map: &TempoMap, width: i32) -> Vec<(f64, bool)> {
+    /// starts there. None inside a time fold. `bars` is the map that the
+    /// window counts its bars in, and the beat of that map at beat 0 of
+    /// the window (`WindowClock::bars`).
+    pub(crate) fn grid_lines(&self, (map, origin): (&TempoMap, f64), width: i32) -> Vec<(f64, bool)> {
         let last = self.beat_of(f64::from(width)) + EDGE;
         let mut lines = Vec::new();
         for (from, to) in self.unfolded(self.left, last) {
-            map.lines(from - 1e-9, to + 1e-9, |line| {
-                if line.beat >= from - 1e-9 && line.beat < to - 1e-9 {
-                    lines.push((line.beat, line.index == 0));
+            map.lines(from + origin - 1e-9, to + origin + 1e-9, |line| {
+                let beat = line.beat - origin;
+                if beat >= from - 1e-9 && beat < to - 1e-9 {
+                    lines.push((beat, line.index == 0));
                 }
                 true
             });
@@ -194,6 +197,18 @@ mod tests {
         assert_eq!(cells, [0, 0, 2, 2, 4], "a fold at beat 0 and a fold that touches it");
         let beats: Vec<f64> = [0.0, 2.0, 4.0].into_iter().map(|x| axis.beat_of(x)).collect();
         assert_eq!(beats, [0.0, 4.0, 8.0], "the beats of the columns of two folds that touch");
+    }
+
+    #[test]
+    fn a_window_draws_the_bar_lines_of_the_map_that_it_counts_in() {
+        let waltz = TempoMap::constant(120.0, 3, 4);
+        let axis = TimeAxis::plain(0.0, 1.0);
+        let bars = |origin| -> Vec<f64> { axis.grid_lines((&waltz, origin), 8).into_iter().filter(|line| line.1).map(|line| line.0).collect() };
+        let rows = [(0.0, vec![0.0, 3.0, 6.0], "the song"), (4.0, vec![2.0, 5.0, 8.0], "a window from the song's beat 4"), (3.0, vec![0.0, 3.0, 6.0], "a window from a bar line")];
+        for (origin, want, what) in rows {
+            assert_eq!(bars(origin), want, "the bars of {what}, in the beats of the window");
+        }
+        assert_eq!(axis.grid_lines((&waltz, 4.0), 8).len(), 9, "a line on each beat of the window, to its right edge");
     }
 
     #[test]

@@ -325,8 +325,18 @@ fn each_built_in_action_moves_the_cursor_as_its_command() {
         ("w after the last start goes to the end of the last clip", Action::NextClip, None, at(1, 12 * T), Some(at(1, 14 * T))),
         ("b goes back over the starts of clips to the start of the song", Action::PrevClip, Some(3), at(1, 13 * T), Some(at(1, 0))),
     ];
+    let scoped = RowMap { scope: Some((2.0, 13.0)), ..rows.clone() };
+    let asked = |part, tick, want| Some(Cursor { want, ..at(part, tick) });
+    let in_scope = [
+        ("w in a scope stops at its end", Action::NextClip, None, at(1, 12 * T), asked(1, 13 * T, 14 * T)),
+        ("b in a scope stops at its start", Action::PrevClip, Some(3), at(1, 13 * T), asked(1, 2 * T, 0)),
+    ];
     for (name, action, count, from, want) in cases {
         let moved = action.run(count, from, over(&rows), &song).map(|moved| moved.cursor);
+        assert_eq!(moved, want, "{name}");
+    }
+    for (name, action, count, from, want) in in_scope {
+        let moved = action.run(count, from, over(&scoped), &song).map(|moved| moved.cursor);
         assert_eq!(moved, want, "{name}");
     }
 }

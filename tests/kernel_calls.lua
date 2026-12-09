@@ -27,14 +27,45 @@ local function in_place(parts)
   paw.cursor.set_part(parts[1].id)
 end
 
+--- Enter the subproject Ballad that the part B plays in a block at beat
+--- 8: Piano and Cello, each with clips at 0+4 and 8+2, and Hold, which
+--- plays the subproject Inner (Deep, a clip at 0+4) at beat 2. At `depth`
+--- 2 enter Inner too. The cursor goes to the first part inside.
+local function inside(parts, depth)
+  local nest = api.nest_add({ name = "Ballad", length = 32 })
+  local inner = api.nest_add({ name = "Inner", length = 8 })
+  for _, name in ipairs({ "Piano", "Cello" }) do
+    local part = api.part_add({ name = name, nest = nest })
+    api.clip_add(part, { start = 0, length = 4 })
+    api.clip_add(part, { start = 8, length = 2 })
+  end
+  local hold = api.part_add({ name = "Hold", nest = nest })
+  api.clip_add(hold, { nest = inner, start = 2, length = 4 })
+  api.clip_add(api.part_add({ name = "Deep", nest = inner }), { start = 0, length = 4 })
+  api.clip_add(parts[2].id, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(parts[2].id)
+  paw.cursor.set_beat(9)
+  T.keys("znn")
+  if depth == 2 then
+    paw.cursor.set_part(hold)
+    paw.cursor.set_beat(3)
+    T.keys("znn")
+  end
+  T.keys("gg0")
+end
+
 --- What a row of the moves does first, by its word: open the curve lanes
 --- of the first part, play the song, show the take lanes, add a sound on
 --- a clip lane, close a fold of the parts B and C, or make B and C a bus
 --- group, open or folded, or show a subproject in place under B, or add
 --- a sound on B, or close a fold of the beats 2 to 10, or close a block
---- of B and C.
+--- of B and C, or enter a subproject that B plays (`inside`), or a
+--- subproject inside it (`inner`).
 local setups = {
   nest = in_place,
+  inside = inside,
+  inner = function(parts) inside(parts, 2) end,
   lanes = function(parts)
     api.lane_add(parts[1].id, { target = "volume", points = { { 0, -6 }, { 8, 0 } } })
     api.lane_add(parts[1].id, { target = "pan" })
@@ -112,6 +143,12 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
   rows[#rows + 1] = { "block", "j" }
   rows[#rows + 1] = { "block j", "w" }
   rows[#rows + 1] = { "block j", "j" }
+  rows[#rows + 1] = { "inside", "j" }
+  rows[#rows + 1] = { "inside", "w" }
+  rows[#rows + 1] = { "inside j", "k" }
+  rows[#rows + 1] = { "inside timefold", "w" }
+  rows[#rows + 1] = { "inner", "j" }
+  rows[#rows + 1] = { "inner", "w" }
   for _, row in ipairs(rows) do
     local first, keys = "", row
     if type(row) == "table" then
@@ -129,6 +166,7 @@ test("a move of the cursor alone draws its frame with no whole frame of Lua", fu
     local calls = T.input(keys)
     local what = first .. " " .. keys .. ": no whole frame, one frame of the move"
     eq({ calls.render, api.ui_frames().moved - before }, { 0, 1 }, what)
+    if first:match("^in") then eq(calls.key, 0, first .. " " .. keys .. ": the kernel takes the key") end
   end
 end)
 

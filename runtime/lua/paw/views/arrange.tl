@@ -2884,10 +2884,10 @@ function view:operator_shown(): boolean
 end
 
 --- Whether the window of `F` can draw a move of the cursor alone on its
---- cells: the kernel paints its rows and the folds over them, no scope or
---- layer changes what a row shows, and the mode is normal.
+--- cells: the kernel paints its rows and the folds over them, no layer
+--- changes what a row shows, and the mode is normal.
 local function moves_alone(self: Arrange, F: Frame): boolean
-  return F.kernel_band and not paw.scope.span() and not layered(self) and paw.keymap.mode == "n"
+  return F.kernel_band and not layered(self) and paw.keymap.mode == "n"
 end
 
 --- Whether the rows of the window stay where the last whole frame put
@@ -3026,6 +3026,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   L.time.cursor = F.cursor_beat
   self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw)
   paint_ruler(F, self.geometry.ruler)
+  draw_scope_edges(F, paw.scope.span())
   time_folds_ruler(F)
   local cw = L.column.width
   if cw > 0 then

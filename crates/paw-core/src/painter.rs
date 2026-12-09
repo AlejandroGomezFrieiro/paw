@@ -72,8 +72,6 @@ pub(crate) enum Decline {
     BareNames,
     #[error("a clip of a take or source lane across a time fold")]
     FoldedLane,
-    #[error("a window of a subproject")]
-    Nested,
     #[error("a layer of an extension over the clips")]
     Layers,
     #[error("a take being made")]

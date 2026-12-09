@@ -15,6 +15,7 @@ use paw_scene::props::Jump;
 
 use crate::grid::{Grid, Rect, Style};
 use crate::model::InputChannels;
+use crate::model::nest::Timing;
 use crate::model::Id;
 
 use super::time::cell;
@@ -84,20 +85,23 @@ pub(crate) struct Playhead {
     /// The window follows the playhead (`paw.opt.follow`): it scrolls when
     /// the playhead leaves its time.
     pub follow: bool,
+    /// Where the beats of the window are in the song: a window of a
+    /// subproject draws the beat of the song at the beat of the window.
+    pub timing: Timing,
 }
 
 impl Playhead {
-    /// Whether the window must scroll to follow the playhead at the beat
-    /// `at`: it follows, and `at` is out of the time that it shows.
+    /// Whether the window must scroll to follow the playhead at the song's
+    /// beat `at`: it follows, and `at` is out of the time that it shows.
     pub(crate) fn left_behind(&self, at: f64) -> bool {
-        let at = Jump::view(&self.jumps, at);
+        let at = Jump::view(&self.jumps, self.timing.nest_beat(at));
         self.follow && (at < self.from || (at - self.from) * self.per >= f64::from(self.area.w))
     }
 
-    /// The column of the window that the beat `at` is in, or none when it
-    /// is out of the window.
+    /// The column of the window that the song's beat `at` is in, or none
+    /// when it is out of the window.
     pub(crate) fn column(&self, at: f64) -> Option<i32> {
-        let x = cell((Jump::view(&self.jumps, at) - self.from) * self.per);
+        let x = cell((Jump::view(&self.jumps, self.timing.nest_beat(at)) - self.from) * self.per);
         (x >= 0 && x < self.area.w && at >= 0.0).then_some(x)
     }
 
@@ -120,7 +124,7 @@ impl Playhead {
         }))
     }
 
-    /// Draw the playhead at the beat `at` on `grid`.
+    /// Draw the playhead at the song's beat `at` on `grid`.
     pub(crate) fn draw(&self, grid: &mut Grid, at: f64, styles: &dyn Fn(&str) -> Style) {
         let Some(x) = self.column(at) else { return };
         for piece in self.pieces(x) {
@@ -368,7 +372,7 @@ mod tests {
     fn playhead() -> Playhead {
         let area = Rect { x: 10, y: 0, w: 20, h: 8 };
         let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)], names: Vec::new(), curve: false }, Crossed { y: 5, h: 1, covered: vec![(4, 8)], names: Vec::new(), curve: false }];
-        Playhead { area, clip: area, from: 0.0, per: 2.0, jumps: Vec::new(), rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true }
+        Playhead { area, clip: area, from: 0.0, per: 2.0, jumps: Vec::new(), rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true, timing: Timing::Shift(0.0) }
     }
 
     #[test]

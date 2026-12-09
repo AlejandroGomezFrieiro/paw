@@ -12,6 +12,7 @@ use paw_scene::props::Jump;
 
 use crate::grid::{KernelPart, Rect, Style};
 use crate::model::graph::Routes;
+use crate::model::nest::Timing;
 use crate::model::{Id, Project};
 use crate::session::short_device_name;
 use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
@@ -374,9 +375,11 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let sources = Sources {
         look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes, places: &places,
     };
-    let lines = axis.grid_lines(session.doc.project.tempo_map(), i32::from(paint.timeline_width));
+    let clock = map.time.clock(&session.doc.project);
+    let timing = clock.timing();
+    let lines = axis.grid_lines(clock.bars(session.doc.project.tempo_map()), i32::from(paint.timeline_width));
     let transport = &session.transport;
-    let looped = (transport.loop_enabled && transport.loop_end > transport.loop_start).then_some((transport.loop_start, transport.loop_end));
+    let looped = (transport.loop_enabled && transport.loop_end > transport.loop_start).then(|| (timing.nest_beat(transport.loop_start), timing.nest_beat(transport.loop_end)));
     let chosen: HashMap<Id, Member> = paint.chosen.iter().map(|c| (c.clip, if c.primary { Member::Primary } else { Member::Member })).collect();
     let timeline = Timeline {
         axis,
@@ -424,7 +427,7 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let live = show_meters(sh, meters, overlays);
     let crossed = crossed(&painted);
     let timeline = Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) };
-    let playhead = PlayheadBase { area: timeline, clip, from: axis.origin(), per: axis.zoom(), jumps: folds.clone(), rows: crossed, glyph: look.playhead, cap: look.cap };
+    let playhead = PlayheadBase { area: timeline, clip, from: axis.origin(), per: axis.zoom(), jumps: folds.clone(), rows: crossed, glyph: look.playhead, cap: look.cap, timing };
     if overlays != Overlays::Kept {
         sh.screen.last_over.borrow_mut().insert(paint.window, LastOver { heads: heads_over, playhead });
     }
@@ -671,13 +674,14 @@ struct PlayheadBase {
     rows: Vec<Crossed>,
     glyph: char,
     cap: char,
+    timing: Timing,
 }
 
 impl PlayheadBase {
     /// The playhead, with the columns of the labels of the ruler.
     fn with_labels(self, labels: Vec<[i32; 2]>, follow: bool) -> Playhead {
-        let PlayheadBase { area, clip, from, per, jumps, rows, glyph, cap } = self;
-        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow }
+        let PlayheadBase { area, clip, from, per, jumps, rows, glyph, cap, timing } = self;
+        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow, timing }
     }
 }
 

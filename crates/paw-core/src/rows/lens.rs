@@ -2,10 +2,14 @@
 //! and the parts that it shows later than their beats. The edits of the
 //! kernel on the beats of a window read it here (`paw.time.window`).
 
+use std::rc::Rc;
+
+use paw_types::TempoMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::session::Session;
+use crate::model::nest::Timing;
 use crate::model::{Id, Project};
 use crate::tempo_api::NestTime;
 
@@ -28,6 +32,40 @@ impl WindowTime {
     /// fold of time. A scroll by bars needs it.
     pub(crate) fn bars_origin(self) -> Option<f64> {
         (self.clip.is_none() && !self.folds).then_some(self.origin)
+    }
+
+    /// The clock of the window in `project`: the own time of the block
+    /// `clip` when its subproject has one, else the song's map from `origin`.
+    pub(crate) fn clock(self, project: &Project) -> WindowClock {
+        WindowClock { own: self.clip.and_then(|clip| NestTime::of(project, clip)), origin: self.origin }
+    }
+}
+
+/// The map that a window counts its bars and seconds in, and where the
+/// beats of the window are in the song (`paw.time` of the window).
+pub(crate) struct WindowClock {
+    own: Option<Rc<NestTime>>,
+    origin: f64,
+}
+
+impl WindowClock {
+    /// The map of the bars of the window, and the beat of that map at
+    /// beat 0 of the window: the own map from 0, else `song` from the
+    /// origin of the window.
+    pub(crate) fn bars<'a>(&'a self, song: &'a TempoMap) -> (&'a TempoMap, f64) {
+        match &self.own {
+            Some(own) => (&own.map, 0.0),
+            None => (song, self.origin),
+        }
+    }
+
+    /// Where the beats of the window are in the song: the beat of the
+    /// window of a beat of the song is `nest_beat` (`paw.time.local_beat`).
+    pub(crate) fn timing(&self) -> Timing {
+        match &self.own {
+            Some(own) => own.timing.clone(),
+            None => Timing::Shift(self.origin),
+        }
     }
 }
 
@@ -107,12 +145,9 @@ impl Session {
     /// the time of the window (`paw.time.seconds`).
     pub(crate) fn window_seconds(&self, time: WindowTime, beats: f64, at: f64) -> f64 {
         let project = &self.doc.project;
-        let own = time.clip.and_then(|clip| NestTime::of(project, clip));
-        let map = match &own {
-            Some(own) => &own.map,
-            None => &**project.tempo_map(),
-        };
-        let at = at + time.origin;
+        let clock = time.clock(project);
+        let (map, origin) = clock.bars(project.tempo_map());
+        let at = at + origin;
         map.seconds(at + beats) - map.seconds(at)
     }
 }

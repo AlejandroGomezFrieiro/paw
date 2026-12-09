@@ -17,7 +17,6 @@
 local api = require("paw.api")
 local keymap = require("paw.keymap")
 local options = require("paw.options")
-local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type CursorModule = require("paw.cursor")
@@ -49,17 +48,15 @@ local record M
 end
 
 --- True when the kernel can take the keys of the arrange view: it has
---- the keyboard, with no float, no hover and no grab, no bound of time and
---- no part that a pinned window gives in place of the cursor. The kernel
---- reads the rows, the folds of time and the blocks of its window from the
---- row map. While the window folds time or has a closed block, it moves
---- the cursor and gives the operators, the edits and visual mode to Lua.
+--- the keyboard, with no float, no hover and no grab, and no part that a
+--- pinned window gives in place of the cursor. The kernel reads the rows,
+--- the folds of time, the blocks and the time of the scope of its window
+--- from the row map. While the window folds time, has a closed block or
+--- shows a scope with an end in time, it moves the cursor and gives the
+--- operators, the edits and visual mode to Lua.
 local function plain_arrange(): boolean
   local ui = paw.ui
   if ui.focused ~= "arrange" or ui.float or ui.hovered or ui.grabber then
-    return false
-  end
-  if timegrid.bounds and timegrid.bounds() then
     return false
   end
   return not (paw.cursor.lens and paw.cursor.lens())

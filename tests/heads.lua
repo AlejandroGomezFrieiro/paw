@@ -852,6 +852,117 @@ test("the painter of the kernel draws a subproject in place as the view draws it
   end
 end)
 
+--- The song of `nest_song` with a subproject inside the subproject:
+--- Bridge holds Hold, which plays the subproject Inner from beat 2 of
+--- Bridge for 4 beats. Inner holds Deep, with notes.
+local function deep_song()
+  local parts = nest_song()
+  local api = paw.api
+  parts.inner = api.nest_add({ name = "Inner", length = 8 })
+  parts.Deep = api.part_add({ name = "Deep", nest = parts.inner })
+  api.clip_add(
+    parts.Deep,
+    { name = "deep", start = 0, length = 3, notes = { { pitch = 64, start = 0.5, length = 2 } } }
+  )
+  parts.Hold = api.part_add({ name = "Hold", nest = parts.nest })
+  api.clip_add(parts.Hold, { name = "Inner", nest = parts.inner, start = 2, length = 4 })
+  paw.flush()
+  return parts
+end
+
+--- Put the state of `case` that the window of a subproject shows, each
+--- field to its value or its default: the size, the zoom, the glyphs, the
+--- song's meter, the own time of Bridge, the loop, the playhead, the fold
+--- of parts, the time fold, the group, then the subprojects that the
+--- window enters (Bridge by the block at `block`, then Inner at `depth`
+--- 2), the cursor and the scroll. The group stays from the first case
+--- that names one, so those cases come last.
+local function nested_case(case, parts)
+  local api = paw.api
+  paw.opt.part_height, paw.opt.zoom, paw.opt.ascii = case.height or 3, case.zoom or 2, case.ascii == true
+  paw.scope.widen(true)
+  paw.folds.clear()
+  if case.meter then
+    paw.tempo.set_points({ { beat = 0, bpm = 120 } }, { { beat = 0, num = 3, den = 4 } })
+  else
+    paw.tempo.set_points({ { beat = 0, bpm = 120 } }, { { beat = 0, num = 4, den = 4 } })
+  end
+  api.nest_set(parts.nest, {
+    tempo = case.own and { mode = "own", points = { { beat = 0, bpm = 90 } } } or { mode = "follow" },
+    meter = case.own and { mode = "own", changes = { { beat = 0, num = 5, den = 4 } } } or { mode = "follow" },
+  })
+  paw.transport.loop_enabled = case.loop ~= nil
+  if case.loop then
+    paw.transport.loop_start, paw.transport.loop_end = case.loop[1], case.loop[2]
+  end
+  T.keys("<Esc><Esc>")
+  paw.cursor.set_part(parts.Row)
+  paw.cursor.set_beat(case.block or 5)
+  T.keys("znn")
+  if case.depth == 2 then
+    paw.cursor.set_part(parts.Hold)
+    paw.cursor.set_beat(3)
+    T.keys("znn")
+  end
+  if case.group and not parts.Duo then
+    parts.Duo = paw.groups.make({ paw.part(parts.Piano), paw.part(parts.Bass) }, "Duo")
+  end
+  if parts.Duo then paw.groups.fold(parts.Duo, case.group == "folded") end
+  if case.fold then
+    paw.folds.make({ kind = "range", from = 0, to = 16, parts = { parts.Piano, parts.Bass }, name = "Pair" })
+  end
+  if case.time_fold then paw.folds.make({ kind = "range", from = case.time_fold[1], to = case.time_fold[2] }) end
+  local cursor = case.cursor or { case.depth == 2 and "Deep" or "Piano", 0 }
+  paw.cursor.set_part(parts[cursor[1]])
+  paw.cursor.set_beat(cursor[2])
+  paw.ui.views:get("arrange").scroll = case.scroll or 0
+  api.transport_seek(case.playhead or 400)
+  paw.flush()
+  T.settle()
+end
+
+test("the painter of the kernel draws the window of a subproject as the view draws it, cell for cell", function()
+  local parts = deep_song()
+  T.after(function()
+    paw.scope.widen(true)
+    paw.folds.clear()
+    paw.transport.loop_enabled = false
+    paw.api.transport_seek(0)
+    paw.opt.ascii = false
+    paw.ui.views:get("arrange").kernel_paints = true
+  end)
+  local cases = {
+    { name = "inside Bridge", width = 120 },
+    { name = "inside Bridge by its second block", width = 120, block = 17 },
+    { name = "inside Bridge in a song of 3/4", width = 120, meter = true },
+    { name = "inside Bridge with its own tempo and meter", width = 120, own = true, meter = true },
+    { name = "inside Bridge, scrolled, the cursor on Bass", width = 100, scroll = 3, cursor = { "Bass", 3 } },
+    { name = "inside Bridge in ascii", width = 60, height = 2, zoom = 1.5, ascii = true },
+    { name = "inside Bridge with a loop and the playhead", width = 120, loop = { 6, 10 }, playhead = 7 },
+    { name = "inside Bridge with a closed fold of its parts", width = 120, fold = true },
+    {
+      name = "inside Bridge with a time fold and the cursor on it",
+      width = 120,
+      time_fold = { 1, 3 },
+      cursor = { "Piano", 2 },
+    },
+    { name = "inside Inner", width = 120, depth = 2 },
+    { name = "inside Inner with its own time above it", width = 120, depth = 2, own = true, meter = true },
+    { name = "inside Inner with a time fold", width = 120, depth = 2, time_fold = { 1, 2 } },
+    { name = "inside Bridge with a group", width = 120, group = "open" },
+    { name = "inside Bridge with a folded group", width = 120, group = "folded" },
+  }
+  for _, case in ipairs(cases) do
+    nested_case(case, parts)
+    local lua, kernel, declined = frames(case.width)
+    eq(declined, nil, "what the painter declines " .. case.name)
+    eq(kernel.text, lua.text, "the text " .. case.name)
+    eq(kernel.cells, lua.cells, "the cells " .. case.name)
+    eq(kernel.hits, lua.hits, "the cells of the heads that a press reaches " .. case.name)
+    eq(kernel.caret, lua.caret, "the cursor on the screen " .. case.name)
+  end
+end)
+
 -- A kind of part whose head wishes for the rows of the test's state, has
 -- a key `\x` that writes in the state, and a line of text. The test gives
 -- the state in `package.loaded.heads_test`.

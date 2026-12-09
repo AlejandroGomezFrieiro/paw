@@ -121,8 +121,21 @@ local function cursor_row()
   T.after(function() paw.ruler.remove("frames_cursor") end)
 end
 
+--- Enter a subproject that part A plays at beat 4, with two parts.
+local function inside()
+  local nest = api.nest_add({ name = "Bridge", length = 16 })
+  for _, name in ipairs({ "Piano", "Bass" }) do
+    api.clip_add(api.part_add({ name = name, nest = nest }), { start = 2, length = 4 })
+  end
+  api.clip_add(paw.cursor.part_id(), { nest = nest, start = 6 })
+  paw.flush()
+  paw.cursor.set_beat(7)
+  T.keys("znn")
+end
+
 test("frames: a move of the cursor on the frame on the screen is the frame drawn whole", function()
   local cases = {
+    { "inside a subproject", "jw", 2, inside },
     { "an edit", "ddj", 1 },
     { "an undo", "ddkuj", 2 },
     {
