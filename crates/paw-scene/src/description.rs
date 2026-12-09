@@ -89,6 +89,11 @@ pub struct ViewDescription {
     /// The scale of the height of a waveform (`paw.opt.wave_scale`).
     #[serde(default, skip_serializing_if = "WaveScale::is_linear")]
     pub wave_scale: WaveScale,
+    /// The rows over and under the rows of a view of pitches, by name:
+    /// `ruler`, `velocity`, a controller, `takes`, `legend`. A window shows
+    /// those that its clip and its state ask for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<String>,
 }
 
 /// How tall a waveform draws a sample: `linear` in its size, `db` in
@@ -115,6 +120,9 @@ impl WaveScale {
 pub enum Rows {
     /// A row for each part of the project.
     Parts,
+    /// A row for each pitch, from the highest down, with the folds of the
+    /// window (the piano roll).
+    Pitches,
 }
 
 impl ViewDescription {
@@ -237,6 +245,8 @@ pub enum Content {
     Chips { items: Vec<String> },
     /// Time from left to right, with what the lane holds.
     Timeline { lane: String },
+    /// The keys of a keyboard on its side, one for each row of pitch.
+    Keys,
 }
 
 impl Content {
@@ -246,6 +256,7 @@ impl Content {
             Content::Stripe => "stripe",
             Content::Chips { .. } => "chips",
             Content::Timeline { .. } => "timeline",
+            Content::Keys => "keys",
         }
     }
 }
@@ -284,6 +295,8 @@ pub enum Widget {
     Chips,
     /// Time from left to right, with what `lane` holds.
     Timeline,
+    /// The keys of a keyboard on its side, one for each row of pitch.
+    Keys,
 }
 
 /// A column as Lua writes it: a `field` or a `widget`, and the keys that
@@ -346,6 +359,7 @@ impl ViewColumn {
             (None, Some(Widget::Stripe)) => Content::Stripe,
             (None, Some(Widget::Chips)) => Content::Chips { items: self.items.take().ok_or(ContractError::NoChips)? },
             (None, Some(Widget::Timeline)) => Content::Timeline { lane: self.lane.take().ok_or(ContractError::NoLane)? },
+            (None, Some(Widget::Keys)) => Content::Keys,
         };
         let unused = [
             ("format", self.format.is_some(), "a `field`"),
@@ -442,6 +456,7 @@ impl From<Column> for ViewColumn {
             Content::Stripe => spec.widget = Some(Widget::Stripe),
             Content::Chips { items } => (spec.widget, spec.items) = (Some(Widget::Chips), Some(items)),
             Content::Timeline { lane } => (spec.widget, spec.lane) = (Some(Widget::Timeline), Some(lane)),
+            Content::Keys => spec.widget = Some(Widget::Keys),
         }
         match column.size {
             Size::Fit => {}

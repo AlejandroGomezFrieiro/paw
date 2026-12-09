@@ -88,6 +88,12 @@ pub(crate) struct Playhead {
     /// Where the beats of the window are in the song: a window of a
     /// subproject draws the beat of the song at the beat of the window.
     pub timing: Timing,
+    /// The beats of the song where it shows, both included: the piano
+    /// roll shows it over its clips alone. None: at each beat.
+    pub bounds: Option<(f64, f64)>,
+    /// The cells of the area that the line goes under: the notes of a
+    /// piano roll, which draws its playhead before its notes.
+    pub under: Vec<Rect>,
 }
 
 impl Playhead {
@@ -102,7 +108,8 @@ impl Playhead {
     /// when it is out of the window.
     pub(crate) fn column(&self, at: f64) -> Option<i32> {
         let x = cell((Jump::view(&self.jumps, self.timing.nest_beat(at)) - self.from) * self.per);
-        (x >= 0 && x < self.area.w && at >= 0.0).then_some(x)
+        let inside = self.bounds.is_none_or(|(lo, hi)| at >= lo && at <= hi);
+        (x >= 0 && x < self.area.w && at >= 0.0 && inside).then_some(x)
     }
 
     /// The pieces of the line in the column `x`, as the arrange view
@@ -133,8 +140,11 @@ impl Playhead {
                 (true, 0) => Some(self.cap),
                 (true, _) => Some(self.glyph),
             };
-            let rect = Rect { x: self.area.x + x, y: self.area.y + piece.y, w: 1, h: piece.h };
-            grid.fill(self.clip, rect, glyph, styles(piece.style));
+            let style = styles(piece.style);
+            let shown = |y: &i32| piece.y == 0 || !self.under.iter().any(|cell| cell.contains(x, *y));
+            for y in (piece.y..piece.y + piece.h).filter(shown) {
+                grid.fill(self.clip, Rect { x: self.area.x + x, y: self.area.y + y, w: 1, h: 1 }, glyph, style);
+            }
         }
     }
 }
@@ -372,7 +382,7 @@ mod tests {
     fn playhead() -> Playhead {
         let area = Rect { x: 10, y: 0, w: 20, h: 8 };
         let rows = vec![Crossed { y: 2, h: 3, covered: vec![(4, 8)], names: Vec::new(), curve: false }, Crossed { y: 5, h: 1, covered: vec![(4, 8)], names: Vec::new(), curve: false }];
-        Playhead { area, clip: area, from: 0.0, per: 2.0, jumps: Vec::new(), rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true, timing: Timing::Shift(0.0) }
+        Playhead { area, clip: area, from: 0.0, per: 2.0, jumps: Vec::new(), rows, labels: vec![(6, 9)], glyph: '|', cap: 'v', follow: true, timing: Timing::Shift(0.0), bounds: None, under: Vec::new() }
     }
 
     #[test]
@@ -417,6 +427,22 @@ mod tests {
         assert_eq!(columns, [None, Some(0), Some(4), Some(19), None], "the columns of the beats");
         let behind: Vec<_> = beats.into_iter().map(|at| playhead.left_behind(at)).collect();
         assert_eq!(behind, [true, false, false, false, true], "where the window scrolls");
+        let bounded = Playhead { bounds: Some((1.0, 3.0)), ..playhead };
+        let columns: Vec<_> = [0.5, 1.0, 3.0, 3.5].into_iter().map(|at| bounded.column(at)).collect();
+        assert_eq!(columns, [None, Some(2), Some(6), None], "a playhead over the beats of its clips alone");
+    }
+
+    #[test]
+    fn the_playhead_of_a_roll_goes_under_its_notes() {
+        let area = Rect { x: 0, y: 0, w: 3, h: 5 };
+        let rows = vec![Crossed { y: 1, h: 4, covered: Vec::new(), names: Vec::new(), curve: false }];
+        let under = vec![Rect { x: 1, y: 2, w: 2, h: 2 }];
+        let playhead = Playhead { area, clip: area, from: 0.0, per: 1.0, jumps: Vec::new(), rows, labels: Vec::new(), glyph: '|', cap: 'v', follow: false, timing: Timing::Shift(0.0), bounds: None, under };
+        let mut grid = Grid::new(3, 5);
+        playhead.draw(&mut grid, 1.0, &|_| Style::default());
+        let cells = grid.cells_at(1, 0, 1, 5);
+        let column: String = cells.cells.iter().map(|cell| cell.ch).collect();
+        assert_eq!(column, "v|  |", "the line stops on the lines of the note");
     }
 
     #[test]

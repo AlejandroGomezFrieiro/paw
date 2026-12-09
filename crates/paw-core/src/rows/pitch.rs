@@ -27,7 +27,7 @@ const ALWAYS: u8 = 60;
 
 /// A row of the roll: the pitch `pitch` (`count` 1), or a gap row of
 /// `count` hidden pitches from `pitch` down.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 pub(crate) struct PitchRow {
     pub pitch: u8,
     pub count: u8,

@@ -771,6 +771,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         messages::signatures,
         midi::signatures,
         painter::signatures,
+        roll_paint::signatures,
         parts::signatures,
         pick::signatures,
         project::signatures,
@@ -823,6 +824,7 @@ mod jumps;
 mod keymap;
 mod registers;
 mod roll;
+mod roll_paint;
 mod rows;
 mod arrange;
 mod screen;
@@ -870,6 +872,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     undo::install(lua, &api, shared)?;
     views::install(lua, &api, shared)?;
     painter::install(lua, &api, shared)?;
+    roll_paint::install(lua, &api, shared)?;
     frame::install(lua, &api, shared)?;
     view_state::install(lua, &api, shared)?;
     pick::install(lua, &api, shared)?;

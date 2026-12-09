@@ -644,7 +644,7 @@ fn show_meters(sh: &Shared, meters: Vec<LiveOverlay>, overlays: Overlays) -> usi
 
 /// Draw `overlay` as a live part of the screen when the screen lists its
 /// live parts (`live`), else as cells. True when it is a live part.
-fn show_live(sh: &Shared, overlay: LiveOverlay, live: bool) -> bool {
+pub(super) fn show_live(sh: &Shared, overlay: LiveOverlay, live: bool) -> bool {
     let area = overlay.area();
     if live {
         return sh.draw_kernel_part(KernelPart::Overlay(Arc::new(overlay)), area);
@@ -681,7 +681,7 @@ impl PlayheadBase {
     /// The playhead, with the columns of the labels of the ruler.
     fn with_labels(self, labels: Vec<[i32; 2]>, follow: bool) -> Playhead {
         let PlayheadBase { area, clip, from, per, jumps, rows, glyph, cap, timing } = self;
-        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow, timing }
+        Playhead { area, clip, from, per, jumps, rows, labels: labels.into_iter().map(|[from, to]| (from, to)).collect(), glyph, cap, follow, timing, bounds: None, under: Vec::new() }
     }
 }
 
@@ -740,6 +740,18 @@ functions! {
             kept.remove(&paint.window);
         }
         Ok(painted)
+    }
+    /// The color of the part `part` (`#rrggbb`): its own color, else the
+    /// color of the master for the master, else the color of its group,
+    /// else the color of its place in the part list, from the colors of
+    /// the theme that `hue_palette` gave. Nil for no such part, and before
+    /// the palette.
+    fn part_colour(_, sh, part: Id) -> Option<String> {
+        let session = sh.session.borrow();
+        let hues = sh.screen.hues.borrow();
+        let project = &session.doc.project;
+        let colour = hues.theme().zip(project.part(part)).and_then(|((theme, master), part)| crate::painter::part_colour(project, part, theme, Some(master)));
+        Ok(colour.map(str::to_owned))
     }
     /// What the part `part` takes in, in a few words, as its head names
     /// it: `UR22mkII · 1/2` for audio, `MIDI · Keystation · ch 1` for MIDI
@@ -825,6 +837,7 @@ functions! {
         if changed {
             sh.screen.kept_cells.borrow_mut().clear();
             sh.screen.painter.borrow_mut().forget();
+            sh.screen.roll.borrow_mut().forget();
             sh.screen.kept_windows.borrow_mut().clear();
             super::ask_redraw(&sh);
         }

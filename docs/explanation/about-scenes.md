@@ -160,6 +160,16 @@ line that closes them. The kernel keeps what it drew until an edit, a scroll or 
 zoom changes what the row shows. The screen still comes from the Lua code
 for now.
 
+The piano roll has its description in
+`runtime/lua/paw/views/pianoroll_description.tl`: a row for each pitch,
+the keys of a keyboard at the left, and the notes along time. The kernel
+draws the keys, the grid with its folds of pitch, and the notes of the
+clips that the roll edits, with the cursor and the playhead over them. A
+key that only moves the cursor then draws the title, the ruler and the
+cells that the kernel keeps again, not the whole roll. When the roll shows more than that, for
+example the lanes of velocity under the grid, the notes of other parts or
+a stack that changes what plays, the Lua code draws the whole roll.
+
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a
 surface that a view draws itself all end up as a scene. `paw-scene` also

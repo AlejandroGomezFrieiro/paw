@@ -73,11 +73,15 @@ local record Buf is contracts.Buf
   hit: function(self: Buf, x: number, y: number, w: number, h: number, action: contracts.HitAction)
   plane: function(self: Buf, x: number, y: number, w: number, h: number, opts: contracts.PlaneOptions): contracts.Plane
   columns: function(self: Buf, widths: {integer | string}, gap?: integer): Buf...
+  --- How many times a buffer wrote text or filled cells: a view finds
+  --- whether a step of its draw wrote anything.
+  writes: integer
 end
 
 -- The class is the metatable of its buffers, as in Lua.
 local Meta = Buf as metatable<Buf>
 Meta.__index = Buf
+Buf.writes = 0
 
 local function new(
   x: integer, y: integer, width: integer, height: integer, cx: integer, cy: integer, cw: integer, ch: integer
@@ -93,6 +97,7 @@ end
 --- Write `text` at column `x`, row `y` of this buffer in highlight group
 --- `style`, clipped to the buffer. Returns the number of columns written.
 function Buf:text(x: number, y: number, text: string, style?: contracts.Style): integer
+  Buf.writes = Buf.writes + 1
   if style is string then
     local id = style_ids[style] or style_id(style)
     return grid_text(self.x + x, self.y + y, text, id, self.cx, self.cy, self.cw, self.ch)
@@ -116,6 +121,7 @@ end
 
 --- Fill a `w` by `h` area at `x`, `y` with `char` in `style`, clipped.
 function Buf:fill(x: number, y: number, w: number, h: number, char?: string, style?: contracts.Style)
+  Buf.writes = Buf.writes + 1
   if style is string then
     local id = style_ids[style] or style_id(style)
     grid_fill(self.x + x, self.y + y, w, h, char, id, self.cx, self.cy, self.cw, self.ch)

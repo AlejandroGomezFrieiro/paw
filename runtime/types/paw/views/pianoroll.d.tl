@@ -164,6 +164,9 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   frame: Frame
   ghost_take: integer
   look: Look
+  kernel_paints: boolean
+  kernel_declined: string
+  moves: Frame
 
   tools: {ToolEntry}
   key_scopes: {KeyScope}

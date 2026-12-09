@@ -1,0 +1,126 @@
+use std::collections::{BTreeMap, HashMap};
+
+use paw_scene::description::{Rows, ViewDescription, WaveScale};
+
+use super::*;
+
+/// The look in plain text.
+fn look() -> RollLook {
+    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v")];
+    let glyphs: BTreeMap<String, String> = glyphs.into_iter().map(|(name, glyph)| (name.to_owned(), glyph.to_owned())).collect();
+    let description = ViewDescription { rows: Rows::Pitches, columns: Vec::new(), layers: Vec::new(), status: Vec::new(), glyphs, hues: Vec::new(), ascii: true, wave_scale: WaveScale::Linear, bands: Vec::new() };
+    RollLook::of(&description).expect("a look")
+}
+
+/// Each highlight group as a colour of its own: the cells then name their
+/// group.
+fn styles(name: &str) -> Style {
+    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor"]
+        .iter()
+        .position(|known| *known == name)
+        .map_or(99, |at| u8::try_from(at).unwrap_or(99));
+    Style { fg: Some(paw_scene::cells::Color::Indexed(index)), ..Style::default() }
+}
+
+/// The text of `cells`, a line for each row.
+fn text(cells: &Cells) -> Vec<String> {
+    cells.cells.chunks(usize::from(cells.width)).map(|row| row.iter().map(|cell| cell.ch).collect()).collect()
+}
+
+/// The rows from pitch 62 down to 59, with 61 and 60 folded into a gap
+/// row.
+const ROWS: [PitchRow; 3] = [PitchRow { pitch: 62, count: 1 }, PitchRow { pitch: 61, count: 2 }, PitchRow { pitch: 59, count: 1 }];
+
+fn grid<'a>(bars: &'a [(i32, bool)], steps: Option<&'a [i32]>) -> RollGrid<'a> {
+    RollGrid { rows: &ROWS, per: 1, width: 12, lines: 3, axis: TimeAxis::plain(0.0, 2.0), bars, steps, clips: (2, 10) }
+}
+
+#[test]
+fn each_row_of_the_grid_draws_as_the_roll_draws_it() {
+    let note = |x: i32, w: i32, late: bool, label: &str| PlacedNote { x, y: 0, w, label: label.into(), late, style: "note".into(), clip: 1, place: 1 };
+    let bars = [(0, true), (4, false)];
+    let steps = [2, 6];
+    let cells = grid(&bars, Some(&steps)).cells(&[note(5, 6, false, "D4"), note(11, 2, true, "D4")], &look(), &styles);
+    let want = ["| . :[D4   (", "~ ~ ~ ~ ~ ~ ", "| . : .     "];
+    let got = text(&cells);
+    assert_eq!(got[1], want[1], "a gap row: dots every two columns, no lines");
+    assert_eq!(got[2], want[2], "a white row: the steps, then the bar and the beat lines over them");
+    assert_eq!(got[0], want[0], "a note of six cells with its name, and a late note cut at the edge");
+    let fg = |x: usize, y: usize| cells.cells[y * 12 + x].fg;
+    let index = |name: &str| styles(name).fg.expect("a colour");
+    let rows = [(0, 2, "RollOutside"), (2, 2, "RollStep"), (0, 2, "RollOutside"), (11, 2, "RollOutside"), (5, 0, "note")];
+    for (x, y, group) in rows {
+        assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
+    }
+    let plain = grid(&bars, None).cells(&[], &look(), &styles);
+    assert_eq!(text(&plain)[2], "|   :       ", "no steps at a coarse zoom");
+    let tall = RollGrid { lines: 5, ..grid(&bars, None) }.cells(&[], &look(), &styles);
+    assert_eq!(tall.height, 3, "no cells under the last row: the view filled them");
+}
+
+#[test]
+fn a_note_goes_to_the_cells_of_its_edges_on_its_row() {
+    let grid = RollGrid { per: 2, ..grid(&[], None) };
+    let cases = [
+        (0.5, 1.0, 62, Spot::On(1, 0, 2), "a note on the top row"),
+        (0.0, 0.1, 59, Spot::On(0, 4, 1), "a short note takes one cell"),
+        (1.0, 1.0, 60, Spot::Folded, "a note in the gap row"),
+        (1.0, 1.0, 63, Spot::Off, "a note over the rows that show"),
+    ];
+    for (start, length, pitch, want, what) in cases {
+        assert_eq!(grid.spot(start, length, pitch), want, "{what}");
+    }
+    assert_eq!([0.25, 0.2].map(|start| grid.late(start)), [true, false], "a start in the second half of its cell is late");
+}
+
+#[test]
+fn each_line_of_the_keys_shows_its_key_as_the_keyboard_role_does() {
+    let rows = [PitchRow { pitch: 61, count: 1 }, PitchRow { pitch: 60, count: 1 }, PitchRow { pitch: 59, count: 1 }, PitchRow { pitch: 57, count: 2 }];
+    let names = HashMap::from([(59, "Kick drum".to_owned())]);
+    let keys = RollKeys { rows: &rows, per: 1, width: 6, lines: 4, cursor: 61, names: &names, sounding: &[60] };
+    let got = text(&keys.cells(&look(), &styles));
+    assert_eq!(got, ["C#4   ", "_C4__\u{2022}", "Kick~ ", "~2    "], "the cursor, a C with its line and a dot, a name, a gap row");
+}
+
+#[test]
+fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
+    let bars = [(0, true)];
+    let notes = [PlacedNote { x: 0, y: 0, w: 4, label: "D4".into(), late: false, style: "note".into(), clip: 1, place: 1 }];
+    let base = grid(&bars, None);
+    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, notes, look, revision, full);
+    let first = at(&base, &notes, &look(), 1, false);
+    let other_rows = [PitchRow { pitch: 62, count: 1 }];
+    let other_bars = [(1, true)];
+    let moved = [PlacedNote { x: 1, ..notes[0].clone() }];
+    let restyled = [PlacedNote { style: "Visual".into(), ..notes[0].clone() }];
+    let relabeled = [PlacedNote { label: "lo".into(), ..notes[0].clone() }];
+    let late = [PlacedNote { late: true, ..notes[0].clone() }];
+    let changes = [
+        (at(&RollGrid { rows: &other_rows, ..base }, &notes, &look(), 1, false), "the rows"),
+        (at(&RollGrid { per: 2, ..base }, &notes, &look(), 1, false), "the lines of a row"),
+        (at(&RollGrid { width: 13, ..base }, &notes, &look(), 1, false), "the width"),
+        (at(&RollGrid { lines: 2, ..base }, &notes, &look(), 1, false), "the lines"),
+        (at(&RollGrid { axis: TimeAxis::plain(1.0, 2.0), ..base }, &notes, &look(), 1, false), "the scroll"),
+        (at(&RollGrid { axis: TimeAxis::plain(0.0, 4.0), ..base }, &notes, &look(), 1, false), "the zoom"),
+        (at(&RollGrid { bars: &other_bars, ..base }, &notes, &look(), 1, false), "the bar lines"),
+        (at(&RollGrid { steps: Some(&[]), ..base }, &notes, &look(), 1, false), "the steps"),
+        (at(&RollGrid { clips: (0, 10), ..base }, &notes, &look(), 1, false), "the span of the clips"),
+        (at(&base, &moved, &look(), 1, false), "a note moved"),
+        (at(&base, &restyled, &look(), 1, false), "the style of a note"),
+        (at(&base, &relabeled, &look(), 1, false), "the label of a note"),
+        (at(&base, &late, &look(), 1, false), "a late start"),
+        (at(&base, &[], &look(), 1, false), "no notes"),
+        (at(&base, &notes, &RollLook { bar: "#".into(), ..look() }, 1, false), "a glyph"),
+        (at(&base, &notes, &look(), 2, false), "the revision of the look"),
+        (at(&base, &notes, &look(), 1, true), "24-bit colour"),
+    ];
+    for (changed, what) in changes {
+        assert_ne!(changed, first, "the stamp changes with {what}");
+    }
+    let mut painter = RollPainter::default();
+    let kept = [first, first, at(&base, &moved, &look(), 1, false), first];
+    for stamp in kept {
+        painter.grid(1, stamp, || base.cells(&notes, &look(), &styles));
+    }
+    assert_eq!(painter.made, 3, "a grid is made again only when its stamp changes");
+}

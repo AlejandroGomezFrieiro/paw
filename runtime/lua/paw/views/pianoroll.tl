@@ -49,6 +49,7 @@ local type TempoModule = require("paw.tempo")
 local type UiModule = require("paw.ui")
 
 local type Buf = contracts.Buf
+local BufClass = require("paw.buf")
 local type Portion = clips.Portion
 local opt = options.opt
 
@@ -349,6 +350,14 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   --- The look that `\m` chose, or nil for the look that the stacks of
   --- the clip give (paw/views/pianoroll_stack.tl).
   look: Look
+  --- The painter of the kernel draws the keys, the grid and the notes
+  --- when it can (`paw.api.roll_paint`). Only the parity tests turn it off.
+  kernel_paints: boolean
+  --- Why the painter declined the window in its last frame, or nil.
+  kernel_declined: string
+  --- The layout of the last whole frame, while a move of the cursor alone
+  --- can draw it again (`view:moved`).
+  moves: Frame
 
   -- What modules add.
   tools: {ToolEntry}
@@ -449,6 +458,7 @@ end
 -- What this module reads of the modules that draw on the roll and act on
 -- it: they name this module's types, so it cannot name theirs.
 local record RollDraw
+  active: function(): boolean
   hidden: function(clip: integer): {integer: boolean}
   controls_of: function(clip: objects.Clip): {types.Control}
   moves_of: function(clip: objects.Clip): clip_moves.Moves
@@ -848,7 +858,7 @@ function view.layer(name: string, order: number, paint: function(layer: Layer))
   provide(view.layers, name, paint and {order = order, paint = paint} as LayerEntry)
 end
 
-local function paint_layers(p: Layer)
+local function paint_layers(p: Layer, skip?: {string: boolean})
   local shared = editor.layer_list()
   local i = 1
   local function shared_until(order: number)
@@ -863,9 +873,11 @@ local function paint_layers(p: Layer)
   end
   for _, layer in ipairs(view.layers) do
     shared_until((layer.order or 0) - 1e-9)
-    local ok, err = pcall(layer.paint, p) as (boolean, string)
-    if not ok then
-      api.log("piano roll layer " .. layer.name .. ": " .. tostring(err), "warn")
+    if not (skip and skip[layer.name]) then
+      local ok, err = pcall(layer.paint, p) as (boolean, string)
+      if not ok then
+        api.log("piano roll layer " .. layer.name .. ": " .. tostring(err), "warn")
+      end
     end
   end
   shared_until(math.huge)
@@ -1774,6 +1786,184 @@ local function centered(buf: Buf, x: integer, y: integer, w: integer, h: integer
   end
 end
 
+--- The note grid of the window for the kernel: nil for a grid of frames
+--- or of seconds, which Lua walks.
+local function native_grid(): types.RollGrid
+  local g = view:time_grid()
+  local s = g.setting
+  if s.kind == "note" then
+    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
+  elseif s.kind == "bar" then
+    return {meter = g.meter as {types.GridMeter}}
+  end
+end
+
+--- The layers that the painter of the kernel draws or declines: the
+--- painter draws the notes, and a window with notes of other parts, of
+--- what plays or of a take behind them is drawn whole by the view.
+local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
+
+--- Why the painter of the kernel cannot draw the window of `f`, or nil.
+local function kernel_decline(self: PianoRoll, f: Frame, portions: {Portion}): string
+  if f.legend > 0 or #f.bands > 0 then
+    return "a band or a legend"
+  end
+  if f.geometry.vel > 0 then
+    return "lanes under the grid"
+  end
+  if #clips.context() > 0 then
+    return "notes of other parts"
+  end
+  local host = view.stack_host
+  if (host and host.look(self) ~= "notes") or self.ghost_take then
+    return "a stack or a take behind the notes"
+  end
+  if paw.roll_draw.active() then
+    return "notes being drawn"
+  end
+  if #view.row_providers > 0 then
+    return "rows that a module names"
+  end
+  if not native_grid() then
+    return "a grid of frames or seconds"
+  end
+  for _, portion in ipairs(portions) do
+    if next(paw.roll_draw.moves_of(portion.clip).owners) or (host and next(host.dropped(self, portion))) then
+      return "a bend or a dropped note"
+    end
+  end
+end
+
+--- Where the cursor and the ranges of visual mode are, for the painter
+--- of the kernel (`draw_cursor`). The note under the cursor shows it; the
+--- cells of the cursor show too in a selection, in insert mode and off
+--- the grid.
+local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderContext): types.RollCursorAt
+  local g = f.geometry
+  local rows, per, ax, tw = g.rows, g.per, g.axis, f.tw
+  local set = ctx.focused and selections.get()
+  local ranges: {types.RangeFill} = {}
+  for i, member in ipairs(set and set.family == "ranges" and set.members or {}) do
+    local selection = member.region
+    local x0 = math.max(0, ax:x_of(selection.c0))
+    local x1 = math.min(tw, ax:x_of(selection.c1))
+    local y0 = math.max(0, g.map:offset(math.floor(selection.r1)))
+    local y1 = math.min(rows - 1, g.map:offset(math.floor(selection.r0)))
+    if selection.kind == "line" then
+      x0, x1 = 0, tw
+    elseif selection.kind == "char" then
+      y0, y1 = 0, rows - 1
+    end
+    if x1 > x0 and y1 >= y0 then
+      local primary = #set.members > 1 and i == set.primary
+      ranges[#ranges + 1] = {
+        x = x0,
+        y = y0 * per,
+        w = x1 - x0,
+        h = (y1 - y0 + 1) * per,
+        style = primary and "VisualPrimary" or "Visual",
+      }
+    end
+  end
+  local _, under_place, under_portion = self:note_at(self.pitch, timegrid.beat(self.tick - f.origin))
+  local inserting = ctx.focused and paw.keymap.mode == "i"
+  local cx, cw, off = cursor_cells(self, f)
+  return {
+    pitch = self.pitch,
+    line = g.map:cursor_line(self.pitch),
+    x = cx,
+    w = cw,
+    style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor",
+    shown = not under_place or set ~= nil or inserting or off,
+    note = under_place and {clip = under_portion.id, place = under_place} or nil,
+    ranges = ranges,
+  }
+end
+
+--- The notes of the selection of visual mode, for the painter of the
+--- kernel (the layer `notes`).
+local function kernel_chosen(): {types.ChosenNote}
+  local set = paw.ui.focused == "pianoroll" and selections.get()
+  local first = set and set.kind == "note" and #set.members > 1 and set.members[set.primary].ref
+  local chosen: {types.ChosenNote} = {}
+  for clip, ids in pairs(selections.notes(set) or {}) do
+    for id in pairs(ids) do
+      chosen[#chosen + 1] = {clip = clip, id = id, primary = first and first.owner == clip and first.id == id or nil}
+    end
+  end
+  return chosen
+end
+
+--- Let the painter of the kernel draw the keys, the grid and the notes of
+--- the window, the cursor over them and the playhead (`paw.api.roll_paint`).
+--- Gives the notes that it drew, for their hits; nil when the view draws
+--- the window, with the reason in `kernel_declined`.
+local record Clipped
+  x: integer
+  y: integer
+  cx: integer
+  cy: integer
+  cw: integer
+  ch: integer
+end
+
+local function kernel_roll(
+  self: PianoRoll, buf: Buf, f: Frame, c: types.Clip, ctx: contracts.RenderContext, sounding: {integer}
+): {types.NoteDrawn}
+  self.kernel_declined = nil
+  local win = roll_window.window()
+  if not (self.kernel_paints and win) or paw.ui.scene_drawing then
+    return nil
+  end
+  local portions = clips.editable_portions(clips.portions())
+  local declined = kernel_decline(self, f, portions)
+  if declined then
+    self.kernel_declined = declined
+    return nil
+  end
+  local g = f.geometry
+  local b = buf as Clipped
+  local names: {types.KeyName} = {}
+  for pitch, name in pairs(paw.plugins.key_names(c.part)) do
+    names[#names + 1] = {pitch = pitch, name = name}
+  end
+  local list: {types.RollPortion} = {}
+  for i, portion in ipairs(portions) do
+    list[i] = {clip = portion.id, offset = portion.offset}
+  end
+  local cursor = kernel_cursor(self, f, ctx)
+  local painted = api.roll_paint(
+    {
+      window = win.id,
+      grid = {x = b.x + g.keys, y = b.y + g.head, w = f.tw, h = g.lines},
+      keys = g.keys,
+      ruler = b.y + 1 + f.tools,
+      clip = {x = b.cx, y = b.cy, w = b.cw, h = b.ch},
+      per = g.per,
+      zoom = g.zoom,
+      scroll = self.scroll,
+      start = c.start,
+      lo = f.lo,
+      hi = f.hi,
+      top = g.map:top(),
+      rows = g.rows,
+      time = native_grid(),
+      portions = list,
+      chosen = kernel_chosen(),
+      cursor = cursor,
+      names = names,
+      sounding = sounding,
+    },
+    paw.ui.live_drawing()
+  )
+  if painted.declined then
+    self.kernel_declined = painted.declined
+    return nil
+  end
+  paw.ui.kernel_live(painted.live)
+  return painted.notes
+end
+
 --- Draw the roll of the active clip, part by part, as the layout `f`
 --- places it. It reads the state of the window and changes none of it.
 local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: contracts.RenderContext, f: Frame)
@@ -1800,8 +1990,11 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   draw_title(self, buf, f, clip, c, ctx)
   local lines = draw_ruler(self, buf, f, clip, c)
   local roll = buf:sub(g.keys, g.head, f.tw, g.lines)
-  draw_rows(self, buf, roll, f, c, lines, sounding)
-  draw_playhead(self, buf, f, c)
+  local drawn = kernel_roll(self, buf, f, c, ctx, sounding)
+  if not drawn then
+    draw_rows(self, buf, roll, f, c, lines, sounding)
+    draw_playhead(self, buf, f, c)
+  end
 
   -- The grid as a plane: beats along from the left edge, a row a pitch
   -- down from the top. What the layers mark on it a window paints where
@@ -1848,7 +2041,19 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
     row = function(pitch: integer): integer return map:line(pitch) end,
     rank = function(pitch: integer): number return map:rank(pitch) end,
   }
-  paint_layers(L)
+  local writes = BufClass.writes
+  if drawn then
+    buf:hit(0, g.head, g.keys, g.lines, {kind = "keys"})
+    for _, n in ipairs(drawn) do
+      local hit: NoteHit = {
+        kind = "note", clip = n.clip, place = n.place, pitch = n.pitch, start = n.start, length = n.length
+      }
+      plane:hit(n.start, map:rank(n.pitch), n.length, 1, hit)
+    end
+    paint_layers(L, KERNEL_LAYERS)
+  else
+    paint_layers(L)
+  end
 
   if self.lane_host then
     self.lane_host.draw(self, buf, L, lines)
@@ -1856,7 +2061,9 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   if f.legend > 0 then
     self.stack_host.draw_legend(self, buf:sub(0, f.h - 1, f.w, 1))
   end
-  draw_cursor(self, roll, f, ctx, under_place)
+  if not drawn then
+    draw_cursor(self, roll, f, ctx, under_place)
+  end
   if #L.portions == 1 and c.note_count == 0 then
     local cursor_y = map:cursor_line(self.pitch)
     local above = cursor_y >= g.lines - cursor_y - g.per
@@ -1874,6 +2081,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
       }
     )
   end
+  self.moves = drawn and BufClass.writes == writes and paw.keymap.mode == "n" and f or nil
   if f.bar > 0 then
     draw_scrollbar(buf, f)
   end
@@ -1888,6 +2096,44 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   else
     draw_empty(buf, ctx)
   end
+end
+
+--- Draw a move of the cursor alone on the frame drawn last
+--- (`contracts.View.moved`): the title, the ruler, and the keys, the grid
+--- and the cursor that the kernel paints (`paw.api.roll_moved`). False
+--- when the window must be drawn whole: the kernel did not paint it, a
+--- layer drew on it, or the window scrolls.
+function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
+  local self = self as PianoRoll
+  local f = self.moves
+  self.moves = nil
+  local clip = self:clip()
+  local win = roll_window.window()
+  if not (f and clip and win and f.clip == clip.id and f.w == buf.width and f.h == buf.height) then
+    return false
+  end
+  local scroll, top = self.scroll, self.top
+  lay_rows(self, f)
+  keep_cursor(self, f, ctx)
+  if self.scroll ~= scroll or self.top ~= top then
+    return false
+  end
+  local c = clip:get()
+  draw_title(self, buf, f, clip, c, ctx)
+  draw_ruler(self, buf, f, clip, c)
+  local cursor = kernel_cursor(self, f, ctx)
+  local painted = api.roll_moved(
+    win.id,
+    {
+      cursor = cursor,
+      sounding = clips.sounding(timegrid.beat(self.tick - f.origin)),
+    }
+  )
+  if painted.declined then
+    return false
+  end
+  self.moves = f
+  return true
 end
 
 --- What a window of the roll shows besides what events announce (the
@@ -1907,6 +2153,7 @@ function view:stamp(ctx: contracts.RenderContext): string
       tostring(roll_window.zoom()),
       tostring(self.seen_jump == paw.keymap.jump_serial()),
       tostring(ctx.follower),
+      tostring(self.kernel_paints),
     } as {string | number},
     " "
   )
@@ -2027,17 +2274,7 @@ function view:move_row(drow: integer)
   end
 end
 
---- The note grid of the window for the kernel: nil for a grid of frames
---- or of seconds, which Lua walks.
-local function native_grid(): types.RollGrid
-  local g = view:time_grid()
-  local s = g.setting
-  if s.kind == "note" then
-    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
-  elseif s.kind == "bar" then
-    return {meter = g.meter as {types.GridMeter}}
-  end
-end
+view.kernel_paints = true
 
 --- What the kernel needs of the focused window of the roll to run its
 --- motions (paw/keymap/native.tl): nil while a float, a hover or a grab

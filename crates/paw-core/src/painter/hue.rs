@@ -47,6 +47,10 @@ pub(crate) struct HuePalette {
     shown_bg: HashMap<String, Shown>,
     /// The colors of a meter: unlit, low, middle and high.
     meter: [String; 4],
+    /// The colors that the parts with no color of their own take in turn,
+    /// by their place in the part list (`paw.theme.hues`).
+    #[serde(default)]
+    hues: Vec<String>,
 }
 
 /// The shades of each color that the kernel made, and the palette that
@@ -70,6 +74,12 @@ struct Shade {
 }
 
 impl Hues {
+    /// The colors that the parts take in turn and the color of the master,
+    /// from the palette. None before Lua gives the palette.
+    pub(crate) fn theme(&self) -> Option<(&[String], &str)> {
+        self.palette.as_ref().map(|palette| (&palette.hues[..], palette.dim.as_str()))
+    }
+
     /// Take a new palette, and make the shades of each color made before
     /// again with it. True when a group changed.
     pub(crate) fn set_palette(&mut self, palette: HuePalette, highlights: &mut Highlights) -> bool {
@@ -293,6 +303,7 @@ mod tests {
             shown_fg: HashMap::new(),
             shown_bg: HashMap::new(),
             meter: ["#202020".into(), "#00ff00".into(), "#ffff00".into(), "#ff0000".into()],
+            hues: Vec::new(),
         }
     }
 

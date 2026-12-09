@@ -2,7 +2,7 @@
 -- meters, sliders, small piano rolls and curves. Views and extensions share
 -- these so that everything on screen looks like part of the same program.
 --
---   local hue = paw.draw.part_hue(part, index)   -- highlight groups in the part's colour
+--   local hue = paw.draw.part_hue(part)          -- highlight groups in the part's colour
 --   local g = paw.draw.g                           -- the characters, ASCII under `paw.opt.ascii`
 --   buf:text(0, 0, g.stripe, hue.fg)
 --   paw.draw.meter(buf, x, y, width, peak)
@@ -454,6 +454,7 @@ function M.send_palette()
       shown_fg = fg,
       shown_bg = bg,
       meter = {c.bg_hl, c.meter_low, c.meter_mid, c.meter_high},
+      hues = theme.hues,
     }
   )
 end
@@ -489,34 +490,23 @@ function M.reset()
   M.send_palette()
 end
 
---- The color of the part `id` from its fields: its own `color`, whether it
---- is the `master`, and its place among the parts (`index`, from 1).
-function M.colour_of(id: integer, color: string, master: boolean, index: integer): string
-  if color and color:match("^#%x%x%x%x%x%x$") then
-    return color
-  end
-  if master then
-    return theme.palette.dim
-  end
-  -- A member of a group is in its group's colour, so a section reads as one.
-  local group = id and paw.groups and paw.groups.of(id)
-  if group then
-    local of = api.part_get(group)
-    return M.colour_of(of.id, of.color, of.master, of.index)
-  end
-  -- By its place in the list, which folding a group away does not change.
-  return theme.hues[((index or 1) - 1) % #theme.hues + 1]
+--- The color of the part `id`, by the one rule of the colors of parts
+--- (`paw.api.part_colour`): its own color, the dimmed color of the theme
+--- for the master, else the color of its group, else a color of the
+--- theme by its place in the part list. The first color of the theme for
+--- a part that the project does not hold.
+function M.colour_of(id: integer): string
+  return id and api.part_colour(id) or theme.hues[1]
 end
 
---- The color of a part: its own color if it has one. If not, a color of
---- the theme, by the place of the part in the part list.
-function M.part_colour(part: types.Part, index?: integer): string
-  return M.colour_of(part.id, part.color, part.master, part.index or index)
+--- The color of a part (`colour_of`).
+function M.part_colour(part: types.Part): string
+  return M.colour_of(part.id)
 end
 
---- The hue of the color of a part, from 0 to 360.
-function M.part_hue(part: types.Part, index?: integer): Hue
-  return M.hue(M.part_colour(part, index))
+--- The shades of the color of a part (`hue`).
+function M.part_hue(part: types.Part): Hue
+  return M.hue(M.part_colour(part))
 end
 
 --- The shade of a note by how hard it is played.
