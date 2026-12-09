@@ -81,6 +81,7 @@ local record schema
     "stripe"
     "chips"
     "timeline"
+    "keys"
     "strip"
     "meter"
   end
@@ -556,6 +557,7 @@ local record schema
 
   enum ViewRows
     "parts"
+    "pitches"
   end
 
   enum WaveScale
@@ -745,6 +747,12 @@ local record schema
 
   record ChosenClip
     clip: integer
+    primary: boolean
+  end
+
+  record ChosenNote
+    clip: integer
+    id: integer
     primary: boolean
   end
 
@@ -1388,6 +1396,7 @@ local record schema
   record HuePalette
     bg: string
     dim: string
+    hues: {string}
     line_hi: string
     meter: {string}
     shown_bg: {string: integer | string}
@@ -1467,6 +1476,11 @@ local record schema
   record KeyChange
     beat: number
     key: string
+  end
+
+  record KeyName
+    name: string
+    pitch: integer
   end
 
   record KindInfo
@@ -1905,6 +1919,19 @@ local record schema
     place: {integer}
     start: {number}
     velocity: {integer}
+  end
+
+  record NoteDrawn
+    clip: integer
+    length: number
+    pitch: integer
+    place: integer
+    start: number
+  end
+
+  record NoteKey
+    clip: integer
+    place: integer
   end
 
   record NoteRange
@@ -2466,6 +2493,14 @@ local record schema
     r1: integer
   end
 
+  record RangeFill
+    h: integer
+    style: string
+    w: integer
+    x: integer
+    y: integer
+  end
+
   record RecipeError
     line: integer
     message: string
@@ -2558,6 +2593,17 @@ local record schema
     part: integer
   end
 
+  record RollCursorAt
+    line: integer
+    note: NoteKey
+    pitch: integer
+    ranges: {RangeFill}
+    shown: boolean
+    style: string
+    w: integer
+    x: integer
+  end
+
   record RollFolds
     hidden: {integer}
     mode: PitchFoldMode
@@ -2569,11 +2615,54 @@ local record schema
     swing: integer
   end
 
+  record RollLane
+    chosen: {integer}
+    chosen_text: string
+    focused: boolean
+    kind: string
+    name: string
+    place: PaintRect
+  end
+
+  record RollMoved
+    cursor: RollCursorAt
+    sounding: {integer}
+  end
+
   record RollNative
     custom_refusal: boolean
     grid: RollGrid
     step: number
     velocity: number
+  end
+
+  record RollPaint
+    chosen: {ChosenNote}
+    clip: PaintRect
+    cursor: RollCursorAt
+    grid: PaintRect
+    hi: number
+    keys: integer
+    lanes: {RollLane}
+    lo: number
+    names: {KeyName}
+    per: integer
+    portions: {RollPortion}
+    rows: integer
+    ruler: integer
+    scroll: number
+    sounding: {integer}
+    start: number
+    time: RollGrid
+    top: integer
+    window: integer
+    zoom: number
+  end
+
+  record RollPainted
+    declined: string
+    live: integer
+    notes: {NoteDrawn}
   end
 
   record RollPasteSpot
@@ -2587,6 +2676,11 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  record RollPortion
+    clip: integer
+    offset: number
   end
 
   record RollPut
@@ -3114,6 +3208,7 @@ local record schema
 
   record ViewDescription
     ascii: boolean
+    bands: {string}
     columns: {ViewColumn}
     glyphs: {string: string}
     hues: {string}
@@ -3287,6 +3382,7 @@ local record schema
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
+    type ChosenNote = ChosenNote
     type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
@@ -3367,6 +3463,7 @@ local record schema
     type KernelCalls = KernelCalls
     type KernelEntry = KernelEntry
     type KeyChange = KeyChange
+    type KeyName = KeyName
     type KindInfo = KindInfo
     type Lane = Lane
     type LaneArm = LaneArm
@@ -3421,6 +3518,8 @@ local record schema
     type NoteAttr = NoteAttr
     type NoteChange = NoteChange
     type NoteColumns = NoteColumns
+    type NoteDrawn = NoteDrawn
+    type NoteKey = NoteKey
     type NoteRange = NoteRange
     type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
@@ -3478,6 +3577,7 @@ local record schema
     type PromptRead = PromptRead
     type PromptState = PromptState
     type Range = Range
+    type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type Region = Region
@@ -3491,11 +3591,17 @@ local record schema
     type RollContextPart = RollContextPart
     type RollContextTheme = RollContextTheme
     type RollContextToggle = RollContextToggle
+    type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGrid = RollGrid
+    type RollLane = RollLane
+    type RollMoved = RollMoved
     type RollNative = RollNative
+    type RollPaint = RollPaint
+    type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow
     type RowMap = RowMap

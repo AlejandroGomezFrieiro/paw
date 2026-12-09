@@ -79,9 +79,10 @@ pub(crate) struct Moved {
 }
 
 impl Action {
-    /// Whether the action only moves the cursor of the arrange view.
+    /// Whether the action only moves the cursor: of the arrange view, or of
+    /// the piano roll.
     pub(crate) fn moves_cursor_only(&self) -> bool {
-        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip | Self::Mixer(_))
+        matches!(self, Self::Down | Self::Up | Self::FirstPart | Self::LastPart | Self::NextClip | Self::PrevClip | Self::Roll(_) | Self::Mixer(_))
     }
 
     /// The action of the command line `line`, if the kernel has it.

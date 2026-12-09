@@ -90,6 +90,7 @@ local record M
   place: function(state: Lanes, h: integer, room: integer): {Placed}
   rows: function(placed: {Placed}): integer
   name_text: function(lane: Lane, width: integer, focused: boolean): string
+  hits: function(buf: Buf, frame: Frame)
   paint: function(buf: Buf, frame: Frame)
 end
 

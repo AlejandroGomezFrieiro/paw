@@ -28,7 +28,7 @@ use super::typed::{Data, Many, Raw};
 
 /// The pitch map of the window `window` of the roll in the seat whose turn
 /// it is, built again when its inputs changed since the last read.
-fn read(sh: &Shared, window: WindowId) -> PitchRead {
+pub(super) fn read(sh: &Shared, window: WindowId) -> PitchRead {
     let states = sh.view_state.borrow();
     let session = sh.session.borrow();
     let played = |id, ink| {
@@ -73,7 +73,7 @@ pub(crate) fn run(sh: &Shared, motion: RollMotion, count: Option<u32>, native: &
         states.seat()
     };
     sh.keymap.borrow_mut().seats.done(seat, Done { moved: true, ..Done::default() });
-    super::ask_redraw(sh);
+    super::ask_move(sh);
     true
 }
 
@@ -560,9 +560,11 @@ functions! {
         Ok(())
     }
     /// Forget the view state of the window `window` of the piano roll,
-    /// which closed.
+    /// which closed, and what the painter kept of it.
     fn roll_window_forget(_, sh, window: WindowId) -> () {
         sh.view_state.borrow_mut().forget_roll(window);
+        sh.screen.roll.borrow_mut().forget_window(window);
+        sh.screen.kept_roll.borrow_mut().remove(&window);
         Ok(())
     }
     /// The rows of pitch of the window `window` of the piano roll in the

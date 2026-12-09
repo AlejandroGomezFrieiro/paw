@@ -383,6 +383,22 @@ end
 --- The props of the button of a lane's name, which opens its menu.
 local type ButtonMark = contracts.ButtonMark
 
+--- The `i`th lane of `frame` as a hit region, and the hit.
+local function press(buf: Buf, frame: Frame, i: integer, placed: Placed): Hit
+  local hit: Hit = {kind = "lane", lane = i}
+  buf:hit(0, frame.top + placed.top, buf.width, placed.rows, hit)
+  return hit
+end
+
+--- The hit regions of the lanes of `frame` and of their names, for a
+--- window whose lanes and names the kernel draws (`paw.api.roll_paint`).
+--- A window of the scene is drawn whole, with the buttons of `paint`.
+function M.hits(buf: Buf, frame: Frame)
+  for i, placed in ipairs(frame.placed) do
+    buf:hit(0, frame.top + placed.top, frame.names, 1, press(buf, frame, i, placed))
+  end
+end
+
 --- Draw the lanes of a window into the buffer of its editor: for each
 --- lane, its rows in the lane's color, its name in the column of names (a
 --- button that opens the lane's menu), the lines of the bars, what its
@@ -396,14 +412,12 @@ function M.paint(buf: Buf, frame: Frame)
     local top, rows = frame.top + placed.top, placed.rows
     local focused = frame.focused and frame.focus == placed.index
     buf:fill(0, top, buf.width, rows, " ", "VelocityLane")
-    local hit: Hit = {kind = "lane", lane = i}
-    buf:hit(0, top, buf.width, rows, hit)
     local button: ButtonMark = {
       text = M.name_text(placed.lane, frame.names, focused),
       menu = true,
       style = focused and "RollKeyCursor" or "VelocityLane",
       label = M.label(placed.lane),
-      hit = hit,
+      hit = press(buf, frame, i, placed),
     }
     buf:mark("button", 0, top, frame.names, 1, button)
     local cells = buf:sub(frame.names, top, width, rows)

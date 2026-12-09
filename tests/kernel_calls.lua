@@ -1515,6 +1515,19 @@ test("the motions of the piano roll run in the kernel with no call of the key", 
   end
 end)
 
+test("a motion in a roll that the kernel paints draws a frame of the move alone", function()
+  local roll = roll_on_riff()
+  eq(#require("paw.roll_window").window().lanes.list, 1, "the roll opens with its lane of velocity")
+  T.input("<Esc>jk")
+  local before = api.ui_frames().moved
+  local calls = T.input("jklh")
+  eq(
+    { calls.key, calls.render, api.ui_frames().moved - before, roll.pitch },
+    { 0, 0, 4, 60 },
+    "four moves of the cursor alone"
+  )
+end)
+
 test("a burst of motions in one turn of the piano roll moves as each key does", function()
   local roll = roll_on_riff()
   local calls = T.input("jjjl", { one_turn = true })
