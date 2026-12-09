@@ -96,5 +96,5 @@ test("derived: the status component shows a job after one second of the clock of
   T.advance(999)
   eq(text(), nil, "999 ms of the clock: no text")
   T.advance(1)
-  eq(text(), "test.total 0%", "1000 ms of the clock: the label and the share")
+  eq(text(), "derived 66%", "1000 ms of the clock: the label and the share")
 end)
