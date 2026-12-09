@@ -380,17 +380,18 @@ end)
 
 test("the kernel takes no mouse while a gate is shut", function()
   local function by_heap()
-    local cap, held = paw.opt.lua_memory, nil
+    local cap, ballast = paw.opt.lua_memory, {}
     T.after(function()
-      held = nil
+      ballast[1] = nil
       collectgarbage("collect")
       paw.opt.lua_memory = cap
     end)
     collectgarbage("collect")
     paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
-    held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+    ballast[1] = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+    eq(#ballast[1], paw.opt.lua_memory * 1024 * 1024, "the ballast is in the heap")
     return function()
-      held = nil
+      ballast[1] = nil
       collectgarbage("collect")
       paw.opt.lua_memory = cap
     end
