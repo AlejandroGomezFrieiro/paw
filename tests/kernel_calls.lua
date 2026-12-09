@@ -225,6 +225,22 @@ test("a motion of the mixer runs in the kernel and goes where Lua goes", functio
   end
 end)
 
+test("j after w past the edge of a subproject keeps the cursor in its scope with no key call", function()
+  local parts = song()
+  local nest = api.nest_add({ name = "Ballad", length = 8 })
+  api.clip_add(api.part_add({ name = "Piano", nest = nest }), { start = 0, length = 12 })
+  api.clip_add(api.part_add({ name = "Cello", nest = nest }), { start = 0, length = 12 })
+  api.clip_add(parts[2].id, { nest = nest, start = 8 })
+  paw.flush()
+  paw.cursor.set_part(parts[2].id)
+  paw.cursor.set_beat(9)
+  T.keys("znn")
+  T.keys("gg0")
+  local calls = T.input("wwwwj")
+  eq(calls.key, 0, "no key went to Lua")
+  eq({ paw.cursor.part().name, paw.cursor.tick }, { "Cello", 8 * paw.timegrid.TPQ }, "j keeps the edge of the scope")
+end)
+
 test("a key after a message of the arrange view runs in the kernel and leaves the message", function()
   local rows = {
     { what = "an info", say = function() paw.notify("saved") end },
