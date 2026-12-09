@@ -11,6 +11,7 @@ use rustc_hash::FxHasher;
 use super::body::Timeline;
 use super::canvas::{Area, Canvas};
 use super::clip::{self, Repeat, Timed};
+use super::time::TimeAxis;
 use super::wave;
 use super::{Decline, GROUP_DEPTH, Look, hue, is_group};
 use crate::model::{ClipContent, Id, Part, Project};
@@ -45,12 +46,12 @@ pub(super) fn stamp(session: &Session, group: Id) -> u64 {
     hash.finish()
 }
 
-/// The columns from and up to which each clip of `part` in view is,
-/// between the beats `from` and `to` when they are given.
-fn clip_columns(part: &Part, timeline: &Timeline, span: Option<(f64, f64)>) -> Vec<(i32, i32)> {
-    let axis = timeline.axis;
-    let w = i32::from(timeline.width);
-    let (mut first, mut last) = (axis.left, axis.beat_of(f64::from(w)));
+/// The columns from and up to which each clip of `part` is in the first
+/// `w` columns of `axis`, between the beats `from` and `to` when they are
+/// given: one span for
+/// each piece of a clip that the time folds leave.
+pub(super) fn clip_columns(part: &Part, axis: TimeAxis<'_>, w: i32, span: Option<(f64, f64)>) -> Vec<(i32, i32)> {
+    let (mut first, mut last) = (axis.left(), axis.beat_of(f64::from(w)));
     if let Some((from, to)) = span {
         (first, last) = (first.max(from), last.min(to));
     }
@@ -59,8 +60,8 @@ fn clip_columns(part: &Part, timeline: &Timeline, span: Option<(f64, f64)>) -> V
     }
     Session::clips_in(part, Some((first, last)))
         .into_iter()
-        .filter_map(|clip| {
-            let (a, b) = (clip.start.max(first), (clip.start + clip.length).min(last));
+        .flat_map(|clip| axis.unfolded(clip.start.max(first), (clip.start + clip.length).min(last)))
+        .filter_map(|(a, b)| {
             let (x0, x1) = (axis.x_of(a).max(0), axis.x_of(b).min(w));
             (x1 > x0).then_some((x0, x1))
         })
@@ -71,7 +72,7 @@ fn clip_columns(part: &Part, timeline: &Timeline, span: Option<(f64, f64)>) -> V
 fn group_columns(project: &Project, group: Id, timeline: &Timeline) -> Vec<(i32, i32)> {
     let mut parts = Vec::new();
     inside(project, group, &mut parts, GROUP_DEPTH);
-    parts.iter().filter_map(|&id| project.part(id)).flat_map(|part| clip_columns(part, timeline, None)).collect()
+    parts.iter().filter_map(|&id| project.part(id)).flat_map(|part| clip_columns(part, timeline.axis, i32::from(timeline.width), None)).collect()
 }
 
 /// The overview on line `y` over the spans of columns `spans`.
@@ -99,7 +100,7 @@ fn notes_line(clip: &crate::model::Clip, width: i32, timeline: &Timeline, look: 
             let repeat = clip.loop_length.map(|length| Repeat { start: clip.loop_start, length }).filter(|_| clip.looped);
             let notes = notes.iter().map(|n| Timed { start: n.start, length: n.length, value: f64::from(n.pitch) }).collect();
             let axis = timeline.axis;
-            let rows = clip::miniroll(&clip::sounding(notes, repeat, clip.length), width, 1, axis.phase_at(clip.start), axis.zoom, look);
+            let rows = clip::miniroll(&clip::sounding(notes, repeat, clip.length), width, 1, axis.phase_at(clip.start), axis.zoom(), look);
             Ok(rows.into_iter().next())
         }
         ClipContent::Midi { .. } | ClipContent::Nest { .. } => Ok(None),
@@ -122,7 +123,7 @@ fn drawn(project: &Project, group: Id, height: u16) -> Vec<&Part> {
 /// The clips in view of the members of the folded group `group` that a
 /// row `height` lines tall draws, and that are not groups.
 fn member_clips<'a>(project: &'a Project, group: Id, timeline: &Timeline, height: u16) -> impl Iterator<Item = &'a crate::model::Clip> {
-    let view = (timeline.axis.left, timeline.axis.beat_of(f64::from(timeline.width)));
+    let view = (timeline.axis.left(), timeline.axis.beat_of(f64::from(timeline.width)));
     drawn(project, group, height).into_iter().filter(|member| !is_group(member)).flat_map(move |member| Session::clips_in(member, Some(view))).map(AsRef::as_ref)
 }
 
@@ -184,13 +185,14 @@ impl Lines<'_> {
             overview(canvas, area, y, &group_columns(project, member.id(), timeline), &fg, look);
         } else {
             let axis = timeline.axis;
-            for clip in Session::clips_in(member, Some((axis.left, axis.beat_of(f64::from(timeline.width))))) {
+            for clip in Session::clips_in(member, Some((axis.left(), axis.beat_of(f64::from(timeline.width))))) {
                 let finish = clip.start + clip.length;
                 let x0 = axis.x_of(clip.start);
                 let x1 = (x0 + 1).max(axis.x_of(finish));
-                match notes_line(clip, x1 - x0, timeline, look, sounds).ok().flatten() {
+                let whole = axis.unfolded(clip.start, finish).len() == 1;
+                match notes_line(clip, x1 - x0, timeline, look, sounds).ok().flatten().filter(|_| whole) {
                     Some(line) => canvas.text(area, x0, y, &line, fg.as_str()),
-                    None => overview(canvas, area, y, &clip_columns(member, timeline, Some((clip.start, finish))), &fg, look),
+                    None => overview(canvas, area, y, &clip_columns(member, timeline.axis, i32::from(timeline.width), Some((clip.start, finish))), &fg, look),
                 }
             }
         }

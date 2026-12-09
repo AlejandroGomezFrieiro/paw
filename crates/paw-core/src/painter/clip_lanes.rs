@@ -80,7 +80,7 @@ fn lane_box(clip: &Clip, timeline: &Timeline, label: String, groups: (String, St
         x,
         w,
         phase: timeline.axis.phase_at(clip.start),
-        zoom: timeline.axis.zoom,
+        zoom: timeline.axis.zoom(),
         label,
         mark: None,
         title_group,
@@ -174,7 +174,14 @@ fn source_head(part: &Part, lane: &ClipLane, row: ClipRow, width: u16, stripe: &
         }
         _ => canvas.text(area, 2, 0, &fit(&name, (chips_x - 4).max(1), &look.ellipsis), style),
     }
-    HeadCells { cells, hits: Vec::new(), meter: None }
+    HeadCells { cells, hits: Vec::new(), meter: None, input: None }
+}
+
+/// Decline a clip of a take or source lane that a time fold cuts or
+/// hides: the view draws each piece of it with its own edges.
+fn whole(clip: &Clip, timeline: &Timeline) -> Result<(), Decline> {
+    let pieces = timeline.axis.unfolded(clip.start, clip.start + clip.length);
+    if pieces.len() == 1 && pieces[0] == (clip.start, clip.start + clip.length) { Ok(()) } else { Err(Decline::FoldedLane) }
 }
 
 /// The cells of the row of the clip lane `lane` of the part of `row`.
@@ -189,9 +196,10 @@ pub(crate) fn source_row(row: ClipRow, lane: Id, head_width: u16, timeline: &Tim
     lane_decline(part, lane)?;
     let head = source_head(part, lane, row, head_width, &hue("fg", colour), sources);
     let groups = || if lane.mute { ("TakeLaneName".to_owned(), "TakeLane".to_owned()) } else { (hue("title", colour), hue("body", colour)) };
-    let boxes: Vec<ClipBox> = in_view(part, timeline)
+    let shown: Vec<&Arc<Clip>> = in_view(part, timeline).into_iter().filter(|clip| clip.take == Some(lane.active)).collect();
+    shown.iter().try_for_each(|clip| whole(clip, timeline))?;
+    let boxes: Vec<ClipBox> = shown
         .into_iter()
-        .filter(|clip| clip.take == Some(lane.active))
         .filter_map(|clip| lane_box(clip, timeline, clip.name.clone(), groups(), Content::Nothing))
         .collect();
     let body = lane_body(timeline, row.height, &boxes, Vec::new(), sources);
@@ -246,6 +254,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
     let mut names = Vec::with_capacity(clips.len());
     let (mut plays, mut under) = (0, false);
     for clip in &clips {
+        whole(clip, timeline)?;
         let Some(takes) = clip.takes.as_ref() else {
             continue;
         };
@@ -261,7 +270,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
             let phase = timeline.axis.phase_at(clip.start);
             let (_, w) = columns(timeline, clip).unwrap_or_default();
             let notes = clip::sounding(take_notes(clip, take)?, repeat, clip.length);
-            Content::Notes(clip::miniroll(&notes, w, i32::from(row.height) - 1, phase, timeline.axis.zoom, look))
+            Content::Notes(clip::miniroll(&notes, w, i32::from(row.height) - 1, phase, timeline.axis.zoom(), look))
         } else {
             Content::Nothing
         };
@@ -282,7 +291,7 @@ pub(crate) fn take_row(row: ClipRow, take: u32, beat: Option<f64>, head_width: u
     if row.on {
         canvas.paint(area, Rect { x: 1, y: 0, w: i32::from(head_width) - 1, h: 1 }, None, "PartHeaderSel");
     }
-    let head = HeadCells { cells, hits: Vec::new(), meter: None };
+    let head = HeadCells { cells, hits: Vec::new(), meter: None, input: None };
     let body = lane_body(timeline, row.height, &boxes, names, sources);
     Ok((Rc::new(head), Rc::new(body)))
 }

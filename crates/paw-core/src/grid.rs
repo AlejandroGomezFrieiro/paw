@@ -443,6 +443,19 @@ impl Grid {
         true
     }
 
+    /// The cells of `w` columns and `h` lines from `(x, y)` as they are
+    /// now, blank off the grid.
+    pub(crate) fn cells_at(&self, x: i32, y: i32, w: u16, h: u16) -> paw_scene::cells::Cells {
+        let mut out = paw_scene::cells::Cells::new(w, h);
+        let area = Rect { x, y, w: i32::from(w), h: i32::from(h) }.intersect(&self.rect());
+        for row in area.y..area.y + area.h {
+            for col in area.x..area.x + area.w {
+                out.cells[((row - y) * i32::from(w) + col - x) as usize] = self.cells[(row * i32::from(self.width) + col) as usize];
+            }
+        }
+        out
+    }
+
     /// Put `cells` with their first cell at `(x, y)`, only inside `clip`.
     pub(crate) fn put_cells(&mut self, cells: &paw_scene::cells::Cells, x: i32, y: i32, clip: Rect) {
         let placed = Rect { x, y, ..cells.rect() };

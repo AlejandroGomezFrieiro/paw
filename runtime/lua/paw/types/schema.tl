@@ -715,10 +715,13 @@ local record schema
 
   --- A closed block fold of a window: the parts `parts` from beat `from` to
   --- beat `to` in one frame. `fold` is its place among the folds of the
-  --- window, from 1.
+  --- window, from 1. `name` is its name (`Fold` when it has none), and
+  --- `bars` the bars of its time.
   record BlockFold
+    bars: integer
     fold: integer
     from: number
+    name: string
     parts: {integer}
     to: number
   end

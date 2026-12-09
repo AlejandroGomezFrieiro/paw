@@ -11,6 +11,7 @@ mod body;
 mod canvas;
 mod clip;
 mod clip_lanes;
+mod folds;
 mod group;
 mod head;
 mod hue;
@@ -40,8 +41,9 @@ use crate::session::Session;
 use crate::view_state::WindowId;
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
+pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
-pub(crate) use overlay::{Crossed, Fill, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
+pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
@@ -64,16 +66,12 @@ pub(crate) enum Decline {
     Kind,
     #[error("a frozen part")]
     Frozen,
-    #[error("a head that names its input")]
-    InputLine,
     #[error("a color whose highlight group is not set")]
     NoHue,
     #[error("a part column without its folds")]
     BareNames,
-    #[error("a window with time folds or folded blocks")]
-    Folds,
-    #[error("a window of a subproject")]
-    Nested,
+    #[error("a clip of a take or source lane across a time fold")]
+    FoldedLane,
     #[error("a layer of an extension over the clips")]
     Layers,
     #[error("a take being made")]
@@ -142,6 +140,10 @@ pub(crate) struct Look {
     pub nest_guide: char,
     pub nest_close: char,
     pub frame: FrameGlyphs,
+    /// The mark of a closed fold, and the dot between the words of its
+    /// top edge.
+    pub closed: String,
+    pub dot: String,
     pub meter_full: char,
     pub meter_half: char,
     pub playhead: char,
@@ -202,6 +204,8 @@ impl Look {
                 across: glyph("h")?,
                 down: glyph("v")?,
             },
+            closed: glyph("closed")?,
+            dot: glyph("dot")?,
             meter_full: one(&glyph("meter_full")?)?,
             meter_half: one(&glyph("meter_half")?)?,
             playhead: one(&glyph("playhead")?)?,
@@ -400,6 +404,7 @@ impl RowPainter {
         let shown = {
             let mut hash = FxHasher::default();
             (row.name, colour, role).hash(&mut hash);
+
             hash.finish()
         };
         let index = project.parts.iter().position(|p| p.id() == row.part).map_or(0, |i| i + 1);
@@ -556,5 +561,6 @@ fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name
         sends: routes.sends(part).iter().filter_map(|send| Some((name_of(send.target)?, send.level))).collect(),
         devices: part.devices().iter().map(|device| session.device_shown_name(device).to_string()).collect(),
         hue,
+        input_label: session.input_label(part.input().map(|input| input.to_string()).as_deref(), part.midi_input()),
     }
 }

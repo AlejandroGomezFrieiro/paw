@@ -10,7 +10,6 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::model::{Id, NestId, Project, Region};
-use crate::tempo_api::NestTime;
 use crate::view_state::{Fold, ScopeKind, ScopeLevel, parts_of};
 
 use super::{Inputs, WindowTime};
@@ -40,13 +39,16 @@ pub(crate) struct TimeFold {
 
 /// A closed block fold of a window: the parts `parts` from beat `from` to
 /// beat `to` in one frame. `fold` is its place among the folds of the
-/// window, from 1.
+/// window, from 1. `name` is its name (`Fold` when it has none), and
+/// `bars` the bars of its time.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub(crate) struct BlockFold {
     pub fold: u32,
     pub parts: Vec<Id>,
     pub from: f64,
     pub to: f64,
+    pub name: String,
+    pub bars: i64,
 }
 
 impl BlockFold {
@@ -157,7 +159,7 @@ fn depths(regions: &[Region]) -> Vec<u32> {
 
 impl Inputs<'_> {
     /// The time that the scope of the window shows.
-    fn scope_span(&self) -> Option<(f64, f64)> {
+    pub(super) fn scope_span(&self) -> Option<(f64, f64)> {
         scope_span(self.levels, self.project)
     }
 
@@ -186,13 +188,15 @@ impl Inputs<'_> {
 
     /// The closed block folds that the window draws, in the order they
     /// were made: a block that holds the whole scope is open there.
-    pub(super) fn blocks(&self) -> Vec<BlockFold> {
+    pub(super) fn blocks(&self, time: WindowTime) -> Vec<BlockFold> {
         self.folds()
             .iter()
             .enumerate()
             .filter(|(_, fold)| is_block(fold) && fold.closed == Some(true) && !self.holds_whole_scope(fold))
             .filter_map(|(index, fold)| {
-                Some(BlockFold { fold: place(index), parts: fold.parts.clone()?, from: fold.from?, to: fold.to? })
+                let (from, to) = (fold.from?, fold.to?);
+                let name = fold.name.clone().unwrap_or_else(|| "Fold".to_owned());
+                Some(BlockFold { fold: place(index), parts: fold.parts.clone()?, from, to, name, bars: self.bars(time, from, to) })
             })
             .collect()
     }
@@ -200,11 +204,8 @@ impl Inputs<'_> {
     /// The number of bars from beat `from` to beat `to` of the window, in
     /// the time `time`.
     fn bars(&self, time: WindowTime, from: f64, to: f64) -> i64 {
-        let own = time.clip.and_then(|clip| NestTime::of(self.project, clip));
-        let (map, origin) = match &own {
-            Some(own) => (&own.map, 0.0),
-            None => (&**self.project.tempo_map(), time.origin),
-        };
+        let clock = time.clock(self.project);
+        let (map, origin) = clock.bars(self.project.tempo_map());
         map.bar_of(from.max(to - 1e-6) + origin) - map.bar_of(from + origin) + 1
     }
 

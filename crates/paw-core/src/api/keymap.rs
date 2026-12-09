@@ -32,15 +32,15 @@ pub(crate) struct Shape {
 
 impl Shape {
     /// The shape of the view that `native` describes, with the row map of
-    /// its window. None outside normal mode while the window folds time or
-    /// has a closed block: visual mode there runs in Lua.
+    /// its window. None outside normal mode while the kernel takes only the
+    /// motions there (`RowMap::moves_only`): visual mode runs in Lua.
     fn of(sh: &Shared, native: Native) -> Option<Self> {
         if native.roll.is_some() {
             return None;
         }
         let map = super::rows::row_map(sh, native.window);
         let normal = sh.view_state.borrow().mode() == Mode::Normal;
-        (normal || !map.folds_time()).then_some(Self { native, map })
+        (normal || !map.moves_only()).then_some(Self { native, map })
     }
 
     /// The rows that a motion moves over: the lane rows count for a move
@@ -135,11 +135,11 @@ pub(crate) fn escape_visual(sh: &Shared) -> bool {
 /// view. In visual mode, the range that grows follows a motion. Gives
 /// false when the kernel cannot run it: the cursor is on no row of the
 /// view, a walk of the jump list goes to a place that needs Lua, or a
-/// scroll needs the time of Lua. While the window folds time or has a
-/// closed block, a walk of the jump list and visual mode run in Lua.
+/// scroll needs the time of Lua. While the kernel takes only the motions
+/// in the window (`RowMap::moves_only`), a walk of the jump list and
+/// visual mode run in Lua.
 fn act(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape, jump: bool) -> bool {
-    let folds = shape.map.folds_time();
-    if folds && (action.jump_steps(count).is_some() || matches!(action, Action::Visual { .. })) {
+    if shape.map.moves_only() && (action.jump_steps(count).is_some() || matches!(action, Action::Visual { .. })) {
         return false;
     }
     if let Some(steps) = action.jump_steps(count) {
@@ -263,8 +263,8 @@ fn refused(text: String) -> Operation {
 /// is: a built-in operator on whole parts or on a stretch of time in the
 /// kernel, else in Lua. On a part open in place, Lua does not run it: the
 /// kernel refuses, and on whole parts it refuses where no block is under
-/// the cursor. While the window folds time or has a closed block, Lua
-/// takes the key. In the piano roll, [`super::roll::operate`] runs it.
+/// the cursor. While the kernel takes only the motions in the window
+/// (`RowMap::moves_only`), Lua takes the key. In the piano roll, [`super::roll::operate`] runs it.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
@@ -272,7 +272,7 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
         return super::roll::operate(sh, &native, operator, target, typing, key);
     }
     let cursor = sh.view_state.borrow().cursor();
-    let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.folds_time()) else { return Operation::Key };
+    let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.moves_only()) else { return Operation::Key };
     let map = &shape.map;
     let (region, off, on_in_place) = {
         let session = sh.session.borrow();

@@ -42,6 +42,8 @@ local GLYPHS: {string} = {
   "br",
   "h",
   "v",
+  "closed",
+  "dot",
   "meter_full",
   "meter_half",
   "playhead",
