@@ -156,12 +156,14 @@ test("a move that the kernel takes sends the state that Lua builds, with no Lua 
       keys = "jw",
       kernel = false,
       moves = true,
+      engine = true,
       setup = function() paw.transport.play() end,
       done = function() paw.transport.stop() end,
     },
   }
   for _, row in ipairs(rows) do
     local parts = T.start({
+      engine = row.engine,
       parts = { { name = "a", clips = { { start = 4, length = 4 } } }, { name = "b" }, { name = "c" } },
     })
     parts[1]:add_device("synth")
