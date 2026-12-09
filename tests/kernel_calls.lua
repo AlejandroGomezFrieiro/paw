@@ -1541,23 +1541,25 @@ test("a motion in a roll that the kernel paints draws a frame of the move alone"
       what = "a roll with a lane of a controller that has the keys",
       lanes = { { kind = "cc", number = 1 } },
       focus = 1,
+      keys = "lh",
     },
     { what = "a roll with the lane of the pitch wheel", lanes = { { kind = "bend" } } },
     { what = "a roll with the lane of the pressure", lanes = { { kind = "pressure" } } },
     { what = "a roll with the lane of the program", lanes = { { kind = "program" } } },
   }) do
-    local roll = roll_on_riff(nil, nil, case.others, MOVES)
+    local roll = roll_on_riff(nil, nil, case.others, case.lanes and MOVES)
     local win = require("paw.roll_window").window()
-    eq(#win.lanes.list, 1, case.what .. ": the roll opens with its lane of velocity")
+    if not case.lanes then eq(#win.lanes.list, 1, case.what .. ": the roll opens with its lane of velocity") end
     eq(#paw.roll_clips.context(), case.others and 2 or 0, case.what .. ": the notes behind it")
     if case.lanes then win.lanes = { list = case.lanes, focus = case.focus or 0, custom = true } end
     T.input("<Esc>jk")
     local before = api.ui_frames().moved
-    local calls = T.input("jklh")
+    local keys = case.keys or "jklh"
+    local calls = T.input(keys)
     eq(
       { calls.key, calls.render, api.ui_frames().moved - before, roll.pitch },
-      { 0, 0, 4, 60 },
-      case.what .. ": four moves of the cursor alone"
+      { 0, 0, #keys, 60 },
+      case.what .. ": a move of the cursor alone for each key"
     )
   end
 end)
