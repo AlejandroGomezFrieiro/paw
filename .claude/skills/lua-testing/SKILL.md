@@ -105,6 +105,8 @@ A test makes all the state that it reads.
   the next test. Do not call `T.until_meters_at_rest()` at the start of a
   test. Call it only after the test itself made sound, before it draws or
   compares a meter.
+- `T.fresh()` also forgets the change that `.` does again. A test that
+  types `.` sets the change that it needs with `api.change_set`.
 - After each file of `tests/`, and after the files of each extension, the
   runner unloads the extensions that the tests loaded and removes the
   hooks, timers and key mappings that test code made. It also puts back
