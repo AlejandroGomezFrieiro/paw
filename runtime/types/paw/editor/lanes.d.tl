@@ -31,7 +31,7 @@ local record Context
   lines: {draw.RulerLine}
   chosen: {types.Note}
   pitch: integer
-  played: function(portion: Portion): {types.Note}
+  played: function(portion: Portion): {types.RollChange}
 end
 local record Kind
   name: string

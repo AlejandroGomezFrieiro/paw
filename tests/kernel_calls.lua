@@ -2245,8 +2245,30 @@ test("a motion in a roll that the kernel paints draws a frame of the move alone"
     { what = "a roll with the lane of the pitch wheel", lanes = { { kind = "bend" } } },
     { what = "a roll with the lane of the pressure", lanes = { { kind = "pressure" } } },
     { what = "a roll with the lane of the program", lanes = { { kind = "program" } } },
+    {
+      what = "a roll with what its stack plays and the legend",
+      notes = { { pitch = 72, start = 0.25, length = 1 }, { pitch = 48, start = 1.25, length = 1 } },
+      stack = {
+        { kind = "quantize", params = { grid = 1, strength = 1 } },
+        { kind = "velocity", params = { add = 20 } },
+      },
+    },
+    {
+      what = "a roll with notes of their own bends",
+      notes = { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
+      controls = {
+        { start = 0.5, type = "bend", value = 0.5, key = 72 },
+        { start = 1.5, type = "bend", value = -0.5, key = 48 },
+      },
+    },
   }) do
-    local roll = roll_on_riff(nil, nil, case.others, case.lanes and MOVES)
+    local roll = roll_on_riff(nil, case.notes, case.others, case.controls or (case.lanes and MOVES))
+    if case.stack then
+      paw.opt.roll_legend = "always"
+      api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
+      paw.flush()
+      T.settle()
+    end
     local win = require("paw.roll_window").window()
     if not case.lanes then eq(#win.lanes.list, 1, case.what .. ": the roll opens with its lane of velocity") end
     eq(#paw.roll_clips.context(), case.others and 2 or 0, case.what .. ": the notes behind it")

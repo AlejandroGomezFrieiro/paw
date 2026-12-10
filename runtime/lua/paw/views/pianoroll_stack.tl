@@ -106,38 +106,47 @@ function M.look(self: PianoRoll): Look
   return c and past_ink(c) and "notes+played" or "notes"
 end
 
+--- The entries of the stack of the clip of `portion` that the roll edits
+--- as its notes (`paw.modifiers.prefix`).
+local function ink(_: PianoRoll, portion: Portion): integer
+  local c = clip_info(portion.id)
+  return c and modifiers.prefix(c.modifiers).entries or 0
+end
+
 --- What a portion plays in the beats that the window shows, read once for
---- each change of what it plays and of the beats shown.
+--- each change of what it plays, of the beats shown and of the look. The
+--- kernel decides which notes show in a look and which velocity each note
+--- plays (`paw.api.clip_plays`).
 local record Cached
   key: string
   from: number
   to: number
-  played: types.Played
+  look: Look
+  ink: integer
+  plays: types.RollPlays
 end
 local cache: {integer: Cached} = {}
 
-local function played_of(self: PianoRoll, portion: Portion): types.Played
+--- What the portion plays in the beats that the window shows, or nil in
+--- the look `notes`.
+local function plays_of(self: PianoRoll, portion: Portion): types.RollPlays
   local g = self.geometry
   local c = clip_info(portion.id)
-  if not (g and c) then
+  local look = M.look(self)
+  if not (g and c) or look == "notes" then
     return nil
   end
   local from = self.scroll - portion.offset
   local to = from + g.span
+  local entries = ink(self, portion)
   local key = modifiers.played_key(portion.id)
   local hit = cache[portion.id]
-  if hit and hit.key == key and hit.from == from and hit.to == to then
-    return hit.played
+  if hit and hit.key == key and hit.from == from and hit.to == to and hit.look == look and hit.ink == entries then
+    return hit.plays
   end
-  local played = modifiers.played(c, {from = from, to = to})
-  cache[portion.id] = {key = key, from = from, to = to, played = played}
-  return played
-end
-
---- True when the note `i` of `played` shows in the look `look`: each note
---- in the look `played`, else only where it differs from the ink.
-local function shows(look: Look, played: types.Played, i: integer): boolean
-  return look == "played" or played.moved[i] or played.made[i]
+  local plays = api.clip_plays(portion.id, {from = from, to = to, ink = entries, look = look as types.RollStackLook})
+  cache[portion.id] = {key = key, from = from, to = to, look = look, ink = entries, plays = plays}
+  return plays
 end
 
 --- The notes of what plays, drawn as `░` with their names, behind the ink.
@@ -151,17 +160,18 @@ view.layer(
     end
     local glyph = paw.opt.ascii and ":" or "░"
     for _, portion in ipairs(paw.roll_clips.editable_portions(L.portions)) do
-      local played = played_of(view, portion)
+      local plays = plays_of(view, portion)
       local hue = portion == L.portions[1] and L.hue or paw.draw.part_hue(api.part_get(portion.part))
-      for i, n in ipairs(played and played.notes or {}) do
+      for _, ghost in ipairs(plays and plays.ghosts or {}) do
+        local n = ghost.note
         local start = n.start + portion.offset
         local row = L.row(n.pitch)
-        if row and shows(look, played, i) and start < L.to and start + n.length > L.from then
+        if row and start < L.to and start + n.length > L.from then
           local x0, x1 = L.axis:range(start, start + n.length)
           local width = math.max(1, x1 - x0)
           L.roll:fill(x0, row, width, L.per, glyph, hue.body)
           local name = music.name(n.pitch)
-          if width > #name then
+          if width > api.str_width(name) then
             L.roll:text(x0, row, name, hue.body)
           end
         end
@@ -182,13 +192,13 @@ end
 --- The note of what plays at `beat` of the roll on the row of the cursor,
 --- where the look shows one, or nil.
 local function ghost_at(self: PianoRoll, beat: number): Ghost
-  local look = M.look(self)
   for _, portion in ipairs(paw.roll_clips.editable_portions(self:portions())) do
-    local played = played_of(self, portion)
+    local plays = plays_of(self, portion)
     local at = beat - portion.offset
-    for i, n in ipairs(played and played.notes or {}) do
-      if n.pitch == self.pitch and shows(look, played, i) and n.start <= at and at < n.start + n.length then
-        return {clip = clip_info(portion.id), note = n, made = played.made[i], moved = played.moved[i]}
+    for _, ghost in ipairs(plays and plays.ghosts or {}) do
+      local n = ghost.note
+      if n.pitch == self.pitch and n.start <= at and at < n.start + n.length then
+        return {clip = clip_info(portion.id), note = n, made = ghost.made, moved = ghost.moved}
       end
     end
   end
@@ -225,11 +235,8 @@ end
 --- beats shown.
 local function dropped(self: PianoRoll, portion: Portion): {integer: boolean}
   local out: {integer: boolean} = {}
-  if M.look(self) == "notes" then
-    return out
-  end
-  local played = played_of(self, portion)
-  for _, id in ipairs(played and played.dropped or {}) do
+  local plays = plays_of(self, portion)
+  for _, id in ipairs(plays and plays.dropped or {}) do
     out[id] = true
   end
   return out
@@ -238,28 +245,9 @@ end
 --- The notes that a portion plays at another start or velocity than its
 --- ink note, or that an entry made, for the ticks of the velocity lane. Nil in
 --- the look `notes`.
-local function velocities(self: PianoRoll, portion: Portion): {types.Note}
-  if M.look(self) == "notes" then
-    return nil
-  end
-  local played = played_of(self, portion)
-  if not played then
-    return nil
-  end
-  local from = self.scroll - portion.offset
-  local shown = portion.clip:notes({from = from, to = from + self.geometry.span})
-  local ink: {integer: types.Note} = {}
-  for _, n in ipairs(shown) do
-    ink[n.id] = n
-  end
-  local out: {types.Note} = {}
-  for i, n in ipairs(played.notes) do
-    local own = not played.made[i] and ink[n.id]
-    if not (own and own.start == n.start and own.velocity == n.velocity) then
-      out[#out + 1] = n
-    end
-  end
-  return out
+local function velocities(self: PianoRoll, portion: Portion): {types.RollChange}
+  local plays = plays_of(self, portion)
+  return plays and plays.velocities
 end
 
 --- What the header says after the name of the clip: its stack and the
@@ -283,24 +271,18 @@ local function legend(self: PianoRoll): boolean
   return mode == "always" or legend_on
 end
 
---- One entry of the legend: a sample in the style that the roll draws it
---- with, and what it is.
-local record Entry
-  sample: string
-  style: string
-  text: string
-end
-
---- The line of the legend: the ink, the ghosts, the cross of a dropped
---- note, the tick of a velocity, and the keys of the look and the panel
---- of the stack. A narrow window gets the short words.
-local function draw_legend(self: PianoRoll, buf: Buf)
+--- The entries of the legend, for a line `width` columns wide: the ink,
+--- the ghosts, the cross of a dropped note, the tick of a velocity, and
+--- the keys of the look and the panel of the stack, each a sample in the
+--- style that the roll draws it with and what it is. A narrow window gets
+--- the short words.
+local function legend_entries(self: PianoRoll, width: integer): {types.RollLegendEntry}
   local c = active(self)
   local hue = paw.draw.part_hue(api.part_get(c and c.part or 0))
   local ascii = paw.opt.ascii
-  local wide = buf.width >= 110
+  local wide = width >= 110
   local m = paw.keymap.human("<localleader>m")
-  local entries: {Entry} = {
+  return {
     {
       sample = (ascii and "|" or "▏") .. "C4", style = hue.note, text = wide and "notes (you edit them)" or "you edit"
     },
@@ -310,9 +292,13 @@ local function draw_legend(self: PianoRoll, buf: Buf)
     {sample = m, style = "Bright", text = wide and "notes · played · both" or "look"},
     {sample = "<Space>cs", style = "Bright", text = wide and "the stack" or "stack"},
   }
+end
+
+--- Draw the line of the legend in `buf`.
+local function draw_legend(self: PianoRoll, buf: Buf)
   buf:fill(0, 0, buf.width, 1, " ", "Normal")
   local x = 1
-  for _, e in ipairs(entries) do
+  for _, e in ipairs(legend_entries(self, buf.width)) do
     local need = api.str_width(e.sample) + 1 + api.str_width(e.text)
     if x + need > buf.width then
       break
@@ -325,6 +311,8 @@ end
 
 view.stack_host = {
   look = M.look,
+  ink = ink,
+  legend_entries = legend_entries,
   label = label,
   dropped = dropped,
   velocities = velocities,

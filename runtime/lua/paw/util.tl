@@ -278,6 +278,20 @@ function M.fit(text: string | number, width: integer): string
   return table.concat(out) .. ellipsis .. string.rep(" ", width - used - 1)
 end
 
+--- Cut text to at most `width` columns, with no padding and no ellipsis. A
+--- wide character that does not fit whole is left out.
+function M.cut(text: string | number, width: integer): string
+  local out, used = {}, 0
+  for ch in tostring(text):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    used = used + api.str_width(ch)
+    if used > width then
+      break
+    end
+    out[#out + 1] = ch
+  end
+  return table.concat(out)
+end
+
 --- The order of the entries that extensions add to a list of keys (the
 --- pencil's keys, the insert kinds): by `order`, then by key.
 function M.by_order(a: M.Ordered, b: M.Ordered): boolean

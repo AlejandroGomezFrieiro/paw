@@ -55,6 +55,112 @@ local MOVES = {
   { start = 2.25, type = "program", program = 12 },
 }
 
+--- Notes off the grid of a quantize, one of them over the range of a
+--- stack that drops it.
+local OFF_GRID = {
+  { pitch = 64, start = 0.25, length = 1 },
+  { pitch = 60, start = 1.25, length = 1 },
+  { pitch = 67, start = 2, length = 1 },
+  { pitch = 62, start = 3, length = 1 },
+}
+
+--- A stack that moves the notes to the beats, plays them harder, and
+--- drops each note over F4.
+local STACK = {
+  { kind = "quantize", params = { grid = 1, strength = 1 } },
+  { kind = "velocity", params = { add = 20 } },
+  { kind = "range", params = { low = 0, high = 65, mode = "drop" } },
+}
+
+--- Notes with their own bends: one up with a long lyric, one down, and a
+--- short one.
+local BENT = {
+  { pitch = 64, start = 0, length = 1, lyric = "lalala" },
+  { pitch = 60, start = 1, length = 2 },
+  { pitch = 67, start = 3, length = 0.25 },
+}
+local BENDS = {
+  { start = 0.5, type = "bend", value = 0.5, key = 64 },
+  { start = 1.5, type = "bend", value = -0.25, key = 60 },
+  { start = 3, type = "bend", value = 0.5, key = 67 },
+}
+
+--- Notes whose lyric is two wide letters (four columns) at the widths 4, 5
+--- and 6 columns of a note, and a note of three columns.
+local WIDE = {
+  { pitch = 64, start = 0, length = 1, lyric = "あい" },
+  { pitch = 62, start = 1, length = 1.25, lyric = "あい" },
+  { pitch = 60, start = 2.5, length = 1.5, lyric = "あい" },
+  { pitch = 65, start = 0, length = 0.75, lyric = "あい" },
+}
+local WIDE_BENDS = {
+  { start = 0.5, type = "bend", value = 0.5, key = 64 },
+  { start = 1.5, type = "bend", value = -0.25, key = 62 },
+  { start = 3, type = "bend", value = 0.5, key = 60 },
+  { start = 0.5, type = "bend", value = 0.5, key = 65 },
+}
+
+--- Two notes on one key that overlap: a bend inside both belongs to the
+--- one that started last. A third note has a bend that ends exactly at its
+--- end, and a fourth has a bend that another key owns.
+local SHARED_KEY = {
+  { pitch = 60, start = 0, length = 2 },
+  { pitch = 60, start = 1, length = 2 },
+  { pitch = 64, start = 3, length = 1 },
+  { pitch = 67, start = 0, length = 1 },
+}
+local SHARED_BENDS = {
+  { start = 1.5, type = "bend", value = 0.5, key = 60 },
+  { start = 0.5, type = "bend", value = -0.5, key = 60 },
+  { start = 4 - 1e-9, type = "bend", value = 0.5, key = 64 },
+  { start = 0.5, type = "bend", value = 0.5, key = 65 },
+}
+
+--- A chord that an arpeggio breaks into notes that it makes, behind a
+--- velocity entry that the roll edits as the notes.
+local CHORD = {
+  { pitch = 60, start = 0, length = 2 },
+  { pitch = 64, start = 0, length = 2 },
+  { pitch = 67, start = 2, length = 1 },
+}
+local MADE = {
+  { kind = "velocity", params = { add = 10 } },
+  { kind = "arpeggiate", params = { step = 0.5, mode = "up" } },
+}
+
+--- The init.lua of an extension that defines the kind `twice`: each note
+--- is played again an octave down at the same start, softer.
+local TWICE = [[
+paw.kinds.define("modifier", "twice", {
+  title = "Twice",
+  main = "octaves",
+  schema = { octaves = { type = "integer", minimum = 1, maximum = 3, default = 1 } },
+  run = function(notes)
+    local n = #notes.start
+    notes.from = {}
+    for i = 1, n do
+      notes.from[i], notes.from[n + i] = i, i
+      notes.start[n + i], notes.length[n + i] = notes.start[i], notes.length[i]
+      notes.pitch[n + i], notes.velocity[n + i] = notes.pitch[i] - 12, 30
+    end
+    return notes
+  end,
+  short = function() return "twice" end,
+  describe = function() return "twice" end,
+})
+]]
+
+--- Load the extension of `TWICE` until the test ends.
+local function load_twice()
+  local dir = T.scratch .. "/roll-paint/twice"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/init.lua", TWICE)
+  T.after(function() paw.ext.unload("twice") end)
+  eq(paw.ext.load(dir).ok, true, "the extension twice loads")
+end
+
+local TWICE_STACK = { { kind = "twice" } }
+
 local PIXELS = { graphics = true, under = true, cell = { w = 8, h = 16 } }
 
 --- Say that the terminal shows `caps`, and put back what it showed at the
@@ -179,10 +285,108 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "the notes of other parts under a lane", others = OTHERS, lanes = "default" },
     { what = "notes of two parts that overlap behind the notes", others = OVERLAP },
     { what = "a window that is not focused with the cursor on a note", pitch = 64, keys = "<C-w>v" },
+    { what = "what the stacks play behind the notes", notes = OFF_GRID, stack = STACK },
+    { what = "only what the stacks play", notes = OFF_GRID, stack = STACK, look = "played" },
+    { what = "what the stacks play at a scroll", notes = OFF_GRID, stack = STACK, scroll = 1, zoom = 4 },
+    { what = "what the stacks play in plain text", notes = OFF_GRID, stack = STACK, opts = { ascii = true } },
+    {
+      what = "what the stacks play and the legend",
+      notes = OFF_GRID,
+      stack = STACK,
+      opts = { roll_legend = "always" },
+    },
+    {
+      what = "the legend in plain text",
+      notes = OFF_GRID,
+      stack = STACK,
+      opts = { roll_legend = "always", ascii = true },
+    },
+    { what = "notes with their own bends", notes = BENT, controls = BENDS },
+    { what = "notes with their own bends in plain text", notes = BENT, controls = BENDS, opts = { ascii = true } },
+    { what = "notes with their own bends at a zoom", notes = BENT, controls = BENDS, zoom = 4 },
+    { what = "a lyric of wide letters", notes = WIDE, zoom = 4 },
+    { what = "a lyric of wide letters at a zoom", notes = WIDE, zoom = 8 },
+    { what = "a lyric of wide letters on bent notes", notes = WIDE, controls = WIDE_BENDS, zoom = 4 },
+    { what = "a lyric of wide letters on bent notes at a zoom", notes = WIDE, controls = WIDE_BENDS, zoom = 5 },
+    {
+      what = "a lyric of wide letters in plain text on bent notes",
+      notes = WIDE,
+      controls = WIDE_BENDS,
+      zoom = 4,
+      opts = { ascii = true },
+    },
+    {
+      what = "a lyric of wide letters on notes that the stack drops",
+      notes = {
+        { pitch = 70, start = 0, length = 1, lyric = "あい" },
+        { pitch = 72, start = 1, length = 1.25, lyric = "あい" },
+        { pitch = 74, start = 2.5, length = 1.5, lyric = "あい" },
+      },
+      stack = STACK,
+      zoom = 4,
+    },
+    { what = "bends on two notes of one key that overlap", notes = SHARED_KEY, controls = SHARED_BENDS },
+    { what = "bends on two notes of one key at a zoom", notes = SHARED_KEY, controls = SHARED_BENDS, zoom = 4 },
+    {
+      what = "notes that an entry makes, behind an entry that the roll edits",
+      notes = CHORD,
+      stack = MADE,
+      zoom = 8,
+    },
+    {
+      what = "notes that an entry makes, only what plays",
+      notes = CHORD,
+      stack = MADE,
+      look = "played",
+      zoom = 8,
+    },
+    {
+      what = "the notes of other parts behind the notes and what the stacks play",
+      notes = OFF_GRID,
+      stack = STACK,
+      others = OTHERS,
+    },
+    {
+      what = "the notes of other parts and the ghosts in plain text",
+      notes = OFF_GRID,
+      stack = STACK,
+      others = OTHERS,
+      opts = { ascii = true },
+    },
+    {
+      what = "a stack that starts with an entry of the ink, and a context",
+      notes = OFF_GRID,
+      stack = { { kind = "velocity", params = { add = 5 } }, table.unpack(STACK) },
+      others = OVERLAP,
+    },
+    { what = "notes that a kind of an extension plays twice", notes = RIFF, stack = TWICE_STACK, setup = load_twice },
   }
   local lane = { kind = "velocity" }
   local lanes = {
     { what = "a lane of velocity", lanes = "default" },
+    {
+      what = "a lane with the cursor on a note that is played twice at its start",
+      notes = RIFF,
+      stack = TWICE_STACK,
+      setup = load_twice,
+      pitch = 64,
+      lanes = "default",
+      lacks = "v100▔",
+    },
+    {
+      what = "a lane with the velocities that made notes play",
+      notes = CHORD,
+      stack = MADE,
+      pitch = 60,
+      lanes = "default",
+    },
+    {
+      what = "a lane with the velocities of what plays in plain text",
+      notes = CHORD,
+      stack = MADE,
+      lanes = "default",
+      opts = { ascii = true },
+    },
     { what = "an empty lane", notes = {}, lanes = "default" },
     {
       what = "a lane of loud and soft notes and a chord",
@@ -210,6 +414,22 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "a lane in plain text", opts = { ascii = true }, lanes = "default" },
     { what = "a lane in the palette of paw", opts = { termpalette = false }, lanes = "default" },
     { what = "a lane in 256 colours", opts = { termcolors = "256" }, lanes = "default" },
+    { what = "a lane of what the stacks play", notes = OFF_GRID, stack = STACK, lanes = "default" },
+    {
+      what = "a lane of what the stacks play with the cursor on a note",
+      notes = OFF_GRID,
+      stack = STACK,
+      lanes = "default",
+      pitch = 62,
+      at_beat = 3,
+    },
+    {
+      what = "a lane of only what the stacks play",
+      notes = OFF_GRID,
+      stack = STACK,
+      look = "played",
+      lanes = "default",
+    },
     { what = "a lane of a control change", controls = MOVES, lanes = only(CC1) },
     { what = "a lane of a control change at the cursor", controls = MOVES, lanes = only(CC1), at_beat = 1.5 },
     { what = "a lane of a control change with no moves", lanes = only({ kind = "cc", number = 7 }) },
@@ -268,6 +488,13 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     if case.off then roll.tick = roll.tick + 7 end
     if case.at_beat then roll.tick = roll.tick + case.at_beat * paw.timegrid.TPQ end
     if case.choose then paw.controls.select(paw.parts()[1]:clips()[1].id, case.choose, "only") end
+    if case.setup then case.setup() end
+    if case.stack then
+      paw.api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
+      paw.flush()
+      T.settle()
+    end
+    roll.look = case.look
     if case.keys then T.input(case.keys) end
     if case.at then
       paw.api.transport_seek(case.at)
@@ -276,9 +503,16 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     local lua, kernel, declined = frames(roll)
     eq(declined, nil, case.what .. ": the kernel paints it")
     for y, row in ipairs(lua.cells) do
-      eq(kernel.cells[y], row, case.what .. ", line " .. y)
+      eq(kernel.cells[y], row, case.what .. ", line " .. y .. ":\n" .. kernel.text[y] .. "\n" .. lua.text[y])
     end
     eq(kernel, lua, case.what)
+    if case.lacks then
+      eq(
+        table.concat(kernel.text, "\n"):find(case.lacks, 1, true),
+        nil,
+        case.what .. ": the frame has no " .. case.lacks
+      )
+    end
     for name, value in pairs(before) do
       paw.opt[name] = value
     end

@@ -215,17 +215,23 @@ end
 --- paw/views/pianoroll_stack.tl sets. `look` gives the look of the window,
 --- and `label` what the header says of the stacks after the name of the
 --- clip (nil with no stack). `dropped` gives the ids of the notes of a
---- portion that the stacks drop, and `velocities` the notes that a portion
---- plays where the stacks move them, make them or change their velocity
---- (nil when the look shows no result). The kernel's pitch map gives the
+--- portion that the stacks drop, and `velocities` the changes that the stacks
+--- make in what a portion plays (`paw.api.clip_plays`: a note that plays at
+--- another start or velocity, or that an entry made; nil when the look shows
+--- no result). The kernel's pitch map gives the
 --- pitches of what plays, for the folds. `describe` gives what `K` says of a note that plays at the
 --- cursor, nil when it says nothing. `legend` is true while the line
---- under the lanes shows, and `draw_legend` draws that line in `buf`.
+--- under the lanes shows, and `draw_legend` draws that line in `buf`;
+--- `legend_entries` gives its entries for the painter of the kernel.
+--- `ink` gives the entries of the stack of a portion that the roll edits
+--- as its notes.
 local record StackHost
   look: function(view: PianoRoll): Look
+  ink: function(view: PianoRoll, portion: Portion): integer
+  legend_entries: function(view: PianoRoll, width: integer): {types.RollLegendEntry}
   label: function(view: PianoRoll, c: types.Clip): string
   dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
-  velocities: function(view: PianoRoll, portion: Portion): {types.Note}
+  velocities: function(view: PianoRoll, portion: Portion): {types.RollChange}
   describe: function(view: PianoRoll, beat: number): contracts.Description
   legend: function(view: PianoRoll): boolean
   draw_legend: function(view: PianoRoll, buf: Buf)
@@ -1833,8 +1839,8 @@ local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = 
 --- Why the painter of the kernel cannot draw the window of `f` with the
 --- clips of `all`, or nil.
 local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
-  if f.legend > 0 or #f.bands > 0 then
-    return "a band or a legend"
+  if #f.bands > 0 then
+    return "a band over the notes"
   end
   if f.geometry.vel > 0 and not self.lane_host then
     return "lanes under the grid"
@@ -1844,9 +1850,8 @@ local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
       return "a clip that plays a derived take"
     end
   end
-  local host = view.stack_host
-  if (host and host.look(self) ~= "notes") or self.ghost_take then
-    return "a stack or a take behind the notes"
+  if self.ghost_take then
+    return "a take behind the notes"
   end
   if paw.roll_draw.active() then
     return "notes being drawn"
@@ -1856,11 +1861,6 @@ local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
   end
   if not native_grid() then
     return "a grid of frames or seconds"
-  end
-  for _, portion in ipairs(all) do
-    if next(paw.roll_draw.moves_of(portion.clip).owners) or (host and next(host.dropped(self, portion))) then
-      return "a bend or a dropped note"
-    end
   end
 end
 
@@ -1955,9 +1955,15 @@ local function kernel_roll(
   for pitch, name in pairs(paw.plugins.key_names(c.part)) do
     names[#names + 1] = {pitch = pitch, name = name}
   end
+  local host = view.stack_host
+  local look = host and host.look(self) or "notes"
   local list: {types.RollPortion} = {}
   for i, portion in ipairs(portions) do
-    list[i] = {clip = portion.id, offset = portion.offset}
+    list[i] = {clip = portion.id, offset = portion.offset, ink = look ~= "notes" and host.ink(self, portion) or nil}
+  end
+  local legend: types.RollLegend
+  if f.legend > 0 then
+    legend = {place = {x = b.x, y = b.y + f.h - 1, w = f.w, h = 1}, entries = host.legend_entries(self, f.w)}
   end
   local shown_lanes: {types.RollLane}
   if self.lane_host then
@@ -1994,6 +2000,8 @@ local function kernel_roll(
       sounding = sounding,
       context = clips.context_ask(),
       lanes = shown_lanes,
+      stack = look ~= "notes" and look as types.RollStackLook or nil,
+      legend = legend,
     },
     paw.ui.live_drawing()
   )
@@ -2099,7 +2107,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   if self.lane_host then
     self.lane_host.draw(self, buf, L, lines, drawn ~= nil)
   end
-  if f.legend > 0 then
+  if f.legend > 0 and not drawn then
     self.stack_host.draw_legend(self, buf:sub(0, f.h - 1, f.w, 1))
   end
   if not drawn then
