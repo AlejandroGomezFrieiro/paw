@@ -218,6 +218,11 @@ impl Registers {
         }
     }
 
+    /// Forget the change that `.` does again.
+    pub(crate) fn clear_change(&mut self) {
+        self.change = None;
+    }
+
     /// The keys that `.` types again for a change of keys, with `count` in
     /// place of the count typed first. None for a change of a set, and
     /// with no change.

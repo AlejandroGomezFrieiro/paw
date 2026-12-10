@@ -75,7 +75,7 @@ local record api
    chain_wrap: function(owner: types.ChainOwner, nodes: {integer}, kind: string, opts?: types.ChainWrapOptions): integer
    chain_write: function(part: integer, file: string): {string}
    change_get: function(): types.Change
-   change_set: function(change: types.Change)
+   change_set: function(change?: types.Change)
    checkpoint_delete: function(file: string)
    checkpoint_dir: function(): string
    checkpoint_list: function(): {types.Checkpoint}

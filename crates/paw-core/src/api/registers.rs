@@ -153,10 +153,13 @@ functions! {
     fn change_get(_, sh) -> Option<Change> {
         Ok(with_registers(&sh, |registers| registers.change().cloned()))
     }
-    /// Make `change` the change that `.` does again. A command that a run
-    /// of `.` of the kernel types does not change it.
-    fn change_set(_, sh, change: Data<Change>) -> () {
-        with_registers(&sh, |registers| registers.set_change(change.0));
+    /// Make `change` the change that `.` does again, or nil for none. A
+    /// command that a run of `.` of the kernel types does not change it.
+    fn change_set(_, sh, change: Option<Data<Change>>) -> () {
+        with_registers(&sh, |registers| match change {
+            Some(change) => registers.set_change(change.0),
+            None => registers.clear_change(),
+        });
         Ok(())
     }
 }

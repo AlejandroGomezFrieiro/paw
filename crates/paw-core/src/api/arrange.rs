@@ -250,12 +250,13 @@ functions! {
 }
 
 /// A built-in operator as it acts: its binding, the register that `"`
-/// named and the keys of the command.
+/// named and the keys that `.` types again. A visual operator has no keys:
+/// Lua keeps no change for it either.
 pub(super) struct Acting<'a> {
     pub builtin: Operator,
     pub binding: &'a Binding,
     pub register: Option<&'a str>,
-    pub keys: Vec<String>,
+    pub keys: Option<Vec<String>>,
 }
 
 /// The region of the built-in text object `object` at `cursor`, on the row
@@ -434,8 +435,8 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shap
     {
         let mut keymap = sh.keymap.borrow_mut();
         keymap.seats.registers(seat).set(taken.value, register, builtin == Operator::Yank);
-        if builtin.removes() && binding.joins.repeats == Repeat::Atom {
-            keymap.seats.registers(seat).set_change(Change::Keys { keys: acting.keys.clone() });
+        if let Some(keys) = acting.keys.clone().filter(|_| builtin.removes() && binding.joins.repeats == Repeat::Atom) {
+            keymap.seats.registers(seat).set_change(Change::Keys { keys });
         }
     }
     match builtin {
@@ -488,7 +489,7 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
                 let project = &session.doc.project;
                 (object_region(Object::Clip, cursor, row, project, map), off_block(project, map, cursor))
             };
-            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), keys };
+            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), keys: Some(keys) };
             match (region, off) {
                 (Some(region), _) => Some(vec![on_time(sh, &acting, region, &shape, cursor)]),
                 (None, off) => Some(off.map(|text| said(text, Level::Warn)).into_iter().collect()),
