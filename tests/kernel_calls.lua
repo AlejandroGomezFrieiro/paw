@@ -919,6 +919,17 @@ test("the motions of the graph view run in the kernel with no call of a key or o
   eq(view:item().name, "A", "gg is the first node")
 end)
 
+test("e and ^ of the graph view walk the path in the kernel with no call of a key or of its render", function()
+  local parts, view = graph_song()
+  view:go(paw.graph.head(parts[3].id))
+  local rows = { { "^", "B" }, { "e", "B" } }
+  for _, row in ipairs(rows) do
+    local calls = T.input(row[1])
+    eq({ calls.key, calls.render, calls.render_view }, { 0, 0, 0 }, row[1] .. ": no key and no render of Lua")
+    eq(view:item().name, row[2], row[1] .. ": the node that the walk ends on")
+  end
+end)
+
 --- The screen cell of the first `text` of the screen shown last below its
 --- two top rows: its column and row, from 0.
 local function graph_cell(text)
@@ -1289,21 +1300,33 @@ test("a second seat has a jump list of its own", function()
   eq(#paw.keymap.jumps(), before, "and left the list of the instance")
 end)
 
-test("a key that waits in the kernel draws the keys that can follow it when the hint is due", function()
-  song()
-  local redraw, asked = api.ui_redraw, 0
-  T.after(function() api.ui_redraw = redraw end)
-  api.ui_redraw = function()
-    asked = asked + 1
-    redraw()
+test("a key that waits asks for a whole frame when its hint is due, and keys that ran before ask for none", function()
+  paw.keymap.set("<F8>q", function() end, { desc = "Test wait" })
+  paw.keymap.set("<F9>", function() end)
+  T.after(function()
+    paw.keymap.del("<F8>q")
+    paw.keymap.del("<F9>")
+  end)
+  for _, row in ipairs({
+    { keys = "g", pending = "g", lists = "First part", what = "g waits in the kernel" },
+    { keys = "dd", pending = "", what = "dd ran before its hint was due" },
+    { keys = { "y", "l" }, pending = "", what = "yl, typed in two turns, ran before its hint was due" },
+    { keys = "<F8>", pending = "<F8>", lists = "Test wait", what = "<F8> waits for a map of Lua" },
+    { keys = { "<F8>", "q" }, pending = "", what = "<F8>q, typed in two turns, ran before its hint was due" },
+    { keys = "<F9>d", turn = true, pending = "d", lists = "Next part", what = "d after a key of Lua waits in Lua" },
+    { keys = "<F9>dd", turn = true, pending = "", what = "dd after a key of Lua ran in Lua before its hint was due" },
+  }) do
+    song()
+    T.input(row.keys, { one_turn = row.turn })
+    T.advance(paw.opt.hint_delay)
+    T.input({})
+    eq({ paw.keymap.pending(), api.ui_whole_asked() }, { row.pending, false }, row.what .. ": the hint is not due yet")
+    T.advance(2)
+    eq(api.ui_whole_asked(), row.lists ~= nil, row.what .. ": a whole frame asked when the hint is due")
+    if row.lists then
+      eq(T.screen():find(row.lists, 1, true) ~= nil, true, row.what .. ": the frame lists the keys that can follow")
+    end
   end
-  T.input("g")
-  api.ui_redraw = redraw
-  T.advance(paw.opt.hint_delay)
-  eq({ paw.keymap.pending(), asked }, { "g", 0 }, "g waits, and the hint is not due yet")
-  T.advance(2)
-  eq(asked, 1, "the kernel asked for one frame when the hint is due")
-  eq(T.screen():find("First part", 1, true) ~= nil, true, "the frame lists gg")
 end)
 
 test("a key after a key of Lua in the same turn goes to Lua", function()

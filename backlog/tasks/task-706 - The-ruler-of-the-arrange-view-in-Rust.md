@@ -1,9 +1,10 @@
 ---
 id: TASK-706
 title: The ruler of the arrange view in Rust
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T15:55:00Z'
+updated_date: '2026-12-10T01:57:00Z'
 labels:
   - agent:builder
 milestone: m-23

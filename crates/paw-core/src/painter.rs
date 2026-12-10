@@ -22,6 +22,7 @@ mod nest;
 mod overlay;
 mod roll;
 mod rows;
+mod ruler;
 #[cfg(test)]
 mod tests;
 mod time;
@@ -54,6 +55,7 @@ pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, Frozen, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};
 pub(crate) use roll::{BehindNote, ControlMove, Controller, CurveCursor, LaneBody, LaneNote, RollLaneCells, PlacedNote, RollGrid, RollKeys, RollLook, RollPainter, Spot, draw_note, stamp as roll_stamp};
 pub(crate) use rows::CurveGlyphs;
+pub(crate) use ruler::{Clock, Composition, Placed, RulerAsk, RulerMark, RulerOp};
 pub(crate) use time::TimeAxis;
 pub(crate) use window::{Line, PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
 

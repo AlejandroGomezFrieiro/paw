@@ -318,6 +318,12 @@ impl Seats {
         self.typing.get(&seat).filter(|typing| !typing.is_empty())
     }
 
+    /// Whether keys of `seat` wait in the kernel and their hint is due at
+    /// `now`: the frame shows the keys that can follow.
+    pub(crate) fn hint_due(&self, seat: SeatId, now: f64) -> bool {
+        self.typing(seat).and_then(|typing| typing.hint_at).is_some_and(|at| now >= at)
+    }
+
     /// Take the keys that `seat` typed and that wait in the kernel: Lua
     /// goes on from them.
     pub(crate) fn take_typing(&mut self, seat: SeatId) -> Option<Typing> {
