@@ -104,9 +104,14 @@ local function views()
   return out
 end
 
---- Where a view's drawing at a size is not what it wrote, or nil.
+--- Where a view's drawing at a size is not what it wrote, or nil. The
+--- kernel paints the ruler on the screen, as it paints the rows of a
+--- window: the view's own drawing is that with the ruler of Lua.
 local function written(name, width, height)
-  local writes, snap = record(name, width, height)
+  paw.ruler.kernel = false
+  local ok, writes, snap = pcall(record, name, width, height)
+  paw.ruler.kernel = true
+  if not ok then error(writes, 0) end
   replay = writes
   local again = api.ui_view_snapshot("scene_parity_replay", width, height)
   replay = {}
