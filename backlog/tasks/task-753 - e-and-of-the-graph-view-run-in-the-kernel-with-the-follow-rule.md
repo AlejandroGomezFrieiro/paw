@@ -1,9 +1,10 @@
 ---
 id: TASK-753
 title: e and ^ of the graph view run in the kernel with the follow rule
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-09T22:37:00Z'
+updated_date: '2026-12-10T01:44:00Z'
 labels:
   - agent:worker
   - m-23
@@ -20,8 +21,8 @@ From TASK-746: graph_keys.tl 'along' is a Lua copy of the follow rule for e and 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 e and ^ in the graph view: 0 key and 0 render, the same nodes as the Lua walk (the guard test passes)
-- [ ] #2 graph_keys.tl has no walk of its own
+- [x] #1 e and ^ in the graph view: 0 key and 0 render, the same nodes as the Lua walk (the guard test passes)
+- [x] #2 graph_keys.tl has no walk of its own
 <!-- AC:END -->
 
 ## Definition of Done
@@ -35,3 +36,11 @@ From TASK-746: graph_keys.tl 'along' is a Lua copy of the follow rule for e and 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+box.path_end/path_start take before= (a walk ends before a kind) and a label takes the row of its bus; graph_keys.tl along is gone. Guard test unchanged and green; kernel_calls e/^ 0 key 0 render; 5 mutations fail. draw_whole notifies the make error. paw-scene changed (Only.before). Reviewed by the orchestrator.
+
+On main in merge 55e19a73332b26 (2026-12-10), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
