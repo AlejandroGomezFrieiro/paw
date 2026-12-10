@@ -4,7 +4,7 @@ title: The ruler of the arrange view in Rust
 status: In Progress
 assignee: []
 created_date: '2026-12-07T15:55:00Z'
-updated_date: '2026-12-10T04:42:00Z'
+updated_date: '2026-12-10T05:40:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -39,4 +39,6 @@ From the plan of the row map (ADR 0151, proposed): the ruler (paw.ruler, which t
 
 <!-- SECTION:NOTES:BEGIN -->
 12-10 part 1 merged: the kernel composes the ruler (api/ruler.rs), bars and beats rows in Rust, the Lua compositor and its flag gone, parity rows are goldens. x -13% (ruler bucket 10.8M to 2M). ADR 0161 accepted (amends 0041, 0044). Left (AC #1, part 2): the kept ask of each window, providers declare sight (default true), a valid range of marks, folds in cells, the drop list; then a scroll or zoom calls Lua 0 times.
+
+12-10: part 2 started and stopped at once (owner: weekly budget freeze). Branch task-706-p2 has no commits of value; start part 2 fresh from main.
 <!-- SECTION:NOTES:END -->
