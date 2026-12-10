@@ -54,19 +54,53 @@ pub(crate) struct Placed<'a> {
 /// first when the window needs a new surface.
 pub(crate) fn draw_whole(lua: &Lua, sh: &Shared, placed: &Placed<'_>) {
     let key = key_of(sh, placed.window);
-    made_for(lua, sh, placed.window, placed.view, (placed.area.w, placed.area.h));
-    draw(sh, key, placed);
+    let _ = made_for(lua, sh, placed.window, placed.view, (placed.area.w, placed.area.h));
+    draw(sh, key, placed, false);
 }
 
 /// Call the maker of `view` for the window `window` of `size` cells when
 /// the window needs a new surface of that size.
-fn made_for(lua: &Lua, sh: &Shared, window: WindowId, view: &str, size: (i32, i32)) {
+///
+/// A maker that asks for a make (`view:go`, `paw.surface.ready`) is an
+/// error: the call gives the text of it to that maker.
+fn made_for(lua: &Lua, sh: &Shared, window: WindowId, view: &str, size: (i32, i32)) -> Result<(), String> {
     let key = key_of(sh, window);
-    let needs_make = sh.surfaces.borrow().needs_make(key, view, size);
-    if needs_make {
-        sh.surfaces.borrow_mut().making(key, view);
-        let made = make(lua, sh, view, window, size);
-        sh.surfaces.borrow_mut().made(key, view, size, made);
+    if !sh.surfaces.borrow().needs_make(key, view, size) {
+        return Ok(());
+    }
+    if !sh.surfaces.borrow_mut().begin_make() {
+        return Err("make inside a make: a maker must not call view:go".to_owned());
+    }
+    sh.surfaces.borrow_mut().making(key, view);
+    let made = make(lua, sh, view, window, size);
+    let mut surfaces = sh.surfaces.borrow_mut();
+    surfaces.end_make();
+    surfaces.made(key, view, size, made);
+    Ok(())
+}
+
+/// Write the `info` slot of a window of `area`. A window in `covers` is
+/// drawn after the window: the slot keeps only the cells before the first
+/// cover that crosses it, so no tail of the text shows beside the cover.
+fn put_info(grid: &mut crate::grid::Grid, area: Rect, (rect, style, text): &(Rect, crate::grid::Style, String), covers: &[Rect]) {
+    let slot = crate::surfaces::before_covers(rect.intersect(&area), covers);
+    if slot.w > 0 && slot.h > 0 {
+        grid.fill(slot, slot, Some(' '), *style);
+        grid.text(slot, slot.x, slot.y, text, *style);
+    }
+}
+
+/// Write the `info` slot of each window of a surface in the whole frame
+/// that Lua drew, after the windows over it, so that each slot stops at
+/// the window that covers it.
+pub(crate) fn draw_infos(sh: &Shared) {
+    let seat = sh.view_state.borrow().seat();
+    let highlights = sh.screen.highlights.borrow();
+    let infos = sh.surfaces.borrow().frame_infos(seat, &highlights);
+    let mut grid = sh.screen.grid.borrow_mut();
+    for (info, covers) in &infos {
+        let area = info.0;
+        put_info(&mut grid, area, info, covers);
     }
 }
 
@@ -75,7 +109,7 @@ fn made_for(lua: &Lua, sh: &Shared, window: WindowId, view: &str, size: (i32, i3
 /// `info` of the box of the cursor and the note of an error. The
 /// terminal cursor goes to the top left cell of the box of the cursor
 /// of a window with the keyboard.
-fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>) {
+fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>, with_info: bool) {
     let area = placed.area;
     let highlights = sh.screen.highlights.borrow();
     let drawn = sh.surfaces.borrow_mut().draw(key, placed.view, area, highlights.get(placed.background.unwrap_or("Normal")), &highlights);
@@ -86,10 +120,8 @@ fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>) {
     for (overlay, rect) in &drawn.overlays {
         grid.fill(area, *rect, None, highlights.get(overlay.group()));
     }
-    if let Some((rect, style, text)) = &drawn.info {
-        let slot = rect.intersect(&area);
-        grid.fill(slot, slot, Some(' '), *style);
-        grid.text(slot, slot.x, slot.y, text, *style);
+    if let Some(info) = drawn.info.as_ref().filter(|_| with_info) {
+        put_info(&mut grid, area, info, &[]);
     }
     if let Some(note) = &drawn.note {
         grid.text(area, area.x, area.y, &format!("{}: {note}", placed.view), highlights.get(NOTE));
@@ -112,7 +144,11 @@ pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bo
         crate::compose::Content::Surface { window, focused } => (Some(window), focused),
         _ => (None, false),
     };
-    let shown = Shown { area: window.area, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay, mouse };
+    let outer = match window.edge {
+        crate::compose::WindowEdge::Box { .. } => Rect { x: window.area.x - 1, y: window.area.y - 1, w: window.area.w + 2, h: window.area.h + 2 },
+        _ => window.area,
+    };
+    let shown = Shown { area: window.area, outer, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay, mouse };
     sh.surfaces.borrow_mut().composed(seat, shown);
 }
 
@@ -161,7 +197,7 @@ pub(crate) fn move_frame(sh: &Shared) -> bool {
     }
     for (key, at) in &shown {
         let placed = Placed { window: key.window, view: &at.view, area: at.area, background: at.background.as_deref(), focused: at.focused };
-        draw(sh, *key, &placed);
+        draw(sh, *key, &placed, true);
     }
     super::bars_frame(sh);
     true
@@ -274,8 +310,7 @@ functions! {
     /// size. A key that Lua runs before the first frame of the window then
     /// finds its boxes, and the frame of that size does not make it again.
     fn surface_make(lua, sh, window: WindowId, view: String, width: i32, height: i32) -> () {
-        made_for(lua, &sh, window, &view, (width, height));
-        Ok(())
+        made_for(lua, &sh, window, &view, (width, height)).map_err(mlua::Error::runtime)
     }
     /// The id of the box of the cursor of the window `window`, or nil.
     fn surface_cursor(_, sh, window: WindowId) -> Option<u64> {

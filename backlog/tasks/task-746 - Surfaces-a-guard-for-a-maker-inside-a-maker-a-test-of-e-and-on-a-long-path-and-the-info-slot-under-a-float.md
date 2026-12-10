@@ -3,10 +3,10 @@ id: TASK-746
 title: >-
   Surfaces: a guard for a maker inside a maker, a test of e and ^ on a long
   path, and the info slot under a float
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T15:52:00Z'
-updated_date: '2026-12-09T22:38:00Z'
+updated_date: '2026-12-10T00:11:00Z'
 labels:
   - agent:worker
 milestone: m-23
@@ -44,4 +44,6 @@ Soft findings of the TASK-726 review. 1) Nothing limits a maker that calls view:
 
 <!-- SECTION:NOTES:BEGIN -->
 Guard in made_for (begin_make/end_make); mutation: the maker ran 872 times. e and ^: the Lua walk stays and is tested on a path of three nodes with a send; the port to the kernel is TASK-753. The info slot is drawn after the windows and stops at the first cover; describe_80 shows no tail. surface_make has a test of its own. Reviewed by the orchestrator.
+
+On main in merge b7e95df7b4b07b (2026-12-10), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

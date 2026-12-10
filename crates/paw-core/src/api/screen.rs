@@ -256,7 +256,9 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
     shared.screen.grid.borrow_mut().whole = crate::grid::WholeFrame(number);
     shared.screen.mixer_move.replace(None);
     super::surface::frame_start(shared);
-    super::call_kernel(lua, shared, super::Entry::Render, (width, height))
+    let rendered = super::call_kernel(lua, shared, super::Entry::Render, (width, height));
+    super::surface::draw_infos(shared);
+    rendered
 }
 
 /// Draw only the live parts of the frame drawn last again (see

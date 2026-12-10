@@ -35,7 +35,7 @@ fn shown(key: SurfaceKey, surface: Surface) -> Surfaces {
 }
 
 fn window(area: Rect, surface: Option<u64>) -> Shown {
-    Shown { area, view: VIEW.into(), background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
+    Shown { area, outer: area, view: VIEW.into(), background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
 }
 
 fn ground(index: u8) -> Style {
@@ -93,6 +93,38 @@ fn a_window_is_uncovered_until_a_later_window_takes_one_of_its_cells() {
         surfaces.composed(0, window(later, None));
         assert_eq!(surfaces.uncovered(0, 1).is_some(), uncovered, "{what}");
     }
+}
+
+#[test]
+fn an_info_slot_stops_where_a_later_window_covers_it() {
+    let slot = Rect { x: 2, y: 1, w: 20, h: 1 };
+    let rows = [
+        (vec![], 20, "no cover"),
+        (vec![Rect { x: 30, y: 0, w: 5, h: 5 }], 20, "a window beside it"),
+        (vec![Rect { x: 10, y: 0, w: 30, h: 5 }], 8, "a window over its tail"),
+        (vec![Rect { x: 0, y: 0, w: 5, h: 5 }], 0, "a window over its first cell"),
+        (vec![Rect { x: 10, y: 3, w: 30, h: 5 }], 20, "a window under its row"),
+        (vec![Rect { x: 15, y: 0, w: 5, h: 5 }, Rect { x: 8, y: 0, w: 5, h: 5 }], 6, "the first cell of two covers"),
+    ];
+    for (covers, width, what) in rows {
+        assert_eq!(super::before_covers(slot, &covers), Rect { w: width, ..slot }, "{what}");
+    }
+}
+
+#[test]
+fn the_infos_of_a_frame_name_the_windows_after_each_surface_with_their_box() {
+    let mut surface = page(4.0, &[1]);
+    surface.boxes[0].info = Some("one".into());
+    surface.info = Some(InfoSlot { rect: [0.0, 3.0, 10.0, 1.0], hl: None, style: Style::default() });
+    let mut surfaces = shown(key(0, 1), surface);
+    surfaces.frame_start(0);
+    surfaces.composed(0, window(AREA, Some(1)));
+    let float = Rect { x: 4, y: 1, w: 3, h: 2 };
+    surfaces.composed(0, Shown { outer: Rect { x: 3, y: 0, w: 5, h: 4 }, ..window(float, None) });
+    let infos = surfaces.frame_infos(0, &Highlights::default());
+    assert_eq!(infos.len(), 1, "one surface");
+    assert_eq!(infos[0].0.0, Rect { x: 0, y: 3, w: 10, h: 1 }, "the slot in screen cells");
+    assert_eq!(infos[0].1, vec![Rect { x: 3, y: 0, w: 5, h: 4 }], "the box of the later window, not its inside");
 }
 
 #[test]

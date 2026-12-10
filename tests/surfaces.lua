@@ -36,6 +36,7 @@ paw.ui.view("surface_probe", {
   surface = function(_, ctx)
     probe.made = probe.made + 1
     if probe.fail then error(probe.fail, 0) end
+    if probe.nested then paw.surface.ready(L.current()) end
     if probe.none then return nil end
     local surface = page("made for " .. ctx.width .. "x" .. ctx.height, 3)
     if probe.huge then
@@ -46,13 +47,17 @@ paw.ui.view("surface_probe", {
     return surface
   end,
 })
+paw.ui.view("surface_keys_late", {
+  title = "Late",
+  surface = function() return page("late", 6) end,
+})
 paw.ui.view("surface_pushed", { title = "Pushed" })
 
 --- A layout of one window of the view `name`, with the keys, until the
 --- test ends.
 local function shown(name)
   T.start({})
-  probe.made, probe.fail, probe.huge, probe.none = 0, nil, nil, nil
+  probe.made, probe.fail, probe.huge, probe.none, probe.nested = 0, nil, nil, nil, nil
   L.restore({ { layout = name } })
   paw.ui.focus(name)
   T.after(function()
@@ -116,6 +121,28 @@ test("a maker that fails, or a surface over the caps, keeps the last good surfac
     eq({ made, rows[1], rows[2] }, { 1, case[3], "line 1" }, case[1])
     eq(frame(), 0, case[1] .. ": the maker does not run again before a change")
   end
+end)
+
+test("a maker that makes a surface is refused with a message, and it runs once", function()
+  shown("surface_probe")
+  probe.nested = true
+  local made, rows = frame()
+  eq(made, 1, "the maker runs once, and does not call itself")
+  eq(
+    rows[1]:find("make inside a make: a maker must not call view:go", 1, true) ~= nil,
+    true,
+    "the note of the window gives the reason: " .. rows[1]
+  )
+end)
+
+test("a box action right after a view opens finds its boxes, and the frame does not make them again", function()
+  shown("surface_keys_late")
+  local win = L.current().id
+  eq(api.surface_cursor(win), nil, "no surface before the first action")
+  local before = api.kernel_calls().surface
+  T.keys("G")
+  eq({ api.surface_cursor(win), api.kernel_calls().surface - before }, { 6, 1 }, "the cursor on the last box, one make")
+  eq(frame(), 0, "the frame of the same size does not call the maker")
 end)
 
 test(
