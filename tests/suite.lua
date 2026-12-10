@@ -689,7 +689,6 @@ local function stop()
 end
 
 local function fresh()
-  if stepped() then until_meters_at_rest() end
   -- Keys half typed, a selection, insert or command line mode, and the
   -- floats an earlier test left open would take this test's first keys.
   local K = paw.keymap
@@ -731,6 +730,7 @@ local function fresh()
   -- An error of an earlier test would stay named on the key line.
   require("paw.views.cmdline").read_errors()
   paw.flush()
+  if stepped() then until_meters_at_rest() end
 end
 
 --- `fresh()`, then `<Esc><Esc>` as a person types it in the arrange view:
