@@ -22,7 +22,8 @@ fn whole(x: f64) -> i32 {
 
 /// A note in the velocity lane: the column of its start, how hard it
 /// plays, the highlight group of its part, whether it is chosen in visual
-/// mode, and whether the cursor is on it.
+/// mode, whether the cursor is on it, and the velocity that it plays at
+/// its start when the stacks of its clip change it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LaneNote {
     pub x: i32,
@@ -30,6 +31,7 @@ pub(crate) struct LaneNote {
     pub style: String,
     pub chosen: bool,
     pub under: bool,
+    pub plays: Option<u8>,
 }
 
 /// A controller that a lane shows: a control change by number, the pitch
@@ -85,9 +87,11 @@ pub(crate) struct CurveCursor<'a> {
 /// What a lane shows in its columns of time.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LaneBody<'a> {
-    /// A bar for each note at the column of its start, and the text of the
-    /// velocities of the notes chosen in visual mode.
-    Velocity { notes: &'a [LaneNote], chosen: Option<&'a str> },
+    /// A bar for each note at the column of its start, a tick at the
+    /// velocity of each column of `ticks` (the velocity that a note plays
+    /// where the stacks change it), and the text of the velocities of the
+    /// notes chosen in visual mode.
+    Velocity { notes: &'a [LaneNote], ticks: &'a [(i32, u8)], chosen: Option<&'a str> },
     /// The value of a controller in each column of the clip, the moves of
     /// the clip in order of their start. With `pictured`, the pixels of the
     /// view show the curve under the cells.
@@ -142,7 +146,7 @@ impl RollLaneCells<'_> {
             }
         }
         let text = match self.body {
-            LaneBody::Velocity { notes, chosen } => self.velocity(&mut cells, time, notes, chosen, look, styles),
+            LaneBody::Velocity { notes, ticks, chosen } => self.velocity(&mut cells, time, (notes, ticks), chosen, look, styles),
             LaneBody::Control { controller, moves, length, style, cursor, pictured } => {
                 if !pictured {
                     self.control(&mut cells, time, (controller, moves, length), style, look, styles);
@@ -167,9 +171,10 @@ impl RollLaneCells<'_> {
 
     /// The bars of the velocity lane: the tallest bar of each column of a
     /// start, the chosen notes in front of it, the note at the cursor in
-    /// front, brighter. Gives the velocities of the chosen notes, else the
-    /// velocity of the note at the cursor.
-    fn velocity(&self, cells: &mut Cells, time: Rect, notes: &[LaneNote], chosen: Option<&str>, look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Option<String> {
+    /// front, brighter, and the highest tick of each column over them.
+    /// Gives the velocities of the chosen notes, else the velocity of the
+    /// note at the cursor and the one that it plays.
+    fn velocity(&self, cells: &mut Cells, time: Rect, (notes, ticks): (&[LaneNote], &[(i32, u8)]), chosen: Option<&str>, look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Option<String> {
         let rows = f64::from(self.rows);
         let level = |note: &LaneNote| f64::from(note.velocity) / 127.0 * rows * 8.0;
         let mut tallest: BTreeMap<i32, Tallest<'_>> = BTreeMap::new();
@@ -194,7 +199,18 @@ impl RollLaneCells<'_> {
         if let Some(note) = under {
             self.bar(cells, time, note.x, level(note), look, styles("Bright"));
         }
-        chosen.map(str::to_owned).or_else(|| under.map(|note| format!("v{}", note.velocity)))
+        let mut highest: BTreeMap<i32, f64> = BTreeMap::new();
+        for &(x, velocity) in ticks {
+            let at = f64::from(velocity) / 127.0 * rows * 8.0;
+            let kept = highest.entry(x).or_insert(at);
+            *kept = kept.max(at);
+        }
+        for (x, at) in highest {
+            let row = (self.rows - whole((at / 8.0).ceil()).max(1)).max(0);
+            cells.text(time, self.names + x, row, &look.tick, styles("Bright"));
+        }
+        let plays = |note: &LaneNote| note.plays.map_or_else(String::new, |plays| format!("{}{plays}", look.tick));
+        chosen.map(str::to_owned).or_else(|| under.map(|note| format!("v{}{}", note.velocity, plays(note))))
     }
 
     /// The columns of a controller lane up to the end of the clip: each as

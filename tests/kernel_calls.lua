@@ -2251,8 +2251,30 @@ test("a motion in a roll that the kernel paints draws a frame of the move alone"
     { what = "a roll with the lane of the pitch wheel", lanes = { { kind = "bend" } } },
     { what = "a roll with the lane of the pressure", lanes = { { kind = "pressure" } } },
     { what = "a roll with the lane of the program", lanes = { { kind = "program" } } },
+    {
+      what = "a roll with what its stack plays and the legend",
+      notes = { { pitch = 72, start = 0.25, length = 1 }, { pitch = 48, start = 1.25, length = 1 } },
+      stack = {
+        { kind = "quantize", params = { grid = 1, strength = 1 } },
+        { kind = "velocity", params = { add = 20 } },
+      },
+    },
+    {
+      what = "a roll with notes of their own bends",
+      notes = { { pitch = 72, start = 0, length = 1 }, { pitch = 48, start = 1, length = 1 } },
+      controls = {
+        { start = 0.5, type = "bend", value = 0.5, key = 72 },
+        { start = 1.5, type = "bend", value = -0.5, key = 48 },
+      },
+    },
   }) do
-    local roll = roll_on_riff(nil, nil, case.others, case.lanes and MOVES)
+    local roll = roll_on_riff(nil, case.notes, case.others, case.controls or (case.lanes and MOVES))
+    if case.stack then
+      paw.opt.roll_legend = "always"
+      api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
+      paw.flush()
+      T.settle()
+    end
     local win = require("paw.roll_window").window()
     if not case.lanes then eq(#win.lanes.list, 1, case.what .. ": the roll opens with its lane of velocity") end
     eq(#paw.roll_clips.context(), case.others and 2 or 0, case.what .. ": the notes behind it")
@@ -2930,4 +2952,81 @@ test("T.start leaves no change for . after a key went to a menu", function()
   require("paw.menu").close(0)
   T.start()
   eq(api.change_get(), nil, "the key of the menu is no change to repeat")
+end)
+
+local waiting_views = {
+  mixer = function() mixer_song() end,
+  arrange = function()
+    song()
+    paw.ui.focus("arrange")
+    T.input({})
+  end,
+  graph = function() graph_song() end,
+  roll = function()
+    local t = T.three_clips()
+    T.after(function()
+      paw.ui.views:get("pianoroll").clip_id = nil
+      paw.ui.hide("pianoroll")
+      paw.ui.focus("arrange")
+    end)
+    paw.cursor.set_part(t)
+    paw.cursor.set_beat(4)
+    T.keys("<CR>")
+    T.input({})
+  end,
+}
+
+--- The status row and the command row of the screen shown last.
+local function bottom_rows()
+  local _, height = api.ui_size()
+  local text = api.ui_screen_snapshot().text
+  return text[height - 1], text[height]:match("^%s*(.-)%s*$")
+end
+
+test("the rows along the bottom show the keys that wait as a whole frame shows them, after each key", function()
+  local waits = {
+    { { "2j", "" } },
+    { { "3k", "" } },
+    { { "10j", "" } },
+    { { "2", "2" }, { "j", "" } },
+    { { "d", "d" }, { "<Esc>", "" } },
+    { { '"a', '"a' }, { "j", "" } },
+  }
+  for _, view in ipairs({ "mixer", "arrange", "roll", "graph" }) do
+    for _, steps in ipairs(waits) do
+      waiting_views[view]()
+      local before = ""
+      for _, step in ipairs(steps) do
+        local keys, shown = step[1], step[2]
+        T.input(keys)
+        local what = keys .. " in the " .. view
+        eq(rows_other_than_a_whole_frame(), {}, what .. ": the rows other than a whole frame")
+        eq(paw.keymap.pending(), shown, what .. ": paw.keymap.pending is the kernel text")
+        local status, command = bottom_rows()
+        eq(
+          { status:find(" " .. shown .. " │", 1, true) ~= nil, command == shown },
+          { shown ~= "", shown ~= "" },
+          what .. ": the keys that wait are " .. (shown ~= "" and shown or "none") .. " on both rows"
+        )
+        if before ~= "" then
+          eq(
+            { status:find(" " .. before .. " │", 1, true), command == before },
+            { nil, false },
+            what .. ": the keys " .. before .. " are gone from both rows"
+          )
+        end
+        before = shown
+      end
+    end
+  end
+end)
+
+test("the move that ends a count in the mixer runs no Lua and shows the keys of a whole frame", function()
+  mixer_song()
+  for _, row in ipairs({ { "2", "j" }, { "3", "k" }, { "10", "j" } }) do
+    T.input(row[1])
+    local calls = T.input(row[2])
+    eq(entries(calls), {}, row[1] .. row[2] .. " in the mixer: the move calls no Lua")
+    eq(rows_other_than_a_whole_frame(), {}, row[1] .. row[2] .. " in the mixer: the rows other than a whole frame")
+  end
 end)

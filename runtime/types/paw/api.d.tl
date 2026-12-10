@@ -115,6 +115,7 @@ local record api
    clip_piece: function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.Meta
    clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
    clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
+   clip_plays: function(id: integer, ask: types.RollPlaysAsk): types.RollPlays
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
    clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})
@@ -316,8 +317,10 @@ local record api
    keymap_put: function(mode: types.Mode, scope: string, origin: types.Origin, binding: types.Binding)
    keymap_remove: function(mode: types.Mode, scope: string, origin: types.Origin, keys: {string})
    keymap_row_scope: function(window: integer, part?: integer): string
+   keymap_shown: function(): string
    keymap_typing: function(): types.Typing
    keymap_typing_take: function(): types.Typing
+   keys_held: function(keys: string)
    keys_reader_set: function(view?: string)
    keys_to_cmdline: function(on: boolean)
    kinds_list: function(family?: string): {types.KindInfo}

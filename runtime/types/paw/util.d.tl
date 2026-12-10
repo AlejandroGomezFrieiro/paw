@@ -29,6 +29,7 @@ local record M
   exists: function<T>(get: function(integer): T, id: integer): boolean
   fail: function(text: string, ...: string | number)
   fit: function(text: string | number, width: integer): string
+  cut: function(text: string | number, width: integer): string
   by_order: function(a: M.Ordered, b: M.Ordered): boolean
   wrap: function(text: string, width: integer): {string}
 end

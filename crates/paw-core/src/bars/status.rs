@@ -36,6 +36,8 @@ pub(crate) enum Bound {
     Take,
     /// The part that the cursor is on, and the name of the clip under it.
     Cursor,
+    /// The keys that wait for more keys, as the seat that draws typed them.
+    Keys,
 }
 
 /// What the cursor is on, as the status row names it: the name of its
@@ -277,6 +279,8 @@ pub(crate) struct Values<'a> {
     /// The load of the engine as the row shows it now.
     pub load: f64,
     pub cursor: &'a CursorShown,
+    /// The keys that wait for the seat that draws, as the row shows them.
+    pub keys: &'a str,
 }
 
 /// `bar.beat.hundredths`, bars from `bar + 1 - offset`.
@@ -360,6 +364,8 @@ impl Values<'_> {
                 }
                 None => Vec::new(),
             },
+            Bound::Keys if self.keys.is_empty() => Vec::new(),
+            Bound::Keys => vec![piece(self.keys.to_owned(), "StatusOn")],
         }
     }
 }
@@ -593,7 +599,7 @@ mod tests {
 
     fn values<'a>(moving: Moving, frame: &'a StatusTime, glyphs: &'a StatusGlyphs) -> Values<'a> {
         const NOWHERE: &CursorShown = &CursorShown { part: None, clip: None };
-        Values { moving, time: &Plain, frame, glyphs, load: 0.3, cursor: NOWHERE }
+        Values { moving, time: &Plain, frame, glyphs, load: 0.3, cursor: NOWHERE, keys: "" }
     }
 
     #[test]
@@ -618,6 +624,16 @@ mod tests {
             assert_eq!(text(&values(moving, frame, &glyphs).format(&bound)), want, "{what}");
         }
         assert!(values(playing, &plain, &glyphs).format(&Bound::Take).is_empty(), "no take: nothing to show");
+    }
+
+    #[test]
+    fn the_keys_that_wait_show_as_they_are_typed_and_vanish_with_no_keys() {
+        let frame = StatusTime::default();
+        let glyphs = StatusGlyphs::default();
+        let mut waiting = values(Moving::default(), &frame, &glyphs);
+        assert!(waiting.format(&Bound::Keys).is_empty(), "no key waits: nothing to show");
+        waiting.keys = "\"a2d3";
+        assert_eq!(waiting.format(&Bound::Keys), vec![("\"a2d3".to_owned(), "StatusOn".to_owned())]);
     }
 
     fn shown(section: &str, text: &str, rank: u32) -> Shown {

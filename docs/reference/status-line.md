@@ -42,7 +42,7 @@ name of the project before it removes a component.
 | `view` | The `status` of the view, buffer type or text buffer that has the keys. |
 | `cursor` | The part and the clip under the cursor. |
 | `buffer` | The text buffer that has the keys. |
-| `keys` | The keys typed until now. |
+| `keys` | The keys typed until now. paw draws them itself on each frame. |
 | `workspace` | The name of the workspace that you are in: `mix` (see [Workspaces](windows.md#workspaces)). Nothing before you go to a workspace. |
 | `scope` | The path of the scope of the window, without `Song`: `Strings`. In a scope with time, also the place of the cursor in its bars and in the bars of the song: `Bridge 3.2 @19.2`. |
 | `project` | The name of the project, with an amber dot if it has changes that are not saved. |
@@ -97,14 +97,14 @@ A component is one of the following:
 | `cond` | A function. The component shows only when it gives `true`. |
 | `fmt` | A function that changes the text. |
 | `key` | A function. paw calls the component again only when the value of `key(ctx)` changes. The `project` component uses it. |
-| `bind` | In place of a function, a value that paw reads and formats itself on each frame: `"transport"`, `"clock"`, `"tempo"`, `"cpu"`, `"engine"`, `"take"` or `"cursor"`. |
+| `bind` | In place of a function, a value that paw reads and formats itself on each frame: `"transport"`, `"clock"`, `"tempo"`, `"cpu"`, `"engine"`, `"take"`, `"cursor"` or `"keys"`. |
 | `update` | When paw calls the function again. `"events"`, the default, calls it each time the whole screen is drawn again, after a key, an edit or another change. `"stopped"` does the same, but never while the song plays: it keeps the text it gave before. `{ every = 250 }` also calls it at most every 250 milliseconds while something moves. The interval is from 1 millisecond to a day, and another value is an error. |
 
 The options `key`, `bind` and `update` go on a component that `paw.status.component` adds. While the song plays, and for a moment after paw plays a note, the terminal draws the meters, the playhead and the status line again many times a second. paw draws the status line itself on those frames, with the values of `bind` as they are then and the text each function gave last. A function runs on those frames only with `update = { every = ms }`.
 
 A component that still gives the old options `still` or `moves` gets a warning that names the option to give in its place.
 
-The `transport`, `clock`, `tempo`, `take`, `engine` and `cpu` components are values of `bind`. The `render` and `derived` components have `update = { every = 250 }`, and the `project` component has a `key`.
+The `transport`, `clock`, `tempo`, `take`, `cursor`, `keys`, `engine` and `cpu` components are values of `bind`. The `render` and `derived` components have `update = { every = 250 }`, and the `project` component has a `key`.
 
 `ctx` holds the fields below.
 

@@ -726,18 +726,9 @@ spec(
   }
 )
 
--- Keys typed so far, or the register chosen.
-spec(
-  "keys",
-  {
-    fn = function(): StatusText
-      local pending = paw.keymap.pending()
-      if pending ~= "" then
-        return {{pending, "StatusOn"}}
-      end
-    end,
-  }
-)
+-- Keys typed so far, or the register chosen: the kernel shows the keys
+-- that wait in it, in each frame, also after a move that runs no Lua.
+spec("keys", {bind = "keys"})
 
 -- The scope shown, as its path without the song (`Bridge › Strings`); in
 -- a scope with time, the cursor's place in its bars and in the song's
@@ -1252,9 +1243,7 @@ end
 --- what moves describes the line again only when this text changes
 --- (paw/ui.tl).
 function M.stamp(width: integer, which?: string): string
-  return table.concat(
-    {which or "status", tostring(width), paw.keymap.shown_mode() as string, paw.keymap.pending()}, "\0"
-  )
+  return table.concat({which or "status", tostring(width), paw.keymap.shown_mode() as string, paw.keymap.held()}, "\0")
 end
 
 --- Describe the status line for a screen `width` wide to the kernel,
@@ -1262,6 +1251,7 @@ end
 --- again on each frame of what moves.
 function M.describe(width: integer)
   seat_asked().width = width
+  api.keys_held(paw.keymap.held())
   local row = row_of(width, "status", nil)
   api.status_set(row)
 end

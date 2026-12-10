@@ -397,11 +397,16 @@ test(
       local real = api[name]
       api[name] = function(row, ...)
         described[bar] = described[bar] + 1
-        if bar == "command" then pending = row.pending end
         return real(row, ...)
       end
       T.after(function() api[name] = real end)
     end
+    local real_held = api.keys_held
+    api.keys_held = function(keys)
+      pending = keys
+      return real_held(keys)
+    end
+    T.after(function() api.keys_held = real_held end)
     play_settled()
     --- The bars described in `n` frames of what moves, less those of the
     --- whole frames among them.
@@ -420,7 +425,7 @@ test(
     eq(described, { status = 0, command = 0, tabs = 0 }, "no bar is described again on a frame of what moves")
     T.keys("g")
     ticks(30)
-    eq(pending, "g", "the command row is described with the key that waits")
+    eq(pending, "g", "the rows are described with the key that waits in Lua")
     ticks(30)
     eq(described, { status = 0, command = 0, tabs = 0 }, "and then not again")
     T.keys("<Esc>")
