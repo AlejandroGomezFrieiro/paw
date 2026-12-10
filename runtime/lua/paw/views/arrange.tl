@@ -2927,14 +2927,12 @@ local function draw_playhead(self: Arrange, F: Frame)
   --- Whether a label of the ruler takes the column `px`. The sign of a mark
   --- takes the mark's own column, and its label the cells after it.
   local function label_takes(px: integer): boolean
-    local shown = paw.ruler.at(ruler, 0, px)
-    if not (shown and shown.label) then
-      return false
+    for _, span in ipairs(paw.ruler.label_spans(ruler, 0)) do
+      if px >= span[1] and px < span[2] then
+        return true
+      end
     end
-    if shown.top then
-      return px >= shown.x + 1
-    end
-    return px >= shown.x0
+    return false
   end
   local function spans_at(px: integer): {contracts.PlayheadSpan}
     if px == last_px then
@@ -3009,19 +3007,7 @@ end
 --- the kernel moves as the song plays. Its cap keeps off the labels of
 --- the ruler, as in `draw_playhead`.
 local function kernel_over(self: Arrange, F: Frame)
-  local ruler = self.geometry.ruler
-  local labels: {{integer, integer}} = {}
-  local from: integer
-  for px = 0, F.L.tw do
-    local shown = px < F.L.tw and paw.ruler.at(ruler, 0, px)
-    local takes = shown and shown.label and px >= (shown.top and shown.x + 1 or shown.x0)
-    if takes and not from then
-      from = px
-    elseif not takes and from then
-      labels[#labels + 1] = {from, px}
-      from = nil
-    end
-  end
+  local labels = paw.ruler.label_spans(self.geometry.ruler, 0)
   self.kernel_follows = true
   paw.ui.kernel_live(api.arrange_over(F.window, labels, paw.opt.follow, paw.ui.live_drawing()))
 end

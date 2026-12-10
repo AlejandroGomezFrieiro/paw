@@ -117,3 +117,9 @@ fn the_bars_row_numbers_the_bars_that_have_room_for_a_number() {
     let relative = BarsRow { relativebar: true, ahead: "+".to_owned(), behind: "-".to_owned(), ..bars };
     assert_eq!(labels(2.0, &relative), ["-3", "-2", "3", "+1", "+2", "+3"], "the counts from the cursor inside bar 3, which shows its own number");
 }
+
+#[test]
+fn the_cells_of_a_label_are_the_cells_after_its_sign() {
+    let marks = vec![mark(2.0, Some("▾"), Some("100"), 40.0, plain), mark(8.0, None, Some("ab"), 10.0, plain), mark(11.0, Some("·"), None, 1.0, soft)];
+    assert_eq!(compose(marks, 14, None).label_spans(0), [[3, 6], [8, 10]], "the value after the sign of the tempo, the whole bar label, and no tick");
+}

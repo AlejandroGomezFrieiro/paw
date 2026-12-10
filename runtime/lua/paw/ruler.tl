@@ -929,6 +929,28 @@ function M.at(comp: M.Composition, y: integer, x: number): M.Placed
   return stretch
 end
 
+--- The columns of line `y` that a label takes, as runs `{from, to}` with
+--- `to` past the run: the cells after a sign that its label takes, and
+--- each cell of a label that shows in place of its sign.
+function M.label_spans(comp: M.Composition, y: integer): {{integer, integer}}
+  if comp and comp.view then
+    return api.ruler_label_spans(comp.view, comp.window, y)
+  end
+  local spans: {{integer, integer}} = {}
+  local from: integer
+  for px = 0, comp and comp.width or 0 do
+    local shown = comp and px < comp.width and M.at(comp, y, px)
+    local takes = shown and shown.label and px >= (shown.top and shown.x + 1 or shown.x0)
+    if takes and not from then
+      from = px
+    elseif not takes and from then
+      spans[#spans + 1] = {from, px}
+      from = nil
+    end
+  end
+  return spans
+end
+
 --- What `K` says of a column of the ruler: each mark there, on each row,
 --- also those that are not shown, and why. Nil when the column has only
 --- the number of its bar and the ticks of its beats.

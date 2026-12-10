@@ -116,4 +116,11 @@ functions! {
         let rulers = sh.screen.rulers.borrow();
         Ok(rulers.get(&(view, window)).map(|composition| composition.placed.iter().map(|placed| PlacedOut::of(placed, composition)).collect()).unwrap_or_default())
     }
+    /// The columns of line `y` of the ruler kept for the window `window`
+    /// of the view `view` that a label takes, as runs `{from, to}` with
+    /// `to` past the run: the cap of the playhead keeps off them. Empty
+    /// when none is kept.
+    fn ruler_label_spans(_, sh, view: String, window: WindowId, y: i32) -> Vec<[i32; 2]> {
+        Ok(sh.screen.rulers.borrow().get(&(view, window)).map(|composition| composition.label_spans(y)).unwrap_or_default())
+    }
 }

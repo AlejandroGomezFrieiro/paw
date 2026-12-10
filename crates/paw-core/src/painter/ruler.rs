@@ -404,6 +404,30 @@ impl Composition {
         shown.then_some(Placed { x, x0: x, x1: x + 1, ..placed })
     }
 
+    /// The columns of line `y` that a label takes, as runs `[from, to)`:
+    /// the cells after a sign that its label takes, and each cell of a
+    /// label that shows in place of its sign. The cap of the playhead keeps
+    /// off them.
+    pub(crate) fn label_spans(&self, y: i32) -> Vec<[i32; 2]> {
+        let mut shown: Vec<Option<&Placed>> = vec![None; usize::try_from(self.width).unwrap_or(0)];
+        for placed in self.placed.iter().filter(|placed| placed.y == y && self.marks[placed.mark].to.is_none() && (placed.sign || placed.label.is_some())) {
+            for x in placed.x0.max(0)..placed.x1.min(self.width) {
+                let cell = &mut shown[usize::try_from(x).unwrap_or(0)];
+                cell.get_or_insert(placed);
+            }
+        }
+        let mut spans: Vec<[i32; 2]> = Vec::new();
+        for (x, placed) in (0..).zip(shown) {
+            let takes = placed.is_some_and(|placed| placed.label.is_some() && x >= if placed.top { placed.x + 1 } else { placed.x0 });
+            match spans.last_mut() {
+                Some(span) if takes && span[1] == x => span[1] = x + 1,
+                _ if takes => spans.push([x, x + 1]),
+                _ => {}
+            }
+        }
+        spans
+    }
+
     /// The paint of the ruler: the stretches, the lower priority first;
     /// then the signs and the labels, each character in the style that the
     /// stretch on top there gives it; then the errors on the first line.

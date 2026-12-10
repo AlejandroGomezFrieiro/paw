@@ -598,6 +598,7 @@ local record api
    rpc_push: function(client: integer, event: string, payload: any): boolean
    rpc_version: function(): integer
    ruler_compose: function(view: string, window: integer, ask: types.RulerAsk, time: types.WindowTime)
+   ruler_label_spans: function(view: string, window: integer, y: integer): {{integer}}
    ruler_paint: function(view: string, window: integer, area: types.PaintRect, clip: types.PaintRect): boolean
    ruler_placed: function(view: string, window: integer): {types.PlacedOut}
    runtime_file: function(path: string): string

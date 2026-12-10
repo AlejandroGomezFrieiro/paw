@@ -50,6 +50,7 @@ local record M
   placed: function(comp: M.Composition): {M.Placed}
   paint: function(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
   at: function(comp: M.Composition, y: integer, x: number): M.Placed
+  label_spans: function(comp: M.Composition, y: integer): {{integer, integer}}
   describe: function(comp: M.Composition, x: integer): contracts.Description
   relative: function(bar: integer, beat: number): integer
   bar_number: function(bar: integer): integer
