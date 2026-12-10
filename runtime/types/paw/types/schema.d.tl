@@ -2612,6 +2612,12 @@ local record schema
     notes: integer
   end
 
+  record RollChange
+    at_ink: boolean
+    made: boolean
+    note: Note
+  end
+
   record RollClip
     clip: integer
     offset: number
@@ -2682,6 +2688,12 @@ local record schema
   record RollFolds
     hidden: {integer}
     mode: PitchFoldMode
+  end
+
+  record RollGhost
+    made: boolean
+    moved: boolean
+    note: Note
   end
 
   record RollGrid
@@ -2773,6 +2785,19 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  record RollPlays
+    dropped: {integer}
+    ghosts: {RollGhost}
+    velocities: {RollChange}
+  end
+
+  record RollPlaysAsk
+    from: number
+    ink: integer
+    look: RollStackLook
+    to: number
   end
 
   record RollPortion
@@ -3737,6 +3762,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollChange = RollChange
     type RollClip = RollClip
     type RollContext = RollContext
     type RollContextAsk = RollContextAsk
@@ -3746,6 +3772,7 @@ local record schema
     type RollContextToggle = RollContextToggle
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
+    type RollGhost = RollGhost
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
@@ -3757,6 +3784,8 @@ local record schema
     type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPlays = RollPlays
+    type RollPlaysAsk = RollPlaysAsk
     type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow

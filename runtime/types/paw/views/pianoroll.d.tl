@@ -106,7 +106,7 @@ local record StackHost
   legend_entries: function(view: PianoRoll, width: integer): {types.RollLegendEntry}
   label: function(view: PianoRoll, c: types.Clip): string
   dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
-  velocities: function(view: PianoRoll, portion: Portion): {types.Note}
+  velocities: function(view: PianoRoll, portion: Portion): {types.RollChange}
   describe: function(view: PianoRoll, beat: number): contracts.Description
   legend: function(view: PianoRoll): boolean
   draw_legend: function(view: PianoRoll, buf: Buf)

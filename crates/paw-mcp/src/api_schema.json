@@ -12248,6 +12248,28 @@
     ],
     "type": "string"
   },
+  "RollChange": {
+    "description": "A note that plays at another start or velocity than its ink note, or\nthat an entry made.",
+    "properties": {
+      "at_ink": {
+        "description": "True when the note is what the ink note plays at its own start.\nThen `note.velocity` is the velocity that the ink note plays.",
+        "type": "boolean"
+      },
+      "made": {
+        "description": "True when an entry made the note.",
+        "type": "boolean"
+      },
+      "note": {
+        "$ref": "#/$defs/Note"
+      }
+    },
+    "required": [
+      "note",
+      "made",
+      "at_ink"
+    ],
+    "type": "object"
+  },
   "RollClip": {
     "additionalProperties": false,
     "description": "A clip that an edit of the roll reaches.",
@@ -12608,6 +12630,28 @@
     "required": [
       "mode",
       "hidden"
+    ],
+    "type": "object"
+  },
+  "RollGhost": {
+    "description": "A note of what plays that the roll shows behind the ink.",
+    "properties": {
+      "made": {
+        "description": "True when an entry made the note, as a second note of an ink note.",
+        "type": "boolean"
+      },
+      "moved": {
+        "description": "True when the note plays at another place than its ink note.",
+        "type": "boolean"
+      },
+      "note": {
+        "$ref": "#/$defs/Note"
+      }
+    },
+    "required": [
+      "note",
+      "made",
+      "moved"
     ],
     "type": "object"
   },
@@ -13076,6 +13120,68 @@
     },
     "required": [
       "said"
+    ],
+    "type": "object"
+  },
+  "RollPlays": {
+    "description": "What one clip plays in the beats that a window shows, beside its ink.",
+    "properties": {
+      "dropped": {
+        "description": "The ids of the ink notes that play no note.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "ghosts": {
+        "description": "The notes of what plays that the look shows, in beats of the clip.",
+        "items": {
+          "$ref": "#/$defs/RollGhost"
+        },
+        "type": "array"
+      },
+      "velocities": {
+        "description": "The notes that play at another start or velocity than their ink\nnote, or that an entry made.",
+        "items": {
+          "$ref": "#/$defs/RollChange"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "ghosts",
+      "dropped",
+      "velocities"
+    ],
+    "type": "object"
+  },
+  "RollPlaysAsk": {
+    "description": "What a window asks of the plays of a clip: the beats from `from` to\n`to` of the clip, the first `ink` entries of its stack that the roll\nedits, and the look.",
+    "properties": {
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "ink": {
+        "default": 0,
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "look": {
+        "$ref": "#/$defs/RollStackLook"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "from",
+      "to",
+      "look"
     ],
     "type": "object"
   },

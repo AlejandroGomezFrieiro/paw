@@ -2,24 +2,25 @@
 //! A window of the roll asks it for its keys, its grid and its notes, and
 //! draws them itself when the painter declines them (ADR 0153).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
+use paw_scene::cells::text_width;
+use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::grid::Rect;
 use crate::keymap::NoteGrid;
 use crate::model::nest::Timing;
-use crate::model::{Id, Project};
-use crate::model::ControlKind;
-use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, LaneBody, LaneNote, LegendEntry, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp};
+use crate::model::{ControlKind, Id, Note, Project};
+use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, LaneBody, LaneNote, LegendEntry, LiveOverlay, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp, RollPainter};
 use crate::rows::pitch::PitchRow;
 use crate::session::notes::NoteRange;
-use crate::session::{ContextAsk, Document, Plays, RollContext, Session, StackLook, bends};
+use crate::session::{ContextAsk, Document, Plays, PlaysAsk, RollContext, Session, StackLook, bends};
 use crate::view_state::{WindowId, beat_of, tick_of};
 
-use super::Shared;
+use super::{LuaResult, Shared};
 use super::painter::{PaintRect, show_live};
 use super::typed::Data;
 
@@ -158,13 +159,21 @@ enum LaneData {
     Program(Vec<(f64, u8)>),
 }
 
+/// The bars of the notes and the ticks of what the stacks play, for a lane
+/// of velocity.
+#[derive(Clone, Copy)]
+struct VelocityShown<'a> {
+    notes: &'a [LaneNote],
+    ticks: &'a [(i32, u8)],
+}
+
 impl LaneData {
     /// What the lane `lane` draws of this data: `velocity` holds the bars
     /// of the notes and the ticks of what the stacks play, and `style` is
     /// the color of the clip that the window edits.
-    fn body<'a>(&'a self, lane: &'a LanePaint, (notes, ticks): (&'a [LaneNote], &'a [(i32, u8)]), style: &'a str) -> LaneBody<'a> {
+    fn body<'a>(&'a self, lane: &'a LanePaint, velocity: VelocityShown<'a>, style: &'a str) -> LaneBody<'a> {
         match self {
-            LaneData::Velocity => LaneBody::Velocity { notes, ticks, chosen: lane.chosen_text.as_deref() },
+            LaneData::Velocity => LaneBody::Velocity { notes: velocity.notes, ticks: velocity.ticks, chosen: lane.chosen_text.as_deref() },
             LaneData::Control(controller, moves, length) => {
                 let cursor = lane.cursor.as_ref().map(|cursor| CurveCursor { value: cursor.value, style: &cursor.style });
                 LaneBody::Control { controller: *controller, moves, length: *length, style, cursor, pictured: lane.pictured }
@@ -312,74 +321,171 @@ enum Overlays {
     Kept,
 }
 
-/// The notes of `paint` on the rows `rows` of `grid`, with their style,
-/// and what the view hits; or why the painter declines them.
-fn notes_of(session: &Session, paint: &RollPaint, grid: &RollGrid<'_>, plays: &HashMap<Id, Plays>, styles: &dyn Fn(Id, u8) -> Option<String>) -> Result<(Vec<PlacedNote>, Vec<NoteDrawn>), &'static str> {
-    if paint.stack == Some(StackLook::Played) {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let span = grid.axis.beats(f64::from(grid.width));
-    let low = grid.rows.last().map_or(0, |row| row.pitch.saturating_sub(row.count.saturating_sub(1)));
-    let high = grid.rows.first().map_or(127, |row| row.pitch);
-    let chosen: HashMap<(Id, u64), bool> = paint.chosen.iter().map(|note| ((note.clip, note.id), note.primary)).collect();
-    let mut placed = Vec::new();
-    let mut drawn = Vec::new();
-    for portion in &paint.portions {
-        let range = NoteRange { from: Some(paint.scroll - portion.offset), to: Some(paint.scroll + span - portion.offset), low: Some(low), high: Some(high) };
-        let notes = session.doc.clip_notes_in(portion.clip, &range).map_err(|_| "a clip whose notes cannot be read")?;
-        let bent = bends_of(&session.doc, portion.clip, notes.iter().map(|(_, note)| *note))?;
-        let dropped = plays.get(&portion.clip).map(|plays| &plays.dropped);
-        for (place, note) in notes {
-            if note.attr.is_some() {
-                return Err("a note with an articulation");
-            }
-            let lyric = note.lyric.as_deref().filter(|lyric| !lyric.is_empty());
-            if lyric.is_some_and(|lyric| !lyric.is_ascii()) {
-                return Err("a lyric that is not plain text");
-            }
-            let start = note.start + portion.offset;
-            let (x, y, w) = match grid.spot(start, note.length, note.pitch) {
-                Spot::On(x, y, w) => (x, y, w),
-                Spot::Off => continue,
-                Spot::Folded => return Err("a note in a folded row"),
-            };
-            let style = match chosen.get(&(portion.clip, note.id)) {
-                Some(true) => "VisualPrimary".to_owned(),
-                Some(false) => "Visual".to_owned(),
-                None => styles(portion.clip, note.velocity.0).ok_or("a clip of no part")?,
-            };
-            let label = lyric.map_or_else(|| paw_types::pitch::name(i32::from(note.pitch)), str::to_owned);
-            let dropped = dropped.is_some_and(|dropped| dropped.contains(&note.id));
-            placed.push(PlacedNote { x, y, w, label, late: grid.late(start), style, clip: portion.clip, place: place + 1, bend: bent.get(&note.id).copied(), dropped });
-            drawn.push(NoteDrawn { clip: portion.clip, place: place + 1, pitch: note.pitch, start, length: note.length });
+/// The color shades of the clips of a window, by clip: its highlight
+/// groups by their role.
+type Shades = HashMap<Id, BTreeMap<String, String>>;
+
+/// What the stacks of each clip of a window play, by clip.
+type PlaysByClip = HashMap<Id, Rc<Plays>>;
+
+/// What a window draws its notes with: the glyphs of its look and the
+/// shades of its clips.
+#[derive(Clone, Copy)]
+struct Dress<'a> {
+    look: &'a RollLook,
+    shades: &'a Shades,
+}
+
+/// A stretch of the beats of a clip.
+#[derive(Clone, Copy)]
+struct Span {
+    from: f64,
+    to: f64,
+}
+
+/// A window laid out on the grid that the painter makes of it.
+#[derive(Clone, Copy)]
+struct Shown<'a, 'g> {
+    session: &'a Session,
+    paint: &'a RollPaint,
+    grid: &'a RollGrid<'g>,
+}
+
+/// What the lanes of velocity show beside the notes: the ids that visual
+/// mode chose in the active clip, and what the stacks play.
+#[derive(Clone, Copy)]
+struct LaneInput<'a> {
+    chosen: &'a HashSet<u64>,
+    plays: &'a PlaysByClip,
+}
+
+impl Shown<'_, '_> {
+    /// The notes of the window on the rows of its grid, with their style,
+    /// and what the view hits; or why the painter declines them.
+    fn notes(&self, plays: &PlaysByClip, styles: &dyn Fn(Id, u8) -> Option<String>) -> Result<(Vec<PlacedNote>, Vec<NoteDrawn>), &'static str> {
+        let (paint, grid) = (self.paint, self.grid);
+        if paint.stack == Some(StackLook::Played) {
+            return Ok((Vec::new(), Vec::new()));
         }
+        let span = grid.axis.beats(f64::from(grid.width));
+        let low = grid.rows.last().map_or(0, |row| row.pitch.saturating_sub(row.count.saturating_sub(1)));
+        let high = grid.rows.first().map_or(127, |row| row.pitch);
+        let chosen: HashMap<(Id, u64), bool> = paint.chosen.iter().map(|note| ((note.clip, note.id), note.primary)).collect();
+        let mut placed = Vec::new();
+        let mut drawn = Vec::new();
+        for portion in &paint.portions {
+            let range = NoteRange { from: Some(paint.scroll - portion.offset), to: Some(paint.scroll + span - portion.offset), low: Some(low), high: Some(high) };
+            let notes = self.session.doc.clip_notes_in(portion.clip, &range).map_err(|_| "a clip whose notes cannot be read")?;
+            let bent = bends_of(&self.session.doc, portion.clip, notes.iter().map(|(_, note)| *note))?;
+            let dropped: FxHashSet<u64> = plays.get(&portion.clip).map(|plays| plays.dropped.iter().copied().collect()).unwrap_or_default();
+            for (place, note) in notes {
+                if note.attr.is_some() {
+                    return Err("a note with an articulation");
+                }
+                let start = note.start + portion.offset;
+                let (x, y, w) = match grid.spot(start, note.length, note.pitch) {
+                    Spot::On(x, y, w) => (x, y, w),
+                    Spot::Off => continue,
+                    Spot::Folded => return Err("a note in a folded row"),
+                };
+                let style = match chosen.get(&(portion.clip, note.id)) {
+                    Some(true) => "VisualPrimary".to_owned(),
+                    Some(false) => "Visual".to_owned(),
+                    None => styles(portion.clip, note.velocity.0).ok_or("a clip of no part")?,
+                };
+                let lyric = note.lyric.as_deref().filter(|lyric| !lyric.is_empty());
+                let label = lyric.map_or_else(|| paw_types::pitch::name(i32::from(note.pitch)), str::to_owned);
+                placed.push(PlacedNote { x, y, w, label, late: grid.late(start), style, clip: portion.clip, place: place + 1, bend: bent.get(&note.id).copied(), dropped: dropped.contains(&note.id) });
+                drawn.push(NoteDrawn { clip: portion.clip, place: place + 1, pitch: note.pitch, start, length: note.length });
+            }
+        }
+        Ok((placed, drawn))
     }
-    Ok((placed, drawn))
+
+    /// What the stacks of the window play, and the ghosts and the ticks
+    /// that it shows of it, over `span` beats.
+    fn stack(&self, painter: &mut RollPainter, span: f64, dress: Dress<'_>) -> Result<Stack, String> {
+        let plays = plays_of(self.session, painter, self.paint, span)?;
+        let ghosts = self.ghosts(&plays, dress)?;
+        let axis = self.grid.axis;
+        let ticks = self
+            .paint
+            .portions
+            .iter()
+            .filter_map(|portion| Some((portion, plays.get(&portion.clip)?)))
+            .flat_map(|(portion, plays)| plays.velocities.iter().map(move |change| (axis.x_of(change.note.start + portion.offset), change.note.velocity.0)))
+            .collect();
+        Ok(Stack { plays, ghosts, ticks })
+    }
+
+    /// The notes of what plays of `plays` that show on the grid, as the
+    /// ghosts behind the notes: each in the shade `body` of the color of
+    /// its part, with its name when it is longer than the name.
+    fn ghosts(&self, plays: &PlaysByClip, dress: Dress<'_>) -> Result<Vec<BehindNote>, &'static str> {
+        let mut out = Vec::new();
+        for portion in &self.paint.portions {
+            let Some(plays) = plays.get(&portion.clip) else { continue };
+            for ghost in &plays.ghosts {
+                let note = &ghost.note;
+                let Spot::On(x, y, w) = self.grid.spot(note.start + portion.offset, note.length, note.pitch) else { continue };
+                let style = dress.shades.get(&portion.clip).and_then(|groups| groups.get("body")).ok_or("a clip of no part")?;
+                let name = paw_types::pitch::name(i32::from(note.pitch));
+                let label = (w > text_width(&name)).then_some(name);
+                out.push(BehindNote { x, y, w, glyph: dress.look.ghost, style: style.clone(), label });
+            }
+        }
+        Ok(out)
+    }
+
+    /// The notes of the lanes of velocity: each note of the clips of the
+    /// window that starts in the beats that the grid shows, at the column
+    /// of its start, in the color of its part.
+    fn lane_notes(&self, input: LaneInput<'_>, styles: &dyn Fn(Id) -> Option<String>) -> Result<Vec<LaneNote>, &'static str> {
+        let (paint, axis) = (self.paint, self.grid.axis);
+        let span = axis.beats(f64::from(self.grid.width));
+        let mut out = Vec::new();
+        for (index, portion) in paint.portions.iter().enumerate() {
+            let range = NoteRange { from: Some(paint.scroll - portion.offset), to: Some(paint.scroll + span - portion.offset), low: None, high: None };
+            let notes = self.session.doc.clip_notes_in(portion.clip, &range).map_err(|_| "a clip whose notes cannot be read")?;
+            let style = styles(portion.clip).ok_or("a clip of no part")?;
+            for (place, note) in notes {
+                let under = paint.cursor.note == Some(NoteKey { clip: portion.clip, place: place + 1 });
+                let chosen = index == 0 && input.chosen.contains(&note.id);
+                let plays = input.plays.get(&portion.clip).and_then(|plays| plays.velocity_of(note.id));
+                out.push(LaneNote { x: axis.x_of(note.start + portion.offset), velocity: note.velocity.0, style: style.clone(), chosen, under, plays });
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// The own bend of each note of `notes` of the clip `clip` that has one:
 /// whether it ends up.
-fn bends_of<'a>(doc: &Document, clip: Id, notes: impl Iterator<Item = &'a crate::model::Note>) -> Result<rustc_hash::FxHashMap<u64, bool>, &'static str> {
+fn bends_of<'a>(doc: &Document, clip: Id, notes: impl Iterator<Item = &'a Note>) -> Result<FxHashMap<u64, bool>, &'static str> {
     let read = "a clip whose moves cannot be read";
     let controls = doc.clip_controls(clip).map_err(|_| read)?;
     if !controls.iter().any(|control| control.what == ControlKind::Bend && control.key.is_some()) {
-        return Ok(rustc_hash::FxHashMap::default());
+        return Ok(FxHashMap::default());
     }
     let owners = doc.clip_control_owners(clip).map_err(|_| read)?;
-    let notes: Vec<crate::model::Note> = notes.cloned().collect();
+    let notes: Vec<Note> = notes.cloned().collect();
     Ok(bends(&notes, controls, &owners))
 }
 
 /// What the stacks of each clip of `paint` play in the beats that show,
-/// when the window shows what plays.
-fn plays_of(session: &Session, paint: &RollPaint, span: f64) -> Result<HashMap<Id, Plays>, String> {
+/// when the window shows what plays. `painter` keeps it while the session
+/// gives the same key: a move of the cursor reads it again at no cost.
+fn plays_of(session: &Session, painter: &mut RollPainter, paint: &RollPaint, span: f64) -> Result<PlaysByClip, String> {
     let Some(look) = paint.stack else { return Ok(HashMap::new()) };
+    let unread = |error: anyhow::Error| format!("what the stacks play cannot be read: {error}");
     paint
         .portions
         .iter()
         .map(|portion| {
             let from = paint.scroll - portion.offset;
-            let plays = session.roll_plays(portion.clip, portion.ink, (from, from + span), look).map_err(|error| format!("what the stacks play cannot be read: {error}"))?;
+            let ask = PlaysAsk { from, to: from + span, ink: portion.ink, look };
+            let key = session.plays_key(portion.clip, ask).map_err(unread)?;
+            let plays = painter.plays(paint.window, portion.clip, key, || session.roll_plays(portion.clip, ask)).map_err(unread)?;
             Ok((portion.clip, plays))
         })
         .collect()
@@ -389,62 +495,14 @@ fn plays_of(session: &Session, paint: &RollPaint, span: f64) -> Result<HashMap<I
 /// of the notes that they move or make, and the ticks of the velocities
 /// that they change, by column.
 struct Stack {
-    plays: HashMap<Id, Plays>,
+    plays: PlaysByClip,
     ghosts: Vec<BehindNote>,
     ticks: Vec<(i32, u8)>,
 }
 
-/// The [`Stack`] of the window `paint` over `span` beats of `grid`.
-fn stack_of(session: &Session, paint: &RollPaint, grid: &RollGrid<'_>, span: f64, (look, shades): (&RollLook, &HashMap<Id, std::collections::BTreeMap<String, String>>)) -> Result<Stack, String> {
-    let plays = plays_of(session, paint, span)?;
-    let ghosts = ghosts_of(grid, paint, &plays, look, shades)?;
-    let axis = grid.axis;
-    let ticks = paint.portions.iter().filter_map(|portion| Some((portion, plays.get(&portion.clip)?))).flat_map(|(portion, plays)| plays.velocities.iter().map(move |note| (axis.x_of(note.start + portion.offset), note.velocity.0))).collect();
-    Ok(Stack { plays, ghosts, ticks })
-}
-
-/// The notes of what plays of `plays` that show on `grid`, as the ghosts
-/// behind the notes: each in the shade `body` of the color of its part,
-/// with its name when it is longer than the name.
-fn ghosts_of(grid: &RollGrid<'_>, paint: &RollPaint, plays: &HashMap<Id, Plays>, look: &RollLook, shades: &HashMap<Id, std::collections::BTreeMap<String, String>>) -> Result<Vec<BehindNote>, &'static str> {
-    let mut out = Vec::new();
-    for portion in &paint.portions {
-        let Some(plays) = plays.get(&portion.clip) else { continue };
-        for note in &plays.ghosts {
-            let Spot::On(x, y, w) = grid.spot(note.start + portion.offset, note.length, note.pitch) else { continue };
-            let style = shades.get(&portion.clip).and_then(|groups| groups.get("body")).ok_or("a clip of no part")?;
-            let name = paw_types::pitch::name(i32::from(note.pitch));
-            let label = (usize::try_from(w).unwrap_or(0) > name.len()).then_some(name);
-            out.push(BehindNote { x, y, w, glyph: look.ghost, style: style.clone(), label });
-        }
-    }
-    Ok(out)
-}
-
-/// The notes of the lanes of velocity of `paint`: each note of its clips
-/// that starts in the beats that `axis` shows on `width` columns, at the
-/// column of its start, in the color of its part. `chosen` holds the notes
-/// of the active clip that visual mode chose.
-fn lane_notes(session: &Session, paint: &RollPaint, axis: TimeAxis<'_>, width: i32, (chosen, plays): (&HashSet<u64>, &HashMap<Id, Plays>), styles: &dyn Fn(Id) -> Option<String>) -> Result<Vec<LaneNote>, &'static str> {
-    let span = axis.beats(f64::from(width));
-    let mut out = Vec::new();
-    for (index, portion) in paint.portions.iter().enumerate() {
-        let range = NoteRange { from: Some(paint.scroll - portion.offset), to: Some(paint.scroll + span - portion.offset), low: None, high: None };
-        let notes = session.doc.clip_notes_in(portion.clip, &range).map_err(|_| "a clip whose notes cannot be read")?;
-        let style = styles(portion.clip).ok_or("a clip of no part")?;
-        for (place, note) in notes {
-            let under = paint.cursor.note == Some(NoteKey { clip: portion.clip, place: place + 1 });
-            let chosen = index == 0 && chosen.contains(&note.id);
-            let plays = plays.get(&portion.clip).and_then(|plays| plays.velocity_of(note));
-            out.push(LaneNote { x: axis.x_of(note.start + portion.offset), velocity: note.velocity.0, style: style.clone(), chosen, under, plays });
-        }
-    }
-    Ok(out)
-}
-
 /// The highlight group of a note of the velocity `velocity` in the shades
 /// `groups` of its part (`paw.draw.note_style`).
-fn note_style(groups: &std::collections::BTreeMap<String, String>, velocity: u8) -> Option<String> {
+fn note_style(groups: &BTreeMap<String, String>, velocity: u8) -> Option<String> {
     let shade = match velocity {
         90.. => "note",
         50.. => "note_soft",
@@ -493,12 +551,12 @@ fn context_of(sh: &Shared, session: &Session, paint: &RollPaint) -> Result<Optio
 
 /// The notes of `context` that show on `grid` from the beat `from` to the
 /// beat `to`, each in the shade `body` of the color of its part.
-fn behind_of(grid: &RollGrid<'_>, context: &RollContext, (from, to): (f64, f64), look: &RollLook, shades: &HashMap<Id, std::collections::BTreeMap<String, String>>) -> Result<Vec<BehindNote>, &'static str> {
+fn behind_of(grid: &RollGrid<'_>, context: &RollContext, span: Span, dress: Dress<'_>) -> Result<Vec<BehindNote>, &'static str> {
     let mut out = Vec::new();
-    for note in context.notes.iter().filter(|note| note.start < to && note.start + note.length > from) {
+    for note in context.notes.iter().filter(|note| note.start < span.to && note.start + note.length > span.from) {
         let Spot::On(x, y, w) = grid.spot(note.start, note.length, note.pitch) else { continue };
-        let style = shades.get(&note.part).and_then(|groups| groups.get("body")).ok_or("a part of no colour behind the notes")?;
-        out.push(BehindNote { x, y, w, glyph: look.context, style: style.clone(), label: None });
+        let style = dress.shades.get(&note.part).and_then(|groups| groups.get("body")).ok_or("a part of no colour behind the notes")?;
+        out.push(BehindNote { x, y, w, glyph: dress.look.context, style: style.clone(), label: None });
     }
     Ok(out)
 }
@@ -551,23 +609,24 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     let steps = steps_of(paint.time.as_ref(), axis, width, paint.start);
     let grid = RollGrid { rows, per: paint.per, width, lines: area.h, axis, bars: &bars, steps: steps.as_deref(), clips: (axis.x_of(paint.lo), axis.x_of(paint.hi)) };
     let span = axis.beats(f64::from(width));
-    let mut behind = match context.as_deref().map(|context| behind_of(&grid, context, (paint.scroll, paint.scroll + span), &look, &context_groups)).transpose() {
+    let shown = Shown { session: &session, paint, grid: &grid };
+    let mut behind = match context.as_deref().map(|context| behind_of(&grid, context, Span { from: paint.scroll, to: paint.scroll + span }, Dress { look: &look, shades: &context_groups })).transpose() {
         Ok(behind) => behind.unwrap_or_default(),
         Err(reason) => return RollPainted::declined(reason),
     };
-    let Stack { plays, ghosts, ticks } = match stack_of(&session, paint, &grid, span, (&look, &groups)) {
+    let Stack { plays, ghosts, ticks } = match shown.stack(&mut sh.screen.roll.borrow_mut(), span, Dress { look: &look, shades: &groups }) {
         Ok(stack) => stack,
         Err(reason) => return RollPainted::declined(&reason),
     };
     behind.extend(ghosts);
-    let (notes, drawn) = match notes_of(&session, paint, &grid, &plays, &styles_of) {
+    let (notes, drawn) = match shown.notes(&plays, &styles_of) {
         Ok(notes) => notes,
         Err(reason) => return RollPainted::declined(reason),
     };
     let fg = |clip: Id| groups.get(&clip).and_then(|groups| groups.get("fg").cloned());
     let chosen: HashSet<u64> = paint.lanes.iter().zip(&shows).filter(|(_, shows)| **shows == LaneShows::Velocity).flat_map(|(lane, _)| lane.chosen.iter().copied()).collect();
     let lane_notes = if shows.contains(&LaneShows::Velocity) {
-        match lane_notes(&session, paint, axis, width, (&chosen, &plays), &fg) {
+        match shown.lane_notes(LaneInput { chosen: &chosen, plays: &plays }, &fg) {
             Ok(notes) => notes,
             Err(reason) => return RollPainted::declined(reason),
         }
@@ -598,7 +657,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         screen.put_cells(&over, area.x, area.y, clip.intersect(&area));
         for (lane, data) in paint.lanes.iter().zip(&lane_data) {
             let place = Rect::from(lane.place);
-            let body = data.body(lane, (&lane_notes, &ticks), &fg_active);
+            let body = data.body(lane, VelocityShown { notes: &lane_notes, ticks: &ticks }, &fg_active);
             let cells = RollLaneCells { names: paint.keys, width, total: place.w, rows: place.h, bars: &bars, axis, cursor: paint.cursor.beat, name: &lane.name, focused: lane.focused, body };
             screen.put_cells(&cells.cells(&look, &styles), place.x, place.y, clip);
         }
@@ -625,7 +684,7 @@ fn colour_of_clip(sh: &Shared, project: &Project, clip: Id) -> Option<String> {
 
 /// Make the shades of each color of `found`, and give their highlight
 /// groups by the key of the color.
-fn shades(sh: &Shared, found: &[(Id, String)]) -> HashMap<Id, std::collections::BTreeMap<String, String>> {
+fn shades(sh: &Shared, found: &[(Id, String)]) -> Shades {
     let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
     let made: HashSet<&str> = found.iter().filter(|(_, colour)| hues.make(colour, &mut highlights)).map(|(_, colour)| colour.as_str()).collect();
     found.iter().filter(|(_, colour)| made.contains(colour.as_str())).filter_map(|(clip, colour)| Some((*clip, hue_groups(colour)?))).collect()
@@ -638,8 +697,13 @@ fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[P
     let all = over.rect();
     let cursor = &paint.cursor;
     if let Some(key) = cursor.note {
-        for note in notes.iter().filter(|note| note.clip == key.clip && note.place == key.place) {
-            draw_note(over, all, note, paint.per.max(1), look, styles("NoteCursor"));
+        let per = paint.per.max(1);
+        for (at, note) in notes.iter().enumerate().filter(|(_, note)| note.clip == key.clip && note.place == key.place) {
+            draw_note(over, all, note, per, look, styles("NoteCursor"));
+            let under = Rect { x: note.x, y: note.y, w: note.w, h: per };
+            for later in notes[at + 1..].iter().filter(|later| overlaps(&under, &Rect { x: later.x, y: later.y, w: later.w, h: per })) {
+                draw_note(over, all, later, per, look, styles(&later.style));
+            }
         }
     }
     for range in &cursor.ranges {
@@ -648,6 +712,12 @@ fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[P
     if cursor.shown {
         over.fill(all, Rect { x: cursor.x, y: cursor.line, w: cursor.w, h: paint.per }, None, styles(&cursor.style));
     }
+}
+
+/// True when the cells of `a` and `b` share a cell.
+fn overlaps(a: &Rect, b: &Rect) -> bool {
+    let both = a.intersect(b);
+    both.w > 0 && both.h > 0
 }
 
 /// The playhead of `paint`: a line in the column of the song's beat, from
@@ -718,6 +788,16 @@ functions! {
     fn roll_moved(_, sh, window: WindowId, moved: Data<RollMoved>) -> RollPainted {
         Ok(paint_moved(&sh, window, moved.0))
     }
+    /// What the modifier stacks of the MIDI clip `id` play in the beats
+    /// from `from` to `to` of the clip, beside its ink, as the look `look`
+    /// of the roll shows it: the notes of what plays that the look shows
+    /// (`ghosts`), the ids of the ink notes that play no note (`dropped`),
+    /// and the notes that play at another start or velocity than their ink
+    /// note, or that an entry made (`velocities`). `ink` is the number of
+    /// entries of the stack that the roll edits as its notes.
+    fn clip_plays(_, sh, id: Id, ask: Data<PlaysAsk>) -> Plays {
+        sh.session.borrow().roll_plays(id, ask.0).lua()
+    }
 }
 
 #[cfg(test)]
@@ -737,10 +817,40 @@ mod tests {
             }))
             .expect("a window")
         };
-        assert!(plays_of(&session, &paint(id, Some("played")), 4.0).is_ok_and(|plays| plays.contains_key(&id)), "a clip that is there");
-        assert!(plays_of(&session, &paint(id + 99, None), 4.0).is_ok_and(|plays| plays.is_empty()), "no stack shown: nothing is read");
-        let Err(reason) = plays_of(&session, &paint(id + 99, Some("played")), 4.0) else { panic!("a clip that is not there plays") };
+        let mut painter = RollPainter::default();
+        assert!(plays_of(&session, &mut painter, &paint(id, Some("played")), 4.0).is_ok_and(|plays| plays.contains_key(&id)), "a clip that is there");
+        assert!(plays_of(&session, &mut painter, &paint(id + 99, None), 4.0).is_ok_and(|plays| plays.is_empty()), "no stack shown: nothing is read");
+        let Err(reason) = plays_of(&session, &mut painter, &paint(id + 99, Some("played")), 4.0) else { panic!("a clip that is not there plays") };
         assert_eq!(reason, format!("what the stacks play cannot be read: no clip {}", id + 99));
+    }
+
+    #[test]
+    fn a_window_reads_what_the_stacks_play_again_only_when_it_changed() {
+        let notes = serde_json::json!([{ "start": 0.0, "length": 1.0, "pitch": 60, "velocity": 100, "id": 1 }]);
+        let stack = serde_json::json!([{ "kind": "velocity", "params": { "add": 20 } }, { "kind": "chance", "params": { "percent": 100 } }]);
+        let (mut session, id) = crate::session::played::tests::with_notes(notes, stack);
+        let rect = serde_json::json!({ "x": 0, "y": 0, "w": 8, "h": 4 });
+        let cursor = serde_json::json!({ "pitch": 60, "line": 0, "x": 0, "w": 1, "style": "RollCursor" });
+        let paint = |scroll: f64| -> RollPaint {
+            serde_json::from_value(serde_json::json!({
+                "window": 1, "grid": rect, "keys": 4, "ruler": 0, "clip": rect, "per": 1, "zoom": 2.0, "scroll": scroll,
+                "start": 0.0, "lo": 0.0, "hi": 4.0, "top": 60, "rows": 4, "cursor": cursor,
+                "portions": [{ "clip": id, "offset": 0.0 }], "stack": "played",
+            }))
+            .expect("a window")
+        };
+        let mut painter = RollPainter::default();
+        let first = plays_of(&session, &mut painter, &paint(0.0), 4.0).expect("plays")[&id].clone();
+        let again = plays_of(&session, &mut painter, &paint(0.0), 4.0).expect("plays")[&id].clone();
+        assert!(Rc::ptr_eq(&first, &again), "the same window and clip: the plays that it kept");
+        let scrolled = plays_of(&session, &mut painter, &paint(1.0), 4.0).expect("plays")[&id].clone();
+        assert!(!Rc::ptr_eq(&first, &scrolled), "another stretch of beats: read again");
+        assert_eq!((first.ghosts.len(), scrolled.ghosts.len()), (1, 0), "the note ends before the second stretch");
+        session.doc.clip_note_add(id, serde_json::from_value(serde_json::json!({ "start": 2.0, "length": 1.0, "pitch": 62, "velocity": 90, "id": 9 })).expect("a note")).expect("a note");
+        session.flush();
+        let edited = plays_of(&session, &mut painter, &paint(1.0), 4.0).expect("plays")[&id].clone();
+        assert!(!Rc::ptr_eq(&scrolled, &edited), "an edit of the notes: read again");
+        assert_eq!(edited.ghosts.len(), 1, "the new note plays");
     }
 
     #[test]

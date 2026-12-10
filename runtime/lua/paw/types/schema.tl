@@ -3987,6 +3987,17 @@ local record schema
     notes: integer
   end
 
+  --- A note that plays at another start or velocity than its ink note, or
+  --- that an entry made.
+  record RollChange
+    --- True when the note is what the ink note plays at its own start.
+    --- Then `note.velocity` is the velocity that the ink note plays.
+    at_ink: boolean
+    --- True when an entry made the note.
+    made: boolean
+    note: Note
+  end
+
   --- A clip that an edit of the roll reaches.
   record RollClip
     --- The id of the clip.
@@ -4103,6 +4114,15 @@ local record schema
     --- The hidden pitches, from the highest down.
     hidden: {integer}
     mode: PitchFoldMode
+  end
+
+  --- A note of what plays that the roll shows behind the ink.
+  record RollGhost
+    --- True when an entry made the note, as a second note of an ink note.
+    made: boolean
+    --- True when the note plays at another place than its ink note.
+    moved: boolean
+    note: Note
   end
 
   --- The note grid of a window (`paw.roll_window.grid`), when its setting is
@@ -4258,6 +4278,27 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  --- What one clip plays in the beats that a window shows, beside its ink.
+  record RollPlays
+    --- The ids of the ink notes that play no note.
+    dropped: {integer}
+    --- The notes of what plays that the look shows, in beats of the clip.
+    ghosts: {RollGhost}
+    --- The notes that play at another start or velocity than their ink
+    --- note, or that an entry made.
+    velocities: {RollChange}
+  end
+
+  --- What a window asks of the plays of a clip: the beats from `from` to
+  --- `to` of the clip, the first `ink` entries of its stack that the roll
+  --- edits, and the look.
+  record RollPlaysAsk
+    from: number
+    ink: integer
+    look: RollStackLook
+    to: number
   end
 
   --- A clip whose notes the roll shows: its id, its offset in beats from the
@@ -5611,6 +5652,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollChange = RollChange
     type RollClip = RollClip
     type RollContext = RollContext
     type RollContextAsk = RollContextAsk
@@ -5620,6 +5662,7 @@ local record schema
     type RollContextToggle = RollContextToggle
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
+    type RollGhost = RollGhost
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
@@ -5631,6 +5674,8 @@ local record schema
     type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPlays = RollPlays
+    type RollPlaysAsk = RollPlaysAsk
     type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow

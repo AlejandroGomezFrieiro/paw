@@ -190,7 +190,7 @@ that the roll edits, the notes of other parts behind them, and the lanes
 under them: velocity, a controller, the pitch wheel, the pressure and the
 program. It also draws what the modifier stack of a clip plays where it
 differs from the notes, the cross on a note that the stack drops, the
-arrow of the own bend of a note, and the line of the legend.
+arrow of a pitch bend that belongs to one note, and the line of the legend.
 
 Where the terminal shows pixels, the curve of a controller is a
 picture under the cells, and the Lua code keeps that picture. The cursor

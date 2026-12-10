@@ -215,9 +215,10 @@ end
 --- paw/views/pianoroll_stack.tl sets. `look` gives the look of the window,
 --- and `label` what the header says of the stacks after the name of the
 --- clip (nil with no stack). `dropped` gives the ids of the notes of a
---- portion that the stacks drop, and `velocities` the notes that a portion
---- plays where the stacks move them, make them or change their velocity
---- (nil when the look shows no result). The kernel's pitch map gives the
+--- portion that the stacks drop, and `velocities` the changes that the stacks
+--- make in what a portion plays (`paw.api.clip_plays`: a note that plays at
+--- another start or velocity, or that an entry made; nil when the look shows
+--- no result). The kernel's pitch map gives the
 --- pitches of what plays, for the folds. `describe` gives what `K` says of a note that plays at the
 --- cursor, nil when it says nothing. `legend` is true while the line
 --- under the lanes shows, and `draw_legend` draws that line in `buf`;
@@ -230,7 +231,7 @@ local record StackHost
   legend_entries: function(view: PianoRoll, width: integer): {types.RollLegendEntry}
   label: function(view: PianoRoll, c: types.Clip): string
   dropped: function(view: PianoRoll, portion: Portion): {integer: boolean}
-  velocities: function(view: PianoRoll, portion: Portion): {types.Note}
+  velocities: function(view: PianoRoll, portion: Portion): {types.RollChange}
   describe: function(view: PianoRoll, beat: number): contracts.Description
   legend: function(view: PianoRoll): boolean
   draw_legend: function(view: PianoRoll, buf: Buf)

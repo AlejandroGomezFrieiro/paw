@@ -38,12 +38,13 @@ role("note", {
     local w = buf.width
     buf:fill(0, 0, w, math.max(1, buf.height), " ", p.style)
     if p.ghost then
-      if w >= 4 and p.label then buf:text(1, 0, tostring(p.label):sub(1, w - 1), p.style) end
+      if w >= 4 and p.label then buf:text(1, 0, paw.util.cut(p.label, w - 1), p.style) end
       return
     end
     buf:text(0, 0, p.late and paw.draw.g.late_start or paw.draw.g.clip_start)
     local bent = p.bend and p.bend ~= 0 and w >= 2
-    if w >= 4 and p.label then buf:text(1, 0, tostring(p.label):sub(1, w - (bent and 2 or 1))) end
+    local marked = bent or p.dropped
+    if w >= 4 and p.label then buf:text(1, 0, paw.util.cut(p.label, w - (marked and 2 or 1))) end
     if bent then
       local up = p.bend > 0
       buf:text(w - 1, 0, paw.opt.ascii and (up and "/" or "\\") or (up and "↗" or "↘"))

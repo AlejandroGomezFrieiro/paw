@@ -113,6 +113,7 @@ local record api
    clip_piece: function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.Meta
    clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
    clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
+   clip_plays: function(id: integer, ask: types.RollPlaysAsk): types.RollPlays
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
    clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})

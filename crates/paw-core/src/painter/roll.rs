@@ -20,7 +20,7 @@ use rustc_hash::FxHasher;
 
 use crate::model::Id;
 use crate::rows::pitch::PitchRow;
-use crate::session::RollContext;
+use crate::session::{Plays, RollContext};
 use crate::view_state::WindowId;
 
 use super::Decline;
@@ -258,20 +258,21 @@ impl RollGrid<'_> {
 
 /// Draw `note` in `style`: a bar `per` lines tall, the mark of its start,
 /// its label when it is four cells or longer, the arrow of its own bend
-/// and the cross of a dropped note at its end (the role `note`). The arrow
-/// and the cross take the last cell of the label.
+/// and the cross of a dropped note at its end (the role `note`). The label
+/// is cut to the cells that the arrow or the cross leaves.
 pub(crate) fn draw_note(cells: &mut Cells, all: Rect, note: &PlacedNote, per: i32, look: &RollLook, style: Style) {
     cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(' '), style);
     let area = all.intersect(&Rect { x: note.x, y: note.y, w: note.w, h: per });
     let mark = if note.late { &look.late_start } else { &look.clip_start };
     cells.text(area, note.x, note.y, mark, Style::default());
+    let bent = note.bend.filter(|_| note.w >= 2);
     if note.w >= 4 {
-        let room = usize::try_from(note.w - 1).unwrap_or(0);
-        let label = note.label.get(..note.label.len().min(room)).unwrap_or(&note.label);
-        cells.text(area, note.x + 1, note.y, label, Style::default());
+        let room = note.w - if bent.is_some() || note.dropped { 2 } else { 1 };
+        let label_area = area.intersect(&Rect { x: note.x + 1, y: note.y, w: room, h: 1 });
+        cells.text(label_area, note.x + 1, note.y, &note.label, Style::default());
     }
     let end = note.x + note.w - 1;
-    if let Some(up) = note.bend.filter(|_| note.w >= 2) {
+    if let Some(up) = bent {
         cells.text(area, end, note.y, if up { &look.bend_up } else { &look.bend_down }, Style::default());
     }
     if note.dropped {
@@ -401,6 +402,7 @@ pub(crate) fn stamp(grid: &RollGrid<'_>, behind: &[BehindNote], notes: &[PlacedN
 pub(crate) struct RollPainter {
     kept: HashMap<WindowId, (u64, Rc<Cells>)>,
     contexts: HashMap<WindowId, Rc<RollContext>>,
+    plays: HashMap<(WindowId, Id), (u64, Rc<Plays>)>,
     /// How many times it made the cells of a grid, for tests.
     pub made: u64,
 }
@@ -428,6 +430,19 @@ impl RollPainter {
         self.contexts.insert(window, context);
     }
 
+    /// What the clip `clip` plays in `window` with the key `key` that the
+    /// session gives (`Session::plays_key`): the kept plays when the key
+    /// is the same, else those that `make` makes, which the painter then
+    /// keeps.
+    pub(crate) fn plays<E>(&mut self, window: WindowId, clip: Id, key: u64, make: impl FnOnce() -> Result<Plays, E>) -> Result<Rc<Plays>, E> {
+        if let Some((_, plays)) = self.plays.get(&(window, clip)).filter(|(kept, _)| *kept == key) {
+            return Ok(Rc::clone(plays));
+        }
+        let plays = Rc::new(make()?);
+        self.plays.insert((window, clip), (key, Rc::clone(&plays)));
+        Ok(plays)
+    }
+
     /// Forget the cells of each window: their colors changed.
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
@@ -437,6 +452,7 @@ impl RollPainter {
     pub(crate) fn forget_window(&mut self, window: WindowId) {
         self.kept.remove(&window);
         self.contexts.remove(&window);
+        self.plays.retain(|(kept, _), _| *kept != window);
     }
 }
 

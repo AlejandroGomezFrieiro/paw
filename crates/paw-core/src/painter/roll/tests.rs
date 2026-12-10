@@ -225,12 +225,19 @@ fn the_pitch_wheel_at_a_scroll_rests_only_before_its_first_move() {
 fn the_last_cell_of_a_note_shows_its_bend_or_its_drop() {
     let grid = RollGrid { rows: &ROWS[..1], lines: 1, ..grid(&[], None) };
     let note = |x: i32, w: i32, bend: Option<bool>, dropped: bool| PlacedNote { x, y: 0, w, label: "lalala".into(), late: false, style: "note".into(), clip: 1, place: 1, bend, dropped };
+    let wide = |w: i32, bend: Option<bool>, dropped: bool| PlacedNote { label: "あい".into(), ..note(0, w, bend, dropped) };
     let cases = [
         (note(0, 6, Some(true), false), "[lala/      ", "a bend up in the last cell"),
         (note(0, 6, Some(false), false), "[lala\\      ", "a bend down"),
         (note(0, 2, Some(true), false), "[/          ", "a short note keeps its arrow"),
+        (note(0, 1, Some(true), false), "[           ", "a note of one cell keeps its mark"),
         (note(0, 6, None, true), "[lalax      ", "a dropped note"),
         (note(0, 6, Some(true), true), "[lalax      ", "the cross over the arrow"),
+        (wide(4, None, false), "[あ\0         ", "a wide label of two letters cut to the cells that fit"),
+        (wide(5, None, false), "[あ\0い\0       ", "a wide label that fits whole"),
+        (wide(5, Some(true), false), "[あ\0 /       ", "a wide letter that the arrow leaves no cell for"),
+        (wide(6, Some(false), false), "[あ\0い\0\\      ", "a wide label that fits before the arrow"),
+        (wide(5, None, true), "[あ\0 x       ", "a wide letter that the cross leaves no cell for"),
     ];
     for (placed, want, what) in cases {
         assert_eq!(text(&grid.cells(&[], &[placed], &look(), &styles))[0], want, "{what}");
