@@ -12509,6 +12509,28 @@
     ],
     "type": "string"
   },
+  "RollChange": {
+    "description": "A note that plays at another start or velocity than its ink note, or\nthat an entry made.",
+    "properties": {
+      "at_ink": {
+        "description": "True when the note is what the ink note plays at its own start.\nThen `note.velocity` is the velocity that the ink note plays.",
+        "type": "boolean"
+      },
+      "made": {
+        "description": "True when an entry made the note.",
+        "type": "boolean"
+      },
+      "note": {
+        "$ref": "#/$defs/Note"
+      }
+    },
+    "required": [
+      "note",
+      "made",
+      "at_ink"
+    ],
+    "type": "object"
+  },
   "RollClip": {
     "additionalProperties": false,
     "description": "A clip that an edit of the roll reaches.",
@@ -12872,6 +12894,28 @@
     ],
     "type": "object"
   },
+  "RollGhost": {
+    "description": "A note of what plays that the roll shows behind the ink.",
+    "properties": {
+      "made": {
+        "description": "True when an entry made the note, as a second note of an ink note.",
+        "type": "boolean"
+      },
+      "moved": {
+        "description": "True when the note plays at another place than its ink note.",
+        "type": "boolean"
+      },
+      "note": {
+        "$ref": "#/$defs/Note"
+      }
+    },
+    "required": [
+      "note",
+      "made",
+      "moved"
+    ],
+    "type": "object"
+  },
   "RollGrid": {
     "description": "The note grid of a window (`paw.roll_window.grid`), when its setting is\na note value or the bar lines.",
     "properties": {
@@ -12985,6 +13029,45 @@
     ],
     "type": "object"
   },
+  "RollLegend": {
+    "description": "The line of the legend of the stacks: its cells on the screen and its\nentries, from the left.",
+    "properties": {
+      "entries": {
+        "items": {
+          "$ref": "#/$defs/RollLegendEntry"
+        },
+        "type": "array"
+      },
+      "place": {
+        "$ref": "#/$defs/PaintRect"
+      }
+    },
+    "required": [
+      "place",
+      "entries"
+    ],
+    "type": "object"
+  },
+  "RollLegendEntry": {
+    "description": "One entry of the legend of the stacks under the lanes: a sample in the\nhighlight group that the roll draws it in, and what it is.",
+    "properties": {
+      "sample": {
+        "type": "string"
+      },
+      "style": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "sample",
+      "style",
+      "text"
+    ],
+    "type": "object"
+  },
   "RollMoved": {
     "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.roll_moved`), as the fields of [`RollPaint`].",
     "properties": {
@@ -13090,6 +13173,17 @@
         },
         "type": "array"
       },
+      "legend": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollLegend"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The line of the legend of the stacks under the lanes, or nil."
+      },
       "lo": {
         "description": "The beats of the clips edited, from the start of the active clip.",
         "format": "double",
@@ -13136,6 +13230,17 @@
           "type": "integer"
         },
         "type": "array"
+      },
+      "stack": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollStackLook"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How the window shows what the modifier stacks of its clips play,\nor nil when it shows the notes alone."
       },
       "start": {
         "format": "double",
@@ -13279,11 +13384,79 @@
     ],
     "type": "object"
   },
+  "RollPlays": {
+    "description": "What one clip plays in the beats that a window shows, beside its ink.",
+    "properties": {
+      "dropped": {
+        "description": "The ids of the ink notes that play no note.",
+        "items": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "ghosts": {
+        "description": "The notes of what plays that the look shows, in beats of the clip.",
+        "items": {
+          "$ref": "#/$defs/RollGhost"
+        },
+        "type": "array"
+      },
+      "velocities": {
+        "description": "The notes that play at another start or velocity than their ink\nnote, or that an entry made.",
+        "items": {
+          "$ref": "#/$defs/RollChange"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "ghosts",
+      "dropped",
+      "velocities"
+    ],
+    "type": "object"
+  },
+  "RollPlaysAsk": {
+    "description": "What a window asks of the plays of a clip: the beats from `from` to\n`to` of the clip, the first `ink` entries of its stack that the roll\nedits, and the look.",
+    "properties": {
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "ink": {
+        "default": 0,
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "look": {
+        "$ref": "#/$defs/RollStackLook"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "from",
+      "to",
+      "look"
+    ],
+    "type": "object"
+  },
   "RollPortion": {
-    "description": "A clip whose notes the roll shows.",
+    "description": "A clip whose notes the roll shows: its id, its offset in beats from the\nstart of the active clip, and the entries of its stack that the roll\nedits as its notes (`paw.modifiers.prefix`).",
     "properties": {
       "clip": {
         "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "ink": {
+        "default": 0,
+        "format": "uint",
         "minimum": 0,
         "type": "integer"
       },
@@ -13334,6 +13507,14 @@
       "pasted"
     ],
     "type": "object"
+  },
+  "RollStackLook": {
+    "description": "How a window of the roll shows the stacks of its clips, when it shows\nwhat plays: the notes and what plays behind them, or only what plays.",
+    "enum": [
+      "notes+played",
+      "played"
+    ],
+    "type": "string"
   },
   "RollWindow": {
     "description": "The view state of one window of the piano roll. It is no undo step.",
