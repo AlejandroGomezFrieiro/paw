@@ -50,11 +50,11 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
     let surface = graph();
     let index = BoxIndex::new(&surface);
     let any = Only::default();
-    let cards = Only { kind: Some("card"), link: None };
-    let audio = Only { kind: None, link: Some("audio") };
-    let labels = Only { kind: Some("label"), link: None };
-    let both = Only { kind: Some("card|label"), link: None };
-    let bare = Only { kind: Some("car"), link: None };
+    let cards = Only { kind: Some("card"), link: None, before: None };
+    let audio = Only { kind: None, link: Some("audio"), before: None };
+    let labels = Only { kind: Some("label"), link: None, before: None };
+    let both = Only { kind: Some("card|label"), link: None, before: None };
+    let bare = Only { kind: Some("car"), link: None, before: None };
     let rows: &[MotionRow] = &[
         (Some(1), Motion::Next, None, any, Some(2), "the next stop of the page"),
         (Some(1), Motion::Next, Some(3), any, Some(4), "three stops on"),
@@ -103,6 +103,55 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
     ];
     for (from, motion, count, only, want, what) in rows {
         assert_eq!(index.motion(&surface, *from, *motion, *count, *only), *want, "{what}: {from:?} {motion:?} {count:?}");
+    }
+}
+
+/// A mix: Bass (1) feeds the master (4) and, through the send label 2,
+/// the bus Reverb (3). Vocal (5) feeds the master and, through the label
+/// 6, Reverb. Reverb and the node 10 feed the master. Node 9 feeds the
+/// nodes 7 and 8, one row above and one row below it. The labels have no
+/// row, and the rect of the label 6 is far from every row.
+fn mix() -> Surface {
+    let on_row = |id: u64, kind: &str, x: f32, row: f64| SurfaceBox { row: Some(row), ..card(id, kind, [x, 0.0, 4.0, 1.0]) };
+    let links = [(1, 4), (1, 2), (2, 3), (5, 4), (5, 6), (6, 3), (3, 4), (9, 7), (9, 8), (10, 4)];
+    Surface {
+        size: [40.0, 60.0],
+        boxes: vec![
+            on_row(1, "card", 0.0, 3.0),
+            card(2, "label", [8.0, 3.0, 4.0, 1.0]),
+            on_row(3, "card", 16.0, 8.0),
+            on_row(4, "sink", 30.0, 4.0),
+            on_row(5, "card", 0.0, 7.0),
+            card(6, "label", [8.0, 40.0, 4.0, 1.0]),
+            on_row(7, "card", 16.0, 2.0),
+            on_row(8, "card", 16.0, 4.0),
+            on_row(9, "card", 0.0, 3.0),
+            on_row(10, "card", 0.0, 4.0),
+        ],
+        links: links.iter().map(|&(from, to)| link(from, to, "audio")).collect(),
+        ..Surface::default()
+    }
+}
+
+#[test]
+fn a_walk_along_the_links_chooses_by_row_and_ends_before_a_kind() {
+    let surface = mix();
+    let index = BoxIndex::new(&surface);
+    let nodes = Only { kind: Some("card|label|sink"), link: Some("audio"), before: Some("sink") };
+    let onto_master = Only { before: None, ..nodes };
+    let rows: &[MotionRow] = &[
+        (Some(1), Motion::PathEnd, None, nodes, None, "the master is the nearest row: the walk ends before it"),
+        (Some(1), Motion::PathEnd, None, onto_master, Some(4), "with no kind to end before, it goes onto the master"),
+        (Some(5), Motion::PathEnd, None, nodes, Some(3), "a send label has the row of its bus: across it, then before the master"),
+        (Some(2), Motion::PathEnd, None, nodes, Some(3), "from a label: to the bus"),
+        (Some(3), Motion::PathStart, None, nodes, Some(5), "back across the label of the nearest row: to Vocal, which nothing feeds"),
+        (Some(2), Motion::PathStart, None, nodes, Some(1), "back from a label to its source"),
+        (Some(3), Motion::PathEnd, None, nodes, None, "the bus feeds only the master: it stays"),
+        (Some(10), Motion::PathEnd, None, nodes, None, "a link to the master is no reason to go to the end of the row"),
+        (Some(9), Motion::Follow, None, nodes, Some(7), "two ends at the same distance: the first link"),
+    ];
+    for (from, motion, count, only, want, what) in rows {
+        assert_eq!(index.motion(&surface, *from, *motion, *count, *only), *want, "{what}: {from:?} {motion:?}");
     }
 }
 

@@ -918,6 +918,17 @@ test("the motions of the graph view run in the kernel with no call of a key or o
   eq(view:item().name, "A", "gg is the first node")
 end)
 
+test("e and ^ of the graph view walk the path in the kernel with no call of a key or of its render", function()
+  local parts, view = graph_song()
+  view:go(paw.graph.head(parts[3].id))
+  local rows = { { "^", "B" }, { "e", "B" } }
+  for _, row in ipairs(rows) do
+    local calls = T.input(row[1])
+    eq({ calls.key, calls.render, calls.render_view }, { 0, 0, 0 }, row[1] .. ": no key and no render of Lua")
+    eq(view:item().name, row[2], row[1] .. ": the node that the walk ends on")
+  end
+end)
+
 --- The screen cell of the first `text` of the screen shown last below its
 --- two top rows: its column and row, from 0.
 local function graph_cell(text)

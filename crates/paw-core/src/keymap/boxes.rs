@@ -32,14 +32,14 @@ fn number(words: &[&str], name: &str) -> Option<f64> {
 impl BoxAction {
     /// The action of the command line `line`, if the kernel has it. Each
     /// motion takes `kind=`, and `box.follow`, `box.back` and the path
-    /// motions take `link=`.
+    /// motions take `link=` and `before=`.
     pub(crate) fn named(line: &str) -> Option<Self> {
         let mut words = line.split_whitespace();
         let name = words.next()?;
         let words: Vec<&str> = words.collect();
         let known = |allowed: &[&str]| words.iter().all(|word| allowed.iter().any(|name| word.split_once('=').is_some_and(|(key, _)| key == *name)));
         let motion = |motion: Motion, links: bool| {
-            let allowed: &[&str] = if links { &["kind", "link"] } else { &["kind"] };
+            let allowed: &[&str] = if links { &["kind", "link", "before"] } else { &["kind"] };
             known(allowed).then_some(Self::Motion(motion))
         };
         match name {
@@ -72,8 +72,8 @@ impl BoxAction {
 }
 
 /// The boxes and the links that the motion of the command line `line`
-/// takes (`kind=`, `link=`).
+/// takes (`kind=`, `link=`, `before=`).
 pub(crate) fn only(line: &str) -> Only<'_> {
     let words: Vec<&str> = line.split_whitespace().skip(1).collect();
-    Only { kind: arg(&words, "kind"), link: arg(&words, "link") }
+    Only { kind: arg(&words, "kind"), link: arg(&words, "link"), before: arg(&words, "before") }
 }
