@@ -730,6 +730,7 @@ local function fresh()
   -- An error of an earlier test would stay named on the key line.
   require("paw.views.cmdline").read_errors()
   paw.flush()
+  if stepped() then until_meters_at_rest() end
 end
 
 --- `fresh()`, then `<Esc><Esc>` as a person types it in the arrange view:
@@ -1701,9 +1702,10 @@ local function report(status, name, detail, ms)
 end
 
 --- In a group of parts in one paw, the next part starts with the meters
---- at rest and no held peak, as in a paw of its own.
+--- at rest and no held peak, as in a paw of its own. `fresh` does the same
+--- for each test.
 local function meters_of_a_new_paw()
-  if MANUAL and stepped() then pcall(until_meters_at_rest) end
+  if stepped() then pcall(until_meters_at_rest) end
 end
 
 local function check(part)

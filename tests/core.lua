@@ -26,6 +26,18 @@ local function impulse(name, seconds, at, level)
   return write_wav(T.scratch .. "/" .. name .. ".wav", s)
 end
 
+test("a new project starts with the meters at rest, whatever sounded before", function()
+  fresh()
+  local t = T.tone("tone", 8)
+  paw.transport.play()
+  until_(function() return T.level(t) > 0.1 end, "the tone to sound")
+  paw.transport.stop()
+  eq(select(1, api.part_meter(0)) > 0.001 or T.level(t) > 0.001, true, "the sound still shows before the new project")
+  fresh()
+  eq(math.max(api.part_meter(0)) < 0.001, true, "the master meter of the new project is under the floor of rest")
+  eq(select(3, paw.draw.part_peak(0)) < 0.001, true, "and the peak that the master holds")
+end)
+
 test("audio clips fade in and out, and a cut edge does not click", function()
   fresh()
   local file = steady("steady", 4, 0.5)
