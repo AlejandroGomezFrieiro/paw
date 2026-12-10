@@ -689,6 +689,7 @@ local function stop()
 end
 
 local function fresh()
+  if stepped() then until_meters_at_rest() end
   -- Keys half typed, a selection, insert or command line mode, and the
   -- floats an earlier test left open would take this test's first keys.
   local K = paw.keymap
@@ -1701,9 +1702,10 @@ local function report(status, name, detail, ms)
 end
 
 --- In a group of parts in one paw, the next part starts with the meters
---- at rest and no held peak, as in a paw of its own.
+--- at rest and no held peak, as in a paw of its own. `fresh` does the same
+--- for each test.
 local function meters_of_a_new_paw()
-  if MANUAL and stepped() then pcall(until_meters_at_rest) end
+  if stepped() then pcall(until_meters_at_rest) end
 end
 
 local function check(part)

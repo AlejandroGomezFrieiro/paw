@@ -503,7 +503,6 @@ for _, case in ipairs({
 }) do
   test("a key that moves the cursor shows what a head reads, as a whole frame does: " .. case.what, function()
     local parts = song()
-    T.until_meters_at_rest()
     case.setup(parts)
     if case.first ~= "" then T.input(case.first) end
     T.input({})
