@@ -730,6 +730,12 @@ local function fresh()
   -- An error of an earlier test would stay named on the key line.
   require("paw.views.cmdline").read_errors()
   paw.flush()
+  -- A key that went to a menu leaves its command open until the next key,
+  -- and the end of that command keeps it for `.`. The change that `.` does
+  -- again belongs to the session: a test that types `.` must not do the
+  -- change of the test before.
+  K.feed("<Esc>")
+  api.change_set(nil)
   if stepped() then until_meters_at_rest() end
 end
 

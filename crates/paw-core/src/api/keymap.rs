@@ -274,7 +274,7 @@ fn refused(text: String) -> Operation {
 /// (`RowMap::moves_only`), Lua takes the key. In the piano roll, [`super::roll::operate`] runs it.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     if matches!(target, Target::Visual) {
-        return operate_visual(sh, operator, typing, key);
+        return operate_visual(sh, operator, typing);
     }
     let seat = sh.view_state.borrow().seat();
     let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
@@ -306,7 +306,7 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     match operator.operator() {
         Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
         Some(builtin) if region.r0 <= len && !on_master => {
-            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
+            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: Some(typing.keys_typed(key)) };
             let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
             Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
         }
@@ -330,7 +330,7 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
 /// place; the range or the cursor is on the master or after the last part.
 /// The window that folds time, has a closed block or shows a scope with an
 /// end in time is not in [`shape`] in visual mode.
-fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing, key: &str) -> Operation {
+fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing) -> Operation {
     let Some(builtin) = operator.operator().filter(|builtin| builtin.takes_visual_range()) else { return Operation::Key };
     let seat = sh.view_state.borrow().seat();
     let Some(shape) = shape(sh, seat).filter(|shape| shape.map.places.is_empty()) else { return Operation::Key };
@@ -355,7 +355,7 @@ fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing, key: &str) -
     if let Some(first) = first.filter(|_| region.kind == RegionKind::Char) {
         set_part(&mut cursor, first);
     }
-    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: typing.keys_typed(key) };
+    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: None };
     Operation::Done(if region.kind == RegionKind::Line { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
 }
 
@@ -441,8 +441,8 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
     if builtin == Operator::Yank {
         return Done { message, ..Done::default() };
     }
-    if binding.joins.repeats == Repeat::Atom {
-        keymap.seats.registers(seat).set_change(Change::Keys { keys: acting.keys.clone() });
+    if let Some(keys) = acting.keys.clone().filter(|_| binding.joins.repeats == Repeat::Atom) {
+        keymap.seats.registers(seat).set_change(Change::Keys { keys });
     }
     drop(keymap);
     let left: Vec<Id> = map.scope_parts.iter().copied().filter(|part| !parts.contains(part)).collect();

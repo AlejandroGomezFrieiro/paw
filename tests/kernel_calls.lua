@@ -1553,7 +1553,10 @@ end)
 
 --- Each row: what waits for Lua at the end of the turn, the keys, the
 --- calls of `close_turn` that they give, and whether the handler heard
---- its event. A connection that watches the state is in tests/frontend.lua.
+--- its event. The collector of Lua has work when the heap left its bounds
+--- (a test before made garbage), and a frame that a test drew at another
+--- size must be drawn whole again, so each row first moves until a turn needs
+--- no call. A connection that watches the state is in tests/frontend.lua.
 test("the end of a turn calls Lua only for a listener, an edit hook, a key of Lua or a watched screen", function()
   local rows = {
     { what = "nothing", keys = "jkwb", calls = 0 },
@@ -1572,6 +1575,9 @@ test("the end of a turn calls Lua only for a listener, an edit hook, a key of Lu
   T.after(stop)
   for _, row in ipairs(rows) do
     song()
+    for _ = 1, 10 do
+      if T.input("jk").close_turn == 0 then break end
+    end
     local heard = 0
     if row.event then handle = paw.on(row.event, function() heard = heard + 1 end) end
     if row.scenes then paw.remote.methods["scene.watch"](77, { cell = { 8, 16 } }) end
@@ -2824,7 +2830,8 @@ local visual_rows = {
   { "vwd", 1 },
   { "vjc", 1, undo = false },
   { "v<C-v>d", 1 },
-  { "vjd.", 0 },
+  { "vjd.", 0, name = "after a change", setup = function() api.change_set({ kind = "keys", keys = { "d", "d" } }) end },
+  { "vjd.", 1, name = "with no change to repeat" },
   { "jjVd", 0 },
   { "jjVy", 0 },
   { "jjvd", 0 },
@@ -2904,4 +2911,23 @@ test("d of visual mode in one turn leaves the project and the registers that Lua
     local burst = T.input(keys, { one_turn = true })
     eq({ visual_operated(), burst.key }, { plain, 0 }, keys .. ": one turn, the same project and registers")
   end
+end)
+
+test("T.fresh forgets the change that . does again", function()
+  api.change_set({ kind = "keys", keys = { "d", "d" } })
+  T.fresh()
+  eq(api.change_get(), nil, "no change to repeat in a new test")
+end)
+
+test("T.start leaves no change for . after a key went to a menu", function()
+  two_parts()
+  paw.opt.mouse = true
+  T.after(function() require("paw.menu").close(0) end)
+  T.input({})
+  local row = paw.ui.views:get("arrange").geometry.layout.rows[1]
+  local click = { kind = "down", button = "right", x = 3, y = row.y + 1 }
+  T.input({ click, { kind = "up", button = "right", x = 3, y = row.y + 1 }, "j" }, { one_turn = true })
+  require("paw.menu").close(0)
+  T.start()
+  eq(api.change_get(), nil, "the key of the menu is no change to repeat")
 end)
