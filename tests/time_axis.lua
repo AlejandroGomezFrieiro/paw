@@ -292,7 +292,7 @@ local function check_marks(what)
     local c = rows[y] and rows[y][at + 1 + x]
     return c and c[1]
   end
-  for _, p in ipairs(view.geometry.ruler.placed) do
+  for _, p in ipairs(paw.ruler.placed(view.geometry.ruler)) do
     local m = p.mark
     if not m.to then
       local name = (m.text or m.label or m.kind or "a mark") .. " on " .. p.row
@@ -321,7 +321,7 @@ local function check_marks(what)
   end
   -- A sign that does not show gives way to another sign in its column,
   -- or is a tick of the grid under a label.
-  for _, p in ipairs(view.geometry.ruler.placed) do
+  for _, p in ipairs(paw.ruler.placed(view.geometry.ruler)) do
     local m = p.mark
     if m.sign and not m.to and not p.sign and not p.inline and not m.soft then
       local other = signs[p.y] and signs[p.y][p.x]

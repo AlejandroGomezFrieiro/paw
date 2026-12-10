@@ -147,14 +147,6 @@ local record Ui
   visible: function(name: string): boolean
 end
 
---- A buffer's part of the screen that it may draw on (paw/buf.tl).
-local record InnerBuf is contracts.Buf
-  cx: integer
-  cy: integer
-  cw: integer
-  ch: integer
-end
-
 local record Panes
   stays: {string: boolean}
   cells: function(): types.Size
@@ -1469,7 +1461,7 @@ end
 --- strip (`buf:strip`) under the cells, and the result is true; elsewhere
 --- half blocks, two pixels a cell.
 function M.place(buf: contracts.Buf, x: number, y: number, w: number, h: number, key: string): boolean
-  local inner = buf as InnerBuf
+  local inner = buf
   if w <= 0 or h <= 0 then
     return false
   end

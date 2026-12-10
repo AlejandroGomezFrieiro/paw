@@ -294,7 +294,7 @@ local function kernel_title(buf: Buf, ctx: contracts.RenderContext): types.Mixer
   if not (ctx.focused and ctx.win) or winbar then
     return nil
   end
-  local b = buf as {string: integer}
+  local b = buf
   return {
     window = (ctx.win as contracts.Window).id,
     name = "Mixer",

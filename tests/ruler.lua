@@ -140,3 +140,59 @@ test("ruler-everything: the playhead on a tempo mark shows its cap and keeps the
   T.eq(cells[column], "▼", "the cap on the sign's column:\n" .. table.concat(cells))
   T.eq(table.concat(cells, "", column + 1, column + 2), "90", "the value next to it")
 end)
+
+local function load_sections()
+  paw.ext.load("extensions/sections")
+  local sections = require("sections")
+  sections.add("Intro", 0)
+  sections.add("A verse with a long name", 12)
+  T.after(function()
+    if paw.ext.loaded.sections then paw.ext.unload("sections") end
+  end)
+end
+
+--- A ruler row whose marks fail, which the first line of the ruler names.
+local function failing_row()
+  paw.ruler.row("failing", { after = "bars", marks = function() error("no marks today", 0) end })
+  T.after(function() paw.ruler.remove("failing") end)
+end
+
+test("the ruler, row by row", function()
+  local rows = {
+    { "default" },
+    { "sections", setup = load_sections },
+    {
+      "loop",
+      setup = function()
+        paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 8, 20, true
+      end,
+    },
+    {
+      "loop_off",
+      setup = function()
+        paw.transport.loop_start, paw.transport.loop_end = 8, 20
+      end,
+    },
+    { "selection", keys = "v6l" },
+    { "tempo", setup = function() paw.api.tempo_set(8, 90) end },
+    { "meter", setup = function() paw.api.signature_set(12, 3, 4) end },
+    { "zoom_in", keys = "zizi" },
+    { "zoom_out", keys = "zozo" },
+    { "scroll", keys = "3zl" },
+    { "relativebar", keys = "8l", setup = function() paw.opt.relativebar = true end },
+    { "narrow", w = 50 },
+    { "failing_row", setup = failing_row },
+    { "pianoroll", keys = "<CR>" },
+  }
+  for _, row in ipairs(rows) do
+    T.start({ parts = { { name = "Keys", clips = { { start = 0, length = 16 } } }, { name = "Bass" } } })
+    paw.opt.zoom, paw.opt.relativebar = 1, false
+    paw.transport.loop_enabled = false
+    if row.setup then row.setup() end
+    if row.keys then T.keys(row.keys) end
+    T.settle()
+    T.expect_screen("row_" .. row[1], row.w or 100, 24, { rows = { 1, 3 } })
+    T.keys("<Esc>")
+    paw.keymap.feed("<Esc>zw")
+  end
+end)

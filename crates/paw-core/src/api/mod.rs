@@ -794,6 +794,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         roll::signatures,
         roll_paint::signatures,
         rows::signatures,
+        ruler::signatures,
         scope::signatures,
         text::signatures,
         textbuf::signatures,
@@ -849,6 +850,7 @@ mod registers;
 mod roll;
 mod roll_paint;
 mod rows;
+mod ruler;
 mod arrange;
 mod screen;
 mod timers;
@@ -917,6 +919,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     registers::install(lua, &api, shared)?;
     roll::install(lua, &api, shared)?;
     rows::install(lua, &api, shared)?;
+    ruler::install(lua, &api, shared)?;
     arrange::install(lua, &api, shared)?;
     screen::install(lua, &api, shared)?;
     timers::install(lua, &api, shared)?;
