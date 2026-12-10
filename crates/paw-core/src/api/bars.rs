@@ -93,7 +93,7 @@ impl Shared {
 
     /// The keys that wait for the seat whose turn it is, as the rows along
     /// the bottom show them: the kernel's own typing, else what Lua holds.
-    fn keys_shown(&self) -> String {
+    pub(crate) fn keys_shown(&self) -> String {
         let seat = self.view_state.borrow().seat();
         match self.keymap.borrow().seats.typing(seat) {
             Some(typing) => typing.shown(),

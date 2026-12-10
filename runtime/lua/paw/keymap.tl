@@ -2553,7 +2553,7 @@ end
 
 --- The keys that wait in Lua and not in the kernel, for display. The
 --- kernel draws the rows along the bottom with this text when it holds no
---- keys itself (`paw.api.cmdrow_set`).
+--- keys itself (`paw.api.keys_held`).
 function M.held(): string
   local out = ""
   if op then
@@ -2564,12 +2564,9 @@ end
 
 --- The keys typed for a command that is not complete, for display: `"a2d3`.
 function M.pending(): string
-  local waiting = kernel_typing()
-  if waiting then
-    local operator = waiting.operator
-    local named = (waiting.register and '"' .. waiting.register or "") .. (waiting.naming_register and '"' or "")
-    local before = operator and (operator.count and tostring(operator.count) or "") .. table.concat(operator.keys) or ""
-    return named .. before .. (waiting.count and tostring(waiting.count) or "") .. table.concat(waiting.keys)
+  local shown = api.keymap_shown()
+  if shown ~= "" then
+    return shown
   end
   return M.held()
 end

@@ -224,6 +224,7 @@ mod tests {
         let mut text = Text::new(30);
         row().draw(&mut text, None, false, "2d");
         assert_eq!(text.shown(), format!("{}2d", " ".repeat(26)));
+        assert_eq!(text.styles[26], "Accent", "the keys have the accent color");
     }
 
     #[test]

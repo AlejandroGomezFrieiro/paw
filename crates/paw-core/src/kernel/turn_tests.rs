@@ -371,6 +371,58 @@ fn a_frame_of_the_live_parts_draws_the_rows_of_each_terminal_from_its_own_seat()
     );
 }
 
+/// The hooks of a runtime whose whole frame is the command row, with the
+/// keys that wait: each seat enters as in the runtime, so the kernel draws
+/// the row from the keys of the seat that it draws.
+const SEAT_KEYS: &str = r#"
+paw = { api = require("paw.api") }
+paw._kernel = {
+  seat = function(s) paw.api.ui_seat(s) end,
+  close_turn = function() end,
+  timer = function(fn) fn() end,
+  render = function()
+    paw.api.cmdrow_set({ keybar = true, keys = { { "k", "bar" } }, messages = ":messages", dot = ".", ellipsis = "~" })
+    paw.api.ui_draw_bar("command", 0, 23, 80)
+    paw.api.ui_live_lua(false)
+  end,
+  exit = function() end,
+}
+"#;
+
+fn counting(count: u32) -> crate::keymap::Typing {
+    crate::keymap::Typing::counting(count)
+}
+
+#[test]
+fn each_terminal_shows_the_keys_that_wait_in_its_own_seat() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let mut kernel = Kernel::new(scratch_opts(&home)).unwrap();
+    let lua = Lua::new();
+    api::install(&lua, &kernel.shared).unwrap();
+    lua.load(SEAT_KEYS).exec().unwrap();
+    kernel.lua = lua;
+    kernel.attach(Box::new(LastRow(0, log.clone())), 80, 24);
+    kernel.shared.desk.borrow_mut().frontends.push((1, Box::new(LastRow(1, log.clone()))));
+    kernel.shared.keymap.borrow_mut().seats.set_typing(0, counting(3));
+    kernel.shared.keymap.borrow_mut().seats.set_typing(1, counting(2));
+    kernel.lua.load("paw.api.ui_poke(1000); paw.api.ui_ticks(1)").exec().unwrap();
+    assert_eq!(log.take(), ["0: 3", "1: 2"], "the keys of each seat, and no key bar beside them");
+    kernel.shared.keymap.borrow_mut().seats.set_typing(1, crate::keymap::Typing::default());
+    kernel.lua.load("paw.api.ui_poke(1000); paw.api.ui_ticks(1)").exec().unwrap();
+    assert_eq!(log.take(), ["0: 3", "1: k bar"], "a seat that waits on nothing shows the key bar");
+}
+
+#[test]
+fn the_keys_that_wait_in_the_kernel_win_over_the_keys_that_lua_holds() {
+    let home = tempfile::tempdir().unwrap();
+    let kernel = Kernel::new(scratch_opts(&home)).unwrap();
+    kernel.shared.screen.bars.held.replace("g".to_owned());
+    assert_eq!(kernel.shared.keys_shown(), "g", "only Lua holds keys");
+    kernel.shared.keymap.borrow_mut().seats.set_typing(0, counting(2));
+    assert_eq!(kernel.shared.keys_shown(), "2", "the kernel holds keys too");
+}
+
 /// An edit that no Lua made (as the engine or a MIDI input makes one)
 /// leaves change events for the listeners: the end of its turn calls Lua,
 /// and a turn with no work calls none.

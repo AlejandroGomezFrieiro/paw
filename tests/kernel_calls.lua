@@ -2930,6 +2930,7 @@ test("the rows along the bottom show the keys that wait as a whole frame shows t
         T.input(keys)
         local what = keys .. " in the " .. view
         eq(rows_other_than_a_whole_frame(), {}, what .. ": the rows other than a whole frame")
+        eq(paw.keymap.pending(), shown, what .. ": paw.keymap.pending is the kernel text")
         local status, command = bottom_rows()
         eq(
           { status:find(" " .. shown .. " │", 1, true) ~= nil, command == shown },

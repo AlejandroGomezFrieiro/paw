@@ -316,6 +316,7 @@ local record api
    keymap_put: function(mode: types.Mode, scope: string, origin: types.Origin, binding: types.Binding)
    keymap_remove: function(mode: types.Mode, scope: string, origin: types.Origin, keys: {string})
    keymap_row_scope: function(window: integer, part?: integer): string
+   keymap_shown: function(): string
    keymap_typing: function(): types.Typing
    keymap_typing_take: function(): types.Typing
    keys_held: function(keys: string)

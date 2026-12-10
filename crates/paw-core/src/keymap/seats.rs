@@ -152,6 +152,11 @@ pub(crate) struct Typing {
 }
 
 impl Typing {
+    #[cfg(test)]
+    pub(crate) fn counting(count: u32) -> Self {
+        Self { count: Some(count), ..Self::default() }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.keys.is_empty() && self.count.is_none() && self.operator.is_none() && self.register.is_none() && !self.naming_register
     }
@@ -325,6 +330,11 @@ impl Seats {
     }
 
     /// The keys that `seat` typed and that wait in the kernel.
+    #[cfg(test)]
+    pub(crate) fn set_typing(&mut self, seat: SeatId, typing: Typing) {
+        self.typing.insert(seat, typing);
+    }
+
     pub(crate) fn typing(&self, seat: SeatId) -> Option<&Typing> {
         self.typing.get(&seat).filter(|typing| !typing.is_empty())
     }
@@ -542,4 +552,38 @@ fn start_hint(typing: &mut Typing, now: f64, delay: f64) -> Option<f64> {
     }
     typing.hint_at = Some(now + delay);
     Some(delay)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn waiting(count: Option<u32>, keys: &[&str]) -> Waiting {
+        Waiting { id: 0, keys: keys.iter().map(|key| (*key).to_owned()).collect(), count, binding: Rc::new(Binding::default()) }
+    }
+
+    #[test]
+    fn the_keys_that_wait_read_in_the_order_that_they_were_typed() {
+        let typing = |register: Option<&str>, naming: bool, operator: Option<Waiting>, count: Option<u32>, keys: &[&str]| Typing {
+            register: register.map(str::to_owned),
+            naming_register: naming,
+            operator,
+            count,
+            keys: keys.iter().map(|key| (*key).to_owned()).collect(),
+            ..Typing::default()
+        };
+        let rows = [
+            ("a count, an operator, a count", typing(None, false, Some(waiting(Some(2), &["d"])), Some(3), &[]), "2d3"),
+            ("a register first", typing(Some("a"), false, Some(waiting(Some(2), &["d"])), Some(3), &[]), "\"a2d3"),
+            ("a register that is being named", typing(None, true, None, None, &[]), "\""),
+            ("a key that waits", typing(None, false, None, None, &["g"]), "g"),
+            ("two keys that wait", typing(None, false, None, None, &["g", "t"]), "gt"),
+            ("a named key", typing(None, false, None, None, &["<Space>"]), "<Space>"),
+            ("an operator, then a count", typing(None, false, Some(waiting(None, &["d"])), Some(2), &[]), "d2"),
+            ("a key that is not ASCII", typing(None, false, None, Some(4), &["é"]), "4é"),
+        ];
+        for (what, typing, want) in rows {
+            assert_eq!(typing.shown(), want, "{what}");
+        }
+    }
 }
