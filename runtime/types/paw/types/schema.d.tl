@@ -425,6 +425,11 @@ local record schema
     "strip"
   end
 
+  enum RollStackLook
+    "notes+played"
+    "played"
+  end
+
   enum SceneNodeT
     "group"
     "run"
@@ -2658,6 +2663,12 @@ local record schema
     notes: integer
   end
 
+  record RollChange
+    at_ink: boolean
+    made: boolean
+    note: Note
+  end
+
   record RollClip
     clip: integer
     offset: number
@@ -2730,6 +2741,12 @@ local record schema
     mode: PitchFoldMode
   end
 
+  record RollGhost
+    made: boolean
+    moved: boolean
+    note: Note
+  end
+
   record RollGrid
     meter: {GridMeter}
     step: GridStep
@@ -2753,6 +2770,17 @@ local record schema
     value: number
   end
 
+  record RollLegend
+    entries: {RollLegendEntry}
+    place: PaintRect
+  end
+
+  record RollLegendEntry
+    sample: string
+    style: string
+    text: string
+  end
+
   record RollMoved
     cursor: RollCursorAt
     sounding: {integer}
@@ -2774,6 +2802,7 @@ local record schema
     hi: number
     keys: integer
     lanes: {RollLane}
+    legend: RollLegend
     lo: number
     names: {KeyName}
     per: integer
@@ -2782,6 +2811,7 @@ local record schema
     ruler: integer
     scroll: number
     sounding: {integer}
+    stack: RollStackLook
     start: number
     time: RollGrid
     top: integer
@@ -2808,8 +2838,22 @@ local record schema
     said: {EditNotice}
   end
 
+  record RollPlays
+    dropped: {integer}
+    ghosts: {RollGhost}
+    velocities: {RollChange}
+  end
+
+  record RollPlaysAsk
+    from: number
+    ink: integer
+    look: RollStackLook
+    to: number
+  end
+
   record RollPortion
     clip: integer
+    ink: integer
     offset: number
   end
 
@@ -3550,6 +3594,7 @@ local record schema
     type RegionMade = RegionMade
     type Repeat = Repeat
     type Role = Role
+    type RollStackLook = RollStackLook
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
@@ -3806,6 +3851,7 @@ local record schema
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type Rendered = Rendered
+    type RollChange = RollChange
     type RollClip = RollClip
     type RollContext = RollContext
     type RollContextAsk = RollContextAsk
@@ -3815,15 +3861,20 @@ local record schema
     type RollContextToggle = RollContextToggle
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
+    type RollGhost = RollGhost
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
+    type RollLegend = RollLegend
+    type RollLegendEntry = RollLegendEntry
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollPaint = RollPaint
     type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPlays = RollPlays
+    type RollPlaysAsk = RollPlaysAsk
     type RollPortion = RollPortion
     type RollPut = RollPut
     type RollWindow = RollWindow

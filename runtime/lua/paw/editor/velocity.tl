@@ -67,10 +67,10 @@ end
 
 --- The velocity that the note `note` plays at in its own place, from the
 --- notes that play where the stack changes them (`ctx.played`), or nil.
-local function plays_at(played: {types.Note}, note: types.Note): integer
-  for _, n in ipairs(played) do
-    if n.id == note.id and n.start == note.start then
-      return n.velocity
+local function plays_at(played: {types.RollChange}, note: types.Note): integer
+  for _, change in ipairs(played) do
+    if change.at_ink and change.note.id == note.id then
+      return change.note.velocity
     end
   end
 end
@@ -92,7 +92,7 @@ local function paint(ctx: Context): string
   end
   local front: {integer: number} = {}
   local ticks: {integer: number} = {}
-  local under_played: {types.Note} = {}
+  local under_played: {types.RollChange} = {}
   for i, portion in ipairs(ctx.portions) do
     local fg = i == 1 and ctx.hue.fg or draw.part_hue(api.part_get(portion.part)).fg
     local all, places = portion.clip:notes({from = ctx.from - portion.offset, to = ctx.to - portion.offset})
@@ -112,7 +112,8 @@ local function paint(ctx: Context): string
         end
       end
     end
-    for _, n in ipairs(played) do
+    for _, change in ipairs(played) do
+      local n = change.note
       if not ctx.pitch or n.pitch == ctx.pitch then
         local x = ctx.x(n.start + portion.offset)
         ticks[x] = math.max(ticks[x] or 0, n.velocity / 127 * rows * 8)

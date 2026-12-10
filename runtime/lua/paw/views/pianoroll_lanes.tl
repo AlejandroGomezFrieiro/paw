@@ -301,7 +301,7 @@ local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.Rule
         lines = lines,
         chosen = chosen_notes(L.clip),
         played = self.stack_host
-          and function(portion: Portion): {types.Note} return self.stack_host.velocities(self, portion) end,
+          and function(portion: Portion): {types.RollChange} return self.stack_host.velocities(self, portion) end,
       }
     end
     if painted and frame.shared then

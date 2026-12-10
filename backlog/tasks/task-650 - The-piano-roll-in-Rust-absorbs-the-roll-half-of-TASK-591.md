@@ -4,7 +4,7 @@ title: The piano roll in Rust (absorbs the roll half of TASK-591)
 status: In Progress
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-08T11:34:00Z'
+updated_date: '2026-12-10T05:51:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -58,4 +58,6 @@ From TASK-637: the scroll of the piano roll moves to ViewStates with its painter
 12-08: step 4a merged (748340f): note rules in session/roll_notes.rs behind facades; a locked clip refuses the whole edit; one LastPaste per seat. 4b building (d y in the kernel).
 
 12-08: step 4b merged (bc5f1c6): the kernel runs d and y in the roll, with registers, macros and the dot repeat; a replaced refusal hook gives the delete to Lua. 4c building (x p P in an).
+
+12-10 step 6c part 1 fixes done: clip_plays (one source for ghosts and velocity), labels cut by cells, the plays kept by a key, cursor_over redraws later overlapping notes. Left: instructions of the kept path not measured. Merging as a part. Part 2 (takes bands, articulations, lane declines) waits: budget freeze.
 <!-- SECTION:NOTES:END -->

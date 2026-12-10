@@ -13,14 +13,14 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use paw_scene::cells::{Cells, Rect, Style, fit};
+use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
 use paw_scene::description::{Rows, ViewDescription};
 use paw_types::pitch;
 use rustc_hash::FxHasher;
 
 use crate::model::Id;
 use crate::rows::pitch::PitchRow;
-use crate::session::RollContext;
+use crate::session::{Plays, RollContext};
 use crate::view_state::WindowId;
 
 use super::Decline;
@@ -45,6 +45,15 @@ pub(crate) struct RollLook {
     pub cap: char,
     /// The glyph of a note of another part behind the notes.
     pub context: char,
+    /// The glyph of a note of what the stacks play behind the notes.
+    pub ghost: char,
+    /// The marks at the end of a note whose own bend ends up or down, and
+    /// of a note that the stacks drop.
+    pub bend_up: String,
+    pub bend_down: String,
+    pub dropped: String,
+    /// The tick of the velocity that a note plays, in the velocity lane.
+    pub tick: String,
     /// The eight glyphs of a bar from one eighth of a row to a whole row.
     pub eighths: Vec<String>,
 }
@@ -73,6 +82,11 @@ impl RollLook {
             playhead: one("playhead")?,
             cap: one("cap")?,
             context: one("context")?,
+            ghost: one("ghost")?,
+            bend_up: glyph("bend_up")?,
+            bend_down: glyph("bend_down")?,
+            dropped: glyph("dropped")?,
+            tick: glyph("tick")?,
             eighths: eighths(&glyph("eighths")?)?,
         })
     }
@@ -118,6 +132,8 @@ pub(crate) struct RollGrid<'a> {
 /// A note placed on the grid: its first column, its first line and its
 /// columns, its label, whether it starts in the second half of its first
 /// cell, its highlight group, and its clip and place there (from 1).
+/// `bend` is the way its own bend ends (true for up), and `dropped` is
+/// true when the stacks of its clip drop it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PlacedNote {
     pub x: i32,
@@ -128,16 +144,22 @@ pub(crate) struct PlacedNote {
     pub style: String,
     pub clip: Id,
     pub place: usize,
+    pub bend: Option<bool>,
+    pub dropped: bool,
 }
 
-/// A note of another part placed behind the notes of the grid: its first
-/// column, its first line, its columns and its highlight group.
+/// A note placed behind the notes of the grid (a note of another part, or
+/// of what the stacks play): its first column, its first line, its
+/// columns, its glyph, its highlight group, and the name written at its
+/// start, if any.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct BehindNote {
     pub x: i32,
     pub y: i32,
     pub w: i32,
+    pub glyph: char,
     pub style: String,
+    pub label: Option<String>,
 }
 
 /// Where a note goes on the grid.
@@ -174,7 +196,7 @@ impl RollGrid<'_> {
         at - f64::from(cell(at)) >= 0.5
     }
 
-    /// The cells of the grid, of the notes `behind` of other parts on it,
+    /// The cells of the grid, of the notes `behind` on it in their order,
     /// and of `notes` over them.
     pub(crate) fn cells(&self, behind: &[BehindNote], notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
         let mut cells = sized(self.width, self.lines, self.rows, self.per);
@@ -185,7 +207,11 @@ impl RollGrid<'_> {
             self.row(&mut cells, all, line, *row, look, styles);
         }
         for note in behind {
-            cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(look.context), styles(&note.style));
+            let style = styles(&note.style);
+            cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(note.glyph), style);
+            if let Some(label) = &note.label {
+                cells.text(all, note.x, note.y, label, style);
+            }
         }
         for note in notes {
             draw_note(&mut cells, all, note, per, look, styles(&note.style));
@@ -231,17 +257,57 @@ impl RollGrid<'_> {
 }
 
 /// Draw `note` in `style`: a bar `per` lines tall, the mark of its start,
-/// and its label when it is four cells or longer (the role `note`).
+/// its label when it is four cells or longer, the arrow of its own bend
+/// and the cross of a dropped note at its end (the role `note`). The label
+/// is cut to the cells that the arrow or the cross leaves.
 pub(crate) fn draw_note(cells: &mut Cells, all: Rect, note: &PlacedNote, per: i32, look: &RollLook, style: Style) {
     cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(' '), style);
     let area = all.intersect(&Rect { x: note.x, y: note.y, w: note.w, h: per });
     let mark = if note.late { &look.late_start } else { &look.clip_start };
     cells.text(area, note.x, note.y, mark, Style::default());
+    let bent = note.bend.filter(|_| note.w >= 2);
     if note.w >= 4 {
-        let room = usize::try_from(note.w - 1).unwrap_or(0);
-        let label = note.label.get(..note.label.len().min(room)).unwrap_or(&note.label);
-        cells.text(area, note.x + 1, note.y, label, Style::default());
+        let room = note.w - if bent.is_some() || note.dropped { 2 } else { 1 };
+        let label_area = area.intersect(&Rect { x: note.x + 1, y: note.y, w: room, h: 1 });
+        cells.text(label_area, note.x + 1, note.y, &note.label, Style::default());
     }
+    let end = note.x + note.w - 1;
+    if let Some(up) = bent {
+        cells.text(area, end, note.y, if up { &look.bend_up } else { &look.bend_down }, Style::default());
+    }
+    if note.dropped {
+        cells.text(area, end, note.y, &look.dropped, Style::default());
+    }
+}
+
+/// One entry of the legend of the stacks under the lanes: a sample in the
+/// highlight group that the roll draws it in, and what it is.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLegendEntry")]
+pub(crate) struct LegendEntry {
+    pub sample: String,
+    pub style: String,
+    pub text: String,
+}
+
+/// The line of the legend, `width` columns: the entries from the second
+/// column, two columns apart, as many as fit whole.
+pub(crate) fn legend_cells(width: i32, entries: &[LegendEntry], styles: &dyn Fn(&str) -> Style) -> Cells {
+    let mut cells = Cells::new(u16::try_from(width.max(0)).unwrap_or(u16::MAX), 1);
+    let all = cells.rect();
+    cells.fill(all, all, Some(' '), styles("Normal"));
+    let mut x = 1;
+    for entry in entries {
+        let sample = text_width(&entry.sample);
+        let need = sample + 1 + text_width(&entry.text);
+        if x + need > width {
+            break;
+        }
+        cells.text(all, x, 0, &entry.sample, styles(&entry.style));
+        cells.text(all, x + sample + 1, 0, &entry.text, styles("Comment"));
+        x += need + 2;
+    }
+    cells
 }
 
 /// The keys beside the rows of a window: `width` columns on `lines`
@@ -319,9 +385,9 @@ struct KeyLine {
 }
 
 /// What the grid of a window shows, as a number: its look, its grid, the
-/// key of the notes of other parts behind it, and its notes. The cells
-/// kept for the window serve while it is the same.
-pub(crate) fn stamp(grid: &RollGrid<'_>, behind: Option<u64>, notes: &[PlacedNote], look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
+/// notes behind its notes, and its notes. The cells kept for the window
+/// serve while it is the same.
+pub(crate) fn stamp(grid: &RollGrid<'_>, behind: &[BehindNote], notes: &[PlacedNote], look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
     let mut hash = FxHasher::default();
     (look, look_revision, full_colour, grid.rows, grid.per, grid.width, grid.lines, behind).hash(&mut hash);
     (grid.axis.left().to_bits(), grid.axis.zoom().to_bits(), grid.bars, grid.steps, grid.clips, notes).hash(&mut hash);
@@ -336,6 +402,7 @@ pub(crate) fn stamp(grid: &RollGrid<'_>, behind: Option<u64>, notes: &[PlacedNot
 pub(crate) struct RollPainter {
     kept: HashMap<WindowId, (u64, Rc<Cells>)>,
     contexts: HashMap<WindowId, Rc<RollContext>>,
+    plays: HashMap<(WindowId, Id), (u64, Rc<Plays>)>,
     /// How many times it made the cells of a grid, for tests.
     pub made: u64,
 }
@@ -363,6 +430,19 @@ impl RollPainter {
         self.contexts.insert(window, context);
     }
 
+    /// What the clip `clip` plays in `window` with the key `key` that the
+    /// session gives (`Session::plays_key`): the kept plays when the key
+    /// is the same, else those that `make` makes, which the painter then
+    /// keeps.
+    pub(crate) fn plays<E>(&mut self, window: WindowId, clip: Id, key: u64, make: impl FnOnce() -> Result<Plays, E>) -> Result<Rc<Plays>, E> {
+        if let Some((_, plays)) = self.plays.get(&(window, clip)).filter(|(kept, _)| *kept == key) {
+            return Ok(Rc::clone(plays));
+        }
+        let plays = Rc::new(make()?);
+        self.plays.insert((window, clip), (key, Rc::clone(&plays)));
+        Ok(plays)
+    }
+
     /// Forget the cells of each window: their colors changed.
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
@@ -372,6 +452,7 @@ impl RollPainter {
     pub(crate) fn forget_window(&mut self, window: WindowId) {
         self.kept.remove(&window);
         self.contexts.remove(&window);
+        self.plays.retain(|(kept, _), _| *kept != window);
     }
 }
 
