@@ -88,6 +88,8 @@ Options (all optional):
   --setup LUA      Lua run in the kernel after the start, before measuring
   --after LUA      scope-keys: Lua run in the kernel in the scope, before
                    the keys (the parts are in their places by then)
+  --only NAMES     hot: only the keys of HOT_KEYS with these names,
+                   comma-separated (j,x,dd,p,P,u after x,C-r)
   --budget MS      paw.opt.budget_ms (default 5, 0 is off): each callback
                    that takes longer is named once; keys lists them with
                    the key that ran them ("slow": name, times, last ms),
@@ -1308,7 +1310,12 @@ def scenario_repeat(opts, project):
 # cleanup): prep and cleanup are bytes (or a list of writes) that are not
 # measured; press is the key.
 HOT_KEYS = [
+    ("arrange", "j", None, b"j", b"k"),
+    ("arrange", "x", None, b"x", b"u"),
+    ("arrange", "dd", None, b"dd", b"u"),
+    ("arrange", "p", b"yl", b"p", b"u"),
     ("arrange", "u after x", b"x", b"u", None),
+    ("arrange", "C-r", b"xu", b"\x12", b"u"),
     ("arrange", "v", None, b"v", ESC),
     ("arrange", "j in visual", b"v", b"j", ESC),
     ("arrange", "Esc from visual", b"v", ESC, None),
@@ -1360,14 +1367,21 @@ def scenario_hot(opts, project):
     median of --reps warm presses (instructions, kB of Lua, the share of the
     interpreter in the Lua of the key: I / (I + N + J + G) of the cycles
     that LuaJIT spends), and the traces that LuaJIT stopped, each with its
-    reason and place. A key that changes the project is undone after each
-    press."""
+    reason and place, and the calls of the kernel into Lua of the last warm
+    press (`kernel_calls`: `render_view`, `moved`). A key that changes the
+    project is undone after each press."""
+    only = opts.only.split(",") if opts.only else None
+    unknown = sorted(set(only or ()) - {key[1] for key in HOT_KEYS})
+    if unknown:
+        sys.exit("drive.py: --only names no key of HOT_KEYS: " + ", ".join(unknown))
     paw, first = start(opts, project)
     paw.screen.wait_quiet(500, 30)
     paw.eval(GC_CYCLES_LUA)
     paw.eval(JIT_TRACES_LUA)
     view = "arrange"
     for what, name, prep, press, cleanup in HOT_KEYS:
+        if only and name not in only:
+            continue
         if what != view:
             if what == "roll":
                 feed(paw, b"\r")
@@ -1383,18 +1397,21 @@ def scenario_hot(opts, project):
                 paw.eval("return __paw_jit_aborts()")
                 jit0 = paw.eval("return {__paw_jit_traces()}")
                 kb0 = paw.lua_allocated_kb()
+                calls0 = paw.eval("return paw.api.kernel_calls()")
                 vm = VmStates(opts, paw)
                 counters = Counters(opts, paw)
             measure_key(paw, name, press)
             if measured:
                 counts = counters.stop()
                 states = vm.stop()
+                calls1 = paw.eval("return paw.api.kernel_calls()")
                 jit1 = paw.eval("return {__paw_jit_traces()}")
                 one = {"instructions": counts.get("instructions", 0), "cycles": counts.get("cycles", 0),
                        "lua_alloc_kb": round(paw.lua_allocated_kb() - kb0), "vm_states": states,
                        "traces": dict(zip(("started", "compiled", "aborted", "flushes"),
                                           (b - a for a, b in zip(jit0, jit1)))),
-                       "aborts": parse_aborts(paw.eval("return __paw_jit_aborts()"))}
+                       "aborts": parse_aborts(paw.eval("return __paw_jit_aborts()")),
+                       "kernel_calls": {k: v - calls0.get(k, 0) for k, v in calls1.items() if v != calls0.get(k, 0)}}
                 if round_ == 0:
                     rec["first"] = one
                 else:
@@ -1405,6 +1422,7 @@ def scenario_hot(opts, project):
             rec[field] = vals[len(vals) // 2]
             rec[field + "_min"], rec[field + "_max"] = vals[0], vals[-1]
         rec["vm_states"] = sum_states(w["vm_states"] for w in warm)
+        rec["kernel_calls"] = warm[-1]["kernel_calls"]
         rec["traces"] = {k: sum(w["traces"][k] for w in warm) for k in warm[0]["traces"]}
         rec["aborts"] = {}
         for w in warm:
@@ -1442,6 +1460,7 @@ def parse(argv):
     o.setup = None
     o.after = None
     o.budget = 5
+    o.only = None
     i = 1
     while i < len(argv):
         a = argv[i]
@@ -1467,6 +1486,7 @@ def parse(argv):
         elif a == "--setup": o.setup = v; i += 1
         elif a == "--after": o.after = v; i += 1
         elif a == "--budget": o.budget = float(v); i += 1
+        elif a == "--only": o.only = v; i += 1
         else:
             sys.exit(f"unknown option {a}\n{__doc__}")
         i += 1

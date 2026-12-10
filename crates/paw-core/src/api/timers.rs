@@ -37,6 +37,10 @@ pub(crate) enum Fire {
     Lua(Rc<mlua::RegistryKey>),
     /// Stop the note `pitch` that the kernel played on the part `part`.
     NoteOff { part: crate::model::Id, pitch: u8 },
+    /// Draw the whole screen when the keys that `seat` typed still wait
+    /// and their hint is due: the list of the keys that can follow shows.
+    /// Keys that ran before the hint was due ask for no frame.
+    Hint { seat: crate::view_state::SeatId },
 }
 
 /// The timers that Lua started, and the id of the next one.
