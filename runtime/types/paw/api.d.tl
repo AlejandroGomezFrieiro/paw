@@ -318,6 +318,7 @@ local record api
    keymap_row_scope: function(window: integer, part?: integer): string
    keymap_typing: function(): types.Typing
    keymap_typing_take: function(): types.Typing
+   keys_held: function(keys: string)
    keys_reader_set: function(view?: string)
    keys_to_cmdline: function(on: boolean)
    kinds_list: function(family?: string): {types.KindInfo}

@@ -865,7 +865,7 @@ mod system;
 mod text;
 mod typed;
 
-pub(crate) use screen::{ask_move, ask_move_ending_wait, ask_redraw, ask_redraw_line, render, render_live};
+pub(crate) use screen::{ask_move, ask_redraw, ask_redraw_line, render, render_live};
 pub(crate) use screen::draw_view;
 pub(crate) use rows::row_map as row_map_of;
 pub(crate) use timers::{Fire, Timers, due_timers, held_timers_ready, hold_timer, release_held_timers, start_timer};

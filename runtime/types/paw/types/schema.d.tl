@@ -47,6 +47,7 @@ local record schema
     "engine"
     "take"
     "cursor"
+    "keys"
   end
 
   enum ChainSeverity
@@ -931,7 +932,6 @@ local record schema
     keybar: boolean
     keys: {{string, string}}
     messages: string
-    pending: string
     prompt: string
   end
 

@@ -2883,13 +2883,14 @@ test("d of visual mode in one turn leaves the project and the registers that Lua
   end
 end)
 
-local count_views = {
+local waiting_views = {
   mixer = function() mixer_song() end,
   arrange = function()
     song()
     paw.ui.focus("arrange")
     T.input({})
   end,
+  graph = function() graph_song() end,
   roll = function()
     local t = T.three_clips()
     T.after(function()
@@ -2904,20 +2905,56 @@ local count_views = {
   end,
 }
 
-test("a key with a count shows the status rows of a whole frame once the motion ran", function()
-  for _, row in ipairs({
-    { "arrange", "2j" },
-    { "arrange", "3k" },
-    { "arrange", "10j" },
-    { "roll", "2j" },
-    { "roll", "3k" },
-    { "roll", "10j" },
-    { "mixer", "2j" },
-    { "mixer", "3k" },
-    { "mixer", "10j" },
-  }) do
-    count_views[row[1]]()
-    T.input(row[2])
-    eq(rows_other_than_a_whole_frame(), {}, row[2] .. " in the " .. row[1] .. ": the rows other than a whole frame")
+--- The status row and the command row of the screen shown last.
+local function bottom_rows()
+  local _, height = api.ui_size()
+  local text = api.ui_screen_snapshot().text
+  return text[height - 1], text[height]:match("^%s*(.-)%s*$")
+end
+
+test("the rows along the bottom show the keys that wait as a whole frame shows them, after each key", function()
+  local waits = {
+    { { "2j", "" } },
+    { { "3k", "" } },
+    { { "10j", "" } },
+    { { "2", "2" }, { "j", "" } },
+    { { "d", "d" }, { "<Esc>", "" } },
+    { { '"a', '"a' }, { "j", "" } },
+  }
+  for _, view in ipairs({ "mixer", "arrange", "roll", "graph" }) do
+    for _, steps in ipairs(waits) do
+      waiting_views[view]()
+      local before = ""
+      for _, step in ipairs(steps) do
+        local keys, shown = step[1], step[2]
+        T.input(keys)
+        local what = keys .. " in the " .. view
+        eq(rows_other_than_a_whole_frame(), {}, what .. ": the rows other than a whole frame")
+        local status, command = bottom_rows()
+        eq(
+          { status:find(" " .. shown .. " │", 1, true) ~= nil, command == shown },
+          { shown ~= "", shown ~= "" },
+          what .. ": the keys that wait are " .. (shown ~= "" and shown or "none") .. " on both rows"
+        )
+        if before ~= "" then
+          eq(
+            { status:find(" " .. before .. " │", 1, true), command == before },
+            { nil, false },
+            what .. ": the keys " .. before .. " are gone from both rows"
+          )
+        end
+        before = shown
+      end
+    end
+  end
+end)
+
+test("the move that ends a count in the mixer runs no Lua and shows the keys of a whole frame", function()
+  mixer_song()
+  for _, row in ipairs({ { "2", "j" }, { "3", "k" }, { "10", "j" } }) do
+    T.input(row[1])
+    local calls = T.input(row[2])
+    eq(entries(calls), {}, row[1] .. row[2] .. " in the mixer: the move calls no Lua")
+    eq(rows_other_than_a_whole_frame(), {}, row[1] .. row[2] .. " in the mixer: the rows other than a whole frame")
   end
 end)

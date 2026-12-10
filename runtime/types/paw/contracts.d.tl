@@ -997,6 +997,7 @@ local record contracts
     "engine"
     "take"
     "cursor"
+    "keys"
   end
 
   enum StatusUpdate

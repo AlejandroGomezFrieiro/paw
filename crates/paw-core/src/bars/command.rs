@@ -19,9 +19,6 @@ pub(crate) type KeyHint = (String, String);
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CommandRow {
-    /// The keys typed so far that wait for more, or the register chosen.
-    #[serde(default)]
-    pub pending: String,
     /// Insert mode with the key bar on: a message goes to the right end,
     /// and the keys keep the rest.
     #[serde(default)]
@@ -88,20 +85,20 @@ impl CommandRow {
         self.messages.split_once(" or ").map_or(":messages", |(key, _)| key)
     }
 
-    /// Draw the row with `shown`, the message of now, and `unread`, an
-    /// error that the messages were not read for.
-    pub(crate) fn draw(&self, row: &mut dyn Row, shown: Option<&Message>, unread: bool) {
+    /// Draw the row with `shown`, the message of now, `unread`, an error
+    /// that the messages were not read for, and `keys`, the keys that wait.
+    pub(crate) fn draw(&self, row: &mut dyn Row, shown: Option<&Message>, unread: bool, keys: &str) {
         let w = row.width();
         if let Some(prompt) = &self.prompt {
             row.text(0, prompt, "Normal");
             return;
         }
-        if !self.pending.is_empty() {
-            row.text(w - text_width(&self.pending) - 2, &self.pending, "Accent");
+        if !keys.is_empty() {
+            row.text(w - text_width(keys) - 2, keys, "Accent");
         }
         if let Some(message) = shown {
             self.draw_message(row, message);
-        } else if self.keybar && self.pending.is_empty() {
+        } else if self.keybar && keys.is_empty() {
             let mut room = w - 2;
             if unread {
                 let key = self.messages_key();
@@ -210,7 +207,7 @@ mod tests {
         ];
         for (what, shown, unread, want) in rows {
             let mut text = Text::new(50);
-            row().draw(&mut text, shown.as_ref(), unread);
+            row().draw(&mut text, shown.as_ref(), unread, "");
             assert_eq!(text.shown(), want, "{what}");
         }
     }
@@ -218,21 +215,21 @@ mod tests {
     #[test]
     fn a_prompt_that_lua_cannot_draw_takes_the_row_in_place_of_the_message() {
         let mut text = Text::new(30);
-        CommandRow { prompt: Some(":w song".into()), ..row() }.draw(&mut text, Some(&message("the Lua heap is full", Level::Warn)), true);
+        CommandRow { prompt: Some(":w song".into()), ..row() }.draw(&mut text, Some(&message("the Lua heap is full", Level::Warn)), true, "");
         assert_eq!(text.shown(), ":w song");
     }
 
     #[test]
     fn the_keys_that_wait_go_at_the_right_and_hide_the_key_bar() {
         let mut text = Text::new(30);
-        CommandRow { pending: "2d".into(), ..row() }.draw(&mut text, None, false);
+        row().draw(&mut text, None, false, "2d");
         assert_eq!(text.shown(), format!("{}2d", " ".repeat(26)));
     }
 
     #[test]
     fn a_long_message_is_cut_to_the_row_in_its_level_colour() {
         let mut text = Text::new(20);
-        row().draw(&mut text, Some(&message(&"x".repeat(40), Level::Warn)), false);
+        row().draw(&mut text, Some(&message(&"x".repeat(40), Level::Warn)), false, "");
         assert_eq!(text.shown(), format!("{}…", "x".repeat(18)));
         assert_eq!(text.styles[0], "Warn");
     }

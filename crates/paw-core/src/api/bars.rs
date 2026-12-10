@@ -91,9 +91,19 @@ impl Shared {
         }
     }
 
+    /// The keys that wait for the seat whose turn it is, as the rows along
+    /// the bottom show them: the kernel's own typing, else what Lua holds.
+    fn keys_shown(&self) -> String {
+        let seat = self.view_state.borrow().seat();
+        match self.keymap.borrow().seats.typing(seat) {
+            Some(typing) => typing.shown(),
+            None => self.screen.bars.held.borrow().clone(),
+        }
+    }
+
     /// The values of now that the rows along the bottom read.
     fn now<'a>(&self, project: &'a Project) -> Now<'a> {
-        Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms(), cursor: self.cursor_shown(project) }
+        Now { moving: self.moving(), song: project.tempo_map(), project, now_ms: self.clock.now().as_ms(), cursor: self.cursor_shown(project), keys: self.keys_shown() }
     }
 
     /// The status row as described, fitted to `width` with the values of now.
@@ -135,7 +145,7 @@ impl Shared {
             }
             KernelPart::Bar(Bar::Command) => {
                 let command = self.screen.bars.command.borrow();
-                bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now());
+                bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now(), &self.keys_shown());
             }
             KernelPart::Overlay(overlay) => self.draw_overlay(&mut grid, &highlights, &overlay),
         }
@@ -241,9 +251,7 @@ pub(crate) fn move_frame(lua: &Lua, shared: &Shared) -> mlua::Result<bool> {
         grid.live_restore();
         grid.live_kernel_parts_before().unwrap_or_default()
     };
-    let ends_wait = shared.screen.moved_ends_wait.take();
-    let kept = if ends_wait { None } else { super::mixer::move_frame(shared) };
-    let drawn = match kept {
+    let drawn = match super::mixer::move_frame(shared) {
         Some(drawn) => Some(drawn),
         None => super::try_call_kernel(lua, shared, Entry::Moved, ())?,
     };
@@ -321,6 +329,13 @@ functions! {
             right.answer(id, pieces.0.clone(), now);
         }
         sh.screen.bars.status.borrow_mut().answer(id, pieces.0, now);
+        Ok(())
+    }
+    /// The keys that wait in Lua and not in the kernel, as the rows along
+    /// the bottom show them (`paw.keymap.held`). Lua gives them when it
+    /// describes a row, before the kernel draws it.
+    fn keys_held(_, sh, keys: String) -> () {
+        *sh.screen.bars.held.borrow_mut() = keys;
         Ok(())
     }
     /// Describe the command row while no prompt is on it: the keys that

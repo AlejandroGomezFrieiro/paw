@@ -1455,8 +1455,8 @@ local record contracts
   --- A value of the status line that the kernel reads and formats on each
   --- frame, with no call into Lua: the transport and the playhead's place,
   --- the time in minutes and seconds, the tempo and the signature, the
-  --- load of the engine, the engine, the take that records, and the part
-  --- and the clip under the cursor.
+  --- load of the engine, the engine, the take that records, the part and
+  --- the clip under the cursor, and the keys that wait for more keys.
   enum StatusBind
     "transport"
     "clock"
@@ -1465,6 +1465,7 @@ local record contracts
     "engine"
     "take"
     "cursor"
+    "keys"
   end
 
   --- When the kernel asks a component with `fn` for its text again:

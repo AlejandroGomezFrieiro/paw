@@ -156,6 +156,17 @@ impl Typing {
         self.keys.is_empty() && self.count.is_none() && self.operator.is_none() && self.register.is_none() && !self.naming_register
     }
 
+    /// The keys that wait, as the rows along the bottom show them: the
+    /// register, the operator with its count, the count, then the keys of
+    /// the binding (`"a2d3`).
+    pub(crate) fn shown(&self) -> String {
+        let count = |count: Option<u32>| count.map(|n| n.to_string()).unwrap_or_default();
+        let register = self.register.as_ref().map(|name| format!("\"{name}")).unwrap_or_default();
+        let naming = if self.naming_register { "\"" } else { "" };
+        let operator = self.operator.as_ref().map(|operator| format!("{}{}", count(operator.count), operator.keys.concat())).unwrap_or_default();
+        format!("{register}{naming}{operator}{}{}", count(self.count), self.keys.concat())
+    }
+
     /// The keys as the undo step names them: the operator with its count,
     /// the count, the keys that waited and the last key.
     pub(crate) fn typed(&self, last: &str) -> String {

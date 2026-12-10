@@ -566,9 +566,9 @@ end
 local function describe_rest(prompt)
   local topic = paw.help and paw.help.topic_of(paw.ui.focused)
   local g = paw.draw.g
+  api.keys_held(paw.keymap.held())
   api.cmdrow_set({
     prompt = prompt,
-    pending = paw.keymap.pending(),
     insert = paw.keymap.mode == "i",
     keybar = paw.opt.keybar and true or false,
     keys = paw.ui.keybar.entries(),
@@ -605,7 +605,7 @@ paw.ui.view("cmdline", {
   --- What the line is described from between whole frames: the keys that
   --- wait and the line of keys. The message of now is the kernel's.
   live_stamp = function()
-    return table.concat({ paw.keymap.pending(), paw.ui.keybar.stamp(), tostring(paw.opt.keybar) }, "\0")
+    return table.concat({ paw.keymap.held(), paw.ui.keybar.stamp(), tostring(paw.opt.keybar) }, "\0")
   end,
   render = function(_, buf, ctx)
     if active and not anchored(active) then
