@@ -1,0 +1,24 @@
+ {1:Song}                   {2:│}{3:1}{4:       }{5:3}{4:      ▕}{6:5}       {6:7}       {6:9}       {6:11}      {6:13}      {6:15}      {6:17}      {6:19}
+ cur {7:1.1}                {2:│}{8:▍Intro}      {9:▍A verse with a long name}
+{10: 1}{11: }{12:█}{13: }{14:Keys         }{13: }{15:MSRI}{13: }{2:│}{16:▏}{17:midi       }{18: }{17:   }{19:▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏  }
+--
+0: fg=#565d6d bg=#16191f
+1: fg=#eef1f6 bg=#16191f bold
+2: fg=#363d4b bg=#101216
+3: fg=#f5a95c bg=#16191f bold
+4: fg=#565d6d bg=#272422
+5: fg=#8a91a3 bg=#272422
+6: fg=#8a91a3 bg=#16191f bold
+7: fg=#c9ced8 bg=#16191f
+8: fg=#101216 bg=#f5a95c bold
+9: fg=#c9ced8 bg=#2c3240
+10: fg=#f5a95c bg=#262c38 bold
+11: fg=#8a91a3 bg=#262c38
+12: fg=#e0605a bg=#262c38
+13: fg=#eef1f6 bg=#262c38
+14: fg=#eef1f6 bg=#262c38 bold
+15: fg=#565d6d bg=#20242d
+16: fg=#565d6d bg=#6aa9e9 bold
+17: fg=#311514 bg=#e0605a bold
+18: fg=#565d6d bg=#e0605a bold
+19: fg=#363d4b bg=#1c171a

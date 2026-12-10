@@ -152,7 +152,9 @@ In a window of a surface, these keys move the cursor over the boxes:
 | `Esc` | `surface.clear` | Clears the selection and the hover |
 | `Ctrl-e`, `Ctrl-y`, `Ctrl-d`, `Ctrl-u` | `surface.scroll` | Scrolls by a row or by half a page |
 
-Each motion takes `kind=` to go only to the boxes of some kinds, for example `box.next kind=note` or `box.next kind=note|rest`. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
+Each motion takes `kind=` to go only to the boxes of some kinds, for example `box.next kind=note` or `box.next kind=note|rest`. `box.follow`, `box.back`, `box.path_start` and `box.path_end` also take `link=` to use only the links of one kind, and `before=` to end the walk before a box of some kinds: the walk does not go onto it.
+
+A walk along links goes to the end of a link with the nearest row first, then in the order of the links. A box with no row, as a label, has the row of the box that it leads to. With `link=`, a path motion with no link to go on stays where it is. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
 
 `box.down` and `box.up` look first at the boxes that overlap the cursor across, that is the boxes in the column of the cursor, and go to the nearest of them. When no box is there, they go to the nearest box below or above. `box.left` and `box.right` do the same with the row of the cursor.
 

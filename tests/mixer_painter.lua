@@ -129,7 +129,6 @@ local function song(beside)
     show_mixer()
   end
   paw.cursor.set_part(p.bass.id)
-  T.until_meters_at_rest()
   return p
 end
 

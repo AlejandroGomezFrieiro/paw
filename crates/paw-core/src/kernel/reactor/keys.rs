@@ -7,8 +7,6 @@
 
 use std::rc::Rc;
 
-use mlua::{Function, Table};
-
 use super::Reactor;
 use super::reader::Prompted;
 use crate::api::{self, Entry, Operation};
@@ -90,7 +88,7 @@ impl Reactor<'_> {
             }
             Fed::Waits { hint, draws_all } => {
                 if let Some(delay) = hint {
-                    self.redraw_after(delay + 1.0)?;
+                    self.hint_after(seat, delay + 1.0);
                 }
                 self.frame_of_wait(draws_all);
                 Ok(Taken::Kernel)
@@ -334,14 +332,9 @@ impl Reactor<'_> {
         }
     }
 
-    /// Draw the screen again after `ms` milliseconds: the list of the
-    /// keys that can follow then shows. The timer runs `ui_redraw` of
-    /// `paw.api`, as a timer of `paw.defer` would.
-    fn redraw_after(&self, ms: f64) -> mlua::Result<()> {
-        let loaded: Table = self.lua.globals().get::<Table>("package")?.get("loaded")?;
-        let redraw: Function = loaded.get::<Table>("paw.api")?.get("ui_redraw")?;
-        let func = Rc::new(self.lua.create_registry_value(redraw)?);
-        api::start_timer(self.shared, ms, api::Fire::Lua(func));
-        Ok(())
+    /// Draw the screen again after `ms` milliseconds when the keys of
+    /// `seat` still wait: the list of the keys that can follow then shows.
+    fn hint_after(&self, seat: SeatId, ms: f64) {
+        api::start_timer(self.shared, ms, api::Fire::Hint { seat });
     }
 }

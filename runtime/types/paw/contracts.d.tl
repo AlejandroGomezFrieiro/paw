@@ -81,6 +81,10 @@ local record contracts
     y: integer
     width: integer
     height: integer
+    cx: integer
+    cy: integer
+    cw: integer
+    ch: integer
     text: function(self: Buf, x: number, y: number, text: string, style?: Style): integer
     fill: function(self: Buf, x: number, y: number, w: number, h: number, char?: string, style?: Style)
     sub: function(self: Buf, x: number, y: number, w: number, h: number): Buf
@@ -1201,9 +1205,15 @@ local record contracts
     cmd: string
   end
 
+  enum KernelRulerRow
+    "bars"
+    "beats"
+  end
+
   record RulerRow
     name: string
     marks: function(ctx: RulerContext): {RulerMark}
+    kernel: KernelRulerRow
     height: function(ctx: RulerContext): integer
     draw: function(ctx: RulerContext)
     over: string

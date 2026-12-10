@@ -474,6 +474,17 @@ local depth = 0 -- how many replays (macros, `.`) are running inside each other
 
 -- A one-field read of the project: the count of its edits, on each key.
 local project_field = api.project_get as function(key: string): integer
+--- The redraw that a half-typed key of `seat` asks for after the delay
+--- of its hint: the frame lists the keys that can follow. Keys that ran
+--- before the hint was due ask for no frame.
+local function redraw_hint_of(seat: integer): function()
+  return function()
+    if paw.seats.within(seat, function(): boolean return hint_at ~= nil and api.now() >= hint_at end) then
+      api.ui_redraw()
+    end
+  end
+end
+
 local function edits(): integer
   return project_field("edits")
 end
@@ -2260,7 +2271,7 @@ function M.dispatch(key: string)
     -- Something is half typed: offer what can follow, after a moment.
     if not hint_at then
       hint_at = api.now() + opt.hint_delay
-      paw.defer(api.ui_redraw, opt.hint_delay + 1)
+      paw.defer(redraw_hint_of(paw.seats.current), opt.hint_delay + 1)
     end
   else
     hint_at = nil

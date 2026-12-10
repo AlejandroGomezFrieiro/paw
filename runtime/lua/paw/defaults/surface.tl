@@ -14,7 +14,7 @@ local type KeymapModule = require("paw.keymap")
 local keymap = paw.keymap
 
 --- The arguments that the actions over boxes take.
-local ARGS = {"kind", "link", "beat", "by", "across", "page"}
+local ARGS = {"kind", "link", "before", "beat", "by", "across", "page"}
 
 --- The command line of `ctx` as the kernel reads it.
 local function line_of(ctx: Context): string

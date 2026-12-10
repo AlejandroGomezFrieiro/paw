@@ -16,12 +16,17 @@ local CELL = { w = 8, h = 17 }
 
 --- What a view writes to its buffers while it is drawn by itself at a
 --- size, as calls of `api.grid_text`, `api.grid_fill` and `api.grid_image`
---- (`buf:image` in half blocks) in the screen's cells, and the snapshot it
---- makes.
+--- (`buf:image` in half blocks) in the screen's cells, and of
+--- `api.ruler_paint` (the ruler that the kernel composed for the view),
+--- and the snapshot it makes.
 local function record(name, width, height)
   local Buf = paw.ui.Buf
-  local text, fill, image = Buf.text, Buf.fill, Buf.image
+  local text, fill, image, ruler = Buf.text, Buf.fill, Buf.image, api.ruler_paint
   local writes = {}
+  api.ruler_paint = function(...)
+    writes[#writes + 1] = { "ruler", ... }
+    return ruler(...)
+  end
   Buf.text = function(self, x, y, s, style)
     writes[#writes + 1] = { "text", self.x + x, self.y + y, s, style, self.cx, self.cy, self.cw, self.ch }
     return text(self, x, y, s, style)
@@ -35,7 +40,7 @@ local function record(name, width, height)
     return image(self, x, y, w, h, key)
   end
   local ok, snap = pcall(api.ui_view_snapshot, name, width, height)
-  Buf.text, Buf.fill, Buf.image = text, fill, image
+  Buf.text, Buf.fill, Buf.image, api.ruler_paint = text, fill, image, ruler
   if not ok then error(snap, 0) end
   return writes, snap
 end
@@ -47,6 +52,8 @@ paw.ui.view("scene_parity_replay", {
     for _, w in ipairs(replay) do
       if w[1] == "text" then
         api.grid_text(unpack(w, 2, 9))
+      elseif w[1] == "ruler" then
+        api.ruler_paint(unpack(w, 2, 6))
       elseif w[1] == "image" then
         api.grid_image(unpack(w, 2, 10))
       else

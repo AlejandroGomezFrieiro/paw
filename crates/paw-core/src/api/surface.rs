@@ -54,7 +54,9 @@ pub(crate) struct Placed<'a> {
 /// first when the window needs a new surface.
 pub(crate) fn draw_whole(lua: &Lua, sh: &Shared, placed: &Placed<'_>) {
     let key = key_of(sh, placed.window);
-    let _ = made_for(lua, sh, placed.window, placed.view, (placed.area.w, placed.area.h));
+    if let Err(why) = made_for(lua, sh, placed.window, placed.view, (placed.area.w, placed.area.h)) {
+        sh.notify(why, Level::Warn);
+    }
     draw(sh, key, placed, false);
 }
 

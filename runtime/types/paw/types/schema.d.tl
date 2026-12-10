@@ -645,6 +645,27 @@ local record schema
     why: base.BakeWhy
   end
 
+  record BarsRow
+    ahead: string
+    bar: string
+    bar_offset: integer
+    behind: string
+    cursor: string
+    cursor_beat: number
+    priority: number
+    relative: string
+    relativebar: boolean
+    song: integer
+    y: integer
+  end
+
+  record BeatsRow
+    priority: number
+    style: string
+    tick: string
+    y: integer
+  end
+
   record Binding
     command: string
     desc: string
@@ -2405,6 +2426,19 @@ local record schema
     y: integer
   end
 
+  record PlacedOut
+    inline: boolean
+    label: string
+    made: RulerMark
+    mark: integer
+    sign: boolean
+    top: boolean
+    x: integer
+    x0: integer
+    x1: integer
+    y: integer
+  end
+
   record PlacedWindow
     edge: WindowEdge
     h: integer
@@ -2815,6 +2849,37 @@ local record schema
   record RowMapRead
     map: RowMap
     serial: integer
+  end
+
+  record RulerAsk
+    bars: BarsRow
+    beats: BeatsRow
+    errors: {string}
+    folds: {{number}}
+    left: number
+    lines: {integer}
+    marks: {RulerMark}
+    to: number
+    width: integer
+    zoom: number
+  end
+
+  record RulerMark
+    beat: number
+    edge: boolean
+    id: number
+    kind: string
+    label: string
+    label_style: string
+    ns: string
+    priority: number
+    restyle: {string: string}
+    sign: string
+    soft: boolean
+    style: string
+    text: string
+    to: number
+    whole: boolean
   end
 
   record Said
@@ -3512,6 +3577,8 @@ local record schema
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
     type Bake = Bake
+    type BarsRow = BarsRow
+    type BeatsRow = BeatsRow
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
@@ -3712,6 +3779,7 @@ local record schema
     type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
+    type PlacedOut = PlacedOut
     type PlacedWindow = PlacedWindow
     type Placement = Placement
     type Played = Played
@@ -3761,6 +3829,8 @@ local record schema
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
+    type RulerAsk = RulerAsk
+    type RulerMark = RulerMark
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

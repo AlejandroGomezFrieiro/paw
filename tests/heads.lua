@@ -28,8 +28,6 @@ local function three_parts()
   paw.part_kinds.set(vocal, "testvocal")
   paw.cursor.set_part(guitar)
   paw.flush()
-  -- The meters are on the screen: the sound of an earlier test falls first.
-  T.until_meters_at_rest()
   return guitar, piano, vocal
 end
 
