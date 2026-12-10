@@ -2,10 +2,10 @@
 //! window, and the windows of the last whole frame of each seat.
 
 use paw_scene::cells::Color;
-use paw_scene::surface::{Motion, Only, Surface, SurfaceBox};
+use paw_scene::surface::{InfoSlot, Motion, Only, Surface, SurfaceBox};
 
 use super::{Acted, Held, Shown, SurfaceKey, SurfaceMouse, Surfaces};
-use crate::grid::{Rect, Style};
+use crate::grid::{Highlight, Highlights, Rect, Style};
 
 const VIEW: &str = "cards";
 const AREA: Rect = Rect { x: 0, y: 0, w: 10, h: 4 };
@@ -30,12 +30,12 @@ fn page(rows: f32, ids: &[u64]) -> Surface {
 fn shown(key: SurfaceKey, surface: Surface) -> Surfaces {
     let mut surfaces = Surfaces::default();
     surfaces.made(key, VIEW, (AREA.w, AREA.h), Ok(surface));
-    surfaces.draw(key, VIEW, AREA, Style::default());
+    surfaces.draw(key, VIEW, AREA, Style::default(), &Highlights::default());
     surfaces
 }
 
 fn window(area: Rect, surface: Option<u64>) -> Shown {
-    Shown { area, view: VIEW.into(), background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
+    Shown { area, outer: area, view: VIEW.into(), background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
 }
 
 fn ground(index: u8) -> Style {
@@ -46,11 +46,37 @@ fn ground(index: u8) -> Style {
 fn the_cells_of_a_window_follow_a_new_style_of_the_ground() {
     let mut surfaces = shown(key(0, 1), page(4.0, &[1]));
     let bg = |surfaces: &mut Surfaces, style: Style| {
-        let drawn = surfaces.draw(key(0, 1), VIEW, AREA, style);
+        let drawn = surfaces.draw(key(0, 1), VIEW, AREA, style, &Highlights::default());
         drawn.cells.expect("a good surface has cells").cells.last().map(|cell| cell.bg)
     };
     assert_eq!(bg(&mut surfaces, ground(1)), Some(Color::Indexed(1)), "the first ground");
     assert_eq!(bg(&mut surfaces, ground(2)), Some(Color::Indexed(2)), "a new theme gives a new ground");
+}
+
+#[test]
+fn a_change_of_a_highlight_group_between_two_frames_draws_fresh_cells() {
+    let mut fill = paw_scene::Node::new("fill", paw_scene::Kind::Fill { ch: Some('x') }, [0.0, 0.0, 10.0, 4.0]);
+    fill.hl = Some("Dim".into());
+    let mut surface = Surface { size: [10.0, 4.0], root: vec!["fill".into()], nodes: vec![fill], ..page(4.0, &[1]) };
+    surface.boxes[0].info = Some("one".into());
+    surface.info = Some(InfoSlot { rect: [0.0, 3.0, 10.0, 1.0], hl: Some("Dim".into()), style: Style::default() });
+    let mut surfaces = shown(key(0, 1), surface);
+    let mut highlights = Highlights::default();
+    let mut bg = |highlights: &Highlights| {
+        let drawn = surfaces.draw(key(0, 1), VIEW, AREA, Style::default(), highlights);
+        let info = drawn.info.expect("the cursor box has an info").1.bg;
+        (drawn.cells.expect("a good surface has cells").cells[0].bg, info)
+    };
+    let both = |n| (Color::Indexed(n), Some(Color::Indexed(n)));
+    highlights.set("Dim", Highlight::Style(ground(1)));
+    assert_eq!(bg(&highlights), both(1), "the style of the group, in a node and in the info slot");
+    highlights.set("Dim", Highlight::Style(ground(2)));
+    assert_eq!(bg(&highlights), both(2), "a new style of the group");
+    highlights.set_full("Dim", Highlight::Style(ground(3)));
+    highlights.full_colour = true;
+    assert_eq!(bg(&highlights), both(3), "the 24-bit form of the group");
+    highlights.full_colour = false;
+    assert_eq!(bg(&highlights), both(2), "the form of the terminal again");
 }
 
 #[test]
@@ -67,6 +93,38 @@ fn a_window_is_uncovered_until_a_later_window_takes_one_of_its_cells() {
         surfaces.composed(0, window(later, None));
         assert_eq!(surfaces.uncovered(0, 1).is_some(), uncovered, "{what}");
     }
+}
+
+#[test]
+fn an_info_slot_stops_where_a_later_window_covers_it() {
+    let slot = Rect { x: 2, y: 1, w: 20, h: 1 };
+    let rows = [
+        (vec![], 20, "no cover"),
+        (vec![Rect { x: 30, y: 0, w: 5, h: 5 }], 20, "a window beside it"),
+        (vec![Rect { x: 10, y: 0, w: 30, h: 5 }], 8, "a window over its tail"),
+        (vec![Rect { x: 0, y: 0, w: 5, h: 5 }], 0, "a window over its first cell"),
+        (vec![Rect { x: 10, y: 3, w: 30, h: 5 }], 20, "a window under its row"),
+        (vec![Rect { x: 15, y: 0, w: 5, h: 5 }, Rect { x: 8, y: 0, w: 5, h: 5 }], 6, "the first cell of two covers"),
+    ];
+    for (covers, width, what) in rows {
+        assert_eq!(super::before_covers(slot, &covers), Rect { w: width, ..slot }, "{what}");
+    }
+}
+
+#[test]
+fn the_infos_of_a_frame_name_the_windows_after_each_surface_with_their_box() {
+    let mut surface = page(4.0, &[1]);
+    surface.boxes[0].info = Some("one".into());
+    surface.info = Some(InfoSlot { rect: [0.0, 3.0, 10.0, 1.0], hl: None, style: Style::default() });
+    let mut surfaces = shown(key(0, 1), surface);
+    surfaces.frame_start(0);
+    surfaces.composed(0, window(AREA, Some(1)));
+    let float = Rect { x: 4, y: 1, w: 3, h: 2 };
+    surfaces.composed(0, Shown { outer: Rect { x: 3, y: 0, w: 5, h: 4 }, ..window(float, None) });
+    let infos = surfaces.frame_infos(0, &Highlights::default());
+    assert_eq!(infos.len(), 1, "one surface");
+    assert_eq!(infos[0].0.0, Rect { x: 0, y: 3, w: 10, h: 1 }, "the slot in screen cells");
+    assert_eq!(infos[0].1, vec![Rect { x: 3, y: 0, w: 5, h: 4 }], "the box of the later window, not its inside");
 }
 
 #[test]
@@ -95,6 +153,27 @@ fn a_cursor_whose_box_goes_moves_to_the_nearest_stop() {
     surfaces.set_cursor(key(0, 1), 3);
     surfaces.made(key(0, 1), VIEW, (AREA.w, AREA.h), Ok(page(4.0, &[1, 7, 8])));
     assert_eq!(surfaces.cursor(key(0, 1)), Some(8), "the box on the row of the old box");
+}
+
+#[test]
+fn the_focus_of_a_surface_gives_the_cursor_only_to_a_window_that_needs_one() {
+    let focused = |ids: &[u64], focus: u64| Surface { focus: Some(focus), ..page(4.0, ids) };
+    type Row = (&'static str, Option<u64>, Surface, Option<u64>);
+    let rows: [Row; 4] = [
+        ("a new window", None, focused(&[1, 2, 3], 2), Some(2)),
+        ("a focus that is no stop", None, focused(&[1, 2, 3], 9), Some(1)),
+        ("a cursor whose box went", Some(3), focused(&[1, 7, 8], 1), Some(1)),
+        ("a cursor that has its box", Some(3), focused(&[1, 2, 3], 1), Some(3)),
+    ];
+    for (what, cursor, surface, want) in rows {
+        let mut surfaces = Surfaces::default();
+        if let Some(id) = cursor {
+            surfaces.made(key(0, 1), VIEW, (AREA.w, AREA.h), Ok(page(4.0, &[1, 2, 3])));
+            surfaces.set_cursor(key(0, 1), id);
+        }
+        surfaces.made(key(0, 1), VIEW, (AREA.w, AREA.h), Ok(surface));
+        assert_eq!(surfaces.cursor(key(0, 1)), want, "{what}");
+    }
 }
 
 #[test]

@@ -372,13 +372,21 @@ fn each_window_keeps_its_own_rows() {
     }
 }
 
-/// A window of the parts `Bass` and `Keys` and the master, and what only
-/// the view knows of it.
+/// A window of the parts `Bass` and `Keys` and the master, what only the
+/// view knows of it, and the heads that Lua draws in it.
 struct Shown {
     map: RowMap,
     facts: WindowFacts,
     known: bool,
     bass: Id,
+    lua: Vec<LuaHeadAsk>,
+}
+
+/// What a frame asks of the head that Lua draws on the row of `part`, of
+/// 20 columns and 3 lines at the top of the screen, all shown.
+fn lua_ask(part: Id, key: &str) -> LuaHeadAsk {
+    let at = paw_scene::cells::Rect { x: 0, y: 0, w: 20, h: 3 };
+    LuaHeadAsk { row: LuaRow { part, lane: None }, key: key.into(), width: 20, height: 3, at, shown: at }
 }
 
 /// Why the painter declines the window `shown`, if it does.
@@ -391,6 +399,14 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
     let routes = Routes::of(&session.doc.project);
     let places = Places::default();
     let sources = Sources { known: &known, ..sources(&look, &routes, &places) };
+    let mut painter = RowPainter::default();
+    painter.lua.tell(1, shown.lua.clone());
+    paint_shown(&mut painter, session, &sources, &shown.map, None).err()
+}
+
+/// Paint the rows of `map` in window 1, 20 columns of heads and 3 lines a
+/// row, with the cursor on `cursor`.
+fn paint_shown(painter: &mut RowPainter, session: &mut Session, sources: &Sources, map: &RowMap, cursor: Option<Id>) -> Result<Vec<PaintedRow>, Decline> {
     let chosen = HashMap::new();
     let timeline = Timeline {
         axis: TimeAxis::plain(0.0, 2.0),
@@ -406,10 +422,41 @@ fn declined(session: &mut Session, shown: &Shown) -> Option<Decline> {
         curve: CurveGlyphs::Sextant,
         letters: &HashMap::new(),
     };
-    let rows: Vec<PlacedRow> = shown.map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, line: Line::Row(RowKind::Part), y: i * 3, h: 3 }).collect();
-    let master = shown.map.master.map(|part| PlacedRow { part, line: Line::Row(RowKind::Part), y: 6, h: 3 });
-    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: None, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[], places: &[], place: None };
-    RowPainter::default().window(&paint, &timeline, session, &sources).err()
+    let rows: Vec<PlacedRow> = map.parts.iter().zip(0..).map(|(&part, i)| PlacedRow { part, line: Line::Row(RowKind::Part), y: i * 3, h: 3 }).collect();
+    let master = map.master.map(|part| PlacedRow { part, line: Line::Row(RowKind::Part), y: 6, h: 3 });
+    let paint = WindowPaint { window: 1, rows: &rows, master, head_width: 20, cursor_part: cursor, cursor_row: RowKind::Part, cursor_beat: 0.0, open_lanes: &[], names: &HashMap::new(), folded: &[], places: &[], place: None };
+    painter.window(&paint, &timeline, session, sources)
+}
+
+/// The first character of the head of each row of `painted`.
+fn first_glyphs(painted: &[PaintedRow]) -> Vec<char> {
+    painted.iter().map(|row| row.head.cells.cells[0].ch).collect()
+}
+
+#[test]
+fn a_head_that_lua_draws_shows_the_cells_that_lua_drew_for_the_state_of_its_row() {
+    let mut session = session();
+    let (bass, keys) = (add(&mut session, "Bass"), add(&mut session, "Keys"));
+    let map = RowMap { rows: vec![Row { part: bass, kind: RowKind::Part }, Row { part: keys, kind: RowKind::Part }], parts: vec![bass, keys], ..RowMap::default() };
+    let look = look();
+    let routes = Routes::of(&session.doc.project);
+    let places = Places::default();
+    let sources = sources(&look, &routes, &places);
+    let mut painter = RowPainter::default();
+    let drawn = |glyph: char| {
+        let mut cells = paw_scene::cells::Cells::new(20, 3);
+        cells.cells[0].ch = glyph;
+        cells
+    };
+    painter.lua.tell(1, vec![lua_ask(bass, "a")]);
+    let meter = Some(paw_scene::cells::Rect { x: 2, y: 1, w: 8, h: 1 });
+    painter.lua.keep(1, LuaRow { part: bass, lane: None }, false, drawn('n'), LuaDrawn { meter, name_at: Some(3), ..LuaDrawn::default() });
+    painter.lua.keep(1, LuaRow { part: bass, lane: None }, true, drawn('s'), LuaDrawn::default());
+    let elsewhere = paint_shown(&mut painter, &mut session, &sources, &map, None).expect("the window");
+    assert_eq!(first_glyphs(&elsewhere), ['n', '▌'], "the cursor on no row: Bass shows what Lua drew for a row that is not selected, Keys the head of paw");
+    assert_eq!((elsewhere[0].head.meter, elsewhere[0].head.name_at), (meter, Some(3)), "the meter and the column of the marks that Lua gave");
+    let on_bass = paint_shown(&mut painter, &mut session, &sources, &map, Some(bass)).expect("the window");
+    assert_eq!(first_glyphs(&on_bass), ['s', '▌'], "the cursor on Bass: what Lua drew for a selected row");
 }
 
 /// A change of the window that makes the painter decline it.
@@ -418,7 +465,6 @@ type Shows = fn(&mut Session, &mut Shown);
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
     let cases: [(&str, Shows, Decline); 6] = [
-        ("a head of an extension", |_, shown| shown.facts.other_heads = true, Decline::Head),
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         (
             "a closed fold of parts in a part column without its folds",
@@ -428,6 +474,7 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             },
             Decline::BareNames,
         ),
+        ("a head that Lua draws with no cells kept", |_, shown| shown.lua.push(lua_ask(shown.bass, "a")), Decline::Head),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
         (
             "a clip with a modifier of a kind of an extension",
@@ -456,7 +503,7 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             master: Some(session.doc.project.master.id()),
             ..RowMap::default()
         };
-        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass };
+        let mut shown = Shown { map, facts: WindowFacts::default(), known: true, bass, lua: Vec::new() };
         for (_, shows, _) in &cases[first..] {
             shows(&mut session, &mut shown);
         }

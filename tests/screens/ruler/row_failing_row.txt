@@ -1,0 +1,21 @@
+ {1:Song}                   {2:│}{3:f}{4:ailing: no mark}{5:s}{6: today }{5: }{6:       }{5: }{6:       }{5:  }{6:      }{5:  }{6:      }{5:  }{6:      }{5:  }{6:      }{5:  }{6: }
+ cur {7:1.1}                {2:│}
+{8: 1}{9: }{10:█}{11: }{12:Keys         }{11: }{13:MSRI}{11: }{2:│}{14:▏}{15:midi           }{16:▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏   ▏  }
+--
+0: fg=#565d6d bg=#16191f
+1: fg=#eef1f6 bg=#16191f bold
+2: fg=#363d4b bg=#101216
+3: fg=#f5a95c bg=#16191f bold
+4: fg=#ef5b5b bg=#272422
+5: fg=#ef5b5b bg=#16191f bold
+6: fg=#ef5b5b bg=#16191f
+7: fg=#c9ced8 bg=#16191f
+8: fg=#f5a95c bg=#262c38 bold
+9: fg=#8a91a3 bg=#262c38
+10: fg=#e0605a bg=#262c38
+11: fg=#eef1f6 bg=#262c38
+12: fg=#eef1f6 bg=#262c38 bold
+13: fg=#565d6d bg=#20242d
+14: fg=#101216 bg=#6aa9e9 bold
+15: fg=#311514 bg=#e0605a bold
+16: fg=#363d4b bg=#1c171a

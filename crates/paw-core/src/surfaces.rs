@@ -15,7 +15,7 @@ use std::rc::Rc;
 use paw_scene::cells::Cells;
 use paw_scene::surface::{BoxIndex, Lowered, Motion, Only, Surface, reveal};
 
-use crate::grid::{Rect, Style};
+use crate::grid::{Highlights, Rect, Style};
 use crate::view_state::{SeatId, WindowId};
 
 /// A window of a seat.
@@ -52,12 +52,14 @@ struct Lowering {
     cells: Option<Drawing>,
 }
 
-/// The cells of a lowered surface, and what they were drawn at: a scroll
-/// and the style of the blank cells under the surface.
+/// The cells of a lowered surface, and what they were drawn at: a scroll,
+/// the style of the blank cells under the surface, and the revision of the
+/// highlight groups that its nodes name.
 #[derive(Debug)]
 struct Drawing {
     at: [f64; 2],
     ground: Style,
+    styles: (u64, bool),
     cells: Cells,
 }
 
@@ -92,6 +94,9 @@ struct WindowSurface {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shown {
     pub area: Rect,
+    /// The area with the box around the window, if it has one: what the
+    /// window covers.
+    pub outer: Rect,
     /// The view of the window.
     pub view: String,
     /// The highlight group of the background of the window.
@@ -119,6 +124,19 @@ pub(crate) enum Acted {
     NoSurface,
 }
 
+/// The cells of `slot` that stay before the first of `covers` that
+/// crosses it, in the order of the cells of a row. A cover on the first
+/// cell leaves none.
+pub(crate) fn before_covers(mut slot: Rect, covers: &[Rect]) -> Rect {
+    for cover in covers {
+        let cut = cover.intersect(&slot);
+        if cut.w > 0 && cut.h > 0 {
+            slot.w = (cover.x - slot.x).clamp(0, slot.w);
+        }
+    }
+    slot
+}
+
 /// The surfaces of the views and the windows.
 #[derive(Debug, Default)]
 pub(crate) struct Surfaces {
@@ -133,6 +151,8 @@ pub(crate) struct Surfaces {
     animations: animate::Animations,
     /// The windows whose cursor went to another box since the last look.
     cursors: HashSet<SurfaceKey>,
+    /// A maker runs now. A second make before it ends is refused.
+    making_now: bool,
 }
 
 /// What a frame draws of the window of a surface.
@@ -227,6 +247,18 @@ impl Surfaces {
         self.windows.get(&key).is_none_or(|window| window.view != view || window.stale || window.made_for != Some(size))
     }
 
+    /// Take the right to run a maker. False when a maker runs already:
+    /// a maker that makes a surface would call itself until the stack of
+    /// Lua ends.
+    pub(crate) fn begin_make(&mut self) -> bool {
+        !std::mem::replace(&mut self.making_now, true)
+    }
+
+    /// The maker that `begin_make` allowed has ended.
+    pub(crate) fn end_make(&mut self) {
+        self.making_now = false;
+    }
+
     /// The maker of `view` starts for the window `key`: a
     /// `paw.surface.changed` from now on asks for one more call.
     pub(crate) fn making(&mut self, key: SurfaceKey, view: &str) {
@@ -270,9 +302,37 @@ impl Surfaces {
         Some((good, window))
     }
 
+    /// The `info` slot and its text for the box of `cursor`, in cells of
+    /// the screen, with the style of its highlight group.
+    fn info_slot(good: &Good, cursor: Option<u64>, area: Rect, highlights: &Highlights) -> Option<(Rect, Style, String)> {
+        let (slot, text) = good.surface.info.as_ref().zip(cursor.and_then(|id| good.surface.stop(id)?.info.clone()))?;
+        let r = slot.rect.map(f64::from);
+        let style = slot.style.over(slot.hl.as_deref().map_or_else(Style::default, |group| highlights.get(group)));
+        let rect = paw_scene::whole([r[0], r[1], r[0] + r[2], r[1] + r[3]]);
+        Some((Rect { x: rect.x + area.x, y: rect.y + area.y, ..rect }, style, text))
+    }
+
+    /// The `info` slot of each window of a surface in the last whole frame
+    /// of `seat`, in the order of the screen, with the areas of the windows
+    /// after it, which cover it.
+    pub(crate) fn frame_infos(&self, seat: SeatId, highlights: &Highlights) -> Vec<((Rect, Style, String), Vec<Rect>)> {
+        let Some(list) = self.shown.get(&seat) else { return Vec::new() };
+        list.iter()
+            .enumerate()
+            .filter_map(|(at, shown)| {
+                let key = SurfaceKey { seat, window: shown.surface? };
+                let good = self.given(key, &shown.view).good?;
+                let cursor = self.windows.get(&key)?.cursor;
+                let (rect, style, text) = Self::info_slot(&good, cursor, shown.area, highlights)?;
+                Some(((rect.intersect(&shown.area), style, text), list[at + 1..].iter().map(|later| later.outer).collect()))
+            })
+            .collect()
+    }
+
     /// What a frame draws of the window `key` of `view` in `area`, with
-    /// the style `ground` under the surface.
-    pub(crate) fn draw(&mut self, key: SurfaceKey, view: &str, area: Rect, ground: Style) -> Drawn {
+    /// the style `ground` under the surface and the groups of
+    /// `highlights` for the nodes that name one.
+    pub(crate) fn draw(&mut self, key: SurfaceKey, view: &str, area: Rect, ground: Style, highlights: &Highlights) -> Drawn {
         let given = self.given(key, view);
         self.moved.remove(&key);
         let window = self.window_mut(key, view);
@@ -286,8 +346,10 @@ impl Surfaces {
         }
         let scroll = window.scroll;
         let Some(lowering) = window.lowering.as_mut() else { return Drawn { cells: None, note: given.note, overlays: Vec::new(), info: None } };
-        if !lowering.cells.as_ref().is_some_and(|drawing| same_scroll(drawing.at, scroll) && drawing.ground == ground) {
-            lowering.cells = Some(Drawing { at: scroll, ground, cells: lowering.lowered.cells(scroll, ground) });
+        let styles = highlights.revision();
+        if !lowering.cells.as_ref().is_some_and(|drawing| same_scroll(drawing.at, scroll) && drawing.ground == ground && drawing.styles == styles) {
+            let cells = lowering.lowered.cells(scroll, ground, &|group| highlights.get(group));
+            lowering.cells = Some(Drawing { at: scroll, ground, styles, cells });
         }
         let cells = lowering.cells.as_ref().map(|drawing| drawing.cells.clone());
         let lowered = &lowering.lowered;
@@ -302,10 +364,7 @@ impl Surfaces {
                 }
             }
         }
-        let info = good.surface.info.as_ref().zip(window.cursor.and_then(|id| good.surface.stop(id)?.info.clone())).map(|(slot, text)| {
-            let r = slot.rect.map(f64::from);
-            (at(paw_scene::whole([r[0], r[1], r[0] + r[2], r[1] + r[3]])), slot.style, text)
-        });
+        let info = Self::info_slot(&good, window.cursor, area, highlights);
         let mut drawn = Drawn { cells, note: given.note, overlays, info };
         if let (Some(cells), Some(layer)) = (drawn.cells.as_mut(), self.animations.layers.get(&key)) {
             draw_layer(cells, layer);
@@ -432,7 +491,7 @@ impl Surfaces {
         let at = list.iter().rposition(|shown| shown.surface == Some(window))?;
         let area = list[at].area;
         let covered = list[at + 1..].iter().any(|later| {
-            let cut = later.area.intersect(&area);
+            let cut = later.outer.intersect(&area);
             cut.w > 0 && cut.h > 0
         });
         (!covered).then_some(&list[at])
@@ -486,18 +545,20 @@ fn cells_f32(count: i32) -> f32 {
 
 impl WindowSurface {
     /// The view state follows the good surface `good`: on a new revision,
-    /// a cursor whose box is gone goes to the stop nearest where its box
-    /// was, else to the first stop. The hover and the selection keep only
-    /// stops.
+    /// a cursor that has its box stays. No cursor, or a cursor whose box is
+    /// gone, goes to the `focus` of the surface when it is a stop, else to
+    /// the stop nearest where its box was, else to the first stop. The
+    /// hover and the selection keep only stops.
     fn follow(&mut self, good: &Good) {
         if self.seen == good.revision {
             return;
         }
         self.seen = good.revision;
         let index = &good.index;
+        let focus = good.surface.focus.filter(|&id| index.has(id));
         self.cursor = match self.cursor {
             Some(id) if index.has(id) => Some(id),
-            _ => self.cursor_rect.and_then(|rect| index.nearest_to(&good.surface, rect)).or_else(|| index.first(&good.surface)),
+            _ => focus.or_else(|| self.cursor_rect.and_then(|rect| index.nearest_to(&good.surface, rect))).or_else(|| index.first(&good.surface)),
         };
         self.cursor_rect = self.cursor.and_then(|id| index.rect_of(id));
         self.hover = self.hover.filter(|&id| index.has(id));

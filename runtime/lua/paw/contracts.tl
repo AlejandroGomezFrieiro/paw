@@ -138,12 +138,19 @@ local record contracts
   end
 
   --- A buffer of cells: a rectangle of the screen that a view draws in
-  --- (paw/buf.tl). Coordinates count cells from 0 at its corner.
+  --- (paw/buf.tl). Coordinates count cells from 0 at its corner. `x`,
+  --- `y`, `width` and `height` are its cells on the screen, and `cx`,
+  --- `cy`, `cw` and `ch` the cells of the screen that it may draw on (a
+  --- painter of the kernel, as the ruler's, draws there).
   interface Buf
     x: integer
     y: integer
     width: integer
     height: integer
+    cx: integer
+    cy: integer
+    cw: integer
+    ch: integer
     text: function(self: Buf, x: number, y: number, text: string, style?: Style): integer
     fill: function(self: Buf, x: number, y: number, w: number, h: number, char?: string, style?: Style)
     sub: function(self: Buf, x: number, y: number, w: number, h: number): Buf
@@ -1711,7 +1718,13 @@ local record contracts
     --- Lines that `K` adds after the lines of paw.
     describe: function(s: HeadSubject): {string}
     --- What the head reads outside the project, as text: the singer, a
-    --- file. A change of it draws the head again.
+    --- file. A change of it draws the head again on the next whole frame of
+    --- the view. A move of the cursor alone does not read it, so when what
+    --- it reads changes, call `paw.ui.redraw()`. A head whose `render`
+    --- reads the cursor or a level (`paw.cursor`, `paw.audio.level`,
+    --- `paw.draw.part_peak`) is drawn again on each move and each change of
+    --- the level. The `meter` and `input` pieces show a level without that
+    --- cost, and a head has one `meter` and one `input`.
     stamp: function(s: HeadSubject): string
     --- The extension that defined it (paw/ext.lua), nil for the user's.
     ext: string
@@ -1830,6 +1843,13 @@ local record contracts
     cmd: string
   end
 
+  --- A row of the ruler whose marks the kernel makes: the numbers of the
+  --- bars, and the ticks of the beats.
+  enum KernelRulerRow
+    "bars"
+    "beats"
+  end
+
   --- A row of the ruler (`paw.ruler.row`): a line, or a few, that the
   --- user puts in its place with `paw.opt.rulerrows`. `marks(ctx)` gives
   --- its marks for the time in sight (beats of the window). `height(ctx)`
@@ -1840,9 +1860,12 @@ local record contracts
   --- give none, and `glyphs` and `styles` are what it draws with
   --- (`paw.ruler.set`). `after` names the row that it goes after in
   --- `paw.opt.rulerrows` when it is added; `hidden` keeps it out.
+  --- `kernel` names the row of paw whose marks the kernel makes; such a
+  --- row has no `marks`.
   record RulerRow
     name: string
     marks: function(ctx: RulerContext): {RulerMark}
+    kernel: KernelRulerRow
     height: function(ctx: RulerContext): integer
     draw: function(ctx: RulerContext)
     over: string

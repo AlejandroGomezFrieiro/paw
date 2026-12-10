@@ -40,7 +40,8 @@ pub(crate) fn animated(lua: &Lua, sh: &Shared, key: SurfaceKey, view: &str, area
         match surface {
             Some(surface) => {
                 let size = [f32::from(u16::try_from(area.w).unwrap_or(0)), f32::from(u16::try_from(area.h).unwrap_or(0))];
-                cells = Some(Lowered::new(&surface, size).cells([0.0, 0.0], Style::default()));
+                let highlights = sh.screen.highlights.borrow();
+                cells = Some(Lowered::new(&surface, size).cells([0.0, 0.0], Style::default(), &|group| highlights.get(group)));
             }
             None => frame = Frame { outcome: Outcome::Failed, error: Some("the layer is not a surface".into()) },
         }

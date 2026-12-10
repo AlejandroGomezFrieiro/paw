@@ -15,7 +15,7 @@ use crate::model::graph::Routes;
 use crate::model::nest::Timing;
 use crate::model::{Id, Project};
 use crate::session::short_device_name;
-use crate::painter::{CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, KindShown, MarksPlace, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
+use crate::painter::{LuaDrawn, LuaHeadAsk, LuaRow, CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, KindShown, MarksPlace, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
 use crate::view_state::{WindowId, group_folded};
 
@@ -108,28 +108,20 @@ pub(crate) struct PartOfKind {
 }
 
 /// What the head of a part shows of a kind that an extension defines: its
-/// letter, and whether the kind names a head of its own that a registry
-/// holds (then Lua draws the head).
+/// letter.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct KindLook {
     letter: String,
-    #[serde(default)]
-    head: bool,
 }
 
 impl PaintWindow {
     /// What the head of each part of a kind shows of its kind.
-    ///
-    /// # Errors
-    ///
-    /// A kind names a head of its own.
-    fn kinds_shown(&self) -> Result<HashMap<Id, KindShown>, Decline> {
+    fn kinds_shown(&self) -> HashMap<Id, KindShown> {
         self.part_kinds
             .iter()
             .map(|of| match self.kinds.get(&of.kind) {
-                Some(KindLook { head: true, .. }) => Err(Decline::Head),
-                Some(look) => Ok((of.part, KindShown::Letter(look.letter.clone()))),
-                None => Ok((of.part, KindShown::Absent(of.kind.clone()))),
+                Some(look) => (of.part, KindShown::Letter(look.letter.clone())),
+                None => (of.part, KindShown::Absent(of.kind.clone())),
             })
             .collect()
     }
@@ -264,6 +256,71 @@ impl From<PaintRect> for Rect {
     fn from(area: PaintRect) -> Self {
         Rect { x: area.x, y: area.y, w: area.w, h: area.h }
     }
+}
+
+/// A head that the view draws itself on a row of a window of the arrange
+/// view (`paw.api.arrange_heads`): the part of the row, the curve lane
+/// that the row shows (none for the row of the part or of the master), the
+/// key of all that the head reads, and the place of the head on the
+/// screen, from its stripe up to the rule.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ArrangeHead {
+    part: Id,
+    #[serde(default)]
+    lane: Option<Id>,
+    key: String,
+    at: PaintRect,
+}
+
+/// What the view drew of a head of [`ArrangeHead`] in one state of its row
+/// (`paw.api.arrange_head_keep`): the row, whether the cursor is on it,
+/// the place of the meter and of the level at the input in the cells of
+/// the head after its stripe, the column of the marks on the part in the
+/// cells of the head, whether the head shows pixels, and whether its draw
+/// read the cursor or a level.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ArrangeHeadDrawn {
+    part: Id,
+    #[serde(default)]
+    lane: Option<Id>,
+    selected: bool,
+    #[serde(default)]
+    meter: Option<PaintRect>,
+    #[serde(default)]
+    input: Option<PaintRect>,
+    #[serde(default)]
+    name_at: Option<i32>,
+    #[serde(default)]
+    pictured: bool,
+    #[serde(default)]
+    moving: bool,
+}
+
+/// A length of the screen as a count of cells.
+fn size(n: i32) -> u16 {
+    u16::try_from(n.max(0)).unwrap_or(u16::MAX)
+}
+
+impl ArrangeHead {
+    /// What the painter asks of the head, with the cells of the window
+    /// `clip` on the screen `screen`.
+    fn ask(self, clip: Rect, screen: Rect) -> LuaHeadAsk {
+        let at = Rect::from(self.at);
+        let seen = at.intersect(&clip).intersect(&screen);
+        let shown = Rect { x: seen.x - at.x, y: seen.y - at.y, ..seen };
+        LuaHeadAsk { row: LuaRow { part: self.part, lane: self.lane }, key: self.key, width: size(at.w), height: size(at.h), at, shown }
+    }
+}
+
+/// Keep the cells of the head that `drawn` names in `window`, as the
+/// screen shows them now.
+fn keep_head(sh: &Shared, window: WindowId, drawn: ArrangeHeadDrawn) -> bool {
+    let row = LuaRow { part: drawn.part, lane: drawn.lane };
+    let mut painter = sh.screen.painter.borrow_mut();
+    let Some(at) = painter.lua.place(window, row) else { return false };
+    let cells = sh.screen.grid.borrow().cells_at(at.x, at.y, size(at.w), size(at.h));
+    let facts = LuaDrawn { meter: drawn.meter.map(Rect::from), input: drawn.input.map(Rect::from), name_at: drawn.name_at, pictured: drawn.pictured, moving: drawn.moving };
+    painter.lua.keep(window, row, drawn.selected, cells, facts)
 }
 
 /// The rows of a window that the painter drew, or why it drew none.
@@ -459,10 +516,7 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let styles = |name: &str| highlights.get(name);
     let known = |name: &str| highlights.is_set(name);
     let routes = Routes::of(&session.doc.project);
-    let kinds = match paint.kinds_shown() {
-        Ok(kinds) => kinds,
-        Err(decline) => return declined(decline),
-    };
+    let kinds = paint.kinds_shown();
     let sources = Sources {
         look: &look, look_revision, master_colour: &paint.master_colour, full_colour: highlights.full_colour, styles: &styles, known: &known, routes: &routes, places: &places, kinds: &kinds,
     };
@@ -800,6 +854,9 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
     let Some(mut paint) = sh.screen.kept_paint.borrow_mut().remove(&window) else {
         return PaintedWindow::declined("the last whole frame did not paint the window".to_owned());
     };
+    if sh.screen.painter.borrow().lua.reads_moving(window) {
+        return PaintedWindow::declined("a head that Lua drew reads the cursor or a level".to_owned());
+    }
     let MovedCursor { cursor, cursor_part, cursor_clip, cursor_lane, cursor_source, cursor_take, cursor_beat } = moved;
     (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
     (paint.cursor_lane, paint.cursor_source, paint.cursor_take, paint.cursor_beat) = (cursor_lane, cursor_source, cursor_take, cursor_beat);
@@ -830,6 +887,28 @@ functions! {
             kept.remove(&paint.window);
         }
         Ok(painted)
+    }
+    /// Tell the painter the heads that the view draws itself in the window
+    /// `window` now, whose buffer shows the cells `clip` of the screen: a
+    /// head of an extension or of the user, or a head with a piece that is
+    /// not of paw. Each other row has a head of paw. The painter draws a
+    /// head of `heads` from the cells that the view drew for the state of
+    /// its row, and keeps them while the key and the place stay the same.
+    /// Gives the place in `heads` (from 1) of each head whose cells it does
+    /// not keep for both states: the view draws those with
+    /// `arrange_head_keep`.
+    fn arrange_heads(_, sh, window: WindowId, clip: Data<PaintRect>, heads: Data<Vec<ArrangeHead>>) -> Vec<usize> {
+        let screen = sh.screen.grid.borrow().rect();
+        let asks = heads.0.into_iter().map(|head| head.ask(Rect::from(clip.0), screen)).collect();
+        let missing = sh.screen.painter.borrow_mut().lua.tell(window, asks);
+        Ok(missing.into_iter().map(|index| index + 1).collect())
+    }
+    /// Keep the cells that the view drew now at the place of a head of
+    /// `arrange_heads`, in one state of its row, with where the levels of
+    /// its meter and of its input go. False when the view does not draw
+    /// that head now.
+    fn arrange_head_keep(_, sh, window: WindowId, drawn: Data<ArrangeHeadDrawn>) -> bool {
+        Ok(keep_head(&sh, window, drawn.0))
     }
     /// The color of the part `part` (`#rrggbb`): its own color, else the
     /// color of the master for the master, else the color of its group,

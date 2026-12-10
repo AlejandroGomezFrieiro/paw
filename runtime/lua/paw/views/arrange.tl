@@ -1835,6 +1835,8 @@ local record Frame
   --- The first line of the rows that the painter of the kernel drew, and
   --- the line after them.
   kernel_band: {integer, integer}
+  --- The hits of the heads that Lua drew for the painter, in `head_hits`.
+  lua_hits: {heads.Hit}
   --- The window bar has two lines in the corner of the ruler.
   two_rows: boolean
 end
@@ -2015,7 +2017,7 @@ local function draw_ruler(self: Arrange, F: Frame)
     end
     return false
   end
-  self.geometry.ruler = paw.ruler.compose(L.places, ctx, tw)
+  self.geometry.ruler = paw.ruler.compose(L.places, ctx, tw, "arrange", F.window or 0)
   paint_ruler(F, self.geometry.ruler)
   draw_bands(F)
 end
@@ -2261,8 +2263,7 @@ local function nest_letters(): {string: string}
 end
 
 --- The kind of each part of `rows` that has one, and each kind of part
---- that an extension defines, with its letter and whether it names a head
---- of its own that a registry holds.
+--- that an extension defines, with its letter.
 local function kinds_of(rows: {types.WindowRow}): {types.PartOfKind}, {string: types.KindLook}
   local of: {types.PartOfKind} = {}
   local seen: {integer: boolean} = {}
@@ -2278,9 +2279,37 @@ local function kinds_of(rows: {types.WindowRow}): {types.PartOfKind}, {string: t
   local kinds: {string: types.KindLook} = {}
   local defined = paw.part_kinds.kinds as registry.Registry<contracts.PartKind>
   for name, spec in pairs(defined:entries()) do
-    kinds[name] = {letter = spec.letter or "", head = spec.head ~= nil and heads.heads:get(spec.head) ~= nil}
+    kinds[name] = {letter = spec.letter or ""}
   end
   return of, kinds
+end
+
+--- The cells of the screen that `buf` shows.
+local function shown_cells(buf: Buf): types.PaintRect
+  local b = buf as Clipped
+  return {x = b.cx, y = b.cy, w = b.cw, h = b.ch}
+end
+
+--- The rows of the parts, of the curve lanes and of the master of the
+--- frame `F`, as `paw.heads.kernel_heads` takes them.
+local function head_rows(F: Frame): {heads.KernelRow}
+  local L = F.L
+  local on_part = not (F.cursor_lane or F.cursor_take or F.cursor_source)
+  local out: {heads.KernelRow} = {}
+  for _, row in ipairs(L.rows) do
+    if row.kind == "part" then
+      out[#out + 1] = {
+        id = row.id, y = row.y, h = row.h, index = row.index, selected = on_part and row.id == F.cursor_part
+      }
+    elseif row.kind == "lane" then
+      out[#out + 1] = {id = row.id, y = row.y, h = row.h, lane = row.lane, selected = row.lane.id == F.cursor_lane}
+    end
+  end
+  if L.master.h > 0 then
+    local master = songmaster.id()
+    out[#out + 1] = {id = master, y = L.master.y, h = L.master.h, selected = F.cursor_part == master}
+  end
+  return out
 end
 
 --- Ask the painter of the kernel for the rows of the window, the heads
@@ -2328,6 +2357,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   end
   local master_id = songmaster.id()
   local part_kinds, kinds = kinds_of(rows)
+  local lua_hits = heads.kernel_heads(F.window, F.headers, F.headers_x, shown_cells(F.headers), head_rows(F), F.map)
   local set: {types.ChosenClip} = {}
   for id, member in pairs(chosen) do
     set[#set + 1] = {clip = id, primary = member == "primary"}
@@ -2356,7 +2386,6 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       chosen = set,
       scope = scope_from and {from = scope_from, to = scope_to} or nil,
       recording = self.rec ~= nil,
-      other_heads = not heads.core_only(),
       layers = layered(self),
       bare_names = not paw.partcolumn.shows("fold"),
       master_colour = paw.theme.palette.dim,
@@ -2379,6 +2408,10 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
     return false
   end
   paw.ui.kernel_live(painted.live)
+  F.lua_hits = lua_hits
+  for _, hit in ipairs(lua_hits) do
+    self.head_hits[#self.head_hits + 1] = hit
+  end
   for i, row in ipairs(L.rows) do
     heads.kernel_hits(row.id, F.map, painted.rows[i].hits, self.head_hits)
     for _, picture in ipairs(painted.rows[i].pictures) do
@@ -2894,14 +2927,12 @@ local function draw_playhead(self: Arrange, F: Frame)
   --- Whether a label of the ruler takes the column `px`. The sign of a mark
   --- takes the mark's own column, and its label the cells after it.
   local function label_takes(px: integer): boolean
-    local shown = paw.ruler.at(ruler, 0, px)
-    if not (shown and shown.label) then
-      return false
+    for _, span in ipairs(paw.ruler.label_spans(ruler, 0)) do
+      if px >= span[1] and px < span[2] then
+        return true
+      end
     end
-    if shown.top then
-      return px >= shown.x + 1
-    end
-    return px >= shown.x0
+    return false
   end
   local function spans_at(px: integer): {contracts.PlayheadSpan}
     if px == last_px then
@@ -2976,19 +3007,7 @@ end
 --- the kernel moves as the song plays. Its cap keeps off the labels of
 --- the ruler, as in `draw_playhead`.
 local function kernel_over(self: Arrange, F: Frame)
-  local ruler = self.geometry.ruler
-  local labels: {{integer, integer}} = {}
-  local from: integer
-  for px = 0, F.L.tw do
-    local shown = px < F.L.tw and paw.ruler.at(ruler, 0, px)
-    local takes = shown and shown.label and px >= (shown.top and shown.x + 1 or shown.x0)
-    if takes and not from then
-      from = px
-    elseif not takes and from then
-      labels[#labels + 1] = {from, px}
-      from = nil
-    end
-  end
+  local labels = paw.ruler.label_spans(self.geometry.ruler, 0)
   self.kernel_follows = true
   paw.ui.kernel_live(api.arrange_over(F.window, labels, paw.opt.follow, paw.ui.live_drawing()))
 end
@@ -3115,6 +3134,26 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   self.moves = moves_alone(self, F) and F or nil
 end
 
+--- Give the heads that Lua drew for the painter the hits of the state of
+--- their rows after a move of the cursor alone.
+local function moved_hits(self: Arrange, F: Frame)
+  local old: {heads.Hit: boolean} = {}
+  for _, hit in ipairs(F.lua_hits or {}) do
+    old[hit] = true
+  end
+  local hits: {heads.Hit} = {}
+  for _, hit in ipairs(self.head_hits) do
+    if not old[hit] then
+      hits[#hits + 1] = hit
+    end
+  end
+  F.lua_hits = heads.kernel_moved_hits(F.window, F.headers_x, head_rows(F))
+  for _, hit in ipairs(F.lua_hits) do
+    hits[#hits + 1] = hit
+  end
+  self.head_hits = hits
+end
+
 --- Draw a move of the cursor alone on the frame drawn last
 --- (`contracts.View.moved`): the window bar and the ruler, the part
 --- column, and the rows that the kernel paints, with the cursor where it
@@ -3145,7 +3184,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     return false
   end
   L.time.cursor = F.cursor_beat
-  self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw)
+  self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw, "arrange", F.window or 0)
   paint_ruler(F, self.geometry.ruler)
   draw_scope_edges(F, paw.scope.span())
   time_folds_ruler(F)
@@ -3180,6 +3219,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   end
   local caret = painted.caret
   self.caret = caret and {x = caret.x, y = caret.y, w = caret.w, h = caret.h}
+  moved_hits(self, F)
   self.moves = F
   return true
 end

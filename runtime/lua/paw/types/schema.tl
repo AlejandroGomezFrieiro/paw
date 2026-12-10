@@ -678,6 +678,35 @@ local record schema
     "key"
   end
 
+  --- A head that the view draws itself on a row of a window of the arrange
+  --- view (`paw.api.arrange_heads`): the part of the row, the curve lane
+  --- that the row shows (none for the row of the part or of the master), the
+  --- key of all that the head reads, and the place of the head on the
+  --- screen, from its stripe up to the rule.
+  record ArrangeHead
+    at: PaintRect
+    key: string
+    lane: integer
+    part: integer
+  end
+
+  --- What the view drew of a head of [`ArrangeHead`] in one state of its row
+  --- (`paw.api.arrange_head_keep`): the row, whether the cursor is on it,
+  --- the place of the meter and of the level at the input in the cells of
+  --- the head after its stripe, the column of the marks on the part in the
+  --- cells of the head, whether the head shows pixels, and whether its draw
+  --- read the cursor or a level.
+  record ArrangeHeadDrawn
+    input: PaintRect
+    lane: integer
+    meter: PaintRect
+    moving: boolean
+    name_at: integer
+    part: integer
+    pictured: boolean
+    selected: boolean
+  end
+
   --- A part's row of the arrange view between two beats: the fields of the
   --- part that its head and its color need, and a stamp of its clips there.
   --- The view keeps the cells of a row while its stamp is the same, and
@@ -742,6 +771,34 @@ local record schema
     what: string
     --- `playing`, `visible`, `export` or `background`.
     why: base.BakeWhy
+  end
+
+  --- The row `bars` as its row in Lua gives it: its line, the line of the
+  --- song's bars (`song`: the second line of the row, when the row has two
+  --- because the scope counts its own bars), its priority, its
+  --- glyphs and styles, the numbers of `relativebar`, the bars of the song
+  --- before bar 1 of the scope, and the beat of the cursor.
+  record BarsRow
+    ahead: string
+    bar: string
+    bar_offset: integer
+    behind: string
+    cursor: string
+    cursor_beat: number
+    priority: number
+    relative: string
+    relativebar: boolean
+    song: integer
+    y: integer
+  end
+
+  --- The row `beats`: the line of the bars it is over, its priority, its
+  --- tick and the style of the tick.
+  record BeatsRow
+    priority: number
+    style: string
+    tick: string
+    y: integer
   end
 
   --- What the kernel keeps of a binding.
@@ -2030,6 +2087,9 @@ local record schema
   --- The place in the window where the `info` of the box of the cursor
   --- shows, and its style.
   record InfoSlot
+    --- The name of a highlight group: the slot takes the style of the
+    --- group, and `style` goes over it, as for a node.
+    hl: string
     rect: {number}
     style: SceneStyle
   end
@@ -2192,10 +2252,8 @@ local record schema
   end
 
   --- What the head of a part shows of a kind that an extension defines: its
-  --- letter, and whether the kind names a head of its own that a registry
-  --- holds (then Lua draws the head).
+  --- letter.
   record KindLook
-    head: boolean
     letter: string
   end
 
@@ -3122,8 +3180,6 @@ local record schema
     --- The letter of each kind of subproject that an extension defines,
     --- by the name of the kind.
     nest_letters: {string: string}
-    --- A head of an extension or of the user draws a row of the window.
-    other_heads: boolean
     --- The kind of each part of a row that has one (`paw.part_kinds.of`).
     part_kinds: {PartOfKind}
     --- The screen shows pixels under the cells (`paw.ui.can_picture`): the
@@ -3617,6 +3673,22 @@ local record schema
     node: integer
     w: integer
     x: integer
+    y: integer
+  end
+
+  --- A mark as the compositor placed it, as Lua reads it: the mark of Lua
+  --- (its index in the list that the view gave, from 1) or the mark that the
+  --- kernel made, and where it went.
+  record PlacedOut
+    inline: boolean
+    label: string
+    made: RulerMark
+    mark: integer
+    sign: boolean
+    top: boolean
+    x: integer
+    x0: integer
+    x1: integer
     y: integer
   end
 
@@ -4386,6 +4458,49 @@ local record schema
     serial: integer
   end
 
+  --- What a view gives to compose its ruler: the time axis (`left`, `zoom`
+  --- and the closed time folds as `[from, to, width in beats of the view]`),
+  --- the columns of the ruler, the end of the time of the scope, the marks of
+  --- Lua with the line of each (`lines`), the rows that the kernel makes, the
+  --- time of the window, and the errors of the rows and namespaces of Lua.
+  record RulerAsk
+    bars: BarsRow
+    beats: BeatsRow
+    errors: {string}
+    folds: {{number}}
+    left: number
+    lines: {integer}
+    marks: {RulerMark}
+    to: number
+    width: integer
+    zoom: number
+  end
+
+  --- A mark of the ruler (`contracts.RulerMark`): a sign and a label at a
+  --- beat of the window, or a stretch of time with `to` that colors its
+  --- cells. `y` is its line of the ruler. The kernel gives `kind` and `text`
+  --- to the marks that it makes, for `K`.
+  record RulerMark
+    beat: number
+    edge: boolean
+    id: number
+    kind: string
+    label: string
+    label_style: string
+    --- The namespace and the id of the mark: the order of two marks of
+    --- one priority.
+    ns: string
+    priority: number
+    --- The styles that a text over this stretch takes, by its own style.
+    restyle: {string: string}
+    sign: string
+    soft: boolean
+    style: string
+    text: string
+    to: number
+    whole: boolean
+  end
+
   --- A message of a built-in command, with its level.
   record Said
     level: NotifyLevel
@@ -4412,6 +4527,11 @@ local record schema
     clip: {number}
     --- Makes its rectangle a hit region: what a press there is on.
     hit: base.Hit
+    --- The name of a highlight group (`Dim`, `Warn`): the node takes the
+    --- style of the group, and `style` goes over it. Only a node of a
+    --- surface reads it: the kernel finds the style of the group when it
+    --- draws the surface, and a scene that goes to a frontend has none.
+    hl: string
     --- Its name, unique in the scene: what it is kept and diffed by.
     k: string
     kids: {string}
@@ -4666,6 +4786,10 @@ local record schema
   record Surface
     --- The boxes in the order of the page: the only order of the motions.
     boxes: {SurfaceBox}
+    --- The id of the stop where the cursor of a window goes when the
+    --- window has no cursor yet, or when the box of its cursor is gone. A
+    --- cursor that has its box stays where it is.
+    focus: integer
     --- Where the kernel writes the `info` of the box of the cursor, in
     --- cells of the window.
     info: InfoSlot
@@ -5421,11 +5545,15 @@ local record schema
     type WaveScale = WaveScale
     type WindowEdge = WindowEdge
     type WireKind = WireKind
+    type ArrangeHead = ArrangeHead
+    type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
     type Bake = Bake
+    type BarsRow = BarsRow
+    type BeatsRow = BeatsRow
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
@@ -5626,6 +5754,7 @@ local record schema
     type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
+    type PlacedOut = PlacedOut
     type PlacedWindow = PlacedWindow
     type Placement = Placement
     type Played = Played
@@ -5681,6 +5810,8 @@ local record schema
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
+    type RulerAsk = RulerAsk
+    type RulerMark = RulerMark
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

@@ -65,6 +65,11 @@ pub struct Surface {
     /// The links between boxes (the wires of a graph).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<SurfaceLink>,
+    /// The id of the stop where the cursor of a window goes when the
+    /// window has no cursor yet, or when the box of its cursor is gone. A
+    /// cursor that has its box stays where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<u64>,
 }
 
 /// An object of a surface that a cursor or a pointer can reach: a note
@@ -121,6 +126,10 @@ pub struct SurfaceLink {
 #[serde(deny_unknown_fields)]
 pub struct InfoSlot {
     pub rect: Units,
+    /// The name of a highlight group: the slot takes the style of the
+    /// group, and `style` goes over it, as for a node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hl: Option<String>,
     #[serde(default, skip_serializing_if = "Style::is_plain")]
     pub style: Style,
 }
@@ -297,11 +306,28 @@ pub enum Motion {
     At(f64),
 }
 
-/// What a motion takes: the boxes of one kind, the links of one kind.
+/// What a motion takes: the boxes of some kinds, the links of one kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Only<'a> {
+    /// One kind, or kinds joined by `|` (`card|send`).
     pub kind: Option<&'a str>,
     pub link: Option<&'a str>,
+    /// A kind, or kinds joined by `|`, that a walk along the links does
+    /// not go onto: when the link that it chooses leads to a box of one of
+    /// them, the walk ends before it.
+    pub before: Option<&'a str>,
+}
+
+impl Only<'_> {
+    /// True when a box of the kind `kind` is a stop of the motion.
+    fn takes(&self, kind: &str) -> bool {
+        self.kind.is_none_or(|kinds| kinds.split('|').any(|one| one == kind))
+    }
+
+    /// True when a walk along the links ends before a box of the kind `kind`.
+    fn ends_before(&self, kind: &str) -> bool {
+        self.before.is_some_and(|kinds| kinds.split('|').any(|one| one == kind))
+    }
 }
 
 /// The boxes of a surface ready for motions and hits: the stops in the
@@ -392,7 +418,7 @@ impl BoxIndex {
     pub fn motion(&self, surface: &Surface, from: Option<u64>, motion: Motion, count: Option<u32>, only: Only<'_>) -> Option<u64> {
         let stops: Cow<'_, [usize]> = match only.kind {
             None => Cow::Borrowed(&self.stops),
-            Some(kind) => Cow::Owned(self.stops.iter().copied().filter(|&i| surface.boxes[i].kind == kind).collect()),
+            Some(_) => Cow::Owned(self.stops.iter().copied().filter(|&i| only.takes(&surface.boxes[i].kind)).collect()),
         };
         let walk = Walk { surface, index: self, stops: &stops, only };
         let to = match from.and_then(|id| self.stop_of.get(&id)).map(|&stop| self.stops[stop]) {
@@ -509,12 +535,15 @@ impl Walk<'_> {
         self.stops.iter().copied().filter(move |&i| i == at || self.same_row(at, i))
     }
 
-    /// The nearest stop from `at` in the way `way`: the least distance in
-    /// that way, then the most overlap across it, then the least distance
-    /// across it, then the first in the order of the page. From a box with
-    /// a row, up and down go only to boxes with a row, and a stop on the
-    /// same row is not up or down of it. From a box with no row, up and
-    /// down read the rectangles.
+    /// The nearest stop from `at` in the way `way`. The stops in the beam
+    /// come first: those whose extent across the way overlaps the extent
+    /// across of `at`. Among them, the least distance in that way wins,
+    /// then the first in the order of the page. With no stop in the beam:
+    /// the least distance in that way, then the most overlap across it,
+    /// then the least distance across it, then the first in the order of
+    /// the page. From a box with a row, up and down go only to boxes with
+    /// a row, and a stop on the same row is not up or down of it. From a
+    /// box with no row, up and down read the rectangles.
     fn nearest(&self, at: usize, way: Way) -> Option<usize> {
         let from = self.rect(at);
         let row = self.surface.boxes[at].row;
@@ -545,31 +574,44 @@ impl Walk<'_> {
         let order = |(a, i): &([f64; 3], usize), (b, j): &([f64; 3], usize)| {
             a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])).then(i.cmp(j))
         };
-        self.stops.iter().copied().filter(|&i| i != at).filter_map(|i| score(i).map(|s| (s, i))).min_by(order).map(|(_, i)| i)
+        let along = |(a, i): &([f64; 3], usize), (b, j): &([f64; 3], usize)| a[0].total_cmp(&b[0]).then(i.cmp(j));
+        let scored: Vec<([f64; 3], usize)> = self.stops.iter().copied().filter(|&i| i != at).filter_map(|i| score(i).map(|s| (s, i))).collect();
+        let in_beam = |(s, _): &&([f64; 3], usize)| -s[1] > EPSILON;
+        scored.iter().filter(in_beam).min_by(|a, b| along(a, b)).or_else(|| scored.iter().min_by(|a, b| order(a, b))).map(|&(_, i)| i)
     }
 
     /// The stop at the other end of a link from `at` (to `at` when not
-    /// `forward`): the nearest row first, then the order of the links.
+    /// `forward`): the nearest row first, then the order of the links. A
+    /// box with no row of its own, as the label of a send, has the row of
+    /// the box that it leads to (or comes from, when not `forward`). None
+    /// when the nearest end is a box that the walk ends before.
     fn along(&self, at: usize, forward: bool) -> Option<usize> {
-        let id = self.surface.boxes[at].id;
-        let y = |i: usize| self.surface.boxes[i].row.unwrap_or_else(|| (self.rect(i)[1] + self.rect(i)[3]) / 2.0);
-        let here = y(at);
         let by_end = if forward { &self.index.links_from } else { &self.index.links_to };
-        let ends = by_end.get(&id).into_iter().flatten().filter_map(|&order| {
-            let link = &self.surface.links[order];
-            if self.only.link.is_some_and(|kind| link.kind.as_deref() != Some(kind)) {
-                return None;
-            }
-            let other = if forward { link.to } else { link.from };
-            let i = self.index.stops[*self.index.stop_of.get(&other)?];
-            self.stops.binary_search(&i).is_ok().then_some((order, i))
-        });
-        ends.min_by(|(oa, a), (ob, b)| (y(*a) - here).abs().total_cmp(&(y(*b) - here).abs()).then(oa.cmp(ob))).map(|(_, i)| i)
+        let ends_of = |from: usize| {
+            let id = self.surface.boxes[from].id;
+            by_end.get(&id).into_iter().flatten().filter_map(move |&order| {
+                let link = &self.surface.links[order];
+                if self.only.link.is_some_and(|kind| link.kind.as_deref() != Some(kind)) {
+                    return None;
+                }
+                let other = if forward { link.to } else { link.from };
+                Some((order, self.index.stops[*self.index.stop_of.get(&other)?]))
+            })
+        };
+        let y = |i: usize| {
+            let beyond = || ends_of(i).find_map(|(_, far)| self.surface.boxes[far].row);
+            self.surface.boxes[i].row.or_else(beyond).unwrap_or_else(|| (self.rect(i)[1] + self.rect(i)[3]) / 2.0)
+        };
+        let here = y(at);
+        let (_, to) = ends_of(at)
+            .filter(|(_, i)| self.stops.binary_search(i).is_ok())
+            .min_by(|(oa, a), (ob, b)| (y(*a) - here).abs().total_cmp(&(y(*b) - here).abs()).then(oa.cmp(ob)))?;
+        (!self.only.ends_before(&self.surface.boxes[to].kind)).then_some(to)
     }
 
     /// Along the links (back along them when not `forward`) until no link
     /// goes on, or to a stop seen before. With no link from `at`: the
-    /// start or the end of its row.
+    /// start or the end of its row, unless the motion names a kind of link.
     fn path(&self, at: usize, forward: bool) -> Option<usize> {
         let mut seen = HashSet::from([at]);
         let mut here = at;
@@ -581,6 +623,9 @@ impl Walk<'_> {
         }
         if here != at {
             return Some(here);
+        }
+        if self.only.link.is_some() {
+            return None;
         }
         self.go(at, if forward { Motion::LineEnd } else { Motion::LineStart }, None)
     }
@@ -612,6 +657,9 @@ const SCROLLED: &str = "\u{0}scrolled";
 pub struct Lowered {
     scene: Scene,
     viewport: Units,
+    /// The nodes that name a highlight group: the key, the group and the
+    /// style of the node itself, which goes over the style of the group.
+    named: Vec<(String, String, Style)>,
 }
 
 impl Lowered {
@@ -626,7 +674,8 @@ impl Lowered {
         scrolled.kids.clone_from(&surface.root);
         scene.nodes.insert(SCROLLED.into(), scrolled);
         scene.root = std::iter::once(SCROLLED.to_owned()).chain(surface.pinned.iter().cloned()).collect();
-        Self { scene, viewport }
+        let named = surface.nodes.iter().filter_map(|node| Some((node.key.clone(), node.hl.clone()?, node.style))).collect();
+        Self { scene, viewport, named }
     }
 
     /// The viewport in cells of the window.
@@ -640,8 +689,14 @@ impl Lowered {
     }
 
     /// The cells of the window at the scroll `scroll` (in cells, x and y),
-    /// over blank cells in the style `ground`.
-    pub fn cells(&mut self, scroll: [f64; 2], ground: Style) -> Cells {
+    /// over blank cells in the style `ground`. `styles` gives the style of
+    /// each highlight group that a node names.
+    pub fn cells(&mut self, scroll: [f64; 2], ground: Style, styles: &dyn Fn(&str) -> Style) -> Cells {
+        for (key, group, own) in &self.named {
+            if let Some(node) = self.scene.nodes.get_mut(key) {
+                node.style = own.over(styles(group));
+            }
+        }
         if let Some(group) = self.scene.nodes.get_mut(SCROLLED) {
             group.rect[0] = self.viewport[0] - scroll[0] as f32;
             group.rect[1] = self.viewport[1] - scroll[1] as f32;

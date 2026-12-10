@@ -135,11 +135,15 @@ paw.ui.view("staff", {
 
 `ctx` gives the number of the window (`window`) and its size in cells (`width`, `height`). When a maker fails, or a surface is too large, the window keeps the last good surface and shows the error in its top row. `paw.surface.set` gives the error to the caller.
 
+A node can name a highlight group with `hl`, for example `{ k = "title", t = "run", text = "Bass", r = { 0, 0, 4, 1 }, hl = "Title" }`. The node then takes the style of the group, and its own style `s` goes over it. The `info` slot takes `hl` too. paw finds the style of the group each time it draws the surface, so a new theme, a `paw.api.hl_set` or the terminal colors show at the next frame with no new surface.
+
+The field `focus` of a surface names the box where the cursor of a window goes when the window has no cursor yet, or when the box of its cursor is gone. A cursor whose box is still there stays on it.
+
 In a window of a surface, these keys move the cursor over the boxes:
 
 | Keys | Command | What it does |
 | --- | --- | --- |
-| `j`, `k`, `h`, `l` | `box.down`, `box.up`, `box.left`, `box.right` | The nearest box in that direction |
+| `j`, `k`, `h`, `l` | `box.down`, `box.up`, `box.left`, `box.right` | The nearest box in that direction, in the column or the row of the cursor first |
 | `w`, `b` | `box.next`, `box.prev` | The next or the previous box in the order of the page |
 | `0`, `$` | `box.line_start`, `box.line_end` | The first or the last box of the row |
 | `^`, `e` | `box.path_start`, `box.path_end` | Along the links to the start or the end |
@@ -148,7 +152,11 @@ In a window of a surface, these keys move the cursor over the boxes:
 | `Esc` | `surface.clear` | Clears the selection and the hover |
 | `Ctrl-e`, `Ctrl-y`, `Ctrl-d`, `Ctrl-u` | `surface.scroll` | Scrolls by a row or by half a page |
 
-Each motion takes `kind=` to go only to the boxes of one kind, for example `box.next kind=note`. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
+Each motion takes `kind=` to go only to the boxes of some kinds, for example `box.next kind=note` or `box.next kind=note|rest`. `box.follow`, `box.back`, `box.path_start` and `box.path_end` also take `link=` to use only the links of one kind, and `before=` to end the walk before a box of some kinds: the walk does not go onto it.
+
+A walk along links goes to the end of a link with the nearest row first, then in the order of the links. A box with no row, as a label, has the row of the box that it leads to. With `link=`, a path motion with no link to go on stays where it is. The keys are in the scope `surface`. A key that the view maps in its own scope wins.
+
+`box.down` and `box.up` look first at the boxes that overlap the cursor across, that is the boxes in the column of the cursor, and go to the nearest of them. When no box is there, they go to the nearest box below or above. `box.left` and `box.right` do the same with the row of the cursor.
 
 Some commands over the boxes have no key of their own:
 

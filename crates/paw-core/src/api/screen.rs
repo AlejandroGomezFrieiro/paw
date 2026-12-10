@@ -77,6 +77,14 @@ pub(crate) struct Screen {
     /// What the view gave the painter for each window of the piano roll
     /// that it drew in the last whole frame (`paw.api.roll_moved`).
     pub kept_roll: RefCell<HashMap<crate::view_state::WindowId, Rc<super::roll_paint::RollPaint>>>,
+    /// The ruler that each window of each time view composed last, by the
+    /// name of the view and the window (`paw.api.ruler_compose`), for its
+    /// paint, `K` and the pointer. A frame drawn with no window (a
+    /// snapshot, a scene) has the window 0. The view keeps one ruler for
+    /// its pointer and `K` (its `geometry.ruler`), and composes and reads
+    /// it in one frame, so the last frame of the view with no window owns
+    /// the key of window 0.
+    pub rulers: RefCell<HashMap<(String, crate::view_state::WindowId), crate::painter::Composition>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -130,6 +138,7 @@ impl Default for Screen {
             kept_paint: RefCell::default(),
             roll: RefCell::default(),
             kept_roll: RefCell::default(),
+            rulers: RefCell::default(),
             redraws: Cell::new(0),
             line_redraws: Cell::new(0),
             move_redraws: Cell::new(0),
@@ -256,7 +265,9 @@ pub(crate) fn render(lua: &Lua, shared: &Shared) -> mlua::Result<()> {
     shared.screen.grid.borrow_mut().whole = crate::grid::WholeFrame(number);
     shared.screen.mixer_move.replace(None);
     super::surface::frame_start(shared);
-    super::call_kernel(lua, shared, super::Entry::Render, (width, height))
+    let rendered = super::call_kernel(lua, shared, super::Entry::Render, (width, height));
+    super::surface::draw_infos(shared);
+    rendered
 }
 
 /// Draw only the live parts of the frame drawn last again (see

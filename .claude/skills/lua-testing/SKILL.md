@@ -82,7 +82,7 @@ Use the helpers of `T`. Do not copy them into a file (a local `start`,
 | `T.stepped()` | True when the engine plays on the stepped backend. |
 | `T.until_beat(beat, rounds, ms)` | Play until the playhead is at `beat`, after `rounds` times round the loop. Fails after `ms` of the song (30 s if not given). |
 | `T.wakes(fn, device, ...)` | Run `fn`, and give `true` or `false` for each device: did it make sound then? Each device sleeps through silence first, and a device that wakes runs blocks. It reads no meter. |
-| `T.until_meters_at_rest()` | Wait until no meter of the engine shows a level. A meter falls while the engine plays blocks: the sound of a test before can still show. A loud meter falls for longer than one `T.until_`, so the clock moves block by block for at most 5 s. Then it puts out the held peaks and clip lights of the screen. Use it before a test draws or compares a meter, or waits for the engine to rest. |
+| `T.until_meters_at_rest()` | Wait until no meter of the engine shows a level. A meter falls while the engine plays blocks: the sound of a test before can still show. A loud meter falls for longer than one `T.until_`, so the clock moves block by block for at most 5 s. Then it puts out the held peaks and clip lights of the screen. `T.fresh()` calls it already. Use it again only after the test itself made sound, before it draws or compares a meter, or waits for the engine to rest. |
 | `T.scratch`, `T.scratch_id`, `T.read_file`, `T.write_file` | Files of the test. `T.scratch_id` is a name of the run (digits and a dash) for a file that outlives the run. Never parse `T.scratch`. |
 | `T.home(dir)` | Make `HOME` a folder of the test until it ends (part 4). |
 | `T.expect_screen(name, w, h, opts)` | Compare the screen with a golden file (part 7). |
@@ -100,6 +100,11 @@ A test makes all the state that it reads.
   runner gives back the options of the start of the run after each test.
   `T.fresh()` does not change the options: an option that the test set
   before it stays until the test ends.
+- `T.fresh()` also starts each test with the meters of the engine at
+  rest, on the step backend: the sound of a test before does not show in
+  the next test. Do not call `T.until_meters_at_rest()` at the start of a
+  test. Call it only after the test itself made sound, before it draws or
+  compares a meter.
 - After each file of `tests/`, and after the files of each extension, the
   runner unloads the extensions that the tests loaded and removes the
   hooks, timers and key mappings that test code made. It also puts back

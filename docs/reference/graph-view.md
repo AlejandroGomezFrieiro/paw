@@ -18,13 +18,14 @@ windows while it shows.
   lane with a strip of its own (`:lane.strip`) plays into that strip,
   `#l1`, and the strip plays into the head. The
   project graph does not show automation lanes or producers. At 120 columns and wider, a pane at
-  the right shows the text of the part graph, and `▸` marks the lines of
-  the node under the cursor.
+  the right shows the text of the part graph, and the lines of the node
+  under the cursor show in the color of the cursor.
 
 A wire that no part keeps, such as the default output into the master, is
 dim. The second row of the view gives the path of the cursor: the node,
 the part it listens to (`↯`), the VCAs that move it (`◆`) and where it
-plays (`→`).
+plays (`→`). The right end of the second row gives the gain of the node,
+or the level of a send.
 
 ## Open and close
 
@@ -44,7 +45,7 @@ The motions only move.
 
 | Key | Effect |
 | --- | --- |
-| `h` `l` | Go along the signal: `l` to the node that the cursor node plays into, `h` to a node that plays into it, the nearest row first. On a wire, go to its start and its end. |
+| `h` `l` | Go along the signal: `l` to the node that the cursor node plays into, `h` to a node that plays into it, the nearest row first. On a send or a wire, go to its start and its end. A send and a side-chain are not on the way. |
 | `j` `k` | Go to the next node and the node above in the column. |
 | `w` `b` | Go to the next node and the node before, column by column from the top. A send is a stop after the node that feeds it. |
 | `e` | Go to the last node of the path from the cursor, before the master. |
@@ -113,8 +114,16 @@ A wire between two nodes of different channels gets the converter
 | `paw.graph.export(owner, path)` | The text of the part graph, also written into `path` when it is given. |
 | `paw.graph.import(owner, source, opts)` | Apply a text to the part graph. With `{ file = true }`, `source` is a file. With `{ dry_run = true }`, nothing changes. With `{ force = true }`, a text with an old `rev` applies. |
 
-## The graphical window
+## The mouse
 
-The view marks its cards as the role `graph-node`, the rows of the inserts
-as `graph-port`, and the labels of the sends as `graph-wire`, so the
-graphical window can draw the same graph.
+A click on a card, on the label of a send, on a row of a VCA or on a wire
+puts the cursor there. A click on a line of the text pane puts the cursor
+on its node.
+
+## How paw draws the view
+
+The view gives paw a surface (see [Views and buffers in Lua](lua-views.md#a-surface-of-boxes)):
+each card, send, VCA row and wire is a box, and the signal is the links
+between them. paw draws the surface and moves the cursor over its boxes,
+so `j k h l w b 0 $ gg G` and a click call no Lua. The view makes its
+surface again when the project changes and after its own keys.

@@ -553,6 +553,8 @@ fn the_kernel_reads_an_action_over_boxes_only_with_the_arguments_it_takes() {
         ("a motion", "box.down", Some(BoxAction::Motion(Motion::Down))),
         ("a motion of a kind", "box.next kind=note", Some(BoxAction::Motion(Motion::Next))),
         ("a walk along links of a kind", "box.follow link=audio", Some(BoxAction::Motion(Motion::Follow))),
+        ("a path that ends before a kind", "box.path_end link=audio before=sink", Some(BoxAction::Motion(Motion::PathEnd))),
+        ("an end before on a motion that takes none", "box.next before=sink", None),
         ("a link on a motion that takes none", "box.down link=audio", None),
         ("a beat", "box.at beat=4", Some(BoxAction::Motion(Motion::At(4.0)))),
         ("no beat", "box.at", None),

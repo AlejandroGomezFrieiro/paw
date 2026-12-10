@@ -1,7 +1,7 @@
 //! The pure functions of a surface: the check, the motions over its boxes,
 //! the hit test and the change into cells.
 
-use crate::cells::{Cells, Rect, Style};
+use crate::cells::{BOLD, Cells, Color, Rect, Style};
 use crate::surface::{BoxIndex, Lowered, Motion, Only, Surface, SurfaceBox, SurfaceError, SurfaceLink, reveal};
 use crate::{Axis, Kind, Node, Plane};
 
@@ -50,9 +50,11 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
     let surface = graph();
     let index = BoxIndex::new(&surface);
     let any = Only::default();
-    let cards = Only { kind: Some("card"), link: None };
-    let audio = Only { kind: None, link: Some("audio") };
-    let labels = Only { kind: Some("label"), link: None };
+    let cards = Only { kind: Some("card"), link: None, before: None };
+    let audio = Only { kind: None, link: Some("audio"), before: None };
+    let labels = Only { kind: Some("label"), link: None, before: None };
+    let both = Only { kind: Some("card|label"), link: None, before: None };
+    let bare = Only { kind: Some("car"), link: None, before: None };
     let rows: &[MotionRow] = &[
         (Some(1), Motion::Next, None, any, Some(2), "the next stop of the page"),
         (Some(1), Motion::Next, Some(3), any, Some(4), "three stops on"),
@@ -60,6 +62,9 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
         (Some(5), Motion::Next, None, cards, None, "the label is not a card"),
         (Some(6), Motion::Next, None, cards, None, "from a label after the last card: no card on"),
         (Some(4), Motion::Next, None, labels, Some(6), "from a card: the next label"),
+        (Some(5), Motion::Next, None, both, Some(6), "a set of kinds takes a label after a card"),
+        (Some(6), Motion::Prev, None, both, Some(5), "and a card before a label"),
+        (Some(1), Motion::Next, None, bare, None, "a kind is a whole word"),
         (Some(4), Motion::Prev, Some(9), any, Some(1), "back as far as the page goes"),
         (Some(6), Motion::Prev, None, cards, Some(5), "from a label: the card before it"),
         (Some(1), Motion::Prev, None, labels, None, "from a card before each label: no label back"),
@@ -98,6 +103,55 @@ fn a_motion_goes_to_the_stop_that_its_table_row_names() {
     ];
     for (from, motion, count, only, want, what) in rows {
         assert_eq!(index.motion(&surface, *from, *motion, *count, *only), *want, "{what}: {from:?} {motion:?} {count:?}");
+    }
+}
+
+/// A mix: Bass (1) feeds the master (4) and, through the send label 2,
+/// the bus Reverb (3). Vocal (5) feeds the master and, through the label
+/// 6, Reverb. Reverb and the node 10 feed the master. Node 9 feeds the
+/// nodes 7 and 8, one row above and one row below it. The labels have no
+/// row, and the rect of the label 6 is far from every row.
+fn mix() -> Surface {
+    let on_row = |id: u64, kind: &str, x: f32, row: f64| SurfaceBox { row: Some(row), ..card(id, kind, [x, 0.0, 4.0, 1.0]) };
+    let links = [(1, 4), (1, 2), (2, 3), (5, 4), (5, 6), (6, 3), (3, 4), (9, 7), (9, 8), (10, 4)];
+    Surface {
+        size: [40.0, 60.0],
+        boxes: vec![
+            on_row(1, "card", 0.0, 3.0),
+            card(2, "label", [8.0, 3.0, 4.0, 1.0]),
+            on_row(3, "card", 16.0, 8.0),
+            on_row(4, "sink", 30.0, 4.0),
+            on_row(5, "card", 0.0, 7.0),
+            card(6, "label", [8.0, 40.0, 4.0, 1.0]),
+            on_row(7, "card", 16.0, 2.0),
+            on_row(8, "card", 16.0, 4.0),
+            on_row(9, "card", 0.0, 3.0),
+            on_row(10, "card", 0.0, 4.0),
+        ],
+        links: links.iter().map(|&(from, to)| link(from, to, "audio")).collect(),
+        ..Surface::default()
+    }
+}
+
+#[test]
+fn a_walk_along_the_links_chooses_by_row_and_ends_before_a_kind() {
+    let surface = mix();
+    let index = BoxIndex::new(&surface);
+    let nodes = Only { kind: Some("card|label|sink"), link: Some("audio"), before: Some("sink") };
+    let onto_master = Only { before: None, ..nodes };
+    let rows: &[MotionRow] = &[
+        (Some(1), Motion::PathEnd, None, nodes, None, "the master is the nearest row: the walk ends before it"),
+        (Some(1), Motion::PathEnd, None, onto_master, Some(4), "with no kind to end before, it goes onto the master"),
+        (Some(5), Motion::PathEnd, None, nodes, Some(3), "a send label has the row of its bus: across it, then before the master"),
+        (Some(2), Motion::PathEnd, None, nodes, Some(3), "from a label: to the bus"),
+        (Some(3), Motion::PathStart, None, nodes, Some(5), "back across the label of the nearest row: to Vocal, which nothing feeds"),
+        (Some(2), Motion::PathStart, None, nodes, Some(1), "back from a label to its source"),
+        (Some(3), Motion::PathEnd, None, nodes, None, "the bus feeds only the master: it stays"),
+        (Some(10), Motion::PathEnd, None, nodes, None, "a link to the master is no reason to go to the end of the row"),
+        (Some(9), Motion::Follow, None, nodes, Some(7), "two ends at the same distance: the first link"),
+    ];
+    for (from, motion, count, only, want, what) in rows {
+        assert_eq!(index.motion(&surface, *from, *motion, *count, *only), *want, "{what}: {from:?} {motion:?}");
     }
 }
 
@@ -143,6 +197,30 @@ fn a_geometric_motion_reads_touching_boxes_ties_and_boxes_with_no_row() {
         (1, Motion::Down, Some(3), "two boxes at one distance: the first of the page"),
         (5, Motion::Down, Some(7), "from a box with a row: only boxes with a row, though 6 is nearer"),
         (6, Motion::Down, Some(7), "from a box with no row: the rectangles"),
+    ];
+    for (from, motion, want, what) in rows {
+        assert_eq!(index.motion(&surface, Some(*from), *motion, None, Only::default()), *want, "{what}");
+    }
+}
+
+#[test]
+fn a_geometric_motion_takes_a_stop_in_its_beam_before_a_nearer_stop_out_of_it() {
+    let boxes = vec![
+        card(1, "card", [0.0, 0.0, 8.0, 2.0]),
+        card(2, "card", [10.0, 2.0, 8.0, 2.0]),
+        card(3, "card", [0.0, 5.0, 8.0, 2.0]),
+        card(4, "card", [30.0, 0.0, 4.0, 1.0]),
+        card(5, "card", [20.0, 2.0, 2.0, 2.0]),
+    ];
+    let surface = Surface { size: [40.0, 8.0], boxes, ..Surface::default() };
+    let index = BoxIndex::new(&surface);
+    let rows: &[(u64, Motion, Option<u64>, &str)] = &[
+        (1, Motion::Down, Some(3), "the stop below in the column, though 2 is nearer down"),
+        (3, Motion::Up, Some(1), "the stop above in the column"),
+        (2, Motion::Down, Some(3), "no stop below in its beam: the nearest down"),
+        (1, Motion::Right, Some(4), "the stop on the right in the row, though 2 is nearer"),
+        (2, Motion::Right, Some(5), "in the beam: the least distance"),
+        (4, Motion::Left, Some(1), "the stop on the left in the row"),
     ];
     for (from, motion, want, what) in rows {
         assert_eq!(index.motion(&surface, Some(*from), *motion, None, Only::default()), *want, "{what}");
@@ -304,9 +382,33 @@ fn page() -> Surface {
 fn a_surface_lowers_to_the_cells_of_its_viewport_at_its_scroll_with_the_pinned_nodes_over_it() {
     let mut lowered = Lowered::new(&page(), [12.0, 4.0]);
     let top = ["TITLE       ", " line 0 of  ", " line 1 of  ", " line 2 of  "];
-    assert_eq!(lines(&lowered.cells([0.0, 0.0], Style::default())), top.join("\n"), "at the top");
+    assert_eq!(lines(&lowered.cells([0.0, 0.0], Style::default(), &plain)), top.join("\n"), "at the top");
     let scrolled = ["TITLE       ", " 2 of the p ", " 3 of the p ", " 4 of the p "];
-    assert_eq!(lines(&lowered.cells([5.0, 2.0], Style::default())), scrolled.join("\n"), "five columns on and two rows down");
+    assert_eq!(lines(&lowered.cells([5.0, 2.0], Style::default(), &plain)), scrolled.join("\n"), "five columns on and two rows down");
+}
+
+fn plain(_: &str) -> Style {
+    Style::default()
+}
+
+#[test]
+fn a_node_that_names_a_highlight_group_takes_its_style_under_its_own() {
+    let red = Some(Color::Indexed(1));
+    let blue = Some(Color::Indexed(4));
+    let mut warn = run("warn", 0.0, 0.0, "w");
+    warn.hl = Some("Warn".into());
+    let mut own = run("own", 1.0, 0.0, "o");
+    own.hl = Some("Warn".into());
+    own.style = Style { fg: blue, on: BOLD, ..Style::default() };
+    let surface = Surface { size: [2.0, 1.0], root: vec!["warn".into(), "own".into()], nodes: vec![warn, own], ..Surface::default() };
+    let mut lowered = Lowered::new(&surface, [2.0, 1.0]);
+    let groups = |group: &str| if group == "Warn" { Style { fg: red, bg: red, ..Style::default() } } else { Style::default() };
+    let cells = lowered.cells([0.0, 0.0], Style::default(), &groups);
+    let look = |cell: &crate::cells::Cell| (cell.fg, cell.bg, cell.attrs);
+    assert_eq!(look(&cells.cells[0]), (Color::Indexed(1), Color::Indexed(1), 0), "the style of the group");
+    assert_eq!(look(&cells.cells[1]), (Color::Indexed(4), Color::Indexed(1), BOLD), "its own style over the group");
+    let cells = lowered.cells([0.0, 0.0], Style::default(), &plain);
+    assert_eq!(look(&cells.cells[0]), (Color::Default, Color::Default, 0), "a new style of the group, at the next draw");
 }
 
 #[test]

@@ -34,6 +34,9 @@ local record M
     width: integer
     ctx: Context
     errors: {string}
+    view: string
+    window: integer
+    marks: {Mark}
   end
   row: function(name: string, spec: Row): Row
   remove: function(name: string)
@@ -41,11 +44,12 @@ local record M
   set: function(name: string, patch: contracts.RulerPatch)
   time: function(): Context
   places: function(ctx: Context): {M.Place}, integer
-  compose: function(places: {M.Place}, ctx: Context, width: integer): M.Composition
+  compose: function(places: {M.Place}, ctx: Context, width: integer, view: string, window: integer): M.Composition
+  placed: function(comp: M.Composition): {M.Placed}
   paint: function(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
   at: function(comp: M.Composition, y: integer, x: number): M.Placed
+  label_spans: function(comp: M.Composition, y: integer): {{integer, integer}}
   describe: function(comp: M.Composition, x: integer): contracts.Description
-  relative: function(bar: integer, beat: number): integer
   bar_number: function(bar: integer): integer
   bars_of: function(from: number, to: number): integer, integer
   loop_text: function(from: number, to: number, on: boolean): string

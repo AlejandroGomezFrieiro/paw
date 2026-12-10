@@ -1589,7 +1589,8 @@ local function draw_ruler(
   ctx.axis, ctx.left, ctx.right = song, song.scroll, song.scroll + span
   buf:fill(0, top, w, f.ruler_lines, " ", "Ruler")
   buf:hit(0, top, w, f.ruler_lines, {kind = "ruler"})
-  local comp = paw.ruler.compose(f.places, ctx, tw)
+  local win = roll_window.window()
+  local comp = paw.ruler.compose(f.places, ctx, tw, "pianoroll", win and win.id or 0)
   paw.ruler.paint(buf:sub(keys, top, tw, f.ruler_lines), buf:sub(0, top, keys, f.ruler_lines), comp)
   for _, place in ipairs(f.places) do
     if place.row.name == "chords" then
@@ -1928,15 +1929,6 @@ end
 --- the window, the cursor over them and the playhead (`paw.api.roll_paint`).
 --- Gives the notes that it drew, for their hits; nil when the view draws
 --- the window, with the reason in `kernel_declined`.
-local record Clipped
-  x: integer
-  y: integer
-  cx: integer
-  cy: integer
-  cw: integer
-  ch: integer
-end
-
 local function kernel_roll(
   self: PianoRoll,
   buf: Buf,
@@ -1958,7 +1950,7 @@ local function kernel_roll(
     return nil
   end
   local g = f.geometry
-  local b = buf as Clipped
+  local b = buf
   local names: {types.KeyName} = {}
   for pitch, name in pairs(paw.plugins.key_names(c.part)) do
     names[#names + 1] = {pitch = pitch, name = name}

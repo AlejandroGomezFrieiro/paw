@@ -1,4 +1,4 @@
-▌ Graph  project  5 strips, 2 buses, 1 VCA                     Bass gain 0.0 dB
+▌ Graph  project  5 strips, 2 buses, 1 VCA
  ╭─ Bass · strip #NNNN ────────────────────────────────────────────────╮
  │ Role     strip, the head of Bass                                    │
 ╭│ Inserts  Synth, Compressor (key Kick)                               │

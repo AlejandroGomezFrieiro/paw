@@ -31,9 +31,11 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
+local type LayoutModule = require("paw.layout")
 
 local record Paw is partial.Paw
   ui: UiModule
+  layout: LayoutModule
 end
 local paw = (_G as {string: Paw}).paw
 
@@ -48,6 +50,18 @@ function M.set(view: string, surface: types.Surface)
   local ok, err = pcall(api.surface_set, view, surface) as (boolean, string)
   if not ok then
     error((tostring(err):match("^[^\n]*"):gsub("^runtime error: ", "")), 2)
+  end
+end
+
+--- Make the surface of the window `win` now, at the size of the window,
+--- when paw has none of that size: an action over the boxes that Lua
+--- runs before the first frame of the window then finds them. A maker
+--- must not call it, and must not call `view:go`: paw refuses with an
+--- error, and the window shows it.
+function M.ready(win: contracts.Window)
+  local place = paw.ui.arrange().nodes[win as LayoutModule.Node]
+  if place and win.view then
+    api.surface_make(win.id, win.view, place.w, place.h)
   end
 end
 
@@ -80,10 +94,21 @@ function M.shows(name: string): boolean
   return maker(paw.ui.views:get(name) as contracts.View) ~= nil or api.surface_pushed(name)
 end
 
+--- The window of the number `id`, if a tab shows it.
+local function window_of(id: integer): contracts.Window
+  for _, win in ipairs(paw.layout.windows()) do
+    if win.id == id then
+      return win
+    end
+  end
+  return nil
+end
+
 --- The surface that the maker of the view `name` gives the window
 --- `window` of `width` by `height` cells (`paw._kernel.surface`), or the
 --- error of the maker as a string. One value: the call of the kernel
---- keeps no value after a nil.
+--- keeps no value after a nil. A view with a state for each window reads
+--- the state of that window.
 --- @internal
 function M.make(name: string, window: integer, width: integer, height: integer): types.Surface | string
   local view = paw.ui.views:get(name) as contracts.View
@@ -91,8 +116,19 @@ function M.make(name: string, window: integer, width: integer, height: integer):
   if not make then
     return "the view " .. name .. " has no maker of a surface"
   end
-  local ok, result = pcall(make, view, {window = window, width = width, height = height})
-    as (boolean, types.Surface | string)
+  local ctx: contracts.SurfaceContext = {window = window, width = width, height = height}
+  local function call(): types.Surface
+    return make(view, ctx)
+  end
+  local win = window_of(window)
+  local ok, result = pcall(
+    function(): types.Surface
+      if win then
+        return paw.layout.within(win as LayoutModule.Node, call)
+      end
+      return call()
+    end
+  ) as (boolean, types.Surface | string)
   if not ok then
     return tostring(result)
   end

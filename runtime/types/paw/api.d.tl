@@ -15,6 +15,8 @@ local record api
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
    arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+   arrange_head_keep: function(window: integer, drawn: types.ArrangeHeadDrawn): boolean
+   arrange_heads: function(window: integer, clip: types.PaintRect, heads: {types.ArrangeHead}): {integer}
    arrange_moved: function(window: integer, moved: types.MovedCursor): types.PaintedWindow
    arrange_over: function(window: integer, labels: {{integer}}, follow: boolean, live: boolean): integer
    arrange_paint: function(window: types.PaintWindow, live: boolean): types.PaintedWindow
@@ -596,6 +598,10 @@ local record api
    rpc_clients: function(): {integer}
    rpc_push: function(client: integer, event: string, payload: any): boolean
    rpc_version: function(): integer
+   ruler_compose: function(view: string, window: integer, ask: types.RulerAsk, time: types.WindowTime)
+   ruler_label_spans: function(view: string, window: integer, y: integer): {{integer}}
+   ruler_paint: function(view: string, window: integer, area: types.PaintRect, clip: types.PaintRect)
+   ruler_placed: function(view: string, window: integer): {types.PlacedOut}
    runtime_file: function(path: string): string
    scene_begin: function(w: number, h: number)
    scene_blob: function(client: integer, key: string): {types.CanvasOp}
@@ -660,6 +666,7 @@ local record api
    surface_cursor: function(window: integer): integer
    surface_cursor_set: function(window: integer, id: integer): boolean
    surface_forget: function(view: string)
+   surface_make: function(window: integer, view: string, width: integer, height: integer)
    surface_pushed: function(view: string): boolean
    surface_select: function(window: integer, ids: {integer})
    surface_set: function(view: string, surface: types.Surface)
