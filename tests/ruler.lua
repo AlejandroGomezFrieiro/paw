@@ -140,3 +140,84 @@ test("ruler-everything: the playhead on a tempo mark shows its cap and keeps the
   T.eq(cells[column], "▼", "the cap on the sign's column:\n" .. table.concat(cells))
   T.eq(table.concat(cells, "", column + 1, column + 2), "90", "the value next to it")
 end)
+
+--- The frame of the arrange view `w` by 24 with the ruler of the
+--- compositor of Lua, then with the ruler of the kernel.
+local function both_rulers(w)
+  paw.ruler.kernel = false
+  local lua = paw.api.ui_frame_snapshot(w, 24)
+  paw.ruler.kernel = true
+  local kernel = paw.api.ui_frame_snapshot(w, 24)
+  return lua, kernel
+end
+
+local function load_sections()
+  paw.ext.load("extensions/sections")
+  local sections = require("sections")
+  sections.add("Intro", 0)
+  sections.add("A verse with a long name", 12)
+  T.after(function()
+    if paw.ext.loaded.sections then paw.ext.unload("sections") end
+  end)
+end
+
+test("the ruler of the kernel is the ruler of Lua, cell for cell", function()
+  T.after(function() paw.ruler.kernel = true end)
+  local rows = {
+    { "the default ruler" },
+    { "sections", setup = load_sections },
+    {
+      "a loop",
+      setup = function()
+        paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 8, 20, true
+      end,
+    },
+    {
+      "a loop that is off",
+      setup = function()
+        paw.transport.loop_start, paw.transport.loop_end = 8, 20
+      end,
+    },
+    { "a time selection", keys = "v6l" },
+    { "a tempo change", setup = function() paw.api.tempo_set(8, 90) end },
+    { "a meter change", setup = function() paw.api.signature_set(12, 3, 4) end },
+    { "a zoom", keys = "zizi" },
+    { "a zoom out", keys = "zozo" },
+    { "a scroll", keys = "3zl" },
+    { "relativebar", keys = "8l", setup = function() paw.opt.relativebar = true end },
+    { "a narrow window", w = 50 },
+    { "ruler-everything", setup = function() everything(T) end },
+    {
+      "ruler-everything at zoom 2",
+      setup = function()
+        everything(T)
+        paw.opt.zoom = 2
+      end,
+    },
+    {
+      "ruler-everything at zoom 1/2",
+      setup = function()
+        everything(T)
+        paw.opt.zoom = 0.5
+      end,
+    },
+    {
+      "ruler-everything in a subproject",
+      keys = ":narrow Verse<CR>:scope.write! Bridge<CR>",
+      setup = function() everything(T) end,
+    },
+  }
+  for _, row in ipairs(rows) do
+    T.start({ parts = { { name = "Keys", clips = { { start = 0, length = 16 } } }, { name = "Bass" } } })
+    paw.opt.zoom, paw.opt.relativebar = 1, false
+    paw.transport.loop_enabled = false
+    if row.setup then row.setup() end
+    if row.keys then T.keys(row.keys) end
+    T.settle()
+    local lua, kernel = both_rulers(row.w or 100)
+    T.eq(kernel.text, lua.text, row[1] .. ": the text")
+    T.eq(kernel.cells, lua.cells, row[1] .. ": the cells")
+    T.keys("<Esc>")
+    paw.keymap.feed("<Esc>zw")
+  end
+end)

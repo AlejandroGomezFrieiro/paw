@@ -49,6 +49,7 @@ const API: &[(&str, &str)] = &[
     ("roll.rs", include_str!("../../paw-core/src/api/roll.rs")),
     ("roll_paint.rs", include_str!("../../paw-core/src/api/roll_paint.rs")),
     ("rows.rs", include_str!("../../paw-core/src/api/rows.rs")),
+    ("ruler.rs", include_str!("../../paw-core/src/api/ruler.rs")),
     ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
     ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
     ("surface.rs", include_str!("../../paw-core/src/api/surface.rs")),

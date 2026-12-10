@@ -140,19 +140,39 @@ impl<'a> TimeAxis<'a> {
         out
     }
 
+    /// Whether `beat` is inside a closed time fold, not at its edges.
+    pub(crate) fn folded(&self, beat: f64) -> bool {
+        self.folds.iter().any(|&Jump(from, to, _)| beat > from + 1e-9 && beat < to - 1e-9)
+    }
+
+    /// Whether column `x` shows a closed time fold: its cells start in the
+    /// cell of its first beat.
+    pub(crate) fn fold_at(&self, x: i32) -> bool {
+        self.folds.iter().any(|&Jump(from, _, width)| {
+            let x0 = self.x_of(from);
+            x >= x0 && f64::from(x - x0) < (width * self.zoom).round()
+        })
+    }
+
     /// The bar lines and the beat lines that `width` columns show, as
     /// `paw.draw.grid_lines` gives them: each beat, and whether a bar
     /// starts there. None inside a time fold. `bars` is the map that the
     /// window counts its bars in, and the beat of that map at beat 0 of
     /// the window (`WindowClock::bars`).
-    pub(crate) fn grid_lines(&self, (map, origin): (&TempoMap, f64), width: i32) -> Vec<(f64, bool)> {
+    pub(crate) fn grid_lines(&self, bars: (&TempoMap, f64), width: i32) -> Vec<(f64, bool)> {
+        self.numbered_lines(bars, width).into_iter().map(|(beat, bar)| (beat, bar.is_some())).collect()
+    }
+
+    /// The lines of [`grid_lines`](Self::grid_lines), each with the number
+    /// of its bar (from 1) on a bar line.
+    pub(crate) fn numbered_lines(&self, (map, origin): (&TempoMap, f64), width: i32) -> Vec<(f64, Option<i64>)> {
         let last = self.beat_of(f64::from(width)) + EDGE;
         let mut lines = Vec::new();
         for (from, to) in self.unfolded(self.left, last) {
             map.lines(from + origin - 1e-9, to + origin + 1e-9, |line| {
                 let beat = line.beat - origin;
                 if beat >= from - 1e-9 && beat < to - 1e-9 {
-                    lines.push((beat, line.index == 0));
+                    lines.push((beat, (line.index == 0).then(|| line.bar.saturating_add(1))));
                 }
                 true
             });

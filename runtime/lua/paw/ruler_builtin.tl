@@ -35,18 +35,6 @@ end
 
 -- The bars and the beats ------------------------------------------------------------------
 
---- Whether the bars row has a line of the song's bars (`@9`) under the
---- bars of the window's scope: in a scope with time whose bars count
---- from 1 (`scopebars=local`) and are not the song's. A region scope counts
---- from its first bar (`bar_offset`); a subproject counts from where its
---- block plays in the song (`origin`).
-local function shows_song_bars(): boolean
-  if opt.scopebars == "song" or not paw.scope.span() then
-    return false
-  end
-  return paw.scope.bar_offset() ~= 0 or paw.scope.origin() ~= 0
-end
-
 --- The bar lines in sight with a number: every bar, or one bar in
 --- `every` when the bars are too narrow for their numbers.
 local function labelled_bars(ctx: Context): {DrawModule.GridLine}
@@ -67,16 +55,17 @@ end
 ruler.row(
   "bars",
   {
+    kernel = "bars",
     priority = 10,
     glyphs = {ahead = "", behind = ""},
     styles = {bar = "RulerBar", cursor = "RulerBarCursor", relative = "RulerBarRelative"},
-    height = function(_: Context): integer return shows_song_bars() and 2 or 1 end,
+    height = function(_: Context): integer return ruler.song_bars() and 2 or 1 end,
     marks = function(ctx: Context): {Mark}
       local g, s = ctx.glyphs, ctx.styles
       local cursor = paw.cursor.beat
       local here_bar = paw.time.bar_of(cursor)
       local out: {Mark} = {}
-      local song = shows_song_bars()
+      local song = ruler.song_bars()
       local last_song: integer
       for _, line in ipairs(labelled_bars(ctx)) do
         local bar = ruler.bar_number(line.bar)
@@ -123,6 +112,7 @@ ruler.row(
   "beats",
   {
     over = "bars",
+    kernel = "beats",
     priority = 1,
     glyphs = {},
     styles = {tick = "RulerTick"},

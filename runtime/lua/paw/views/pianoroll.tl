@@ -1583,7 +1583,8 @@ local function draw_ruler(
   ctx.axis, ctx.left, ctx.right = song, song.scroll, song.scroll + span
   buf:fill(0, top, w, f.ruler_lines, " ", "Ruler")
   buf:hit(0, top, w, f.ruler_lines, {kind = "ruler"})
-  local comp = paw.ruler.compose(f.places, ctx, tw)
+  local win = roll_window.window()
+  local comp = paw.ruler.compose(f.places, ctx, tw, "pianoroll", win and win.id or 0)
   paw.ruler.paint(buf:sub(keys, top, tw, f.ruler_lines), buf:sub(0, top, keys, f.ruler_lines), comp)
   for _, place in ipairs(f.places) do
     if place.row.name == "chords" then

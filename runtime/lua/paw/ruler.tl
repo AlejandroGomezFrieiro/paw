@@ -36,11 +36,13 @@ local registry = require("paw.registry")
 local marks = require("paw.extmarks")
 local util = require("paw.util")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type TempoModule = require("paw.tempo")
 local type objects = require("paw.objects")
 local type FoldsModule = require("paw.folds")
 local type CursorModule = require("paw.cursor")
+local type DrawModule = require("paw.draw")
 
 local type Row = contracts.RulerRow
 local type Mark = contracts.RulerMark
@@ -51,6 +53,7 @@ local type Namespace = contracts.RulerNamespace
 --- the song come before a scope's bar 1, and the time of the scope.
 local record Scope
   bar_offset: function(): integer
+  origin: function(): number
   span: function(): number, number
 end
 local record Paw is partial.Paw
@@ -59,6 +62,7 @@ local record Paw is partial.Paw
   time: objects.Time
   folds: FoldsModule
   cursor: CursorModule
+  draw: DrawModule
 end
 local paw = (_G as {string: Paw}).paw
 local opt = options.opt
@@ -69,6 +73,10 @@ local record M
   rows: registry.Registry<Row>
   --- Where the user sent the marks of a namespace (`route`), by its name.
   routes: {string: string}
+  --- The kernel composes and paints the ruler (`paw.api.ruler_compose`).
+  --- Only the parity tests turn it off: then the compositor of this
+  --- module does it, as the kernel does.
+  kernel: boolean
 
   --- The lines of a row on the ruler: its first line from the top of the
   --- ruler (`y`) and how many (`h`).
@@ -100,17 +108,24 @@ local record M
 
   --- A frame of the ruler: the rows' places, each mark in sight, the
   --- width in columns, the context of time it was made in, and the
-  --- errors of the rows and the namespaces that failed.
+  --- errors of the rows and the namespaces that failed. A ruler that the
+  --- kernel composed has the view and the window that the kernel keeps it
+  --- by and the marks of Lua that it was given, and no `placed`:
+  --- `M.placed` reads them from the kernel.
   record Composition
     places: {Place}
     placed: {Placed}
     width: integer
     ctx: Context
     errors: {string}
+    view: string
+    window: integer
+    marks: {Mark}
   end
 end
 
 M.routes = {}
+M.kernel = true
 
 local function has(list: {string}, value: string): boolean
   for _, v in ipairs(list) do
@@ -227,6 +242,7 @@ function M.set(name: string, patch: contracts.RulerPatch)
       height = r.height,
       draw = r.draw,
       over = r.over,
+      kernel = r.kernel,
       after = r.after,
       hidden = r.hidden,
       priority = patch.priority or r.priority,
@@ -587,9 +603,8 @@ local function place_line(list: {M.Placed}, width: integer, blocked: function(x:
   end
 end
 
---- Compose the ruler of a window: the marks in sight of each row in
---- `places`, each in its column of `ctx.axis`, `width` columns wide.
-function M.compose(places: {M.Place}, ctx: Context, width: integer): M.Composition
+--- The ruler of a window as this module composes it (`M.kernel` off).
+local function lua_compose(places: {M.Place}, ctx: Context, width: integer): M.Composition
   local ax = ctx.axis
   local comp: M.Composition = {places = places, placed = {}, width = width, ctx = ctx, errors = {}}
   local index: {string: M.Place} = {}
@@ -664,10 +679,155 @@ function M.compose(places: {M.Place}, ctx: Context, width: integer): M.Compositi
   return comp
 end
 
---- Draw a composition on `buf`, the ruler's lines over the timeline, and
---- the rows that draw themselves, with `header` (the ruler's lines over
---- the part headers) for their headers.
-function M.paint(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
+--- Whether the bars row has a line of the song's bars (`@9`) under the
+--- bars of the window's scope: in a scope with time whose bars count
+--- from 1 (`scopebars=local`) and are not the song's. A region scope counts
+--- from its first bar (`bar_offset`); a subproject counts from where its
+--- block plays in the song (`origin`).
+function M.song_bars(): boolean
+  if opt.scopebars == "song" or not paw.scope.span() then
+    return false
+  end
+  return paw.scope.bar_offset() ~= 0 or paw.scope.origin() ~= 0
+end
+
+--- The row `bars` that the kernel makes, on its place: its glyphs, styles
+--- and priority, and what the numbers of `relativebar` and of the song's
+--- bars read.
+local function kernel_bars(r: Row, place: M.Place): types.BarsRow
+  local g, s = r.glyphs or {}, r.styles or {}
+  return {
+    y = place.y,
+    song = M.song_bars() and place.y + math.min(1, place.h - 1) or nil,
+    priority = r.priority,
+    ahead = g.ahead or "",
+    behind = g.behind or "",
+    bar = s.bar,
+    cursor = s.cursor,
+    relative = s.relative,
+    relativebar = opt.relativebar as boolean,
+    bar_offset = paw.scope and paw.scope.bar_offset() or 0,
+    cursor_beat = paw.cursor.beat,
+  }
+end
+
+--- The row `beats` that the kernel makes, over the line of `place`.
+local function kernel_beats(r: Row, place: M.Place): types.BeatsRow
+  return {
+    y = place.y,
+    priority = r.priority,
+    tick = (r.glyphs or {}).tick or paw.draw.g.tick,
+    style = (r.styles or {}).tick,
+  }
+end
+
+--- The ruler of a window as the kernel composes it, kept by its view and
+--- window: the
+--- marks of the rows and the namespaces of Lua, each on its line, and the
+--- rows that the kernel makes.
+local function kernel_compose(
+  places: {M.Place}, ctx: Context, width: integer, view: string, window: integer
+): M.Composition
+  local ax = ctx.axis
+  local comp: M.Composition = {
+    places = places, width = width, ctx = ctx, errors = {}, view = view, window = window, marks = {}
+  }
+  local given, lines = comp.marks, {}
+  local ask: types.RulerAsk = {
+    width = width,
+    left = ax.scroll,
+    zoom = ax.zoom,
+    folds = ax.jumps,
+    to = ctx.to,
+    lines = lines,
+    errors = comp.errors,
+  }
+  local index: {string: M.Place} = {}
+  for _, place in ipairs(places) do
+    index[place.row.name] = place
+  end
+  local function add(m: Mark, place: M.Place)
+    given[#given + 1] = m
+    lines[#lines + 1] = place.y + math.min(math.max(0, m.line or 0), place.h - 1)
+  end
+  for _, r in ipairs(shown_rows(ctx)) do
+    local place = index[r.over or r.name]
+    if place and r.kernel == "bars" then
+      ask.bars = kernel_bars(r, place)
+    elseif place and r.kernel == "beats" then
+      ask.beats = kernel_beats(r, place)
+    elseif place and r.marks then
+      local ok, list = pcall(r.marks, own(ctx, r.glyphs, r.styles)) as (boolean, {Mark} | string)
+      if ok and list is {Mark} then
+        for _, m in ipairs(list) do
+          m.priority = m.priority or r.priority or 0
+          add(m, place)
+        end
+      elseif not ok then
+        comp.errors[#comp.errors + 1] = r.name .. ": " .. tostring(list)
+      end
+    end
+  end
+  for _, ns in pairs(marks.namespaces:entries()) do
+    local list, err = namespace_marks(ns, ctx)
+    comp.errors[#comp.errors + 1] = err
+    for _, m in ipairs(list) do
+      local _, target = target_of(ns, m)
+      local place = index[target]
+      if place then
+        m.priority = m.priority or ns.priority
+        add(m, place)
+      end
+    end
+  end
+  ask.marks = given as {types.RulerMark}
+  api.ruler_compose(view, window, ask, paw.time.window())
+  return comp
+end
+
+--- Compose the ruler of a window: the marks in sight of each row in
+--- `places`, each in its column of `ctx.axis`, `width` columns wide. The
+--- kernel keeps it for the window `window` (0 for none) of the view `view`.
+function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string, window: integer): M.Composition
+  if M.kernel then
+    return kernel_compose(places, ctx, width, view, window)
+  end
+  return lua_compose(places, ctx, width)
+end
+
+--- The marks in sight of a composition, each as the compositor placed it.
+function M.placed(comp: M.Composition): {M.Placed}
+  if comp.placed then
+    return comp.placed
+  end
+  local names: {integer: string} = {}
+  for _, place in ipairs(comp.places) do
+    for y = place.y, place.y + place.h - 1 do
+      names[y] = place.row.name
+    end
+  end
+  local out: {M.Placed} = {}
+  for i, p in ipairs(api.ruler_placed(comp.view, comp.window)) do
+    out[i] = {
+      mark = p.mark and comp.marks[p.mark] or p.made as Mark,
+      row = names[p.y],
+      y = p.y,
+      x = p.x,
+      x0 = p.x0,
+      x1 = p.x1,
+      top = p.top,
+      sign = p.sign,
+      inline = p.inline,
+      label = p.label,
+    }
+  end
+  comp.placed = out
+  return out
+end
+
+--- The marks and the errors of a composition that this module made, on
+--- `buf`.
+local function lua_paint(buf: contracts.Buf, comp: M.Composition)
   -- The stretches, lower priority first, so that the higher one is on top.
   local ranges: {M.Placed} = {}
   for _, p in ipairs(comp.placed) do
@@ -710,6 +870,32 @@ function M.paint(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
   if #comp.errors > 0 then
     buf:text(0, 0, util.fit(table.concat(comp.errors, " · "), buf.width), "Error")
   end
+end
+
+--- The cells of the screen that a buffer may draw on (paw/buf.tl).
+local record Clipped
+  x: integer
+  y: integer
+  width: integer
+  height: integer
+  cx: integer
+  cy: integer
+  cw: integer
+  ch: integer
+end
+
+--- Draw a composition on `buf`, the ruler's lines over the timeline, and
+--- the rows that draw themselves, with `header` (the ruler's lines over
+--- the part headers) for their headers.
+function M.paint(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
+  if comp.view then
+    local b = buf as Clipped
+    api.ruler_paint(
+      comp.view, comp.window, {x = b.x, y = b.y, w = b.width, h = b.height}, {x = b.cx, y = b.cy, w = b.cw, h = b.ch}
+    )
+  else
+    lua_paint(buf, comp)
+  end
   -- The rows that draw themselves.
   for _, place in ipairs(comp.places) do
     local r = place.row
@@ -731,7 +917,7 @@ end
 --- that shows there first, else the stretch of time there.
 function M.at(comp: M.Composition, y: integer, x: number): M.Placed
   local stretch: M.Placed
-  for _, p in ipairs(comp and comp.placed or {}) do
+  for _, p in ipairs(comp and M.placed(comp) or {}) do
     if p.y == y and x >= p.x0 and x < p.x1 then
       if p.mark.to then
         stretch = stretch or p
@@ -752,7 +938,7 @@ function M.describe(comp: M.Composition, x: integer): contracts.Description
   end
   local list: {M.Placed} = {}
   local telling = false
-  for _, p in ipairs(comp.placed) do
+  for _, p in ipairs(M.placed(comp)) do
     local m = p.mark
     local here = m.to and x >= p.x0 and x < p.x1 or (not m.to and p.x == x)
     if here then

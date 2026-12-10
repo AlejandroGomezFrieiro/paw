@@ -66,12 +66,14 @@ functions! {
     }
     /// Forget the row maps of the window `window`, which closed, the
     /// scopes of the keys of its heads, the paint that the painter kept of
-    /// it for a move of the cursor, and the heads that the view drew in it.
+    /// it for a move of the cursor, the heads that the view drew in it, and
+    /// its ruler.
     fn row_map_forget(_, sh, window: WindowId) -> () {
         sh.rows.borrow_mut().forget(window);
         sh.keymap.borrow_mut().heads.forget(window);
         sh.screen.kept_paint.borrow_mut().remove(&window);
         sh.screen.painter.borrow_mut().lua.forget_window(window);
+        sh.screen.rulers.borrow_mut().retain(|&(_, shown), _| shown != window);
         Ok(())
     }
 }

@@ -1203,6 +1203,7 @@ local record contracts
   record RulerRow
     name: string
     marks: function(ctx: RulerContext): {RulerMark}
+    kernel: string
     height: function(ctx: RulerContext): integer
     draw: function(ctx: RulerContext)
     over: string

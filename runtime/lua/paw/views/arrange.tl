@@ -2017,7 +2017,7 @@ local function draw_ruler(self: Arrange, F: Frame)
     end
     return false
   end
-  self.geometry.ruler = paw.ruler.compose(L.places, ctx, tw)
+  self.geometry.ruler = paw.ruler.compose(L.places, ctx, tw, "arrange", F.window or 0)
   paint_ruler(F, self.geometry.ruler)
   draw_bands(F)
 end
@@ -3198,7 +3198,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     return false
   end
   L.time.cursor = F.cursor_beat
-  self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw)
+  self.geometry.ruler = paw.ruler.compose(L.places, L.time, L.tw, "arrange", F.window or 0)
   paint_ruler(F, self.geometry.ruler)
   draw_scope_edges(F, paw.scope.span())
   time_folds_ruler(F)

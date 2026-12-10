@@ -766,6 +766,33 @@ local record schema
     why: base.BakeWhy
   end
 
+  --- The row `bars` as its row in Lua gives it: its line, the line of the
+  --- song's bars when the scope counts its own (`song`), its priority, its
+  --- glyphs and styles, the numbers of `relativebar`, the bars of the song
+  --- before bar 1 of the scope, and the beat of the cursor.
+  record BarsRow
+    ahead: string
+    bar: string
+    bar_offset: integer
+    behind: string
+    cursor: string
+    cursor_beat: number
+    priority: number
+    relative: string
+    relativebar: boolean
+    song: integer
+    y: integer
+  end
+
+  --- The row `beats`: the line of the bars it is over, its priority, its
+  --- tick and the style of the tick.
+  record BeatsRow
+    priority: number
+    style: string
+    tick: string
+    y: integer
+  end
+
   --- What the kernel keeps of a binding.
   record Binding
     --- The command line that the binding runs, when it is a plain command
@@ -3641,6 +3668,22 @@ local record schema
     y: integer
   end
 
+  --- A mark as the compositor placed it, as Lua reads it: the mark of Lua
+  --- (its index in the list that the view gave, from 1) or the mark that the
+  --- kernel made, and where it went.
+  record PlacedOut
+    inline: boolean
+    label: string
+    made: RulerMark
+    mark: integer
+    sign: boolean
+    top: boolean
+    x: integer
+    x0: integer
+    x1: integer
+    y: integer
+  end
+
   --- A window, or a row along the bottom, where it is on the screen.
   record PlacedWindow
     --- What it has along its edge, in its own area: a rule in its left
@@ -4341,6 +4384,49 @@ local record schema
     map: RowMap
     --- Another serial is another map.
     serial: integer
+  end
+
+  --- What a view gives to compose its ruler: the time axis (`left`, `zoom`
+  --- and the closed time folds as `[from, to, width in beats of the view]`),
+  --- the columns of the ruler, the end of the time of the scope, the marks of
+  --- Lua with the line of each (`lines`), the rows that the kernel makes, the
+  --- time of the window, and the errors of the rows and namespaces of Lua.
+  record RulerAsk
+    bars: BarsRow
+    beats: BeatsRow
+    errors: {string}
+    folds: {{number}}
+    left: number
+    lines: {integer}
+    marks: {RulerMark}
+    to: number
+    width: integer
+    zoom: number
+  end
+
+  --- A mark of the ruler (`contracts.RulerMark`): a sign and a label at a
+  --- beat of the window, or a stretch of time with `to` that colors its
+  --- cells. `y` is its line of the ruler. The kernel gives `kind` and `text`
+  --- to the marks that it makes, for `K`.
+  record RulerMark
+    beat: number
+    edge: boolean
+    id: number
+    kind: string
+    label: string
+    label_style: string
+    --- The namespace and the id of the mark: the order of two marks of
+    --- one priority.
+    ns: string
+    priority: number
+    --- The styles that a text over this stretch takes, by its own style.
+    restyle: {string: string}
+    sign: string
+    soft: boolean
+    style: string
+    text: string
+    to: number
+    whole: boolean
   end
 
   --- A message of a built-in command, with its level.
@@ -5393,6 +5479,8 @@ local record schema
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
     type Bake = Bake
+    type BarsRow = BarsRow
+    type BeatsRow = BeatsRow
     type Binding = Binding
     type BlockFold = BlockFold
     type Bound = Bound
@@ -5593,6 +5681,7 @@ local record schema
     type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
     type PlacedNode = PlacedNode
+    type PlacedOut = PlacedOut
     type PlacedWindow = PlacedWindow
     type Placement = Placement
     type Played = Played
@@ -5642,6 +5731,8 @@ local record schema
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead
+    type RulerAsk = RulerAsk
+    type RulerMark = RulerMark
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

@@ -1846,9 +1846,13 @@ local record contracts
   --- give none, and `glyphs` and `styles` are what it draws with
   --- (`paw.ruler.set`). `after` names the row that it goes after in
   --- `paw.opt.rulerrows` when it is added; `hidden` keeps it out.
+  --- `kernel` names the row of paw whose marks the kernel makes (`bars`,
+  --- `beats`); its `marks` serve only the compositor of Lua, which the
+  --- parity tests use.
   record RulerRow
     name: string
     marks: function(ctx: RulerContext): {RulerMark}
+    kernel: string
     height: function(ctx: RulerContext): integer
     draw: function(ctx: RulerContext)
     over: string

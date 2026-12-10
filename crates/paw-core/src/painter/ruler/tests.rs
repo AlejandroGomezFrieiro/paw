@@ -1,0 +1,119 @@
+use paw_types::TempoMap;
+
+use super::*;
+use crate::model::nest::Timing;
+
+/// The text of one line of a ruler after its paint.
+fn text_of(composition: &Composition, y: i32) -> String {
+    let mut cells = vec![' '; usize::try_from(composition.width).unwrap_or(0)];
+    for op in composition.paint() {
+        if let RulerOp::Text { x, y: line, text, .. } = op
+            && line == y
+        {
+            for (at, ch) in (x..).zip(text.chars()) {
+                if let Some(cell) = usize::try_from(at).ok().and_then(|at| cells.get_mut(at)) {
+                    *cell = ch;
+                }
+            }
+        }
+    }
+    cells.into_iter().collect::<String>().trim_end().to_owned()
+}
+
+/// A mark at `beat` with a sign or a label of `priority`, changed by
+/// `with`.
+fn mark(beat: f64, sign: Option<&str>, label: Option<&str>, priority: f64, with: fn(&mut RulerMark)) -> RulerMark {
+    let mut mark = RulerMark { beat, sign: sign.map(str::to_owned), label: label.map(str::to_owned), priority, ..RulerMark::default() };
+    with(&mut mark);
+    mark
+}
+
+fn plain(_: &mut RulerMark) {}
+
+fn soft(mark: &mut RulerMark) {
+    mark.soft = true;
+}
+
+fn edge(mark: &mut RulerMark) {
+    mark.soft = true;
+    mark.edge = true;
+}
+
+fn whole(mark: &mut RulerMark) {
+    mark.whole = true;
+}
+
+/// The 4/4 map of the song from beat 0.
+fn song() -> TempoMap {
+    TempoMap::constant(120.0, 4, 4)
+}
+
+/// The marks on line 0 of a ruler `width` columns wide, one column a
+/// beat, with the scope's end at `to`.
+fn compose(marks: Vec<RulerMark>, width: i32, to: Option<f64>) -> Composition {
+    let song = song();
+    let clock = Clock { bars: (&song, 0.0), timing: Timing::Shift(0.0), song: &song };
+    let lines = vec![0; marks.len()];
+    let ask = RulerAsk { width, zoom: 1.0, to, marks, lines, ..RulerAsk::default() };
+    Composition::compose(ask, &TimeAxis::plain(0.0, 1.0), &clock)
+}
+
+/// A row of the compositor: what it shows, the marks, the width, the end
+/// of the scope and the text of the line.
+type Row = (&'static str, Vec<RulerMark>, i32, Option<f64>, &'static str);
+
+#[test]
+fn the_compositor_places_signs_and_labels_by_their_priority() {
+    let rows: Vec<Row> = vec![
+        ("a label follows its sign", vec![mark(2.0, Some("▾"), Some("100"), 40.0, plain)], 12, None, "  ▾100"),
+        (
+            "the higher sign takes the column, the lower shows before its label",
+            vec![mark(2.0, Some("▾"), Some("100"), 40.0, plain), mark(2.0, Some("‖"), Some("6/8"), 50.0, plain)],
+            16,
+            None,
+            "  ‖6/8 ▾100",
+        ),
+        ("a label covers a soft sign of a lower priority", vec![mark(2.0, None, Some("12345"), 10.0, plain), mark(4.0, Some("·"), None, 1.0, soft)], 12, None, "  12345"),
+        ("a name stops before a hard sign, cut", vec![mark(2.0, None, Some("12345"), 10.0, plain), mark(4.0, Some("|"), None, 15.0, plain)], 12, None, "  1…|"),
+        ("a whole label that has no room is not shown", vec![mark(2.0, None, Some("12345"), 10.0, whole), mark(4.0, Some("|"), None, 15.0, plain)], 12, None, "    |"),
+        ("a label keeps a free cell before a label of a higher priority", vec![mark(0.0, None, Some("abcd"), 10.0, plain), mark(4.0, None, Some("x"), 20.0, plain)], 12, None, "ab… x"),
+        ("a label is cut at the end of the ruler", vec![mark(5.0, None, Some("abcdef"), 10.0, plain)], 8, None, "     ab…"),
+        ("the free cell after a label hides a tick", vec![mark(0.0, None, Some("ab"), 10.0, plain), mark(2.0, Some("·"), None, 5.0, soft)], 12, None, "ab"),
+        ("an edge in the free cell after a label stays", vec![mark(0.0, None, Some("ab"), 10.0, plain), mark(3.0, Some("["), None, 5.0, edge)], 12, None, "ab["),
+        ("a label is cut a free cell before the end of the scope", vec![mark(2.0, None, Some("abcdef"), 10.0, plain)], 12, Some(5.0), "  a…"),
+        ("a mark at the end of the scope is not there", vec![mark(2.0, Some("a"), None, 10.0, plain), mark(6.0, Some("b"), None, 10.0, plain)], 12, Some(6.0), "  a"),
+    ];
+    for (what, marks, width, to, want) in rows {
+        assert_eq!(text_of(&compose(marks, width, to), 0), want, "{what}");
+    }
+}
+
+#[test]
+fn a_stretch_colors_its_cells_and_restyles_the_text_over_it() {
+    let styled = |mark: RulerMark| RulerMark { style: Some("Bar".to_owned()), ..mark };
+    let stretch = RulerMark {
+        to: Some(6.0),
+        style: Some("Loop".to_owned()),
+        restyle: Some(HashMap::from([("Bar".to_owned(), "LoopBar".to_owned())])),
+        ..mark(2.0, None, None, 2.0, plain)
+    };
+    let marks = vec![stretch, styled(mark(4.0, None, Some("2"), 10.0, plain)), styled(mark(8.0, None, Some("3"), 10.0, plain))];
+    let want = [
+        RulerOp::Fill { x: 2, y: 0, w: 4, style: Some("Loop".to_owned()) },
+        RulerOp::Text { x: 4, y: 0, text: "2".to_owned(), style: Some("LoopBar".to_owned()) },
+        RulerOp::Text { x: 8, y: 0, text: "3".to_owned(), style: Some("Bar".to_owned()) },
+    ];
+    assert_eq!(compose(marks, 12, None).paint(), want, "the fill of the stretch, then the bar in it restyled and the bar after it not");
+}
+
+#[test]
+fn the_bars_row_numbers_the_bars_that_have_room_for_a_number() {
+    let song = song();
+    let clock = Clock { bars: (&song, 0.0), timing: Timing::Shift(0.0), song: &song };
+    let labels = |zoom: f64, bars: &BarsRow| -> Vec<String> { bars.marks(&TimeAxis::plain(0.0, zoom), 40, &clock).into_iter().filter_map(|(mark, _)| mark.label).collect() };
+    let bars = BarsRow { cursor_beat: 9.0, ..BarsRow::default() };
+    assert_eq!(labels(2.0, &bars), ["1", "2", "3", "4", "5", "6"], "a bar of 8 columns has room for each number");
+    assert_eq!(labels(0.5, &bars), ["1", "4", "7", "10", "13", "16", "19"], "a bar of 2 columns numbers one bar in 3");
+    let relative = BarsRow { relativebar: true, ahead: "+".to_owned(), behind: "-".to_owned(), ..bars };
+    assert_eq!(labels(2.0, &relative), ["-3", "-2", "3", "+1", "+2", "+3"], "the counts from the cursor inside bar 3, which shows its own number");
+}
