@@ -436,6 +436,100 @@
     ],
     "type": "string"
   },
+  "BarsRow": {
+    "description": "The row `bars` as its row in Lua gives it: its line, the line of the\nsong's bars (`song`: the second line of the row, when the row has two\nbecause the scope counts its own bars), its priority, its\nglyphs and styles, the numbers of `relativebar`, the bars of the song\nbefore bar 1 of the scope, and the beat of the cursor.",
+    "properties": {
+      "ahead": {
+        "default": "",
+        "type": "string"
+      },
+      "bar": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "bar_offset": {
+        "default": 0,
+        "format": "int64",
+        "type": "integer"
+      },
+      "behind": {
+        "default": "",
+        "type": "string"
+      },
+      "cursor": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cursor_beat": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "priority": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "relative": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "relativebar": {
+        "default": false,
+        "type": "boolean"
+      },
+      "song": {
+        "default": null,
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "y": {
+        "default": 0,
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "BeatsRow": {
+    "description": "The row `beats`: the line of the bars it is over, its priority, its\ntick and the style of the tick.",
+    "properties": {
+      "priority": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "style": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tick": {
+        "default": "",
+        "type": "string"
+      },
+      "y": {
+        "default": 0,
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
   "Binding": {
     "description": "What the kernel keeps of a binding.",
     "properties": {
@@ -10984,6 +11078,70 @@
     ],
     "type": "object"
   },
+  "PlacedOut": {
+    "description": "A mark as the compositor placed it, as Lua reads it: the mark of Lua\n(its index in the list that the view gave, from 1) or the mark that the\nkernel made, and where it went.",
+    "properties": {
+      "inline": {
+        "type": "boolean"
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "made": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RulerMark"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "mark": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "sign": {
+        "type": "boolean"
+      },
+      "top": {
+        "type": "boolean"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x0": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x1": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "y",
+      "x",
+      "x0",
+      "x1",
+      "top",
+      "sign",
+      "inline"
+    ],
+    "type": "object"
+  },
   "PlacedWindow": {
     "description": "A window, or a row along the bottom, where it is on the screen.",
     "properties": {
@@ -13380,6 +13538,185 @@
       "serial",
       "map"
     ],
+    "type": "object"
+  },
+  "RulerAsk": {
+    "description": "What a view gives to compose its ruler: the time axis (`left`, `zoom`\nand the closed time folds as `[from, to, width in beats of the view]`),\nthe columns of the ruler, the end of the time of the scope, the marks of\nLua with the line of each (`lines`), the rows that the kernel makes, the\ntime of the window, and the errors of the rows and namespaces of Lua.",
+    "properties": {
+      "bars": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BarsRow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "beats": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BeatsRow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "folds": {
+        "default": [],
+        "items": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "left": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "lines": {
+        "default": [],
+        "items": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "marks": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/RulerMark"
+        },
+        "type": "array"
+      },
+      "to": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "width": {
+        "default": 0,
+        "format": "int32",
+        "type": "integer"
+      },
+      "zoom": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "type": "object"
+  },
+  "RulerMark": {
+    "description": "A mark of the ruler (`contracts.RulerMark`): a sign and a label at a\nbeat of the window, or a stretch of time with `to` that colors its\ncells. `y` is its line of the ruler. The kernel gives `kind` and `text`\nto the marks that it makes, for `K`.",
+    "properties": {
+      "beat": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "edge": {
+        "default": false,
+        "type": "boolean"
+      },
+      "id": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label_style": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ns": {
+        "description": "The namespace and the id of the mark: the order of two marks of\none priority.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "priority": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "restyle": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "The styles that a text over this stretch takes, by its own style.",
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "sign": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "soft": {
+        "default": false,
+        "type": "boolean"
+      },
+      "style": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "whole": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
     "type": "object"
   },
   "Said": {
