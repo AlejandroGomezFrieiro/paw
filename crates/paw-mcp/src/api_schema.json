@@ -24,6 +24,102 @@
       }
     ]
   },
+  "ArrangeHead": {
+    "description": "A head that the view draws itself on a row of a window of the arrange\nview (`paw.api.arrange_heads`): the part of the row, the curve lane\nthat the row shows (none for the row of the part or of the master), the\nkey of all that the head reads, and the place of the head on the\nscreen, from its stripe up to the rule.",
+    "properties": {
+      "at": {
+        "$ref": "#/$defs/PaintRect"
+      },
+      "key": {
+        "type": "string"
+      },
+      "lane": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part",
+      "key",
+      "at"
+    ],
+    "type": "object"
+  },
+  "ArrangeHeadDrawn": {
+    "description": "What the view drew of a head of [`ArrangeHead`] in one state of its row\n(`paw.api.arrange_head_keep`): the row, whether the cursor is on it,\nthe place of the meter and of the level at the input in the cells of\nthe head after its stripe, the column of the marks on the part in the\ncells of the head, whether the head shows pixels, and whether its draw\nread the cursor or a level.",
+    "properties": {
+      "input": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PaintRect"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "lane": {
+        "default": null,
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "meter": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PaintRect"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "moving": {
+        "default": false,
+        "type": "boolean"
+      },
+      "name_at": {
+        "default": null,
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pictured": {
+        "default": false,
+        "type": "boolean"
+      },
+      "selected": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "part",
+      "selected"
+    ],
+    "type": "object"
+  },
   "ArrangeRow": {
     "description": "A part's row of the arrange view between two beats: the fields of the\npart that its head and its color need, and a stamp of its clips there.\nThe view keeps the cells of a row while its stamp is the same, and\nreads the clips of a row (`clip_list`) only to draw it.",
     "properties": {
@@ -339,6 +435,100 @@
       "tabs"
     ],
     "type": "string"
+  },
+  "BarsRow": {
+    "description": "The row `bars` as its row in Lua gives it: its line, the line of the\nsong's bars (`song`: the second line of the row, when the row has two\nbecause the scope counts its own bars), its priority, its\nglyphs and styles, the numbers of `relativebar`, the bars of the song\nbefore bar 1 of the scope, and the beat of the cursor.",
+    "properties": {
+      "ahead": {
+        "default": "",
+        "type": "string"
+      },
+      "bar": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "bar_offset": {
+        "default": 0,
+        "format": "int64",
+        "type": "integer"
+      },
+      "behind": {
+        "default": "",
+        "type": "string"
+      },
+      "cursor": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cursor_beat": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "priority": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "relative": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "relativebar": {
+        "default": false,
+        "type": "boolean"
+      },
+      "song": {
+        "default": null,
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "y": {
+        "default": 0,
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "BeatsRow": {
+    "description": "The row `beats`: the line of the bars it is over, its priority, its\ntick and the style of the tick.",
+    "properties": {
+      "priority": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "style": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tick": {
+        "default": "",
+        "type": "string"
+      },
+      "y": {
+        "default": 0,
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "type": "object"
   },
   "Binding": {
     "description": "What the kernel keeps of a binding.",
@@ -5213,6 +5403,13 @@
     "additionalProperties": false,
     "description": "The place in the window where the `info` of the box of the cursor\nshows, and its style.",
     "properties": {
+      "hl": {
+        "description": "The name of a highlight group: the slot takes the style of the\ngroup, and `style` goes over it, as for a node.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "rect": {
         "items": {
           "format": "float",
@@ -5725,12 +5922,8 @@
     "type": "object"
   },
   "KindLook": {
-    "description": "What the head of a part shows of a kind that an extension defines: its\nletter, and whether the kind names a head of its own that a registry\nholds (then Lua draws the head).",
+    "description": "What the head of a part shows of a kind that an extension defines: its\nletter.",
     "properties": {
-      "head": {
-        "default": false,
-        "type": "boolean"
-      },
       "letter": {
         "type": "string"
       }
@@ -9045,11 +9238,6 @@
         "description": "The letter of each kind of subproject that an extension defines,\nby the name of the kind.",
         "type": "object"
       },
-      "other_heads": {
-        "default": false,
-        "description": "A head of an extension or of the user draws a row of the window.",
-        "type": "boolean"
-      },
       "part_kinds": {
         "description": "The kind of each part of a row that has one (`paw.part_kinds.of`).",
         "items": {
@@ -10878,6 +11066,70 @@
       "y",
       "w",
       "h"
+    ],
+    "type": "object"
+  },
+  "PlacedOut": {
+    "description": "A mark as the compositor placed it, as Lua reads it: the mark of Lua\n(its index in the list that the view gave, from 1) or the mark that the\nkernel made, and where it went.",
+    "properties": {
+      "inline": {
+        "type": "boolean"
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "made": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RulerMark"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "mark": {
+        "format": "uint",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "sign": {
+        "type": "boolean"
+      },
+      "top": {
+        "type": "boolean"
+      },
+      "x": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x0": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "x1": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "y",
+      "x",
+      "x0",
+      "x1",
+      "top",
+      "sign",
+      "inline"
     ],
     "type": "object"
   },
@@ -13460,6 +13712,185 @@
     ],
     "type": "object"
   },
+  "RulerAsk": {
+    "description": "What a view gives to compose its ruler: the time axis (`left`, `zoom`\nand the closed time folds as `[from, to, width in beats of the view]`),\nthe columns of the ruler, the end of the time of the scope, the marks of\nLua with the line of each (`lines`), the rows that the kernel makes, the\ntime of the window, and the errors of the rows and namespaces of Lua.",
+    "properties": {
+      "bars": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BarsRow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "beats": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BeatsRow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "folds": {
+        "default": [],
+        "items": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "left": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "lines": {
+        "default": [],
+        "items": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "marks": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/RulerMark"
+        },
+        "type": "array"
+      },
+      "to": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "width": {
+        "default": 0,
+        "format": "int32",
+        "type": "integer"
+      },
+      "zoom": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "type": "object"
+  },
+  "RulerMark": {
+    "description": "A mark of the ruler (`contracts.RulerMark`): a sign and a label at a\nbeat of the window, or a stretch of time with `to` that colors its\ncells. `y` is its line of the ruler. The kernel gives `kind` and `text`\nto the marks that it makes, for `K`.",
+    "properties": {
+      "beat": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "edge": {
+        "default": false,
+        "type": "boolean"
+      },
+      "id": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label_style": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ns": {
+        "description": "The namespace and the id of the mark: the order of two marks of\none priority.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "priority": {
+        "default": 0.0,
+        "format": "double",
+        "type": "number"
+      },
+      "restyle": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "The styles that a text over this stretch takes, by its own style.",
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "sign": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "soft": {
+        "default": false,
+        "type": "boolean"
+      },
+      "style": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "to": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "whole": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
   "Said": {
     "description": "A message of a built-in command, with its level.",
     "properties": {
@@ -13633,6 +14064,13 @@
       "hit": {
         "description": "Makes its rectangle a hit region: what a press there is on.",
         "x-teal": "Hit"
+      },
+      "hl": {
+        "description": "The name of a highlight group (`Dim`, `Warn`): the node takes the\nstyle of the group, and `style` goes over it. Only a node of a\nsurface reads it: the kernel finds the style of the group when it\ndraws the surface, and a scene that goes to a frontend has none.",
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "k": {
         "description": "Its name, unique in the scene: what it is kept and diffed by.",
@@ -14554,6 +14992,15 @@
           "$ref": "#/$defs/SurfaceBox"
         },
         "type": "array"
+      },
+      "focus": {
+        "description": "The id of the stop where the cursor of a window goes when the\nwindow has no cursor yet, or when the box of its cursor is gone. A\ncursor that has its box stays where it is.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
       },
       "info": {
         "anyOf": [
