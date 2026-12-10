@@ -3,10 +3,10 @@ id: TASK-751
 title: >-
   A count with j in the mixer leaves the status rows different from a whole
   frame
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T22:26:00Z'
-updated_date: '2026-12-09T23:30:00Z'
+updated_date: '2026-12-10T07:32:00Z'
 labels:
   - agent:worker
   - m-23
@@ -40,3 +40,9 @@ Found by the work on TASK-745: 2j in the mixer (no undo needed) gives a move fra
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge b31ea07ce7dcb1 (2026-12-10), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
