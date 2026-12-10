@@ -356,7 +356,7 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     {
       what = "a stack that starts with an entry of the ink, and a context",
       notes = OFF_GRID,
-      stack = { { kind = "velocity", params = { add = 5 } }, table.unpack(STACK) },
+      stack = { { kind = "velocity", params = { add = 5 } }, unpack(STACK) },
       others = OVERLAP,
     },
     { what = "notes that a kind of an extension plays twice", notes = RIFF, stack = TWICE_STACK, setup = load_twice },
