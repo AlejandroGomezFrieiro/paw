@@ -1,10 +1,10 @@
 ---
 id: TASK-755
 title: kernel_calls.lua depends on the order of its tests
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-10T04:46:00Z'
-updated_date: '2026-12-10T06:42:00Z'
+updated_date: '2026-12-10T08:07:00Z'
 labels:
   - agent:worker
   - m-24
@@ -42,4 +42,6 @@ With PAW_TEST_SHUFFLE 1 to 30, 22 of 30 orders fail 'd and y of visual mode run 
 
 <!-- SECTION:NOTES:BEGIN -->
 Cause: after a visual d the kernel kept 'd' as the change for dot, Lua keeps none; vjd. passed only when an earlier test left a change. Fixed in the kernel (Acting.keys optional), and T.fresh now forgets the dot change (api.change_set(nil)) after an Esc. A second order dependence (end-of-turn test read an earlier frame) fixed in the test. Seeds 1-30 pass; seed 9 timeout not reproduced after the meter fix. Owner question: should visual d repeat with dot as in Vim?
+
+On main in merge 0757ddf5a40c66 (2026-12-10), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
