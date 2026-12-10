@@ -2,10 +2,6 @@
 
 local type contracts = require("paw.contracts")
 local record Buf is contracts.Buf
-  cx: integer
-  cy: integer
-  cw: integer
-  ch: integer
   root: function(width: integer, height: integer): Buf
   sub: function(self: Buf, x: number, y: number, w: number, h: number): Buf
   mark: function(self: Buf, role: string, x: number, y: number, w: number, h: number, props?: contracts.MarkProps): Buf

@@ -21,7 +21,6 @@ local ruler = require("paw.ruler")
 local type contracts = require("paw.contracts")
 local type RegionsModule = require("paw.regions")
 local type HarmonyModule = require("paw.harmony")
-local type DrawModule = require("paw.draw")
 
 local type Mark = contracts.RulerMark
 local type Context = contracts.RulerContext
@@ -35,20 +34,19 @@ end
 
 -- The bars and the beats ------------------------------------------------------------------
 
---- The bar lines in sight with a number: every bar, or one bar in
---- `every` when the bars are too narrow for their numbers.
-local function labelled_bars(ctx: Context): {DrawModule.GridLine}
-  local ax = ctx.axis
-  local every = math.max(1, math.ceil(5 / ax:cells(paw.time.bar(ax.scroll))))
-  local out: {DrawModule.GridLine} = {}
-  for _, line in ipairs(paw.draw.grid_lines(ax, ctx.right)) do
-    if line.bar and (line.bar - 1) % every == 0 then
-      out[#out + 1] = line
-    end
+--- Whether the bars row has a line of the song's bars (`@9`) under the
+--- bars of the window's scope: in a scope with time whose bars count
+--- from 1 (`scopebars=local`) and are not the song's. A region scope counts
+--- from its first bar (`bar_offset`); a subproject counts from where its
+--- block plays in the song (`origin`).
+local function song_bars(): boolean
+  if opt.scopebars == "song" or not paw.scope.span() then
+    return false
   end
-  return out
+  return paw.scope.bar_offset() ~= 0 or paw.scope.origin() ~= 0
 end
 
+-- The kernel makes the marks of these two rows (painter/ruler/bars.rs).
 -- Glyphs: `ahead` and `behind` before the counts of `relativebar` (none by
 -- default). Styles: `bar`, `cursor` (the cursor's bar, with
 -- `relativebar`) and `relative` (the counts).
@@ -59,51 +57,7 @@ ruler.row(
     priority = 10,
     glyphs = {ahead = "", behind = ""},
     styles = {bar = "RulerBar", cursor = "RulerBarCursor", relative = "RulerBarRelative"},
-    height = function(_: Context): integer return ruler.song_bars() and 2 or 1 end,
-    marks = function(ctx: Context): {Mark}
-      local g, s = ctx.glyphs, ctx.styles
-      local cursor = paw.cursor.beat
-      local here_bar = paw.time.bar_of(cursor)
-      local out: {Mark} = {}
-      local song = ruler.song_bars()
-      local last_song: integer
-      for _, line in ipairs(labelled_bars(ctx)) do
-        local bar = ruler.bar_number(line.bar)
-        local text, style = tostring(bar), s.bar
-        local relative = opt.relativebar and ruler.relative(line.bar, cursor) or nil
-        if opt.relativebar and line.bar == here_bar then
-          style = s.cursor
-        elseif relative then
-          text = (line.bar > here_bar and g.ahead or g.behind) .. tostring(relative)
-          style = s.relative
-        end
-        out[#out + 1] = {
-          beat = line.beat,
-          label = text,
-          whole = true,
-          style = style,
-          kind = "bar",
-          text = "bar " .. bar,
-        }
-        -- The song's bar there, once for each bar of the song.
-        if song then
-          local song_bar = math.floor(api.tempo_bar_of(paw.time.song_beat(line.beat))) + 1
-          if song_bar ~= last_song then
-            out[#out + 1] = {
-              beat = line.beat,
-              line = 1,
-              label = "@" .. song_bar,
-              whole = true,
-              style = s.bar,
-              kind = "bar",
-              text = "bar @" .. song_bar .. " of the song",
-            }
-          end
-          last_song = song_bar
-        end
-      end
-      return out
-    end,
+    height = function(_: Context): integer return song_bars() and 2 or 1 end,
   }
 )
 
@@ -116,21 +70,6 @@ ruler.row(
     priority = 1,
     glyphs = {},
     styles = {tick = "RulerTick"},
-    marks = function(ctx: Context): {Mark}
-      local out: {Mark} = {}
-      if ctx.axis:cells(1) < 2 then
-        return out
-      end
-      local tick = ctx.glyphs.tick or paw.draw.g.tick
-      for _, line in ipairs(paw.draw.grid_lines(ctx.axis, ctx.right)) do
-        if not line.bar then
-          out[#out + 1] = {
-            beat = line.beat, sign = tick, soft = true, style = ctx.styles.tick, kind = "beat", text = "beat"
-          }
-        end
-      end
-      return out
-    end,
   }
 )
 

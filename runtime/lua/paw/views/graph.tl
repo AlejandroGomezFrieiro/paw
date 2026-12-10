@@ -954,7 +954,7 @@ local writer_meta: metatable<Writer> = {__index = Writer}
 --- A writer over the area `x, y, w, h` that adds its nodes to `nodes` and
 --- their keys to `keys`.
 local function writer(nodes: {types.SceneNode}, keys: {string}, x: integer, y: integer, w: integer, h: integer): Writer
-  local out: Writer = {nodes = nodes, keys = keys, x = x, y = y, width = w, height = h}
+  local out: Writer = {nodes = nodes, keys = keys, x = x, y = y, width = w, height = h, cx = x, cy = y, cw = w, ch = h}
   return setmetatable(out, writer_meta)
 end
 

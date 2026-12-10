@@ -233,6 +233,18 @@ mod tests {
     }
 
     #[test]
+    fn a_fold_takes_its_cells_at_a_zoom_that_is_not_a_whole_number() {
+        let rows = [(0.7, 3, 7, "3 cells, a little short at 0.7 columns a beat"), (0.3, 7, 3, "7 cells, a little over at 0.3 columns a beat")];
+        for (zoom, cells, x0, what) in rows {
+            let folds = [Jump(10.0, 40.0, f64::from(cells) / zoom)];
+            let axis = TimeAxis::new(0.0, zoom, &folds);
+            let taken: Vec<i32> = (0..20).filter(|&x| axis.fold_at(x)).collect();
+            let want: Vec<i32> = (x0..x0 + cells).collect();
+            assert_eq!(taken, want, "the columns of a fold of {what}");
+        }
+    }
+
+    #[test]
     fn the_folds_leave_the_stretches_around_them() {
         let axis = TimeAxis::new(0.0, 2.0, &FOLDS);
         let cases = [

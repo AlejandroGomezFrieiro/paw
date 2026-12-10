@@ -141,16 +141,6 @@ test("ruler-everything: the playhead on a tempo mark shows its cap and keeps the
   T.eq(table.concat(cells, "", column + 1, column + 2), "90", "the value next to it")
 end)
 
---- The frame of the arrange view `w` by 24 with the ruler of the
---- compositor of Lua, then with the ruler of the kernel.
-local function both_rulers(w)
-  paw.ruler.kernel = false
-  local lua = paw.api.ui_frame_snapshot(w, 24)
-  paw.ruler.kernel = true
-  local kernel = paw.api.ui_frame_snapshot(w, 24)
-  return lua, kernel
-end
-
 local function load_sections()
   paw.ext.load("extensions/sections")
   local sections = require("sections")
@@ -168,7 +158,6 @@ local function failing_row()
 end
 
 test("the ruler, row by row", function()
-  T.after(function() paw.ruler.kernel = true end)
   local rows = {
     { "default" },
     { "sections", setup = load_sections },
@@ -194,29 +183,6 @@ test("the ruler, row by row", function()
     { "narrow", w = 50 },
     { "failing_row", setup = failing_row },
     { "pianoroll", keys = "<CR>" },
-    { "everything", setup = function() everything(T) end, golden = false },
-    {
-      "everything_zoom_2",
-      setup = function()
-        everything(T)
-        paw.opt.zoom = 2
-      end,
-      golden = false,
-    },
-    {
-      "everything_zoom_half",
-      setup = function()
-        everything(T)
-        paw.opt.zoom = 0.5
-      end,
-      golden = false,
-    },
-    {
-      "everything_subproject",
-      keys = ":narrow Verse<CR>:scope.write! Bridge<CR>",
-      setup = function() everything(T) end,
-      golden = false,
-    },
   }
   for _, row in ipairs(rows) do
     T.start({ parts = { { name = "Keys", clips = { { start = 0, length = 16 } } }, { name = "Bass" } } })
@@ -225,10 +191,7 @@ test("the ruler, row by row", function()
     if row.setup then row.setup() end
     if row.keys then T.keys(row.keys) end
     T.settle()
-    local lua, kernel = both_rulers(row.w or 100)
-    T.eq(kernel.text, lua.text, row[1] .. ": the text")
-    T.eq(kernel.cells, lua.cells, row[1] .. ": the cells")
-    if row.golden ~= false then T.expect_screen("row_" .. row[1], row.w or 100, 24, { rows = row.rows or { 1, 3 } }) end
+    T.expect_screen("row_" .. row[1], row.w or 100, 24, { rows = { 1, 3 } })
     T.keys("<Esc>")
     paw.keymap.feed("<Esc>zw")
   end

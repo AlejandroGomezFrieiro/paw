@@ -31,7 +31,7 @@ impl Clock<'_> {
 
     /// How many `W` (ahead) or `B` (behind) reach bar `bar` from the
     /// cursor at `beat`: from inside a bar, the first `B` goes to its own
-    /// start. None for the cursor's own bar (`paw.ruler.relative`).
+    /// start (the motion `B`). None for the cursor's own bar.
     fn relative(&self, bar: i64, beat: f64) -> Option<i64> {
         let at = self.bar_of(beat);
         let (map, origin) = self.bars;
@@ -44,7 +44,8 @@ impl Clock<'_> {
 }
 
 /// The row `bars` as its row in Lua gives it: its line, the line of the
-/// song's bars when the scope counts its own (`song`), its priority, its
+/// song's bars (`song`: the second line of the row, when the row has two
+/// because the scope counts its own bars), its priority, its
 /// glyphs and styles, the numbers of `relativebar`, the bars of the song
 /// before bar 1 of the scope, and the beat of the cursor.
 #[derive(Debug, Default, Deserialize, JsonSchema)]

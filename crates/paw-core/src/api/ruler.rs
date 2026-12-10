@@ -101,14 +101,14 @@ functions! {
         Ok(())
     }
     /// Paint the ruler kept for the window `window` of the view `view` in
-    /// the cells `area` of the screen, cut to `clip`. False when none is
+    /// the cells `area` of the screen, cut to `clip`. Nothing when none is
     /// kept.
-    fn ruler_paint(_, sh, view: String, window: WindowId, area: Data<PaintRect>, clip: Data<PaintRect>) -> bool {
+    fn ruler_paint(_, sh, view: String, window: WindowId, area: Data<PaintRect>, clip: Data<PaintRect>) -> () {
         let ops = sh.screen.rulers.borrow().get(&(view, window)).map(Composition::paint);
         if let Some(ops) = &ops {
             draw(&sh, ops, Rect::from(area.0), Rect::from(clip.0));
         }
-        Ok(ops.is_some())
+        Ok(())
     }
     /// Where the compositor placed each mark in sight of the ruler kept
     /// for the window `window` of the view `view`: empty when none is kept.

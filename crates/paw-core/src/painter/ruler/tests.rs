@@ -43,6 +43,19 @@ fn whole(mark: &mut RulerMark) {
     mark.whole = true;
 }
 
+fn of_a(mark: &mut RulerMark) {
+    mark.ns = Some("a".to_owned());
+}
+
+fn of_b(mark: &mut RulerMark) {
+    mark.ns = Some("b".to_owned());
+}
+
+fn id_2(mark: &mut RulerMark) {
+    mark.ns = Some("a".to_owned());
+    mark.id = Some(2.0);
+}
+
 /// The 4/4 map of the song from beat 0.
 fn song() -> TempoMap {
     TempoMap::constant(120.0, 4, 4)
@@ -81,6 +94,10 @@ fn the_compositor_places_signs_and_labels_by_their_priority() {
         ("the free cell after a label hides a tick", vec![mark(0.0, None, Some("ab"), 10.0, plain), mark(2.0, Some("·"), None, 5.0, soft)], 12, None, "ab"),
         ("an edge in the free cell after a label stays", vec![mark(0.0, None, Some("ab"), 10.0, plain), mark(3.0, Some("["), None, 5.0, edge)], 12, None, "ab["),
         ("a label is cut a free cell before the end of the scope", vec![mark(2.0, None, Some("abcdef"), 10.0, plain)], 12, Some(5.0), "  a…"),
+        ("of two signs of one priority, the namespace first by name takes the column", vec![mark(2.0, Some("b"), None, 10.0, of_b), mark(2.0, Some("a"), None, 10.0, of_a)], 12, None, "  a"),
+        ("of two signs of one priority and namespace, the lower id takes the column", vec![mark(2.0, Some("2"), None, 10.0, id_2), mark(2.0, Some("a"), None, 10.0, of_a)], 12, None, "  a"),
+        ("a mark a rounding short of the end of the scope is at its end", vec![mark(2.0, Some("a"), None, 10.0, plain), mark(6.0 - 1e-12, Some("b"), None, 10.0, plain)], 12, Some(6.0), "  a"),
+        ("an edge a rounding after the end of the scope closes it", vec![mark(2.0, Some("a"), None, 10.0, plain), mark(6.0 + 1e-12, Some("]"), None, 10.0, edge)], 12, Some(6.0), "  a  ]"),
         ("a mark at the end of the scope is not there", vec![mark(2.0, Some("a"), None, 10.0, plain), mark(6.0, Some("b"), None, 10.0, plain)], 12, Some(6.0), "  a"),
     ];
     for (what, marks, width, to, want) in rows {

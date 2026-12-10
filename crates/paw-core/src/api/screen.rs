@@ -79,7 +79,11 @@ pub(crate) struct Screen {
     pub kept_roll: RefCell<HashMap<crate::view_state::WindowId, Rc<super::roll_paint::RollPaint>>>,
     /// The ruler that each window of each time view composed last, by the
     /// name of the view and the window (`paw.api.ruler_compose`), for its
-    /// paint, `K` and the pointer.
+    /// paint, `K` and the pointer. A frame drawn with no window (a
+    /// snapshot, a scene) has the window 0. The view keeps one ruler for
+    /// its pointer and `K` (its `geometry.ruler`), and composes and reads
+    /// it in one frame, so the last frame of the view with no window owns
+    /// the key of window 0.
     pub rulers: RefCell<HashMap<(String, crate::view_state::WindowId), crate::painter::Composition>>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.

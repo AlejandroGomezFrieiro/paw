@@ -1,5 +1,5 @@
-//! The ruler of a time view, as the compositor of `runtime/lua/paw/ruler.tl`
-//! places it (ADR 0041, ADR 0044). Lua gives the marks of the rows and the
+//! The compositor of the ruler of a time view (ADR 0041, ADR 0044, ADR
+//! 0161). Lua gives the marks of the rows and the
 //! namespaces of Lua, each on its line of the ruler. The kernel makes the
 //! marks of the rows `bars` and `beats` itself (`bars.rs`), puts each mark
 //! in the column of its time, places the signs and the labels of each line,
@@ -20,8 +20,7 @@ use super::time::TimeAxis;
 
 pub(crate) use bars::{BarsRow, BeatsRow, Clock};
 
-/// How near a beat can be to the end of the scope and still be at it, as
-/// in `ruler.tl`.
+/// How near a beat can be to the end of the scope and still be at it.
 const NEAR: f64 = 1e-9;
 
 /// A mark of the ruler (`contracts.RulerMark`): a sign and a label at a
@@ -63,7 +62,8 @@ pub(crate) struct RulerMark {
 
 impl RulerMark {
     /// The order of the compositor: the higher priority first, then the
-    /// namespace, then the id (`by_priority` of `ruler.tl`).
+    /// namespace, then the id. `paw.ruler.describe` lists the marks of a
+    /// column in this order.
     fn by_priority(&self, other: &Self) -> Ordering {
         other
             .priority

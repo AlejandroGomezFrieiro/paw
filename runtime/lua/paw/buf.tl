@@ -63,10 +63,6 @@ end
 --- A buffer: where it is on the screen (`x`, `y`, `width`, `height`), and
 --- the part of the screen it may draw on (`cx`, `cy`, `cw`, `ch`).
 local record Buf is contracts.Buf
-  cx: integer
-  cy: integer
-  cw: integer
-  ch: integer
   root: function(width: integer, height: integer): Buf
   sub: function(self: Buf, x: number, y: number, w: number, h: number): Buf
   mark: function(self: Buf, role: string, x: number, y: number, w: number, h: number, props?: contracts.MarkProps): Buf

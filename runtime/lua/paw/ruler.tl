@@ -73,10 +73,6 @@ local record M
   rows: registry.Registry<Row>
   --- Where the user sent the marks of a namespace (`route`), by its name.
   routes: {string: string}
-  --- The kernel composes and paints the ruler (`paw.api.ruler_compose`).
-  --- Only the parity tests turn it off: then the compositor of this
-  --- module does it, as the kernel does.
-  kernel: boolean
 
   --- The lines of a row on the ruler: its first line from the top of the
   --- ruler (`y`) and how many (`h`).
@@ -125,7 +121,6 @@ local record M
 end
 
 M.routes = {}
-M.kernel = true
 
 local function has(list: {string}, value: string): boolean
   for _, v in ipairs(list) do
@@ -420,277 +415,6 @@ function M.places(ctx: Context): {M.Place}, integer
   return out, y
 end
 
--- The compositor ------------------------------------------------------------------------
-
---- A label that one column shows: its text, style and priority, and the placed
---- mark whose cells it takes.
-local record Piece
-  text: string
-  style: string
-  priority: integer
-  whole: boolean
-  placed: M.Placed
-end
-
---- The marks of one column of a line: the placed marks, the one whose sign
---- shows (`top`), and the highest priority of them.
-local record Group
-  x: integer
-  y: integer
-  list: {M.Placed}
-  top: M.Placed
-  priority: integer
-end
-
-local function by_priority(a: M.Placed, b: M.Placed): boolean
-  local pa, pb = a.mark.priority or 0, b.mark.priority or 0
-  if pa ~= pb then
-    return pa > pb
-  end
-  if (a.mark.ns or "") ~= (b.mark.ns or "") then
-    return (a.mark.ns or "") < (b.mark.ns or "")
-  end
-  return (a.mark.id or 0) < (b.mark.id or 0)
-end
-
---- The cells of one line: what took each cell (a label, its free cell
---- after it, a fold or the end of the scope: `taken`), and the signs that
---- each column shows with their priority (`signs`).
-local record Cells
-  taken: {integer: boolean}
-  signs: {integer: M.Placed}
-end
-
---- Place the marks of one line: the signs first, then the labels of each
---- column, in the order of priority (the higher first), each in the room
---- that the others left. `width` is the width of the ruler, `blocked(x)`
---- true for a cell that no label takes (a fold, after the scope's end).
-local function place_line(list: {M.Placed}, width: integer, blocked: function(x: integer): boolean)
-  local cells: Cells = {taken = {}, signs = {}}
-  local groups: {integer: Group} = {}
-  local order: {Group} = {}
-  table.sort(list, by_priority)
-  for _, p in ipairs(list) do
-    local x = p.x
-    local g = groups[x]
-    if not g then
-      g = {x = x, y = p.y, list = {}, priority = p.mark.priority or 0}
-      groups[x], order[#order + 1] = g, g
-    end
-    g.list[#g.list + 1] = p
-    if p.mark.sign and not g.top then
-      g.top, cells.signs[x], p.top = p, p, true
-    elseif p.mark.sign then
-      -- Another sign has the column: this one shows only before its label.
-      p.sign = false
-    end
-  end
-  table.sort(
-    order,
-    function(a: Group, b: Group): boolean
-      if a.priority ~= b.priority then
-        return a.priority > b.priority
-      end
-      return a.x < b.x
-    end
-  )
-  --- Whether a label of `priority` may cover the signs of column `x`:
-  --- each is soft and of a lower priority.
-  local function coverable(x: integer, priority: integer): boolean
-    local there = groups[x]
-    for _, p in ipairs(there and there.list or {}) do
-      if p.mark.sign and not (p.mark.soft and (p.mark.priority or 0) < priority) then
-        return false
-      end
-    end
-    return true
-  end
-  --- Hide the signs of column `x`, which a label covers.
-  local function cover(x: integer)
-    local there = groups[x]
-    for _, p in ipairs(there and there.list or {}) do
-      p.sign = false
-    end
-    cells.signs[x] = nil
-  end
-  local function free(x: integer, home: integer, priority: integer): boolean
-    if x >= width or cells.taken[x] or blocked(x) then
-      return false
-    end
-    return x == home or coverable(x, priority)
-  end
-  for _, g in ipairs(order) do
-    local x = g.x
-    local top = g.top
-    if top and cells.taken[x] then
-      -- A label of a higher priority took the column: no sign, no label.
-      top.sign = false
-      cells.signs[x] = nil
-    elseif not top and (cells.taken[x] or blocked(x)) then
-      -- A column with no sign: its labels start in it, or not at all.
-    else
-      local start = top and x + 1 or x
-      local pieces: {Piece} = {}
-      for _, p in ipairs(g.list) do
-        local text = p.mark.label
-        if p ~= top and p.mark.sign and text then
-          text, p.inline = p.mark.sign .. text, true
-        end
-        if text and text ~= "" then
-          pieces[#pieces + 1] = {
-            text = text,
-            style = p.mark.label_style or p.mark.style,
-            priority = p.mark.priority or 0,
-            whole = p.mark.whole,
-            placed = p,
-          }
-        end
-      end
-      local at = start
-      for _, piece in ipairs(pieces) do
-        local gap = at > start and 1 or 0
-        -- The room: the free cells from `at`, less one free cell before
-        -- what stops it, except at the end of the ruler.
-        local stop = at
-        while free(stop, x, piece.priority) do
-          stop = stop + 1
-        end
-        -- A free cell keeps two texts apart. A sign is no text: the label
-        -- can end in the cell before it.
-        local before = cells.signs[stop]
-        local flush = stop >= width or (before ~= nil and before.sign)
-        local room = stop - at - (flush and 0 or 1)
-        local w = api.str_width(piece.text) + gap
-        local text = piece.text
-        if w > room and not piece.whole and room - gap >= 2 then
-          text = util.fit(piece.text, room - gap)
-          w = api.str_width(text) + gap
-        end
-        if w <= room then
-          piece.placed.label = text
-          piece.placed.sign = piece.placed.sign or piece.placed.inline
-          piece.placed.x0 = piece.placed == top and x or at + gap
-          piece.placed.x1 = at + w
-          for c = at, at + w - 1 do
-            cells.taken[c] = true
-          end
-          at = at + w
-          if text ~= piece.text then
-            break
-          end
-        end
-      end
-      -- The column's sign, and its labels with a free cell after them: a
-      -- soft sign of a lower priority there does not show. A sign that the
-      -- labels do not cover, or an edge, can have the cell after them.
-      if top then
-        cells.taken[x] = true
-      end
-      local after = at > start and at or start - 1
-      for c = start, after do
-        local sign = cells.signs[c]
-        -- An edge in the free cell stays: it is drawn at the far side.
-        local under = c < at or not sign or not sign.mark.edge
-        if c ~= x and sign and not (under and coverable(c, g.priority)) then
-          break
-        end
-        cells.taken[c] = true
-        if c ~= x and sign then
-          cover(c)
-        end
-      end
-    end
-  end
-end
-
---- The ruler of a window as this module composes it (`M.kernel` off).
-local function lua_compose(places: {M.Place}, ctx: Context, width: integer): M.Composition
-  local ax = ctx.axis
-  local comp: M.Composition = {places = places, placed = {}, width = width, ctx = ctx, errors = {}}
-  local index: {string: M.Place} = {}
-  for _, place in ipairs(places) do
-    index[place.row.name] = place
-  end
-  -- The marks of each line, by the ruler's line.
-  local lines: {integer: {M.Placed}} = {}
-  local function add(m: Mark, place: M.Place, row: Row, line: integer)
-    if not m.priority then
-      m.priority = row and row.priority or 0
-    end
-    local y = place.y + math.min(math.max(0, line), place.h - 1)
-    local p: M.Placed = {mark = m, row = place.row.name, y = y, sign = m.sign ~= nil}
-    if m.to then
-      local x0, x1 = ax:x_of(m.beat), ax:x_of(m.to)
-      p.x, p.x0, p.x1 = x0, math.max(0, x0), math.min(width, x1)
-      if p.x1 > p.x0 then
-        comp.placed[#comp.placed + 1] = p
-      end
-      return
-    end
-    -- A mark outside the window's scope is not there: the scope ends
-    -- before its `to`, but an edge there is drawn inside it.
-    if ctx.to and (m.beat > ctx.to + 1e-9 or (m.beat > ctx.to - 1e-9 and not m.edge)) then
-      return
-    end
-    -- An edge inside a fold stays, in the cell before the fold.
-    p.x = ax:x_of(m.beat) - (m.edge and 1 or 0)
-    p.x0, p.x1 = p.x, p.x + 1
-    if p.x >= 0 and p.x < width and (m.edge or not ax:folded(m.beat)) then
-      comp.placed[#comp.placed + 1] = p
-      lines[y] = lines[y] or {}
-      table.insert(lines[y], p)
-    end
-  end
-  -- The rows' own marks, and the marks of the rows drawn over them.
-  for _, r in ipairs(shown_rows(ctx)) do
-    local place = index[r.over or r.name]
-    if place and r.marks then
-      local ok, list = pcall(r.marks, own(ctx, r.glyphs, r.styles)) as (boolean, {Mark} | string)
-      if ok and list is {Mark} then
-        for _, m in ipairs(list) do
-          add(m, place, r, m.line or 0)
-        end
-      elseif not ok then
-        comp.errors[#comp.errors + 1] = r.name .. ": " .. tostring(list)
-      end
-    end
-  end
-  -- The marks of the namespaces, where they are sent.
-  for _, ns in pairs(marks.namespaces:entries()) do
-    local list, err = namespace_marks(ns, ctx)
-    comp.errors[#comp.errors + 1] = err
-    for _, m in ipairs(list) do
-      local _, target = target_of(ns, m)
-      local place = index[target]
-      if place then
-        m.priority = m.priority or ns.priority
-        add(m, place, nil, m.line or 0)
-      end
-    end
-  end
-  -- The cells after the scope's end and in a fold take no label.
-  local scope_end = ctx.to and ax:x_of(ctx.to) or width
-  local function blocked(x: integer): boolean
-    return x >= scope_end or ax:fold_at(x) ~= nil
-  end
-  for _, list in pairs(lines) do
-    place_line(list, width, blocked)
-  end
-  return comp
-end
-
---- Whether the bars row has a line of the song's bars (`@9`) under the
---- bars of the window's scope: in a scope with time whose bars count
---- from 1 (`scopebars=local`) and are not the song's. A region scope counts
---- from its first bar (`bar_offset`); a subproject counts from where its
---- block plays in the song (`origin`).
-function M.song_bars(): boolean
-  if opt.scopebars == "song" or not paw.scope.span() then
-    return false
-  end
-  return paw.scope.bar_offset() ~= 0 or paw.scope.origin() ~= 0
-end
-
 --- The row `bars` that the kernel makes, on its place: its glyphs, styles
 --- and priority, and what the numbers of `relativebar` and of the song's
 --- bars read.
@@ -698,7 +422,7 @@ local function kernel_bars(r: Row, place: M.Place): types.BarsRow
   local g, s = r.glyphs or {}, r.styles or {}
   return {
     y = place.y,
-    song = M.song_bars() and place.y + math.min(1, place.h - 1) or nil,
+    song = place.h > 1 and place.y + 1 or nil,
     priority = r.priority,
     ahead = g.ahead or "",
     behind = g.behind or "",
@@ -722,9 +446,8 @@ local function kernel_beats(r: Row, place: M.Place): types.BeatsRow
 end
 
 --- The ruler of a window as the kernel composes it, kept by its view and
---- window: the
---- marks of the rows and the namespaces of Lua, each on its line, and the
---- rows that the kernel makes.
+--- window: the marks of the rows and the namespaces of Lua, each on its
+--- line, and the rows that the kernel makes.
 local function kernel_compose(
   places: {M.Place}, ctx: Context, width: integer, view: string, window: integer
 ): M.Composition
@@ -789,10 +512,7 @@ end
 --- `places`, each in its column of `ctx.axis`, `width` columns wide. The
 --- kernel keeps it for the window `window` (0 for none) of the view `view`.
 function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string, window: integer): M.Composition
-  if M.kernel then
-    return kernel_compose(places, ctx, width, view, window)
-  end
-  return lua_compose(places, ctx, width)
+  return kernel_compose(places, ctx, width, view, window)
 end
 
 --- The marks in sight of a composition, each as the compositor placed it.
@@ -825,77 +545,16 @@ function M.placed(comp: M.Composition): {M.Placed}
   return out
 end
 
---- The marks and the errors of a composition that this module made, on
---- `buf`.
-local function lua_paint(buf: contracts.Buf, comp: M.Composition)
-  -- The stretches, lower priority first, so that the higher one is on top.
-  local ranges: {M.Placed} = {}
-  for _, p in ipairs(comp.placed) do
-    if p.mark.to then
-      ranges[#ranges + 1] = p
-    end
-  end
-  table.sort(ranges, function(a: M.Placed, b: M.Placed): boolean return by_priority(b, a) end)
-  for _, p in ipairs(ranges) do
-    buf:fill(p.x0, p.y, p.x1 - p.x0, 1, nil, p.mark.style)
-  end
-  --- The style of a text at a cell: what the stretch on top there gives.
-  local function style_at(y: integer, x: integer, style: string): string
-    for i = #ranges, 1, -1 do
-      local r = ranges[i]
-      if r.y == y and x >= r.x0 and x < r.x1 and r.mark.restyle then
-        return r.mark.restyle[style] or style
-      end
-    end
-    return style
-  end
-  local function write(y: integer, x: integer, text: string, style: string)
-    for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-      x = x + buf:text(x, y, ch, style_at(y, x, style))
-    end
-  end
-  for _, p in ipairs(comp.placed) do
-    local m = p.mark
-    if not m.to then
-      if p.top and p.sign then
-        write(p.y, p.x, m.sign, m.style)
-      end
-      if p.label then
-        write(p.y, p.top and p.x + 1 or p.x0, p.label, m.label_style or m.style)
-      end
-    end
-  end
-  -- A row or a namespace that fails says so on the first line.
-  table.sort(comp.errors)
-  if #comp.errors > 0 then
-    buf:text(0, 0, util.fit(table.concat(comp.errors, " · "), buf.width), "Error")
-  end
-end
-
---- The cells of the screen that a buffer may draw on (paw/buf.tl).
-local record Clipped
-  x: integer
-  y: integer
-  width: integer
-  height: integer
-  cx: integer
-  cy: integer
-  cw: integer
-  ch: integer
-end
-
 --- Draw a composition on `buf`, the ruler's lines over the timeline, and
 --- the rows that draw themselves, with `header` (the ruler's lines over
 --- the part headers) for their headers.
 function M.paint(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
-  if comp.view then
-    local b = buf as Clipped
-    api.ruler_paint(
-      comp.view, comp.window, {x = b.x, y = b.y, w = b.width, h = b.height}, {x = b.cx, y = b.cy, w = b.cw, h = b.ch}
-    )
-  else
-    lua_paint(buf, comp)
-  end
+  api.ruler_paint(
+    comp.view,
+    comp.window,
+    {x = buf.x, y = buf.y, w = buf.width, h = buf.height},
+    {x = buf.cx, y = buf.cy, w = buf.cw, h = buf.ch}
+  )
   -- The rows that draw themselves.
   for _, place in ipairs(comp.places) do
     local r = place.row
@@ -933,22 +592,7 @@ end
 --- `to` past the run: the cells after a sign that its label takes, and
 --- each cell of a label that shows in place of its sign.
 function M.label_spans(comp: M.Composition, y: integer): {{integer, integer}}
-  if comp and comp.view then
-    return api.ruler_label_spans(comp.view, comp.window, y)
-  end
-  local spans: {{integer, integer}} = {}
-  local from: integer
-  for px = 0, comp and comp.width or 0 do
-    local shown = comp and px < comp.width and M.at(comp, y, px)
-    local takes = shown and shown.label and px >= (shown.top and shown.x + 1 or shown.x0)
-    if takes and not from then
-      from = px
-    elseif not takes and from then
-      spans[#spans + 1] = {from, px}
-      from = nil
-    end
-  end
-  return spans
+  return api.ruler_label_spans(comp.view, comp.window, y)
 end
 
 --- What `K` says of a column of the ruler: each mark there, on each row,
@@ -972,13 +616,27 @@ function M.describe(comp: M.Composition, x: integer): contracts.Description
   if not telling then
     return nil
   end
+  local rank: {M.Placed: integer} = {}
+  for i, p in ipairs(list) do
+    rank[p] = i
+  end
   table.sort(
     list,
     function(a: M.Placed, b: M.Placed): boolean
       if a.y ~= b.y then
         return a.y < b.y
       end
-      return by_priority(a, b)
+      local ma, mb = a.mark, b.mark
+      if ma.priority ~= mb.priority then
+        return (ma.priority or 0) > (mb.priority or 0)
+      end
+      if (ma.ns or "") ~= (mb.ns or "") then
+        return (ma.ns or "") < (mb.ns or "")
+      end
+      if (ma.id or 0) ~= (mb.id or 0) then
+        return (ma.id or 0) < (mb.id or 0)
+      end
+      return rank[a] < rank[b]
     end
   )
   local lines: contracts.Description = {{text = "Ruler  column " .. x, style = "Title"}}
@@ -1008,20 +666,6 @@ function M.describe(comp: M.Composition, x: integer): contracts.Description
 end
 
 -- Bars ---------------------------------------------------------------------------------
-
---- How many `W` (ahead) or `B` (behind) reach bar `bar` from the cursor
---- at `beat`: from inside a bar, the first `B` goes to its own start
---- (paw/defaults/cursor.lua). Nil for the cursor's own bar.
-function M.relative(bar: integer, beat: number): integer
-  local at = paw.time.bar_of(beat)
-  if bar > at then
-    return bar - at
-  end
-  if bar == at then
-    return nil
-  end
-  return at - bar + (paw.tempo.is_bar_line(beat) and 0 or 1)
-end
 
 --- The number that the ruler gives the song's bar `bar`: in a scope with
 --- time, its bars count from 1 at the scope's start.

@@ -124,7 +124,7 @@ option.
 | `glyphs`, `styles` | The characters and the highlight groups of the row, by name. `ctx.glyphs` and `ctx.styles` give them to `marks`. |
 | `after` | The row that the new row goes after in `paw.opt.rulerrows`. |
 | `hidden` | When `true`, the name does not go into `paw.opt.rulerrows`. |
-| `kernel` | The rows `bars` and `beats` of paw have `kernel = "bars"` and `kernel = "beats"`: paw makes their marks itself, from the tempo map of the window, and calls no `marks`. A row that you give with `paw.ruler.row` has no `kernel`, so paw calls its `marks`. |
+| `kernel` | `"bars"` or `"beats"` for the two rows of paw whose marks paw makes itself, from the tempo map of the window. Such a row has no `marks`. A row that you give with `paw.ruler.row` and `marks` is your own row. |
 
 A row or a namespace that has an error shows the error on the first line
 of the ruler, and the other rows still show.

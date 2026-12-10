@@ -767,7 +767,8 @@ local record schema
   end
 
   --- The row `bars` as its row in Lua gives it: its line, the line of the
-  --- song's bars when the scope counts its own (`song`), its priority, its
+  --- song's bars (`song`: the second line of the row, when the row has two
+  --- because the scope counts its own bars), its priority, its
   --- glyphs and styles, the numbers of `relativebar`, the bars of the song
   --- before bar 1 of the scope, and the beat of the cursor.
   record BarsRow
