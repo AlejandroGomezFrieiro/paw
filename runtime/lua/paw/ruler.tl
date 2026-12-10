@@ -102,12 +102,11 @@ local record M
     label: string
   end
 
-  --- A frame of the ruler: the rows' places, each mark in sight, the
-  --- width in columns, the context of time it was made in, and the
-  --- errors of the rows and the namespaces that failed. A ruler that the
-  --- kernel composed has the view and the window that the kernel keeps it
-  --- by and the marks of Lua that it was given, and no `placed`:
-  --- `M.placed` reads them from the kernel.
+  --- A frame of the ruler: the rows' places, the width in columns, the
+  --- context of time it was made in, the errors of the rows and the
+  --- namespaces that failed, the view and the window that the kernel keeps
+  --- it by, and the marks of Lua that it was given. `placed` caches what
+  --- `M.placed` reads from the kernel.
   record Composition
     places: {Place}
     placed: {Placed}
@@ -445,12 +444,12 @@ local function kernel_beats(r: Row, place: M.Place): types.BeatsRow
   }
 end
 
---- The ruler of a window as the kernel composes it, kept by its view and
---- window: the marks of the rows and the namespaces of Lua, each on its
---- line, and the rows that the kernel makes.
-local function kernel_compose(
-  places: {M.Place}, ctx: Context, width: integer, view: string, window: integer
-): M.Composition
+--- Compose the ruler of a window: the marks in sight of each row in
+--- `places`, each in its column of `ctx.axis`, `width` columns wide. Lua
+--- gives the marks of its rows and namespaces, each on its line, and the
+--- kernel makes the rows `bars` and `beats`. The kernel keeps it for the
+--- window `window` (0 for none) of the view `view`.
+function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string, window: integer): M.Composition
   local ax = ctx.axis
   local comp: M.Composition = {
     places = places, width = width, ctx = ctx, errors = {}, view = view, window = window, marks = {}
@@ -506,13 +505,6 @@ local function kernel_compose(
   ask.marks = given as {types.RulerMark}
   api.ruler_compose(view, window, ask, paw.time.window())
   return comp
-end
-
---- Compose the ruler of a window: the marks in sight of each row in
---- `places`, each in its column of `ctx.axis`, `width` columns wide. The
---- kernel keeps it for the window `window` (0 for none) of the view `view`.
-function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string, window: integer): M.Composition
-  return kernel_compose(places, ctx, width, view, window)
 end
 
 --- The marks in sight of a composition, each as the compositor placed it.
