@@ -33,6 +33,7 @@ end
 --- the VCAs. No motion of the kernel stops on a wire.
 local NODES = "card|sink"
 local STOPS = "card|send|vca|sink"
+local WALKED = "card|send|sink"
 
 --- The motions that the kernel runs over the boxes of the graph.
 local BOX_MOTIONS: {{string, string, string}} = {
@@ -40,6 +41,8 @@ local BOX_MOTIONS: {{string, string, string}} = {
   {"k", "box.up kind=" .. NODES, "The node above in the column"},
   {"l", "box.follow kind=" .. NODES, "Follow the signal: the node that this one feeds"},
   {"h", "box.back kind=" .. NODES, "Back along the signal: a node that feeds this one"},
+  {"e", "box.path_end kind=" .. WALKED .. " link=audio before=sink", "The last node of the path before the master"},
+  {"^", "box.path_start kind=" .. WALKED .. " link=audio before=sink", "The start of the path to the cursor"},
   {"w", "box.next kind=" .. STOPS, "The next node, column by column"},
   {"b", "box.prev kind=" .. STOPS, "The node before, column by column"},
   {"gg", "box.first kind=" .. STOPS, "The first node"},
@@ -92,77 +95,8 @@ local function step_column(n: integer)
   end
 end
 
---- The node that the cursor node feeds (`next`), or a node that feeds it,
---- the nearest row first.
-local function along(forward: boolean): integer
-  local m = model()
-  local line = view:line()
-  if line then
-    return forward and line.to or line.from
-  end
-  local id = here()
-  local at_here = m.laid.nodes[id]
-  local item = m.items[id]
-  if item and item.kind == "send" then
-    for _, l in ipairs(m.lines) do
-      if l.send == id then
-        return forward and l.to or l.from
-      end
-    end
-  end
-  local best, best_d: integer, integer = nil, nil
-  for _, l in ipairs(m.lines) do
-    local other = forward and l.from == id and l.to or (not forward and l.to == id and l.from) or nil
-    local at = other and m.laid.nodes[other]
-    if at and l.kind == "audio" then
-      local d = at_here and math.abs(at.row - at_here.row) or 0
-      if not best_d or d < best_d then
-        best, best_d = other, d
-      end
-    end
-  end
-  return best
-end
-
-local function master_stop(): integer
-  local m = model()
-  local last = m and m.laid.columns[#m.laid.columns]
-  return last and last[1]
-end
-
 motion("<C-d>", function() step_column(4) end, "Four nodes down the column")
 motion("<C-u>", function() step_column(-4) end, "Four nodes up the column")
-motion(
-  "e",
-  function()
-    local id, master = here(), master_stop()
-    for _ = 1, 256 do
-      local nxt = along(true)
-      if not nxt or nxt == master then
-        break
-      end
-      view:go(nxt)
-      if here() == id then
-        break
-      end
-      id = nxt
-    end
-  end,
-  "The last node of the path before the master"
-)
-motion(
-  "^",
-  function()
-    for _ = 1, 256 do
-      local back = along(false)
-      if not back then
-        break
-      end
-      view:go(back)
-    end
-  end,
-  "The start of the path to the cursor"
-)
 --- Put the cursor on the wire `by` wires after the wire of the cursor
 --- among the wires of the node of the cursor that have a box, or on the
 --- first or the last of them from the node.
