@@ -243,6 +243,13 @@ impl<'a> Reactor<'a> {
                     }
                     continue;
                 }
+                &api::Fire::Hint { seat } => {
+                    let now = self.shared.clock.now().as_ms();
+                    if self.shared.keymap.borrow().seats.hint_due(seat, now) {
+                        api::ask_redraw(self.shared);
+                    }
+                    continue;
+                }
             };
             match func.and_then(|func| api::try_call_kernel::<()>(self.lua, self.shared, Entry::Timer, func)) {
                 Ok(None) => api::hold_timer(self.shared, timer),
