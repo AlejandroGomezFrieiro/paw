@@ -55,6 +55,7 @@ local record schema
     "engine"
     "take"
     "cursor"
+    "keys"
   end
 
   --- How bad a diagnostic is: an error stops an apply.
@@ -1253,8 +1254,6 @@ local record schema
     keys: {{string, string}}
     --- How to see every message: `<key> or :messages`, or `:messages`.
     messages: string
-    --- The keys typed so far that wait for more, or the register chosen.
-    pending: string
     --- The prompt and the text typed in it, which the kernel draws in place
     --- of the rest while the Lua heap is full and Lua draws no frame.
     prompt: string

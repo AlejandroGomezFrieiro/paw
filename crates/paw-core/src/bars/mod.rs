@@ -48,11 +48,21 @@ pub(crate) struct Bars {
     /// whether it moves, or it draws what moves outside its live parts:
     /// each such frame calls Lua (`paw.api.ui_live_lua`).
     pub live_lua: Cell<bool>,
+    /// The keys that wait in Lua when the kernel holds none (a binding of
+    /// Lua that waits for more keys), as the rows show them. The keys that
+    /// wait in the kernel are its own state (`keymap::Typing`).
+    pub held: RefCell<String>,
 }
 
 impl Default for Bars {
     fn default() -> Self {
-        Self { status: RefCell::default(), command: RefCell::default(), tabs: RefCell::default(), live_lua: Cell::new(true) }
+        Self {
+            status: RefCell::default(),
+            command: RefCell::default(),
+            tabs: RefCell::default(),
+            live_lua: Cell::new(true),
+            held: RefCell::default(),
+        }
     }
 }
 
@@ -64,6 +74,7 @@ impl Bars {
         self.command.swap(&other.command);
         self.tabs.swap(&other.tabs);
         self.live_lua.swap(&other.live_lua);
+        self.held.swap(&other.held);
     }
 
     /// The numbers of the segments that Lua must give again at `now`, in
@@ -143,6 +154,8 @@ pub(crate) struct Now<'a> {
     pub project: &'a crate::model::Project,
     pub now_ms: f64,
     pub cursor: CursorShown,
+    /// The keys that wait for the seat that draws.
+    pub keys: String,
 }
 
 impl Now<'_> {
@@ -156,7 +169,7 @@ impl Now<'_> {
             Some(own) => own,
             None => &song,
         };
-        let values = Values { moving: self.moving, time, frame: row.time(), glyphs: row.glyphs(), load, cursor: &self.cursor };
+        let values = Values { moving: self.moving, time, frame: row.time(), glyphs: row.glyphs(), load, cursor: &self.cursor, keys: &self.keys };
         with(row, &values)
     }
 
@@ -212,9 +225,9 @@ pub(crate) fn paint_tabs(grid: &mut Grid, highlights: &Highlights, area: Rect, t
 }
 
 /// Draw the command row `row` along `area`, with the messages of now.
-pub(crate) fn paint_command(grid: &mut Grid, highlights: &Highlights, area: Rect, row: &CommandRow, messages: &Messages, now: crate::clock::ScheduleTime) {
+pub(crate) fn paint_command(grid: &mut Grid, highlights: &Highlights, area: Rect, row: &CommandRow, messages: &Messages, now: crate::clock::ScheduleTime, keys: &str) {
     let unread = messages.unread_error(now).is_some();
-    row.draw(&mut GridRow { grid, highlights, area }, messages.shown(), unread);
+    row.draw(&mut GridRow { grid, highlights, area }, messages.shown(), unread, keys);
 }
 
 #[cfg(test)]

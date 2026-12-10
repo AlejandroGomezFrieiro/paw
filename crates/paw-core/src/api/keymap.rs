@@ -565,6 +565,13 @@ functions! {
         let seat = sh.view_state.borrow().seat();
         Ok(sh.keymap.borrow().seats.typing(seat).cloned())
     }
+    /// The keys that the seat whose turn it is typed and that wait in the
+    /// kernel, as the rows along the bottom show them (`"a2d3`), or an
+    /// empty text (`paw.keymap.pending`).
+    fn keymap_shown(_, sh) -> String {
+        let seat = sh.view_state.borrow().seat();
+        Ok(sh.keymap.borrow().seats.typing(seat).map(Typing::shown).unwrap_or_default())
+    }
     /// Take the keys that wait in the kernel for the seat whose turn it
     /// is: Lua goes on from them.
     fn keymap_typing_take(_, sh) -> Option<Typing> {

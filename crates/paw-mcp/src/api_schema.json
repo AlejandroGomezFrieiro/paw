@@ -761,6 +761,20 @@
           "value"
         ],
         "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "description": "The keys that wait for more keys, as the seat that draws typed them.",
+        "properties": {
+          "value": {
+            "const": "keys",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
       }
     ]
   },
@@ -2278,11 +2292,6 @@
       },
       "messages": {
         "description": "How to see every message: `<key> or :messages`, or `:messages`.",
-        "type": "string"
-      },
-      "pending": {
-        "default": "",
-        "description": "The keys typed so far that wait for more, or the register chosen.",
         "type": "string"
       },
       "prompt": {
