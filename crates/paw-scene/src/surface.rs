@@ -312,12 +312,21 @@ pub struct Only<'a> {
     /// One kind, or kinds joined by `|` (`card|send`).
     pub kind: Option<&'a str>,
     pub link: Option<&'a str>,
+    /// A kind, or kinds joined by `|`, that a walk along the links does
+    /// not go onto: when the link that it chooses leads to a box of one of
+    /// them, the walk ends before it.
+    pub before: Option<&'a str>,
 }
 
 impl Only<'_> {
     /// True when a box of the kind `kind` is a stop of the motion.
     fn takes(&self, kind: &str) -> bool {
         self.kind.is_none_or(|kinds| kinds.split('|').any(|one| one == kind))
+    }
+
+    /// True when a walk along the links ends before a box of the kind `kind`.
+    fn ends_before(&self, kind: &str) -> bool {
+        self.before.is_some_and(|kinds| kinds.split('|').any(|one| one == kind))
     }
 }
 
@@ -572,27 +581,37 @@ impl Walk<'_> {
     }
 
     /// The stop at the other end of a link from `at` (to `at` when not
-    /// `forward`): the nearest row first, then the order of the links.
+    /// `forward`): the nearest row first, then the order of the links. A
+    /// box with no row of its own, as the label of a send, has the row of
+    /// the box that it leads to (or comes from, when not `forward`). None
+    /// when the nearest end is a box that the walk ends before.
     fn along(&self, at: usize, forward: bool) -> Option<usize> {
-        let id = self.surface.boxes[at].id;
-        let y = |i: usize| self.surface.boxes[i].row.unwrap_or_else(|| (self.rect(i)[1] + self.rect(i)[3]) / 2.0);
-        let here = y(at);
         let by_end = if forward { &self.index.links_from } else { &self.index.links_to };
-        let ends = by_end.get(&id).into_iter().flatten().filter_map(|&order| {
-            let link = &self.surface.links[order];
-            if self.only.link.is_some_and(|kind| link.kind.as_deref() != Some(kind)) {
-                return None;
-            }
-            let other = if forward { link.to } else { link.from };
-            let i = self.index.stops[*self.index.stop_of.get(&other)?];
-            self.stops.binary_search(&i).is_ok().then_some((order, i))
-        });
-        ends.min_by(|(oa, a), (ob, b)| (y(*a) - here).abs().total_cmp(&(y(*b) - here).abs()).then(oa.cmp(ob))).map(|(_, i)| i)
+        let ends_of = |from: usize| {
+            let id = self.surface.boxes[from].id;
+            by_end.get(&id).into_iter().flatten().filter_map(move |&order| {
+                let link = &self.surface.links[order];
+                if self.only.link.is_some_and(|kind| link.kind.as_deref() != Some(kind)) {
+                    return None;
+                }
+                let other = if forward { link.to } else { link.from };
+                Some((order, self.index.stops[*self.index.stop_of.get(&other)?]))
+            })
+        };
+        let y = |i: usize| {
+            let beyond = || ends_of(i).find_map(|(_, far)| self.surface.boxes[far].row);
+            self.surface.boxes[i].row.or_else(beyond).unwrap_or_else(|| (self.rect(i)[1] + self.rect(i)[3]) / 2.0)
+        };
+        let here = y(at);
+        let (_, to) = ends_of(at)
+            .filter(|(_, i)| self.stops.binary_search(i).is_ok())
+            .min_by(|(oa, a), (ob, b)| (y(*a) - here).abs().total_cmp(&(y(*b) - here).abs()).then(oa.cmp(ob)))?;
+        (!self.only.ends_before(&self.surface.boxes[to].kind)).then_some(to)
     }
 
     /// Along the links (back along them when not `forward`) until no link
     /// goes on, or to a stop seen before. With no link from `at`: the
-    /// start or the end of its row.
+    /// start or the end of its row, unless the motion names a kind of link.
     fn path(&self, at: usize, forward: bool) -> Option<usize> {
         let mut seen = HashSet::from([at]);
         let mut here = at;
@@ -604,6 +623,9 @@ impl Walk<'_> {
         }
         if here != at {
             return Some(here);
+        }
+        if self.only.link.is_some() {
+            return None;
         }
         self.go(at, if forward { Motion::LineEnd } else { Motion::LineStart }, None)
     }

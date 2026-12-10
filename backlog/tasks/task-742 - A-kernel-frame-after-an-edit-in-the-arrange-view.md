@@ -4,7 +4,7 @@ title: A kernel frame after an edit in the arrange view
 status: In Progress
 assignee: []
 created_date: '2026-12-09T06:04:00Z'
-updated_date: '2026-12-09T23:30:00Z'
+updated_date: '2026-12-10T01:13:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -35,3 +35,9 @@ From TASK-723. After x, dd, p, P or u in the arrange view, render_view is 1: Lua
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-10: first build (an edit frame drawn by a Lua after_edit) sent back: the cost of a key did not drop (x 55 to 56 M), dd/p/P still drew whole frames on the bench project, and it added a second Lua drawing path against ADR 0127. Proposed ADR 0161 not accepted. New scope: find the turn timer that asks whole frames, profile x and dd, and cut the largest cost at its root. The edit frame waits for TASK-702 step 5 (the ruler and the column in Rust).
+<!-- SECTION:NOTES:END -->
