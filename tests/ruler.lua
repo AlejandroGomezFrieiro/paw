@@ -161,50 +161,61 @@ local function load_sections()
   end)
 end
 
-test("the ruler of the kernel is the ruler of Lua, cell for cell", function()
+--- A ruler row whose marks fail, which the first line of the ruler names.
+local function failing_row()
+  paw.ruler.row("failing", { after = "bars", marks = function() error("no marks today", 0) end })
+  T.after(function() paw.ruler.remove("failing") end)
+end
+
+test("the ruler, row by row", function()
   T.after(function() paw.ruler.kernel = true end)
   local rows = {
-    { "the default ruler" },
+    { "default" },
     { "sections", setup = load_sections },
     {
-      "a loop",
+      "loop",
       setup = function()
         paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 8, 20, true
       end,
     },
     {
-      "a loop that is off",
+      "loop_off",
       setup = function()
         paw.transport.loop_start, paw.transport.loop_end = 8, 20
       end,
     },
-    { "a time selection", keys = "v6l" },
-    { "a tempo change", setup = function() paw.api.tempo_set(8, 90) end },
-    { "a meter change", setup = function() paw.api.signature_set(12, 3, 4) end },
-    { "a zoom", keys = "zizi" },
-    { "a zoom out", keys = "zozo" },
-    { "a scroll", keys = "3zl" },
+    { "selection", keys = "v6l" },
+    { "tempo", setup = function() paw.api.tempo_set(8, 90) end },
+    { "meter", setup = function() paw.api.signature_set(12, 3, 4) end },
+    { "zoom_in", keys = "zizi" },
+    { "zoom_out", keys = "zozo" },
+    { "scroll", keys = "3zl" },
     { "relativebar", keys = "8l", setup = function() paw.opt.relativebar = true end },
-    { "a narrow window", w = 50 },
-    { "ruler-everything", setup = function() everything(T) end },
+    { "narrow", w = 50 },
+    { "failing_row", setup = failing_row },
+    { "pianoroll", keys = "<CR>" },
+    { "everything", setup = function() everything(T) end, golden = false },
     {
-      "ruler-everything at zoom 2",
+      "everything_zoom_2",
       setup = function()
         everything(T)
         paw.opt.zoom = 2
       end,
+      golden = false,
     },
     {
-      "ruler-everything at zoom 1/2",
+      "everything_zoom_half",
       setup = function()
         everything(T)
         paw.opt.zoom = 0.5
       end,
+      golden = false,
     },
     {
-      "ruler-everything in a subproject",
+      "everything_subproject",
       keys = ":narrow Verse<CR>:scope.write! Bridge<CR>",
       setup = function() everything(T) end,
+      golden = false,
     },
   }
   for _, row in ipairs(rows) do
@@ -217,6 +228,7 @@ test("the ruler of the kernel is the ruler of Lua, cell for cell", function()
     local lua, kernel = both_rulers(row.w or 100)
     T.eq(kernel.text, lua.text, row[1] .. ": the text")
     T.eq(kernel.cells, lua.cells, row[1] .. ": the cells")
+    if row.golden ~= false then T.expect_screen("row_" .. row[1], row.w or 100, 24, { rows = row.rows or { 1, 3 } }) end
     T.keys("<Esc>")
     paw.keymap.feed("<Esc>zw")
   end
