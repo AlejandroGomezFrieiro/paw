@@ -1,10 +1,10 @@
 ---
 id: TASK-754
 title: The test of a head that reads a level fails once under load
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-10T01:08:00Z'
-updated_date: '2026-12-10T01:13:00Z'
+updated_date: '2026-12-10T05:31:00Z'
 labels:
   - agent:worker
   - m-24
@@ -37,3 +37,13 @@ tests/kernel_calls.lua 'a key that moves the cursor shows what a head reads ... 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-10: not reproduced in 325 runs; meter_hold reads the kernel clock (painter.rs), so a test can be sealed. Likely cause: a level left by an earlier case, read raw by the head. Root fix in progress: the meters rest in T.fresh, not file by file. Shuffled orders found TASK-755.
+
+Root fix: T.fresh rests the meters on the step backend (after project.new; a rest before it never ends, because a voice of the old project keeps sounding). 8 redundant calls removed. Helper test in core.lua fails under its mutation. 200/200 stress at low load. The original flake was never reproduced: its cause is likely, not proven. lua-testing skill updated in the merge.
+
+On main in merge 11c9c471b176c8 (2026-12-10), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
