@@ -4,7 +4,7 @@ title: MIDI modifier stacks (design)
 status: To Do
 assignee: []
 created_date: '2026-11-22T08:09:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - nondestructive
   - midi
@@ -16,7 +16,7 @@ references:
   - architecture/decisions/0022-modifier-stack-ux.md
   - architecture/decisions/0025-render-with-provenance.md
   - backlog/docs/designs/architecture-plan.md
-priority: high
+priority: medium
 ordinal: 49000
 ---
 

@@ -6,12 +6,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T15:42:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:builder
 milestone: m-20
 dependencies:
   - TASK-491
-priority: high
+priority: medium
 ordinal: 760000
 ---
 

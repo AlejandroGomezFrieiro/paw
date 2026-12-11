@@ -4,11 +4,14 @@ title: The list of the command line is an overlay over the whole screen with no 
 status: To Do
 assignee: []
 created_date: '2026-12-07T05:57:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 963000
+priority: medium
+ordinal: 700
 ---
 
 ## Description
@@ -16,6 +19,11 @@ ordinal: 963000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 From the overlay layer merge: views/cmdline.lua places its box inside its draw, so its overlay covers the whole screen with no stamp. Give the exact box (it may wait for the command line in Rust).
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Compare displayed cells and press hits after typing, shrinking the list, resizing and Esc. Count unchanged background rows. No stale overlay or redraw of the whole view for a local change.
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

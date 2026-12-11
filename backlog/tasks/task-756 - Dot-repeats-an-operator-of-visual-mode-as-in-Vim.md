@@ -4,12 +4,14 @@ title: Dot repeats an operator of visual mode, as in Vim
 status: To Do
 assignee: []
 created_date: '2026-12-10T09:23:00Z'
+updated_date: '2026-12-11T21:42:00Z'
 labels:
   - agent:worker
-  - m-18
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 1024000
+priority: high
+ordinal: 550
 ---
 
 ## Description
@@ -23,6 +25,7 @@ Owner decision 2026-12-10: '.' repeats a visual operator. As in Vim, the repeat 
 - [ ] #1 After Vjd, '.' deletes the same count of parts from the cursor; after vjd, the same span of time and parts; after a visual y, '.' does nothing
 - [ ] #2 The kernel and Lua give the same project, registers and undo steps (a parity row), and the repeat is one undo step
 - [ ] #3 The page of the keys and :help tell what '.' does after a visual operator
+- [ ] #4 Exercise a remapped operator, a count, Esc and repeat after undo. A canceled operation must not replace the previous repeat.
 <!-- AC:END -->
 
 ## Definition of Done

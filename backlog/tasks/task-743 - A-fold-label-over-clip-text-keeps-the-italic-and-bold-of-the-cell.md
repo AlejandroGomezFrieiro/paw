@@ -4,11 +4,14 @@ title: A fold label over clip text keeps the italic and bold of the cell
 status: To Do
 assignee: []
 created_date: '2026-12-09T07:16:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 1011000
+priority: medium
+ordinal: 725
 ---
 
 ## Description

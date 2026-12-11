@@ -4,11 +4,14 @@ title: yic through the Lua key path yanks nothing on a part open in place
 status: To Do
 assignee: []
 created_date: '2026-12-07T13:40:00Z'
+updated_date: '2026-12-11T21:42:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 969000
+priority: high
+ordinal: 525
 ---
 
 ## Description
@@ -20,6 +23,7 @@ Found 12-07 by the work on p x c in the kernel: paw.keymap.feed('yic') on a part
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 yic by the Lua key path on a part open in place yanks the clip the block shows; a test with real keys
+- [ ] #2 Use the same block shift for a mapped `yic` and the native key. Compare registers with a nonzero offset and a nested selection.
 <!-- AC:END -->
 
 ## Definition of Done

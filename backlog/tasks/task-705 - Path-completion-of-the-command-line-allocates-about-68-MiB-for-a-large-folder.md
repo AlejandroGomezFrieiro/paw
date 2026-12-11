@@ -4,11 +4,14 @@ title: Path completion of the command line allocates about 68 MiB for a large fo
 status: To Do
 assignee: []
 created_date: '2026-12-07T15:37:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 973000
+priority: medium
+ordinal: 675
 ---
 
 ## Description

@@ -4,12 +4,12 @@ title: 'Architecture: Document out of Session, then a paw-model crate'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:38:00Z'
-updated_date: '2026-11-30T09:46:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:builder
 milestone: m-18
 dependencies: []
-priority: high
+priority: medium
 ordinal: 98000
 ---
 

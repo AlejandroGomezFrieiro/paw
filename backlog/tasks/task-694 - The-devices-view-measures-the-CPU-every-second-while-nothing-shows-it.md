@@ -4,11 +4,14 @@ title: The devices view measures the CPU every second while nothing shows it
 status: To Do
 assignee: []
 created_date: '2026-12-07T05:57:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 962000
+priority: high
+ordinal: 425
 ---
 
 ## Description
@@ -16,6 +19,11 @@ ordinal: 962000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 From the kernel bars merge: views/devices.tl runs paw.every(1000, measure_cpu) while the view is hidden: one Lua timer a second. Run it only while the view shows.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 With a manual clock count samples across show, hide, two splits and close. No samples while hidden and only one sampler when visible again.
+<!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

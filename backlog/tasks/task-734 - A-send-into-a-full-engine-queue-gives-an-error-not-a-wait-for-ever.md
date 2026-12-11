@@ -4,11 +4,14 @@ title: A send into a full engine queue gives an error, not a wait for ever
 status: To Do
 assignee: []
 created_date: '2026-12-09T00:51:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:builder
-milestone: m-24
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 1002000
+priority: high
+ordinal: 350
 ---
 
 ## Description

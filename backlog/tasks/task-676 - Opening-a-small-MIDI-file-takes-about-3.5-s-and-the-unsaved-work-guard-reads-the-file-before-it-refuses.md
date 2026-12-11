@@ -6,13 +6,15 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - bug
   - agent:builder
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
 priority: medium
-ordinal: 944000
+ordinal: 750
 ---
 
 ## Description

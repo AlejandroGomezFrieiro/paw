@@ -4,11 +4,14 @@ title: 'Typing a folder of many files on the : line still waits for every entry'
 status: To Do
 assignee: []
 created_date: '2026-12-07T04:30:00Z'
+updated_date: '2026-12-11T21:29:00Z'
 labels:
   - agent:worker
-milestone: m-18
+  - terminal-first
+milestone: m-25
 dependencies: []
-ordinal: 955000
+priority: medium
+ordinal: 650
 ---
 
 ## Description
@@ -21,6 +24,7 @@ From the fix of the slow suite parts: with an empty start of a name (just after 
 <!-- AC:BEGIN -->
 - [ ] #1 e /tmp/ completion reads no mtime (read_dir option or a cap), with a Rust test
 - [ ] #2 A completion test row with a symlink to a folder
+- [ ] #3 Share the directory source with TASK-705. A stale result cannot replace a newer prefix or reopen the list after Esc.
 <!-- AC:END -->
 
 ## Definition of Done
