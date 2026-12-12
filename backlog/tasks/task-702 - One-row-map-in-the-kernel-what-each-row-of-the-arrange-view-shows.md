@@ -3,10 +3,10 @@ id: TASK-702
 title: >-
   Arrange in Rust to the end: one row map, kernel overlays, and the Lua arrange
   render goes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-12T15:27:00Z'
+updated_date: '2026-12-12T16:53:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -23,7 +23,7 @@ The painter (painter/body.rs declines a row open in place) and the key fast path
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A proposed ADR names the row map, its owner, its inputs and its readers; it amends 0140 and the decision on the native keys
+- [x] #1 A proposed ADR names the row map, its owner, its inputs and its readers; it amends 0140 and the decision on the native keys
 - [ ] #2 Native keeps only what Lua alone can know (scopes, hint delay); rows, parts, master, time and places come from the row map
 - [ ] #3 The painter draws a row of a subproject open in place (no Decline::InPlace); real keys x p P in two blocks with an own tempo give the same clips as the Lua path
 - [ ] #4 bench: j and x no slower than main; a turn builds the row map only when the model, the scope or the folds changed
@@ -73,4 +73,6 @@ On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 12-08: step 3a-4 merged (a885a6a): a cursor move draws a move frame; j 90.5 -> 8.2 M warm, w 17.3 -> 7.3 M. 3b building: the other row kinds.
 
 12-12: step 5 started (the Lua arrange render goes, goldens of the kernel first) on branch task-702-lua-render-goes at ee3c617. Report TASK-702-step5.md.
+
+12-12: step 5 merged (d1d33509 goldens of the kernel, 16 edge cases; 2b1f7a00 VCA head in the kernel; 11c46667 OtherHead decline). The Lua render stays (graphical scene 150 frames, snapshots 28, declines 40): ADR 0163 accepted. Owner 12-12: close m-23 without the follow-ups; the delete of the Lua render moved to TASK-772 (m-13) after 769, 770, 771. ACs: #1 ADR 0151 accepted; #2 and #4 met by steps 3a (j 90.5 -> 8.2 M); #3 golden cases in_place, in_place_own_tempo, in_place_gap.
 <!-- SECTION:NOTES:END -->
