@@ -28,6 +28,7 @@ fn frame(index: usize) -> (String, usize, Grid) {
     kernel.boot().unwrap();
     let draw = "local source, index = ...
         local case = assert(load(source, '=cases.lua'))()[tonumber(index)]
+        paw.opt.termcolors = 'true'
         case.setup()
         paw.flush()
         paw.api.settle()
