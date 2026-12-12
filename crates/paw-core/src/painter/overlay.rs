@@ -138,13 +138,14 @@ impl Playhead {
     /// Draw the playhead at the song's beat `at` on `grid`.
     pub(crate) fn draw(&self, grid: &mut Grid, at: f64, styles: &dyn Fn(&str) -> Style) {
         let Some(x) = self.column(at) else { return };
+        let under: Vec<&Rect> = self.under.iter().filter(|cell| cell.x <= x && x < cell.x + cell.w).collect();
         for piece in self.pieces(x) {
             let glyph = match (piece.glyph, piece.y) {
                 (false, _) => None,
                 (true, 0) => Some(self.cap),
                 (true, _) => Some(self.glyph),
             };
-            let shown = |y: &i32| !self.under.iter().any(|cell| cell.contains(x, *y));
+            let shown = |y: &i32| !under.iter().any(|cell| cell.contains(x, *y));
             for y in (piece.y..piece.y + piece.h).filter(shown) {
                 let tint = self.tint.iter().rev().find(|(cell, _)| cell.contains(x, y)).map(|(_, style)| style.as_str());
                 grid.fill(self.clip, Rect { x: self.area.x + x, y: self.area.y + y, w: 1, h: 1 }, glyph, styles(tint.unwrap_or(piece.style)));
