@@ -4345,8 +4345,9 @@ local record schema
     legend: RollLegend
     --- The beats of the clips edited, from the start of the active clip.
     lo: number
-    --- What the instrument calls its keys, and the keys that sound at the
-    --- cursor.
+    --- What the instrument calls its keys, and the keys that the notes of
+    --- the clips edited sound at the cursor. The painter adds the keys of
+    --- the notes behind them (`context`).
     names: {KeyName}
     --- The lines that say what a derived take is, over the grid, or nil.
     notice: RollNotice

@@ -59,8 +59,9 @@ pub(crate) struct RollPaint {
     #[serde(default)]
     chosen: Vec<ChosenNote>,
     cursor: RollCursorAt,
-    /// What the instrument calls its keys, and the keys that sound at the
-    /// cursor.
+    /// What the instrument calls its keys, and the keys that the notes of
+    /// the clips edited sound at the cursor. The painter adds the keys of
+    /// the notes behind them (`context`).
     #[serde(default)]
     names: Vec<KeyName>,
     #[serde(default)]
@@ -735,7 +736,8 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     let stamp = roll_stamp(&grid, shows, &look, look_revision, highlights.full_colour);
     let body = sh.screen.roll.borrow_mut().grid(paint.window, stamp, || grid.cells(shows, &look, &styles));
     let names: HashMap<u8, String> = paint.names.iter().map(|key| (key.pitch, key.name.clone())).collect();
-    let keys = RollKeys { rows, per: paint.per, width: paint.keys, lines: area.h, cursor: paint.cursor.pitch, names: &names, sounding: &paint.sounding };
+    let sounding = sounding_with(&paint.sounding, context.as_deref(), paint.cursor.beat);
+    let keys = RollKeys { rows, per: paint.per, width: paint.keys, lines: area.h, cursor: paint.cursor.pitch, names: &names, sounding: &sounding };
     let keys = keys.cells(&look, &styles);
     let clip = Rect::from(paint.clip);
     {
@@ -762,6 +764,15 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         Overlays::Live | Overlays::Cells => show_live(sh, LiveOverlay::Playhead(playhead(paint, &look, area, clip, shows, overlays == Overlays::Live)), overlays == Overlays::Live),
     };
     RollPainted { declined: None, notes: drawn, live: u32::from(live), lanes_left }
+}
+
+/// The keys that sound at `beat`: those of the clips edited (`own`), and
+/// those of the notes of `context` that start at it or before and end
+/// after it.
+fn sounding_with(own: &[u8], context: Option<&RollContext>, beat: f64) -> Vec<u8> {
+    const EPS: f64 = 1e-9;
+    let behind = context.into_iter().flat_map(|context| &context.notes).filter(|note| beat >= note.start - EPS && beat < note.start + note.length - EPS).map(|note| note.pitch);
+    own.iter().copied().chain(behind).collect()
 }
 
 /// The color of the part of the clip `clip`, by the theme of the kernel.

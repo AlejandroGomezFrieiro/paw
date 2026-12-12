@@ -618,19 +618,22 @@ function M.context_at(pitch: integer, beat: number): context.Note
 end
 
 --- The pitches that sound at roll beat `beat`, in the editable clips and
---- the context, lowest first. The second value is the name of the chord
+--- the context (not the context with `own`: the painter of the kernel
+--- adds it), lowest first. The second value is the name of the chord
 --- that they make, when `paw.harmony` can tell it. The name comes from
 --- the chords that paw has read so far, so right after an edit it can be
 --- the name from before the edit.
-function M.sounding(beat: number): {integer}, string
+function M.sounding(beat: number, own?: boolean): {integer}, string
   local set: {integer: boolean} = {}
   local out: {integer} = {}
   for _, n in ipairs(M.notes({from = beat, to = beat + EPS})) do
     set[n.pitch] = true
   end
-  for _, n in ipairs(M.context()) do
-    if beat >= n.start - EPS and beat < n.start + n.length - EPS then
-      set[n.pitch] = true
+  if not own then
+    for _, n in ipairs(M.context()) do
+      if beat >= n.start - EPS and beat < n.start + n.length - EPS then
+        set[n.pitch] = true
+      end
     end
   end
   for pitch in pairs(set) do

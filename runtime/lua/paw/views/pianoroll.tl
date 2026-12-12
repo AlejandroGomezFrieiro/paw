@@ -2046,13 +2046,12 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
     return
   end
   local at_beat = timegrid.beat(self.tick - f.origin)
-  local sounding = clips.sounding(at_beat)
   draw_title(self, buf, f, clip, c, ctx)
   local lines = draw_ruler(self, buf, f, clip, c)
   local roll = buf:sub(g.keys, g.head, f.tw, g.lines)
-  local drawn, lanes_left = kernel_roll(self, buf, f, clip, c, ctx, sounding)
+  local drawn, lanes_left = kernel_roll(self, buf, f, clip, c, ctx, (clips.sounding(at_beat, true)))
   if not drawn then
-    draw_rows(self, buf, roll, f, c, lines, sounding)
+    draw_rows(self, buf, roll, f, c, lines, (clips.sounding(at_beat)))
     draw_playhead(self, buf, f, c)
   end
 
@@ -2189,7 +2188,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     win.id,
     {
       cursor = cursor,
-      sounding = clips.sounding(timegrid.beat(self.tick - f.origin)),
+      sounding = clips.sounding(timegrid.beat(self.tick - f.origin), true),
     }
   )
   if painted.declined then

@@ -81,7 +81,7 @@ local record M
   context: function(): {context.Note}
   context_ask: function(): types.RollContextAsk
   context_at: function(pitch: integer, beat: number): context.Note
-  sounding: function(beat: number): {integer}, string
+  sounding: function(beat: number, own?: boolean): {integer}, string
   visible: function(): {integer}
   step_part: function(n: integer, wrap?: boolean): boolean
   rows: function(): {Row}

@@ -13343,7 +13343,7 @@
         "type": "number"
       },
       "names": {
-        "description": "What the instrument calls its keys, and the keys that sound at the\ncursor.",
+        "description": "What the instrument calls its keys, and the keys that the notes of\nthe clips edited sound at the cursor. The painter adds the keys of\nthe notes behind them (`context`).",
         "items": {
           "$ref": "#/$defs/KeyName"
         },
