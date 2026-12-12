@@ -1,10 +1,10 @@
 ---
 id: TASK-706
 title: The ruler of the arrange view in Rust
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T15:55:00Z'
-updated_date: '2026-12-12T13:45:00Z'
+updated_date: '2026-12-12T14:42:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -20,12 +20,12 @@ From the plan of the row map (ADR 0151, proposed): the ruler (paw.ruler, which t
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A scroll or a zoom of the arrange view calls Lua 0 times with the default ruler and with sections
+- [x] #1 A scroll or a zoom of the arrange view calls Lua 0 times with the default ruler and with sections
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [x] #1 Each acceptance criterion is met, and the notes give its evidence
 - [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
 - [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
 - [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
@@ -45,4 +45,6 @@ From the plan of the row map (ADR 0151, proposed): the ruler (paw.ruler, which t
 12-12: part 2 restarted fresh from main on branch task-706-ruler-p2 (owner: finish m-23 first). One builder, one report.
 
 12-12: part 2 reported at 046d4d6c: zl zh zi zo call Lua 0 times (default ruler and sections), zl -60%, zi -67%. Proposed ADR 0162 amends ADR 0161 part 2. In review.
+
+12-12: part 2 merged (046d4d6c, 9517c22d, 81373d9c; main 6f22295). zl -60%, zi -67%, 0 Lua calls with the default ruler and sections. Review: one hard finding (K axis) fixed with a mutation. ADR 0162 accepted (amends 0161 part 2). Not built: the paw.reads watch, the kernel tempo row.
 <!-- SECTION:NOTES:END -->
