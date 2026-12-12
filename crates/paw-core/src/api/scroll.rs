@@ -80,8 +80,8 @@ fn on_new_axis(playheads: &mut Vec<(Rect, Playhead)>, overlay: Arc<LiveOverlay>)
 /// window of the arrange view again at its scroll and zoom of now, and
 /// draws the live parts again over them, the playheads on the new axes.
 /// False when the frame must be drawn whole: Lua draws a live part, a
-/// window shows another view, or a ruler needs the marks of Lua for the
-/// time in sight.
+/// window shows another view, a ruler needs the marks of Lua for the
+/// time in sight, or a window that follows the playhead must scroll to it.
 pub(crate) fn scroll_frame(sh: &Shared) -> bool {
     {
         let grid = sh.screen.grid.borrow();
@@ -99,6 +99,10 @@ pub(crate) fn scroll_frame(sh: &Shared) -> bool {
     for Scrolled { window, playhead, follow } in windows {
         let Some(drawn) = super::painter::paint_scrolled(sh, window, follow) else { return false };
         playheads.push((playhead, drawn));
+    }
+    let (playing, position, ..) = sh.session.borrow().playhead();
+    if playing && playheads.iter().any(|(_, drawn)| drawn.left_behind(position)) {
+        return false;
     }
     for (part, area) in parts {
         let part = match part {

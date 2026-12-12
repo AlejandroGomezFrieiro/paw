@@ -59,7 +59,7 @@ the cost of the parts that move and not the cost of the whole view. A key
 or an edit draws the whole screen at once, as before, but a window without
 the keyboard whose view says that nothing it shows changed keeps its cells
 (see [A stamp for each window](../reference/lua-views.md#a-stamp-for-each-window)).
-So a key in the piano roll doesn't draw the arrange view above it again. `paw.opt.fps` is the
+So a key in the piano roll doesn't draw the arrange view above it again. A scroll or a zoom of the arrange view is cheap in the same way: the kernel keeps what Lua said about the rows and the ruler, and draws them again at the new place with no call into Lua. Lua draws the view again when the view shows something that the kernel can't place alone, such as a closed fold of time or a row of the ruler that reads the time in sight. `paw.opt.fps` is the
 highest number of frames a second, not a fixed rate.
 
 ## What a scene is

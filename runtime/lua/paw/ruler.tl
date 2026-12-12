@@ -426,9 +426,6 @@ end
 --- the time of the scope, so that a scroll does not change the lines.
 --- Gives the places and the number of lines.
 function M.places(ctx: Context): {M.Place}, integer
-  -- The lines that the namespaces sent to a row need there: all the
-  -- marks of a namespace sent to a row, and the kept marks that name a
-  -- row themselves.
   local wanted: {string: integer} = {}
   local seen = own(ctx, nil, nil)
   seen.left, seen.right = ctx.left or ctx.from, ctx.right or ctx.to

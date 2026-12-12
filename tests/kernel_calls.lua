@@ -1232,34 +1232,86 @@ test("zl, zh, zi and zo run in the kernel with no call of the key", function()
   eq({ calls.key, heard[#heard], paw.opt.zoom }, { 0, 8, 4 }, "the view scrolled two bars and zoomed in once")
 end)
 
+--- What `K` says after `keys`, and the screen with its float.
+local function described(keys)
+  T.input(keys .. "K")
+  local said = { T.hover_text(), api.ui_screen_snapshot().cells }
+  T.input("<Esc>")
+  return said
+end
+
 test(
   "a scroll or a zoom of the arrange view draws in the kernel with no call into Lua, as a whole frame does",
   function()
+    local parts = song()
+    local default = paw.opt.rulerrows
+    paw.ext.load("extensions/sections")
+    T.after(function()
+      if paw.ext.loaded.sections then paw.ext.unload("sections") end
+    end)
+    require("sections").add("Intro", 0)
+    require("sections").add("Verse", 12)
+    local sections = { "bars", "sections", "beats", "regions", "tempo" }
+    local view = paw.ui.views:get("arrange")
+    local derived = require("paw.derived")
+    local busy = derived.busy
+    T.after(function() derived.busy = busy end)
+    local rows = {}
     for _, ruler in ipairs({ "default", "sections" }) do
       for _, keys in ipairs({ "zl", "zh", "zi", "zo", "3zl", "zlzi" }) do
-        local what = keys .. " with the " .. ruler .. " ruler"
-        song()
-        if ruler == "sections" then
-          paw.ext.load("extensions/sections")
-          local sections = require("sections")
-          sections.add("Intro", 0)
-          sections.add("Verse", 12)
-          T.after(function()
-            if paw.ext.loaded.sections then paw.ext.unload("sections") end
-          end)
-          paw.opt.rulerrows = { "bars", "sections", "beats", "regions", "tempo" }
-        end
-        paw.ui.views:get("arrange").scroll = 4
-        T.input({})
-        local before = api.ui_frames().moved
-        local calls = T.input(keys, { one_turn = true })
-        eq(
-          { entries(calls), api.ui_frames().moved - before },
-          { {}, 1 },
-          what .. ": no call into Lua, one frame of the kernel"
-        )
-        eq(rows_other_than_lua_frame(), {}, what .. ": the rows other than the frame that Lua draws whole")
+        rows[#rows + 1] = { keys = keys, ruler = ruler }
       end
+    end
+    rows[#rows + 1] = { keys = "zl", ruler = "sections", K = "zl" }
+    local function play()
+      paw.transport.play()
+      T.after(paw.transport.stop)
+    end
+    rows[#rows + 1] = { keys = "zl", ruler = "default", what = "while it plays", follow = false, setup = play }
+    rows[#rows + 1] = { keys = "zl", ruler = "default", what = "and the playhead behind", lua = true, setup = play }
+    rows[#rows + 1] = {
+      keys = "zl",
+      ruler = "default",
+      what = "and a derived lane to make",
+      lua = true,
+      derived = true,
+      setup = paw.transport.stop,
+    }
+    rows[#rows + 1] = {
+      keys = "zl",
+      ruler = "default",
+      what = "and a fold",
+      lua = true,
+      setup = function() paw.folds.make({ kind = "range", from = 20, to = 24 }) end,
+    }
+    for _, row in ipairs(rows) do
+      local what = row.keys .. " with the " .. row.ruler .. " ruler " .. (row.K and "then K" or row.what or "")
+      paw.opt.rulerrows = row.ruler == "sections" and sections or default
+      paw.opt.follow = row.follow ~= false
+      derived.busy = row.derived and function() return true end or busy
+      paw.opt.zoom = 2
+      paw.cursor.set_part(parts[2].id)
+      paw.cursor.set_beat(12)
+      view.scroll = 4
+      if row.setup then row.setup() end
+      T.input({})
+      if row.K then
+        eq(
+          described(row.K),
+          described(""),
+          what .. ": K after a frame of the kernel says what it says after a whole frame"
+        )
+      else
+        local before = api.ui_frames().moved
+        local calls = T.input(row.keys, { one_turn = true })
+        eq(
+          { calls.render > 0, api.ui_frames().moved - before },
+          { row.lua or false, row.lua and 0 or 1 },
+          what .. ": a frame of Lua or of the kernel"
+        )
+        if not row.lua then eq(entries(calls), {}, what .. ": no call into Lua") end
+      end
+      eq(rows_other_than_lua_frame(), {}, what .. ": the rows other than the frame that Lua draws whole")
     end
   end
 )

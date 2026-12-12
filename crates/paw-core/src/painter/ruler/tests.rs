@@ -140,3 +140,43 @@ fn the_cells_of_a_label_are_the_cells_after_its_sign() {
     let marks = vec![mark(2.0, Some("▾"), Some("100"), 40.0, plain), mark(8.0, None, Some("ab"), 10.0, plain), mark(11.0, Some("·"), None, 1.0, soft)];
     assert_eq!(compose(marks, 14, None).label_spans(0), [[3, 6], [8, 10]], "the value after the sign of the tempo, the whole bar label, and no tick");
 }
+
+#[test]
+fn an_ask_covers_a_sight_inside_its_range_and_no_sight_past_it() {
+    let ask = RulerAsk { width: 10, range: Some([0.0, 30.0]), ..RulerAsk::default() };
+    let rows = [
+        ("the sight that the range was made for", 10.0, 1.0, true),
+        ("a scroll to the left edge of the range", 0.0, 1.0, true),
+        ("a scroll to the right edge of the range", 20.0, 1.0, true),
+        ("a scroll one beat past the right edge", 21.0, 1.0, false),
+        ("a scroll one beat past the left edge", -1.0, 1.0, false),
+        ("a zoom out to two times the sight", 10.0, 0.5, true),
+        ("a zoom out to four times the sight", 0.0, 0.25, false),
+    ];
+    for (what, left, zoom, covers) in rows {
+        assert_eq!(ask.covers(&TimeAxis::plain(left, zoom)), covers, "{what}");
+    }
+    let sight = RulerAsk { width: 10, ..RulerAsk::default() };
+    assert!(!sight.covers(&TimeAxis::plain(10.0, 1.0)), "an ask with no range: its marks are those of the sight only");
+}
+
+#[test]
+fn a_mark_stays_at_the_left_edge_while_its_time_crosses_it() {
+    let rows = [
+        ("left of the edge, its time past it", 2.0, Some(12.0), (8.0, "‹", true)),
+        ("its time ends at the edge", 2.0, Some(8.0), (2.0, "▍", false)),
+        ("right of the edge", 9.0, Some(12.0), (9.0, "▍", false)),
+        ("no time to stay for", 2.0, None, (2.0, "▍", false)),
+    ];
+    for (what, beat, stays_to, want) in rows {
+        let mut mark = RulerMark { beat, sign: Some("▍".to_owned()), stays_to, stays_sign: Some("‹".to_owned()), ..RulerMark::default() };
+        let moved = mark.stay_at(8.0);
+        assert_eq!((mark.beat, mark.sign.as_deref().unwrap_or(""), moved), want, "{what}");
+    }
+}
+
+#[test]
+fn the_folds_of_an_ask_take_their_width_in_the_beats_of_the_zoom() {
+    let ask = RulerAsk { folds: vec![[4.0, 8.0, 6.0], [16.0, 32.0, 1.0]], ..RulerAsk::default() };
+    assert_eq!(ask.folds_at(2.0), [paw_scene::props::Jump(4.0, 8.0, 3.0), paw_scene::props::Jump(16.0, 32.0, 0.5)], "cells over columns a beat");
+}

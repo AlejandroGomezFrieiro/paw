@@ -125,7 +125,7 @@ option.
 | `after` | The row that the new row goes after in `paw.opt.rulerrows`. |
 | `hidden` | When `true`, the name does not go into `paw.opt.rulerrows`. |
 | `kernel` | `"bars"` or `"beats"` for the two rows of paw whose marks paw makes itself, from the tempo map of the window. Such a row has no `marks`. A row that you give with `paw.ruler.row` and `marks` is your own row. |
-| `sight` | When `false`, `marks` and `height` don't read the time in sight. They get no `ctx.axis`, and `ctx.left` and `ctx.right` hold a wider time around it. A scroll or a zoom then draws the ruler without calling the row again. The default is `true`. A row with `draw` is called at each scroll. |
+| `sight` | When `false`, `marks` and `height` don't read the time in sight. They get no `ctx.axis`, and `ctx.left` and `ctx.right` hold a wider time around it. A scroll or a zoom then draws the ruler without calling the row again. The row's `height` sees all the time of the scope, so a scroll doesn't change how many lines the row takes. The default is `true`. A row with `draw` is called at each scroll. |
 
 A row or a namespace that has an error shows the error on the first line
 of the ruler, and the other rows still show.

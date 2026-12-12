@@ -10,9 +10,7 @@
 -- signature and the tempo, over the bars), `paw.key` (the key changes,
 -- over the bars), `paw.marks` (the marks) and `paw.regions` (on the
 -- regions' row), `paw.loop` and `paw.punch` (the loop and the punch
--- range, over the bars). Each computes its marks, in the window's beats,
--- from `ctx.left` to `ctx.right`. None reads the time in sight
--- (`sight = false`), so a scroll or a zoom draws the ruler in the kernel.
+-- range, over the bars).
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")

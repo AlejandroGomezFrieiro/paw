@@ -127,6 +127,8 @@ When more than one mapping has the typed keys, paw picks one in this order:
 
 `paw.action.run(name, count)` runs a built-in action of paw by the name of its command, such as `cursor.down`. The built-in actions are `cursor.down`, `cursor.up`, `cursor.first_part`, `cursor.last_part`, `cursor.next_clip`, `cursor.prev_clip`, `jump.back`, `jump.forward`, `scroll by=N` and `zoom by=N`. `jump.back` and `jump.forward` are the commands of `<C-o>` and `<C-i>`, and they run in Lua when the place that they go to is in another scope or another view. `scroll by=N` scrolls the arrange view N bars later, or earlier when N is negative, and it is the command of `zl` and `zh`. `zoom by=N` multiplies the columns of a beat by N, and it is the command of `zi` and `zo`.
 
+After `zl`, `zh`, `zi` or `zo`, the kernel also draws the arrange view at its new place, with no Lua. Lua draws the whole view instead while another view, a float or a closed fold of time shows, while the window shows a scope, a band, a layer or a picture, while a row of the ruler reads the time in sight, while a derived lane waits to be made, and when the window follows the playhead and must scroll to it.
+
 In the piano roll, the built-in actions are `roll.down` and `roll.up` (`j` and `k`, a row down or up, where a gap row of folded rows is one row), `roll.left` and `roll.right` (`h` and `l`, a line of the note grid), and `roll.octave_down` and `roll.octave_up` (`J` and `K`, or `Ctrl-d` and `Ctrl-u`). A move to a new pitch plays it.
 
 A key that you map to the name of one of these commands, as in `paw.keymap.set("<C-n>", "cursor.down")`, runs in the kernel with no Lua when all of these are true:

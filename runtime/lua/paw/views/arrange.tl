@@ -1557,7 +1557,7 @@ function view:describe(): contracts.Description
     add(mark_keys.describe_at(paw.cursor.beat))
     local g = self.geometry
     if g and g.ruler then
-      add(paw.ruler.describe(g.ruler, g.axis:x_of(paw.cursor.beat)))
+      add(paw.ruler.describe(g.ruler, axis_of(self):x_of(paw.cursor.beat)))
     end
   end
   return #lines > 0 and lines or nil
@@ -2339,12 +2339,14 @@ end
 --- with no call into Lua: each window of the layout shows the arrange
 --- view, no other window leads its time, its ruler reads no time in sight
 --- and has no band of an extension, it shows the whole song with parts
---- and no time fold, and no layer, mark of time or picture draws on it.
+--- and no time fold, no layer, mark of time or picture draws on it, and
+--- no derived lane waits to be made: the window tells the time it shows
+--- to the job of the derived lanes (`derived.visible`) in a frame of Lua.
 local function kernel_scrolls(self: Arrange, F: Frame, scope_from: number): boolean
   if F.timebound or scope_from or #F.spans > 0 or F.L.bands.rows > 0 or #F.L.parts == 0 then
     return false
   end
-  if layered(self) or paw.ui.can_picture(true) or #frame_marks.times > 0 then
+  if layered(self) or paw.ui.can_picture(true) or #frame_marks.times > 0 or derived.busy() then
     return false
   end
   local ruler = self.geometry.ruler

@@ -381,9 +381,8 @@ paw.ui.hl("SectionEdge", { fg = palette.faint })
 -- The sections are a row of the ruler, `sections`, under the bars: each
 -- name where its section starts, the one at the cursor in `current`, and
 -- the one at the left edge kept in sight after a `‹` when its start has
--- scrolled away (`stays_to`). A click on a name goes to the section. The
--- row shows while there are sections. It reads no time in sight, so a
--- scroll draws it with no call into Lua. Styles: `section`, `current`.
+-- scrolled away. A click on a name goes to the section. The row shows
+-- while there are sections. Styles: `section`, `current`.
 paw.ruler.row("sections", {
   after = "bars",
   sight = false,
@@ -395,7 +394,7 @@ paw.ruler.row("sections", {
     for i, s in ipairs(list) do
       local style = current and current.index == i and ctx.styles.current or ctx.styles.section
       -- The row's beats are the window's: they differ inside a subproject.
-      local after = list[i + 1] and ctx.here(list[i + 1].start) or math.huge
+      local after = ctx.here(s.finish)
       local start = ctx.here(s.start)
       if after > ctx.left and start < ctx.right and not (ctx.to and start >= ctx.to) then
         out[#out + 1] = {
