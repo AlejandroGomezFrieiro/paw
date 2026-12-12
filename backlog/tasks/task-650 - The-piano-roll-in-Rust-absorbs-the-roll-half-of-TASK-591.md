@@ -1,10 +1,10 @@
 ---
 id: TASK-650
 title: The piano roll in Rust (absorbs the roll half of TASK-591)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T07:58:00Z'
-updated_date: '2026-12-12T19:16:00Z'
+updated_date: '2026-12-12T21:46:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -23,7 +23,7 @@ D7 of the plan of TASK-617 (ADR 0127, Rust draws and Lua describes). Size L. Rea
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Rust draws notes, lanes, strip, takes and stack from the description. Roll golden screens and key tests unchanged.
+- [x] #1 Rust draws notes, lanes, strip, takes and stack from the description. Roll golden screens and key tests unchanged.
 - [ ] #2 Guard: Enter on a clip: 0 `clip_played`, 0 `clip_list`, 0 `render`; `j` `l`: 0 `key`, 0 `render`; bench: Enter under 20 M (167 M today)
 - [ ] #3 j and l in the roll cost at most the 12-02 count (29 M and 26 M instructions, bench keys --counters); on 12-07 main they cost 60 M and 54 M, twice 12-02
 <!-- AC:END -->
@@ -62,4 +62,6 @@ From TASK-637: the scroll of the piano roll moves to ViewStates with its painter
 12-10 step 6c part 1 fixes done: clip_plays (one source for ghosts and velocity), labels cut by cells, the plays kept by a key, cursor_over redraws later overlapping notes. Left: instructions of the kept path not measured. Merging as a part. Part 2 (takes bands, articulations, lane declines) waits: budget freeze.
 
 12-12: step 7 (delete the Lua render of the roll) moved to TASK-774 (m-13, as ADR 0163). Step 6c part 2 started on task-650-roll-6c-p2 at 4e3e750.
+
+12-12: step 6c part 2 merged (a57607f, 553fd3c, 97f4499; main 97f4499). The kernel paints takes, articulations and known lanes; refusals articulation 15, lane 11, band 6, derived take 5, take 2 -> 0. AC1 met (no golden changed, 10 parity rows). AC3 met: j 24.3 M, l first 23.6 M, l 12.9 M. AC2: the counts are met (Enter 0 clip_played, 0 clip_list; j l 0 key 0 render); the bench Enter is 38.9 M (main 53.9 M), the 20 M goal moved to TASK-775 (m-25). ADR 0164 accepted. Step 7 is TASK-774 (m-13). Review: MERGE, soft notes in 775, 776, 777.
 <!-- SECTION:NOTES:END -->
