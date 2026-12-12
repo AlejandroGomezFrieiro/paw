@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-07T13:49:00Z'
-updated_date: '2026-12-08T09:43:00Z'
+updated_date: '2026-12-12T15:27:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -71,4 +71,6 @@ On main in merge ab8b2cefdde46 (2026-12-07), set Done by tools/board-sync.sh.
 12-08: step 3a-3 merged (6ac3e3f): overlays, playhead, hues, meter holds in the kernel. The screen test fix: the check starts at the frame after the option change. 3a-4 building: no whole Lua frame for a cursor move.
 
 12-08: step 3a-4 merged (a885a6a): a cursor move draws a move frame; j 90.5 -> 8.2 M warm, w 17.3 -> 7.3 M. 3b building: the other row kinds.
+
+12-12: step 5 started (the Lua arrange render goes, goldens of the kernel first) on branch task-702-lua-render-goes at ee3c617. Report TASK-702-step5.md.
 <!-- SECTION:NOTES:END -->
