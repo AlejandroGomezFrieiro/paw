@@ -38,6 +38,9 @@ pub(crate) struct HeadFacts {
     pub kind: Option<KindShown>,
     /// How the part is frozen (`paw.freeze.state`).
     pub frozen: Option<Frozen>,
+    /// The names of the parts that a VCA moves, in the order of the part
+    /// list, with a space between them; empty for a part that is no VCA.
+    pub members: String,
 }
 
 /// How a part is frozen: it plays its own file, or it is held inside a
@@ -64,7 +67,8 @@ impl Frozen {
 /// soloed. A strip has the chips `M S R I` and the button of its input; a
 /// bus has `M S` and the word `bus`; a folder has `M S` (in lower case
 /// when only some of its parts have the switch), the word `sum`, and no
-/// meter and no route.
+/// meter and no route. A VCA over `members` parts has `M S`, the word
+/// `vca`, and the names of its members on the line of the route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum HeadRole {
     Strip,
@@ -72,6 +76,7 @@ pub(crate) enum HeadRole {
     /// does not record (`paw.head_kind.records`).
     Return,
     Bus { fed: usize },
+    Vca { members: usize },
     Folder { mute: Share, solo: Share },
 }
 
@@ -322,7 +327,7 @@ impl Head<'_> {
     fn chips(&self) -> Vec<Flag> {
         let all = match self.facts.role {
             HeadRole::Strip => &Flag::ALL[..],
-            HeadRole::Return | HeadRole::Bus { .. } | HeadRole::Folder { .. } => &Flag::ALL[..2],
+            HeadRole::Return | HeadRole::Bus { .. } | HeadRole::Vca { .. } | HeadRole::Folder { .. } => &Flag::ALL[..2],
         };
         match self.class {
             Class::Narrow => all.iter().copied().filter(|flag| self.on(*flag).0).collect(),
@@ -342,12 +347,14 @@ impl Head<'_> {
     }
 
     /// The word of a head that is no strip: `bus`, `bus ←2` for a bus that
-    /// two sends feed, `sum` for a folder.
+    /// two sends feed, `vca 3` for a VCA over three parts, `sum` for a
+    /// folder.
     fn word(&self) -> Option<String> {
         match self.facts.role {
             HeadRole::Strip | HeadRole::Return => None,
             HeadRole::Bus { fed: 0 } => Some("bus".to_owned()),
             HeadRole::Bus { fed } => Some(format!("bus {}{fed}", self.look.send_in)),
+            HeadRole::Vca { members } => Some(format!("vca {members}")),
             HeadRole::Folder { .. } => Some("sum".to_owned()),
         }
     }
@@ -608,9 +615,14 @@ impl Head<'_> {
     }
 
     /// The pan, then the devices that the sound goes through, and the
-    /// part that it goes out to at the right.
+    /// part that it goes out to at the right. A VCA names the parts that
+    /// it moves.
     fn route(&mut self, canvas: &mut Canvas, x: i32, y: i32, w: i32) -> i32 {
         let (area, facts, look) = (self.area, self.facts, self.look);
+        if matches!(facts.role, HeadRole::Vca { .. }) {
+            words(canvas, area, x, y, &fit(&facts.members, w, &look.ellipsis), "PartInfo", look);
+            return w;
+        }
         let right = x + w;
         let narrow = self.class == Class::Narrow;
         let pan = pan_text(facts.pan);

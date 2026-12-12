@@ -140,6 +140,15 @@ return {
     end,
   },
   {
+    name = "vca",
+    width = 80,
+    height = 18,
+    setup = function()
+      local parts = song()
+      paw.vca.make({ parts.Keys, parts.Pad }, "Faders")
+    end,
+  },
+  {
     name = "two_windows",
     width = 72,
     height = 24,

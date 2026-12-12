@@ -68,8 +68,6 @@ pub(crate) enum Decline {
     NoPart,
     #[error("the master")]
     Master,
-    #[error("a part that is not a strip")]
-    NotStrip,
     #[error("a color whose highlight group is not set")]
     NoHue,
     #[error("a part column without its folds")]
@@ -464,9 +462,6 @@ fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> 
     if id == project.master.id() {
         return Err(Decline::Master);
     }
-    if !matches!(part.role(), Some(Role::Strip | Role::Bus)) && !is_folder(part) {
-        return Err(Decline::NotStrip);
-    }
     let colour = sources.look.colour(project, part);
     if !(sources.known)(&hue("fg", colour)) {
         return Err(Decline::NoHue);
@@ -525,8 +520,9 @@ fn folder_parts<'a>(project: &'a Project, folder: Id, out: &mut Vec<&'a Part>, d
 
 /// What `part` is to its head (`paw.head_kind`): a strip, the return row
 /// of a subproject in the place `place` that the window shows, a bus with
-/// the count of the sends that feed it, or a folder with how many of its
-/// parts are muted and soloed.
+/// the count of the sends that feed it, a VCA with the count of the parts
+/// that it moves, or a folder with how many of its parts are muted and
+/// soloed.
 fn head_role(project: &Project, routes: &Routes, part: &Part, place: Option<Id>) -> HeadRole {
     if is_folder(part) {
         let id = part.id();
@@ -536,10 +532,20 @@ fn head_role(project: &Project, routes: &Routes, part: &Part, place: Option<Id>)
         let id = part.id();
         return HeadRole::Bus { fed: routes.sends_into(project, id) };
     }
+    if part.role() == Some(Role::Vca) {
+        return HeadRole::Vca { members: vca_members(project, part).count() };
+    }
     if part.returned_nest().is_some() && crate::rows::shows_place(place, part) {
         return HeadRole::Return;
     }
     HeadRole::Strip
+}
+
+/// The parts that the VCA `vca` moves, in the order of the part list
+/// (`paw.vca.members`).
+fn vca_members<'a>(project: &'a Project, vca: &'a Part) -> impl Iterator<Item = &'a Part> + 'a {
+    let head = vca.graph.head;
+    project.parts.iter().map(AsRef::as_ref).filter(move |part: &&Part| head.is_some_and(|head| part.vcas().any(|node| node == head.get())))
 }
 
 /// What the head of `part` shows, in the color of the highlight group
@@ -575,5 +581,6 @@ fn head_facts(session: &Session, routes: &Routes, part: &Part, hue: String, name
         input_label: session.input_label(part.input().map(|input| input.to_string()).as_deref(), part.midi_input()),
         kind: None,
         frozen: session.freeze_played(id).and_then(Frozen::of),
+        members: if matches!(role, HeadRole::Vca { .. }) { vca_members(project, part).map(|member| member.name.as_str()).collect::<Vec<_>>().join(" ") } else { String::new() },
     }
 }

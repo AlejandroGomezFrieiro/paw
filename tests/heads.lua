@@ -153,7 +153,8 @@ end
 --- part column without its folds, a kind of part with a head of an
 --- extension on two parts, one with a held peak and a mark, the cursor
 --- on that part, a piece of an extension in place of a piece of paw, and
---- a default head of an extension. Each stays for the cases after it.
+--- a default head of an extension, and a VCA over Guitar and Vocal.
+--- Each stays for the cases after it.
 local befores = {
   held = function() hold_peak(paw.api.part_list()[6]) end,
   fold = function()
@@ -237,6 +238,7 @@ local befores = {
     paw.opt.partcolumn = { "number", "signs", "fold" }
     load_ext("ownhead", [[paw.heads.define("default", { render = function(ctx) ctx:line(0, { "name" }, {}) end })]])
   end,
+  vca = function() paw.vca.make({ paw.part("Guitar"), paw.part("Vocal") }, "Faders") end,
   two = function()
     T.keys("<C-w>v")
     paw.ui.instance_of(paw.layout.current()).scroll = 3
@@ -315,6 +317,8 @@ test("the painter of the kernel draws the heads of a window as the view draws th
     { width = 100, height = 3, before = "own" },
     { width = 60, height = 3 },
     { width = 140, height = 3 },
+    { width = 140, height = 3, before = "vca" },
+    { width = 60, height = 3 },
   }
   for _, case in ipairs(cases) do
     local what = case.width .. " columns, " .. case.height .. " rows, " .. (case.ascii and "ascii" or case.before or "")
