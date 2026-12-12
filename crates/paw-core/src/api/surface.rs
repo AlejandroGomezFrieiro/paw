@@ -137,10 +137,20 @@ fn draw(sh: &Shared, key: SurfaceKey, placed: &Placed<'_>, with_info: bool) {
     }
 }
 
+/// What Lua tells of a window of a frame that the composed window does not
+/// keep: the window is a box over the others (`overlay`), who takes its
+/// mouse, and the number of the window of the layout that it shows.
+pub(crate) struct Flags {
+    pub overlay: bool,
+    pub mouse: SurfaceMouse,
+    pub number: Option<WindowId>,
+}
+
 /// Keep a window of the whole frame of the seat whose turn it is, in the
-/// order of the screen: what a frame of a move and the pointer read.
-/// `overlay` tells that the window is a box over the others.
-pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bool, mouse: SurfaceMouse) {
+/// order of the screen: what a frame of a move, a frame of a scroll and
+/// the pointer read.
+pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, flags: Flags) {
+    let Flags { overlay, mouse, number } = flags;
     let seat = sh.view_state.borrow().seat();
     let (surface, focused) = match window.content {
         crate::compose::Content::Surface { window, focused } => (Some(window), focused),
@@ -150,7 +160,7 @@ pub(crate) fn composed(sh: &Shared, window: &crate::compose::Window, overlay: bo
         crate::compose::WindowEdge::Box { .. } => Rect { x: window.area.x - 1, y: window.area.y - 1, w: window.area.w + 2, h: window.area.h + 2 },
         _ => window.area,
     };
-    let shown = Shown { area: window.area, outer, view: window.view.clone(), background: window.background.clone(), surface, focused, overlay, mouse };
+    let shown = Shown { area: window.area, outer, view: window.view.clone(), window: number, background: window.background.clone(), surface, focused, overlay, mouse };
     sh.surfaces.borrow_mut().composed(seat, shown);
 }
 

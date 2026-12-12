@@ -51,6 +51,7 @@ const API: &[(&str, &str)] = &[
     ("rows.rs", include_str!("../../paw-core/src/api/rows.rs")),
     ("ruler.rs", include_str!("../../paw-core/src/api/ruler.rs")),
     ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
+    ("scroll.rs", include_str!("../../paw-core/src/api/scroll.rs")),
     ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
     ("surface.rs", include_str!("../../paw-core/src/api/surface.rs")),
     ("system.rs", include_str!("../../paw-core/src/api/system.rs")),

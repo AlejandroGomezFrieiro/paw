@@ -543,21 +543,31 @@ end
 -- beat, goes through it. The timeline's plane counts in the beats of that
 -- axis (`axis:view`), so a window places the clips on it as the terminal does.
 
---- The window's axis: the one its last render made, or one at its scroll
---- before the first.
+--- The window's axis at its scroll and zoom now: the one its last render
+--- made, or, when a key, the pointer or a frame of the kernel has scrolled
+--- or zoomed since, one with the same time folds at the new scroll and
+--- zoom. The pointer reads beats and columns on it.
 local function axis_of(self: Arrange): Axis
-  return self.axis or axis.new(self.scroll, paw.opt.zoom)
-end
-
---- The window's axis at its scroll now: the one its last render made, or,
---- when a key or the pointer has scrolled since, one with the same zoom and
---- time folds at the new scroll. The pointer reads beats and columns on it.
-function view:current_axis(): Axis
-  local ax = axis_of(self)
-  if ax.scroll ~= self.scroll then
-    return axis.new(self.scroll, ax.zoom, ax.spans)
+  local ax = self.axis
+  local zoom = paw.opt.zoom
+  if not ax then
+    return axis.new(self.scroll, zoom)
+  end
+  if ax.scroll ~= self.scroll or ax.zoom ~= zoom then
+    return axis.new(self.scroll, zoom, ax.spans)
   end
   return ax
+end
+
+--- The beats that the timeline of the window shows at its zoom now.
+local function span_of(self: Arrange): number
+  local g = self.geometry
+  return g and axis_of(self):beats(g.layout.tw)
+end
+
+--- The window's axis at its scroll and zoom now (`axis_of`).
+function view:current_axis(): Axis
+  return axis_of(self)
 end
 
 --- The bar and beat lines (`grid_lines`) as the `beats` role takes them:
@@ -580,16 +590,26 @@ end
 --- style. On the grid, the cells of its grid cell, up to the next line.
 --- Off the grid, the one column that holds it, in `CursorOff`, so that it
 --- never covers two cells of the ruler.
-local function cursor_cells(ax: Axis, beat: number): integer, integer, string
+local function cursor_cells(ax: Axis, beat: number): integer, integer, string, number
   local mode = paw.keymap.mode
   local style = mode == "x" and "CursorVisual" or mode == "i" and "InsertCursor" or "Cursor"
   local t = timegrid.tick(beat)
   if motion.off(t) then
-    return ax:x_of(beat), 1, style == "Cursor" and "CursorOff" or style
+    return ax:x_of(beat), 1, style == "Cursor" and "CursorOff" or style, nil
   end
   local _, to = motion.cell(t)
   local x0, x1 = ax:range(beat, timegrid.beat(to))
-  return x0, x1 - x0, style
+  return x0, x1 - x0, style, timegrid.beat(to)
+end
+
+--- The cell of the cursor at `beat` for the painter of the kernel, with
+--- its beats, so that a scroll or a zoom in the kernel places it again.
+local function cursor_cell_of(ax: Axis, beat: number): types.CursorCell
+  if not beat then
+    return nil
+  end
+  local x, w, style, to = cursor_cells(ax, beat)
+  return {x = x, w = w, style = style, from = beat, to = to}
 end
 
 -- Curves ----------------------------------------------------------------------------
@@ -1483,6 +1503,7 @@ local IN_SELECTION: {string: string} = {
 ruler_marks.namespace(
   "paw.selection",
   {
+    sight = false,
     route = "over:bars",
     priority = 20,
     styles = {selection = "Visual"},
@@ -1749,7 +1770,7 @@ end
 --- The time this view shows, for windows bound in time (`timebind`): the
 --- beat at the left edge, columns per beat, and beats shown.
 function view:time_axis(_?: contracts.RenderContext): number, number, number
-  return self.scroll, paw.opt.zoom, self.geometry and self.geometry.span
+  return self.scroll, paw.opt.zoom, span_of(self)
 end
 
 function view:set_time_axis(left: number, zoom: number, _?: contracts.RenderContext)
@@ -1839,6 +1860,8 @@ local record Frame
   lua_hits: {heads.Hit}
   --- The window bar has two lines in the corner of the ruler.
   two_rows: boolean
+  --- Another window leads the time of this one (`timebind`).
+  timebound: boolean
 end
 
 --- Keep the playhead in view while playing, and the cursor whenever it
@@ -2312,6 +2335,30 @@ local function head_rows(F: Frame): {heads.KernelRow}
   return out
 end
 
+--- Whether the kernel may draw a scroll or a zoom of the window of `F`
+--- with no call into Lua: each window of the layout shows the arrange
+--- view, no other window leads its time, its ruler reads no time in sight
+--- and has no band of an extension, it shows the whole song with parts
+--- and no time fold, and no layer, mark of time or picture draws on it.
+local function kernel_scrolls(self: Arrange, F: Frame, scope_from: number): boolean
+  if F.timebound or scope_from or #F.spans > 0 or F.L.bands.rows > 0 or #F.L.parts == 0 then
+    return false
+  end
+  if layered(self) or paw.ui.can_picture(true) or #frame_marks.times > 0 then
+    return false
+  end
+  local ruler = self.geometry.ruler
+  if not (ruler and ruler.range) then
+    return false
+  end
+  for _, win in ipairs(paw.layout.windows(paw.ui.layout)) do
+    if win.view ~= "arrange" then
+      return false
+    end
+  end
+  return true
+end
+
 --- Ask the painter of the kernel for the rows of the window, the heads
 --- and the timelines of its parts and the head of the master, with the
 --- meters, the cursor and the ranges of visual mode over them. True when
@@ -2365,11 +2412,7 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
   local scope_from, scope_to = paw.scope.span()
   local buf = F.buf
   local b = buf as Clipped
-  local cursor: types.CursorCell
-  if F.cursor_beat then
-    local x, cw, style = cursor_cells(F.ax, F.cursor_beat)
-    cursor = {x = x, w = cw, style = style}
-  end
+  local cursor = cursor_cell_of(F.ax, F.cursor_beat)
   local painted = api.arrange_paint(
     {
       window = F.window,
@@ -2379,6 +2422,8 @@ local function kernel_rows(self: Arrange, F: Frame, cursor_clip: integer, chosen
       heads = F.headers.width,
       timeline_x = L.hw,
       timeline_width = L.tw,
+      ruler_rows = L.ruler_rows,
+      scrolls = kernel_scrolls(self, F, scope_from),
       rows = rows,
       master = L.master.h > 0 and {part = master_id, y = L.master.y, h = L.master.h} or nil,
       cursor_part = F.cursor_part,
@@ -3074,6 +3119,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     cursor_beat = paw.scope.cursor_beat(ctx.win),
     map = paw.groups.row_map(),
     window = ctx.win and ctx.win.id,
+    timebound = ctx.win and ctx.win.opts and ctx.win.opts.timebind and true or false,
   }
   follow(self, F, ctx.follower)
   -- In a scope with time, the view starts no earlier than the bar it starts in.
@@ -3154,6 +3200,19 @@ local function moved_hits(self: Arrange, F: Frame)
   self.head_hits = hits
 end
 
+--- Put the frame `F` of the last whole frame at the scroll and the zoom
+--- of the window now, which a frame of the kernel changed with no call
+--- into Lua (a scroll or a zoom with a key).
+local function rescrolled(self: Arrange, F: Frame)
+  local L = F.L
+  local ax = axis_of(self)
+  self.axis, F.ax = ax, ax
+  F.last = ax:beat_of(L.tw)
+  F.span = ax:beats(L.tw)
+  self.geometry.axis, self.geometry.zoom, self.geometry.span = ax, ax.zoom, F.span
+  L.time.axis, L.time.left, L.time.right = ax, ax.scroll, F.last
+end
+
 --- Draw a move of the cursor alone on the frame drawn last
 --- (`contracts.View.moved`): the window bar and the ruler, the part
 --- column, and the rows that the kernel paints, with the cursor where it
@@ -3168,6 +3227,12 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     return false
   end
   local L = F.L
+  if F.ax.scroll ~= self.scroll or F.ax.zoom ~= paw.opt.zoom then
+    if #F.spans > 0 then
+      return false
+    end
+    rescrolled(self, F)
+  end
   if not rows_stay(self, F) then
     return false
   end
@@ -3196,11 +3261,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     end
     self:draw_column(column, L, F.cursor_part, F.cursor_lane, F.cursor_take)
   end
-  local cursor: types.CursorCell
-  if F.cursor_beat then
-    local x, cells, style = cursor_cells(F.ax, F.cursor_beat)
-    cursor = {x = x, w = cells, style = style}
-  end
+  local cursor = cursor_cell_of(F.ax, F.cursor_beat)
   local clip = paw.cursor.clip()
   local painted = api.arrange_moved(
     F.window,
@@ -3233,7 +3294,7 @@ function view:center()
     return
   end
   local ax = axis_of(self)
-  self.scroll = math.max(0, ax:unview(ax:view(paw.cursor.beat) - g.span / 2))
+  self.scroll = math.max(0, ax:unview(ax:view(paw.cursor.beat) - span_of(self) / 2))
   api.ui_redraw()
 end
 
@@ -3245,7 +3306,7 @@ function view:place(right?: boolean)
     return
   end
   local ax = axis_of(self)
-  local at = right and g.span - ax:beats(1) or ax:beats(paw.opt.jumpmargin)
+  local at = right and span_of(self) - ax:beats(1) or ax:beats(paw.opt.jumpmargin)
   self.scroll = math.max(0, ax:unview(ax:view(paw.cursor.beat) - at))
   api.ui_redraw()
 end
@@ -3318,8 +3379,8 @@ view.live_roles = {"playhead", "hmeter", "recording"}
 --- Whether the view must be drawn again although its live roles move on
 --- their own: the playhead it follows has left the time it shows.
 function view:moving(): boolean
-  local g = self.geometry
-  if not (g and g.span and paw.opt.follow) then
+  local span = span_of(self)
+  if not (span and paw.opt.follow) then
     return false
   end
   -- Asked on each frame of what moves: the playhead alone, not the transport's table.
@@ -3327,7 +3388,7 @@ function view:moving(): boolean
   local playing, at = now.playing, now.position
   local position = paw.time.local_beat(at)
   local ax = axis_of(self)
-  return playing and (position < self.scroll or ax:view(position) - ax.left >= g.span)
+  return playing and (position < self.scroll or ax:view(position) - ax.left >= span)
 end
 
 --- Whether the kernel follows the playhead in each window of the view on

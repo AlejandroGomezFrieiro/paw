@@ -125,6 +125,7 @@ option.
 | `after` | The row that the new row goes after in `paw.opt.rulerrows`. |
 | `hidden` | When `true`, the name does not go into `paw.opt.rulerrows`. |
 | `kernel` | `"bars"` or `"beats"` for the two rows of paw whose marks paw makes itself, from the tempo map of the window. Such a row has no `marks`. A row that you give with `paw.ruler.row` and `marks` is your own row. |
+| `sight` | When `false`, `marks` and `height` don't read the time in sight. They get no `ctx.axis`, and `ctx.left` and `ctx.right` hold a wider time around it. A scroll or a zoom then draws the ruler without calling the row again. The default is `true`. A row with `draw` is called at each scroll. |
 
 A row or a namespace that has an error shows the error on the first line
 of the ruler, and the other rows still show.
@@ -148,6 +149,7 @@ of the ruler, and the other rows still show.
 | `text` | What `K` says of the mark. The default is the label. |
 | `kind`, `ref` | What the mark marks, for example `"region"` and the id of the region. |
 | `cmd` | A command that a click on the mark runs. |
+| `stays_to`, `stays_sign` | While `beat` is left of the ruler and `stays_to` is right of it, the mark shows at the left edge with the sign `stays_sign`, as the name of a section that started before the time in sight. |
 
 ## The context
 
@@ -157,10 +159,10 @@ start of the subproject.
 
 | Field | Meaning |
 | --- | --- |
-| `left`, `right` | The beats at the left and the right edge of the ruler. |
+| `left`, `right` | The beats at the left and the right edge of the ruler. For a row or a namespace with `sight = false`, a wider time: the width of the ruler on each side of it. |
 | `here(beat)` | The beat of the window for a beat of the song. |
 | `from`, `to` | The time of the scope of the window, nil when it shows the whole song. |
-| `axis` | The time axis of the window: `ctx.axis:x_of(beat)` is the column of a beat. |
+| `axis` | The time axis of the window: `ctx.axis:x_of(beat)` is the column of a beat. Nil for a row or a namespace with `sight = false`. |
 | `folded(beat)` | True for a beat inside a closed time fold, after its start. |
 | `closed(id)` | True for a region that is folded into its column (see [Time folds](narrowing.md#time-folds)). |
 | `cursor` | The beat of the cursor. |
@@ -183,6 +185,7 @@ id, or gives the id of the namespace of that name.
 | `route` | Where its marks go: `"row:<row>"` gives them a line of that row, and `"over:<row>"` draws them on the lines that the row has. The default is `"over:bars"`. |
 | `priority` | The priority of a mark that gives none. The default is 10. |
 | `source(ctx)` | A function that gives marks for the time in sight, in the beats of the window, as the marks of a row. |
+| `sight` | When `false`, `source` doesn't read the time in sight, as for a row. The default is `true`. |
 | `glyphs`, `styles` | The characters and the highlight groups of the namespace. |
 
 A mark can give its own `row` or `over`, in place of the route of its

@@ -2846,10 +2846,26 @@
     "type": "object"
   },
   "CursorCell": {
-    "description": "The cell of the cursor in the columns of the timeline: its first\ncolumn, its columns, and its highlight group.",
+    "description": "The cell of the cursor in the columns of the timeline: its first\ncolumn, its columns, and its highlight group. `from` and `to` are the\nbeats of the window that the cell shows, for a scroll or a zoom in the\nkernel. A cursor off the grid has no `to`: it takes one column.",
     "properties": {
+      "from": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "style": {
         "type": "string"
+      },
+      "to": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
       },
       "w": {
         "format": "int32",
@@ -4346,6 +4362,16 @@
       "w": {
         "format": "int32",
         "type": "integer"
+      },
+      "window": {
+        "default": null,
+        "description": "The number of the window of the layout that the window shows, if\nit shows one (not a bar, a float or an overlay).",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
       },
       "x": {
         "format": "int32",
@@ -9278,6 +9304,12 @@
         },
         "type": "array"
       },
+      "ruler_rows": {
+        "default": 0,
+        "description": "The lines of the ruler, over the rows.",
+        "format": "int32",
+        "type": "integer"
+      },
       "scope": {
         "anyOf": [
           {
@@ -9288,6 +9320,11 @@
           }
         ],
         "description": "The beats of the scope of the window."
+      },
+      "scrolls": {
+        "default": false,
+        "description": "The kernel may draw a scroll or a zoom of the window again from\nthis paint and the ruler that it keeps, with no call into Lua\n(`scroll_frame`).",
+        "type": "boolean"
       },
       "timeline_width": {
         "format": "uint16",
@@ -11079,7 +11116,7 @@
     "type": "object"
   },
   "PlacedOut": {
-    "description": "A mark as the compositor placed it, as Lua reads it: the mark of Lua\n(its index in the list that the view gave, from 1) or the mark that the\nkernel made, and where it went.",
+    "description": "A mark as the compositor placed it, as Lua reads it: the mark of Lua\n(its index in the list that the view gave, from 1) or the mark that the\nkernel made, and where it went. A mark of Lua that stays in sight at\nthe left edge has the beat of the edge (`stays_at`) and the sign that\nit shows there (`stays_sign`).",
     "properties": {
       "inline": {
         "type": "boolean"
@@ -11110,6 +11147,19 @@
       },
       "sign": {
         "type": "boolean"
+      },
+      "stays_at": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "stays_sign": {
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "top": {
         "type": "boolean"
@@ -13722,7 +13772,7 @@
     "type": "object"
   },
   "RulerAsk": {
-    "description": "What a view gives to compose its ruler: the time axis (`left`, `zoom`\nand the closed time folds as `[from, to, width in beats of the view]`),\nthe columns of the ruler, the end of the time of the scope, the marks of\nLua with the line of each (`lines`), the rows that the kernel makes, the\ntime of the window, and the errors of the rows and namespaces of Lua.",
+    "description": "What a view gives to compose its ruler: the time axis (`left`, `zoom`\nand the closed time folds as `[from, to, width in cells]`), the columns\nof the ruler, the end of the time of the scope, the marks of Lua with\nthe line of each (`lines`), the rows that the kernel makes, the time\nof the window, and the errors of the rows and namespaces of Lua.\n`range` is the time, in beats of the window, in which the marks of Lua\nare all there: none when a row or a namespace reads the time in sight,\nand the marks are those of the sight only.",
     "properties": {
       "bars": {
         "anyOf": [
@@ -13784,6 +13834,19 @@
         },
         "type": "array"
       },
+      "range": {
+        "default": null,
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "to": {
         "default": null,
         "format": "double",
@@ -13806,7 +13869,7 @@
     "type": "object"
   },
   "RulerMark": {
-    "description": "A mark of the ruler (`contracts.RulerMark`): a sign and a label at a\nbeat of the window, or a stretch of time with `to` that colors its\ncells. `y` is its line of the ruler. The kernel gives `kind` and `text`\nto the marks that it makes, for `K`.",
+    "description": "A mark of the ruler (`contracts.RulerMark`): a sign and a label at a\nbeat of the window, or a stretch of time with `to` that colors its\ncells. `y` is its line of the ruler. The kernel gives `kind` and `text`\nto the marks that it makes, for `K`. A mark with `stays_to` shows at\nthe left edge with the sign `stays_sign` while its beat is left of the\nedge and `stays_to` is right of it.",
     "properties": {
       "beat": {
         "default": 0.0,
@@ -13873,6 +13936,19 @@
       "soft": {
         "default": false,
         "type": "boolean"
+      },
+      "stays_sign": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "stays_to": {
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
       },
       "style": {
         "type": [

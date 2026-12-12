@@ -135,10 +135,10 @@ functions! {
     /// `check`, each window is drawn, and `misses` tells each one that
     /// drew other cells with the same stamp.
     fn ui_compose(lua, sh, windows: Data<Vec<FrameWindow>>, glyphs: Data<FrameGlyphs>, check: bool, stamp_of: StampOf) -> Composed {
-        let flags: Vec<_> = windows.0.iter().map(|window| (window.overlay, window.mouse)).collect();
+        let flags: Vec<_> = windows.0.iter().map(|window| super::surface::Flags { overlay: window.overlay, mouse: window.mouse, number: window.window }).collect();
         let windows = windows.0.into_iter().map(Window::try_from).collect::<Result<Vec<_>, _>>().map_err(mlua::Error::external)?;
-        for (window, (overlay, mouse)) in windows.iter().zip(flags) {
-            super::surface::composed(&sh, window, overlay, mouse);
+        for (window, flags) in windows.iter().zip(flags) {
+            super::surface::composed(&sh, window, flags);
         }
         let frame = Frame {
             grid: &sh.screen.grid,

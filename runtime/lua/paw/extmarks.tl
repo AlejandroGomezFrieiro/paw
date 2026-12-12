@@ -94,6 +94,8 @@ function M.copy(m: Mark): Mark
     kind = m.kind,
     ref = m.ref,
     cmd = m.cmd,
+    stays_to = m.stays_to,
+    stays_sign = m.stays_sign,
   }
 end
 

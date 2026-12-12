@@ -10,8 +10,9 @@
 -- signature and the tempo, over the bars), `paw.key` (the key changes,
 -- over the bars), `paw.marks` (the marks) and `paw.regions` (on the
 -- regions' row), `paw.loop` and `paw.punch` (the loop and the punch
--- range, over the bars). Each computes its marks for
--- the time in sight, in the window's beats.
+-- range, over the bars). Each computes its marks, in the window's beats,
+-- from `ctx.left` to `ctx.right`. None reads the time in sight
+-- (`sight = false`), so a scroll or a zoom draws the ruler in the kernel.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -53,6 +54,7 @@ end
 ruler.row(
   "bars",
   {
+    sight = false,
     kernel = "bars",
     priority = 10,
     glyphs = {ahead = "", behind = ""},
@@ -65,6 +67,7 @@ ruler.row(
 ruler.row(
   "beats",
   {
+    sight = false,
     over = "bars",
     kernel = "beats",
     priority = 1,
@@ -157,6 +160,7 @@ end
 ruler.row(
   "regions",
   {
+    sight = false,
     -- One line for each level of the regions that show, at most
     -- `regionlevels`. The marks (`paw.marks`) give it a line of their own.
     height = function(ctx: Context): integer
@@ -180,6 +184,7 @@ ruler.row(
 marks.namespace(
   "paw.regions",
   {
+    sight = false,
     route = "row:regions",
     priority = 20,
     glyphs = {open = "▾", closed = "▸", start = "▏", deeper = "+"},
@@ -225,6 +230,7 @@ marks.namespace(
 marks.namespace(
   "paw.marks",
   {
+    sight = false,
     route = "row:regions",
     priority = 30,
     glyphs = {mark = "▼", cue = "◆", sync = "◇", chapter = "§"},
@@ -289,6 +295,7 @@ end
 marks.namespace(
   "paw.meter",
   {
+    sight = false,
     route = "over:bars",
     priority = 50,
     glyphs = {sign = "‖"},
@@ -299,6 +306,7 @@ marks.namespace(
 marks.namespace(
   "paw.tempo",
   {
+    sight = false,
     route = "over:bars",
     priority = 40,
     glyphs = {sign = "▾"},
@@ -329,6 +337,7 @@ end
 marks.namespace(
   "paw.key",
   {
+    sight = false,
     route = "over:bars",
     priority = 45,
     glyphs = {sign = "♮"},
@@ -376,6 +385,7 @@ local IN_PUNCH: {string: string} = {
 marks.namespace(
   "paw.loop",
   {
+    sight = false,
     route = "over:bars",
     priority = 20,
     glyphs = {},
@@ -430,6 +440,7 @@ marks.namespace(
 marks.namespace(
   "paw.punch",
   {
+    sight = false,
     route = "over:bars",
     priority = 20,
     glyphs = {},

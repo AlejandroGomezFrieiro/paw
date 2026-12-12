@@ -106,10 +106,15 @@ local record M
   --- context of time it was made in, the errors of the rows and the
   --- namespaces that failed, the view and the window that the kernel keeps
   --- it by, and the marks of Lua that it was given. `placed` caches what
-  --- `M.placed` reads from the kernel.
+  --- `M.placed` reads from the kernel, for the composition `serial` of the
+  --- kernel: a scroll or a zoom in the kernel composes the ruler again.
+  --- `range` is the time that the rows and namespaces gave their marks
+  --- for, when none reads the time in sight.
   record Composition
     places: {Place}
     placed: {Placed}
+    serial: integer
+    range: {number, number}
     width: integer
     ctx: Context
     errors: {string}
@@ -237,6 +242,7 @@ function M.set(name: string, patch: contracts.RulerPatch)
       draw = r.draw,
       over = r.over,
       kernel = r.kernel,
+      sight = r.sight,
       after = r.after,
       hidden = r.hidden,
       priority = patch.priority or r.priority,
@@ -257,6 +263,7 @@ function M.set(name: string, patch: contracts.RulerPatch)
     id = ns.id,
     route = ns.route,
     source = ns.source,
+    sight = ns.sight,
     marks = ns.marks,
     priority = patch.priority or ns.priority,
     glyphs = merged(ns.glyphs, patch.glyphs),
@@ -282,15 +289,17 @@ function M.time(): Context
   return ctx
 end
 
---- `ctx` with the glyphs and styles of a row or a namespace.
-local function own(ctx: Context, glyphs: {string: string}, styles: {string: string}): Context
+--- `ctx` with the glyphs and styles of a row or a namespace. With
+--- `bounds`, for one that does not read the time in sight, `left` and
+--- `right` are `bounds` and there is no axis.
+local function own(ctx: Context, glyphs: {string: string}, styles: {string: string}, bounds?: {number, number}): Context
   return {
     here = ctx.here,
     from = ctx.from,
     to = ctx.to,
-    left = ctx.left,
-    right = ctx.right,
-    axis = ctx.axis,
+    left = bounds and bounds[1] or ctx.left,
+    right = bounds and bounds[2] or ctx.right,
+    axis = not bounds and ctx.axis or nil,
     folded = ctx.folded,
     closed = ctx.closed,
     cursor = ctx.cursor,
@@ -299,6 +308,38 @@ local function own(ctx: Context, glyphs: {string: string}, styles: {string: stri
     glyphs = glyphs or {},
     styles = styles or {},
   }
+end
+
+--- Whether a row reads the time in sight: it gives marks, a height or
+--- lines of its own, and does not say `sight = false`. The kernel makes
+--- the marks of a kernel row. A row that draws its lines itself needs Lua
+--- for each scroll, whatever it says.
+local function row_reads_sight(r: Row): boolean
+  return r.sight ~= false and not r.kernel and (r.marks ~= nil or r.height ~= nil or r.draw ~= nil)
+end
+
+--- Whether a namespace reads the time in sight: it has a source, and does
+--- not say `sight = false`. Its kept marks do not.
+local function namespace_reads_sight(ns: Namespace): boolean
+  return ns.sight ~= false and ns.source ~= nil
+end
+
+--- All the time of the scope of `ctx`: the bounds of the marks that a row
+--- or a namespace that does not read the time in sight gives for the
+--- lines of the ruler, so that the lines do not change with a scroll.
+local function whole_time(ctx: Context): {number, number}
+  return {ctx.from or -math.huge, ctx.to or math.huge}
+end
+
+--- The time that a row or a namespace that does not read the time in sight
+--- gives its marks for: three widths of the ruler, the one in sight in
+--- the middle. The kernel keeps the marks while the sight stays inside it.
+local function wider(ctx: Context): {number, number}
+  if not (ctx.left and ctx.right) then
+    return whole_time(ctx)
+  end
+  local span = ctx.right - ctx.left
+  return {ctx.left - span, ctx.right + span}
 end
 
 --- Where a mark of a namespace goes: the user's route of the namespace,
@@ -318,12 +359,15 @@ end
 --- The marks of a namespace for `ctx`, in beats of the window: what its
 --- source computes (unless `kept_only`), and the marks that
 --- `paw.extmarks.set` put, from beats of the song, in the time in sight
---- (`ctx.left` to `ctx.right`). A mark outside the time of the window's
+--- (`ctx.left` to `ctx.right`, else `bounds` when the namespace does not
+--- read the time in sight). A mark outside the time of the window's
 --- scope is not there, and a stretch is cut at its edges.
 --- Gives the error of the source too, if it fails.
-local function namespace_marks(ns: Namespace, ctx: Context, kept_only?: boolean): {Mark}, string
+local function namespace_marks(
+  ns: Namespace, ctx: Context, bounds: {number, number}, kept_only?: boolean
+): {Mark}, string
   local out: {Mark} = {}
-  local c = own(ctx, ns.glyphs, ns.styles)
+  local c = own(ctx, ns.glyphs, ns.styles, not namespace_reads_sight(ns) and bounds or nil)
   local err: string
   if ns.source and not kept_only then
     local ok, list = pcall(ns.source, c) as (boolean, {Mark} | string)
@@ -336,7 +380,7 @@ local function namespace_marks(ns: Namespace, ctx: Context, kept_only?: boolean)
       err = ns.name .. ": " .. tostring(list)
     end
   end
-  for _, m in ipairs(marks.within(ns.name, ctx.left or -math.huge, ctx.right or math.huge, ctx.here)) do
+  for _, m in ipairs(marks.within(ns.name, c.left or -math.huge, c.right or math.huge, ctx.here)) do
     local a = ctx.here(m.beat)
     local b = m.to and ctx.here(m.to) or nil
     local inside = true
@@ -377,18 +421,21 @@ end
 --- what its `height` gives (one line when it has none), and at least a
 --- line for each line of the marks of a namespace sent to it with
 --- `row:name`. `ctx` is the time of the window (`paw.ruler.time()`), with
---- the time in sight as `left` and `right`, when it is known.
+--- the time in sight as `left` and `right`, when it is known. A row or a
+--- namespace that does not read the time in sight counts the marks of all
+--- the time of the scope, so that a scroll does not change the lines.
 --- Gives the places and the number of lines.
 function M.places(ctx: Context): {M.Place}, integer
   -- The lines that the namespaces sent to a row need there: all the
-  -- marks of a namespace sent to a row, in the time in sight, and the
-  -- kept marks that name a row themselves.
+  -- marks of a namespace sent to a row, and the kept marks that name a
+  -- row themselves.
   local wanted: {string: integer} = {}
   local seen = own(ctx, nil, nil)
   seen.left, seen.right = ctx.left or ctx.from, ctx.right or ctx.to
+  local whole = whole_time(ctx)
   for _, ns in pairs(marks.namespaces:entries()) do
     local sent = (M.routes[ns.name] or ns.route or ""):match("^(%a+):")
-    for _, m in ipairs((namespace_marks(ns, seen, sent ~= "row"))) do
+    for _, m in ipairs((namespace_marks(ns, seen, whole, sent ~= "row"))) do
       local how, target = target_of(ns, m)
       if how == "row" then
         wanted[target] = math.max(wanted[target] or 0, (m.line or 0) + 1)
@@ -401,7 +448,8 @@ function M.places(ctx: Context): {M.Place}, integer
     if not r.over then
       local h = 1
       if r.height then
-        local ok, n = pcall(r.height, own(ctx, r.glyphs, r.styles)) as (boolean, integer)
+        local bounds = not row_reads_sight(r) and whole or nil
+        local ok, n = pcall(r.height, own(ctx, r.glyphs, r.styles, bounds)) as (boolean, integer)
         h = ok and math.type(n) == "integer" and n or 0
       end
       h = math.max(h, wanted[r.name] or 0)
@@ -448,22 +496,31 @@ end
 --- `places`, each in its column of `ctx.axis`, `width` columns wide. Lua
 --- gives the marks of its rows and namespaces, each on its line, and the
 --- kernel makes the rows `bars` and `beats`. The kernel keeps it for the
---- window `window` (0 for none) of the view `view`.
+--- window `window` (0 for none) of the view `view`. When no row or
+--- namespace reads the time in sight, Lua gives the marks of a time wider
+--- than the sight, and the kernel composes the ruler again for a scroll or
+--- a zoom inside it with no call into Lua.
 function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string, window: integer): M.Composition
   local ax = ctx.axis
+  local range = wider(ctx)
   local comp: M.Composition = {
     places = places, width = width, ctx = ctx, errors = {}, view = view, window = window, marks = {}
   }
   local given, lines = comp.marks, {}
+  local folds: {{number, number, number}} = {}
+  for i, s in ipairs(ax.spans) do
+    folds[i] = {s.from, s.to, s.cells}
+  end
   local ask: types.RulerAsk = {
     width = width,
     left = ax.scroll,
     zoom = ax.zoom,
-    folds = ax.jumps,
+    folds = folds,
     to = ctx.to,
     lines = lines,
     errors = comp.errors,
   }
+  local sight = false
   local index: {string: M.Place} = {}
   for _, place in ipairs(places) do
     index[place.row.name] = place
@@ -479,7 +536,10 @@ function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string
     elseif place and r.kernel == "beats" then
       ask.beats = kernel_beats(r, place)
     elseif place and r.marks then
-      local ok, list = pcall(r.marks, own(ctx, r.glyphs, r.styles)) as (boolean, {Mark} | string)
+      local reads = row_reads_sight(r)
+      sight = sight or reads
+      local ok, list = pcall(r.marks, own(ctx, r.glyphs, r.styles, not reads and range or nil))
+        as (boolean, {Mark} | string)
       if ok and list is {Mark} then
         for _, m in ipairs(list) do
           m.priority = m.priority or r.priority or 0
@@ -490,8 +550,12 @@ function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string
       end
     end
   end
+  for _, place in ipairs(places) do
+    sight = sight or place.row.draw ~= nil
+  end
   for _, ns in pairs(marks.namespaces:entries()) do
-    local list, err = namespace_marks(ns, ctx)
+    sight = sight or namespace_reads_sight(ns)
+    local list, err = namespace_marks(ns, ctx, range)
     comp.errors[#comp.errors + 1] = err
     for _, m in ipairs(list) do
       local _, target = target_of(ns, m)
@@ -503,13 +567,16 @@ function M.compose(places: {M.Place}, ctx: Context, width: integer, view: string
     end
   end
   ask.marks = given as {types.RulerMark}
+  comp.range = not sight and range or nil
+  ask.range = comp.range
   api.ruler_compose(view, window, ask, paw.time.window())
   return comp
 end
 
 --- The marks in sight of a composition, each as the compositor placed it.
 function M.placed(comp: M.Composition): {M.Placed}
-  if comp.placed then
+  local serial = api.ruler_serial(comp.view, comp.window)
+  if comp.placed and comp.serial == serial then
     return comp.placed
   end
   local names: {integer: string} = {}
@@ -520,8 +587,13 @@ function M.placed(comp: M.Composition): {M.Placed}
   end
   local out: {M.Placed} = {}
   for i, p in ipairs(api.ruler_placed(comp.view, comp.window)) do
+    local mark = p.mark and comp.marks[p.mark] or p.made as Mark
+    if p.stays_at then
+      mark = marks.copy(mark)
+      mark.beat, mark.sign = p.stays_at, p.stays_sign
+    end
     out[i] = {
-      mark = p.mark and comp.marks[p.mark] or p.made as Mark,
+      mark = mark,
       row = names[p.y],
       y = p.y,
       x = p.x,
@@ -533,7 +605,7 @@ function M.placed(comp: M.Composition): {M.Placed}
       label = p.label,
     }
   end
-  comp.placed = out
+  comp.placed, comp.serial = out, serial
   return out
 end
 
@@ -551,7 +623,7 @@ function M.paint(buf: contracts.Buf, header: contracts.Buf, comp: M.Composition)
   for _, place in ipairs(comp.places) do
     local r = place.row
     if r.draw then
-      local c = own(comp.ctx, r.glyphs, r.styles)
+      local c = own(comp.ctx, r.glyphs, r.styles, not row_reads_sight(r) and wider(comp.ctx) or nil)
       c.buf = buf:sub(0, place.y, buf.width, place.h)
       c.header = header:sub(0, place.y, header.width, place.h)
       local ok, err = pcall(r.draw, c) as (boolean, string)

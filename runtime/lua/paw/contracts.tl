@@ -1765,7 +1765,11 @@ local record contracts
   --- gives the window's beat of a beat of the song (they differ inside a
   --- subproject), and `from` and `to` are the time of the window's scope
   --- (nil when it shows all of the song). `left` and `right` are the beats
-  --- at the edges of the ruler, and `axis` (paw/axis.tl) places them.
+  --- at the edges of the ruler, and `axis` (paw/axis.tl) places them. A row
+  --- or a namespace with `sight = false` gets no `axis`, and its `left` and
+  --- `right` are the edges of a stretch of time wider than the ruler: it
+  --- gives each mark of that stretch, and the ruler keeps them while you
+  --- scroll and zoom inside it.
   --- `folded(beat)` is true for a beat inside a closed time fold, after
   --- its start, and `closed(id)` for a region folded into its column.
   --- `cursor` is the cursor's beat in the window (nil when the cursor is
@@ -1821,6 +1825,11 @@ local record contracts
   --- (`"region"` and the id of the region), for the pointer, and a click on
   --- the mark runs `cmd`, a command, when it has one. `ns` is the name of
   --- the namespace, and `id` the id that `paw.extmarks.set` gave.
+  ---
+  --- A mark with `stays_to` stays in sight at the left edge of the ruler
+  --- while its beat is left of the edge and `stays_to` is right of it, with
+  --- the sign `stays_sign`: the name of a section whose start scrolled
+  --- away.
   record RulerMark
     id: integer
     ns: string
@@ -1842,6 +1851,8 @@ local record contracts
     kind: string
     ref: integer
     cmd: string
+    stays_to: number
+    stays_sign: string
   end
 
   --- A row of the ruler whose marks the kernel makes: the numbers of the
@@ -1862,9 +1873,13 @@ local record contracts
   --- (`paw.ruler.set`). `after` names the row that it goes after in
   --- `paw.opt.rulerrows` when it is added; `hidden` keeps it out.
   --- `kernel` names the row of paw whose marks the kernel makes; such a
-  --- row has no `marks`.
+  --- row has no `marks`. `sight = false` says that `marks`, `height` and
+  --- `draw` do not read the time in sight (`ctx.axis`, `ctx.left`,
+  --- `ctx.right`): then a scroll or a zoom draws the ruler with no call into
+  --- Lua (see `RulerContext`). A row that does not say so reads it.
   record RulerRow
     name: string
+    sight: boolean
     marks: function(ctx: RulerContext): {RulerMark}
     kernel: KernelRulerRow
     height: function(ctx: RulerContext): integer
@@ -1885,8 +1900,11 @@ local record contracts
   --- `source(ctx)`, when it is given, computes the marks for the time in
   --- sight, in beats of the window, as paw does for its own namespaces.
   --- The marks that `paw.extmarks.set` puts are at beats of the song.
+  --- `sight = false` says that `source` does not read the time in sight,
+  --- as for a row (`RulerRow`).
   record RulerNamespace
     name: string
+    sight: boolean
     id: integer
     route: string
     priority: integer

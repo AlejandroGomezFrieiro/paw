@@ -1398,9 +1398,13 @@ local record schema
   end
 
   --- The cell of the cursor in the columns of the timeline: its first
-  --- column, its columns, and its highlight group.
+  --- column, its columns, and its highlight group. `from` and `to` are the
+  --- beats of the window that the cell shows, for a scroll or a zoom in the
+  --- kernel. A cursor off the grid has no `to`: it takes one column.
   record CursorCell
+    from: number
     style: string
+    to: number
     w: integer
     x: integer
   end
@@ -1783,6 +1787,9 @@ local record schema
     --- The view of the window.
     view: string
     w: integer
+    --- The number of the window of the layout that the window shows, if
+    --- it shows one (not a bar, a float or an overlay).
+    window: integer
     x: integer
     y: integer
   end
@@ -3190,8 +3197,14 @@ local record schema
     recording: boolean
     --- The rows of the parts in order, in the lines of the window.
     rows: {WindowRow}
+    --- The lines of the ruler, over the rows.
+    ruler_rows: integer
     --- The beats of the scope of the window.
     scope: Span
+    --- The kernel may draw a scroll or a zoom of the window again from
+    --- this paint and the ruler that it keeps, with no call into Lua
+    --- (`scroll_frame`).
+    scrolls: boolean
     timeline_width: integer
     --- The first column of the timeline, and its columns.
     timeline_x: integer
@@ -3677,13 +3690,17 @@ local record schema
 
   --- A mark as the compositor placed it, as Lua reads it: the mark of Lua
   --- (its index in the list that the view gave, from 1) or the mark that the
-  --- kernel made, and where it went.
+  --- kernel made, and where it went. A mark of Lua that stays in sight at
+  --- the left edge has the beat of the edge (`stays_at`) and the sign that
+  --- it shows there (`stays_sign`).
   record PlacedOut
     inline: boolean
     label: string
     made: RulerMark
     mark: integer
     sign: boolean
+    stays_at: number
+    stays_sign: string
     top: boolean
     x: integer
     x0: integer
@@ -4458,10 +4475,13 @@ local record schema
   end
 
   --- What a view gives to compose its ruler: the time axis (`left`, `zoom`
-  --- and the closed time folds as `[from, to, width in beats of the view]`),
-  --- the columns of the ruler, the end of the time of the scope, the marks of
-  --- Lua with the line of each (`lines`), the rows that the kernel makes, the
-  --- time of the window, and the errors of the rows and namespaces of Lua.
+  --- and the closed time folds as `[from, to, width in cells]`), the columns
+  --- of the ruler, the end of the time of the scope, the marks of Lua with
+  --- the line of each (`lines`), the rows that the kernel makes, the time
+  --- of the window, and the errors of the rows and namespaces of Lua.
+  --- `range` is the time, in beats of the window, in which the marks of Lua
+  --- are all there: none when a row or a namespace reads the time in sight,
+  --- and the marks are those of the sight only.
   record RulerAsk
     bars: BarsRow
     beats: BeatsRow
@@ -4470,6 +4490,7 @@ local record schema
     left: number
     lines: {integer}
     marks: {RulerMark}
+    range: {number}
     to: number
     width: integer
     zoom: number
@@ -4478,7 +4499,9 @@ local record schema
   --- A mark of the ruler (`contracts.RulerMark`): a sign and a label at a
   --- beat of the window, or a stretch of time with `to` that colors its
   --- cells. `y` is its line of the ruler. The kernel gives `kind` and `text`
-  --- to the marks that it makes, for `K`.
+  --- to the marks that it makes, for `K`. A mark with `stays_to` shows at
+  --- the left edge with the sign `stays_sign` while its beat is left of the
+  --- edge and `stays_to` is right of it.
   record RulerMark
     beat: number
     edge: boolean
@@ -4494,6 +4517,8 @@ local record schema
     restyle: {string: string}
     sign: string
     soft: boolean
+    stays_sign: string
+    stays_to: number
     style: string
     text: string
     to: number

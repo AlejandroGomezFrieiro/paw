@@ -1232,6 +1232,38 @@ test("zl, zh, zi and zo run in the kernel with no call of the key", function()
   eq({ calls.key, heard[#heard], paw.opt.zoom }, { 0, 8, 4 }, "the view scrolled two bars and zoomed in once")
 end)
 
+test(
+  "a scroll or a zoom of the arrange view draws in the kernel with no call into Lua, as a whole frame does",
+  function()
+    for _, ruler in ipairs({ "default", "sections" }) do
+      for _, keys in ipairs({ "zl", "zh", "zi", "zo", "3zl", "zlzi" }) do
+        local what = keys .. " with the " .. ruler .. " ruler"
+        song()
+        if ruler == "sections" then
+          paw.ext.load("extensions/sections")
+          local sections = require("sections")
+          sections.add("Intro", 0)
+          sections.add("Verse", 12)
+          T.after(function()
+            if paw.ext.loaded.sections then paw.ext.unload("sections") end
+          end)
+          paw.opt.rulerrows = { "bars", "sections", "beats", "regions", "tempo" }
+        end
+        paw.ui.views:get("arrange").scroll = 4
+        T.input({})
+        local before = api.ui_frames().moved
+        local calls = T.input(keys, { one_turn = true })
+        eq(
+          { entries(calls), api.ui_frames().moved - before },
+          { {}, 1 },
+          what .. ": no call into Lua, one frame of the kernel"
+        )
+        eq(rows_other_than_lua_frame(), {}, what .. ": the rows other than the frame that Lua draws whole")
+      end
+    end
+  end
+)
+
 test("the scroll and zoom keys through the kernel go where the keys of Lua go", function()
   for _, case in ipairs({
     { keys = "3zl", left = 12, zoom = 2 },

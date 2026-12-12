@@ -604,6 +604,7 @@ local record api
    ruler_label_spans: function(view: string, window: integer, y: integer): {{integer}}
    ruler_paint: function(view: string, window: integer, area: types.PaintRect, clip: types.PaintRect)
    ruler_placed: function(view: string, window: integer): {types.PlacedOut}
+   ruler_serial: function(view: string, window: integer): integer
    runtime_file: function(path: string): string
    scene_begin: function(w: number, h: number)
    scene_blob: function(client: integer, key: string): {types.CanvasOp}

@@ -27,6 +27,10 @@ pub(crate) struct FrameWindow {
     pub key: String,
     /// The view of the window.
     pub view: String,
+    /// The number of the window of the layout that the window shows, if
+    /// it shows one (not a bar, a float or an overlay).
+    #[serde(default)]
+    pub window: Option<WindowId>,
     pub x: i32,
     pub y: i32,
     pub w: i32,
@@ -148,7 +152,7 @@ impl TryFrom<FrameWindow> for Window {
     type Error = WindowError;
 
     fn try_from(window: FrameWindow) -> Result<Self, WindowError> {
-        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused, overlay: _, mouse: _ } = window;
+        let FrameWindow { key, view, x, y, w, h, edge, border, title, background, stamp, late_stamp, small, bar, surface, focused, overlay: _, mouse: _, window: _ } = window;
         let edge = match (edge, border, title) {
             (None, None, None) => WindowEdge::None,
             (Some(Edge::Rule), None, None) => WindowEdge::Rule,
@@ -558,6 +562,7 @@ mod tests {
             title: None,
             key: "w".into(),
             view: "v".into(),
+            window: None,
             x: 0,
             y: 0,
             w: 4,

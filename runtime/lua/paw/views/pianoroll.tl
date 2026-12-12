@@ -1092,6 +1092,7 @@ ruler.row("chords", {priority = 5, hidden = true, glyphs = {}, styles = {}})
 marks.namespace(
   "roll.chords",
   {
+    sight = false,
     priority = 5,
     glyphs = {sign = "▏"},
     styles = {chord = "RulerChord", edge = "RulerChordEdge"},
@@ -1123,6 +1124,7 @@ marks.namespace(
 marks.namespace(
   "roll.clips",
   {
+    sight = false,
     priority = 15,
     glyphs = {start = "[", stop = "]"},
     styles = {edge = "RulerChordEdge"},

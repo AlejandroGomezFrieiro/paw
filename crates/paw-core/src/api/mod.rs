@@ -851,6 +851,7 @@ mod roll;
 mod roll_paint;
 mod rows;
 mod ruler;
+mod scroll;
 mod arrange;
 mod screen;
 mod timers;
@@ -879,6 +880,7 @@ pub(crate) use animate::animated;
 pub(crate) use surface::tell_cursors as tell_surface_cursors;
 pub(crate) use calls::{Entry, REFUSED_REQUEST, call_kernel, cmdline_entry, try_call_kernel};
 pub(crate) use bars::{bars_frame, live_frame, move_frame};
+pub(crate) use scroll::{ask_scroll, scroll_frame};
 pub(crate) use surface::{move_frame as surface_move_frame, run_keyed as surface_key};
 
 /// Build the `paw.api` table and make it available as `require("paw.api")`.

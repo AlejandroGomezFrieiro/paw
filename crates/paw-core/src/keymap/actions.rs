@@ -82,6 +82,11 @@ pub(crate) struct Moved {
 }
 
 impl Action {
+    /// Whether the action only scrolls or zooms the time of the view.
+    pub(crate) fn scrolls_only(&self) -> bool {
+        matches!(self, Self::Scroll { .. } | Self::Zoom { .. })
+    }
+
     /// Whether the action only moves the cursor: of the arrange view, or of
     /// the piano roll.
     pub(crate) fn moves_cursor_only(&self) -> bool {

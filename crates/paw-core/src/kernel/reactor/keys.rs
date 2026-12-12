@@ -110,6 +110,7 @@ impl Reactor<'_> {
             }
             Fed::Runs { action, binding } => {
                 let moves = action.moves_cursor_only() && mode == Mode::Normal;
+                let scrolls = action.scrolls_only() && mode == Mode::Normal;
                 if !api::run_action(self.shared, action, binding.jump) {
                     return Ok(Taken::Lua);
                 }
@@ -117,6 +118,8 @@ impl Reactor<'_> {
                 self.noted(&binding, &typed, key, source);
                 if moves {
                     api::ask_move(self.shared);
+                } else if scrolls {
+                    api::ask_scroll(self.shared);
                 } else {
                     api::ask_redraw(self.shared);
                 }

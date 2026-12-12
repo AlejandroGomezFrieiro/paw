@@ -26,7 +26,9 @@ const NEAR: f64 = 1e-9;
 /// A mark of the ruler (`contracts.RulerMark`): a sign and a label at a
 /// beat of the window, or a stretch of time with `to` that colors its
 /// cells. `y` is its line of the ruler. The kernel gives `kind` and `text`
-/// to the marks that it makes, for `K`.
+/// to the marks that it makes, for `K`. A mark with `stays_to` shows at
+/// the left edge with the sign `stays_sign` while its beat is left of the
+/// edge and `stays_to` is right of it.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(default)]
 pub(crate) struct RulerMark {
@@ -58,9 +60,25 @@ pub(crate) struct RulerMark {
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stays_to: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stays_sign: Option<String>,
 }
 
 impl RulerMark {
+    /// Put a mark that stays in sight at the left edge `left`, with its
+    /// `stays_sign`, when its beat is left of the edge and its `stays_to`
+    /// is right of it. True when it moved.
+    fn stay_at(&mut self, left: f64) -> bool {
+        let stays = self.stays_to.is_some_and(|stays_to| self.beat < left && stays_to > left);
+        if stays {
+            self.beat = left;
+            self.sign.clone_from(&self.stays_sign);
+        }
+        stays
+    }
+
     /// The order of the compositor: the higher priority first, then the
     /// namespace, then the id. `paw.ruler.describe` lists the marks of a
     /// column in this order.
@@ -74,10 +92,13 @@ impl RulerMark {
 }
 
 /// What a view gives to compose its ruler: the time axis (`left`, `zoom`
-/// and the closed time folds as `[from, to, width in beats of the view]`),
-/// the columns of the ruler, the end of the time of the scope, the marks of
-/// Lua with the line of each (`lines`), the rows that the kernel makes, the
-/// time of the window, and the errors of the rows and namespaces of Lua.
+/// and the closed time folds as `[from, to, width in cells]`), the columns
+/// of the ruler, the end of the time of the scope, the marks of Lua with
+/// the line of each (`lines`), the rows that the kernel makes, the time
+/// of the window, and the errors of the rows and namespaces of Lua.
+/// `range` is the time, in beats of the window, in which the marks of Lua
+/// are all there: none when a row or a namespace reads the time in sight,
+/// and the marks are those of the sight only.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(default)]
 pub(crate) struct RulerAsk {
@@ -86,6 +107,7 @@ pub(crate) struct RulerAsk {
     pub zoom: f64,
     pub folds: Vec<[f64; 3]>,
     pub to: Option<f64>,
+    pub range: Option<[f64; 2]>,
     pub marks: Vec<RulerMark>,
     pub lines: Vec<i32>,
     pub bars: Option<BarsRow>,
@@ -121,7 +143,9 @@ pub(crate) enum RulerOp {
 
 /// A ruler as the compositor made it: every mark (those of Lua first, in
 /// their order, then those of the kernel), the marks in sight as placed,
-/// its columns, and the errors to show on its first line.
+/// its columns, the errors to show on its first line, and the indexes in
+/// `marks` of the marks of Lua that stay in sight at the left edge (in
+/// `marks` at the edge, with their `stays_sign`).
 #[derive(Debug, Default)]
 pub(crate) struct Composition {
     pub marks: Vec<RulerMark>,
@@ -130,6 +154,7 @@ pub(crate) struct Composition {
     pub placed: Vec<Placed>,
     pub width: i32,
     pub errors: Vec<String>,
+    pub stayed: Vec<usize>,
 }
 
 /// The cells of one line as the labels take them, and the sign that each
@@ -348,12 +373,34 @@ impl Line<'_> {
     }
 }
 
+impl RulerAsk {
+    /// The closed time folds of the ask at `zoom` columns a beat, each
+    /// with its width in the beats of the view.
+    pub(crate) fn folds_at(&self, zoom: f64) -> Vec<paw_scene::props::Jump> {
+        self.folds.iter().map(|&[from, to, cells]| paw_scene::props::Jump(from, to, cells / zoom)).collect()
+    }
+
+    /// Whether the marks of Lua are all there for the time in sight of
+    /// `axis`: the ask has a range, and the sight is inside it.
+    pub(crate) fn covers(&self, axis: &TimeAxis<'_>) -> bool {
+        self.range.is_some_and(|[from, to]| axis.left() >= from && axis.beat_of(f64::from(self.width)) <= to)
+    }
+}
+
 impl Composition {
     /// Compose the ruler of `ask` on `axis`: the marks of Lua and the
     /// marks that the kernel makes for the rows `bars` and `beats` in the
-    /// time of `clock`.
-    pub(crate) fn compose(ask: RulerAsk, axis: &TimeAxis<'_>, clock: &Clock<'_>) -> Composition {
-        let RulerAsk { width, to, mut marks, mut lines, bars, beats, errors, .. } = ask;
+    /// time of `clock`. A mark of Lua that stays in sight is at the left
+    /// edge of `axis` with its `stays_sign`.
+    pub(crate) fn compose(ask: &RulerAsk, axis: &TimeAxis<'_>, clock: &Clock<'_>) -> Composition {
+        let RulerAsk { width, to, bars, beats, .. } = ask;
+        let (width, to) = (*width, *to);
+        let mut marks = ask.marks.clone();
+        let mut lines = ask.lines.clone();
+        let mut stays = vec![false; marks.len()];
+        for (mark, stays) in marks.iter_mut().zip(&mut stays) {
+            *stays = mark.stay_at(axis.left());
+        }
         let from_lua = marks.len();
         lines.resize(from_lua, 0);
         if let Some(bars) = bars {
@@ -383,7 +430,8 @@ impl Composition {
             let line = Line { marks: &marks, placed: &mut placed, width, blocked: &blocked, cells: Cells::default(), groups: Vec::new(), at: HashMap::new() };
             line.place(list);
         }
-        Composition { marks, from_lua, placed, width, errors }
+        let stayed = stays.iter().enumerate().filter_map(|(index, &stays)| stays.then_some(index)).collect();
+        Composition { marks, from_lua, placed, width, errors: ask.errors.clone(), stayed }
     }
 
     /// A mark in the columns of `axis`, or none when it is not in sight:

@@ -842,7 +842,7 @@ impl<'a> Reactor<'a> {
     /// A turn asked for a frame: whole, or of its live parts.
     fn frame_asked(&self) -> bool {
         let screen = &self.shared.screen;
-        screen.dirty.get() || screen.live_dirty.get() || screen.kernel_live.get() || screen.moved.get().is_some()
+        screen.dirty.get() || screen.live_dirty.get() || screen.kernel_live.get() || screen.moved.get().is_some() || screen.scrolled.get().is_some()
     }
 
     /// The frame that a turn asked for, as the loop of the program draws
@@ -917,6 +917,7 @@ impl<'a> Reactor<'a> {
         if clients.is_empty() {
             self.shared.screen.dirty.set(false);
             self.shared.screen.moved.set(None);
+            self.shared.screen.scrolled.set(None);
             self.shared.screen.live_dirty.set(false);
             self.shared.screen.kernel_live.set(false);
             return;
@@ -956,13 +957,31 @@ impl<'a> Reactor<'a> {
         }
     }
 
+    /// Draw the frame of a move of the cursor alone, or of a scroll or a
+    /// zoom alone (`scrolls`), on the frame before. False when the frame
+    /// must be drawn whole.
+    fn moved_frame(&self, scrolls: bool) -> bool {
+        if scrolls {
+            return api::scroll_frame(self.shared);
+        }
+        if api::surface_move_frame(self.shared) {
+            return true;
+        }
+        api::move_frame(self.lua, self.shared).unwrap_or_else(|err| {
+            self.report("moved", err);
+            false
+        })
+    }
+
     /// Draw the screen of each of `clients` from its own seat, and show it
     /// on its terminal when one shows the screen. Each frame passes here,
     /// so the end of the frame (`end_frame`) is here too.
     fn render_on(&self, clients: Vec<ClientId>) {
-        let dirty = self.shared.screen.dirty.get();
-        let moved = self.shared.screen.moved.take().filter(|_| !dirty);
-        let live_only = !dirty && moved.is_none();
+        let (moved, scrolled) = (self.shared.screen.moved.take(), self.shared.screen.scrolled.take());
+        let dirty = self.shared.screen.dirty.get() || (moved.is_some() && scrolled.is_some());
+        let moved = moved.filter(|_| !dirty);
+        let scrolled = scrolled.filter(|_| !dirty);
+        let live_only = !dirty && moved.is_none() && scrolled.is_none();
         let lua_asked = self.shared.screen.live_dirty.get();
         self.shared.screen.dirty.set(false);
         self.shared.screen.live_dirty.set(false);
@@ -983,7 +1002,8 @@ impl<'a> Reactor<'a> {
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
             self.shared.screen.bars.swap(&kept.bars);
             let moves_here = moved == Some(client);
-            let entered = self.shared.screen.seat.get() != client || !(live_only || moves_here);
+            let scrolls_here = scrolled == Some(client);
+            let entered = self.shared.screen.seat.get() != client || !(live_only || moves_here || scrolls_here);
             if entered {
                 self.enter(client);
             }
@@ -994,15 +1014,9 @@ impl<'a> Reactor<'a> {
                 let grid = self.shared.screen.grid.borrow();
                 live_only && !grid.live.is_empty() && grid.strips.is_empty()
             };
-            if moves_here && !crate::lua_heap::full(self.lua) {
+            if (moves_here || scrolls_here) && !crate::lua_heap::full(self.lua) {
                 self.shared.screen.cursor.set(kept.cursor);
-                drawn_move = api::surface_move_frame(self.shared);
-                if !drawn_move {
-                    match api::move_frame(self.lua, self.shared) {
-                        Ok(done) => drawn_move = done,
-                        Err(err) => self.report("moved", err),
-                    }
-                }
+                drawn_move = self.moved_frame(scrolls_here);
                 if !drawn_move && !entered {
                     self.enter(client);
                 }

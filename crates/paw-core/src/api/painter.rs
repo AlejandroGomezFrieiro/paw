@@ -38,6 +38,14 @@ pub(crate) struct PaintWindow {
     /// The first column of the timeline, and its columns.
     timeline_x: i32,
     timeline_width: u16,
+    /// The lines of the ruler, over the rows.
+    #[serde(default)]
+    ruler_rows: i32,
+    /// The kernel may draw a scroll or a zoom of the window again from
+    /// this paint and the ruler that it keeps, with no call into Lua
+    /// (`scroll_frame`).
+    #[serde(default)]
+    scrolls: bool,
     /// The rows of the parts in order, in the lines of the window.
     rows: Vec<WindowRow>,
     /// The row of the master.
@@ -177,15 +185,35 @@ enum Overlays {
     /// None: they are the live parts of the frame before, which the
     /// kernel draws again over the window after (a move of the cursor).
     Kept,
+    /// The meters are the live parts of the frame before, and the
+    /// playhead is made again for the axis of now (a scroll or a zoom).
+    Scrolled,
 }
 
 /// The cell of the cursor in the columns of the timeline: its first
-/// column, its columns, and its highlight group.
+/// column, its columns, and its highlight group. `from` and `to` are the
+/// beats of the window that the cell shows, for a scroll or a zoom in the
+/// kernel. A cursor off the grid has no `to`: it takes one column.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct CursorCell {
     x: i32,
     w: i32,
     style: String,
+    #[serde(default)]
+    from: Option<f64>,
+    #[serde(default)]
+    to: Option<f64>,
+}
+
+impl CursorCell {
+    /// Put the cell on the columns of its beats on `axis`, as
+    /// `paw.axis` puts it (`Axis:range`).
+    fn place(&mut self, axis: &TimeAxis<'_>) {
+        let Some(from) = self.from else { return };
+        let x0 = axis.x_of(from);
+        let x1 = self.to.map_or(x0 + 1, |to| axis.x_of(to).max(x0 + 1));
+        (self.x, self.w) = (x0, x1 - x0);
+    }
 }
 
 /// A range of visual mode: the rows from `r0` to `r1` (their numbers in
@@ -781,7 +809,7 @@ fn scope_fills(scope: Span, boxes: &[Rect], place: Place<'_>) -> Vec<Fill> {
 /// and give how many are live parts of the screen.
 fn show_meters(sh: &Shared, meters: Vec<LiveOverlay>, overlays: Overlays) -> usize {
     match overlays {
-        Overlays::Kept => 0,
+        Overlays::Kept | Overlays::Scrolled => 0,
         Overlays::Live | Overlays::Cells => meters.into_iter().map(|meter| show_live(sh, meter, overlays == Overlays::Live)).filter(|&live| live).count(),
     }
 }
@@ -865,6 +893,77 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
         sh.screen.kept_paint.borrow_mut().insert(window, paint);
     }
     painted
+}
+
+/// The playhead of a window that a scroll or a zoom draws again: where it
+/// is on the screen, to find the live part of the frame before.
+fn playhead_area(paint: &PaintWindow) -> Rect {
+    Rect { x: paint.buffer.x + paint.timeline_x, y: paint.buffer.y, w: i32::from(paint.timeline_width), h: paint.master.map_or(paint.buffer.h, |master| master.y) }
+}
+
+/// Whether the kernel can draw a scroll or a zoom of the window `window`
+/// of the arrange view on the frame drawn last: the last whole frame
+/// painted it with its live parts, the view allowed it, and the ruler that
+/// the kernel keeps for it holds the marks of Lua for the time in sight
+/// now. Gives the area of its playhead.
+pub(super) fn can_scroll(sh: &Shared, window: WindowId) -> Option<Rect> {
+    let kept = sh.screen.kept_paint.borrow();
+    let paint = kept.get(&window).filter(|paint| paint.scrolls)?;
+    let (left, zoom) = left_and_zoom(sh, window);
+    let map = super::rows::row_map(sh, window);
+    let folds = jumps(&map, zoom);
+    let axis = TimeAxis::new(left, zoom, &folds);
+    super::ruler::can_scroll(sh, window, &axis, i32::from(paint.timeline_width)).then(|| playhead_area(paint))
+}
+
+/// Draw the window `window` that `can_scroll` allowed again at its scroll
+/// and zoom of now: its ruler, its rows, the cursor and the ranges over
+/// them, and the marks of time down to the master on the timeline that
+/// no row covers. Gives the playhead of the window on the new axis, which the
+/// window follows when `follow`. None when the painter declines.
+pub(super) fn paint_scrolled(sh: &Shared, window: WindowId, follow: bool) -> Option<Playhead> {
+    let mut paint = sh.screen.kept_paint.borrow_mut().remove(&window)?;
+    let (left, zoom) = left_and_zoom(sh, window);
+    let map = super::rows::row_map(sh, window);
+    let folds = jumps(&map, zoom);
+    let axis = TimeAxis::new(left, zoom, &folds);
+    let ruler = Rect { x: paint.buffer.x + paint.timeline_x, y: paint.buffer.y, w: i32::from(paint.timeline_width), h: paint.ruler_rows.max(1) };
+    let clip = Rect::from(paint.clip).intersect(&ruler);
+    blank(sh, ruler, clip, "Ruler");
+    let labels = super::ruler::scrolled(sh, window, &axis, ruler, clip)?;
+    if let Some(cursor) = paint.cursor.as_mut() {
+        cursor.place(&axis);
+    }
+    let below = paint.rows.last().map_or(paint.ruler_rows, |row| row.y + i32::from(row.h));
+    let bottom = paint.master.map_or(paint.buffer.h, |master| master.y);
+    let gap = Rect { x: ruler.x, y: paint.buffer.y + below, w: ruler.w, h: bottom - below };
+    blank(sh, gap, Rect::from(paint.clip).intersect(&gap), "Normal");
+    let painted = paint_window(sh, &paint, Overlays::Scrolled);
+    if painted.declined.is_some() {
+        return None;
+    }
+    sh.screen.kept_paint.borrow_mut().insert(window, paint);
+    let over = sh.screen.last_over.borrow_mut().remove(&window)?;
+    {
+        let mut grid = sh.screen.grid.borrow_mut();
+        let highlights = sh.screen.highlights.borrow();
+        for fill in &over.heads {
+            fill.draw(&mut grid, over.playhead.clip, &|name| highlights.get(name));
+        }
+    }
+    Some(over.playhead.with_labels(labels, follow))
+}
+
+/// Fill `area` in the highlight group `style` as on the cells of a new
+/// frame, cut to `clip`: as the view fills an area that it draws again on
+/// the frame before (`blank` of the arrange view).
+fn blank(sh: &Shared, area: Rect, clip: Rect, style: &str) {
+    let mut grid = sh.screen.grid.borrow_mut();
+    let highlights = sh.screen.highlights.borrow();
+    let plain = Style { off: crate::grid::BOLD | crate::grid::DIM | crate::grid::ITALIC | crate::grid::UNDERLINE | crate::grid::REVERSE | crate::grid::STRIKE, ..Style::default() };
+    grid.fill(clip, area, Some(' '), highlights.get("Normal"));
+    grid.fill(clip, area, None, plain);
+    grid.fill(clip, area, Some(' '), highlights.get(style));
 }
 
 functions! {

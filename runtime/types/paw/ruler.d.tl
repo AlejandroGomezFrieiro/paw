@@ -31,6 +31,8 @@ local record M
   record Composition
     places: {Place}
     placed: {Placed}
+    serial: integer
+    range: {number, number}
     width: integer
     ctx: Context
     errors: {string}

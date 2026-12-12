@@ -68,7 +68,7 @@ fn compose(marks: Vec<RulerMark>, width: i32, to: Option<f64>) -> Composition {
     let clock = Clock { bars: (&song, 0.0), timing: Timing::Shift(0.0), song: &song };
     let lines = vec![0; marks.len()];
     let ask = RulerAsk { width, zoom: 1.0, to, marks, lines, ..RulerAsk::default() };
-    Composition::compose(ask, &TimeAxis::plain(0.0, 1.0), &clock)
+    Composition::compose(&ask, &TimeAxis::plain(0.0, 1.0), &clock)
 }
 
 /// A row of the compositor: what it shows, the marks, the width, the end

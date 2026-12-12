@@ -99,6 +99,8 @@ pub(crate) struct Shown {
     pub outer: Rect,
     /// The view of the window.
     pub view: String,
+    /// The number of the window of the layout that the window shows.
+    pub window: Option<WindowId>,
     /// The highlight group of the background of the window.
     pub background: Option<String>,
     /// The number of the window when it shows a surface.
@@ -482,6 +484,12 @@ impl Surfaces {
     /// A window of the whole frame of `seat`, in the order of the screen.
     pub(crate) fn composed(&mut self, seat: SeatId, shown: Shown) {
         self.shown.entry(seat).or_default().push(shown);
+    }
+
+    /// The windows of the last whole frame of `seat`, in the order of the
+    /// screen.
+    pub(crate) fn shown(&self, seat: SeatId) -> &[Shown] {
+        self.shown.get(&seat).map_or(&[], Vec::as_slice)
     }
 
     /// The window of the surface `window` in the last whole frame of

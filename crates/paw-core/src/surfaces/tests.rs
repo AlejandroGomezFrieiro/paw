@@ -35,7 +35,7 @@ fn shown(key: SurfaceKey, surface: Surface) -> Surfaces {
 }
 
 fn window(area: Rect, surface: Option<u64>) -> Shown {
-    Shown { area, outer: area, view: VIEW.into(), background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
+    Shown { area, outer: area, view: VIEW.into(), window: surface, background: None, surface, focused: false, overlay: false, mouse: SurfaceMouse::Kernel }
 }
 
 fn ground(index: u8) -> Style {

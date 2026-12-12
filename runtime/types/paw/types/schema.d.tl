@@ -1040,7 +1040,9 @@ local record schema
   end
 
   record CursorCell
+    from: number
     style: string
+    to: number
     w: integer
     x: integer
   end
@@ -1288,6 +1290,7 @@ local record schema
     title: string
     view: string
     w: integer
+    window: integer
     x: integer
     y: integer
   end
@@ -2132,7 +2135,9 @@ local record schema
     ranges: {Range}
     recording: boolean
     rows: {WindowRow}
+    ruler_rows: integer
     scope: Span
+    scrolls: boolean
     timeline_width: integer
     timeline_x: integer
     window: integer
@@ -2437,6 +2442,8 @@ local record schema
     made: RulerMark
     mark: integer
     sign: boolean
+    stays_at: number
+    stays_sign: string
     top: boolean
     x: integer
     x0: integer
@@ -2903,6 +2910,7 @@ local record schema
     left: number
     lines: {integer}
     marks: {RulerMark}
+    range: {number}
     to: number
     width: integer
     zoom: number
@@ -2920,6 +2928,8 @@ local record schema
     restyle: {string: string}
     sign: string
     soft: boolean
+    stays_sign: string
+    stays_to: number
     style: string
     text: string
     to: number

@@ -45,6 +45,10 @@ pub(crate) struct Screen {
     /// next frame draws the window with the keyboard again from what the
     /// kernel kept of it (`paw._kernel.moved`), not the whole screen.
     pub moved: Cell<Option<u64>>,
+    /// The seat whose view alone scrolled or zoomed since the frame drawn
+    /// last: its next frame draws the windows of the arrange view again
+    /// from what the kernel kept of them (`super::scroll_frame`).
+    pub scrolled: Cell<Option<u64>>,
     /// The frame `ui_frame_snapshot` drew last, for tests.
     pub snapshot: RefCell<Option<Grid>>,
     /// Areas of frames kept by name to be put back on later ones
@@ -77,14 +81,9 @@ pub(crate) struct Screen {
     /// What the view gave the painter for each window of the piano roll
     /// that it drew in the last whole frame (`paw.api.roll_moved`).
     pub kept_roll: RefCell<HashMap<crate::view_state::WindowId, Rc<super::roll_paint::RollPaint>>>,
-    /// The ruler that each window of each time view composed last, by the
-    /// name of the view and the window (`paw.api.ruler_compose`), for its
-    /// paint, `K` and the pointer. A frame drawn with no window (a
-    /// snapshot, a scene) has the window 0. The view keeps one ruler for
-    /// its pointer and `K` (its `geometry.ruler`), and composes and reads
-    /// it in one frame, so the last frame of the view with no window owns
-    /// the key of window 0.
-    pub rulers: RefCell<HashMap<(String, crate::view_state::WindowId), crate::painter::Composition>>,
+    /// The ruler that each window of each time view composed last
+    /// (`paw.api.ruler_compose`).
+    pub rulers: RefCell<super::ruler::Rulers>,
     /// How many times a redraw has been asked for: a window showing one
     /// view draws it again only when this has moved.
     pub redraws: Cell<u64>,
@@ -128,6 +127,7 @@ impl Default for Screen {
             live_dirty: Cell::new(false),
             frames: Cell::new([0; 4]),
             moved: Cell::new(None),
+            scrolled: Cell::new(None),
             snapshot: RefCell::new(None),
             kept_cells: RefCell::default(),
             kept_windows: RefCell::default(),

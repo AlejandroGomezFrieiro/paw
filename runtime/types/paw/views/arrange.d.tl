@@ -142,6 +142,7 @@ local record Frame
   kernel_band: {integer, integer}
   lua_hits: {heads.Hit}
   two_rows: boolean
+  timebound: boolean
 end
 
 return Arrange

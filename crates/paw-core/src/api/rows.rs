@@ -73,7 +73,7 @@ functions! {
         sh.keymap.borrow_mut().heads.forget(window);
         sh.screen.kept_paint.borrow_mut().remove(&window);
         sh.screen.painter.borrow_mut().lua.forget_window(window);
-        sh.screen.rulers.borrow_mut().retain(|&(_, shown), _| shown != window);
+        sh.screen.rulers.borrow_mut().forget_window(window);
         Ok(())
     }
 }

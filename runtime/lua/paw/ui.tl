@@ -1797,8 +1797,8 @@ function M.render_screen(buf: Buf)
       local ctx: RenderContext = { focused = focused, x = r.x, y = r.y, win = win, follower = follower or nil }
       local background = backgrounds[r.name]
       local window: types.FrameWindow = {
-        key = window_key(win, r.name), view = r.name, x = r.x, y = r.y, w = r.w, h = r.h, edge = edge,
-        border = edge == "box" and (focused and "BorderFocus" or "Border") or nil, background = background,
+        key = window_key(win, r.name), view = r.name, window = win and win.id, x = r.x, y = r.y, w = r.w, h = r.h,
+        edge = edge, border = edge == "box" and (focused and "BorderFocus" or "Border") or nil, background = background,
       }
       local kind = not win and view.bar and view:bar(r.w) or nil
       if not kind then windows = windows + 1 end

@@ -1203,6 +1203,8 @@ local record contracts
     kind: string
     ref: integer
     cmd: string
+    stays_to: number
+    stays_sign: string
   end
 
   enum KernelRulerRow
@@ -1212,6 +1214,7 @@ local record contracts
 
   record RulerRow
     name: string
+    sight: boolean
     marks: function(ctx: RulerContext): {RulerMark}
     kernel: KernelRulerRow
     height: function(ctx: RulerContext): integer
@@ -1227,6 +1230,7 @@ local record contracts
 
   record RulerNamespace
     name: string
+    sight: boolean
     id: integer
     route: string
     priority: integer
