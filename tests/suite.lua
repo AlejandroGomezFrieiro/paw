@@ -1760,7 +1760,8 @@ local snapshot_size
 do
   local snapshot = api.ui_snapshot
   api.ui_snapshot = function(width, height)
-    if width ~= nil and width ~= api.ui_size() then snapshot_size = true end
+    local w, h = api.ui_size()
+    if width ~= nil and (width ~= w or (height ~= nil and height ~= h)) then snapshot_size = true end
     return snapshot(width, height)
   end
 end
