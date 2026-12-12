@@ -68,6 +68,8 @@ pub(crate) enum Decline {
     NoPart,
     #[error("the master")]
     Master,
+    #[error("a part whose head is not a strip, a bus or a VCA")]
+    OtherHead,
     #[error("a color whose highlight group is not set")]
     NoHue,
     #[error("a part column without its folds")]
@@ -461,6 +463,9 @@ fn colour_of<'a>(session: &'a Session, part: &'a Part, sources: &'a Sources) -> 
     let id = part.id();
     if id == project.master.id() {
         return Err(Decline::Master);
+    }
+    if !matches!(part.role(), Some(Role::Strip | Role::Bus | Role::Vca)) && !is_folder(part) {
+        return Err(Decline::OtherHead);
     }
     let colour = sources.look.colour(project, part);
     if !(sources.known)(&hue("fg", colour)) {

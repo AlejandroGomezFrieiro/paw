@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::clock::ScheduleTime;
+use crate::model::graph::{Body, SendNode};
 use crate::rows::{FoldRow, Row, RowKind, RowMap, WindowTime};
 use crate::rows::InPlace;
 use crate::session::{NestOpts, ClipOpts, ClipPatch, LaneOpts, PartOpts, PartPatch};
@@ -464,7 +465,7 @@ type Shows = fn(&mut Session, &mut Shown);
 
 #[test]
 fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
-    let cases: [(&str, Shows, Decline); 6] = [
+    let cases: [(&str, Shows, Decline); 7] = [
         ("a layer of an extension", |_, shown| shown.facts.layers = true, Decline::Layers),
         (
             "a closed fold of parts in a part column without its folds",
@@ -475,6 +476,14 @@ fn the_painter_declines_a_window_by_the_first_row_that_it_cannot_draw() {
             Decline::BareNames,
         ),
         ("a head that Lua draws with no cells kept", |_, shown| shown.lua.push(lua_ask(shown.bass, "a")), Decline::Head),
+        (
+            "a part whose head is a send",
+            |session, shown| {
+                let part = session.doc.project.part_mut(shown.bass).expect("the part");
+                part.head_mut().expect("the head").body = Body::Send(SendNode { level_db: 0.0, pre: false });
+            },
+            Decline::OtherHead,
+        ),
         ("a color with no highlight group", |_, shown| shown.known = false, Decline::NoHue),
         (
             "a clip with a modifier of a kind of an extension",
