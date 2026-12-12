@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::Document;
 use crate::model::provenance::{self, Freshness, Provenance};
 use crate::model::takes::{ClipTake, ClipTakes};
-use crate::model::{Clip, ClipContent, Control, Id, Note};
+use crate::model::{Clip, ClipContent, Control, Id, Note, Notes};
 
 /// The takes of a clip as `paw.api.clip_takes_set` takes them and
 /// `paw.api.clip_takes` gives them.
@@ -104,6 +104,24 @@ impl Document {
             content: Some(clip.take_content(at)?),
             from: None,
         })
+    }
+
+    /// The notes of take `index` (from 1) of the MIDI clip `id`, as the
+    /// clip would hold them if the take played.
+    ///
+    /// # Errors
+    ///
+    /// No clip `id`, no such take, or a take that holds no notes.
+    pub(crate) fn clip_take_notes(&self, id: Id, index: usize) -> Result<&Notes> {
+        let clip = self.clip_ref(id)?;
+        let takes = takes_of(clip)?;
+        let at = index.checked_sub(1).filter(|&i| i < takes.list.len());
+        let at = at.with_context(|| format!("the clip has {} takes", takes.list.len()))?;
+        let content = if at == takes.active { Some(&clip.content) } else { takes.list[at].content.as_ref() };
+        match content {
+            Some(ClipContent::Midi { notes, .. }) => Ok(notes),
+            _ => bail!("take {index} of clip {id} holds no notes"),
+        }
     }
 
     /// Play take `index` (from 1) of clip `id`.

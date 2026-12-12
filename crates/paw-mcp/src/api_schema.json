@@ -175,6 +175,38 @@
     },
     "type": "array"
   },
+  "AttrDescription": {
+    "description": "What the attribute of a note is, for people\n(`paw_types::articulation::Described`).",
+    "properties": {
+      "class": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "code": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "type": "string"
+      },
+      "tag": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "tag",
+      "name",
+      "text"
+    ],
+    "type": "object"
+  },
   "AudioEdit": {
     "description": "One change in an audio clip's edit list. Times are seconds of the sound\nas the edits before it left it, which is the file's time for all but\nwhat comes after a `reverse`.",
     "oneOf": [
@@ -12966,6 +12998,46 @@
     ],
     "type": "object"
   },
+  "RollGhostClip": {
+    "description": "A clip whose take shows behind the notes, and its offset in beats from\nthe start of the active clip.",
+    "properties": {
+      "clip": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "offset": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "clip",
+      "offset"
+    ],
+    "type": "object"
+  },
+  "RollGhostTake": {
+    "description": "The take that a window shows behind its notes as ghosts: its number,\nfrom 1, and the clips whose take of that number shows, each with its\noffset in beats from the start of the active clip.",
+    "properties": {
+      "clips": {
+        "items": {
+          "$ref": "#/$defs/RollGhostClip"
+        },
+        "type": "array"
+      },
+      "take": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "take",
+      "clips"
+    ],
+    "type": "object"
+  },
   "RollGrid": {
     "description": "The note grid of a window (`paw.roll_window.grid`), when its setting is\na note value or the bar lines.",
     "properties": {
@@ -13177,6 +13249,26 @@
     ],
     "type": "object"
   },
+  "RollNotice": {
+    "description": "Lines of words over the grid and under the notes: from the line `y`,\neach from the second column in `Comment` on a line of `Normal`.",
+    "properties": {
+      "lines": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "y": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "y",
+      "lines"
+    ],
+    "type": "object"
+  },
   "RollPaint": {
     "description": "A window of the piano roll as the view lays it out.",
     "properties": {
@@ -13203,6 +13295,17 @@
       },
       "cursor": {
         "$ref": "#/$defs/RollCursorAt"
+      },
+      "ghost_take": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollGhostTake"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The take that the window shows behind its notes as ghosts, or nil."
       },
       "grid": {
         "$ref": "#/$defs/PaintRect",
@@ -13245,6 +13348,17 @@
           "$ref": "#/$defs/KeyName"
         },
         "type": "array"
+      },
+      "notice": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollNotice"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The lines that say what a derived take is, over the grid, or nil."
       },
       "per": {
         "description": "The lines of a row of pitch, the columns of a beat, the beat at the\nleft edge (from the start of the active clip) and the start of the\nactive clip in the song.",
@@ -13345,13 +13459,21 @@
     "type": "object"
   },
   "RollPainted": {
-    "description": "What the painter gives the view: why it declined the window, or the\nnotes that it drew (for the hits of the view) and how many live parts\npaw added.",
+    "description": "What the painter gives the view: why it declined the window, or the\nnotes that it drew (for the hits of the view), how many live parts paw\nadded, and the lanes of a kind that it does not draw (their places in\n`lanes`, from 1), which the view draws.",
     "properties": {
       "declined": {
         "type": [
           "string",
           "null"
         ]
+      },
+      "lanes_left": {
+        "items": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
       },
       "live": {
         "format": "uint32",
@@ -13367,7 +13489,8 @@
     },
     "required": [
       "notes",
-      "live"
+      "live",
+      "lanes_left"
     ],
     "type": "object"
   },
@@ -13497,7 +13620,7 @@
     "type": "object"
   },
   "RollPortion": {
-    "description": "A clip whose notes the roll shows: its id, its offset in beats from the\nstart of the active clip, and the entries of its stack that the roll\nedits as its notes (`paw.modifiers.prefix`).",
+    "description": "A clip whose notes the roll shows: its id, its offset in beats from the\nstart of the active clip, the entries of its stack that the roll edits\nas its notes (`paw.modifiers.prefix`), and whether it plays a derived\ntake, which the roll shows and does not edit.",
     "properties": {
       "clip": {
         "format": "uint64",
@@ -13509,6 +13632,10 @@
         "format": "uint",
         "minimum": 0,
         "type": "integer"
+      },
+      "locked": {
+        "default": false,
+        "type": "boolean"
       },
       "offset": {
         "format": "double",

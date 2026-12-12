@@ -23,6 +23,7 @@ local record api
    arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
    arrange_ripple: function(part: integer, from: number, by: number)
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
+   attr_describe: function(attr?: types.NoteAttr): types.AttrDescription
    audio_devices: function(): types.AudioDevices
    audio_reconnect: function(): boolean
    audio_test_device: function(opts?: types.TestDeviceOptions)

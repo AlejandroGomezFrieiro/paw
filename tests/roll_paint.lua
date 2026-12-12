@@ -28,12 +28,13 @@ local function roll_on(notes, grid, lanes, others, controls)
 end
 
 --- The frame that the view draws whole and the frame that the kernel
---- paints, and why the kernel declined, if it did.
-local function frames(roll)
+--- paints, on a screen 80 columns wide and `height` rows tall (24 when
+--- nil), and why the kernel declined, if it did.
+local function frames(roll, height)
   roll.kernel_paints = false
-  local lua = paw.api.ui_frame_snapshot(80, 24)
+  local lua = paw.api.ui_frame_snapshot(80, height or 24)
   roll.kernel_paints = true
-  local kernel = paw.api.ui_frame_snapshot(80, 24)
+  local kernel = paw.api.ui_frame_snapshot(80, height or 24)
   return lua, kernel, roll.kernel_declined
 end
 
@@ -213,6 +214,43 @@ local OVERLAP = {
     name = "Pad",
     clips = { { name = "pad", start = 4, length = 4, notes = { { pitch = 62, start = 1, length = 2 } } } },
   },
+}
+
+--- Make the second take of the clip `riff`, which a producer derives from
+--- a clip of another part, the take that plays.
+local function play_a_derived_take()
+  local riff = paw.parts()[1]:clips()[1]
+  local words = paw.add_part({ name = "Words" }):add_clip({ name = "words", start = 0, length = 4, notes = RIFF })
+  paw.producers.define("sing", { tier = "kernel", run = function() return { notes = RIFF } end })
+  T.after(function() paw.producers.remove("sing") end)
+  paw.takes.derive(riff, "sing", nil, { from = words.id, seed = 1, name = "sung" })
+  T.settle()
+  local takes = paw.api.clip_get(riff.id).takes.list
+  paw.api.clip_takes_set(
+    riff.id,
+    { active = 2, list = { { name = "own", from = 1 }, { name = "sung", provenance = takes[2].provenance, from = 2 } } }
+  )
+end
+
+--- Keep the notes of the clip `riff` as take 1, and play a take 2 of
+--- other notes. The roll `roll` shows take 1 behind the notes.
+local function show_a_ghost_take(roll)
+  local riff = paw.parts()[1]:clips()[1]
+  paw.takes.new(riff.id)
+  riff:set_notes({ { pitch = 62, start = 0.5, length = 1 }, { pitch = 65, start = 2, length = 2 } })
+  paw.flush()
+  roll.ghost_take = 1
+  T.after(function() roll.ghost_take = nil end)
+end
+
+--- Notes with the attribute of an articulation, of a pitch and of another
+--- type, and a note too short for a label.
+local ARTICULATED = {
+  { pitch = 64, start = 0, length = 1, attr = { type = 0x11, data = 0xA000 } },
+  { pitch = 60, start = 1, length = 1, attr = { type = 0x10, data = 0x2300 }, lyric = "la" },
+  { pitch = 67, start = 2, length = 1, attr = { type = 3, data = 1024 } },
+  { pitch = 62, start = 3, length = 0.25, attr = { type = 0x1B, data = 0x3000 } },
+  { pitch = 65, start = 3, length = 1, attr = { type = 2, data = 5 } },
 }
 
 test("the kernel paints the roll as the view draws it, for each edge of a window", function()
@@ -461,12 +499,32 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       caps = PIXELS,
     },
   }
+  local takes = {
+    { what = "a take behind the notes", setup = show_a_ghost_take },
+    { what = "a take behind the notes in plain text", setup = show_a_ghost_take, opts = { ascii = true } },
+    { what = "a comp with its band and a take behind the notes", setup = show_a_ghost_take, keys = "vl\\c" },
+    { what = "a clip that plays a derived take", setup = play_a_derived_take },
+    { what = "a derived take in plain text", setup = play_a_derived_take, opts = { ascii = true } },
+    { what = "notes with articulations", notes = ARTICULATED },
+    { what = "notes with articulations in plain text", notes = ARTICULATED, opts = { ascii = true } },
+    { what = "a lane of the takes, which the view draws", lanes = only({ kind = "takes" }) },
+    { what = "a lane of the takes of a derived take", setup = play_a_derived_take, lanes = only({ kind = "takes" }) },
+    {
+      what = "a lane that the view draws under a lane that the kernel draws",
+      lanes = { list = { { kind = "velocity" }, { kind = "pitch" } }, focus = 2, custom = true },
+      pitch = 64,
+      height = 32,
+    },
+  }
   for _, case in ipairs(lanes) do
+    cases[#cases + 1] = case
+  end
+  for _, case in ipairs(takes) do
     cases[#cases + 1] = case
   end
   for _, case in ipairs(cases) do
     local roll, win = roll_on(case.notes or RIFF, case.grid, case.lanes, case.others, case.controls)
-    paw.api.ui_frame_snapshot(80, 24)
+    paw.api.ui_frame_snapshot(80, case.height or 24)
     local before = {}
     for name, value in pairs(case.opts or {}) do
       before[name] = paw.opt[name]
@@ -488,7 +546,7 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     if case.off then roll.tick = roll.tick + 7 end
     if case.at_beat then roll.tick = roll.tick + case.at_beat * paw.timegrid.TPQ end
     if case.choose then paw.controls.select(paw.parts()[1]:clips()[1].id, case.choose, "only") end
-    if case.setup then case.setup() end
+    if case.setup then case.setup(roll, win) end
     if case.stack then
       paw.api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
       paw.flush()
@@ -500,7 +558,7 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       paw.api.transport_seek(case.at)
       T.after(function() paw.api.transport_seek(0) end)
     end
-    local lua, kernel, declined = frames(roll)
+    local lua, kernel, declined = frames(roll, case.height)
     eq(declined, nil, case.what .. ": the kernel paints it")
     for y, row in ipairs(lua.cells) do
       eq(kernel.cells[y], row, case.what .. ", line " .. y .. ":\n" .. kernel.text[y] .. "\n" .. lua.text[y])
@@ -523,36 +581,13 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
   end
 end)
 
---- Make the second take of the clip `riff`, which a producer derives from
---- a clip of another part, the take that plays.
-local function play_a_derived_take()
-  local riff = paw.parts()[1]:clips()[1]
-  local words = paw.add_part({ name = "Words" }):add_clip({ name = "words", start = 0, length = 4, notes = RIFF })
-  paw.producers.define("sing", { tier = "kernel", run = function() return { notes = RIFF } end })
-  T.after(function() paw.producers.remove("sing") end)
-  paw.takes.derive(riff, "sing", nil, { from = words.id, seed = 1, name = "sung" })
-  T.settle()
-  local takes = paw.api.clip_get(riff.id).takes.list
-  paw.api.clip_takes_set(
-    riff.id,
-    { active = 2, list = { { name = "own", from = 1 }, { name = "sung", provenance = takes[2].provenance, from = 2 } } }
-  )
-end
-
 test("a roll that shows what the painter does not draw is drawn whole by the view", function()
-  for _, case in ipairs({
-    {
-      what = "a lane that the painter does not draw",
-      setup = function(_, win) win.lanes = only({ kind = "takes" }) end,
-    },
-    { what = "a clip that plays a derived take", setup = play_a_derived_take },
-  }) do
-    local roll, win = roll_on(RIFF)
-    case.setup(roll, win)
-    local lua, kernel, declined = frames(roll)
-    eq({ declined, kernel == nil }, { case.what, false }, case.what .. ": the view draws it")
-    eq(kernel, lua, case.what .. ": the same frame")
-  end
+  local roll = roll_on(RIFF)
+  paw.api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = { { kind = "transpose", params = { semitones = 3 } } } })
+  paw.flush()
+  local lua, kernel, declined = frames(roll)
+  eq(declined, "a clip whose stack moves its pitches", "the view draws it")
+  eq(kernel, lua, "the same frame")
 end)
 
 test("the notes of other parts behind a roll follow an edit of those parts", function()
@@ -591,9 +626,13 @@ test("a move of the cursor in a roll draws the frame that the view draws whole",
     { what = "the pressure", lanes = only({ kind = "pressure" }) },
     { what = "the program", lanes = only({ kind = "program" }) },
     { what = "a controller in pixels", lanes = only(CC1), caps = PIXELS },
+    { what = "a take behind the notes", setup = show_a_ghost_take },
+    { what = "a clip that plays a derived take", setup = play_a_derived_take },
+    { what = "notes with articulations", notes = ARTICULATED },
+    { what = "a lane that the view draws", lanes = only({ kind = "takes" }), whole = true },
   }) do
-    local roll = roll_on(RIFF, nil, case.lanes, nil, MOVES)
-    if case.setup then case.setup() end
+    local roll = roll_on(case.notes or RIFF, nil, case.lanes, nil, MOVES)
+    if case.setup then case.setup(roll) end
     if case.caps then show_caps(case.caps) end
     paw.api.transport_seek(5.5)
     T.after(function() paw.api.transport_seek(0) end)
@@ -612,7 +651,11 @@ test("a move of the cursor in a roll draws the frame that the view draws whole",
         eq(roll.kernel_declined, nil, case.what .. ", " .. keys .. ": the kernel paints the whole frame")
       end
       for y, row in ipairs(lua.cells) do
-        eq(kernel.cells[y], row, case.what .. ", " .. keys .. ", line " .. y)
+        eq(
+          kernel.cells[y],
+          row,
+          case.what .. ", " .. keys .. ", line " .. y .. "\n" .. kernel.text[y] .. "\n" .. lua.text[y]
+        )
       end
       eq(moved ~= nil, not (case.whole or case.caps), case.what .. ", " .. keys .. ": drawn as a move")
     end

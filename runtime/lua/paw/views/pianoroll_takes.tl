@@ -3,6 +3,7 @@ local util = require("paw.util")
 local events = require("paw.events")
 local editor = require("paw.editor")
 local editor_takes = require("paw.editor.takes")
+local described = require("paw.view")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
@@ -157,39 +158,68 @@ end
 
 local made_by = editor_takes.made_by
 
+--- The pieces whose take `view.ghost_take` shows behind the notes, each
+--- with its offset in beats from the start of `first`: those that have
+--- that take and do not play it. Nil when no take shows.
+local function ghost_clips(first: Portion): {types.RollGhostClip}
+  local ghost = view.ghost_take
+  if not (ghost and first) then
+    return nil
+  end
+  local out: {types.RollGhostClip} = {}
+  for _, p in ipairs(M.pieces()) do
+    local n, playing = paw.takes.count(p)
+    if ghost <= n and ghost ~= playing then
+      out[#out + 1] = {clip = p.id, offset = p.start - first.start}
+    end
+  end
+  return out
+end
+
+--- The lines that say what made the derived take that `first` plays, at
+--- the foot of a grid `width` columns wide and `lines` lines tall. Nil
+--- when `first` plays no derived take.
+local function notice(first: Portion, width: integer, lines: integer): types.RollNotice
+  local takes = first and first.locked and paw.takes.of(first.id)
+  if not takes then
+    return nil
+  end
+  local entry = takes.list[takes.active]
+  local said = {
+    made_by(entry.provenance) .. " It is kept, not edited.",
+    paw.keymap.human("<localleader>s") .. " goes to its source. :lane.render makes a source take of it.",
+  }
+  for i, line in ipairs(said) do
+    said[i] = util.fit(line, width - 1)
+  end
+  return {y = math.max(0, lines - #said - 1), lines = said}
+end
+
+view.takes_shown = function(
+  _: PianoRoll, first: Portion, width: integer, lines: integer
+): types.RollGhostTake, types.RollNotice
+  local clips = ghost_clips(first)
+  return clips and {take = view.ghost_take, clips = clips}, notice(first, width, lines)
+end
+
 view.layer(
   "takes",
   15,
   function(L: Layer)
-    local ghost = view.ghost_take
-    local ghost_glyph = paw.opt.ascii and "-" or "┄"
+    local glyphs = described.get("pianoroll").glyphs
     local first = L.portions[1]
-    if ghost and first then
-      for _, p in ipairs(M.pieces()) do
-        local n, playing = paw.takes.count(p)
-        if ghost <= n and ghost ~= playing then
-          draw_notes(L, paw.takes.content(p, ghost).notes, p.start - first.start, ghost_glyph, "Faint")
-        end
-      end
+    for _, ghost in ipairs(ghost_clips(first) or {}) do
+      draw_notes(L, paw.takes.content(ghost.clip, view.ghost_take).notes, ghost.offset, glyphs.take, "Faint")
     end
-    local derived_glyph = paw.opt.ascii and "#" or "░"
     for _, portion in ipairs(L.portions) do
       if portion.locked then
-        draw_notes(L, portion.clip:notes(), portion.offset, derived_glyph, L.hue.body)
+        draw_notes(L, portion.clip:notes(), portion.offset, glyphs.derived, L.hue.body)
       end
     end
-    local takes = first and first.locked and paw.takes.of(first.id)
-    if takes then
-      local entry = takes.list[takes.active]
-      local lines = {
-        made_by(entry.provenance) .. " It is kept, not edited.",
-        paw.keymap.human("<localleader>s") .. " goes to its source. :lane.render makes a source take of it.",
-      }
-      local y = math.max(0, L.rows * L.per - #lines - 1)
-      for i, line in ipairs(lines) do
-        L.roll:fill(0, y + i - 1, L.width, 1, " ", "Normal")
-        L.roll:text(1, y + i - 1, util.fit(line, L.width - 1), "Comment")
-      end
+    local said = notice(first, L.width, L.rows * L.per)
+    for i, line in ipairs(said and said.lines or {}) do
+      L.roll:fill(0, said.y + i - 1, L.width, 1, " ", "Normal")
+      L.roll:text(1, said.y + i - 1, line, "Comment")
     end
   end
 )

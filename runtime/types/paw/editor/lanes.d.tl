@@ -94,7 +94,7 @@ local record M
   name_text: function(lane: Lane, width: integer, focused: boolean): string
   hits: function(buf: Buf, frame: Frame)
   pictures: function(buf: Buf, frame: Frame)
-  paint: function(buf: Buf, frame: Frame)
+  paint: function(buf: Buf, frame: Frame, only?: {integer: boolean})
 end
 
 return M

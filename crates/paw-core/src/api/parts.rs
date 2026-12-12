@@ -10,6 +10,25 @@ use crate::model::{Id, NestId};
 use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, Promoted, SaveOpts, Saved};
 
 use super::typed::{Data, Many, Raw};
+
+/// What the attribute of a note is, for people
+/// (`paw_types::articulation::Described`).
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct AttrDescription {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
+    tag: String,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    class: Option<&'static str>,
+    text: String,
+}
+
+impl From<paw_types::articulation::Described> for AttrDescription {
+    fn from(said: paw_types::articulation::Described) -> Self {
+        Self { code: said.code, tag: said.tag, name: said.name, class: said.class, text: said.text }
+    }
+}
 use super::{LiveAttr, LuaResult, changes, field_to_lua, from_lua, patch, to_lua};
 
 functions! {
@@ -86,6 +105,12 @@ functions! {
     /// `attr` (below 0: earlier). 0 when the part has no attribute map.
     fn part_attr_delay(_, sh, id: Id, attr: LiveAttr) -> f64 {
         sh.session.borrow().doc.attr_delay(id, attr.engine()).lua()
+    }
+    /// What the attribute `attr` of a note is, for people: `code` and
+    /// `class` for an articulation of M2-123, `tag` (a few letters for the
+    /// piano roll), `name`, and `text` (one line for `K`). Nil for none.
+    fn attr_describe(_, _, attr: LiveAttr) -> Option<AttrDescription> {
+        Ok(paw_types::articulation::describe(attr.engine()).map(AttrDescription::from))
     }
 
     /// The subproject that the first block on a part plays whole (the

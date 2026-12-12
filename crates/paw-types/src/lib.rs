@@ -4,7 +4,8 @@
 //! ([`ump`]) and their MIDI 1.0 forms ([`midi_form`]), the tempo map
 //! ([`tempo`]), where a launch lands ([`quantize`]), the values of
 //! automation and state lanes ([`automation`]), decibels ([`gain`]) and the
-//! names of pitches ([`pitch`]), the families of kinds with their
+//! names of pitches ([`pitch`]) and of the attributes of notes
+//! ([`articulation`]), the families of kinds with their
 //! registry ([`kinds`]), the type of a stream ([`stream`]), and the chain
 //! of devices with its ids and its table of kinds of split ([`chain`],
 //! [`ids`]).
@@ -13,6 +14,7 @@
 //! so that it builds for `wasm32-unknown-unknown`. `paw-engine` plays these
 //! values; `paw-core`'s model keeps them.
 
+pub mod articulation;
 pub mod automation;
 pub mod chain;
 pub mod event;

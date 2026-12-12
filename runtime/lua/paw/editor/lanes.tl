@@ -432,39 +432,47 @@ function M.pictures(buf: Buf, frame: Frame)
   end
 end
 
---- Draw the lanes of a window into the buffer of its editor: for each
---- lane, its rows in the lane's color, its name in the column of names (a
---- button that opens the lane's menu), the lines of the bars, what its
---- kind draws, and the kind's text at the right of its first row. A press
---- on a lane finds a `Hit` with the lane's place among those shown.
-function M.paint(buf: Buf, frame: Frame)
+--- Draw the `i`th lane of `frame` into `buf`: its rows in the lane's
+--- color, its name in the column of names (a button that opens the lane's
+--- menu), the lines of the bars, what its kind draws, and the kind's text
+--- at the right of its first row.
+local function paint_lane(buf: Buf, frame: Frame, i: integer, placed: Placed)
   local shared = frame.shared
   local width = shared.width
-  local bar = draw.g.bar
-  for i, placed in ipairs(frame.placed) do
-    local top, rows = frame.top + placed.top, placed.rows
-    local focused = frame.focused and frame.focus == placed.index
-    buf:fill(0, top, buf.width, rows, " ", "VelocityLane")
-    local button: ButtonMark = {
-      text = M.name_text(placed.lane, frame.names, focused),
-      menu = true,
-      style = focused and "RollKeyCursor" or "VelocityLane",
-      label = M.label(placed.lane),
-      hit = press(buf, frame, i, placed),
-    }
-    buf:mark("button", 0, top, frame.names, 1, button)
-    local cells = buf:sub(frame.names, top, width, rows)
-    for _, line in ipairs(shared.lines or {}) do
-      if line.bar then
-        cells:fill(line.x, 0, 1, rows, bar, "RollBar")
-      end
+  local top, rows = frame.top + placed.top, placed.rows
+  local focused = frame.focused and frame.focus == placed.index
+  buf:fill(0, top, buf.width, rows, " ", "VelocityLane")
+  local button: ButtonMark = {
+    text = M.name_text(placed.lane, frame.names, focused),
+    menu = true,
+    style = focused and "RollKeyCursor" or "VelocityLane",
+    label = M.label(placed.lane),
+    hit = press(buf, frame, i, placed),
+  }
+  buf:mark("button", 0, top, frame.names, 1, button)
+  local cells = buf:sub(frame.names, top, width, rows)
+  for _, line in ipairs(shared.lines or {}) do
+    if line.bar then
+      cells:fill(line.x, 0, 1, rows, draw.g.bar, "RollBar")
     end
-    local kind = kinds[placed.lane.kind]
-    if kind then
-      local text = kind.draw(context_of(frame, cells, placed, focused))
-      if text then
-        cells:text(math.max(0, width - api.str_width(text)), 0, text, focused and "Bright" or "VelocityLane")
-      end
+  end
+  local kind = kinds[placed.lane.kind]
+  if kind then
+    local text = kind.draw(context_of(frame, cells, placed, focused))
+    if text then
+      cells:text(math.max(0, width - api.str_width(text)), 0, text, focused and "Bright" or "VelocityLane")
+    end
+  end
+end
+
+--- Draw the lanes of a window into the buffer of its editor, each as
+--- `paint_lane` draws it. A press on a lane finds a `Hit` with the lane's
+--- place among those shown. With `only`, it draws only the lanes of those
+--- places.
+function M.paint(buf: Buf, frame: Frame, only?: {integer: boolean})
+  for i, placed in ipairs(frame.placed) do
+    if not only or only[i] then
+      paint_lane(buf, frame, i, placed)
     end
   end
 end

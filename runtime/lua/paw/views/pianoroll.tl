@@ -182,11 +182,14 @@ local record Enterer is Provided
 end
 
 --- The lanes under the notes, which paw/views/pianoroll_lanes.tl sets:
---- `draw` draws them after the notes, `scopes` gives the scopes of keys of
+--- `draw` draws them after the notes (with `painted`, only the lanes of
+--- `left`, the places of those that the kernel did not draw), `scopes` gives the scopes of keys of
 --- the lane that has the focus, `describe` what `K` says there, and `grid`
 --- the grid that the keys of a selection use there (nil: the roll's own).
 local record LaneHost
-  draw: function(view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
+  draw: function(
+    view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean, left: {integer}
+  )
   kernel: function(
     view: PianoRoll,
     clip: objects.Clip,
@@ -449,6 +452,14 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   --- edits, as ticks of the song in order: objects of `w` `b` `e`, as
   --- notes are (paw/views/pianoroll_takes.tl).
   edges: function(self: PianoRoll): {integer}
+  --- What the layer of the takes shows behind the notes for the painter
+  --- of the kernel: the take of the ghosts and the clips that show it,
+  --- and the lines over a derived take, on a grid `width` columns wide and
+  --- `lines` lines tall (paw/views/pianoroll_takes.tl). Nil for each one
+  --- that does not show.
+  takes_shown: function(
+    self: PianoRoll, first: Portion, width: integer, lines: integer
+  ): types.RollGhostTake, types.RollNotice
 end
 
 --- The module: the roll's types, the event it sends, and the view.
@@ -1832,28 +1843,15 @@ local function native_grid(): types.RollGrid
   end
 end
 
---- The layers that the painter of the kernel draws or declines: the
---- painter draws the notes and the notes of other parts behind them, and
---- a window with what plays or a take behind them is drawn whole by the
---- view.
+--- The layers that the painter of the kernel draws: the notes, and
+--- behind them the notes of other parts, what the stacks play and the
+--- takes.
 local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
 
---- Why the painter of the kernel cannot draw the window of `f` with the
---- clips of `all`, or nil.
-local function kernel_decline(self: PianoRoll, f: Frame, all: {Portion}): string
-  if #f.bands > 0 then
-    return "a band over the notes"
-  end
+--- Why the painter of the kernel cannot draw the window of `f`, or nil.
+local function kernel_decline(self: PianoRoll, f: Frame): string
   if f.geometry.vel > 0 and not self.lane_host then
     return "lanes under the grid"
-  end
-  for _, portion in ipairs(all) do
-    if portion.locked then
-      return "a clip that plays a derived take"
-    end
-  end
-  if self.ghost_take then
-    return "a take behind the notes"
   end
   if paw.roll_draw.active() then
     return "notes being drawn"
@@ -1939,14 +1937,14 @@ local function kernel_roll(
   c: types.Clip,
   ctx: contracts.RenderContext,
   sounding: {integer}
-): {types.NoteDrawn}
+): {types.NoteDrawn}, {integer}
   self.kernel_declined = nil
   local win = roll_window.window()
   if not (self.kernel_paints and win) or paw.ui.scene_drawing then
     return nil
   end
   local portions = clips.portions()
-  local declined = kernel_decline(self, f, portions)
+  local declined = kernel_decline(self, f)
   if declined then
     self.kernel_declined = declined
     return nil
@@ -1961,7 +1959,16 @@ local function kernel_roll(
   local look = host and host.look(self) or "notes"
   local list: {types.RollPortion} = {}
   for i, portion in ipairs(portions) do
-    list[i] = {clip = portion.id, offset = portion.offset, ink = look ~= "notes" and host.ink(self, portion) or nil}
+    list[i] = {
+      clip = portion.id,
+      offset = portion.offset,
+      ink = look ~= "notes" and host.ink(self, portion) or nil,
+      locked = portion.locked and true or nil,
+    }
+  end
+  local ghost_take, notice: types.RollGhostTake, types.RollNotice
+  if self.takes_shown then
+    ghost_take, notice = self:takes_shown(portions[1], f.tw, g.rows * g.per)
   end
   local legend: types.RollLegend
   if f.legend > 0 then
@@ -2004,6 +2011,8 @@ local function kernel_roll(
       lanes = shown_lanes,
       stack = look ~= "notes" and look as types.RollStackLook or nil,
       legend = legend,
+      ghost_take = ghost_take,
+      notice = notice,
     },
     paw.ui.live_drawing()
   )
@@ -2012,7 +2021,7 @@ local function kernel_roll(
     return nil
   end
   paw.ui.kernel_live(painted.live)
-  return painted.notes
+  return painted.notes, painted.lanes_left or {}
 end
 
 --- Draw the roll of the active clip, part by part, as the layout `f`
@@ -2041,7 +2050,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   draw_title(self, buf, f, clip, c, ctx)
   local lines = draw_ruler(self, buf, f, clip, c)
   local roll = buf:sub(g.keys, g.head, f.tw, g.lines)
-  local drawn = kernel_roll(self, buf, f, clip, c, ctx, sounding)
+  local drawn, lanes_left = kernel_roll(self, buf, f, clip, c, ctx, sounding)
   if not drawn then
     draw_rows(self, buf, roll, f, c, lines, sounding)
     draw_playhead(self, buf, f, c)
@@ -2107,7 +2116,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   end
 
   if self.lane_host then
-    self.lane_host.draw(self, buf, L, lines, drawn ~= nil)
+    self.lane_host.draw(self, buf, L, lines, drawn ~= nil, lanes_left)
   end
   if f.legend > 0 and not drawn then
     self.stack_host.draw_legend(self, buf:sub(0, f.h - 1, f.w, 1))

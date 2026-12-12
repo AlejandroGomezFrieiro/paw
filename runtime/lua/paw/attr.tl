@@ -23,19 +23,15 @@
 --
 -- The core keeps and plays the attribute; what an instrument is told for
 -- one it does not take (keyswitches, controllers) is the part's
--- `attr_map` (docs/reference/lua-objects.md). Names here are the profile's, short
--- tags for the piano roll; an articulation map may name them its own way.
+-- `attr_map` (docs/reference/lua-objects.md). The kernel keeps the names of
+-- the profile and the short tags for the piano roll
+-- (crates/paw-types/src/articulation.rs); an articulation map may name them
+-- its own way.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type types = require("paw.types")
 local type Attr = types.NoteAttr
 local api = require("paw.api")
-
---- A classification: its name, and each subclass's name and tag.
-local record Class
-  name: string
-  subclasses: {integer: {string}}
-end
 
 --- The fields of an attribute's data.
 local record Parts
@@ -56,176 +52,15 @@ local record Options
   reset: boolean
 end
 
---- An attribute for people.
-local record Description
-  code: string
-  tag: string
-  name: string
-  class: string
-  text: string
-end
-
 --- Something with an id: a part object.
 local interface HasId
   id: integer
 end
 
 local record M
-  classes: {integer: Class}
 end
 
---- The classifications: their names, and each subclass's name and tag.
-M.classes = {
-  [0x10] = {
-    name = "Core sounds: sustains and strikes",
-    subclasses = {
-      [0] = {"Normal", "nor"},
-      {"Normal (part 2)", "nor"},
-      {"Legato", "leg"},
-      {"Molto legato", "mleg"},
-      {"Glissando", "gls"},
-      {"Détaché", "det"},
-      {"Marcato", "mrc"},
-      {"Martelé", "mrt"},
-      {"Senza vibrato", "nv"},
-      {"Con vibrato", "vib"},
-      {"Synchronized vibrato", "svib"},
-    },
-  },
-  [0x11] = {
-    name = "Staccatos and shorts",
-    subclasses = {
-      [0] = {"Staccato off the string", "stc"},
-      {"Staccato on the string", "stco"},
-      {"Slurred staccato", "slst"},
-      {"Accented staccato", "acst"},
-      {"Staccatissimo", "stcs"},
-      {"Spiccato", "spc"},
-      {"Sautillé", "sau"},
-      {"Martellato", "mtl"},
-      {"Long staccato", "lst"},
-      {"Portato", "por"},
-      {"Pizzicato", "pz"},
-      {"Bartók pizzicato", "bpz"},
-      {"Col legno battuto", "clb"},
-      {"Col legno gestrichen", "clg"},
-      {"String hand tap", "htap"},
-      {"Jeté", "jet"},
-    },
-  },
-  [0x12] = {
-    name = "Same note trills and repeats",
-    subclasses = {
-      [0] = {"Tremolo, flutter tongue", "trm"},
-      {"Growl", "grl"},
-      {"Other coloristic tremolo", "ctrm"},
-      {"One note trill", "1tr"},
-      {"2 repeats", "rp2"},
-      {"3 repeats", "rp3"},
-      {"4 repeats", "rp4"},
-      {"5 repeats", "rp5"},
-      {"6 repeats", "rp6"},
-      {"Faster repeats", "rpf"},
-    },
-  },
-  [0x13] = {
-    name = "Intervallic trills",
-    subclasses = {
-      [0] = {"Trill, half step", "trm2"},
-      {"Trill, half step, baroque", "trm2b"},
-      {"Trill, whole step", "trM2"},
-      {"Trill, whole step, baroque", "trM2b"},
-      {"Tremolo, minor 3rd", "trm3"},
-      {"Tremolo, major 3rd", "trM3"},
-      {"Tremolo, perfect 4th", "tr4"},
-      {"Tremolo, tritone", "trtt"},
-      {"Tremolo, perfect 5th", "tr5"},
-      {"Tremolo, minor 6th", "trm6"},
-      {"Tremolo, major 6th", "trM6"},
-      {"Tremolo, minor 7th", "trm7"},
-      {"Tremolo, major 7th", "trM7"},
-      {"Tremolo, octave", "tr8"},
-    },
-  },
-  [0x14] = {
-    name = "Additional colours, sustained",
-    subclasses = {
-      [0] = {"Natural harmonics", "hrm"},
-      {"Artificial harmonics", "ahrm"},
-      {"Col legno tratto", "clt"},
-      {"Flautando", "fla"},
-      {"Octaves", "oct"},
-      {"Intervals, chords", "chd"},
-      {"Cuivré", "cui"},
-      {"Lontano", "lon"},
-      {"Singing into the instrument", "sing"},
-    },
-  },
-  [0x15] = {
-    name = "Pitch and dynamic gestures",
-    subclasses = {
-      [0] = {"Fall at the end", "fall"},
-      {"Fall into the note", "fin"},
-      {"Rise at the end", "rise"},
-      {"Rise into the note", "rin"},
-      {"Blue note down", "blu-"},
-      {"Blue note up", "blu+"},
-      {"Grace note from below", "grc"},
-      {"Grace note from above", "grcb"},
-      {"Shake", "shk"},
-      {"Crescendo", "cre"},
-      {"Decrescendo", "dim"},
-      {"Crescendo, decrescendo", "<>"},
-      {"Decrescendo, crescendo", "><"},
-      {"Sforzando crescendo", "sfz<"},
-    },
-  },
-  [0x16] = {
-    name = "Scales, runs and arpeggios",
-    subclasses = {
-      [0] = {"Playable runs", "run"},
-      {"Playable tremolos", "ptrm"},
-      {"Playable glissando", "pgls"},
-      {"Major scale run", "smaj"},
-      {"Minor scale run", "smin"},
-      {"Dominant 7th run", "sdom"},
-      {"Diminished run, whole-half", "sdw"},
-      {"Diminished run, half-whole", "sdh"},
-      {"Whole tone scale from C", "wt1"},
-      {"Whole tone scale from C#", "wt2"},
-      {"Major pentatonic", "pmaj"},
-      {"Minor pentatonic", "pmin"},
-      {"Lydian", "lyd"},
-      {"Lydian b7", "lyd7"},
-      {"Chromatic", "chr"},
-      {"Other scales and runs", "scl"},
-    },
-  },
-  [0x17] = {
-    name = "Effects and noises",
-    subclasses = {
-      [0] = {"Noises, sustained", "fx"},
-      {"Behind the bridge", "bbr"},
-      {"Random pizzicato", "rpz"},
-      {"Harmonic glissando", "hgls"},
-      {"Random glissando", "rgls"},
-      {"Air, chiff, squeak", "air"},
-      {"Mechanical, sustained", "mech"},
-      {"Mechanical, short", "mchs"},
-      {"Finger glide", "fgl"},
-      {"Fret buzz", "fret"},
-      {"Thump", "thmp"},
-      {"Knock", "knck"},
-      {"Slap", "slap"},
-      {"Pop", "pop"},
-      {"Tap", "tap"},
-      {"Click", "clik"},
-    },
-  },
-}
-
 local DIRECTIONS: {string: integer} = {down = 1, up = 2}
-local DIRECTION_NAMES: {integer: string} = {[1] = "down stroke", [2] = "up stroke"}
 
 local function is_m2(kind: integer): boolean
   return kind >= 0x10 and kind <= 0x1F
@@ -282,52 +117,9 @@ end
 --- What an attribute is, for people: `{ code, tag, name, class, text }`
 --- (`code` and `class` only for articulations), where `tag` is a few
 --- letters for the piano roll and `text` one line for `K`. Nil for none.
-function M.describe(attr: Attr): Description
-  local p = M.parts(attr)
-  if not p then
-    return nil
-  end
-  local class = M.classes[p.type]
-  if class then
-    local sub = class.subclasses[p.subclass]
-    local code = M.m2(attr) as string
-    local name = sub and sub[1] or ("subclass " .. string.format("%X", p.subclass))
-    local tag = sub and sub[2] or code
-    local extra: {string} = {}
-    if p.variation > 0 then
-      extra[#extra + 1] = "variation " .. (p.variation + 1)
-    end
-    if DIRECTION_NAMES[p.direction] then
-      extra[#extra + 1] = DIRECTION_NAMES[p.direction]
-    end
-    if p.string == 7 then
-      extra[#extra + 1] = "another string"
-    elseif p.string > 0 then
-      extra[#extra + 1] = "string " .. p.string
-    end
-    if p.reset then
-      extra[#extra + 1] = "round robin from its start"
-    end
-    if #extra > 0 then
-      name = name .. ", " .. table.concat(extra, ", ")
-    end
-    return {code = code, tag = tag, name = name, class = class.name, text = string.format("%s (%s)", name, code)}
-  elseif is_m2(p.type) and p.type >= 0x1A then
-    local code = M.m2(attr) as string
-    return {
-      code = code,
-      tag = code,
-      name = "the library's own articulation " .. code,
-      class = "Custom",
-      text = string.format("the library's own articulation (%s)", code),
-    }
-  elseif p.type == 3 then
-    local semis = p.data / 512
-    local text = string.format("pitch %.2f", semis)
-    return {tag = string.format("p%.1f", semis), name = text, text = text .. " (MIDI 2.0 attribute 3)"}
-  end
-  local text = string.format("attr 0x%02X 0x%04X", p.type, p.data)
-  return {tag = string.format("a%02X", p.type), name = text, text = text}
+--- The kernel keeps the names (`paw.api.attr_describe`).
+function M.describe(attr: Attr): types.AttrDescription
+  return api.attr_describe(attr)
 end
 
 --- The milliseconds that a note with `attr` (nil for none) on `part` plays

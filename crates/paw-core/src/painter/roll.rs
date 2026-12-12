@@ -47,6 +47,10 @@ pub(crate) struct RollLook {
     pub context: char,
     /// The glyph of a note of what the stacks play behind the notes.
     pub ghost: char,
+    /// The glyph of a note of the take that shows behind the notes, and of
+    /// a note of a clip that plays a derived take.
+    pub take: char,
+    pub derived: char,
     /// The marks at the end of a note whose own bend ends up or down, and
     /// of a note that the stacks drop.
     pub bend_up: String,
@@ -83,6 +87,8 @@ impl RollLook {
             cap: one("cap")?,
             context: one("context")?,
             ghost: one("ghost")?,
+            take: one("take")?,
+            derived: one("derived")?,
             bend_up: glyph("bend_up")?,
             bend_down: glyph("bend_down")?,
             dropped: glyph("dropped")?,
@@ -162,6 +168,24 @@ pub(crate) struct BehindNote {
     pub label: Option<String>,
 }
 
+/// Lines of words over the grid and under the notes: from the line `y`,
+/// each from the second column in `Comment` on a line of `Normal`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollNotice")]
+pub(crate) struct Notice {
+    pub y: i32,
+    pub lines: Vec<String>,
+}
+
+/// What a grid shows over its rows, from the back: the notes behind its
+/// notes in their order, the notice, and its notes.
+#[derive(Clone, Copy, Debug, Hash)]
+pub(crate) struct GridShows<'a> {
+    pub behind: &'a [BehindNote],
+    pub notice: Option<&'a Notice>,
+    pub notes: &'a [PlacedNote],
+}
+
 /// Where a note goes on the grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
@@ -196,9 +220,8 @@ impl RollGrid<'_> {
         at - f64::from(cell(at)) >= 0.5
     }
 
-    /// The cells of the grid, of the notes `behind` on it in their order,
-    /// and of `notes` over them.
-    pub(crate) fn cells(&self, behind: &[BehindNote], notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
+    /// The cells of the grid and of what it `shows` over its rows.
+    pub(crate) fn cells(&self, shows: GridShows<'_>, look: &RollLook, styles: &dyn Fn(&str) -> Style) -> Cells {
         let mut cells = sized(self.width, self.lines, self.rows, self.per);
         let all = cells.rect();
         let per = self.per.max(1);
@@ -206,14 +229,20 @@ impl RollGrid<'_> {
             let Some(row) = usize::try_from(line / per).ok().and_then(|at| self.rows.get(at)) else { break };
             self.row(&mut cells, all, line, *row, look, styles);
         }
-        for note in behind {
+        for note in shows.behind {
             let style = styles(&note.style);
             cells.fill(all, Rect { x: note.x, y: note.y, w: note.w, h: per }, Some(note.glyph), style);
             if let Some(label) = &note.label {
                 cells.text(all, note.x, note.y, label, style);
             }
         }
-        for note in notes {
+        if let Some(notice) = shows.notice {
+            for (y, line) in (notice.y..).zip(&notice.lines) {
+                cells.fill(all, Rect { x: 0, y, w: self.width, h: 1 }, Some(' '), styles("Normal"));
+                cells.text(all, 1, y, line, styles("Comment"));
+            }
+        }
+        for note in shows.notes {
             draw_note(&mut cells, all, note, per, look, styles(&note.style));
         }
         cells
@@ -384,13 +413,13 @@ struct KeyLine {
     last: bool,
 }
 
-/// What the grid of a window shows, as a number: its look, its grid, the
-/// notes behind its notes, and its notes. The cells kept for the window
-/// serve while it is the same.
-pub(crate) fn stamp(grid: &RollGrid<'_>, behind: &[BehindNote], notes: &[PlacedNote], look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
+/// What the grid of a window shows, as a number: its look, its grid, and
+/// what it `shows` over its rows. The cells kept for the window serve
+/// while it is the same.
+pub(crate) fn stamp(grid: &RollGrid<'_>, shows: GridShows<'_>, look: &RollLook, look_revision: u64, full_colour: bool) -> u64 {
     let mut hash = FxHasher::default();
-    (look, look_revision, full_colour, grid.rows, grid.per, grid.width, grid.lines, behind).hash(&mut hash);
-    (grid.axis.left().to_bits(), grid.axis.zoom().to_bits(), grid.bars, grid.steps, grid.clips, notes).hash(&mut hash);
+    (look, look_revision, full_colour, grid.rows, grid.per, grid.width, grid.lines, shows).hash(&mut hash);
+    (grid.axis.left().to_bits(), grid.axis.zoom().to_bits(), grid.bars, grid.steps, grid.clips).hash(&mut hash);
     hash.finish()
 }
 

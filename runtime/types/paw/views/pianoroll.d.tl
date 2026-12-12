@@ -80,7 +80,9 @@ local record Enterer is Provided
   fn: function(note: objects.NoteInput, clip: objects.Clip)
 end
 local record LaneHost
-  draw: function(view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
+  draw: function(
+    view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean, left: {integer}
+  )
   kernel: function(
     view: PianoRoll,
     clip: objects.Clip,
@@ -244,6 +246,9 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   takes_label: function(self: PianoRoll, c: types.Clip): string, string
   singer_label: function(self: PianoRoll, c: types.Clip): string
   edges: function(self: PianoRoll): {integer}
+  takes_shown: function(
+    self: PianoRoll, first: Portion, width: integer, lines: integer
+  ): types.RollGhostTake, types.RollNotice
 end
 local record M
   type PianoRoll = PianoRoll

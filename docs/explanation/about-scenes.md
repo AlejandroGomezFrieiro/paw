@@ -194,14 +194,22 @@ under them: velocity, a controller, the pitch wheel, the pressure and the
 program. It also draws what the modifier stack of a clip plays where it
 differs from the notes, the cross on a note that the stack drops, the
 arrow of a pitch bend that belongs to one note, and the line of the legend.
+It draws the notes of another take behind the notes, a clip that plays a
+derived take with the lines that say what made it, and the short name of
+the articulation of a note. The names of the articulations are kept in the
+kernel, and `paw.attr.describe` reads them from there.
 
 Where the terminal shows pixels, the curve of a controller is a
 picture under the cells, and the Lua code keeps that picture. The cursor
 goes over the notes, and the playhead goes under them, as the Lua code
 draws it. A key that only moves the cursor then draws the title, the
 ruler and the cells that the kernel keeps again, not the whole roll.
-When the roll shows more than that, for example the takes lane or the
-notes of another take, the Lua code draws the whole roll.
+The Lua code draws the title, the ruler and the bands over it, such as the
+band of a comp, and a lane of a kind that the kernel does not know, such
+as the takes lane or a lane of an extension. With such a lane, a move of
+the cursor draws the whole frame. When the roll shows more than that, for
+example a clip whose stack moves its pitches, the Lua code draws the whole
+roll.
 
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a

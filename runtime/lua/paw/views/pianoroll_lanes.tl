@@ -271,8 +271,11 @@ end
 
 --- The lanes under the notes, drawn by the lane host (`paw.editor.lanes`),
 --- and what a drag on a lane is about to do. When the kernel `painted`
---- the lanes, only their hit regions.
-local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine}, painted: boolean)
+--- the lanes, their hit regions, and the lanes of `left` (their places)
+--- that it did not draw.
+local function draw(
+  self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.RulerLine}, painted: boolean, left: {integer}
+)
   local g = self.geometry
   local placed = g.lanes or {}
   if #placed > 0 then
@@ -283,7 +286,14 @@ local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.Rule
     if painted then
       lanes.hits(buf, frame)
     end
-    if not painted or paw.ui.can_picture(true) then
+    local only: {integer: boolean}
+    if painted and left and #left > 0 then
+      only = {}
+      for _, i in ipairs(left) do
+        only[i] = true
+      end
+    end
+    if not painted or only or paw.ui.can_picture(true) then
       local info = api.clip_get(L.clip.id)
       frame.shared = {
         clip = L.clip,
@@ -306,8 +316,9 @@ local function draw(self: PianoRoll, buf: Buf, L: Layer, lines: {DrawModule.Rule
     end
     if painted and frame.shared then
       lanes.pictures(buf, frame)
-    elseif not painted then
-      lanes.paint(buf, frame)
+    end
+    if not painted or only then
+      lanes.paint(buf, frame, only)
     end
   end
   local gesture = mouse.gesture() as Grab

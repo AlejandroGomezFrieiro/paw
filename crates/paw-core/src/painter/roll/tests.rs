@@ -6,7 +6,7 @@ use super::*;
 
 /// The look in plain text.
 fn look() -> RollLook {
-    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("ghost", ":"), ("bend_up", "/"), ("bend_down", "\\"), ("dropped", "x"), ("tick", "-"), ("eighths", "12345678")];
+    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("ghost", ":"), ("take", "-"), ("derived", "#"), ("bend_up", "/"), ("bend_down", "\\"), ("dropped", "x"), ("tick", "-"), ("eighths", "12345678")];
     let glyphs: BTreeMap<String, String> = glyphs.into_iter().map(|(name, glyph)| (name.to_owned(), glyph.to_owned())).collect();
     let description = ViewDescription { rows: Rows::Pitches, columns: Vec::new(), layers: Vec::new(), status: Vec::new(), glyphs, hues: Vec::new(), ascii: true, wave_scale: WaveScale::Linear, bands: Vec::new() };
     RollLook::of(&description).expect("a look")
@@ -15,7 +15,7 @@ fn look() -> RollLook {
 /// Each highlight group as a colour of its own: the cells then name their
 /// group.
 fn styles(name: &str) -> Style {
-    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor", "VelocityLane", "RollKeyCursor", "Visual", "Bright", "fg", "body", "Faint"]
+    let index = ["RollRow", "RollRowBlack", "RollOutside", "RollOutsideBlack", "RollStep", "RollStepBlack", "RollBar", "RollBeat", "note", "PianoWhite", "PianoBlack", "PianoC", "PianoCursor", "VelocityLane", "RollKeyCursor", "Visual", "Bright", "fg", "body", "Faint", "Comment", "Normal"]
         .iter()
         .position(|known| *known == name)
         .map_or(99, |at| u8::try_from(at).unwrap_or(99));
@@ -31,6 +31,11 @@ fn text(cells: &Cells) -> Vec<String> {
 /// row.
 const ROWS: [PitchRow; 3] = [PitchRow { pitch: 62, count: 1 }, PitchRow { pitch: 61, count: 2 }, PitchRow { pitch: 59, count: 1 }];
 
+/// What a grid shows with no notice.
+fn shows<'a>(behind: &'a [BehindNote], notes: &'a [PlacedNote]) -> GridShows<'a> {
+    GridShows { behind, notice: None, notes }
+}
+
 fn grid<'a>(bars: &'a [(i32, bool)], steps: Option<&'a [i32]>) -> RollGrid<'a> {
     RollGrid { rows: &ROWS, per: 1, width: 12, lines: 3, axis: TimeAxis::plain(0.0, 2.0), bars, steps, clips: (2, 10) }
 }
@@ -41,7 +46,7 @@ fn each_row_of_the_grid_draws_as_the_roll_draws_it() {
     let bars = [(0, true), (4, false)];
     let steps = [2, 6];
     let behind = [BehindNote { x: 1, y: 2, w: 9, glyph: '-', style: "body".into(), label: None }, BehindNote { x: 3, y: 0, w: 4, glyph: '-', style: "body".into(), label: None }];
-    let cells = grid(&bars, Some(&steps)).cells(&behind, &[note(5, 6, false, "D4"), note(11, 2, true, "D4")], &look(), &styles);
+    let cells = grid(&bars, Some(&steps)).cells(shows(&behind, &[note(5, 6, false, "D4"), note(11, 2, true, "D4")]), &look(), &styles);
     let want = ["| .--[D4   (", "~ ~ ~ ~ ~ ~ ", "|---------  "];
     let got = text(&cells);
     assert_eq!(got[1], want[1], "a gap row: dots every two columns, no lines");
@@ -53,9 +58,14 @@ fn each_row_of_the_grid_draws_as_the_roll_draws_it() {
     for (x, y, group) in rows {
         assert_eq!(fg(x, y), index(group), "the group of the cell {x},{y}");
     }
-    let plain = grid(&bars, None).cells(&[], &[], &look(), &styles);
+    let plain = grid(&bars, None).cells(shows(&[], &[]), &look(), &styles);
     assert_eq!(text(&plain)[2], "|   :       ", "no steps at a coarse zoom");
-    let tall = RollGrid { lines: 5, ..grid(&bars, None) }.cells(&[], &[], &look(), &styles);
+    let notice = Notice { y: 1, lines: vec!["kept".into(), "past the end".into()] };
+    let noted = grid(&bars, None).cells(GridShows { notice: Some(&notice), ..shows(&behind, &[note(5, 6, false, "D4")]) }, &look(), &styles);
+    assert_eq!(text(&noted), ["|  --[D4    ", " kept       ", " past the en"], "the lines of a notice over the notes behind, from the second column");
+    assert_eq!((noted.cells[12 + 1].fg, noted.cells[24 + 3].fg), (index("Comment"), index("Comment")), "the words of a notice");
+    assert_eq!(noted.cells[24].fg, index("Normal"), "the line of a notice");
+    let tall = RollGrid { lines: 5, ..grid(&bars, None) }.cells(shows(&[], &[]), &look(), &styles);
     assert_eq!(tall.height, 3, "no cells under the last row: the view filled them");
 }
 
@@ -89,7 +99,9 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     let notes = [PlacedNote { x: 0, y: 0, w: 4, label: "D4".into(), late: false, style: "note".into(), clip: 1, place: 1, bend: None, dropped: false }];
     let behind = [BehindNote { x: 0, y: 0, w: 2, glyph: ':', style: "body".into(), label: None }];
     let base = grid(&bars, None);
-    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, &behind, notes, look, revision, full);
+    let at = |grid: &RollGrid<'_>, notes: &[PlacedNote], look: &RollLook, revision: u64, full: bool| stamp(grid, shows(&behind, notes), look, revision, full);
+    let notice = Notice { y: 0, lines: vec!["kept".into()] };
+    let other_notice = Notice { y: 1, ..notice.clone() };
     let first = at(&base, &notes, &look(), 1, false);
     let other_rows = [PitchRow { pitch: 62, count: 1 }];
     let other_bars = [(1, true)];
@@ -120,8 +132,10 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
         (at(&base, &notes, &look(), 1, true), "24-bit colour"),
         (at(&base, &bent, &look(), 1, false), "the bend of a note"),
         (at(&base, &dropped, &look(), 1, false), "a dropped note"),
-        (stamp(&base, &labeled, &notes, &look(), 1, false), "the name of a note behind"),
-        (stamp(&base, &[], &notes, &look(), 1, false), "no notes behind"),
+        (stamp(&base, shows(&labeled, &notes), &look(), 1, false), "the name of a note behind"),
+        (stamp(&base, shows(&[], &notes), &look(), 1, false), "no notes behind"),
+        (stamp(&base, GridShows { notice: Some(&notice), ..shows(&behind, &notes) }, &look(), 1, false), "a notice"),
+        (stamp(&base, GridShows { notice: Some(&other_notice), ..shows(&behind, &notes) }, &look(), 1, false), "the line of a notice"),
     ];
     for (changed, what) in changes {
         assert_ne!(changed, first, "the stamp changes with {what}");
@@ -129,17 +143,17 @@ fn the_stamp_of_a_grid_changes_with_each_thing_that_it_shows() {
     let mut painter = RollPainter::default();
     let kept = [first, first, at(&base, &moved, &look(), 1, false), first];
     for stamp in kept {
-        painter.grid(1, stamp, || base.cells(&[], &notes, &look(), &styles));
+        painter.grid(1, stamp, || base.cells(shows(&[], &notes), &look(), &styles));
     }
     assert_eq!(painter.made, 3, "a grid is made again only when its stamp changes");
     painter.forget_window(2);
-    painter.grid(1, first, || base.cells(&[], &notes, &look(), &styles));
+    painter.grid(1, first, || base.cells(shows(&[], &notes), &look(), &styles));
     assert_eq!(painter.made, 3, "another window that closes leaves the grid");
     painter.forget_window(1);
-    painter.grid(1, first, || base.cells(&[], &notes, &look(), &styles));
+    painter.grid(1, first, || base.cells(shows(&[], &notes), &look(), &styles));
     assert_eq!(painter.made, 4, "the window that closes takes its grid with it");
     painter.forget();
-    painter.grid(1, first, || base.cells(&[], &notes, &look(), &styles));
+    painter.grid(1, first, || base.cells(shows(&[], &notes), &look(), &styles));
     assert_eq!(painter.made, 5, "a change of the colors takes each grid");
 }
 
@@ -240,7 +254,7 @@ fn the_last_cell_of_a_note_shows_its_bend_or_its_drop() {
         (wide(5, None, true), "[あ\0 x       ", "a wide letter that the cross leaves no cell for"),
     ];
     for (placed, want, what) in cases {
-        assert_eq!(text(&grid.cells(&[], &[placed], &look(), &styles))[0], want, "{what}");
+        assert_eq!(text(&grid.cells(shows(&[], &[placed]), &look(), &styles))[0], want, "{what}");
     }
 }
 

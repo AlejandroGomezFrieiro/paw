@@ -2,10 +2,6 @@
 
 local type types = require("paw.types")
 local type Attr = types.NoteAttr
-local record Class
-  name: string
-  subclasses: {integer: {string}}
-end
 local record Parts
   type: integer
   data: integer
@@ -21,21 +17,13 @@ local record Options
   string: integer
   reset: boolean
 end
-local record Description
-  code: string
-  tag: string
-  name: string
-  class: string
-  text: string
-end
 local interface HasId
   id: integer
 end
 local record M
-  classes: {integer: Class}
   parts: function(attr: Attr): Parts
   m2: function(code: string | Attr, opts?: Options): string | Attr
-  describe: function(attr: Attr): Description
+  describe: function(attr: Attr): types.AttrDescription
   delay_of: function(part: integer | HasId, attr?: Attr): number
   same: function(a?: Attr, b?: Attr): boolean
 end

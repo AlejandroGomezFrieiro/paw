@@ -617,6 +617,14 @@ local record schema
     stamp: integer
   end
 
+  record AttrDescription
+    class: string
+    code: string
+    name: string
+    tag: string
+    text: string
+  end
+
   record AudioEdit
     at: number
     channel: integer
@@ -2754,6 +2762,16 @@ local record schema
     note: Note
   end
 
+  record RollGhostClip
+    clip: integer
+    offset: number
+  end
+
+  record RollGhostTake
+    clips: {RollGhostClip}
+    take: integer
+  end
+
   record RollGrid
     meter: {GridMeter}
     step: GridStep
@@ -2800,11 +2818,17 @@ local record schema
     velocity: number
   end
 
+  record RollNotice
+    lines: {string}
+    y: integer
+  end
+
   record RollPaint
     chosen: {ChosenNote}
     clip: PaintRect
     context: RollContextAsk
     cursor: RollCursorAt
+    ghost_take: RollGhostTake
     grid: PaintRect
     hi: number
     keys: integer
@@ -2812,6 +2836,7 @@ local record schema
     legend: RollLegend
     lo: number
     names: {KeyName}
+    notice: RollNotice
     per: integer
     portions: {RollPortion}
     rows: integer
@@ -2828,6 +2853,7 @@ local record schema
 
   record RollPainted
     declined: string
+    lanes_left: {integer}
     live: integer
     notes: {NoteDrawn}
   end
@@ -2861,6 +2887,7 @@ local record schema
   record RollPortion
     clip: integer
     ink: integer
+    locked: boolean
     offset: number
   end
 
@@ -3628,6 +3655,7 @@ local record schema
     type ArrangeHead = ArrangeHead
     type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
+    type AttrDescription = AttrDescription
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
@@ -3872,6 +3900,8 @@ local record schema
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGhost = RollGhost
+    type RollGhostClip = RollGhostClip
+    type RollGhostTake = RollGhostTake
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
@@ -3879,6 +3909,7 @@ local record schema
     type RollLegendEntry = RollLegendEntry
     type RollMoved = RollMoved
     type RollNative = RollNative
+    type RollNotice = RollNotice
     type RollPaint = RollPaint
     type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot

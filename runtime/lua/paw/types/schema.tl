@@ -727,6 +727,16 @@ local record schema
     stamp: integer
   end
 
+  --- What the attribute of a note is, for people
+  --- (`paw_types::articulation::Described`).
+  record AttrDescription
+    class: string
+    code: string
+    name: string
+    tag: string
+    text: string
+  end
+
   --- One change in an audio clip's edit list. Times are seconds of the sound
   --- as the edits before it left it, which is the file's time for all but
   --- what comes after a `reverse`.
@@ -4213,6 +4223,21 @@ local record schema
     note: Note
   end
 
+  --- A clip whose take shows behind the notes, and its offset in beats from
+  --- the start of the active clip.
+  record RollGhostClip
+    clip: integer
+    offset: number
+  end
+
+  --- The take that a window shows behind its notes as ghosts: its number,
+  --- from 1, and the clips whose take of that number shows, each with its
+  --- offset in beats from the start of the active clip.
+  record RollGhostTake
+    clips: {RollGhostClip}
+    take: integer
+  end
+
   --- The note grid of a window (`paw.roll_window.grid`), when its setting is
   --- a note value or the bar lines.
   record RollGrid
@@ -4290,6 +4315,13 @@ local record schema
     velocity: number
   end
 
+  --- Lines of words over the grid and under the notes: from the line `y`,
+  --- each from the second column in `Comment` on a line of `Normal`.
+  record RollNotice
+    lines: {string}
+    y: integer
+  end
+
   --- A window of the piano roll as the view lays it out.
   record RollPaint
     --- The notes of the selection of visual mode.
@@ -4299,6 +4331,8 @@ local record schema
     --- notes, or nil when it shows none.
     context: RollContextAsk
     cursor: RollCursorAt
+    --- The take that the window shows behind its notes as ghosts, or nil.
+    ghost_take: RollGhostTake
     --- The cells of the grid on the screen, the columns of the keys at its
     --- left, the line of the ruler over it, and the cells that the window
     --- may draw on.
@@ -4314,6 +4348,8 @@ local record schema
     --- What the instrument calls its keys, and the keys that sound at the
     --- cursor.
     names: {KeyName}
+    --- The lines that say what a derived take is, over the grid, or nil.
+    notice: RollNotice
     --- The lines of a row of pitch, the columns of a beat, the beat at the
     --- left edge (from the start of the active clip) and the start of the
     --- active clip in the song.
@@ -4338,10 +4374,12 @@ local record schema
   end
 
   --- What the painter gives the view: why it declined the window, or the
-  --- notes that it drew (for the hits of the view) and how many live parts
-  --- paw added.
+  --- notes that it drew (for the hits of the view), how many live parts paw
+  --- added, and the lanes of a kind that it does not draw (their places in
+  --- `lanes`, from 1), which the view draws.
   record RollPainted
     declined: string
+    lanes_left: {integer}
     live: integer
     notes: {NoteDrawn}
   end
@@ -4390,11 +4428,13 @@ local record schema
   end
 
   --- A clip whose notes the roll shows: its id, its offset in beats from the
-  --- start of the active clip, and the entries of its stack that the roll
-  --- edits as its notes (`paw.modifiers.prefix`).
+  --- start of the active clip, the entries of its stack that the roll edits
+  --- as its notes (`paw.modifiers.prefix`), and whether it plays a derived
+  --- take, which the roll shows and does not edit.
   record RollPortion
     clip: integer
     ink: integer
+    locked: boolean
     offset: number
   end
 
@@ -5572,6 +5612,7 @@ local record schema
     type ArrangeHead = ArrangeHead
     type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
+    type AttrDescription = AttrDescription
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
@@ -5816,6 +5857,8 @@ local record schema
     type RollCursorAt = RollCursorAt
     type RollFolds = RollFolds
     type RollGhost = RollGhost
+    type RollGhostClip = RollGhostClip
+    type RollGhostTake = RollGhostTake
     type RollGrid = RollGrid
     type RollLane = RollLane
     type RollLaneCursor = RollLaneCursor
@@ -5823,6 +5866,7 @@ local record schema
     type RollLegendEntry = RollLegendEntry
     type RollMoved = RollMoved
     type RollNative = RollNative
+    type RollNotice = RollNotice
     type RollPaint = RollPaint
     type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot

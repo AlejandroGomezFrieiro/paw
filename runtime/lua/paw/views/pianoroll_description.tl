@@ -35,6 +35,8 @@ local function describe(): types.ViewDescription
   glyphs.key_line = ascii and "_" or "▁"
   glyphs.context = ascii and "-" or "╌"
   glyphs.ghost = ascii and ":" or "░"
+  glyphs.take = ascii and "-" or "┄"
+  glyphs.derived = ascii and "#" or "░"
   glyphs.bend_up = ascii and "/" or "↗"
   glyphs.bend_down = ascii and "\\" or "↘"
   glyphs.dropped = ascii and "x" or "✕"
