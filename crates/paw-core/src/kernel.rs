@@ -16,6 +16,8 @@ pub(crate) use turn_end::{TurnEnd, Work};
 mod turn_tests;
 #[cfg(test)]
 mod window_tests;
+#[cfg(test)]
+mod golden_tests;
 #[cfg(all(test, not(feature = "native")))]
 mod not_native_tests;
 
