@@ -1753,6 +1753,18 @@ local function stamps_kept(fn)
   return skipped
 end
 
+-- Whether a test drew at a size of its own (`api.ui_snapshot`). The windows
+-- keep that size, so the next draw at the size of the terminal makes
+-- `win.resized`, which costs a Lua turn in a test that counts them.
+local snapshot_size
+do
+  local snapshot = api.ui_snapshot
+  api.ui_snapshot = function(width, height)
+    if width ~= nil and width ~= api.ui_size() then snapshot_size = true end
+    return snapshot(width, height)
+  end
+end
+
 -- The wakes that workers missed before the test that runs.
 local missed_wakes = api.pending().missed_wakes
 
@@ -1805,6 +1817,15 @@ local function run(t)
     cleanups[j] = nil
   end
   paw.option.restore(start_options)
+  -- A test that builds the state with no connection that watches it leaves
+  -- the options that the state read heard: the next test would count a Lua
+  -- turn for each change of them. A connection forgets them when it stops.
+  paw.frontend.forget_reads()
+  if snapshot_size then
+    snapshot_size = nil
+    api.ui_snapshot(api.ui_size())
+    require("paw.collector").settle()
+  end
   note_kernel(t)
   -- A test that skips did not reach what it expects; a test that failed
   -- also names the errors, which can be why.
