@@ -1088,7 +1088,7 @@ test("j goes to the master only in a window that gives the master a row", functi
     { "the short window, with the keys of Lua", 20, "<C-w>v<C-w>s", "Gj", "C", true },
   }
   for _, row in ipairs(rows) do
-    local what, h, setup, act, want, lua = table.unpack(row)
+    local what, h, setup, act, want, lua = row[1], row[2], row[3], row[4], row[5], row[6]
     song()
     start()
     paw.ui.toggle("mixer")
