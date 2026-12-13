@@ -161,6 +161,112 @@ test("starting to record with little room on the disk says how many minutes are 
   end)
 end)
 
+--- The texts of the messages since `from` (an index of `paw.ui.messages()`).
+local function messages_since(from)
+  local texts = {}
+  for i, m in ipairs(paw.ui.messages()) do
+    if i > from then texts[#texts + 1] = m.text end
+  end
+  return texts
+end
+
+--- Two armed parts, `mic` on input 1 and `room` on input 2, in a saved
+--- project in `dir`, with the cursor on `mic` at the start.
+local function two_inputs(dir)
+  T.start()
+  os.execute("mkdir -p '" .. T.scratch .. "/" .. dir .. "'")
+  paw.project.save(T.scratch .. "/" .. dir .. "/song.json")
+  local mic = paw.add_part({ name = "mic" })
+  local room = paw.add_part({ name = "room" })
+  mic.input, mic.armed = "1", true
+  room.input, room.armed = "2", true
+  T.keys("gg0")
+  return mic, room
+end
+
+test("a part that loses sound while it records says where it lost it", function()
+  with_input(function()
+    local mic, room = two_inputs("take-lost")
+    api.record_faults({ part = mic.id, full = { from = 24576, to = 49152 } })
+    local seen = #paw.ui.messages()
+    T.keys("R")
+    T.until_(
+      function() return table.concat(messages_since(seen), "\n"):find("the disk falls behind: mic lost", 1, true) ~= nil end,
+      "a warning while the take records"
+    )
+    eq(paw.transport.recording, true, "the take goes on")
+    T.until_beat(3)
+    T.keys("<Space><Space>")
+    T.until_recorded()
+    eq(#mic:clips(), 1, "the part that lost sound has its clip")
+    eq(#room:clips(), 1, "and so has the other part")
+    eq(room:clips()[1]:get().lost, nil, "which lost nothing")
+    eq(T.screen():find("▂!!▂", 1, true) ~= nil, true, "the clip marks the lost columns with ! in the arrange view")
+    local lost = "lost while recording mic: 1.2.02 to 1.3.05, silence in its place"
+    T.keys("K")
+    eq(T.hover_text():find(lost, 1, true) ~= nil, true, "K on the clip says where and on what part: " .. T.hover_text())
+    T.keys("<Esc>")
+    paw.project.save()
+    paw.project.load(T.scratch .. "/take-lost/song.json")
+    T.keys("gg0K")
+    eq(T.hover_text():find(lost, 1, true) ~= nil, true, "and after the project opens again: " .. T.hover_text())
+  end)
+end)
+
+test("a writer that does not finish leaves its file as it is for a copy that the clip plays", function()
+  local rows = {
+    { fault = { panic_after = 4800 }, why = "its thread stopped" },
+    { fault = { no_final_header = true }, why = "a test stopped the final header" },
+  }
+  for _, row in ipairs(rows) do
+    with_input(function()
+      local mic, room = two_inputs("take-unfinished")
+      local fault = { part = mic.id }
+      for k, v in pairs(row.fault) do
+        fault[k] = v
+      end
+      api.record_faults(fault)
+      local seen = #paw.ui.messages()
+      T.keys("R")
+      T.until_beat(2)
+      T.keys("<Space><Space>")
+      T.until_recorded()
+      local said = messages_since(seen)
+      local file = said[1] and said[1]:match("the recording of (%S+) did not finish") or ""
+      eq(#said, 1, "one message: " .. table.concat(said, " | "))
+      eq(said[1]:find("mic: the recording of ", 1, true) == 1, true, "it names the part: " .. said[1])
+      eq(
+        said[1]:find("(" .. row.why .. "). paw keeps the file as it is", 1, true) ~= nil,
+        true,
+        "why, and that the file stays: " .. said[1]
+      )
+      local size, length = wav_sizes(file)
+      eq(size == 0 and length > 44, true, "the file is as the writer left it, its sound after a header that names none")
+      local clip = mic:clips()[1]:get()
+      eq(clip.file, (file:gsub("%.wav$", "-recovered.wav")), "the clip plays the copy")
+      eq(clip.length > 0, true, "with the sound that the file holds")
+      eq(room:clips()[1] ~= nil and room:clips()[1]:get().file ~= nil, true, "the other part has its clip")
+    end)
+  end
+end)
+
+test("a take that captured nothing leaves no file and no clip", function()
+  with_input(function()
+    local mic = two_inputs("take-empty")
+    local seen = #paw.ui.messages()
+    local files
+    local handle = paw.on("transport.record", function(e) files = e.files end)
+    T.keys("R")
+    paw.flush()
+    paw.off(handle)
+    T.keys("<Space><Space>")
+    T.until_recorded()
+    eq(#mic:clips(), 0, "no clip")
+    eq(io.open(files[1]), nil, "the empty file is removed")
+    eq(messages_since(seen), {}, "and nothing is said")
+  end)
+end)
+
 -- Devices that fail ---------------------------------------------------------
 
 --- Largest difference between two lists of samples, from frame `from` on.

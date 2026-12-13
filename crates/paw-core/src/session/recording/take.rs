@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 use paw_engine::PartSlot;
@@ -30,6 +31,18 @@ pub(in crate::session) struct Recorder {
     /// Milliseconds to move recordings earlier by, on top of what the audio
     /// system reports: found by recording the metronome through a loop-back.
     offset: f64,
+    /// What a test makes go wrong in the next take.
+    faults: Option<TakeFaults>,
+}
+
+/// What a test makes go wrong in a take, on the lane of one part: frames
+/// of the take that count as a full ring (a start and an end), and the
+/// faults of its writer.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TakeFaults {
+    pub(crate) part: Id,
+    pub(crate) forced_full: Option<(u64, u64)>,
+    pub(crate) writer: record::WriterFaults,
 }
 
 impl Recorder {
@@ -57,6 +70,35 @@ impl Recorder {
     /// The frames that the disk lost of the take that records now.
     pub(in crate::session) fn dropped(&self) -> u64 {
         self.take.as_ref().map_or(0, |take| take.shared.dropped())
+    }
+
+    /// Make the next take go wrong as `faults` say.
+    pub(in crate::session) fn set_faults(&mut self, faults: TakeFaults) {
+        self.faults = Some(faults);
+    }
+
+    /// What goes wrong in the take that begins now: the faults that a
+    /// test set, once.
+    pub(super) fn take_faults(&mut self) -> Option<TakeFaults> {
+        self.faults.take()
+    }
+
+    /// The parts of the take that records now whose input lost frames
+    /// since the last call gave them, with the frames each lost so far.
+    /// Each part is given once in a take.
+    pub(super) fn newly_lost(&mut self) -> Vec<(Id, u64)> {
+        let Some(take) = self.take.as_mut() else {
+            return Vec::new();
+        };
+        take.audio
+            .iter_mut()
+            .filter(|file| !file.told_lost)
+            .filter_map(|file| {
+                let lost = file.lost.load(Ordering::Relaxed);
+                file.told_lost = lost > 0;
+                file.told_lost.then_some((file.part, lost))
+            })
+            .collect()
     }
 
     /// Whether a file of the take that records now could not be written.
@@ -183,13 +225,16 @@ struct Held {
     attr: Option<NoteAttr>,
 }
 
-/// The file of one armed audio lane with an input, and the thread that
-/// writes it.
+/// The file of one armed audio lane with an input, the thread that
+/// writes it, and the frames that its input lost.
 pub(super) struct TakeFile {
     pub(super) part: Id,
     pub(super) lane: LaneId,
     pub(super) file: OwnFile,
     pub(super) writer: JoinHandle<record::Written>,
+    pub(super) lost: Arc<AtomicU64>,
+    /// The user was told that the input lost frames.
+    pub(super) told_lost: bool,
 }
 
 /// One time round the loop of a take, or the whole of a take that never

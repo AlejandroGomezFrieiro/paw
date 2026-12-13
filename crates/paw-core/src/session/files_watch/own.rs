@@ -6,7 +6,7 @@
 //! [`OwnWrites::remove`], [`OwnWrites::hard_link`],
 //! [`OwnWrites::remove_dir`], and the writers of an [`OwnFile`] claim
 //! ([`OwnFile::create`], [`OwnFile::open_rw`], [`OwnFile::wav`],
-//! [`OwnFile::spawn_take`]) for a writer that makes a file over a time (a
+//! [`OwnFile::spawn_take`], [`OwnFile::recover_take`]) for a writer that makes a file over a time (a
 //! take, a rendered file, an upload). A writer that makes a new file gets its name
 //! from [`OwnWrites::free_path`] (or [`OwnWrites::new_file`]), which skips
 //! the names on the disk and the names that other writers claim now. While
@@ -276,16 +276,24 @@ impl OwnFile {
         paw_engine::wav::Writer::with_channels(&self.path, rate, format, channels)
     }
 
-    /// Start the thread that writes a take of `channels` from `ring` into
-    /// the file of this claim.
+    /// Start the thread that writes a take of `channels` from `input` into
+    /// the file of this claim, with the faults that a test asks for.
     pub(crate) fn spawn_take(
         &self,
         rate: u32,
         channels: u16,
-        ring: rtrb::Consumer<f32>,
+        input: paw_engine::record::WriterInput,
         shared: Arc<paw_engine::record::TakeShared>,
+        faults: paw_engine::record::WriterFaults,
     ) -> anyhow::Result<std::thread::JoinHandle<paw_engine::record::Written>> {
-        paw_engine::record::spawn_writer(&self.path, rate, channels, ring, shared)
+        paw_engine::record::spawn_writer(&self.path, rate, channels, input, shared, faults)
+    }
+
+    /// Make this claim's file a copy of each whole frame of the take file
+    /// `from`, which stays as it is ([`paw_engine::record::recover`]).
+    /// Gives the frames of the copy.
+    pub(crate) fn recover_take(&self, from: &Path) -> anyhow::Result<u64> {
+        paw_engine::record::recover(from, &self.path)
     }
 
     /// Put the file of the claim `from` at this claim's path.

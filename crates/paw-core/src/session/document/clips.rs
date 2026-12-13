@@ -124,6 +124,9 @@ pub(crate) struct ClipOpts {
     /// The other takes of a clip that paw makes (a recording round a loop).
     #[serde(skip)]
     pub takes: Option<crate::model::takes::ClipTakes>,
+    /// The sound that a recording lost, which paw marks (`Clip::lost`).
+    #[serde(skip)]
+    pub lost: Vec<crate::model::LostSound>,
 }
 
 /// What [`Document::clip_set_custom`] gives a custom clip: what its kind
@@ -578,6 +581,7 @@ fn build_clip(
         stretch_mode: opts.stretch_mode,
         source_tempo: opts.source_tempo.filter(|_| kind == ClipKind::Audio),
         warp: opts.warp,
+        lost: opts.lost,
         formants: opts.formants,
         looped: opts.looped && opts.loop_length.is_some(),
         loop_length: opts.loop_length,

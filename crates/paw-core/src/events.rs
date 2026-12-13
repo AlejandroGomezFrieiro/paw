@@ -167,6 +167,15 @@ pub(crate) struct Recorded {
     pub take: u32,
 }
 
+/// The input of a part that a take records began to lose sound, because
+/// the disk falls behind: the take, the part, and the seconds lost so far.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Lost {
+    pub take: u32,
+    pub part: Id,
+    pub seconds: f64,
+}
+
 /// The audio device that went away, why, whether a take was being
 /// recorded, and whether paw tries to open it again by itself.
 #[derive(Debug, Clone, Serialize)]
@@ -540,6 +549,8 @@ pub(crate) enum KernelEvent {
     TransportRecord(Record),
     #[serde(rename = "transport.recorded")]
     TransportRecorded(Recorded),
+    #[serde(rename = "transport.lost")]
+    TransportLost(Lost),
     /// @type types.MidiEvent
     #[serde(rename = "midi.in")]
     MidiIn(Value),
@@ -628,7 +639,7 @@ impl KernelEvent {
             E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::DeviceReady(_) | E::DeviceStopped(_) |
             E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
-            E::TransportRecorded(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
+            E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |

@@ -121,6 +121,14 @@ local record kernel
       take: integer
    end
 
+   --- The input of a part that a take records began to lose sound, because
+   --- the disk falls behind: the take, the part, and the seconds lost so far.
+   record Lost is Payload
+      take: integer
+      part: integer
+      seconds: number
+   end
+
    --- The audio device that went away, why, whether a take was being
    --- recorded, and whether paw tries to open it again by itself.
    record AudioLost is Payload
@@ -384,6 +392,7 @@ local record kernel
    transport_seek: events.Event<Position>
    transport_record: events.Event<Record>
    transport_recorded: events.Event<Recorded>
+   transport_lost: events.Event<Lost>
    midi_in: events.Event<types.MidiEvent>
    midi_lost: events.Event<MidiPort>
    midi_returned: events.Event<MidiPort>
@@ -446,6 +455,7 @@ kernel.transport_stop = events.event("transport.stop")
 kernel.transport_seek = events.event("transport.seek")
 kernel.transport_record = events.event("transport.record")
 kernel.transport_recorded = events.event("transport.recorded")
+kernel.transport_lost = events.event("transport.lost")
 kernel.midi_in = events.event("midi.in")
 kernel.midi_lost = events.event("midi.lost")
 kernel.midi_returned = events.event("midi.returned")

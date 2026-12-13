@@ -845,6 +845,7 @@ local record schema
     loop: boolean
     loop_length: number
     loop_start: number
+    lost: {LostSound}
     made: number
     meta: base.Meta
     modifiers: {Modifier}
@@ -1281,6 +1282,11 @@ local record schema
     v: string
   end
 
+  record FrameSpan
+    from: integer
+    to: integer
+  end
+
   record FrameWindow
     background: string
     bar: Bar
@@ -1697,6 +1703,13 @@ local record schema
     position: number
     take: integer
     xruns: integer
+  end
+
+  record LostSound
+    beat: number
+    beat_end: number
+    ["end"]: number
+    start: number
   end
 
   record MapRow
@@ -2649,6 +2662,13 @@ local record schema
   record RecipeRead
     entries: {Modifier}
     errors: {RecipeError}
+  end
+
+  record RecordFaults
+    full: FrameSpan
+    no_final_header: boolean
+    panic_after: integer
+    part: integer
   end
 
   record Region
@@ -3730,6 +3750,7 @@ local record schema
     type FoldRow = FoldRow
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
+    type FrameSpan = FrameSpan
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
@@ -3779,6 +3800,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type LostSound = LostSound
     type MapRow = MapRow
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -3885,6 +3907,7 @@ local record schema
     type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
+    type RecordFaults = RecordFaults
     type Region = Region
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked

@@ -21,32 +21,34 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use paw_engine::record::{self, AudioCapture, TakeShared};
+use paw_engine::record::{self, TakeShared, WriterEnd, Written};
 use paw_engine::{Msg, PartSlot};
 use rtrb::RingBuffer;
 
 use super::*;
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
-use crate::events::{KernelEvent as E, Record, Recorded};
+use crate::events::{KernelEvent as E, Lost, Record, Recorded};
 use crate::model::arm::Records;
-use crate::model::{LaneId, Notes};
+use crate::model::{LaneId, LostSound, Notes};
 use crate::model::takes::{ClipTake, ClipTakes};
 
 mod take;
 
 use take::{Behind, Pass, Take, TakeFile, TakeStart};
 pub(super) use take::Recorder;
+pub(crate) use take::TakeFaults;
 
 /// How a take's sound lies on the timeline: its passes, the loop it went
-/// round, whether it was punched in, and the seconds it is behind the song
-/// (left off the front of its file).
+/// round, whether it was punched in, the seconds it is behind the song
+/// (left off the front of its file), and the sound that its file lost.
 #[derive(Clone, Copy)]
 struct Laid<'a> {
     passes: &'a [Pass],
     looped: Option<(f64, f64)>,
     punched: bool,
     behind: f64,
+    lost: &'a [LostSound],
 }
 
 /// The lane that a take records into, and its part.
@@ -96,6 +98,7 @@ impl Session {
         // The engine has to know the parts before it can capture them.
         self.flush();
         let number = self.rec.next_number();
+        let faults = self.rec.take_faults();
         let shared = Arc::new(TakeShared::with_bell(self.clock.bell.bell(Woken::TAKES)));
         let sample_rate = self.engine.handle.sample_rate as u32;
         let inputs = self.engine.stream.info.input_channels as usize;
@@ -131,14 +134,18 @@ impl Session {
                     let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
                     let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
                     // Two seconds of room for the writer to fall behind by.
-                    let (tx, rx) = RingBuffer::new(sample_rate as usize * channels * 2);
-                    let writer = file.spawn_take(sample_rate, channels as u16, rx, shared.clone())?;
-                    Ok((file, writer, tx))
+                    let (mut capture, input) = record::audio_capture(first, channels, sample_rate as usize * 2);
+                    let faults = faults.filter(|faults| faults.part == part.id());
+                    capture.forced_full = faults.and_then(|faults| faults.forced_full);
+                    let writer_faults = faults.map(|faults| faults.writer).unwrap_or_default();
+                    let writer = file.spawn_take(sample_rate, channels as u16, input, shared.clone(), writer_faults)?;
+                    Ok((file, writer, capture))
                 });
             match started {
-                Ok((file, writer, ring)) => {
-                    audio.push(TakeFile { part: part.id(), lane: lane.id, file, writer });
-                    captures.push(AudioCapture { first, channels, ring });
+                Ok((file, writer, capture)) => {
+                    let lost = capture.lost();
+                    audio.push(TakeFile { part: part.id(), lane: lane.id, file, writer, lost, told_lost: false });
+                    captures.push(capture);
                 }
                 Err(err) => self.doc.warnings.push(format!("cannot record {}: {err:#}", part.name)),
             }
@@ -189,6 +196,11 @@ impl Session {
             files,
         };
         self.doc.emit(E::TransportRecord(record));
+    }
+
+    /// Make the next take go wrong as `faults` say, for a test.
+    pub(crate) fn set_record_faults(&mut self, faults: TakeFaults) {
+        self.rec.set_faults(faults);
     }
 
     /// Collect the notes the engine has captured for the take so far.
@@ -271,31 +283,25 @@ impl Session {
 
         self.checkpoint();
         let name = format!("take {}", take.number());
-        for TakeFile { part, lane, file, writer } in take.take_files() {
-            let path = file.path();
-            // A writer that stopped on an error has kept what it wrote, as a
-            // whole WAV file: that becomes the clip like any other.
-            let frames = match writer.join() {
-                Ok(written) => {
-                    if let Some(err) = written.error {
-                        self.doc.warnings.push(format!(
-                            "recording stopped: writing {} failed ({err}); the {:.1} s before that are kept",
-                            path.display(),
-                            written.frames as f64 / rate
-                        ));
-                    }
-                    written.frames
-                }
-                Err(_) => 0,
+        for TakeFile { part, lane, file, writer, .. } in take.take_files() {
+            let written = writer.join().unwrap_or_else(|_| Written::lost("its thread stopped"));
+            let part_name = self.doc.project.part(part).map_or_else(|| format!("part {part}"), |p| p.name.clone());
+            let Some(kept) = self.keep_take_file(&part_name, &file, &written, rate) else {
+                continue;
             };
-            if frames == 0 || passes.is_empty() {
-                let _ = self.files_watch.own().remove(path);
+            if passes.is_empty() {
+                self.doc.warnings.push(format!("{part_name}: the take never played; {} is kept", kept.display()));
                 continue;
             }
-            let laid = Laid { passes: &passes, looped, punched: take.is_punched(), behind: take.behind().audio };
-            if let Err(err) = self.add_recorded_audio(TakeLane { part, lane }, path, &name, &laid) {
-                self.doc.warnings
-                    .push(format!("recorded {} but could not add it: {err:#}", path.display()));
+            let lost: Vec<LostSound> = written
+                .gaps
+                .iter()
+                .map(|gap| LostSound { start: gap.start as f64 / rate, end: gap.end as f64 / rate })
+                .collect();
+            let laid = Laid { passes: &passes, looped, punched: take.is_punched(), behind: take.behind().audio, lost: &lost };
+            match self.add_recorded_audio(TakeLane { part, lane }, &kept, &name, &laid) {
+                Ok(()) => self.warn_lost(&part_name, &name, &lost),
+                Err(err) => self.doc.warnings.push(format!("{part_name}: recorded {} but could not add it: {err:#}", kept.display())),
             }
         }
         if let Some(start) = start.filter(|_| !passes.is_empty()) {
@@ -308,14 +314,121 @@ impl Session {
                 }
             }
         }
-        if shared.dropped() > 0 {
-            self.doc.warnings.push(format!(
-                "the disk fell behind: {} frames of {name} were lost",
-                shared.dropped()
-            ));
-        }
         self.doc.emit(E::TransportRecorded(Recorded { take: take.number() }));
         self.checkpoint();
+    }
+
+    /// The file of a take that a clip can play, as its writer left it, or
+    /// `None` when there is no sound to place. A file is removed only when
+    /// its writer finished it with no frame. A file that its writer did not
+    /// finish stays as it is: a copy of its whole frames is what is placed.
+    /// Each case but a finished file says what happened to the part.
+    fn keep_take_file(&mut self, part: &str, file: &OwnFile, written: &Written, rate: f64) -> Option<PathBuf> {
+        let path = file.path();
+        match &written.end {
+            WriterEnd::Finished if written.frames == 0 => {
+                let _ = self.files_watch.own().remove(path);
+                None
+            }
+            WriterEnd::Finished => Some(path.to_path_buf()),
+            WriterEnd::Stopped(err) if written.frames == 0 => {
+                self.doc.warnings.push(format!("{part}: recording stopped at once: writing {} failed ({err}); the file has no sound", path.display()));
+                None
+            }
+            WriterEnd::Stopped(err) => {
+                self.doc.warnings.push(format!(
+                    "{part}: recording stopped early: writing {} failed ({err}); the clip has the {:.1} s before that",
+                    path.display(),
+                    written.frames as f64 / rate
+                ));
+                Some(path.to_path_buf())
+            }
+            WriterEnd::Unfinished(err) => self.recover_take_file(part, path, err, rate),
+        }
+    }
+
+    /// Copy the whole frames of the take file `path`, which its writer did
+    /// not finish, to a new file beside it, and give the copy. The file
+    /// itself is never changed: its header can name fewer frames than it
+    /// holds.
+    fn recover_take_file(&mut self, part: &str, path: &Path, err: &str, rate: f64) -> Option<PathBuf> {
+        let stem = path.file_stem().map_or_else(|| "take".into(), |stem| stem.to_string_lossy().into_owned());
+        let dir = path.parent().map_or_else(|| self.media_dir(), Path::to_path_buf);
+        let copy = self.files_watch.own().new_wav(&dir, &format!("{stem}-recovered"));
+        let unfinished = format!("{part}: the recording of {} did not finish ({err}). paw keeps the file as it is", path.display());
+        match copy.recover_take(path) {
+            Ok(0) => {
+                let _ = copy.remove();
+                self.doc.warnings.push(format!("{unfinished}; it holds no sound"));
+                None
+            }
+            Ok(frames) => {
+                self.doc.warnings.push(format!(
+                    "{unfinished}, and the clip plays a copy of the {:.1} s that it holds, {}",
+                    frames as f64 / rate,
+                    copy.path().display()
+                ));
+                Some(copy.path().to_path_buf())
+            }
+            Err(copy_err) => {
+                let _ = copy.remove();
+                self.doc.warnings.push(format!("{unfinished}; it could not be copied ({copy_err:#}): open it in a program that repairs WAV files"));
+                None
+            }
+        }
+    }
+
+    /// Say where the clips of `take` on `part` lost sound, if they did.
+    fn warn_lost(&mut self, part: &str, take: &str, lost: &[LostSound]) {
+        if lost.is_empty() {
+            return;
+        }
+        let ranges: Vec<String> = lost.iter().map(|gap| format!("{:.2} to {:.2} s", gap.start, gap.end)).collect();
+        self.doc.warnings.push(format!(
+            "{part}: the disk fell behind and {take} lost its sound at {} of the file; K on the clip shows where",
+            ranges.join(", ")
+        ));
+    }
+
+    /// Say once for each input of the take that records now when it first
+    /// loses frames because the disk falls behind.
+    pub(super) fn warn_losing(&mut self) {
+        let Some(number) = self.rec.take_number() else {
+            return;
+        };
+        let rate = self.engine.handle.sample_rate;
+        for (part, frames) in self.rec.newly_lost() {
+            let name = self.doc.project.part(part).map_or_else(|| format!("part {part}"), |p| p.name.clone());
+            let seconds = frames as f64 / rate;
+            self.doc.warnings.push(format!(
+                "the disk falls behind: {name} lost {seconds:.2} s of take {number}; paw records silence there so the rest stays in time"
+            ));
+            self.doc.emit(E::TransportLost(Lost { take: number, part, seconds }));
+        }
+    }
+
+    /// Put in `view` the sound that `clip` lost while it recorded, where
+    /// the clip plays it: each stretch that the clip plays a part of, cut
+    /// to what it plays.
+    pub(super) fn note_lost(&self, clip: &Clip, view: &mut ClipView<'_>) {
+        let map = self.doc.project.tempo_map();
+        let (from, to) = (clip.start, clip.start + clip.length);
+        let lost: Vec<LostView> = clip
+            .lost
+            .iter()
+            .filter_map(|gap| {
+                let (beat, beat_end) = (crate::warp::beat_of(clip, map, gap.start), crate::warp::beat_of(clip, map, gap.end));
+                (beat < to && beat_end > from).then(|| LostView {
+                    start: gap.start,
+                    stop: gap.end,
+                    beat: beat.max(from),
+                    beat_end: beat_end.min(to),
+                })
+            })
+            .collect();
+        if !lost.is_empty() {
+            view.lost = Some(lost);
+        }
     }
 
     /// The take being recorded, or else one that closes, as a safety copy
@@ -396,7 +509,7 @@ impl Session {
         name: &str,
         laid: &Laid<'_>,
     ) -> Result<()> {
-        let Laid { passes, looped, punched, behind: latency } = *laid;
+        let Laid { passes, looped, punched, behind: latency, lost } = *laid;
         let Some((loop_start, loop_end)) = looped else {
             let pass = &passes[0];
             let opts = ClipOpts {
@@ -408,6 +521,7 @@ impl Session {
                 file: Some(path.to_path_buf()),
                 offset: latency + pass.seconds,
                 source_tempo: Some(self.doc.project.tempo_map().tempo(pass.start)),
+                lost: lost.to_vec(),
                 ..ClipOpts::default()
             };
             return self.record_clip(into, opts).map(|_| ());
@@ -441,6 +555,7 @@ impl Session {
                 file: Some(path.to_path_buf()),
                 offset: latency,
                 source_tempo: Some(map.tempo(first.start)),
+                lost: lost.to_vec(),
                 ..ClipOpts::default()
             };
             self.record_clip(into, opts)?;
@@ -454,6 +569,7 @@ impl Session {
                     file: Some(path.to_path_buf()),
                     offset: latency,
                     source_tempo: Some(map.tempo(first.start)),
+                    lost: lost.to_vec(),
                     ..ClipOpts::default()
                 };
                 self.record_clip(into, opts)?;
@@ -494,6 +610,7 @@ impl Session {
             offset: kept[kept.len() - 1].1,
             takes,
             source_tempo: Some(map.tempo(loop_start)),
+            lost: lost.to_vec(),
             ..ClipOpts::default()
         };
         self.record_clip(into, opts).map(|_| ())
