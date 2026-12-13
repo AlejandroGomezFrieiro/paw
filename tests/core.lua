@@ -405,7 +405,7 @@ test("unsaved work is copied aside, and offered again after a session that ended
   paw.commands.exec("recover 1")
   eq(paw.parts()[1].name .. "/" .. paw.parts()[1]:clips()[1].name, "Idea/riff", "and opens as it was")
   eq(paw.project.modified, true, "still unsaved")
-  eq(io.open(orphan), nil, "the copy is used up")
+  eq(io.open(orphan) ~= nil, true, "the copy stays until the project is saved")
 
   -- Saving makes the copy unnecessary.
   paw.parts()[1].volume = -3
@@ -422,6 +422,7 @@ test("unsaved work is copied aside, and offered again after a session that ended
   paw.project.save(T.scratch .. "/kept.json")
   paw.flush()
   eq(io.open(mine), nil, "and removed once saved")
+  eq(io.open(orphan), nil, "with the copy that the project was recovered from")
   paw.opt.autosave = 0
 
   -- Quitting is refused while there is unsaved work.

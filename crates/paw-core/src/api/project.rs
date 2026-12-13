@@ -4,10 +4,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::Value;
 
 use crate::model::{Id, Project};
-use crate::session::{OpenOpts, ProjectFileView, ProjectPatch};
+use crate::session::{OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_record, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
@@ -99,18 +98,24 @@ functions! {
         session.set_open_opts(OpenOpts::default());
         loaded.lua()
     }
-    /// Write the project as it is now to a different file. The path of the
-    /// project and its modified flag do not change. The file keeps `note`
-    /// under `recovery`.
-    fn project_backup(_, sh, path: String, note: Data<Value>) -> () {
-        sh.session.borrow_mut().project_backup(Path::new(&path), note.0).lua()
+    /// Write the project as it is now to a different file: a safety copy.
+    /// The path of the project and its modified flag do not change. The
+    /// file keeps `note` under `recovery`, first in the file.
+    fn project_backup(_, sh, path: String, note: Data<RecoveryNote>) -> () {
+        sh.session.borrow_mut().project_backup(Path::new(&path), &note.0).lua()
+    }
+    /// The note of the safety copy at `path`, as `project_backup` wrote it,
+    /// without the rest of the file. Nil for a file that is not a safety
+    /// copy, or that cannot be read.
+    fn project_backup_note(_, _sh, path: String) -> Option<RecoveryNote> {
+        Ok(recovery_note(Path::new(&path)).ok().flatten())
     }
     /// Open a file written by `project_backup` as the project it was a
     /// copy of: under that project's own file name, and as changed.
     /// `opts`: `as_path` opens it under that file name instead (for a
     /// `.bak`, which has no note), and what `project_load` takes. Returns
     /// the note of the copy.
-    fn project_recover(_, sh, path: String, opts: Option<Data<OpenOpts>>) -> Value {
+    fn project_recover(_, sh, path: String, opts: Option<Data<OpenOpts>>) -> RecoveryNote {
         let opts = open_options(opts);
         let as_path = opts.as_path.clone();
         let mut session = sh.session.borrow_mut();

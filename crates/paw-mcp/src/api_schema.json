@@ -12405,6 +12405,49 @@
     ],
     "type": "object"
   },
+  "RecoveryNote": {
+    "description": "What a safety copy tells about itself: the project that it is a copy\nof, when and by which session it was written.",
+    "properties": {
+      "name": {
+        "description": "The name of the project.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "path": {
+        "description": "The file of the project. None for a project that has no file yet.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pid": {
+        "description": "The process of the session that wrote the copy. A copy whose process\nis gone was left by a session that ended badly.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "time": {
+        "default": 0,
+        "description": "When the copy was written, in seconds since 1970.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "why": {
+        "description": "Why the copy was written, when it is not the timer of the session:\nthe message of a panic, or the tool that wrote it.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
   "Region": {
     "additionalProperties": false,
     "description": "A named time of a timeline.",

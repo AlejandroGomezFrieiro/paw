@@ -533,7 +533,8 @@ local record api
    proc_status: function(id: integer): types.ProcStatus
    proc_stop: function(id: integer)
    proc_write: function(id: integer, data: string)
-   project_backup: function(path: string, note: any)
+   project_backup: function(path: string, note: types.RecoveryNote)
+   project_backup_note: function(path: string): types.RecoveryNote
    project_changed_files: function(): {string}
    project_file_managed: function(rel: string): boolean
    project_file_text: function(value: types.ProjectData): string
@@ -545,7 +546,7 @@ local record api
    project_mark_saved: function()
    project_new: function()
    project_read: function(path: string, files?: {string: string}): types.ProjectData
-   project_recover: function(path: string, opts?: types.OpenOptions): any
+   project_recover: function(path: string, opts?: types.OpenOptions): types.RecoveryNote
    project_reload: function()
    project_replace: function(project: types.ProjectData)
    project_save: function(path?: string): string

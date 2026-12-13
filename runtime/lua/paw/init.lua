@@ -358,6 +358,7 @@ function K.startup()
   -- What graphical frontends are sent of the views they show (paw/scene.tl).
   paw.scene = require("paw.scene")
   paw.autosave = require("paw.autosave")
+  paw.autosave.flush = paw.flush
   paw.loading = require("paw.loading")
   paw.undofile = require("paw.undofile")
   paw.reconnect = require("paw.reconnect")

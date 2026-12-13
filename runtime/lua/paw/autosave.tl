@@ -1,0 +1,647 @@
+--- @internal
+--- Safety copies. Plugins run inside this program, and one that crashes
+--- takes the session with it, so every so often the project is written to
+--- a file of its own, beside nothing the user saved. Each session writes
+--- its own files (their names end in its process id) and removes only
+--- those, when the project is saved or closed with nothing unsaved. A copy
+--- left behind by a session that ended badly is offered again at the next
+--- start.
+---
+--- A copy that is opened again stays on the disk until the project is
+--- saved or thrown away with `:q!`, so that a second crash before the next
+--- copy loses nothing.
+---
+---   paw.opt.autosave = 60     -- seconds between copies; 0 turns them off
+---   :recover                  -- list what was left behind, and open one
+local api = require("paw.api")
+local events = require("paw.events")
+local kernel = require("paw.events.kernel")
+local messages = require("paw.messages")
+local options = require("paw.options")
+local timers = require("paw.timers")
+local fs = require("paw.fs")
+local type types = require("paw.types")
+local type contracts = require("paw.contracts")
+local type partial = require("paw.partial")
+local type objects = require("paw.objects")
+
+--- What `paw.import_audio` takes, as far as a take needs it.
+local record ImportOptions
+  start: number
+  part: integer
+end
+
+--- What `:recover` lists: a copy, a backup or a take. `path` is the
+--- project's file (nil when it was never saved), or the take's name.
+local record Choice
+  file: string
+  path: string
+  name: string
+  time: number
+  as_path: string
+  take: boolean
+end
+
+--- A file that can stand in for a project that does not open.
+local record Alternative
+  file: string
+  path: string
+  kind: string
+  time: number
+  as_path: string
+end
+
+--- An orphaned take in the `media` folder of the project.
+local record Take
+  file: string
+  name: string
+end
+
+--- A line of the picker of `:recover`.
+local record Item
+  text: string
+  file: string
+  as_path: string
+  take: boolean
+  offline: boolean
+end
+
+--- A project that would not open, and what can replace it.
+local record Offered
+  path: string
+  error: string
+  list: {Alternative}
+end
+
+--- How `recover` opens a copy.
+local record RecoverOptions
+  as_path: string
+  plugins_offline: boolean
+  offline: {integer}
+  force: boolean
+end
+
+local record Pick
+  metamethod __call: function(self: Pick, spec: contracts.PickSource<Item>)
+end
+
+local record Ui
+  page: function(title: string, lines: {string})
+end
+
+local record Files
+  is_dir: function(path: string): boolean
+  path: function(path: string): string
+end
+
+local record Paw is partial.Paw
+  project: objects.Project
+  command: contracts.Command
+  parts: function(): {objects.Part}
+  pick: Pick
+  ui: Ui
+  import_audio: function(file: string, opts: ImportOptions): objects.Clip
+end
+local paw = (_G as {string: Paw}).paw
+
+local record M
+  type Choice = Choice
+  type Alternative = Alternative
+  type Take = Take
+
+  --- Where the copies go.
+  dir: string
+  --- The project that would not open, while `:recover` offers its stand-ins.
+  offered: Offered
+  --- Set by `:q!` and by the window's "discard": the unsaved work is not wanted.
+  discard: boolean
+  --- Whether the process `pid` runs. A test puts a fake in its place.
+  alive: function(pid: integer): boolean
+  --- Send the events of the changes until now to their handlers:
+  --- `paw.flush`, which paw/init.lua gives this module from a higher layer.
+  flush: function()
+end
+
+local env = api.env()
+M.dir = env.state_dir .. "/recovery"
+
+local project_text = api.project_get as function(key: string): string
+local project_edits = api.project_get as function(key: string): integer
+
+local copied: integer
+local timer: integer
+local own: {string: boolean} = {}
+local source: string
+
+local function autosave_on(): boolean
+  return (tonumber(options.opt.autosave) or 0) > 0
+end
+
+--- The file this session's copy of the project goes in: one per project
+--- file, or per session for a project that has no file yet. The name ends
+--- in the process id, so two sessions never share a file.
+function M.file(): string
+  local path = project_text("path")
+  if not path then
+    return string.format("%s/untitled-%d.json", M.dir, env.pid)
+  end
+  local hash = 5381
+  for i = 1, #path do
+    hash = (hash * 33 + path:byte(i)) % 4294967296
+  end
+  local name = path:match("([^/]+)%.[^./]*$") or path:match("([^/]+)$") or "project"
+  return string.format("%s/%s-%08x-%d.json", M.dir, (name:gsub("[^%w%-_]", "_")), hash, env.pid)
+end
+
+--- Write a copy now, if the project changed after the last copy (or with
+--- `force`, as when a take starts). Returns the written file, or nil.
+function M.copy(force?: boolean): string
+  local p = api.project_get()
+  if not force and (not paw.project.unsaved() or p.edits == copied) then
+    return nil
+  end
+  -- Something being tried in a picker is not work to keep: the next copy has it if it stays.
+  if not force and api.trial_active() then
+    return nil
+  end
+  local file = M.file()
+  api.project_backup(file, {path = p.path, name = p.name, time = os.time(), pid = env.pid})
+  own[file] = true
+  copied = p.edits
+  return file
+end
+
+local function forget_own()
+  for file in pairs(own) do
+    os.remove(file)
+  end
+  own = {}
+end
+
+local function retire_source()
+  if source then
+    os.remove(source)
+  end
+  source = nil
+end
+
+function M.alive(pid: integer): boolean
+  local stat = io.open("/proc/" .. tostring(pid) .. "/stat")
+  if stat then
+    stat:close()
+  end
+  return stat ~= nil
+end
+
+--- The note of each safety copy in the folder, by its file.
+local function notes(): {string: types.RecoveryNote}
+  local out: {string: types.RecoveryNote} = {}
+  for _, entry in ipairs(api.read_dir(M.dir)) do
+    if not entry.is_dir and entry.name:match("%.json$") then
+      local file = M.dir .. "/" .. entry.name
+      out[file] = api.project_backup_note(file)
+    end
+  end
+  return out
+end
+
+--- The copies left by sessions that are gone, newest first. The copy of
+--- the project that is open now is not one of them.
+function M.left_behind(): {Choice}
+  local out: {Choice} = {}
+  for file, note in pairs(notes()) do
+    if note.pid and note.pid ~= env.pid and file ~= source and not M.alive(note.pid) then
+      out[#out + 1] = {
+        file = file,
+        time = note.time or 0,
+        path = note.path,
+        name = note.name or (file:match("([^/]+)$")),
+      }
+    end
+  end
+  table.sort(
+    out,
+    function(a: Choice, b: Choice): boolean
+      if a.time ~= b.time then
+        return a.time > b.time
+      end
+      return a.file < b.file
+    end
+  )
+  return out
+end
+
+--- The safety copy that the open project was recovered from, which paw
+--- keeps until the project is saved or thrown away. Nil if there is none.
+function M.source(): string
+  return source
+end
+
+--- Open a copy that a session left, as the project that it is a copy of.
+--- `opts.as_path` opens it under that file name (a `.bak`, which paw keeps).
+--- `opts.plugins_offline` opens it with all plugins offline, if a plugin
+--- possibly stopped the session. The copy stays on the disk until the
+--- project is saved or thrown away.
+function M.recover(file: string, opts?: RecoverOptions)
+  opts = opts or {}
+  if not paw.project.guard("recover", opts.force) then
+    return
+  end
+  local note = api.project_recover(
+    file, {as_path = opts.as_path, plugins_offline = opts.plugins_offline, offline = opts.offline}
+  )
+  M.flush()
+  copied = nil
+  M.offered = nil
+  local left = not opts.as_path and note.pid ~= nil and note.pid ~= env.pid and not M.alive(note.pid)
+  source = left and file or nil
+  paw.notify("recovered " .. (project_text("path") or "an unsaved project") .. ": save it to keep it")
+end
+
+local function readable(file: string): boolean
+  local handle = io.open(file)
+  if handle then
+    handle:close()
+  end
+  return handle ~= nil
+end
+
+--- The files that can replace the project file `path` when paw cannot open
+--- it. These are its newest safety copy and its `.bak` (the file before
+--- the last save), in that order.
+function M.alternatives(path: string): {Alternative}
+  local out: {Alternative} = {}
+  if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
+    path = (paw.files as Files).path((tostring(path):gsub("/+$", ""):gsub("/project%.toml$", ""))) .. "/project.toml"
+  end
+  for file, note in pairs(notes()) do
+    local time = note.time or 0
+    if note.path == path and (not out[1] or time > out[1].time or (time == out[1].time and file < out[1].file)) then
+      out[1] = {file = file, path = path, kind = "safety copy", time = time}
+    end
+  end
+  if readable(path .. ".bak") then
+    out[#out + 1] = {file = path .. ".bak", path = path, kind = "backup", as_path = path, time = 0}
+  end
+  return out
+end
+
+--- Offer the alternatives to a project that would not open, if there are
+--- any: `:recover` lists them first. Returns how many there are.
+function M.offer(path: string, err: string): integer
+  local alternatives = M.alternatives(path)
+  if #alternatives == 0 then
+    return 0
+  end
+  M.offered = {path = path, error = err, list = alternatives}
+  -- What can be done first: the reason is long, and a narrow line cuts it.
+  paw.notify(
+    string.format(
+      "%s will not open; `:recover` opens %s instead (%s)",
+      (path:gsub("/+$", ""):gsub("/project%.toml$", ""):match("[^/]+$")) or path,
+      #alternatives == 1 and ("its " .. alternatives[1].kind) or "its backup or safety copy",
+      err
+    ),
+    "error"
+  )
+  return #alternatives
+end
+
+local type Load = function(path: string, opts?: types.OpenOptions)
+
+-- Opening a project that fails to parse names what can be opened instead,
+-- however it is opened (`paw.project.load`, `paw.open`, `:edit`).
+local function guarded(open: Load): Load
+  return function(path: string, opts?: types.OpenOptions)
+    local ok, err = pcall(open, path, opts) as (boolean, string)
+    if ok then
+      M.offered = nil
+      return
+    end
+    local reason = tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")
+    if M.offer(tostring(path), reason:match("^[^\n]*")) > 0 then
+      error(reason .. "\n(`:recover` offers its backup or safety copy)", 0)
+    end
+    error(reason, 0)
+  end
+end
+rawset(paw.project as {string: Load}, "load", guarded(paw.project.load))
+api.project_load = guarded(api.project_load)
+
+local function restart()
+  if timer then
+    timers.cancel(timer)
+  end
+  timer = nil
+  local seconds = tonumber(options.opt.autosave) or 0
+  if seconds > 0 then
+    timer = timers.every(seconds * 1000, function() messages.try(M.copy) end)
+  end
+end
+
+events.on(options.changed, function() restart() end, {names = {"autosave"}})
+
+--- Recorded takes in the `media` directory of the project that no clip
+--- uses, written after the last save of the project. A session that
+--- stopped during or after a take, without a save, leaves them. A take that
+--- you undid before a save is not one of them.
+function M.orphan_takes(): {Take}
+  local path = project_text("path")
+  if not path then
+    return {}
+  end
+  local parent = path:match("^(.*)/[^/]*$") or "."
+  local dir = parent .. "/media"
+  local saved = 0.0
+  for _, entry in ipairs(api.read_dir(parent)) do
+    if parent .. "/" .. entry.name == path then
+      saved = entry.mtime or 0
+    end
+  end
+  local used: {string: boolean} = {}
+  for _, id in ipairs(api.part_list({all = true})) do
+    for _, clip in ipairs(api.part_get(id).clips) do
+      local file = api.clip_get(clip).file
+      if file then
+        used[file:match("([^/]+)$")] = true
+      end
+    end
+  end
+  local out: {Take} = {}
+  for _, entry in ipairs(api.read_dir(dir)) do
+    if
+      not entry.is_dir
+      and entry.name:match("%-take%d+[%-%d]*%.wav$")
+      and not used[entry.name]
+      and (entry.mtime or 0) > saved
+    then
+      out[#out + 1] = {file = dir .. "/" .. entry.name, name = entry.name}
+    end
+  end
+  if #out == 0 then
+    return out
+  end
+  -- Projects that share the directory share `media`: a take another one
+  -- uses is that one's.
+  local others: {string} = {}
+  for _, entry in ipairs(api.read_dir(parent)) do
+    local file = parent .. "/" .. entry.name
+    if not entry.is_dir and file ~= path and entry.name:match("%.json$") then
+      others[#others + 1] = fs.read(file)
+    end
+  end
+  local kept: {Take} = {}
+  for _, take in ipairs(out) do
+    local elsewhere = false
+    for _, text in ipairs(others) do
+      if text and text:find(take.name, 1, true) then
+        elsewhere = true
+        break
+      end
+    end
+    if not elsewhere then
+      kept[#kept + 1] = take
+    end
+  end
+  return kept
+end
+
+--- A saved project needs no copy: this session's copies go, and so does
+--- the copy that the project was recovered from.
+local function saved()
+  forget_own()
+  retire_source()
+  copied = project_edits("edits")
+end
+events.on(kernel.project_saved, saved)
+
+--- A project that another replaced needs no copy either. The copy that it
+--- was recovered from stays, and is offered again at the next start.
+local function loaded()
+  forget_own()
+  copied, source = nil, nil
+  local takes = M.orphan_takes()
+  if #takes > 0 then
+    paw.notify(
+      string.format(
+        "%d recorded take%s in media/ %s not in the project: `:recover` to bring %s in",
+        #takes,
+        #takes == 1 and "" or "s",
+        #takes == 1 and "is" or "are",
+        #takes == 1 and "it" or "them"
+      ),
+      "warn"
+    )
+  end
+end
+events.on(kernel.project_loaded, loaded)
+
+--- A take is in the safety copy from the moment it begins, and a disk that
+--- will soon be full is mentioned before it is.
+local function recording(e: kernel.Record)
+  if autosave_on() and e.files and #e.files > 0 then
+    messages.try(M.copy, true)
+  end
+  local rate = tonumber(e.bytes_per_second) or 0
+  if rate > 0 and e.free then
+    local minutes = e.free / rate / 60
+    if minutes < (tonumber(options.opt.record_warn_minutes) or 30) then
+      paw.notify(
+        string.format(
+          "the disk has room for %d minute%s of recording (%.1f GB free)",
+          math.floor(minutes),
+          math.floor(minutes) == 1 and "" or "s",
+          e.free / 1e9
+        ),
+        "warn"
+      )
+    end
+  end
+end
+events.on(kernel.transport_record, recording)
+
+--- At the end of the session: `:q!` throws the copies away, and so does a
+--- project with nothing unsaved. A session that ends with unsaved work in
+--- another way, such as its window being closed, keeps the latest copy.
+local function exiting()
+  if M.discard then
+    forget_own()
+    retire_source()
+  elseif not paw.project.unsaved() then
+    forget_own()
+  elseif autosave_on() then
+    messages.try(M.copy)
+  end
+end
+events.on(events.exit, exiting)
+
+--- Import an orphaned take. It goes on the part that it was recorded for,
+--- if a part has the name that it starts with. If not, it goes on a new
+--- part. It goes at the start of the song.
+function M.import_take(file: string): objects.Clip
+  local name = file:match("([^/]+)%-take%d+[%-%d]*%.wav$")
+  local part: objects.Part
+  for _, t in ipairs(paw.parts()) do
+    if name and t.name:gsub("[^%w%-_]", "_") == name then
+      part = t
+    end
+  end
+  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
+  paw.notify(
+    string.format(
+      "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name
+    )
+  )
+  return clip
+end
+
+--- Everything `:recover` offers: the stand-ins for a project that would not
+--- open, then the copies left by sessions that ended badly, then the takes.
+function M.choices(): {Choice}
+  local list: {Choice} = {}
+  local offered = M.offered and M.offered.list or {}
+  for _, item in ipairs(offered) do
+    list[#list + 1] = {
+      file = item.file,
+      as_path = item.as_path,
+      time = item.time,
+      path = item.path,
+      name = item.kind == "backup" and "backup (before the last save)" or "safety copy",
+    }
+  end
+  for _, item in ipairs(M.left_behind()) do
+    if not (offered[1] and item.file == offered[1].file) then
+      list[#list + 1] = item
+    end
+  end
+  for _, item in ipairs(M.orphan_takes()) do
+    list[#list + 1] = {file = item.file, take = true, time = 0, name = "take not in the project", path = item.name}
+  end
+  return list
+end
+
+--- The lines of the picker for `list`: each copy twice, the second time
+--- with every plugin offline, and each take once.
+local function items_of(list: {Choice}): {Item}
+  local items: {Item} = {}
+  for i, item in ipairs(list) do
+    local where = item.path
+      and (
+        (item.path:match("[^/]+$") or item.path) .. "  (" .. (item.path:match("^(.*)/[^/]*$") or ".") .. ")"
+      ) or "(never saved)"
+    local text = string.format(
+      "%d  %s%s  %s",
+      i,
+      item.time > 0 and (os.date("%Y-%m-%d %H:%M", math.floor(item.time)) .. "  ") or "",
+      item.name,
+      where
+    )
+    items[#items + 1] = {text = text, file = item.file, as_path = item.as_path, take = item.take}
+    -- A plugin may be what ended the session: the same, without them.
+    if not item.take then
+      items[#items + 1] = {
+        text = text .. "  (plugins offline)",
+        file = item.file,
+        as_path = item.as_path,
+        offline = true,
+      }
+    end
+  end
+  return items
+end
+
+local function choose(item: Item, force: boolean)
+  if item.take then
+    M.import_take(item.file)
+    return
+  end
+  M.recover(item.file, {as_path = item.as_path, plugins_offline = item.offline or false, force = force})
+end
+
+--- Show `list` to choose from: in the picker, or on a page without it.
+--- Esc closes the picker and leaves each file where it is.
+local function show(list: {Choice}, force: boolean)
+  local items = items_of(list)
+  if paw.pick then
+    paw.pick(
+      {
+        title = "Recover",
+        items = items,
+        on_choose = function(item: Item) choose(item, force) end,
+      }
+    )
+    return
+  end
+  local lines = {
+    "Unsaved work and takes that can be brought back. `:recover 1` opens the first, `:recover 1 offline` with every plugin offline.",
+    "",
+  }
+  for i, item in ipairs(items) do
+    lines[i + 2] = item.text
+  end
+  paw.ui.page("Recover", lines)
+end
+
+paw.command(
+  "recover",
+  function(ctx: contracts.CommandContext)
+    local force = paw.project.discarding()
+    local list = M.choices()
+    if #list == 0 then
+      paw.notify("nothing was left behind to recover")
+      return
+    end
+    local which = tonumber(ctx.args[1])
+    if not which then
+      show(list, force)
+      return
+    end
+    local item = list[math.floor(which)]
+    if not item then
+      paw.notify("there are " .. #list .. " to choose from", "warn")
+      return
+    end
+    if item.take then
+      M.import_take(item.file)
+      return
+    end
+    M.recover(item.file, {as_path = item.as_path, plugins_offline = ctx.args[2] == "offline", force = force})
+  end,
+  {
+    desc = "Open a project that a session which ended badly left unsaved: `recover`, `recover 1`, `recover 1 offline` (plugins offline)",
+  }
+)
+paw.project.allow_discard("recover")
+
+--- Offer the copies that sessions which ended badly left: a message with
+--- the newest, and the picker of them. Returns how many there are.
+function M.ask(): integer
+  local list = M.left_behind()
+  if #list == 0 then
+    return 0
+  end
+  local newest = list[1]
+  paw.notify(
+    string.format(
+      "%s, %s, was left unsaved by a session that ended badly%s: `:recover` opens it",
+      newest.name,
+      os.date("%Y-%m-%d %H:%M", math.floor(newest.time)),
+      #list > 1 and string.format(" (and %d more)", #list - 1) or ""
+    ),
+    "warn"
+  )
+  show(list, false)
+  return #list
+end
+
+events.on(
+  events.startup,
+  function()
+    restart()
+    if autosave_on() then
+      M.ask()
+    end
+  end
+)
+
+return M

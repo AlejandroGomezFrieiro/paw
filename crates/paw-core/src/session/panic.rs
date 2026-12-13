@@ -8,9 +8,8 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use serde_json::json;
-
-use super::{FILE_VERSION, Session, Transport};
+use super::project::{RecoveryNote, safety_copy};
+use super::{Session, Transport};
 use crate::model::Project;
 
 struct Latest {
@@ -49,18 +48,17 @@ pub fn write_copy(why: &str) -> Option<PathBuf> {
     let time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let file = json!({
-        "version": FILE_VERSION,
-        "project": latest.project,
-        "transport": latest.transport,
-        "recovery": {
-            "path": latest.path, "name": latest.project.name, "time": time, "pid": pid,
-            "panic": why,
-        },
-    });
+    let note = RecoveryNote {
+        path: latest.path.clone(),
+        name: Some(latest.project.name.clone()),
+        time,
+        pid: Some(pid),
+        why: Some(why.to_owned()),
+    };
+    let bytes = safety_copy::bytes(&note, &latest.project, &latest.transport, &serde_json::Value::Null).ok()?;
     let dir = &latest.recovery;
     std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(format!("panic-{pid}-{time}.json"));
-    crate::safe::write_file(&path, serde_json::to_string(&file).ok()?.as_bytes(), false).ok()?;
+    crate::safe::write_file(&path, &bytes, false).ok()?;
     Some(path)
 }

@@ -345,3 +345,163 @@ print("beats", mic:clips()[1] and mic:clips()[1].length or 0)
     assert!(moved.contains("part\tmic\t1"), "and lands on its part:\n{moved}");
     assert!((2.0..=7.5).contains(&beats(&moved)), "with what was recorded:\n{moved}");
 }
+
+/// The manual clock and the stepped audio backend: the program moves time
+/// only when a script waits.
+const STEPPED: [&str; 4] = ["--clock", "manual", "--audio", "step"];
+
+/// Run `script` with the manual clock and the stepped audio backend until it
+/// prints `ready`, then kill the program, as a crash would end it. Gives the
+/// lines it printed.
+fn crash(dir: &Path, script: &str) -> String {
+    let stepped = STEPPED.map(Path::new);
+    let mut command = paw(dir, script, &stepped);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let mut out = String::new();
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line.unwrap();
+        if line == "ready" {
+            break;
+        }
+        out.push_str(&line);
+        out.push('\n');
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    out
+}
+
+/// A script's lines that start with `key` and a tab, without them.
+fn printed<'a>(out: &'a str, key: &str) -> Vec<&'a str> {
+    out.lines().filter_map(|l| l.strip_prefix(key)?.strip_prefix('\t')).collect()
+}
+
+const OPENED: &str = r#"
+local names = {}
+for _, p in ipairs(paw.parts()) do
+  local clip = p:clips()[1]
+  names[#names + 1] = p.name .. ":" .. (clip and string.format("%.1f", clip.length) or "-")
+end
+print("parts", table.concat(names, ","))
+"#;
+
+const RECOVER: &str = r#"
+paw.flush()
+for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
+print("picker", paw.ui.float and paw.ui.float.title or "none")
+print("left", #paw.autosave.left_behind())
+paw.commands.exec(RECOVER)
+"#;
+
+fn recover(how: &str, then: &str) -> String {
+    format!("{}\n{OPENED}\n{then}", RECOVER.replace("RECOVER", &format!("{how:?}")))
+}
+
+#[test]
+fn a_recovered_copy_and_its_take_come_back_again_after_a_second_crash() {
+    let dir = scratch("second-crash");
+    std::fs::create_dir_all(dir.join("proj")).unwrap();
+    let first = r#"
+local dir = ...
+paw.api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
+local mic = paw.add_part({ name = "mic" })
+mic.input, mic.armed = "1", true
+paw.project.save(dir .. "/proj/song.json")
+paw.add_part({ name = "Unsaved idea" })
+paw.api.undo_checkpoint()
+local files
+paw.on("transport.record", function(e) files = e.files end)
+paw.transport.record()
+paw.flush()
+local function counted()
+  local handle = io.open(files[1], "rb")
+  local b1, b2, b3, b4 = handle:read(44):byte(41, 44)
+  handle:close()
+  return b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
+end
+while counted() < 48000 * 4 do paw.wait(100) end
+print("ready")
+io.stdout:flush()
+io.read()
+"#;
+    crash(&dir, first);
+    let second = crash(&dir, &recover("recover 1", "print('ready') io.stdout:flush() io.read()"));
+    assert!(
+        printed(&second, "message").iter().any(|m| m.starts_with("song, ") && m.contains("was left unsaved")),
+        "the start names the copy that was left:\n{second}"
+    );
+    assert_eq!(printed(&second, "picker"), ["Recover"], "and offers it in a picker:\n{second}");
+    let parts = printed(&second, "parts");
+    assert!(
+        parts.len() == 1 && parts[0].starts_with("mic:") && !parts[0].starts_with("mic:-") && parts[0].ends_with(",Unsaved idea:-"),
+        "the copy opens with the take on its part:\n{second}"
+    );
+
+    let third = run_to_end(
+        &dir,
+        &recover("recover 1 offline", "paw.commands.exec('w') paw.flush()"),
+    );
+    assert_eq!(printed(&third, "left"), ["1"], "the second crash left the same copy, and only it:\n{third}");
+    assert_eq!(printed(&third, "parts"), parts, "which opens again with the same edits and take:\n{third}");
+    assert_eq!(copies(&dir), 0, "a save removes the copy that the project came from");
+}
+
+#[test]
+fn a_recovered_project_that_was_never_saved_comes_back_again_until_quit_without_it() {
+    let dir = scratch("second-crash-untitled");
+    let first = r#"
+paw.add_part({ name = "Idea" })
+paw.api.undo_checkpoint()
+paw.autosave.copy()
+print("ready")
+io.stdout:flush()
+io.read()
+"#;
+    crash(&dir, first);
+    let second = crash(&dir, &recover("recover 1", "print('ready') io.stdout:flush() io.read()"));
+    assert_eq!(printed(&second, "parts"), ["Idea:-"], "the copy opens:\n{second}");
+    let third = run_keys(
+        &dir,
+        concat!(
+            "<Esc>",
+            r":lua io.stdout:write('left\t' .. #paw.autosave.left_behind() .. '\n')<CR>",
+            ":recover 1<CR>",
+            r":lua io.stdout:write('parts\t' .. paw.parts()[1].name .. ':-\n')<CR>",
+            ":q!<CR>",
+        ),
+    );
+    assert_eq!(printed(&third, "left"), ["1"], "the second crash left the same copy:\n{third}");
+    assert_eq!(printed(&third, "parts"), ["Idea:-"], "which opens again:\n{third}");
+    assert_eq!(copies(&dir), 0, ":q! throws the copy away");
+}
+
+/// Start the program with no script and type `keys`, as a person does at the
+/// start: `Esc` first closes the list of copies to recover. Gives what it printed.
+fn run_keys(dir: &Path, keys: &str) -> String {
+    let out = sealed_command(env!("CARGO_BIN_EXE_paw"), dir)
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args(["--headless", "--no-plugins"])
+        .args(STEPPED)
+        .args(["--keys", keys])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+    stdout
+}
+
+/// Run `script` with the manual clock until it ends, and give what it printed.
+fn run_to_end(dir: &Path, script: &str) -> String {
+    let stepped = STEPPED.map(Path::new);
+    let out = paw(dir, script, &stepped).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+    stdout
+}
+
+/// How many safety copies the folder of the sessions in `dir` holds.
+fn copies(dir: &Path) -> usize {
+    std::fs::read_dir(dir.join("xdg/state/paw/recovery")).map_or(0, |entries| entries.count())
+}

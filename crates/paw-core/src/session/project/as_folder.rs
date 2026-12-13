@@ -145,7 +145,7 @@ impl Session {
     /// `project.toml.bak` (`bak`) and the rest of its files, as changed
     /// since it was saved (the project file is damaged), so that `:w` puts
     /// its project file right.
-    pub(in crate::session) fn project_recover_folder(&mut self, bak: &Path) -> Result<Value> {
+    pub(in crate::session) fn project_recover_folder(&mut self, bak: &Path) -> Result<RecoveryNote> {
         let bak = std::path::absolute(bak)?;
         let dir = bak.parent().map(Path::to_path_buf).unwrap_or_default();
         let file = dir.join(PROJECT_FILE);
@@ -168,7 +168,7 @@ impl Session {
         self.doc.undo.touched = true;
         self.doc.undo.edits += 1;
         self.count_as_opening();
-        Ok(Value::Null)
+        Ok(RecoveryNote::default())
     }
 
     /// Save the project as a folder, at `path` (the folder or its

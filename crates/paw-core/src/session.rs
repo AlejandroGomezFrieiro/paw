@@ -53,7 +53,7 @@ pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
-pub(crate) use project::ProjectFileView;
+pub(crate) use project::{ProjectFileView, RecoveryNote, recovery_note};
 pub(crate) use loading::OpenOpts;
 mod parts;
 mod device_view;

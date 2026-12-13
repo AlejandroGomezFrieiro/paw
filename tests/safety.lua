@@ -87,6 +87,121 @@ test("a project that will not parse offers its .bak and its newest safety copy",
   autosave.dir = old_dir
 end)
 
+local DEAD, LIVE = 999999999, 999999998
+
+--- A folder of safety copies for the test, a fake of the sessions that
+--- run (only LIVE), and a project saved with one part and changed with a
+--- second. The project's name has quotes. Gives the folder and its file.
+local function changed_project(name)
+  fresh()
+  local autosave = paw.autosave
+  local old_dir, old_alive = autosave.dir, autosave.alive
+  autosave.dir = T.scratch .. "/recovery-" .. name
+  autosave.alive = function(pid) return pid == LIVE end
+  T.after(function()
+    autosave.dir, autosave.alive = old_dir, old_alive
+  end)
+  local dir = T.scratch .. "/" .. name .. ' "quoted"'
+  os.execute("mkdir -p '" .. dir .. "'")
+  paw.add_part({ name = "Saved" })
+  paw.project.save(dir .. "/song.json")
+  paw.add_part({ name = "Unsaved" })
+  api.undo_checkpoint()
+  return autosave.dir, dir .. "/song.json"
+end
+
+--- A copy of the project as it is now, as the session `pid` left it.
+local function left(dir, file, path, pid, time)
+  local copy = dir .. "/" .. file
+  api.project_backup(copy, { path = path, name = 'a "quoted" song', time = time or 100, pid = pid })
+  return copy
+end
+
+local function exists(file)
+  local handle = io.open(file)
+  if handle then handle:close() end
+  return handle ~= nil
+end
+
+local function part_names()
+  local names = {}
+  for _, t in ipairs(paw.parts()) do
+    names[#names + 1] = t.name
+  end
+  return table.concat(names, ",")
+end
+
+test("the copy that a project was recovered from stays until the project is saved", function()
+  local rows = {
+    { what = "a save that fails", keys = ":w %s/not-a-folder/song.json<CR>", error = "not%-a%-folder", kept = true },
+    { what = ":q, which refuses", keys = ":q<CR>", kept = true },
+    { what = ":e of another project, which refuses", keys = ":e %s/other.json<CR>", kept = true },
+    { what = ":saveas, canceled at its prompt", keys = ":saveas<CR><Esc>", kept = true },
+    { what = "a save", keys = ":w<CR>", kept = false },
+  }
+  for i, row in ipairs(rows) do
+    local dir, path = changed_project("stays-" .. i)
+    T.write_file(T.scratch .. "/not-a-folder", "a file")
+    local copy = left(dir, "song-copy.json", path, DEAD)
+    paw.project.new()
+    T.keys(":recover 1<CR>")
+    eq(part_names(), "Saved,Unsaved", row.what .. ": the copy opens")
+    eq(paw.autosave.source(), copy, row.what .. ": and is the source of the project")
+    local mine = paw.autosave.copy()
+    if row.error then T.expect_error(row.error) end
+    T.keys(row.keys:format(T.scratch))
+    paw.flush()
+    eq(exists(copy), row.kept, row.what .. ": the copy it came from")
+    eq(exists(mine), row.kept, row.what .. ": the copy of this session")
+  end
+end)
+
+test("a save removes only the copies of this session and the copy that the project came from", function()
+  local dir, path = changed_project("only-right")
+  local older = left(dir, "song-older.json", path, DEAD, 50)
+  local newer = left(dir, "song-newer.json", path, DEAD, 100)
+  local running = left(dir, "song-running.json", path, LIVE, 200)
+  local unnamed = left(dir, "song-12345678.json", path, DEAD, 10)
+  local mine = paw.autosave.copy()
+  T.keys(":w<CR>")
+  paw.flush()
+  eq(exists(mine), false, "this session's copy goes")
+  eq(exists(older) and exists(newer) and exists(running) and exists(unnamed), true, "the others stay")
+  paw.project.new()
+  T.keys(":recover 1<CR>")
+  eq(paw.autosave.source(), newer, ":recover 1 is the newest copy that a session which ended left")
+  T.keys(":w<CR>")
+  paw.flush()
+  eq(exists(newer), false, "saving it removes the copy that it came from")
+  eq(exists(older) and exists(running) and exists(unnamed), true, "and no other copy")
+end)
+
+test("the start offers the copies that sessions left, with the project, the time and a line without plugins", function()
+  local dir, path = changed_project("offer")
+  local copy = left(dir, "song-offer.json", path, DEAD, 3600)
+  left(dir, "untitled-1.json", nil, DEAD, 60)
+  paw.project.new()
+  eq(paw.autosave.ask(), 2, "two copies are offered")
+  local said = paw.ui.messages()[#paw.ui.messages()].text
+  eq(
+    said,
+    'a "quoted" song, 1970-01-01 01:00, was left unsaved by a session that ended badly (and 1 more): `:recover` opens it',
+    "the message names the newest"
+  )
+  eq(paw.ui.float and paw.ui.float.title, "Recover", "in a picker")
+  local screen = T.screen()
+  eq(screen:find('a "quoted" song  song.json  (', 1, true) ~= nil, true, "with the name, the file and its folder")
+  eq(screen:find("(never saved)", 1, true) ~= nil, true, "and the copy of a project never saved")
+  eq(screen:find("(plugins offline)", 1, true) ~= nil, true, "each with a line to open it with plugins offline")
+  T.keys("<Esc>")
+  eq(paw.ui.float, nil, "Esc closes it")
+  eq(part_names() .. tostring(exists(copy)), "true", "and opens nothing and keeps the copies")
+  paw.autosave.ask()
+  T.keys("<Down><CR>")
+  eq(part_names(), "Saved,Unsaved", "the line with plugins offline opens the copy")
+  eq(paw.autosave.source(), copy, "and keeps it")
+end)
+
 -- Recording ------------------------------------------------------------------
 
 local function with_input(fn)

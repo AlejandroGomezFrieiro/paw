@@ -4038,6 +4038,23 @@ local record schema
     errors: {RecipeError}
   end
 
+  --- What a safety copy tells about itself: the project that it is a copy
+  --- of, when and by which session it was written.
+  record RecoveryNote
+    --- The name of the project.
+    name: string
+    --- The file of the project. None for a project that has no file yet.
+    path: string
+    --- The process of the session that wrote the copy. A copy whose process
+    --- is gone was left by a session that ended badly.
+    pid: integer
+    --- When the copy was written, in seconds since 1970.
+    time: integer
+    --- Why the copy was written, when it is not the timer of the session:
+    --- the message of a panic, or the tool that wrote it.
+    why: string
+  end
+
   --- A named time of a timeline.
   record Region
     --- Where it starts, in beats of its timeline.
@@ -5843,6 +5860,7 @@ local record schema
     type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
+    type RecoveryNote = RecoveryNote
     type Region = Region
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked

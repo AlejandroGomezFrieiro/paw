@@ -7,6 +7,8 @@ use super::opened::Shelf;
 
 mod as_folder;
 pub(crate) use as_folder::ProjectFileView;
+pub(super) mod safety_copy;
+pub(crate) use safety_copy::{RecoveryNote, read_note as recovery_note};
 
 impl Session {
     /// The project's fields as a table ([`Document::project_view`]).
@@ -233,20 +235,14 @@ impl Session {
 
     /// Write the project as it is now to `path`, without making that the
     /// project's file or counting it as saved: a safety copy. `note` goes
-    /// into the file as `recovery`, for whoever finds it later.
-    pub(crate) fn project_backup(&mut self, path: &Path, note: Value) -> Result<()> {
+    /// first into the file as `recovery`, for whoever finds it later.
+    pub(crate) fn project_backup(&mut self, path: &Path, note: &RecoveryNote) -> Result<()> {
         self.capture_states();
-        let file = json!({
-            "version": FILE_VERSION,
-            "project": self.doc.project,
-            "transport": self.transport,
-            "take": self.take_in_progress(),
-            "recovery": note,
-        });
+        let bytes = safety_copy::bytes(note, &self.doc.project, &self.transport, &self.take_in_progress())?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
-        self.files_watch.own().write_file(path, serde_json::to_string(&file)?.as_bytes(), false)?;
+        self.files_watch.own().write_file(path, &bytes, false)?;
         Ok(())
     }
 
@@ -254,8 +250,8 @@ impl Session {
     /// project's file name (none if it never had one), and as changed since
     /// it was last saved. Returns the note the copy was written with.
     /// With `as_path`, the copy opens under that file name instead (for a
-    /// `.bak` or any other copy that has no note).
-    pub(crate) fn project_recover(&mut self, path: &Path, as_path: Option<&Path>) -> Result<Value> {
+    /// `.bak` or any other copy that has no note). The file stays as it is.
+    pub(crate) fn project_recover(&mut self, path: &Path, as_path: Option<&Path>) -> Result<RecoveryNote> {
         if path.file_name().and_then(|n| n.to_str()) == Some(&format!("{}.bak", folder::PROJECT_FILE)) {
             return self.project_recover_folder(path);
         }
@@ -266,7 +262,10 @@ impl Session {
         let note = value
             .as_object_mut()
             .and_then(|o| o.remove("recovery"))
-            .unwrap_or(Value::Null);
+            .map(serde_json::from_value::<RecoveryNote>)
+            .transpose()
+            .with_context(|| format!("reading the note of {}", path.display()))?
+            .unwrap_or_default();
         let take = value
             .as_object_mut()
             .and_then(|o| o.remove("take"))
@@ -285,9 +284,7 @@ impl Session {
         file.project
             .validate()
             .with_context(|| format!("{} cannot be recovered", path.display()))?;
-        let original = as_path
-            .map(Path::to_path_buf)
-            .or_else(|| note["path"].as_str().map(PathBuf::from));
+        let original = as_path.map(Path::to_path_buf).or_else(|| note.path.clone());
         // A `.bak` names files relative to the project, as the project does;
         // and either may have moved with the project's folder.
         if let Some(original) = &original {

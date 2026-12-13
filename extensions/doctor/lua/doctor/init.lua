@@ -227,7 +227,7 @@ function M.open_scratch(run)
   if run.shelved then return end
   mkdir(M.dir())
   run.copy = M.dir() .. "/open-project.json"
-  api.project_backup(run.copy, { doctor = "the project that was open while :doctor ran" })
+  api.project_backup(run.copy, { why = "the project that was open while :doctor ran" })
   api.project_shelve()
   run.shelved = true
 end

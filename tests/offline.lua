@@ -308,15 +308,17 @@ test("a project opens with every plugin offline, and they come up together or on
   eq(paw.parts()[1]:devices()[2]:get().status, "offline", ":edit <path> offline does the same")
 end)
 
-test("a safety copy can be recovered with its plugins offline", function()
+test("a safety copy can be recovered with its plugins offline, again after a second crash", function()
   local kind = sandboxed_limiter()
   if not kind then return "skipped: test plugins not found" end
   local path = saved_limiter(kind, "recover-offline")
   local copy = T.scratch .. "/recover-offline-copy.json"
-  api.project_backup(copy, { path = path })
-  fresh()
-  paw.autosave.recover(copy, { plugins_offline = true })
-  eq(paw.parts()[1]:devices()[2]:get().status, "offline", "recovered with the plugin offline")
+  api.project_backup(copy, { path = path, time = 1, pid = 999999999 })
+  for _, when in ipairs({ "first", "after a crash before the next copy" }) do
+    fresh()
+    paw.autosave.recover(copy, { plugins_offline = true })
+    eq(paw.parts()[1]:devices()[2]:get().status, "offline", when .. ": recovered with the plugin offline")
+  end
 end)
 
 test("a plugin that could not be loaded is opened offline next time, until it loads", function()

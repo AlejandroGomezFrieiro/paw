@@ -534,11 +534,27 @@ place of the open one, as one undo step, and the merge uses it.
 | `paw.opt.autosave` | `60` (`0` with `--clean`) | Seconds between safety copies. 0: no copies. |
 
 - Every `paw.opt.autosave` seconds, paw copies a project with changes that
-  are not saved to `~/.local/state/paw/recovery`.
-- paw removes the copy when you save the project, or close it with no
-  changes.
-- A copy that a session left after a bad end shows at the next start.
-  `:recover` opens it, with the name of the project that it is a copy of.
+  are not saved to `~/.local/state/paw/recovery`. Each session of paw writes
+  its own files, and their names end in the number of its process, so two
+  sessions that have the same project open never share a copy.
+- paw removes the copies of its own session when you save the project, or
+  close it with no changes. It never removes a copy that another session
+  wrote.
+- A copy that a session left after a bad end shows at the next start: a
+  message names the project and the time of the copy, and a list offers
+  each copy, once as it is and once with its plugins offline. `Esc` closes
+  the list and keeps the copies.
+- `:recover` opens a copy with the name of the project that it is a copy
+  of. paw keeps that copy until you save the recovered project or quit
+  with `:q!`. If paw stops again before it makes its next copy, the same
+  copy is offered at the next start. A save that fails, a prompt that you
+  cancel and `:q`, which refuses, keep it too.
+- A safety copy is the project as a project file holds it, with a note
+  first: `{"recovery":{"path":...,"name":...,"time":...,"pid":...},"version":1,"project":...}`.
+  `time` is in seconds since 1970, and `pid` is the process of the session
+  that wrote it. `paw.api.project_backup_note(file)` reads the note
+  without the rest of the file. Copies that an earlier version of paw
+  wrote, with the note at another place, still open.
 - A panic that stops paw writes a safety copy first, and paw says where the
   copy is (see [The audio engine](engine.md#a-device-that-fails)).
 - A take is in the safety copy from its start (see

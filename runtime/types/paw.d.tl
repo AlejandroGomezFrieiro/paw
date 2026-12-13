@@ -13,6 +13,7 @@ local type AddressModule = require("paw.address")
 local type AnnotationModule = require("paw.annotation")
 local type AttrModule = require("paw.attr")
 local type AuditionModule = require("paw.audition")
+local type AutosaveModule = require("paw.autosave")
 local type AxisModule = require("paw.axis")
 local type BakesModule = require("paw.bakes")
 local type BounceModule = require("paw.bounce")
@@ -138,7 +139,7 @@ global record paw
    attr: AttrModule
    audio: Untyped
    audition: AuditionModule
-   autosave: Untyped
+   autosave: AutosaveModule
    axis: AxisModule
    bakes: BakesModule
    bounce: BounceModule

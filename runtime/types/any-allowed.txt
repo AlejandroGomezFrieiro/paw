@@ -8,15 +8,12 @@
 paw.Untyped 6 the boundary to the Lua that is not ported yet: goes when the last module is
 paw.api.json_decode 1 truly any JSON value
 paw.api.json_encode 1 truly any Lua value that JSON can hold
-paw.api.project_backup 1 the script's own note, any JSON value
-paw.api.project_recover 1 the note that project_backup was given, as it was given
 paw.api.rpc_push 1 truly any JSON payload of an event that a script pushes
 paw.api.state_get 1 truly any value a script kept with state_set
 paw.api.state_set 1 truly any value a script keeps over a reload
 paw.api.toml_decode 1 truly any data a TOML text holds
 paw.api.toml_encode 1 truly any Lua value that TOML can hold
 paw.audio 1 written in Lua: typed when its module is ported to Teal
-paw.autosave 1 written in Lua: typed when its module is ported to Teal
 paw.controls 1 written in Lua: typed when its module is ported to Teal
 paw.device_rows 1 written in Lua: typed when its module is ported to Teal
 paw.ext 1 written in Lua: typed when its module is ported to Teal

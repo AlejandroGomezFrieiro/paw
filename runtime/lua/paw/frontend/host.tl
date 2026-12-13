@@ -28,6 +28,7 @@ local type RegionsModule = require("paw.regions")
 local type MediaModule = require("paw.media")
 local type QfModule = require("paw.qf")
 local type TakesModule = require("paw.takes")
+local type AutosaveModule = require("paw.autosave")
 local type TempolaneModule = require("paw.tempolane")
 local type VcaModule = require("paw.vca")
 local type RollClipsModule = require("paw.roll_clips")
@@ -218,9 +219,6 @@ local record RecentModule
   menu: function(): {RangeChoice}
   open: function(path: string)
 end
-local record Autosave
-  discard: boolean
-end
 local record Files
   here: function(): string
   project_path: function(name: string): string
@@ -263,7 +261,7 @@ local record Paw
   help: Help
   loading: LoadingModule
   recent: RecentModule
-  autosave: Autosave
+  autosave: AutosaveModule
   files: Files
   part_kinds: PartKinds
   pick: Pick

@@ -2651,6 +2651,14 @@ local record schema
     errors: {RecipeError}
   end
 
+  record RecoveryNote
+    name: string
+    path: string
+    pid: integer
+    time: integer
+    why: string
+  end
+
   record Region
     beat: number
     color: string
@@ -3885,6 +3893,7 @@ local record schema
     type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
+    type RecoveryNote = RecoveryNote
     type Region = Region
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
