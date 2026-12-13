@@ -193,6 +193,12 @@ function M.alive(pid: integer): boolean
   return stat ~= nil
 end
 
+--- Whether a session that ended wrote the copy of `note`: not this
+--- session, and not one that still runs.
+local function ended(note: types.RecoveryNote): boolean
+  return note.pid ~= nil and note.pid ~= env.pid and not M.alive(note.pid)
+end
+
 --- The note of each safety copy in the folder, by its file.
 local function notes(): {string: types.RecoveryNote}
   local out: {string: types.RecoveryNote} = {}
@@ -210,7 +216,7 @@ end
 function M.left_behind(): {Choice}
   local out: {Choice} = {}
   for file, note in pairs(notes()) do
-    if note.pid and note.pid ~= env.pid and file ~= source and not M.alive(note.pid) then
+    if file ~= source and ended(note) then
       out[#out + 1] = {
         file = file,
         time = note.time or 0,
@@ -253,8 +259,7 @@ function M.recover(file: string, opts?: RecoverOptions)
   M.flush()
   copied = nil
   M.offered = nil
-  local left = not opts.as_path and note.pid ~= nil and note.pid ~= env.pid and not M.alive(note.pid)
-  source = left and file or nil
+  source = not opts.as_path and ended(note) and file or nil
   paw.notify("recovered " .. (project_text("path") or "an unsaved project") .. ": save it to keep it")
 end
 
