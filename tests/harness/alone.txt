@@ -40,6 +40,7 @@ tests/derived_lanes.lua
 tests/device_graph_keys.lua
 tests/export.lua
 tests/export_sound.lua
+tests/extensions_api.lua
 tests/extensions_lazy.lua
 tests/file_marks.lua
 tests/files.lua
@@ -47,6 +48,7 @@ tests/flow.lua
 tests/folds.lua
 tests/fx.lua
 tests/graph_text.lua
+tests/graph_view.lua
 tests/guides.lua
 tests/guides_howto.lua
 tests/guides_projects.lua
