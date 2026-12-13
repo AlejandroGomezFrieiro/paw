@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-13T18:07:00Z'
+updated_date: '2026-12-13T19:17:00Z'
 labels:
   - agent:builder
   - ux
@@ -43,3 +44,11 @@ ADR 0170 (design: .orchestrator/reports/ROLL-MODES-DESIGN.md and architecture/de
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner tried the browser prototype of the roll modes and approved it ('precisely this'). Reference: /home/alejandro/custom_daw/.orchestrator/prototypes/roll-modes.html (keys, messages, stop-together, BS, C-u, dot, visual I/A, step). Match its behaviour; paw's own look and messages win where they differ.
+
+12-13 from TASK-787: return "GRAB" (short GRB) from the piano roll's view:mode_name().
+<!-- SECTION:NOTES:END -->

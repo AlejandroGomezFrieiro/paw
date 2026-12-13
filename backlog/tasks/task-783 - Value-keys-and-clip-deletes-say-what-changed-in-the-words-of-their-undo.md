@@ -4,6 +4,7 @@ title: Value keys and clip deletes say what changed, in the words of their undo
 status: To Do
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-13T19:02:00Z'
 labels:
   - agent:worker
   - ux
@@ -36,3 +37,9 @@ From the UI review of 12-13. + on a part gives no message; x on a clip says 'del
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: /home/alejandro/custom_daw/.orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
+<!-- SECTION:NOTES:END -->

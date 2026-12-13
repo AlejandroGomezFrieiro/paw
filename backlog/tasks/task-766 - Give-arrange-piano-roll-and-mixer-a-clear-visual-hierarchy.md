@@ -4,7 +4,7 @@ title: Give arrange, piano roll and mixer a clear visual hierarchy
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-13T19:17:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -55,4 +55,8 @@ Make the cursor, selection, beat, recording state and active split distinct with
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13 UI review (.orchestrator/reports/UI-REVIEW.md, captures kept in the task-ui-review worktree as the before set). Owner decisions 12-13: (1) off switches M S R I, pan C, 0 dB, in only on the cursor row; lit ones on every row; (2) dim the clips of muted and solo-silenced parts (about 60 % toward the background); (3) a red REC mode pill and a red playhead while recording, no blink; (4) key notation: VIM NOTATION EVERYWHERE, on screen too (<C-w>p, <Space>mm), against the review's advice; one notation in all hints, and a remapped key shows its new key; (6) a quieter piano keyboard in a dark theme.
+
+12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: /home/alejandro/custom_daw/.orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
+
+12-13 from TASK-787: put REC into paw.statusline.mode_name (it returns the name and the short name; the mode component and Modal.name read it).
 <!-- SECTION:NOTES:END -->
