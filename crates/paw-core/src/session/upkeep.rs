@@ -118,6 +118,24 @@ impl Upkeep for ClipJobs {
     }
 }
 
+/// The safety copies that jobs write.
+struct SafetyCopies;
+
+impl Upkeep for SafetyCopies {
+    fn name(&self) -> &'static str {
+        "safety_copies"
+    }
+    fn kind(&self) -> Woken {
+        Woken::SAFETY_COPIES
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.poll_safety_copies()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.safety_copies_agenda()
+    }
+}
+
 /// What the engine plays from the disk: a file heard on its own, read on
 /// a thread of its own, and the song, read ahead of the playhead.
 struct Playback;
@@ -256,8 +274,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 11] =
-    [&Takes, &Render, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 12] =
+    [&Takes, &Render, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &SafetyCopies, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a

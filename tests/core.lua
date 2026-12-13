@@ -416,9 +416,6 @@ test("unsaved work is copied aside, and offered again after a session that ended
     if f then f:close() end
     return f ~= nil
   end, "the project to be copied again", 60000)
-  -- An open question: a save at once after the copy was made has left
-  -- the copy behind. The test waits as it did before.
-  T.advance(150)
   paw.project.save(T.scratch .. "/kept.json")
   paw.flush()
   eq(io.open(mine), nil, "and removed once saved")

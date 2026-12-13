@@ -166,6 +166,10 @@ pub(crate) struct Task {
     ended: Sender<Ended>,
     /// Tells the main loop that the bake ended, or has sound to play.
     bell: Bell,
+    /// What it makes ([`Bake::what`]), for the error of a task that is lost.
+    what: String,
+    /// [`Task::end`] ran: the drop has nothing to say.
+    ended_by_work: bool,
 }
 
 struct Ended {
@@ -208,10 +212,29 @@ impl Task {
     }
 
     /// The bake ended: what it made, or why not.
-    pub(crate) fn end(self, result: Result<Made>) {
+    pub(crate) fn end(mut self, result: Result<Made>) {
+        self.ended_by_work = true;
+        self.send(result);
+    }
+
+    fn send(&self, result: Result<Made>) {
         // A scheduler that is gone wants nothing.
         let _ = self.ended.send(Ended { serial: self.serial, result });
         self.bell.ring();
+    }
+}
+
+/// A task that is dropped with no end (its work panicked, returned early,
+/// or was dropped in a queue) ends its bake with an error: each wait on
+/// the bake then ends, and the user reads what to do.
+impl Drop for Task {
+    fn drop(&mut self) {
+        if self.ended_by_work {
+            return;
+        }
+        let how = if std::thread::panicking() { "failed with an internal error" } else { "stopped before it finished" };
+        let what = &self.what;
+        self.send(Err(anyhow::anyhow!("{what} {how}: try again, and report it if it happens again")));
     }
 }
 
@@ -805,7 +828,7 @@ impl<K: Clone + Eq + Hash> Scheduler<K> {
         let bake = job.bake.clone().expect("a waiting bake has its bake");
         self.serial += 1;
         let shared = Arc::new(Shared::default());
-        let task = Task { shared: shared.clone(), serial: self.serial, ended: self.ended.0.clone(), bell: self.bell.clone() };
+        let task = Task { shared: shared.clone(), serial: self.serial, ended: self.ended.0.clone(), bell: self.bell.clone(), what: job.what.clone(), ended_by_work: false };
         let State::Waiting(since) = job.state else { unreachable!("only a waiting bake starts") };
         match bake.start(task, &self.workers) {
             Ok(()) => {
@@ -972,6 +995,77 @@ mod tests {
         assert!(bakes.wait_for_an_end(None));
         bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
         assert_eq!(bakes.status(&1), Status::Ready);
+    }
+
+    /// How a bake loses its task: it drops it, or its job panics.
+    #[derive(Clone, Copy)]
+    enum Loses {
+        Drop,
+        Panic,
+    }
+
+    struct Lost(Loses);
+
+    impl Bake for Lost {
+        fn lane(&self) -> Lane {
+            Lane::Native
+        }
+        fn what(&self) -> String {
+            "losing a task".into()
+        }
+        fn start(self: Arc<Self>, task: Task, jobs: &Jobs) -> Result<()> {
+            match self.0 {
+                Loses::Drop => drop(task),
+                Loses::Panic => {
+                    let _ = jobs.submit(crate::doorbell::Woken::BAKES, "test", move || {
+                        let _task = task;
+                        panic!("the work broke");
+                    })?;
+                }
+            }
+            Ok(())
+        }
+    }
+
+    fn stepped(bakes: &mut Scheduler<u32>) {
+        let waiter = crate::doorbell::Waiter::new().unwrap();
+        let jobs = Jobs::new(waiter.doorbell().clone(), crate::jobs::Mode::Stepped);
+        bakes.set_workers(waiter.doorbell().bell(crate::doorbell::Woken::BAKES), jobs);
+    }
+
+    #[test]
+    fn a_task_that_is_lost_ends_its_bake_with_an_error_so_the_wait_ends_and_the_next_bake_runs() {
+        for (loses, says) in [(Loses::Drop, "stopped before it finished"), (Loses::Panic, "failed with an internal error")] {
+            let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+            stepped(&mut bakes);
+            bakes.ask(&1, ScheduleTime::ZERO, move || Some(Arc::new(Lost(loses)) as Arc<dyn Bake>));
+            let wants = HashMap::from([(1, Priority::Export)]);
+            bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+            assert!(bakes.wait_for_an_end(Some(Duration::ZERO)), "the lost task ends the wait");
+            bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+            assert_eq!(bakes.status(&1), Status::Failed);
+            let why = bakes.rows().find_map(|row| row.error.map(str::to_owned)).expect("the bake has its error");
+            assert!(why.starts_with("losing a task ") && why.contains(says) && why.contains("try again"), "{why}");
+            bakes.ask(&2, ScheduleTime::ZERO, || Some(Arc::new(Quick) as Arc<dyn Bake>));
+            let wants = HashMap::from([(1, Priority::Export), (2, Priority::Export)]);
+            bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+            assert!(bakes.wait_for_an_end(None));
+            bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+            assert_eq!(bakes.status(&2), Status::Ready, "the next bake works");
+        }
+    }
+
+    #[test]
+    fn a_task_that_ended_says_nothing_more_when_it_is_dropped() {
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        let held = Arc::new(Hold::default());
+        let bake = held.clone();
+        bakes.ask(&1, ScheduleTime::ZERO, move || Some(bake as Arc<dyn Bake>));
+        let wants = HashMap::from([(1, Priority::Export)]);
+        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+        let task = held.0.lock().unwrap().pop().expect("the bake started");
+        task.end(Ok(Made::File("made.wav".into())));
+        assert_eq!(bakes.ended.1.try_iter().count(), 1, "one end, not two");
     }
 
     #[test]

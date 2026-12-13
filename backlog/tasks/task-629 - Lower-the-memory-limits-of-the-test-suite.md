@@ -4,6 +4,7 @@ title: Lower the memory limits of the test suite
 status: To Do
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-13T18:07:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -35,3 +36,9 @@ TASK-615 follow-up. PAW_TEST_MEMORY (4 GB) and PAW_SUITE_HEAVY (1.5 GB) go to th
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 from TASK-628: set PAW_TEST_MEMORY to 2 GB and PAW_SUITE_HEAVY to 1.1 GB now; to 500 MB after the export test is shortened (new ticket). Never below 1.5 GB for PAW_TEST_MEMORY (1.1 GB failed once on export).
+<!-- SECTION:NOTES:END -->

@@ -36,7 +36,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use actions::{Action, MixerMotion, Over, part_of, set_part, set_tick};
+pub(crate) use actions::{Action, MixerMotion, Over, off_master, part_of, set_part, set_tick};
 pub(crate) use boxes::{BoxAction, only as box_only};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, TimeCell, settle};
 pub(crate) use registers::{Change, Registers};

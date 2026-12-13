@@ -28,6 +28,9 @@ use super::typed::{Data, Many};
 pub(crate) struct Shape {
     pub native: Native,
     pub map: Rc<RowMap>,
+    /// The master after the last row: the `master` of the map in the
+    /// arrange view, and the master strip, which the mixer always draws.
+    master: Option<Id>,
 }
 
 impl Shape {
@@ -40,14 +43,15 @@ impl Shape {
         }
         let map = super::rows::row_map(sh, native.window);
         let normal = sh.view_state.borrow().mode() == Mode::Normal;
-        (normal || !map.moves_only()).then_some(Self { native, map })
+        let master = if native.mixer.is_some() { Some(sh.session.borrow().doc.project.master.id()) } else { map.master };
+        (normal || !map.moves_only()).then_some(Self { native, map, master })
     }
 
     /// The rows that a motion moves over: the lane rows count for a move
     /// of its own in normal mode, and a closed block is one row for a
     /// move of its own.
     fn over(&self, lanes: bool, stops: bool) -> Over<'_> {
-        Over { map: &self.map, lanes, stops }
+        Over { map: &self.map, lanes, stops, master: self.master }
     }
 }
 
@@ -288,11 +292,11 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     let cursor = sh.view_state.borrow().cursor();
     let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.moves_only()) else { return Operation::Key };
     let map = &shape.map;
-    let (region, off, on_in_place) = {
+    let (region, off, on_in_place, master) = {
         let session = sh.session.borrow();
         let project = &session.doc.project;
         let on_in_place = part_of(cursor, project).is_some_and(|part| map.in_place(part));
-        (region_of(target, typing, cursor, &shape, project), super::arrange::off_block(project, map, cursor), on_in_place)
+        (region_of(target, typing, cursor, &shape, project), super::arrange::off_block(project, map, cursor), on_in_place, project.master.id())
     };
     let region = match region {
         Ok(Some(region)) => region,
@@ -301,7 +305,7 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
         Err(()) => return Operation::Key,
     };
     let len = u32::try_from(map.parts.len()).unwrap_or(u32::MAX);
-    let on_master = map.master.is_some() && map.master == cursor.part;
+    let on_master = cursor.part == Some(master);
     let touches_in_place = on_in_place || region.parts(&map.parts).iter().any(|&part| map.in_place(part));
     match operator.operator() {
         Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
@@ -340,7 +344,7 @@ fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing) -> Operation
     let (region, first) = {
         let session = sh.session.borrow();
         let project = &session.doc.project;
-        let on_master = map.master.is_some() && map.master == cursor.part;
+        let on_master = cursor.part == Some(project.master.id());
         let Some(row) = row_of(cursor, map, project).filter(|_| !on_master) else { return Operation::Key };
         let states = sh.view_state.borrow();
         let set = states.selections().and_then(|sets| sets.open_at(&at.place)).filter(|set| set.view.as_deref() == Some(shape.native.view.as_str()));
@@ -446,10 +450,9 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
     }
     drop(keymap);
     let left: Vec<Id> = map.scope_parts.iter().copied().filter(|part| !parts.contains(part)).collect();
-    if let Some(part) = settle(region.r0, &left).or(map.master) {
-        set_part(&mut at, part);
-        super::view_state::put_cursor(sh, at);
-    }
+    let part = settle(region.r0, &left).unwrap_or_else(|| sh.session.borrow().doc.project.master.id());
+    set_part(&mut at, part);
+    super::view_state::put_cursor(sh, at);
     Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message, ..Done::default() }
 }
 

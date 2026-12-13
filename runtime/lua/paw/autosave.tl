@@ -12,6 +12,11 @@
 --- saved or thrown away with `:q!`, so that a second crash before the next
 --- copy loses nothing.
 ---
+--- The kernel captures the project on the turn of the timer and writes the
+--- copy in the background. It keeps the two copies before it
+--- (`<name>.1.json`, `<name>.2.json`), and a list of the copies reads only
+--- the note at the start of each file.
+---
 ---   paw.opt.autosave = 60     -- seconds between copies; 0 turns them off
 ---   :recover                  -- list what was left behind, and open one
 local api = require("paw.api")
@@ -34,8 +39,10 @@ end
 
 --- What `:recover` lists: a copy, a backup or a take. `path` is the
 --- project's file (nil when it was never saved), or the take's name.
+--- `older` holds the older copies of the same session, newest first.
 local record Choice
   file: string
+  older: {string}
   path: string
   name: string
   time: number
@@ -62,6 +69,7 @@ end
 local record Item
   text: string
   file: string
+  older: {string}
   as_path: string
   take: boolean
   offline: boolean
@@ -77,6 +85,7 @@ end
 --- How `recover` opens a copy.
 local record RecoverOptions
   as_path: string
+  older: {string}
   plugins_offline: boolean
   offline: {integer}
   force: boolean
@@ -120,6 +129,8 @@ local record M
   --- then: an id can belong to another process now. A test puts a fake in
   --- its place.
   alive: function(pid: integer, started?: integer): boolean
+  --- Wait until the copies that the kernel writes are on the disk.
+  wait: function()
   --- Send the events of the changes until now to their handlers:
   --- `paw.flush`, which paw/init.lua sets from a higher layer. Nil before
   --- the start.
@@ -134,7 +145,6 @@ local project_edits = api.project_get as function(key: string): integer
 
 local copied: integer
 local timer: integer
-local own: {string: boolean} = {}
 local source: string
 local refused = false
 
@@ -158,11 +168,13 @@ function M.file(): string
   return string.format("%s/%s-%08x-%s.json", M.dir, (name:gsub("[^%w%-_]", "_")), hash, env.session)
 end
 
---- Write a copy now, if the project changed after the last copy (or with
---- `force`, as when a take starts). Returns the written file, or nil.
+--- Write a copy now, if the project changed after the last copy, or the
+--- last copy failed (or with `force`, as when a take starts). Returns the
+--- file, or nil.
 function M.copy(force?: boolean): string
   local p = api.project_get()
-  if not force and (not paw.project.unsaved() or p.edits == copied) then
+  local due = p.edits ~= copied or api.project_backup_failing()
+  if not force and (not paw.project.unsaved() or not due) then
     return nil
   end
   -- Something being tried in a picker is not work to keep: the next copy has it if it stays.
@@ -170,31 +182,31 @@ function M.copy(force?: boolean): string
     return nil
   end
   local file = M.file()
-  if not own[file] and api.fs_exists(file) then
+  local queued = api.project_backup_queue(
+    file, {path = p.path, name = p.name, time = os.time(), pid = env.pid, session = env.session, started = env.started}
+  )
+  if not queued.queued then
     if not refused then
       paw.notify("a safety copy of another session is in the way, so none is written: " .. file, "error")
     end
     refused = true
     return nil
   end
-  api.project_backup(
-    file, {path = p.path, name = p.name, time = os.time(), pid = env.pid, session = env.session, started = env.started}
-  )
-  own[file] = true
   copied = p.edits
   return file
 end
 
+function M.wait()
+  api.project_backup_wait()
+end
+
 local function forget_own()
-  for file in pairs(own) do
-    os.remove(file)
-  end
-  own = {}
+  api.project_backup_forget()
 end
 
 local function retire_source()
   if source then
-    os.remove(source)
+    api.project_backup_remove(source)
   end
   source = nil
 end
@@ -214,36 +226,34 @@ local function ended(note: types.RecoveryNote): boolean
   return note.pid == env.pid or not M.alive(note.pid, note.started)
 end
 
---- The note of each safety copy in the folder, by its file, and the files
---- whose note cannot be read.
-local function notes(): {string: types.RecoveryNote}, {string}
-  local out: {string: types.RecoveryNote} = {}
-  local broken: {string} = {}
-  for _, entry in ipairs(api.read_dir(M.dir)) do
-    if not entry.is_dir and entry.name:match("%.json$") then
-      local file = M.dir .. "/" .. entry.name
-      local ok, note = pcall(api.project_backup_note, file)
-      if ok then
-        out[file] = note
-      else
-        broken[#broken + 1] = file
-      end
+--- Whether the open project was recovered from a copy of the group of
+--- `copy`.
+local function is_source(copy: types.SafetyCopy): boolean
+  if copy.file == source then
+    return true
+  end
+  for _, older in ipairs(copy.older) do
+    if older == source then
+      return true
     end
   end
-  return out, broken
+  return false
 end
 
---- The copies left by sessions that are gone, newest first. The copy of
---- the project that is open now is not one of them.
+--- The copies left by sessions that are gone, newest first: the newest
+--- copy of each session. The copies of the project that is open now are
+--- not among them.
 function M.left_behind(): {Choice}
   local out: {Choice} = {}
-  for file, note in pairs((notes())) do
-    if file ~= source and ended(note) then
+  for _, copy in ipairs(api.project_backup_list(M.dir).copies) do
+    local note = copy.note
+    if not is_source(copy) and ended(note) then
       out[#out + 1] = {
-        file = file,
+        file = copy.file,
+        older = copy.older,
         time = note.time or 0,
         path = note.path,
-        name = note.name or (file:match("([^/]+)$")),
+        name = note.name or (copy.file:match("([^/]+)$")),
       }
     end
   end
@@ -268,21 +278,45 @@ end
 --- Open a copy that a session left, as the project that it is a copy of.
 --- `opts.as_path` opens it under that file name (a `.bak`, which paw keeps).
 --- `opts.plugins_offline` opens it with all plugins offline, if a plugin
---- possibly stopped the session. The copy stays on the disk until the
---- project is saved or thrown away.
+--- possibly stopped the session. When the copy does not open, the copies
+--- in `opts.older` are tried in turn, and paw says which one opened. The
+--- copy stays on the disk until the project is saved or thrown away.
 function M.recover(file: string, opts?: RecoverOptions)
   opts = opts or {}
   if not paw.project.guard("recover", opts.force) then
     return
   end
-  local note = api.project_recover(
-    file, {as_path = opts.as_path, plugins_offline = opts.plugins_offline, offline = opts.offline}
-  )
+  local open = {as_path = opts.as_path, plugins_offline = opts.plugins_offline, offline = opts.offline}
+  local ok, note = pcall(api.project_recover, file, open) as (boolean, types.RecoveryNote)
+  local opened = file
+  local failed = (not ok) and tostring(note) or nil
+  for _, older in ipairs(opts.older or {}) do
+    if ok then
+      break
+    end
+    ok, note = pcall(api.project_recover, older, open) as (boolean, types.RecoveryNote)
+    opened = older
+  end
+  if not ok then
+    error(failed, 0)
+  end
   M.flush()
   copied = nil
   M.offered = nil
-  source = not opts.as_path and ended(note) and file or nil
-  paw.notify("recovered " .. (project_text("path") or "an unsaved project") .. ": save it to keep it")
+  source = not opts.as_path and ended(note) and opened or nil
+  local what = project_text("path") or "an unsaved project"
+  if opened ~= file then
+    paw.notify(
+      string.format(
+        "the newest safety copy of %s cannot be opened (%s); the one before it is open: save it to keep it",
+        what,
+        (failed:gsub("^[^:]*:%d+: ", ""))
+      ),
+      "warn"
+    )
+    return
+  end
+  paw.notify("recovered " .. what .. ": save it to keep it")
 end
 
 local function readable(file: string): boolean
@@ -301,9 +335,11 @@ function M.alternatives(path: string): {Alternative}
   if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
     path = (paw.files as Files).path((tostring(path):gsub("/+$", ""):gsub("/project%.toml$", ""))) .. "/project.toml"
   end
-  for file, note in pairs((notes())) do
-    local time = note.time or 0
-    if note.path == path and (not out[1] or time > out[1].time or (time == out[1].time and file < out[1].file)) then
+  for _, copy in ipairs(api.project_backup_list(M.dir).copies) do
+    local time, file = copy.note.time or 0, copy.file
+    if
+      copy.note.path == path and (not out[1] or time > out[1].time or (time == out[1].time and file < out[1].file))
+    then
       out[1] = {file = file, path = path, kind = "safety copy", time = time}
     end
   end
@@ -487,6 +523,13 @@ local function recording(e: kernel.Record)
 end
 events.on(kernel.transport_record, recording)
 
+--- A copy that could not be written leaves the copies before it as they
+--- were. The kernel sends the failure once, until a copy is written again.
+local function failed(e: kernel.SafetyCopyFailed)
+  paw.notify("the safety copy was not written, and the copy before it is kept: " .. e.error, "error")
+end
+events.on(kernel.safety_copy_failed, failed)
+
 --- At the end of the session: `:q!` throws the copies away, and so does a
 --- project with nothing unsaved. A session that ends with unsaved work in
 --- another way, such as its window being closed, keeps the latest copy.
@@ -499,6 +542,7 @@ local function exiting()
   elseif autosave_on() then
     messages.try(M.copy)
   end
+  M.wait()
 end
 events.on(events.exit, exiting)
 
@@ -563,12 +607,13 @@ local function items_of(list: {Choice}): {Item}
       item.name,
       where
     )
-    items[#items + 1] = {text = text, file = item.file, as_path = item.as_path, take = item.take}
+    items[#items + 1] = {text = text, file = item.file, older = item.older, as_path = item.as_path, take = item.take}
     -- A plugin may be what ended the session: the same, without them.
     if not item.take then
       items[#items + 1] = {
         text = text .. "  (plugins offline)",
         file = item.file,
+        older = item.older,
         as_path = item.as_path,
         offline = true,
       }
@@ -582,7 +627,9 @@ local function choose(item: Item, force: boolean)
     M.import_take(item.file)
     return
   end
-  M.recover(item.file, {as_path = item.as_path, plugins_offline = item.offline or false, force = force})
+  M.recover(
+    item.file, {as_path = item.as_path, older = item.older, plugins_offline = item.offline or false, force = force}
+  )
 end
 
 --- Show `list` to choose from: in the picker, or on a page without it.
@@ -632,7 +679,9 @@ paw.command(
       M.import_take(item.file)
       return
     end
-    M.recover(item.file, {as_path = item.as_path, plugins_offline = ctx.args[2] == "offline", force = force})
+    M.recover(
+      item.file, {as_path = item.as_path, older = item.older, plugins_offline = ctx.args[2] == "offline", force = force}
+    )
   end,
   {
     desc = "Open a project that a session which ended badly left unsaved: `recover`, `recover 1`, `recover 1 offline` (plugins offline)",
@@ -644,7 +693,7 @@ paw.project.allow_discard("recover")
 --- the newest and, with `pick`, the picker of them. Says how many copies
 --- cannot be read, and keeps them. Returns how many can be offered.
 function M.ask(pick: boolean): integer
-  local _, broken = notes()
+  local broken = api.project_backup_list(M.dir).broken
   if #broken > 0 then
     local count = #broken == 1 and "1 safety copy cannot be read"
       or string.format("%d safety copies cannot be read", #broken)

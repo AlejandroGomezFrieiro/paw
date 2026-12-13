@@ -73,6 +73,10 @@ pub(crate) struct Over<'a> {
     pub map: &'a RowMap,
     pub lanes: bool,
     pub stops: bool,
+    /// The master that a move down from the last row reaches: the
+    /// `master` of the map in the arrange view, the master strip in the
+    /// mixer, none where the view does not draw it.
+    pub master: Option<Id>,
 }
 
 /// Where an action put the cursor.
@@ -271,47 +275,78 @@ fn stops(lines: &[Row], stop: impl Fn(Id) -> Option<Id>) -> Vec<Row> {
     out
 }
 
+impl Over<'_> {
+    /// Whether the lane rows count: a move of its own asks for them and
+    /// the map has some.
+    fn counts_lanes(&self) -> bool {
+        self.lanes && self.map.rows.len() > self.map.parts.len()
+    }
+
+    /// The part whose row stands for `part` at the beat `beat`, when a
+    /// closed block is one row.
+    fn stop(&self, part: Id, beat: f64) -> Option<Id> {
+        if self.stops { self.map.stop(part, beat) } else { None }
+    }
+
+    /// The rows that a move by rows at the beat `beat` stops on, in order.
+    fn lines(&self, beat: f64) -> Vec<Row> {
+        let map = self.map;
+        let lines: Vec<Row> = if self.counts_lanes() { map.rows.clone() } else { map.parts.iter().map(|&part| Row { part, kind: RowKind::Part }).collect() };
+        if self.stops && !map.blocks.is_empty() { stops(&lines, |part| self.stop(part, beat)) } else { lines }
+    }
+}
+
+/// Put the cursor at the tick that the last move of time asked for, as a
+/// bound of the row before can have kept it from it (Vim's `curswant`).
+fn want_back(at: &mut Cursor, map: &RowMap) {
+    if at.want != at.tick {
+        at.tick = placed(at, bounded(at.want, map), map);
+    }
+}
+
 /// `paw.cursor.move_part`: `delta` rows down, onto the master after the
-/// last row. The lane rows count when `rows` says so and the map has
-/// some. A closed block at the cursor's beat is one row. Then the tick
-/// that the last move of time asked for. None when the cursor is on no
-/// row.
+/// last row when the window gives the master a row. The lane rows count
+/// when `rows` says so and the map has some. A closed block at the
+/// cursor's beat is one row. Then the tick that the last move of time
+/// asked for. None when the cursor is on no row.
 fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
     let map = rows.map;
-    let lanes = rows.lanes && map.rows.len() > map.parts.len();
-    let mut lines: Vec<Row> = if lanes { map.rows.clone() } else { map.parts.iter().map(|&part| Row { part, kind: RowKind::Part }).collect() };
     let beat = beat_of(at.tick);
-    let stop = |part| if rows.stops { map.stop(part, beat) } else { None };
-    if rows.stops && !map.blocks.is_empty() {
-        lines = stops(&lines, stop);
-    }
+    let lines = rows.lines(beat);
     if lines.is_empty() {
         return Some(());
     }
     let count = i64::try_from(lines.len()).ok()?;
     let here = at.part?;
-    let row = if map.master == Some(here) {
+    let row = if rows.master == Some(here) {
         count + 1
     } else {
         let mut on = *at;
-        if !lanes {
+        if !rows.counts_lanes() {
             set_part(&mut on, here);
         }
-        if let Some(part) = stop(here) {
+        if let Some(part) = rows.stop(here, beat) {
             set_part(&mut on, part);
         }
         i64::try_from(lines.iter().position(|row| on_row(&on, row))?).ok()? + 1
     };
     let to = row.saturating_add(delta);
     let index = usize::try_from(to.clamp(1, count) - 1).ok()?;
-    match map.master {
+    match rows.master {
         Some(master) if to > count => set_part(at, master),
         _ => set_row(at, lines[index]),
     }
-    if at.want != at.tick {
-        at.tick = placed(at, bounded(at.want, map), map);
-    }
+    want_back(at, map);
     Some(())
+}
+
+/// Move the cursor from the master to the row nearest to it, the last
+/// row, where `k` from the master goes: the window of `rows` gives the
+/// master no row. The cursor stays when the window has no row.
+pub(crate) fn off_master(at: &mut Cursor, rows: Over<'_>) {
+    let Some(&last) = rows.lines(beat_of(at.tick)).last() else { return };
+    set_row(at, last);
+    want_back(at, rows.map);
 }
 
 /// The part number `n` of `parts`, from 1, within the list.

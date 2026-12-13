@@ -4,7 +4,7 @@ title: Play, record and edit a first phrase with no manual
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-13T19:02:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -50,4 +50,6 @@ Walk the first session from the demo to a saved phrase. Surface the next action 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13 UI review (.orchestrator/reports/UI-REVIEW.md). Owner decisions 12-13: ? opens the grouped sheet (keys by idea) as the body, typing searches the full list, no description cut at 80 columns; the status line says 'no audio' for intended silent output (not 'null'), and 'audio failed · :audio' in red when the start failed; on an empty project the key bar offers only keys that can act (o, <Space>f:, ?, :help).
+
+12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: .orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
 <!-- SECTION:NOTES:END -->

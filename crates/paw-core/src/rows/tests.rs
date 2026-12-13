@@ -49,12 +49,14 @@ fn fold(kind: ScopeKind, id: Option<Id>, parts: Option<&[Id]>) -> Fold {
     Fold { kind, id, parts: parts.map(<[Id]>::to_vec), from: None, to: None, name: None, closed: Some(true) }
 }
 
-/// The view state of one window: its scope, its folds and the open rows.
+/// The view state of one window: its scope, its folds, the open rows,
+/// and whether its layout gives the master no row.
 #[derive(Default)]
 struct View {
     levels: Vec<ScopeLevel>,
     folds: Option<WindowFolds>,
     open: OpenRows,
+    hides_master: bool,
 }
 
 impl View {
@@ -63,7 +65,7 @@ impl View {
     }
 
     fn inputs<'a>(&'a self, project: &'a Project) -> Inputs<'a> {
-        Inputs { project, levels: &self.levels, folds: self.folds.as_ref(), open: &self.open }
+        Inputs { project, levels: &self.levels, folds: self.folds.as_ref(), open: &self.open, shows_master: !self.hides_master }
     }
 }
 
@@ -310,7 +312,7 @@ fn inside_the_block() -> View {
 fn the_map_is_built_again_only_when_its_inputs_change() {
     type Change = fn(&mut Project, &mut View, &mut u64);
     type Case = (&'static str, fn() -> View, Change, bool);
-    let cases: [Case; 15] = [
+    let cases: [Case; 16] = [
         ("nothing", open_rows, |_, _, _| {}, false),
         ("an edit of a clip of a plain part", open_rows, |p, _, _| edit(p, 2, |part| part.clips = vec![Arc::new(taken_clip(20))].into()), false),
         ("a new name of a part", open_rows, |p, _, _| edit(p, 4, |part| part.name = "Low".into()), false),
@@ -323,6 +325,7 @@ fn the_map_is_built_again_only_when_its_inputs_change() {
         ("an edit of the return row open in place", open_rows, |p, _, _| edit(p, 6, |part| part.clips = Vec::new().into()), true),
         ("a new master of the subproject open in place", open_rows, |p, _, _| edit_nest(p, |nest| nest.master = 12), true),
         ("an edit of a part that shows its take lanes", open_rows, |p, _, _| edit(p, 7, |part| part.name = "Solo".into()), true),
+        ("the layout gives the master no row", open_rows, |_, v, _| v.hides_master = true, true),
         ("a new part", open_rows, |p, _, _| p.parts.push(Arc::new(Part::new(8))), true),
         ("the block of the window moves", inside_the_block, |p, _, _| {
             edit(p, 6, |part| part.clips = vec![nest_clip(61, 10, 96.0, json!("master")), nest_clip(60, 10, 40.0, json!("master"))].into());

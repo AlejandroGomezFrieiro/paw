@@ -766,6 +766,18 @@ local record schema
     part: integer
   end
 
+  --- What `paw.api.project_backup_queue` did: whether the copy is queued,
+  --- and the cost of its capture on the turn, in milliseconds.
+  record BackupQueued
+    --- The time of the whole capture, the plugins included.
+    capture_ms: number
+    --- The time that the plugins took to give their states.
+    plugins_ms: number
+    --- False when a copy of another session has the name: nothing is
+    --- queued, and nothing is written over.
+    queued: boolean
+  end
+
   --- One bake, as `paw.api.bakes_list` gives it.
   record Bake
     error: string
@@ -1587,18 +1599,25 @@ local record schema
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
-  --- of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
-  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
+  --- of the mouse, text pasted (`kind` "paste"), the focus of the desktop
+  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained"),
+  --- or a new size of the terminal (`kind` "resize", with `width` and
+  --- `height`).
   record EventInput
     --- "left", "middle" or "right", or "" for a move or a scroll.
     button: string
+    --- The new height of the terminal of a resize, in cells.
+    height: integer
     --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
+    --- "scroll_left", "scroll_right", "paste", "focus_lost", "focus_gained"
+    --- or "resize".
     kind: string
     --- The modifiers held: "C", "A" and "S", in that order.
     mods: string
     --- The text of a paste.
     text: string
+    --- The new width of the terminal of a resize, in cells.
+    width: integer
     --- The column of the cell.
     x: integer
     --- The line of the cell.
@@ -4536,7 +4555,8 @@ local record schema
     --- The part whose row stands for each closed fold of parts, and the
     --- place of the fold (from 1).
     fold_rows: {FoldRow}
-    --- The part on the row after the last row (the master).
+    --- The master, on the row after the last row, when the layout of the
+    --- window gives it a row: none in a window too short for it.
     master: integer
     --- The subproject of the window, none for the song: the automatic
     --- marks of an operator go on it.
@@ -4619,6 +4639,23 @@ local record schema
     text: string
     to: number
     whole: boolean
+  end
+
+  --- The safety copies of a folder: each group once, and the files whose
+  --- note cannot be read.
+  record SafetyCopies
+    broken: {string}
+    copies: {SafetyCopy}
+  end
+
+  --- A group of generations in a folder of safety copies, as [`list`] gives it.
+  record SafetyCopy
+    --- The newest copy of the group whose note can be read.
+    file: string
+    --- The note of `file`.
+    note: RecoveryNote
+    --- The older copies of the group whose notes can be read, newest first.
+    older: {string}
   end
 
   --- A message of a built-in command, with its level.
@@ -5672,6 +5709,7 @@ local record schema
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
+    type BackupQueued = BackupQueued
     type Bake = Bake
     type BarsRow = BarsRow
     type BeatsRow = BeatsRow
@@ -5940,6 +5978,8 @@ local record schema
     type RowMapRead = RowMapRead
     type RulerAsk = RulerAsk
     type RulerMark = RulerMark
+    type SafetyCopies = SafetyCopies
+    type SafetyCopy = SafetyCopy
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

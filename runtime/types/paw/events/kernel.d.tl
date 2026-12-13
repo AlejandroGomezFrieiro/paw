@@ -133,6 +133,11 @@ local record kernel
       seconds: number
    end
 
+   record SafetyCopyFailed is Payload
+      file: string
+      error: string
+   end
+
    record BakeProgress is Payload
       running: integer
       waiting: integer
@@ -298,6 +303,7 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>
    clip_job: events.Event<ClipJobEnded>
