@@ -208,6 +208,9 @@ struct Inner {
     /// The count of [`Inner::callbacks`] at the last stall report: a
     /// callback gets one report, from the thread or from the end of the call.
     reported: AtomicU64,
+    /// The processor time in microseconds when the running callback began,
+    /// from [`Watchdog::watch`]: an upper bound of what a call in it used.
+    callback_cpu: AtomicU64,
 }
 
 /// The state of a watchdog and its thread, which the thread that runs Lua
@@ -449,10 +452,10 @@ pub(crate) struct KernelCall {
     entered: Option<Entered>,
 }
 
-/// The time on the wall and the processor time when a watched call began.
+/// The time on the wall when a watched call began, and the callback and
+/// turns around it. It reads no processor clock: that is a system call.
 struct Entered {
     wall: Instant,
-    cpu: u64,
     callback: u64,
     turns: u64,
 }
@@ -479,16 +482,11 @@ pub(crate) fn kernel_call(place: &'static &'static str) -> KernelCall {
         let was = link.inner.place.swap(pointer, Ordering::Relaxed);
         let watched = link.inner.stall.load(Ordering::Relaxed) != 0
             && (link.inner.deadline.load(Ordering::Relaxed) != 0 || link.inner.held.load(Ordering::Relaxed));
-        let entered = watched
-            .then(|| {
-                Some(Entered {
-                    wall: began(),
-                    cpu: link.micros()?,
-                    callback: link.inner.callbacks.load(Ordering::SeqCst),
-                    turns: link.inner.turns.load(Ordering::SeqCst),
-                })
-            })
-            .flatten();
+        let entered = watched.then(|| Entered {
+            wall: began(),
+            callback: link.inner.callbacks.load(Ordering::SeqCst),
+            turns: link.inner.turns.load(Ordering::SeqCst),
+        });
         KernelCall { was: Some(was), entered }
     })
 }
@@ -507,8 +505,10 @@ impl Drop for KernelCall {
     }
 }
 
-/// Report a call that stalled its callback ([`stalled_in_call`]) at its end,
-/// from its own record of the wall and of the processor time.
+/// Report a call that stalled its callback ([`stalled_in_call`]) at its end.
+/// The wall time is the call's own. The processor time is the most that the
+/// call can have used: all that the callback used since it began. The
+/// processor clock is read only for a call that waited the stall time.
 fn report_call_stall(link: &Link, entered: &Entered) {
     let inner = &link.inner;
     let wall = entered.wall.elapsed();
@@ -519,7 +519,8 @@ fn report_call_stall(link: &Link, entered: &Entered) {
     {
         return;
     }
-    let cpu = Duration::from_micros(link.micros().unwrap_or(entered.cpu).saturating_sub(entered.cpu));
+    let began = inner.callback_cpu.load(Ordering::SeqCst);
+    let cpu = Duration::from_micros(link.micros().unwrap_or(began).saturating_sub(began));
     if stalled_in_call(wall, cpu, stall) {
         report_stall(inner, wall);
     }
@@ -543,6 +544,7 @@ impl Watchdog {
             stopped: AtomicU64::new(u64::MAX),
             turns: AtomicU64::new(0),
             reported: AtomicU64::new(u64::MAX),
+            callback_cpu: AtomicU64::new(0),
         });
         let theirs = inner.clone();
         let handle = thread::Builder::new()
@@ -605,6 +607,7 @@ impl Watchdog {
         if let Some(name) = name {
             *self.link.name() = Arc::from(name);
             self.link.inner.callbacks.fetch_add(1, Ordering::SeqCst);
+            self.link.inner.callback_cpu.store(self.link.micros().unwrap_or(0), Ordering::SeqCst);
         } else if ms.is_none() && self.link.inner.held.load(Ordering::SeqCst) {
             let held = self.link.held_name().clone();
             *self.link.name() = held;
@@ -908,9 +911,9 @@ mod tests {
     /// A call that began `wall` ago, in a callback that started `callbacks`
     /// callbacks ago, with the processor time of now less `cpu_back`.
     fn call_since(link: &Link, wall: Duration, cpu_back: u64) -> Entered {
+        link.inner.callback_cpu.store(link.micros().expect("a clock").saturating_sub(cpu_back), Ordering::SeqCst);
         Entered {
             wall: began().checked_sub(wall).expect("the clock is older than the call"),
-            cpu: link.micros().expect("a clock").saturating_sub(cpu_back),
             callback: link.inner.callbacks.load(Ordering::SeqCst),
             turns: link.inner.turns.load(Ordering::SeqCst),
         }
