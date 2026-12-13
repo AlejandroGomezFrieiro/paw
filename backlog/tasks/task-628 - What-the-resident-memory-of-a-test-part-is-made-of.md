@@ -1,10 +1,10 @@
 ---
 id: TASK-628
 title: What the resident memory of a test part is made of
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-13T18:07:00Z'
+updated_date: '2026-12-13T19:48:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -43,4 +43,6 @@ TASK-615 follow-up. A full PAW_TEST_MEMLOG run after the Teal load change and pa
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13: measured (4b760149): table of the 12 heaviest parts in .orchestrator report TASK-628; Lua is small (largest live heap 71 MB); purge delay holds no real memory. Proposed: PAW_SUITE_HEAVY 1.1 GB now (max part 960 MB, spread 72), 500 MB after export.lua is shortened; PAW_TEST_MEMORY 2 GB (edge 1.1-1.2 GB; 1.1 GB failed once). Tooling: memlog VmData/VmPeak columns, tests/tools/memtable.py. Merge check queued.
+
+12-13: merged (orchestrator review, merge check all passed). Limits for 629: PAW_TEST_MEMORY 2 GB, PAW_SUITE_HEAVY 1.1 GB, then 500 MB after TASK-790.
 <!-- SECTION:NOTES:END -->
