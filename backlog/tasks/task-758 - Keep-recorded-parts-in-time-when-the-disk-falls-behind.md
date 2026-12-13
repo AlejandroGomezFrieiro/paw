@@ -1,10 +1,10 @@
 ---
 id: TASK-758
 title: Keep recorded parts in time when the disk falls behind
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:27:00Z'
-updated_date: '2026-12-13T08:47:00Z'
+updated_date: '2026-12-13T10:46:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -44,3 +44,9 @@ Capture advances the clock when a ring is full but the writer gets only samples.
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13: merged at 8b846e7ce7bd4b (review MERGE, merge check all passed, ADR 0167 accepted).
+<!-- SECTION:NOTES:END -->
