@@ -455,6 +455,7 @@ fn a_recovered_project_that_was_never_saved_comes_back_again_until_quit_without_
 paw.add_part({ name = "Idea" })
 paw.api.undo_checkpoint()
 paw.autosave.copy()
+paw.autosave.wait()
 print("ready")
 io.stdout:flush()
 io.read()
@@ -475,6 +476,24 @@ io.read()
     assert_eq!(printed(&third, "left"), ["1"], "the second crash left the same copy:\n{third}");
     assert_eq!(printed(&third, "parts"), ["Idea:-"], "which opens again:\n{third}");
     assert_eq!(copies(&dir), 0, ":q! throws the copy away");
+}
+
+#[test]
+fn a_session_that_ends_while_its_copy_is_written_leaves_the_whole_copy() {
+    let dir = scratch("end-during-copy");
+    let script = r#"
+paw.add_part({ name = "Written at the end" })
+paw.api.undo_checkpoint()
+print("queued", paw.autosave.copy() ~= nil)
+"#;
+    let out = run_to_end(&dir, script);
+    assert_eq!(printed(&out, "queued"), ["true"], "the copy waits for its job when the script ends:\n{out}");
+    let recovery = dir.join("xdg/state/paw/recovery");
+    let names: Vec<String> =
+        std::fs::read_dir(&recovery).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert!(names.len() == 1 && names[0].ends_with(".json"), "one copy and no file half written: {names:?}");
+    let text = std::fs::read_to_string(recovery.join(&names[0])).unwrap();
+    assert!(text.starts_with("{\"recovery\":") && text.contains("Written at the end"), "the whole copy");
 }
 
 /// Start the program with no script and type `keys`, as a person does at the

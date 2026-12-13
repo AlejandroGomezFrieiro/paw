@@ -4,7 +4,12 @@
 //! The layout: `{"recovery":<note>,"version":1,"project":...,"transport":...,"take":...}`.
 //! A copy written before the note came first has the same entries in
 //! another order. [`read_note`] reads both.
+//!
+//! A session keeps three generations of each copy ([`Generations`]):
+//! `<name>.json` is the newest, `<name>.1.json` and `<name>.2.json` the
+//! two before it. [`list`] gives each group of generations once.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufReader, Read};
@@ -120,6 +125,122 @@ pub(crate) fn read_note(path: &Path) -> Result<Option<RecoveryNote>> {
     Ok(older.recovery)
 }
 
+/// The files of one safety copy and the two copies before it, newest
+/// first: `song.json`, `song.1.json`, `song.2.json`. Each name ends in
+/// `.json`, and a name of a generation has no other dot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Generations([PathBuf; 3]);
+
+impl Generations {
+    /// The generations whose newest is `newest`.
+    pub(crate) fn of(newest: &Path) -> Self {
+        let stem = newest.with_extension("");
+        let older = |n: u8| {
+            let mut name = stem.clone().into_os_string();
+            name.push(format!(".{n}.json"));
+            PathBuf::from(name)
+        };
+        Self([newest.to_path_buf(), older(1), older(2)])
+    }
+
+    /// The generations that `file` is one of, and its place in them (0 is
+    /// the newest).
+    pub(crate) fn containing(file: &Path) -> (Self, usize) {
+        let stem = file.with_extension("");
+        let place = match stem.extension().and_then(|n| n.to_str()) {
+            Some("1") => 1,
+            Some("2") => 2,
+            _ => return (Self::of(file), 0),
+        };
+        (Self::of(&stem.with_extension("json")), place)
+    }
+
+    /// The newest file, the name of the group.
+    pub(crate) fn newest(&self) -> &Path {
+        &self.0[0]
+    }
+
+    /// Each file, newest first.
+    pub(crate) fn files(&self) -> &[PathBuf; 3] {
+        &self.0
+    }
+
+    /// Make `staged` the newest copy, and each copy one generation older.
+    /// The oldest goes. Each step is one rename, so a stop between two
+    /// steps leaves each copy that was there under one of the names.
+    pub(crate) fn publish(&self, staged: &Path) -> std::io::Result<()> {
+        let [newest, first, second] = &self.0;
+        for (from, to) in [(first, second), (newest, first)] {
+            match std::fs::rename(from, to) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
+                _ => {}
+            }
+        }
+        std::fs::rename(staged, newest)?;
+        crate::safe::sync_dir(&crate::safe::folder_of(newest));
+        Ok(())
+    }
+
+    /// Remove each generation. A file that is not there is no error.
+    pub(crate) fn remove(&self) {
+        for file in &self.0 {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
+/// A group of generations in a folder of safety copies, as [`list`] gives it.
+#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SafetyCopy")]
+pub(crate) struct Listed {
+    /// The newest copy of the group whose note can be read.
+    pub file: PathBuf,
+    /// The note of `file`.
+    pub note: RecoveryNote,
+    /// The older copies of the group whose notes can be read, newest first.
+    pub older: Vec<PathBuf>,
+}
+
+/// The safety copies of a folder: each group once, and the files whose
+/// note cannot be read.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SafetyCopies")]
+pub(crate) struct Listing {
+    pub copies: Vec<Listed>,
+    pub broken: Vec<PathBuf>,
+}
+
+/// The safety copies in `dir`, grouped by their generations, in the order
+/// of their names. Reads only the note of each file. A file that is not a
+/// safety copy is left out. A folder that is not there has none.
+pub(crate) fn list(dir: &Path) -> Listing {
+    let mut groups: BTreeMap<PathBuf, [Option<PathBuf>; 3]> = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "json") || entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let (generations, place) = Generations::containing(&path);
+        groups.entry(generations.newest().to_path_buf()).or_default()[place] = Some(path);
+    }
+    let mut listing = Listing::default();
+    for files in groups.into_values() {
+        let mut found: Option<Listed> = None;
+        for file in files.into_iter().flatten() {
+            match read_note(&file) {
+                Ok(Some(note)) => match &mut found {
+                    Some(listed) => listed.older.push(file),
+                    None => found = Some(Listed { file, note, older: Vec::new() }),
+                },
+                Ok(None) => {}
+                Err(_) => listing.broken.push(file),
+            }
+        }
+        listing.copies.extend(found);
+    }
+    listing
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,5 +315,51 @@ mod tests {
         std::fs::write(&path, "{ broken").unwrap();
         let Err(error) = read_note(&path) else { panic!("a broken file gave a note") };
         assert!(format!("{error:#}").contains("broken.json"), "{error:#}");
+    }
+
+    fn write_copy(path: &Path, note: &RecoveryNote) {
+        std::fs::write(path, bytes(note, &Project::default(), &Transport::default(), &Value::Null).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_list_gives_each_session_once_with_its_newest_copy_that_can_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        let timed = |time| RecoveryNote { time, ..note() };
+        write_copy(&at("song-1-aa.json"), &timed(3));
+        write_copy(&at("song-1-aa.1.json"), &timed(2));
+        write_copy(&at("song-1-aa.2.json"), &timed(1));
+        std::fs::write(at("song-2-bb.json"), "{ cut short").unwrap();
+        write_copy(&at("song-2-bb.1.json"), &timed(5));
+        std::fs::write(at("song-2-bb.json.tmp"), "a write that a stop cut").unwrap();
+        std::fs::write(at("legacy.json"), r#"{"project":{},"recovery":{"pid":7,"time":4},"version":1}"#).unwrap();
+        std::fs::write(at("notes.json"), r#"{"not":"a copy"}"#).unwrap();
+        let listing = list(dir.path());
+        let copies: Vec<(PathBuf, u64, Vec<PathBuf>)> =
+            listing.copies.into_iter().map(|c| (c.file, c.note.time, c.older)).collect();
+        assert_eq!(
+            copies,
+            [
+                (at("legacy.json"), 4, vec![]),
+                (at("song-1-aa.json"), 3, vec![at("song-1-aa.1.json"), at("song-1-aa.2.json")]),
+                (at("song-2-bb.1.json"), 5, vec![]),
+            ]
+        );
+        assert_eq!(listing.broken, [at("song-2-bb.json")], "the corrupt newest copy");
+        assert_eq!(list(&at("not there")), Listing::default());
+    }
+
+    #[test]
+    fn the_generations_of_a_copy_are_found_from_any_of_them() {
+        let newest = Path::new("/r/untitled-12-ab.json");
+        let generations = Generations::of(newest);
+        assert_eq!(
+            generations.files(),
+            &[newest.to_path_buf(), PathBuf::from("/r/untitled-12-ab.1.json"), PathBuf::from("/r/untitled-12-ab.2.json")]
+        );
+        for (place, file) in generations.files().iter().enumerate() {
+            assert_eq!(Generations::containing(file), (generations.clone(), place), "{}", file.display());
+        }
+        assert_eq!(Generations::containing(Path::new("/r/a.3.json")).1, 0, "only two older copies");
     }
 }

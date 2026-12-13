@@ -149,6 +149,7 @@ test("the copy that a project was recovered from stays until the project is save
     eq(part_names(), "Saved,Unsaved", row.what .. ": the copy opens")
     eq(paw.autosave.source(), copy, row.what .. ": and is the source of the project")
     local mine = paw.autosave.copy()
+    paw.autosave.wait()
     if row.error then T.expect_error(row.error) end
     T.keys(row.keys:format(T.scratch))
     paw.flush()
@@ -161,9 +162,11 @@ test("a save removes only the copies of this session and the copy that the proje
   local dir, path = changed_project("only-right")
   local older = left(dir, "song-older.json", path, DEAD, 50)
   local newer = left(dir, "song-newer.json", path, DEAD, 100)
+  local newer_before = left(dir, "song-newer.1.json", path, DEAD, 90)
   local running = left(dir, "song-running.json", path, LIVE, 200)
   local unnamed = left(dir, "song-12345678.json", path, DEAD, 10)
   local mine = paw.autosave.copy()
+  paw.autosave.wait()
   T.keys(":w<CR>")
   paw.flush()
   eq(exists(mine), false, "this session's copy goes")
@@ -173,7 +176,7 @@ test("a save removes only the copies of this session and the copy that the proje
   eq(paw.autosave.source(), newer, ":recover 1 is the newest copy that a session which ended left")
   T.keys(":w<CR>")
   paw.flush()
-  eq(exists(newer), false, "saving it removes the copy that it came from")
+  eq(exists(newer) or exists(newer_before), false, "saving it removes the copies of the session that it came from")
   eq(exists(older) and exists(running) and exists(unnamed), true, "and no other copy")
 end)
 
@@ -240,6 +243,68 @@ test("a copy is told by its session, as process ids repeat after a reboot", func
     "paw says so"
   )
   eq(T.read_file(in_the_way), text, "and stays as it was")
+end)
+
+--- The texts of the messages since `from` (an index of `paw.ui.messages()`).
+local function messages_since(from)
+  local texts = {}
+  for i, m in ipairs(paw.ui.messages()) do
+    if i > from then texts[#texts + 1] = m.text end
+  end
+  return texts
+end
+
+test("a safety copy that cannot be written is told once", function()
+  changed_project("full")
+  paw.flush()
+  paw.add_part({ name = "Copied" })
+  api.undo_checkpoint()
+  paw.opt.autosave = 1
+  local file = paw.autosave.file()
+  T.advance_until(function() return exists(file) end, "the first copy", 5000)
+  local first = T.read_file(file)
+  -- A folder where the copy is written first fails each write, as a full disk does.
+  os.execute("mkdir -p '" .. file .. ".tmp'")
+  local from = #paw.ui.messages()
+  for _, name in ipairs({ "Lost", "Lost again" }) do
+    paw.add_part({ name = name })
+    api.undo_checkpoint()
+    T.advance(1000)
+  end
+  local said = table.concat(messages_since(from), "\n")
+  eq(
+    select(2, said:gsub("the safety copy was not written, and the copy before it is kept: writing ", "")),
+    1,
+    "paw says it once: " .. said
+  )
+  eq(T.read_file(file), first, "the copy before stays as it was")
+  os.remove(file .. ".tmp")
+  paw.add_part({ name = "Written" })
+  api.undo_checkpoint()
+  T.advance_until(function() return T.read_file(file) ~= first end, "a copy once the disk takes it", 5000)
+  eq(T.read_file(file:gsub("%.json$", ".1.json")), first, "and the copy before it is the older one")
+end)
+
+test("a session whose newest copy is damaged recovers from the copy before it", function()
+  local dir, path = changed_project("damaged-newest")
+  local newest = left(dir, "song-1-aa.json", path, DEAD, 300)
+  local before = left(dir, "song-1-aa.1.json", path, DEAD, 200)
+  left(dir, "song-2-bb.json", path, DEAD, 100)
+  local text = T.read_file(newest)
+  T.write_file(newest, text:sub(1, text:find('"project"', 1, true) + 12))
+  paw.project.new()
+  eq(#paw.autosave.left_behind(), 2, "one line for each session")
+  local from = #paw.ui.messages()
+  T.keys(":recover 1<CR>")
+  eq(part_names(), "Saved,Unsaved", "the copy before it opens")
+  eq(
+    table.concat(messages_since(from), "\n"):find("the newest safety copy of " .. path .. " cannot be opened", 1, true)
+      ~= nil,
+    true,
+    "paw says which"
+  )
+  eq(paw.autosave.source(), before, "it is the source of the project")
+  eq(#paw.autosave.left_behind(), 1, "its session is not offered while it is open")
 end)
 
 -- Recording ------------------------------------------------------------------
@@ -315,15 +380,6 @@ test("starting to record with little room on the disk says how many minutes are 
     eq(found ~= nil, true, "a warning names the minutes left")
   end)
 end)
-
---- The texts of the messages since `from` (an index of `paw.ui.messages()`).
-local function messages_since(from)
-  local texts = {}
-  for i, m in ipairs(paw.ui.messages()) do
-    if i > from then texts[#texts + 1] = m.text end
-  end
-  return texts
-end
 
 --- Two armed parts, `mic` on input 1 and `room` on input 2, in a saved
 --- project in `dir`, with the cursor on `mic` at the start.

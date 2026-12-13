@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 
 use crate::model::{Id, Project};
-use crate::session::{OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, recovery_note};
+use crate::session::{BackupQueued, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_record, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
@@ -103,6 +103,43 @@ functions! {
     /// file keeps `note` under `recovery`, first in the file.
     fn project_backup(_, sh, path: String, note: Data<RecoveryNote>) -> () {
         sh.session.borrow_mut().project_backup(Path::new(&path), &note.0).lua()
+    }
+    /// Capture the project now, with the states of its plugins and the take
+    /// being recorded, and write it in the background as the safety copy
+    /// `path`, with `note` first in the file. The copy before it becomes
+    /// `<name>.1.json`, and the one before that `<name>.2.json`. A capture
+    /// that comes while a copy is written waits, and a later one takes its
+    /// place. `queued` is false, and nothing is written, when a copy that
+    /// this session did not write has one of these names. Also gives the
+    /// time of the capture. A copy that fails sends `safety_copy.failed`.
+    fn project_backup_queue(_, sh, path: String, note: Data<RecoveryNote>) -> BackupQueued {
+        Ok(sh.session.borrow_mut().project_backup_queue(Path::new(&path), note.0))
+    }
+    /// Remove each safety copy that `project_backup_queue` wrote in this
+    /// session, with its older copies. A copy that is still written is not
+    /// kept.
+    fn project_backup_forget(_, sh) -> () {
+        sh.session.borrow_mut().project_backup_forget();
+        Ok(())
+    }
+    /// Wait until the safety copies that `project_backup_queue` writes are
+    /// on the disk.
+    fn project_backup_wait(_, sh) -> () {
+        let _outside = crate::watchdog::outside();
+        sh.session.borrow_mut().project_backup_wait();
+        Ok(())
+    }
+    /// The safety copies in the folder `dir`, each with its note and its
+    /// older copies, and the files whose note cannot be read. Reads only
+    /// the note of each file.
+    fn project_backup_list(_, _sh, dir: String) -> SafetyCopyListing {
+        Ok(list_safety_copies(Path::new(&dir)))
+    }
+    /// Remove the safety copy `path` and the other copies of its group (the
+    /// newer and the older ones).
+    fn project_backup_remove(_, _sh, path: String) -> () {
+        Generations::containing(Path::new(&path)).0.remove();
+        Ok(())
     }
     /// The note of the safety copy at `path`, as `project_backup` wrote it,
     /// without the rest of the file. Nil for a file that is not a safety

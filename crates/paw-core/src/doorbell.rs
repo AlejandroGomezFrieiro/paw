@@ -52,6 +52,8 @@ bitflags::bitflags! {
         const CLIP_JOBS = 1 << 11;
         /// The job that writes the undo file ended: nothing to take in.
         const UNDO_FILE = 1 << 12;
+        /// A safety copy is written, or could not be.
+        const SAFETY_COPIES = 1 << 13;
     }
 }
 
@@ -66,7 +68,8 @@ impl Woken {
         .union(Self::RENDER)
         .union(Self::FILES)
         .union(Self::PREVIEW)
-        .union(Self::CLIP_JOBS);
+        .union(Self::CLIP_JOBS)
+        .union(Self::SAFETY_COPIES);
 }
 
 /// What a bell does to wake the loop.

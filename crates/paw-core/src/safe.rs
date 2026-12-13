@@ -36,14 +36,26 @@ pub(crate) fn side_files(path: &Path) -> [PathBuf; 3] {
 /// flush it to the disk, rename it over `path` and flush the directory.
 /// With `keep_backup`, the old contents are kept as `<path>.bak` first.
 pub(crate) fn write_file(path: &Path, bytes: &[u8], keep_backup: bool) -> Result<()> {
+    let tmp = stage(path, bytes)?;
+    if keep_backup && path.is_file() {
+        keep_previous(path).with_context(|| format!("keeping the previous {}", path.display()))?;
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err).with_context(|| format!("writing {}", path.display()));
+    }
+    sync_dir(&folder_of(path));
+    Ok(())
+}
+
+/// Write `bytes` to the temporary file of `path` and flush it to the disk,
+/// so that one rename makes it `path`. Gives the temporary file. A write
+/// that fails leaves no temporary file.
+pub(crate) fn stage(path: &Path, bytes: &[u8]) -> Result<PathBuf> {
     // An empty path would write `.tmp` into the current folder.
     if path.file_name().is_none() {
         bail!("a file needs a name, not the path \"{}\"", path.display());
     }
-    let dir = match path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
     let tmp = temp_path(path);
     let written = (|| -> std::io::Result<()> {
         let mut file = OpenOptions::new()
@@ -55,19 +67,18 @@ pub(crate) fn write_file(path: &Path, bytes: &[u8], keep_backup: bool) -> Result
         file.sync_all()
     })();
     if let Err(err) = written {
-        // Leave nothing half written behind; the old file is untouched.
         let _ = std::fs::remove_file(&tmp);
         return Err(err).with_context(|| format!("writing {}", tmp.display()));
     }
-    if keep_backup && path.is_file() {
-        keep_previous(path).with_context(|| format!("keeping the previous {}", path.display()))?;
+    Ok(tmp)
+}
+
+/// The folder that holds `path`: `.` for a bare name.
+pub(crate) fn folder_of(path: &Path) -> PathBuf {
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
     }
-    if let Err(err) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(err).with_context(|| format!("writing {}", path.display()));
-    }
-    sync_dir(&dir);
-    Ok(())
 }
 
 /// Make `<path>.bak` a copy of `path` as it is now. A hard link is instant

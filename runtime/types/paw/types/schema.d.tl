@@ -647,6 +647,12 @@ local record schema
     part: integer
   end
 
+  record BackupQueued
+    capture_ms: number
+    plugins_ms: number
+    queued: boolean
+  end
+
   record Bake
     error: string
     kept: boolean
@@ -2993,6 +2999,17 @@ local record schema
     whole: boolean
   end
 
+  record SafetyCopies
+    broken: {string}
+    copies: {SafetyCopy}
+  end
+
+  record SafetyCopy
+    file: string
+    note: RecoveryNote
+    older: {string}
+  end
+
   record Said
     level: NotifyLevel
     text: string
@@ -3689,6 +3706,7 @@ local record schema
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
+    type BackupQueued = BackupQueued
     type Bake = Bake
     type BarsRow = BarsRow
     type BeatsRow = BeatsRow
@@ -3957,6 +3975,8 @@ local record schema
     type RowMapRead = RowMapRead
     type RulerAsk = RulerAsk
     type RulerMark = RulerMark
+    type SafetyCopies = SafetyCopies
+    type SafetyCopy = SafetyCopy
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode
