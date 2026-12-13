@@ -49,11 +49,10 @@ names.
    and Enter.
    - The clip has a snare on beats 2 and 4.
 4. Press `4k` (up to F#2) and `0` (the start of the clip).
-5. Press `i`. Then press `<Space>` and `l` seven times, and press
-   `<Esc>`.
-   - In insert mode, `i` draws a note one step long, `<Space>` keeps
-     the note and leaves a rest of one step, and `l` draws the next note
-     one step long. paw says `wrote 8 notes`,
+5. Press `i`. Then press `<Space>` seven times, and press `<Esc>`.
+   - In insert mode, `i` draws a note one step long, and `<Space>` keeps
+     the note, leaves a rest of one step, and starts the next note one
+     step long. paw says `wrote 8 notes`,
      which is a hi-hat on each eighth note.
 6. Press `<C-w>p` to return to the arrange view.
    - `<C-w>p` returns to the window that had the keys before. The clip
@@ -78,9 +77,10 @@ changes the project is one undo step.
 5. Press `16l`, then Enter.
    - The A2 is one bar long. Enter keeps it and starts the next note where
      the A2 ends.
-6. Draw the next three notes. Press `4-` and `16l`, then Enter. Press `7+`
-   and `16l`, then Enter. Press `5-` and `16l`, then `<Esc>`.
-   - The bass plays A2, F2, C3 and G2, one bar each.
+6. Draw the next three notes. Press `4-` and `15l`, then Enter. Press `7+`
+   and `15l`, then Enter. Press `5-` and `15l`, then `<Esc>`.
+   - The next note after Enter is one step long, so `15l` makes it one bar.
+     The bass plays A2, F2, C3 and G2, one bar each.
 7. Press `<C-w>p` to return to the arrange view.
 
 ## Make the chords
@@ -93,11 +93,11 @@ changes the project is one undo step.
      chord of the key, which is A minor in C major. Then `16l` makes the
      whole chord one bar long, and Enter keeps it.
 5. Draw the next chords, and press Enter after each chord:
-   - F: `c`, type `IV6`, Enter, `16l`. The `6` puts the third, A, at the
+   - F: `c`, type `IV6`, Enter, `15l`. The `6` puts the third, A, at the
      bottom.
-   - C: `c`, type `I64`, Enter, `16l`. The `64` puts the fifth, G, at the
+   - C: `c`, type `I64`, Enter, `15l`. The `64` puts the fifth, G, at the
      bottom.
-   - G: `c`, type `V`, Enter, `16l`. After this last chord, press `<Esc>`
+   - G: `c`, type `V`, Enter, `15l`. After this last chord, press `<Esc>`
      instead of Enter.
 6. Press `<C-w>p`.
    - The Keys part has four chords, which are Am, F, C and G.

@@ -80,6 +80,9 @@ local NEW_LENGTH = {
   { length = 0.5, keys = "i<Esc>", want = "60@0+0.5" },
   { length = 0.5, keys = "3i<Esc>", want = "60@0+1.5" },
   { notes = { { pitch = 60, start = 0.5, length = 1 } }, keys = "8i<Esc>", want = "60@0+0.5 60@0.5+1" },
+  { keys = "i<CR><Esc>", want = "60@0+0.25 60@0.25+0.25" },
+  { keys = "i<CR>4l<Esc>", want = "60@0+0.25 60@0.25+1.25" },
+  { keys = "i<Space>l<Esc>", want = "60@0+0.25 60@0.5+0.5" },
   { keys = "ix<Esc>", want = "" },
   { keys = "i<C-u><Esc>", want = "" },
   { keys = "I<Esc>", want = "" },
@@ -118,9 +121,9 @@ local DRAWN = {
   { keys = "ilK<C-x><Esc>", want = "71@0+0.5" },
   { keys = "ilrarf#<Esc>", want = "54@0+0.5" },
   { keys = "il]<Esc>", want = "60@0+0.5", velocity = 110 },
-  { keys = "il<CR>2+2l<Space>2+4l<Esc>", want = "60@0+0.5 62@0.5+0.5 64@1.25+1" },
+  { keys = "il<CR>2+l<Space>2+3l<Esc>", want = "60@0+0.5 62@0.5+0.5 64@1.25+1" },
   { at = { 72, 3 }, keys = "$il<CR>2+<BS>l<Esc>", want = "72@4+0.75", length = 8 },
-  { at = { 60, 3 }, keys = "il<CR>2+4l<Space>+2l<Esc>", want = "60@3+0.5 62@3.5+1 63@4.75+0.5", length = 8 },
+  { at = { 60, 3 }, keys = "il<CR>2+3l<Space>+l<Esc>", want = "60@3+0.5 62@3.5+1 63@4.75+0.5", length = 8 },
   { notes = ONE, keys = "il<Esc>", want = "60@0.25+0.75" },
   { notes = ONE, keys = "ah<Esc>", want = "60@0+0.75" },
   { notes = ONE, keys = "ehh<Esc>", want = "60@0+1", same = true },
@@ -130,7 +133,7 @@ local DRAWN = {
   { notes = TWO_C, keys = "i<CR>l<Esc>", want = "60@0+0.5 60@0.75+0.25" },
   { notes = TWO_C, keys = "a4lx<Esc>", want = "60@0.5+0.5" },
   {
-    before = "il<CR>4+2l<Esc>",
+    before = "il<CR>4+l<Esc>",
     at = { 67, 2 },
     keys = ".",
     want = "60@0+0.5 64@0.5+0.5 67@2+0.5 71@2.5+0.5",
@@ -138,7 +141,7 @@ local DRAWN = {
   { notes = { { pitch = 60, start = 0, length = 0.5 } }, keys = "a2l<Esc>", want = "60@0+1" },
   { at = { 72, 2 }, keys = "a<Esc>", want = "72@2.25+0.25" },
   { keys = "icCmaj7<CR>l<Esc>", want = "60@0+0.5 64@0+0.5 67@0+0.5 71@0+0.5" },
-  { keys = "i4c<CR>3l<CR>2l<Esc>", want = "60@0+1 64@0+1 67@0+1 71@0+1 60@1+0.5" },
+  { keys = "i4c<CR>3l<CR>l<Esc>", want = "60@0+1 64@0+1 67@0+1 71@0+1 60@1+0.5" },
   { keys = "iCC<CR>3l<Esc>", want = "60@0+1 64@0.0625+0.9375 67@0.125+0.875" },
   { keys = "i2CC<CR>3l<Esc>", want = "67@0+1 64@0.125+0.875 60@0.25+0.75", strum_dir = "down" },
   { keys = "iCC down @2<CR>3l<Esc>", want = "67@0+1 64@0.125+0.875 60@0.25+0.75" },
@@ -344,7 +347,7 @@ test(
     local kept = cell(0.5, 62)
     eq(kept.fg ~= palette.insert and kept.bg ~= note.bg, true, "a note kept no longer looks like the one being drawn")
     typed("<Esc>")
-    eq(melody(clip), "62@0+1", "it is written")
+    eq(melody(clip), "62@0+1 62@1+0.25", "it is written")
     eq(cell(0.5, 62).bg, kept.bg, "and looks as it did when kept: what was seen is what is written")
   end
 )
@@ -397,8 +400,8 @@ test(
     typed("<CR>mkD minor<CR>")
     eq(paw.harmony.key_changes()[1].key, "D minor", "mk: a key change from the pencil")
     typed("rgc<CR>")
-    eq(select(2, draw.text()), "55@1+0 58@1+0 62@1+0", "the chords after it are of that key: G minor on G")
-    typed("4lms6/8<CR>m'Verse<CR>")
+    eq(select(2, draw.text()), "55@1+0.25 58@1+0.25 62@1+0.25", "the chords after it are of that key: G minor on G")
+    typed("3lms6/8<CR>m'Verse<CR>")
     eq(
       select(1, paw.tempo.signature_at(4)) .. "/" .. select(2, paw.tempo.signature_at(4)),
       "6/8",
@@ -445,16 +448,16 @@ end)
 test("pencil: Ctrl-n and Ctrl-p suggest what comes next in place, Enter takes it, Ctrl-e puts back", function()
   local clip = empty()
   typed("i3l<CR><C-n>")
-  eq(select(2, draw.text()), "62@1+0", "after a note, the next note of the key")
+  eq(select(2, draw.text()), "62@1+0.25", "after a note, the next note of the key")
   typed("<C-n><C-p>")
-  eq(select(2, draw.text()), "62@1+0", "Ctrl-p the suggestion before")
+  eq(select(2, draw.text()), "62@1+0.25", "Ctrl-p the suggestion before")
   typed("<C-e>")
-  eq(select(2, draw.text()), "60@1+0", "Ctrl-e puts back what was there")
+  eq(select(2, draw.text()), "60@1+0.25", "Ctrl-e puts back what was there")
   typed("<C-n><CR>")
-  eq(select(2, draw.text()), "62@1+0", "Enter takes it, and stays")
-  typed("4l<CR>c<CR>4l<CR><C-n>")
-  eq(select(2, draw.text()), "67@3+0 71@3+0 74@3+0", "after a chord, the chord that often follows: V after ii")
-  typed("4l<Esc>")
+  eq(select(2, draw.text()), "62@1+0.25", "Enter takes it, and stays")
+  typed("3l<CR>c<CR>3l<CR><C-n>")
+  eq(select(2, draw.text()), "67@3+0.25 71@3+0.25 74@3+0.25", "after a chord, the chord that often follows: V after ii")
+  typed("3l<Esc>")
   eq(melody(clip), "60@0+1 62@1+1 62@2+1 65@2+1 69@2+1 67@3+1 71@3+1 74@3+1", "written")
 end)
 

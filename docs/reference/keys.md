@@ -233,7 +233,7 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `e` and a kind | a controller at the note: `em` modulation, `ee` expression, `eb` breath, `es` sustain, `e` and a number any; a count first is the value: `100em` |
 | `<C-n>` `<C-p>` `<C-e>` | suggest the next note or chord in place, the one before; put back |
 | `m` and a kind | a mark of the song at the note: `mk` a key change, `mt` a tempo, `ms` a time signature, `mr` a region to the end of the note, `m'` a mark with a name |
-| `<CR>` | keep it, draw the next where it ends (a note that starts there is taken) |
+| `<CR>` | keep it, draw the next where it ends, one note length long (a note that starts there is taken) |
 | `<Space>` | keep it, draw the next after a step's rest |
 | `.` | keep it, draw it again after it (a count: more times) |
 | `x` | erase the note (a note of the clip goes at `<Esc>`) |

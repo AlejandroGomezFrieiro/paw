@@ -815,7 +815,7 @@ end
 
 --- Keep the notes and go on. "legato" starts the next note at the end,
 --- "rest" a step (the note length, or count steps) after it; a note of the clip that starts
---- there is taken up. "chord" draws another note at the same start and as
+--- there is taken up, and a new note has one note length (none in step input). "chord" draws another note at the same start and as
 --- long (`chord`'s count stacks).
 function M.next(how: string)
   if session and session.suggest and how == "legato" then
@@ -835,7 +835,7 @@ function M.next(how: string)
     session.pen[1].bend, session.pen[1].bent = nil, nil
     return place()
   end
-  take(finish_of(d) + (how == "rest" and n * roll():step_length() or 0), d.pitch, "next")
+  take(finish_of(d) + (how == "rest" and n * roll():step_length() or 0), d.pitch, "next", not session.step and 1 or nil)
   place()
 end
 

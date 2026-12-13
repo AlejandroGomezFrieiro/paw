@@ -299,7 +299,7 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `Ctrl-e` | Puts back the note from before the suggestions. |
 | `m` and a kind | Puts a mark of the song at the note (see [Marks of the song](#marks-of-the-song)). |
 | `[` `]` | Change the velocity of the note and of the notes after it. |
-| `Enter` | Keeps the note, and draws the next one where it ends (legato). When a note starts there, the pencil takes it. |
+| `Enter` | Keeps the note, and draws the next one where it ends (legato). The next note has one note length of the roll, like a note of `i`, so `i` `Enter` `4l` gives a second note of five steps. When a note starts there, the pencil takes it. |
 | `Space` | Keeps the note, and draws the next one a step after it ends, with a rest between (`3 Space` three steps). A step is the note length of the roll, or a grid step when it has none. |
 | `.` | Keeps the note or the chord, and draws it again after it. A count goes first: `3.`. |
 | `x` | Erases the note. A note of the clip goes when insert mode ends. |

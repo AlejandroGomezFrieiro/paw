@@ -104,11 +104,11 @@ cursor, as Vim repeats an insert.]],
       hint = "Counts work as in normal mode, so `3l` is `l` three times. `h` moves one step back.",
     },
     {
-      say = "`<CR>` keeps the note and starts the next note at its end. Press `<CR>`, `2-` (F), `4l`, `<CR>`, `-` (E) and `4l`.",
-      keys = { "<CR>", "2-", "4l", "<CR>", "-", "4l" },
+      say = "`<CR>` keeps the note and starts the next note at its end. Press `<CR>`, `2-` (F), `3l`, `<CR>`, `-` (E) and `3l`.",
+      keys = { "<CR>", "2-", "3l", "<CR>", "-", "3l" },
       check = function() return paw.roll_draw.text() == "67@1+1 65@2+1" and select(2, paw.roll_draw.text()) == "64@3+1" end,
       done = "paw keeps G and F, and you now draw an E.",
-      hint = "The note that `<CR>` starts has no length yet, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.",
+      hint = "The note that `<CR>` starts is one step long, and `3l` makes it one beat long. `<BS>` removes the last note that you kept.",
     },
     {
       say = "`<Esc>` writes the notes that you drew and leaves insert mode. Press `<Esc>`.",
@@ -132,8 +132,8 @@ cursor, as Vim repeats an insert.]],
       done = "C, E and G show in green, and the keys of insert mode now change the whole chord as one note. To get another chord, type a symbol, e.g., `V7` or `Am`.",
     },
     {
-      say = "`<CR>` keeps the chord and continues after it. `K` and `J` move one octave. Press `<CR>`, `J` (the C below), `4l` and `<Esc>`.",
-      keys = { "<CR>", "J", "4l", "<Esc>" },
+      say = "`<CR>` keeps the chord and continues after it. `K` and `J` move one octave. Press `<CR>`, `J` (the C below), `3l` and `<Esc>`.",
+      keys = { "<CR>", "J", "3l", "<Esc>" },
       check = function(_, look)
         local m = look.melody(look.clip("Piano"))
         return paw.keymap.mode == "n"
