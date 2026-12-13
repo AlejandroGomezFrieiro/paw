@@ -1388,17 +1388,21 @@ operator(
     if #all == 0 and #ids == 0 then
       return paw.notify("nothing here to bypass", "warn")
     end
+    local branches: {integer} = {}
+    for _, id in ipairs(ids) do
+      if is_branch(view:places()[id]) then
+        branches[#branches + 1] = id
+      end
+    end
     local any_on = false
     for _, id in ipairs(all) do
       any_on = any_on or not api.device_get(id).bypass
     end
-    for _, id in ipairs(ids) do
-      local place = view:places()[id]
-      if is_branch(place) then
-        local muted = paw.chain.find(api.chain_get(owner()), id).branch.mute
-        any_on = any_on or not muted
-        api.chain_set(owner(), id, {mute = not muted})
-      end
+    for _, id in ipairs(branches) do
+      any_on = any_on or not paw.chain.find(api.chain_get(owner()), id).branch.mute
+    end
+    for _, id in ipairs(branches) do
+      api.chain_set(owner(), id, {mute = any_on})
     end
     for _, id in ipairs(all) do
       api.device_set(id, {bypass = any_on})
