@@ -4,10 +4,10 @@ title: Node, device and CPU meters for the devices view
 status: To Do
 assignee: []
 created_date: '2026-11-23T23:40:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:worker
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-280
 priority: low
@@ -41,4 +41,6 @@ From G2 (TASK-280). G2 added Rust readers only (Shared::device_peak, device_time
 
 <!-- SECTION:NOTES:BEGIN -->
 G3 took the minimum: paw.chain.meters(owner) gives latency ms, peaks by id, device time ns. The rest stays here.
+
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
 <!-- SECTION:NOTES:END -->

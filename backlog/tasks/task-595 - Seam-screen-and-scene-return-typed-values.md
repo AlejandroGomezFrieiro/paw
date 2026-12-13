@@ -4,11 +4,11 @@ title: 'Seam: screen and scene return typed values'
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:44:00Z'
-updated_date: '2026-12-06T07:59:00Z'
+updated_date: '2026-12-13T13:31:00Z'
 labels:
   - agent:builder
   - architecture
-milestone: m-22
+milestone: m-18
 dependencies: []
 ordinal: 863000
 ---
@@ -35,4 +35,6 @@ The pattern of TASK-561 and TASK-562 (ADR 0118): each function of the area in a 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06: do not type the screen functions that TASK-644 to TASK-648 remove (ADR 0127).
+
+12-13 owner: m-22 keeps only the work of the API lock; this moves to m-18 unless it blocks a contract change.
 <!-- SECTION:NOTES:END -->

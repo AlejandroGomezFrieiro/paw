@@ -4,11 +4,11 @@ title: A bake task that is dropped with no end ends its bake with an error
 status: To Do
 assignee: []
 created_date: '2026-12-01T18:03:00Z'
-updated_date: '2026-12-01T19:00:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
   - bug
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: low
 ordinal: 842000
@@ -41,4 +41,6 @@ Follow-up of TASK-550: bake_render_wait waits with no limit; a bake whose work p
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01 PO: covers the open part of the old TASK-539 (a wait with no limit).
+
+12-13 owner: moved into m-25 by the stability audit.
 <!-- SECTION:NOTES:END -->

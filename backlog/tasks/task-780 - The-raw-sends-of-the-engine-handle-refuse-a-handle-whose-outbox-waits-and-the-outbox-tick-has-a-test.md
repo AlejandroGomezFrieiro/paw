@@ -6,10 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-13T10:25:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:worker
   - engine
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: low
 ordinal: 1035000
@@ -38,3 +39,11 @@ From the review of the full engine queue work (12-13). EngineHandle::try_send an
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: moved into m-25 by the stability audit.
+
+Do together with TASK-779 in one worker branch.
+<!-- SECTION:NOTES:END -->

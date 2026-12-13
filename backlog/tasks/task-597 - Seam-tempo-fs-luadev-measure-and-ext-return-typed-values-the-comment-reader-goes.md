@@ -6,11 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-02T07:44:00Z'
-updated_date: '2026-12-02T07:49:00Z'
+updated_date: '2026-12-13T13:31:00Z'
 labels:
   - agent:builder
   - architecture
-milestone: m-22
+milestone: m-18
 dependencies:
   - TASK-596
 ordinal: 865000
@@ -38,4 +38,6 @@ The pattern of TASK-561 and TASK-562 (ADR 0118): each function of the area in a 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-02, from the review of the TASK-562 part: BakeRow state and why are &'static str with x-teal to hand enums in base.tl (use Rust enums, ADR 0118 decision 1); tools/apidoc/read/rust.tl kernel_functions reads API_DIR with its own loop (use api_files()); section_get copies the bytes into a Vec before the Lua string; OpenOpts.as_path is accepted by project_load with no effect; the api_schema.rs test checks 3 derived structs only (also the hand schemas NoteNames, LiveAttr, or a walk of all Signature results); doc comments with rustdoc links reach schema.tl and api_schema.json, which are text for MCP users.
+
+12-13 owner: m-22 keeps only the work of the API lock; this moves to m-18 unless it blocks a contract change.
 <!-- SECTION:NOTES:END -->

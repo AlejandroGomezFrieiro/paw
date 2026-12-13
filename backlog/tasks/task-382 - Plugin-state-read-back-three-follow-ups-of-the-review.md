@@ -4,12 +4,12 @@ title: 'Plugin state read back: three follow-ups of the review'
 status: To Do
 assignee: []
 created_date: '2026-11-24T16:31:00Z'
-updated_date: '2026-12-06T19:54:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - engine
   - test
   - agent:worker
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: low
 ordinal: 693000
@@ -40,4 +40,6 @@ From the Opus review of the stepped-plugins branch (ADR 0040).
 
 <!-- SECTION:NOTES:BEGIN -->
 Milestone moved from m-6 to m-18: these are follow-ups of a review and they do not gate the release.
+
+12-13 owner: moved into m-25 by the stability audit.
 <!-- SECTION:NOTES:END -->

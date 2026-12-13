@@ -4,12 +4,12 @@ title: WebAssembly devices
 status: To Do
 assignee: []
 created_date: '2026-11-21T18:33:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - wasm
   - extensions
   - engine
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-97
 priority: medium
@@ -40,4 +40,6 @@ Devices (audio effects/instruments) written in any language that compiles to Web
 Owner 2026-11-22 accepted the review's recommendations: see 'Owner decisions' at the end of backlog/docs/designs/architecture-review.md.
 
 Product owner review 2026-11-22: depends on TASK-97 (DeviceProvider), as the review says (do TASK-97 before TASK-1).
+
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
 <!-- SECTION:NOTES:END -->

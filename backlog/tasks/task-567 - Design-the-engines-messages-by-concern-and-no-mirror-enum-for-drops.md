@@ -4,10 +4,11 @@ title: 'Design: the engine''s messages by concern, and no mirror enum for drops'
 status: To Do
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
   - architecture
-milestone: m-22
+milestone: m-18
 dependencies: []
 priority: low
 ordinal: 835000
@@ -36,3 +37,9 @@ Candidate 5 of the review, design first with a benchmark: Msg (paw-engine/src/en
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: m-22 keeps only the work of the API lock; this moves to m-18 unless it blocks a contract change.
+<!-- SECTION:NOTES:END -->

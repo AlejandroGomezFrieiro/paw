@@ -4,7 +4,7 @@ title: Write safety copies in the background and keep three good generations
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-13T10:47:00Z'
+updated_date: '2026-12-13T13:27:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -12,7 +12,6 @@ labels:
 milestone: m-25
 dependencies:
   - TASK-759
-  - TASK-760
 references:
   - runtime/lua/paw/autosave.lua
   - crates/paw-core/src/session/project.rs
@@ -51,4 +50,6 @@ Capture a consistent edit revision with plugin state and the active take. Measur
 
 <!-- SECTION:NOTES:BEGIN -->
 From 759 (12-13): generation files <file>.<n>.json also end in .json, so the list must group them by session. Never remove the open recovery source (paw.autosave.source()). paw.api.project_backup_note reads only the note.
+
+PO 12-13: dropped the dependency on TASK-760. The owner puts safety first, and AC 4 here takes its own key latency baseline (before and after the change, same song, same keys). TASK-760 stays a separate bench ticket and may reuse this baseline.
 <!-- SECTION:NOTES:END -->

@@ -6,10 +6,10 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:38:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-301
 priority: medium
@@ -64,4 +64,6 @@ Owner 2026-11-22 accepted the review's recommendations: see 'Owner decisions' at
 Board review 2026-11-23: still open (Registry keeps its Option<Rc<dyn Fn>> hooks). Priority medium: m-10 comes after m-2, m-3 and m-12 (owner focus). It is high again when the WebAssembly devices (TASK-1) start.
 
 PO 2026-11-23 (plan V2 bundles): Part of WA. The kinds core comes from A1 (TASK-301).
+
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
 <!-- SECTION:NOTES:END -->

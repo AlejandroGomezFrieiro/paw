@@ -4,10 +4,11 @@ title: 'Design: a narrow Controller trait with capability traits'
 status: To Do
 assignee: []
 created_date: '2026-12-01T17:00:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
   - architecture
-milestone: m-22
+milestone: m-18
 dependencies: []
 priority: low
 ordinal: 836000
@@ -36,3 +37,9 @@ Candidate 6 of the review: Controller (paw-engine/src/device.rs:251, 26 methods,
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: m-22 keeps only the work of the API lock; this moves to m-18 unless it blocks a contract change.
+<!-- SECTION:NOTES:END -->
