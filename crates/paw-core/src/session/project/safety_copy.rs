@@ -6,8 +6,10 @@
 //! another order. [`read_note`] reads both.
 
 use std::fs::File;
+use std::hash::{BuildHasher, Hasher};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -37,10 +39,39 @@ pub(crate) struct RecoveryNote {
     /// is gone was left by a session that ended badly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pid: Option<u32>,
+    /// The session that wrote the copy ([`session_token`]). A process id
+    /// alone does not tell: the ids repeat after a reboot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// When the process `pid` started ([`process_started`]): a process that
+    /// runs with the same id but started at another time is another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started: Option<u64>,
     /// Why the copy was written, when it is not the timer of the session:
     /// the message of a panic, or the tool that wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+}
+
+/// What tells the safety copies of this session from those of every other
+/// session, also from those of a session that had the same process id
+/// before a reboot: the process id and 64 random bits. Copies of this
+/// session have it in their names and in their notes.
+pub(crate) fn session_token() -> &'static str {
+    static TOKEN: OnceLock<String> = OnceLock::new();
+    TOKEN.get_or_init(|| {
+        let mut random = std::collections::hash_map::RandomState::new().build_hasher();
+        random.write_u32(std::process::id());
+        format!("{}-{:016x}", std::process::id(), random.finish())
+    })
+}
+
+/// When the process `pid` started, in clock ticks after the boot, as
+/// `/proc/<pid>/stat` gives it. `None` when no such process runs.
+pub(crate) fn process_started(pid: u32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let fields = &stat[stat.rfind(')')? + 1..];
+    fields.split_whitespace().nth(19)?.parse().ok()
 }
 
 /// A safety copy as it is written. The order of the fields is the order
@@ -99,8 +130,18 @@ mod tests {
             name: Some("a \"quoted\" name".into()),
             time: 1_700_000_000,
             pid: Some(4242),
+            session: Some("4242-00000000000000ff".into()),
+            started: Some(99),
             why: None,
         }
+    }
+
+    #[test]
+    fn a_session_is_told_by_its_token_and_the_start_of_its_process() {
+        let pid = std::process::id();
+        assert!(session_token().starts_with(&format!("{pid}-")));
+        assert_eq!(session_token(), session_token(), "one token for the whole session");
+        assert!(process_started(pid).is_some(), "this process runs");
     }
 
     #[test]
@@ -131,7 +172,7 @@ mod tests {
         let rows: [(&str, Option<RecoveryNote>); 3] = [
             (
                 r#"{"project":{"name":"x"},"recovery":{"name":"a \"quoted\" name","path":"/songs/a \"quoted\" name.json","pid":4242,"time":1700000000},"version":1}"#,
-                Some(note()),
+                Some(RecoveryNote { session: None, started: None, ..note() }),
             ),
             (
                 r#"{"project":{},"recovery":{"panic":"a bug","pid":7,"time":3},"version":1}"#,

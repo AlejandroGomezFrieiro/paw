@@ -2,8 +2,9 @@
 --- Safety copies. Plugins run inside this program, and one that crashes
 --- takes the session with it, so every so often the project is written to
 --- a file of its own, beside nothing the user saved. Each session writes
---- its own files (their names end in its process id) and removes only
---- those, when the project is saved or closed with nothing unsaved. A copy
+--- its own files (their names end in its session token: the process id
+--- and random bits, as ids repeat after a reboot) and removes only those,
+--- when the project is saved or closed with nothing unsaved. A copy
 --- left behind by a session that ended badly is offered again at the next
 --- start.
 ---
@@ -115,10 +116,13 @@ local record M
   offered: Offered
   --- Set by `:q!` and by the window's "discard": the unsaved work is not wanted.
   discard: boolean
-  --- Whether the process `pid` runs. A test puts a fake in its place.
-  alive: function(pid: integer): boolean
+  --- Whether the process `pid` runs and, when `started` is given, started
+  --- then: an id can belong to another process now. A test puts a fake in
+  --- its place.
+  alive: function(pid: integer, started?: integer): boolean
   --- Send the events of the changes until now to their handlers:
-  --- `paw.flush`, which paw/init.lua gives this module from a higher layer.
+  --- `paw.flush`, which paw/init.lua sets from a higher layer. Nil before
+  --- the start.
   flush: function()
 end
 
@@ -132,6 +136,7 @@ local copied: integer
 local timer: integer
 local own: {string: boolean} = {}
 local source: string
+local refused = false
 
 local function autosave_on(): boolean
   return (tonumber(options.opt.autosave) or 0) > 0
@@ -139,18 +144,18 @@ end
 
 --- The file this session's copy of the project goes in: one per project
 --- file, or per session for a project that has no file yet. The name ends
---- in the process id, so two sessions never share a file.
+--- in the session token, so two sessions never share a file.
 function M.file(): string
   local path = project_text("path")
   if not path then
-    return string.format("%s/untitled-%d.json", M.dir, env.pid)
+    return string.format("%s/untitled-%s.json", M.dir, env.session)
   end
   local hash = 5381
   for i = 1, #path do
     hash = (hash * 33 + path:byte(i)) % 4294967296
   end
   local name = path:match("([^/]+)%.[^./]*$") or path:match("([^/]+)$") or "project"
-  return string.format("%s/%s-%08x-%d.json", M.dir, (name:gsub("[^%w%-_]", "_")), hash, env.pid)
+  return string.format("%s/%s-%08x-%s.json", M.dir, (name:gsub("[^%w%-_]", "_")), hash, env.session)
 end
 
 --- Write a copy now, if the project changed after the last copy (or with
@@ -165,7 +170,16 @@ function M.copy(force?: boolean): string
     return nil
   end
   local file = M.file()
-  api.project_backup(file, {path = p.path, name = p.name, time = os.time(), pid = env.pid})
+  if not own[file] and api.fs_exists(file) then
+    if not refused then
+      paw.notify("a safety copy of another session is in the way, so none is written: " .. file, "error")
+    end
+    refused = true
+    return nil
+  end
+  api.project_backup(
+    file, {path = p.path, name = p.name, time = os.time(), pid = env.pid, session = env.session, started = env.started}
+  )
   own[file] = true
   copied = p.edits
   return file
@@ -185,37 +199,45 @@ local function retire_source()
   source = nil
 end
 
-function M.alive(pid: integer): boolean
-  local stat = io.open("/proc/" .. tostring(pid) .. "/stat")
-  if stat then
-    stat:close()
-  end
-  return stat ~= nil
+function M.alive(pid: integer, started?: integer): boolean
+  local now = api.process_started(pid)
+  return now ~= nil and (started == nil or now == started)
 end
 
 --- Whether a session that ended wrote the copy of `note`: not this
---- session, and not one that still runs.
+--- session, and not one that still runs. A copy with this process id and
+--- another token is of a session before a reboot.
 local function ended(note: types.RecoveryNote): boolean
-  return note.pid ~= nil and note.pid ~= env.pid and not M.alive(note.pid)
+  if note.pid == nil or note.session == env.session then
+    return false
+  end
+  return note.pid == env.pid or not M.alive(note.pid, note.started)
 end
 
---- The note of each safety copy in the folder, by its file.
-local function notes(): {string: types.RecoveryNote}
+--- The note of each safety copy in the folder, by its file, and the files
+--- whose note cannot be read.
+local function notes(): {string: types.RecoveryNote}, {string}
   local out: {string: types.RecoveryNote} = {}
+  local broken: {string} = {}
   for _, entry in ipairs(api.read_dir(M.dir)) do
     if not entry.is_dir and entry.name:match("%.json$") then
       local file = M.dir .. "/" .. entry.name
-      out[file] = api.project_backup_note(file)
+      local ok, note = pcall(api.project_backup_note, file)
+      if ok then
+        out[file] = note
+      else
+        broken[#broken + 1] = file
+      end
     end
   end
-  return out
+  return out, broken
 end
 
 --- The copies left by sessions that are gone, newest first. The copy of
 --- the project that is open now is not one of them.
 function M.left_behind(): {Choice}
   local out: {Choice} = {}
-  for file, note in pairs(notes()) do
+  for file, note in pairs((notes())) do
     if file ~= source and ended(note) then
       out[#out + 1] = {
         file = file,
@@ -279,7 +301,7 @@ function M.alternatives(path: string): {Alternative}
   if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
     path = (paw.files as Files).path((tostring(path):gsub("/+$", ""):gsub("/project%.toml$", ""))) .. "/project.toml"
   end
-  for file, note in pairs(notes()) do
+  for file, note in pairs((notes())) do
     local time = note.time or 0
     if note.path == path and (not out[1] or time > out[1].time or (time == out[1].time and file < out[1].file)) then
       out[1] = {file = file, path = path, kind = "safety copy", time = time}
@@ -619,8 +641,15 @@ paw.command(
 paw.project.allow_discard("recover")
 
 --- Offer the copies that sessions which ended badly left: a message with
---- the newest, and the picker of them. Returns how many there are.
-function M.ask(): integer
+--- the newest and, with `pick`, the picker of them. Says how many copies
+--- cannot be read, and keeps them. Returns how many can be offered.
+function M.ask(pick: boolean): integer
+  local _, broken = notes()
+  if #broken > 0 then
+    local count = #broken == 1 and "1 safety copy cannot be read"
+      or string.format("%d safety copies cannot be read", #broken)
+    paw.notify(count .. ": " .. M.dir, "warn")
+  end
   local list = M.left_behind()
   if #list == 0 then
     return 0
@@ -635,7 +664,9 @@ function M.ask(): integer
     ),
     "warn"
   )
-  show(list, false)
+  if pick then
+    show(list, false)
+  end
   return #list
 end
 
@@ -644,7 +675,7 @@ events.on(
   function()
     restart()
     if autosave_on() then
-      M.ask()
+      M.ask(env.terminal)
     end
   end
 )

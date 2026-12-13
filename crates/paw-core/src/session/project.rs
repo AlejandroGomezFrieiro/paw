@@ -8,7 +8,7 @@ use super::opened::Shelf;
 mod as_folder;
 pub(crate) use as_folder::ProjectFileView;
 pub(super) mod safety_copy;
-pub(crate) use safety_copy::{RecoveryNote, read_note as recovery_note};
+pub(crate) use safety_copy::{RecoveryNote, process_started, read_note as recovery_note, session_token};
 
 impl Session {
     /// The project's fields as a table ([`Document::project_view`]).

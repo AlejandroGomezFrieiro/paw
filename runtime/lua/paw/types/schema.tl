@@ -4048,6 +4048,12 @@ local record schema
     --- The process of the session that wrote the copy. A copy whose process
     --- is gone was left by a session that ended badly.
     pid: integer
+    --- The session that wrote the copy ([`session_token`]). A process id
+    --- alone does not tell: the ids repeat after a reboot.
+    session: string
+    --- When the process `pid` started ([`process_started`]): a process that
+    --- runs with the same id but started at another time is another one.
+    started: integer
     --- When the copy was written, in seconds since 1970.
     time: integer
     --- Why the copy was written, when it is not the timer of the session:

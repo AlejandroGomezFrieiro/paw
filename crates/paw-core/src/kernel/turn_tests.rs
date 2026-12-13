@@ -63,6 +63,7 @@ pub(super) fn scratch_opts(home: &tempfile::TempDir) -> KernelOpts {
         dirs: Dirs { config: at("config"), data: at("data"), state: at("state"), cache: at("cache"), runtime: at("run") },
         clean: true,
         scripted: true,
+        terminal: false,
         argv: Vec::new(),
         clock: Clock::manual(),
         free_pages: || {},

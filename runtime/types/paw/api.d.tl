@@ -533,6 +533,7 @@ local record api
    proc_status: function(id: integer): types.ProcStatus
    proc_stop: function(id: integer)
    proc_write: function(id: integer, data: string)
+   process_started: function(pid: integer): integer
    project_backup: function(path: string, note: types.RecoveryNote)
    project_backup_note: function(path: string): types.RecoveryNote
    project_changed_files: function(): {string}

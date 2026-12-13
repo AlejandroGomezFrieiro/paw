@@ -391,7 +391,8 @@ paw.flush()
 for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
 print("picker", paw.ui.float and paw.ui.float.title or "none")
 print("left", #paw.autosave.left_behind())
-paw.commands.exec(RECOVER)
+paw.api.input_keys(paw.keymap.parse(":" .. RECOVER .. "<CR>"))
+paw.flush()
 "#;
 
 fn recover(how: &str, then: &str) -> String {
@@ -431,7 +432,7 @@ io.read()
         printed(&second, "message").iter().any(|m| m.starts_with("song, ") && m.contains("was left unsaved")),
         "the start names the copy that was left:\n{second}"
     );
-    assert_eq!(printed(&second, "picker"), ["Recover"], "and offers it in a picker:\n{second}");
+    assert_eq!(printed(&second, "picker"), ["none"], "a script gets no picker, so its own keys act:\n{second}");
     let parts = printed(&second, "parts");
     assert!(
         parts.len() == 1 && parts[0].starts_with("mic:") && !parts[0].starts_with("mic:-") && parts[0].ends_with(",Unsaved idea:-"),

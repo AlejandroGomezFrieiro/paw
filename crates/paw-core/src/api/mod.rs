@@ -39,6 +39,7 @@ pub(crate) struct Env {
     /// Skip the user's configuration and extensions.
     pub clean: bool,
     pub scripted: bool,
+    pub terminal: bool,
     pub argv: Vec<String>,
 }
 

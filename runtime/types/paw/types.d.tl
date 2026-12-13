@@ -1122,9 +1122,12 @@ local record types is base.Types, schema.Types
     runtime_dir: string
     clean: boolean
     scripted: boolean
+    terminal: boolean
     data_dir: string
     state_dir: string
     pid: integer
+    session: string
+    started: integer
     argv: {string}
     teal_types: string
   end

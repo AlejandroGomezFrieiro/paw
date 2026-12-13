@@ -12431,6 +12431,22 @@
           "null"
         ]
       },
+      "session": {
+        "description": "The session that wrote the copy ([`session_token`]). A process id\nalone does not tell: the ids repeat after a reboot.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "started": {
+        "description": "When the process `pid` started ([`process_started`]): a process that\nruns with the same id but started at another time is another one.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "time": {
         "default": 0,
         "description": "When the copy was written, in seconds since 1970.",

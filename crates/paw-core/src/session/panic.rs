@@ -53,12 +53,14 @@ pub fn write_copy(why: &str) -> Option<PathBuf> {
         name: Some(latest.project.name.clone()),
         time,
         pid: Some(pid),
+        session: Some(safety_copy::session_token().to_owned()),
+        started: safety_copy::process_started(pid),
         why: Some(why.to_owned()),
     };
     let bytes = safety_copy::bytes(&note, &latest.project, &latest.transport, &serde_json::Value::Null).ok()?;
     let dir = &latest.recovery;
     std::fs::create_dir_all(dir).ok()?;
-    let path = dir.join(format!("panic-{pid}-{time}.json"));
+    let path = dir.join(format!("panic-{}-{time}.json", safety_copy::session_token()));
     crate::safe::write_file(&path, &bytes, false).ok()?;
     Some(path)
 }

@@ -2655,6 +2655,8 @@ local record schema
     name: string
     path: string
     pid: integer
+    session: string
+    started: integer
     time: integer
     why: string
   end

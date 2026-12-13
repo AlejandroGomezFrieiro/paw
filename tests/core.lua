@@ -396,9 +396,9 @@ test("unsaved work is copied aside, and offered again after a session that ended
   eq(T.read_file(file), before, "and not copied again until it changes")
   eq(#autosave.left_behind(), 0, "a running session's copy is not offered")
 
-  -- As if that session had died: its copy names a process that is gone.
+  -- As if that session had died: its copy names a session and a process that are gone.
   local orphan = dir .. "/orphan.json"
-  T.write_file(orphan, (before:gsub('"pid":%d+', '"pid":999999999')))
+  T.write_file(orphan, (before:gsub('"pid":%d+', '"pid":999999999'):gsub('"session":"[^"]*"', '"session":"gone"')))
   local list = autosave.left_behind()
   eq(#list .. list[1].name, "1untitled", "what it left is found")
   paw.project.new()

@@ -1412,9 +1412,18 @@ local record types is base.Types, schema.Types
     runtime_dir: string
     clean: boolean
     scripted: boolean
+    --- paw draws in the terminal that started it, for a person who works
+    --- there: false for a script (`-l`) and for `--headless` (the window,
+    --- `--keys`).
+    terminal: boolean
     data_dir: string
     state_dir: string
     pid: integer
+    --- What tells the safety copies of this session from those of every
+    --- other session: the process id and 64 random bits.
+    session: string
+    --- When this process started, in clock ticks after the boot.
+    started: integer
     argv: {string}
     teal_types: string
   end

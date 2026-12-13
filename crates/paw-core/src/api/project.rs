@@ -106,9 +106,15 @@ functions! {
     }
     /// The note of the safety copy at `path`, as `project_backup` wrote it,
     /// without the rest of the file. Nil for a file that is not a safety
-    /// copy, or that cannot be read.
+    /// copy. An error for a file that cannot be read.
     fn project_backup_note(_, _sh, path: String) -> Option<RecoveryNote> {
-        Ok(recovery_note(Path::new(&path)).ok().flatten())
+        recovery_note(Path::new(&path)).lua()
+    }
+    /// When the process `pid` started, in clock ticks after the boot. Nil
+    /// when no such process runs. With the process id, it tells whether the
+    /// session that wrote a safety copy still runs.
+    fn process_started(_, _sh, pid: u32) -> Option<u64> {
+        Ok(crate::session::process_started(pid))
     }
     /// Open a file written by `project_backup` as the project it was a
     /// copy of: under that project's own file name, and as changed.

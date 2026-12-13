@@ -88,6 +88,7 @@ test("a project that will not parse offers its .bak and its newest safety copy",
 end)
 
 local DEAD, LIVE = 999999999, 999999998
+local real_alive = paw.autosave.alive
 
 --- A folder of safety copies for the test, a fake of the sessions that
 --- run (only LIVE), and a project saved with one part and changed with a
@@ -111,9 +112,9 @@ local function changed_project(name)
 end
 
 --- A copy of the project as it is now, as the session `pid` left it.
-local function left(dir, file, path, pid, time)
+local function left(dir, file, path, pid, time, session)
   local copy = dir .. "/" .. file
-  api.project_backup(copy, { path = path, name = 'a "quoted" song', time = time or 100, pid = pid })
+  api.project_backup(copy, { path = path, name = 'a "quoted" song', time = time or 100, pid = pid, session = session })
   return copy
 end
 
@@ -180,14 +181,26 @@ test("the start offers the copies that sessions left, with the project, the time
   local dir, path = changed_project("offer")
   local copy = left(dir, "song-offer.json", path, DEAD, 3600)
   left(dir, "untitled-1.json", nil, DEAD, 60)
+  local broken = dir .. "/broken.json"
+  T.write_file(broken, '{"recovery":{"time":"noon"}}')
   paw.project.new()
-  eq(paw.autosave.ask(), 2, "two copies are offered")
-  local said = paw.ui.messages()[#paw.ui.messages()].text
+  eq(paw.autosave.ask(false), 2, "two copies are offered")
+  local said = {}
+  for _, m in ipairs(paw.ui.messages()) do
+    said[#said + 1] = m.text
+  end
   eq(
-    said,
-    'a "quoted" song, 1970-01-01 01:00, was left unsaved by a session that ended badly (and 1 more): `:recover` opens it',
-    "the message names the newest"
+    table.concat(said, "\n", #said - 1),
+    "1 safety copy cannot be read: "
+      .. dir
+      .. "\n"
+      .. 'a "quoted" song, 1970-01-01 01:00, was left unsaved by a session that ended badly (and 1 more): `:recover` opens it',
+    "the message names the newest, after the copies that cannot be read"
   )
+  eq(paw.ui.float, nil, "with no person at a terminal, no picker takes the keys")
+  eq(exists(broken), true, "a copy that cannot be read stays")
+  os.remove(broken)
+  eq(paw.autosave.ask(true), 2, "the start in a terminal offers them")
   eq(paw.ui.float and paw.ui.float.title, "Recover", "in a picker")
   local screen = T.screen()
   eq(screen:find('a "quoted" song  song.json  (', 1, true) ~= nil, true, "with the name, the file and its folder")
@@ -196,10 +209,37 @@ test("the start offers the copies that sessions left, with the project, the time
   T.keys("<Esc>")
   eq(paw.ui.float, nil, "Esc closes it")
   eq(part_names() .. tostring(exists(copy)), "true", "and opens nothing and keeps the copies")
-  paw.autosave.ask()
+  paw.autosave.ask(true)
   T.keys("<Down><CR>")
   eq(part_names(), "Saved,Unsaved", "the line with plugins offline opens the copy")
   eq(paw.autosave.source(), copy, "and keeps it")
+end)
+
+test("a copy is told by its session, as process ids repeat after a reboot", function()
+  local env = api.env()
+  eq(real_alive(env.pid, env.started), true, "this process runs")
+  eq(real_alive(env.pid, env.started + 1), false, "a process with this id that started at another time is another one")
+  local dir, path = changed_project("token")
+  local before = left(dir, "song-before-reboot.json", path, env.pid, 100, env.pid .. "-0")
+  local in_the_way = paw.autosave.file()
+  left(dir, in_the_way:match("[^/]+$"), path, env.pid, 50, env.pid .. "-1")
+  local text = T.read_file(in_the_way)
+  local offered = {}
+  for _, choice in ipairs(paw.autosave.left_behind()) do
+    offered[#offered + 1] = choice.file
+  end
+  eq(
+    table.concat(offered, ","),
+    before .. "," .. in_the_way,
+    "the copies of a session with this id before a reboot are offered"
+  )
+  eq(paw.autosave.copy(), nil, "a copy that is not this session's is never written over")
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "a safety copy of another session is in the way, so none is written: " .. in_the_way,
+    "paw says so"
+  )
+  eq(T.read_file(in_the_way), text, "and stays as it was")
 end)
 
 -- Recording ------------------------------------------------------------------

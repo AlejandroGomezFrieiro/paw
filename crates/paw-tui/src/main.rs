@@ -832,6 +832,7 @@ fn run() -> Result<i32> {
     let script_args = args.script_args();
     // The schema needs no terminal, socket or sound: it starts as a script does.
     let scripted = script.is_some() || schema_only || tool.is_some();
+    let terminal = !scripted && !args.headless;
     if join_running(&args, scripted)? {
         return Ok(0);
     }
@@ -869,6 +870,7 @@ fn run() -> Result<i32> {
         dirs: dirs().clone(),
         clean: args.clean,
         scripted,
+        terminal,
         argv: script_args.clone(),
         clock: match args.clock {
             ClockChoice::Wall => Clock::wall(),
@@ -879,7 +881,7 @@ fn run() -> Result<i32> {
 
     startuptime::event("kernel, engine, audio device");
     install_safety_copy_hook();
-    let attached = if !scripted && !args.headless {
+    let attached = if terminal {
         Some(attach_terminal(&mut kernel)?)
     } else {
         None

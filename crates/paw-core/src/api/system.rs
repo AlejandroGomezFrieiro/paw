@@ -163,12 +163,15 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             env.set("runtime_dir", sh.env.runtime_dir.as_ref().map(|p| p.to_string_lossy().into_owned()))?;
             env.set("clean", sh.env.clean)?;
             env.set("scripted", sh.env.scripted)?;
+            env.set("terminal", sh.env.terminal)?;
             // Where the program keeps what is the user's but not configuration:
             // recordings and the like, and what it needs between runs.
             let dirs = sh.session.borrow().places.dirs.clone();
             env.set("data_dir", lua_path(&dirs.paw_data()))?;
             env.set("state_dir", lua_path(&dirs.paw_state()))?;
             env.set("pid", std::process::id())?;
+            env.set("session", crate::session::session_token())?;
+            env.set("started", crate::session::process_started(std::process::id()))?;
             env.set("argv", sh.env.argv.clone())?;
             // A hash of the Teal declarations and modules of the runtime: it
             // changes when the types that an extension in Teal sees change.

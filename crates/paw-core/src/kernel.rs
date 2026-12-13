@@ -157,6 +157,9 @@ pub struct KernelOpts {
     pub clean: bool,
     /// Running a script (`-l`), not a session somebody works in.
     pub scripted: bool,
+    /// paw draws in the terminal that started it, for a person who works
+    /// there: not a script, and not `--headless` (the window, `--keys`).
+    pub terminal: bool,
     pub argv: Vec<String>,
     /// The schedule clock of the process (`paw --clock`).
     pub clock: Clock,
@@ -253,6 +256,7 @@ impl Kernel {
                 runtime_dir: opts.runtime_dir,
                 clean: opts.clean,
                 scripted: opts.scripted,
+                terminal: opts.terminal,
                 argv: opts.argv,
             },
         });

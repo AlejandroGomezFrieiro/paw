@@ -39,7 +39,7 @@ local record M
   dir: string
   offered: Offered
   discard: boolean
-  alive: function(pid: integer): boolean
+  alive: function(pid: integer, started?: integer): boolean
   flush: function()
   file: function(): string
   copy: function(force?: boolean): string
@@ -51,7 +51,7 @@ local record M
   orphan_takes: function(): {Take}
   import_take: function(file: string): objects.Clip
   choices: function(): {Choice}
-  ask: function(): integer
+  ask: function(pick: boolean): integer
 end
 
 return M
