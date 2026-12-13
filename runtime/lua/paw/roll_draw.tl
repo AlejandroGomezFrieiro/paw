@@ -814,9 +814,10 @@ local function copy(d: Drawn): Drawn
 end
 
 --- Keep the notes and go on. "legato" starts the next note at the end,
---- "rest" a step (the note length, or count steps) after it; a note of the clip that starts
---- there is taken up, and a new note has one note length (none in step input). "chord" draws another note at the same start and as
---- long (`chord`'s count stacks).
+--- "rest" a step (the note length, or count steps) after it. A note of
+--- the clip that starts there is taken up, and a new note has one note
+--- length (none in step input). "chord" draws another note at the same
+--- start and as long (`chord`'s count stacks).
 function M.next(how: string)
   if session and session.suggest and how == "legato" then
     session.suggest = nil
