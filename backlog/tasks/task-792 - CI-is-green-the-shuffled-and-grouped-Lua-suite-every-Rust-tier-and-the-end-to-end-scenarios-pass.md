@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-13T18:23:00Z'
-updated_date: '2026-12-13T22:44:00Z'
+updated_date: '2026-12-13T23:13:00Z'
 labels:
   - agent:worker
   - tests
@@ -50,4 +50,6 @@ Owner 12-13: the CI keeps failing. Since 11-30 every push fails 'CI / Lua suite 
 12-13 orchestrator: tests/tools/suite.sh --shuffle 13 on main (bb1abbd): tests/frontend.lua PASSED (0.96 s). The file did not change since the pushed 37dfd6c, so either a fix since 12-10 elsewhere, or the failure depends on more than the seed (check whether the order of tests inside the file follows the seed; run seed 13 several times). Note: suite.sh took no file filter, it ran all parts; 4 parts killed by my own timeout while waiting for a slot, not failures.
 
 12-14: report in; 3 of 4 jobs fixed locally. e2e short not run (guard: owner/CI only) - checked by CI after the owner pushes. Open flakes: TASK-798 (missed wake), TASK-799 (grouped frontend). Workaround in T.fresh: TASK-797.
+
+12-14: branch merged (dev shuffle, release shuffle, grouped, Rust tiers fixed locally). Stays open until CI is green after the owner's push; e2e short is checked there. Flakes: TASK-798, TASK-799.
 <!-- SECTION:NOTES:END -->
