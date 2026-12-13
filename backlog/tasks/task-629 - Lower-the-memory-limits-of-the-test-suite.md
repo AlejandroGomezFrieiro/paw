@@ -1,10 +1,10 @@
 ---
 id: TASK-629
 title: Lower the memory limits of the test suite
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-13T18:07:00Z'
+updated_date: '2026-12-13T20:48:00Z'
 labels:
   - agent:worker
 milestone: m-24

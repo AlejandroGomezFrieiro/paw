@@ -3,10 +3,10 @@ id: TASK-792
 title: >-
   CI is green: the shuffled and grouped Lua suite, every Rust tier, and the
   end-to-end scenarios pass
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T18:23:00Z'
-updated_date: '2026-12-13T18:35:00Z'
+updated_date: '2026-12-13T20:48:00Z'
 labels:
   - agent:worker
   - tests

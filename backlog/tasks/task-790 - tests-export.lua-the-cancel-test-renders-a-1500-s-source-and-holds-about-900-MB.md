@@ -3,9 +3,10 @@ id: TASK-790
 title: >-
   tests/export.lua: the cancel test renders a 1500 s source and holds about 900
   MB
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T18:07:00Z'
+updated_date: '2026-12-13T21:24:00Z'
 labels:
   - agent:worker
   - tests
