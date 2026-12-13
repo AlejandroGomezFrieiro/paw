@@ -657,6 +657,11 @@ pub struct Clip {
     /// (see `warp.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warp: Vec<WarpMarker>,
+    /// The sound that a recording lost because the disk fell behind, in
+    /// the order of the file: silence is in the file there, and the sound
+    /// after it is on its time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<LostSound>,
     /// An audio clip shifted in pitch keeps its formants (the shape of its
     /// spectrum, which says what vowel is sung), so that a voice does not
     /// sound smaller or larger.
@@ -739,6 +744,14 @@ pub struct WarpMarker {
     pub target: f64,
 }
 
+/// A stretch of an audio clip's file where a recording lost its sound, in
+/// seconds of the file: a start and an end.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LostSound {
+    pub start: f64,
+    pub end: f64,
+}
+
 impl Clip {
     /// A clip with the id `id` and the content `content`, at beat 0, of no
     /// length, on no take yet. Other fields take their defaults: a caller
@@ -759,6 +772,7 @@ impl Clip {
             stretch_mode: StretchMode::default(),
             source_tempo: None,
             warp: Vec::new(),
+            lost: Vec::new(),
             formants: false,
             looped: false,
             loop_length: None,

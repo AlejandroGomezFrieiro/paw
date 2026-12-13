@@ -1070,6 +1070,9 @@ local record schema
     loop: boolean
     loop_length: number
     loop_start: number
+    --- The sound that a recording lost, in the part of the file that the
+    --- clip plays: silence is there.
+    lost: {LostSound}
     made: number
     meta: base.Meta
     --- A MIDI clip's modifiers, top to bottom (`model/modifiers.rs`).
@@ -1752,6 +1755,12 @@ local record schema
     tl: string
     tr: string
     v: string
+  end
+
+  --- Frames of a take, from `from` up to `to`.
+  record FrameSpan
+    from: integer
+    to: integer
   end
 
   --- A window of a frame as Lua gives it ([`Window`] is the window that the
@@ -2475,6 +2484,15 @@ local record schema
     position: number
     take: integer
     xruns: integer
+  end
+
+  --- Sound that a recording lost, where an audio clip plays it: seconds of
+  --- its file, and the beats of the song where the clip plays them.
+  record LostSound
+    beat: number
+    beat_end: number
+    ["end"]: number
+    start: number
   end
 
   --- A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,
@@ -4038,6 +4056,20 @@ local record schema
     errors: {RecipeError}
   end
 
+  --- What goes wrong in the next take, on the lane of one part
+  --- (`paw.api.record_faults`).
+  record RecordFaults
+    --- Frames of the take that find the buffer full, as if the disk fell
+    --- behind there.
+    full: FrameSpan
+    --- The writer does not write the last header of its file.
+    no_final_header: boolean
+    --- The writer stops with an error once its file holds this many frames.
+    panic_after: integer
+    --- The part whose take goes wrong.
+    part: integer
+  end
+
   --- What a safety copy tells about itself: the project that it is a copy
   --- of, when and by which session it was written.
   record RecoveryNote
@@ -4048,10 +4080,10 @@ local record schema
     --- The process of the session that wrote the copy. A copy whose process
     --- is gone was left by a session that ended badly.
     pid: integer
-    --- The session that wrote the copy ([`session_token`]). A process id
+    --- The token of the session that wrote the copy. A process id
     --- alone does not tell: the ids repeat after a reboot.
     session: string
-    --- When the process `pid` started ([`process_started`]): a process that
+    --- When the process `pid` started, in clock ticks after the boot: a process that
     --- runs with the same id but started at another time is another one.
     started: integer
     --- When the copy was written, in seconds since 1970.
@@ -5711,6 +5743,7 @@ local record schema
     type FoldRow = FoldRow
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
+    type FrameSpan = FrameSpan
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
@@ -5760,6 +5793,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type LostSound = LostSound
     type MapRow = MapRow
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -5866,6 +5900,7 @@ local record schema
     type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
+    type RecordFaults = RecordFaults
     type RecoveryNote = RecoveryNote
     type Region = Region
     type RenderBake = RenderBake

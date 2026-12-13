@@ -578,9 +578,10 @@ local function deliver_rounds()
       if name == "changed" then
         warn()
         api.ui_redraw()
-      elseif name == "transport.record" or name == "transport.recorded" then
+      elseif name == "transport.record" or name == "transport.recorded" or name == "transport.lost" then
         -- What starting a take has to say (a punch range already passed),
-        -- and what making its clips had to say (the disk fell behind).
+        -- what making its clips had to say (a writer failed), and an input
+        -- that loses sound while it records (the disk falls behind).
         warn()
       end
       if events.heard(name) then paw.emit(name, changes.payload(list, i)) end

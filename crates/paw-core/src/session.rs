@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::backend::{self, BackendChoice, BackendOptions, Stream, StreamInfo};
-use paw_engine::{Engine, EngineHandle, Msg, ParamInfo, Pool, Quality, Registry};
+use paw_engine::{Engine, EngineHandle, Msg, ParamInfo, Patience, Pool, Quality, Registry};
 use paw_proto::dirs::Dirs;
 use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,7 @@ mod modulation;
 mod transport;
 pub(crate) use transport::Transport;
 mod recording;
+pub(crate) use recording::TakeFaults;
 mod midi_in;
 pub(crate) use midi_in::{FilterRule, MidiPortView, TransportChange, TransportPatch, TransportView};
 pub(crate) use audition::PreviewView;
@@ -601,8 +602,11 @@ fn start_engine(opts: &BackendOptions) -> Result<(EngineHandle, Stream)> {
     }
     let opened = backend::open(opts)?;
     check_sample_rate(opened.sample_rate())?;
-    let (engine, handle) = Engine::new(f64::from(opened.sample_rate()))?;
+    let (engine, mut handle) = Engine::new(f64::from(opened.sample_rate()))?;
     let stream = opened.start(engine)?;
+    if stream.is_stepped() {
+        handle.set_patience(Patience::NoWait);
+    }
     Ok((handle, stream))
 }
 
@@ -683,6 +687,18 @@ pub(crate) struct WarpView {
     source: f64,
     target: f64,
     beat: f64,
+}
+
+/// Sound that a recording lost, where an audio clip plays it: seconds of
+/// its file, and the beats of the song where the clip plays them.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LostSound")]
+pub(crate) struct LostView {
+    pub(crate) start: f64,
+    #[serde(rename = "end")]
+    pub(crate) stop: f64,
+    pub(crate) beat: f64,
+    pub(crate) beat_end: f64,
 }
 
 /// `paw.api.clip_get(id)` and each entry of `clip_list`, without the notes.
@@ -785,6 +801,10 @@ pub(crate) struct ClipView<'a> {
     formants: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     warp: Option<Vec<WarpView>>,
+    /// The sound that a recording lost, in the part of the file that the
+    /// clip plays: silence is there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lost: Option<Vec<LostView>>,
     // A nest clip's: the subproject it places and what it plays of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     nest: Option<crate::model::NestId>,
@@ -850,6 +870,7 @@ fn clip_json<'a>(c: &'a Clip, part: Id, files: &file_check::FileCheck) -> ClipVi
         bent: None,
         formants: None,
         warp: None,
+        lost: None,
         nest: None,
         play: None,
     };

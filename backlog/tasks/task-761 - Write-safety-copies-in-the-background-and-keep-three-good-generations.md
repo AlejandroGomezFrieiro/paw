@@ -4,7 +4,7 @@ title: Write safety copies in the background and keep three good generations
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-13T10:47:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -46,3 +46,9 @@ Capture a consistent edit revision with plugin state and the active take. Measur
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From 759 (12-13): generation files <file>.<n>.json also end in .json, so the list must group them by session. Never remove the open recovery source (paw.autosave.source()). paw.api.project_backup_note reads only the note.
+<!-- SECTION:NOTES:END -->

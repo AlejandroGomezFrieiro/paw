@@ -1,10 +1,10 @@
 ---
 id: TASK-757
 title: Keep the take if the recording writer fails
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:27:00Z'
-updated_date: '2026-12-13T08:47:00Z'
+updated_date: '2026-12-13T10:46:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -43,3 +43,11 @@ A failed writer join currently becomes zero frames. Treat an unknown length diff
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13: built on task-757-take-safety (0e69015f); in review.
+
+12-13: merged at 8b846e7ce7bd4b (review MERGE, merge check all passed, ADR 0167 accepted).
+<!-- SECTION:NOTES:END -->

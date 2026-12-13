@@ -2,7 +2,9 @@
 
 use crate::events::{KernelEvent as E};
 use super::*;
+use crate::clock::Agenda;
 use crate::model::owner::OwnerRef;
+use paw_engine::QueueFull;
 use std::collections::HashSet;
 
 /// The running engine: the handle that talks to it, the ids it knows the
@@ -413,6 +415,24 @@ impl Session {
         (threads > 1).then(|| Box::new(Pool::new(threads)))
     }
 
+    /// Move the messages that wait in the engine's outbox into its queue,
+    /// and warn the user once when the audio thread stopped taking them.
+    /// On the stepped backend a full queue is no fault: the blocks of the
+    /// next turns empty it.
+    pub(super) fn flush_engine_outbox(&mut self) {
+        self.engine.handle.flush_outbox();
+        if let Some(stall @ QueueFull::Stalled { .. }) = self.engine.handle.take_stall() {
+            self.doc.warnings.push(stall.to_string());
+        }
+    }
+
+    /// A look on each frame while messages wait in the engine's outbox, so
+    /// that they reach the engine also when nothing else wakes the loop.
+    pub(super) fn engine_outbox_agenda(&self) -> Agenda {
+        let tick = (self.engine.handle.waiting() > 0).then_some(super::upkeep::FRAME);
+        Agenda { tick, ..Agenda::default() }
+    }
+
     /// Give the live engine the settings that the user chose: its worker
     /// threads, the sleep of devices at rest and the quality. A new engine
     /// starts without them.
@@ -762,5 +782,31 @@ mod short_name_tests {
         for (name, short) in names {
             assert_eq!(short_device_name(name).as_deref(), short, "the short name of {name:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::{Patience, Registry};
+
+    use super::*;
+
+    #[test]
+    fn a_stalled_engine_warns_the_user_once() {
+        let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
+        let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+        session.engine.handle.set_patience(Patience::Bounded(std::time::Duration::ZERO));
+        while session.engine.handle.try_send(Msg::Stop).is_ok() {}
+
+        session.set_sleep(false);
+        session.flush_engine_outbox();
+        session.flush_engine_outbox();
+
+        assert_eq!(
+            session.doc.warnings,
+            ["the audio engine took no changes for 0.0 s: paw keeps them and sends them when the engine takes them again"]
+        );
+        assert_eq!(session.engine.handle.waiting(), 1, "the change waits for the engine");
     }
 }

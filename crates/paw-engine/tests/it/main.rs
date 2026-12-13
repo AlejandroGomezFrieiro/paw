@@ -20,5 +20,6 @@ mod outs;
 mod punch;
 mod sleep;
 mod states;
+mod takes;
 mod tempo;
 mod threads;

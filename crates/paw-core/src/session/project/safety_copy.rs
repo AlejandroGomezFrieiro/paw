@@ -39,11 +39,11 @@ pub(crate) struct RecoveryNote {
     /// is gone was left by a session that ended badly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pid: Option<u32>,
-    /// The session that wrote the copy ([`session_token`]). A process id
+    /// The token of the session that wrote the copy. A process id
     /// alone does not tell: the ids repeat after a reboot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    /// When the process `pid` started ([`process_started`]): a process that
+    /// When the process `pid` started, in clock ticks after the boot: a process that
     /// runs with the same id but started at another time is another one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started: Option<u64>,

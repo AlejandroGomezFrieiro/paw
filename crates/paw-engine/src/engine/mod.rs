@@ -39,7 +39,7 @@ use crate::slot::{DeviceSlot, PartSlot};
 use clock::PlayHead;
 
 pub use device_rt::{KeyBuf, OutBufs, key_buf, out_bufs};
-pub use handle::EngineHandle;
+pub use handle::{EngineHandle, Patience, QueueFull};
 pub use msg::{DeviceLoudness, Msg};
 pub use rest::Waker;
 pub use schedule::{SchedEntry, Schedule, WorkClock};
@@ -248,6 +248,7 @@ impl Engine {
                 sample_rate,
                 midi_tx: Some(midi_tx),
                 waker,
+                outbox: handle::Outbox::default(),
             },
         ))
     }
@@ -449,22 +450,14 @@ impl Engine {
             return;
         };
         take.shared.begin(start);
+        let at = take.frames;
         take.frames += n as u64;
+        take.shared.captured_to(take.frames);
         for cap in &mut take.audio {
-            let Ok(mut chunk) = cap.ring.write_chunk(n * cap.channels) else {
-                take.shared.add_dropped(n as u64);
-                continue;
-            };
-            let (a, b) = chunk.as_mut_slices();
-            for (i, s) in a.iter_mut().chain(b.iter_mut()).enumerate() {
-                let ch = cap.first + i % cap.channels;
-                *s = if ch < *input_count {
-                    inputs[ch][i / cap.channels]
-                } else {
-                    0.0
-                };
+            let lost = cap.capture(at, n, &inputs[..*input_count]);
+            if lost > 0 {
+                take.shared.add_dropped(lost);
             }
-            chunk.commit_all();
         }
     }
 

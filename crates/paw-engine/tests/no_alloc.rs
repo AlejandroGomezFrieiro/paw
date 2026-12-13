@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use paw_engine::midi_filter::{Control, MidiFilter, Rule};
-use paw_engine::record::{AudioCapture, Take, TakeShared};
+use paw_engine::record::{Take, TakeShared, audio_capture};
 use paw_engine::GraphPlan;
 use paw_engine::{
     AudioData, AudioRegion, AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine,
@@ -604,16 +604,18 @@ fn the_audio_thread_never_allocates() {
         handle.collect_garbage();
     }
 
-    // Recording: a take capturing two parts' input and MIDI input.
-    let (audio_tx, mut audio_rx) = rtrb::RingBuffer::new(1 << 20);
+    // Recording: a take capturing two parts' input and MIDI input, and
+    // two inputs that the disk falls behind on: a ring that fills and
+    // stays full, and a stretch of frames that counts as full, so that
+    // its gap goes into the ring of gaps after it.
+    let (capture, mut audio_rx) = audio_capture(0, 2, 1 << 19);
+    let (full, _full_rx) = audio_capture(0, 1, 2048);
+    let (mut behind, mut behind_rx) = audio_capture(1, 1, 1 << 19);
+    behind.forced_full = Some((1000, 3000));
     let (midi_tx, mut midi_rx) = rtrb::RingBuffer::new(1024);
     let (wraps_tx, _wraps_rx) = rtrb::RingBuffer::new(64);
     let take = Take::new(
-        vec![AudioCapture {
-            first: 0,
-            channels: 2,
-            ring: audio_tx,
-        }],
+        vec![capture, full, behind],
         midi_tx,
         Arc::new(TakeShared::default()),
         wraps_tx,
@@ -658,20 +660,18 @@ fn the_audio_thread_never_allocates() {
         let _ = midi.push((77, EventKind::NoteOff { key, ch: 1 }));
     }
     assert_eq!(run(&mut engine, 100, 256, 4), 0, "recording");
-    while audio_rx.pop().is_ok() {}
+    while audio_rx.samples.pop().is_ok() {}
+    while behind_rx.samples.pop().is_ok() {}
+    assert!(behind_rx.gaps.pop().is_ok(), "the gap of the input that fell behind came");
     while midi_rx.pop().is_ok() {}
 
     // A take punched in and out inside the loop, and a count-in before
     // playing again, with the metronome on and off.
-    let (audio_tx, mut audio_rx) = rtrb::RingBuffer::new(1 << 20);
+    let (capture, mut audio_rx) = audio_capture(0, 2, 1 << 19);
     let (midi_tx, mut midi_rx) = rtrb::RingBuffer::new(1024);
     let (wraps_tx, _wraps_rx) = rtrb::RingBuffer::new(64);
     let mut take = Take::new(
-        vec![AudioCapture {
-            first: 0,
-            channels: 2,
-            ring: audio_tx,
-        }],
+        vec![capture],
         midi_tx,
         Arc::new(TakeShared::default()),
         wraps_tx,
@@ -721,7 +721,7 @@ fn the_audio_thread_never_allocates() {
     send(&mut handle, Msg::SetTake(None));
     assert_eq!(run(&mut engine, 4, 256, 4), 0, "punched take let go");
     handle.collect_garbage();
-    while audio_rx.pop().is_ok() {}
+    while audio_rx.samples.pop().is_ok() {}
     while midi_rx.pop().is_ok() {}
 
     // Everything replaced while playing: the old parts go to the garbage queue.
