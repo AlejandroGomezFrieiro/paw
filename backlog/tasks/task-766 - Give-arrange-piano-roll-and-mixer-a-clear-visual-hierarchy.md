@@ -4,7 +4,7 @@ title: Give arrange, piano roll and mixer a clear visual hierarchy
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-13T15:40:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -31,6 +31,12 @@ Make the cursor, selection, beat, recording state and active split distinct with
 - [ ] #2 Keep labels aligned with wide and combining characters. Show focus, mute, solo, clipping, record and selection without color alone. Preserve cursor and warning visibility in crowded splits.
 - [ ] #3 Use real keys to verify focus, pending count and operator, K, ?, Esc and resize. Remove stale hints. Retain a clear path to help with remapped keys.
 - [ ] #4 Compare changed cells and bytes for movement and playback. No idle animation or full screen repaint for a local highlight.
+- [ ] #5 Part headers show off switches and default values only on the cursor row; a golden frame of a dense song at 187x56 proves it
+- [ ] #6 Clips of muted and solo-silenced parts use a dimmed style; real keys M, s and u prove it
+- [ ] #7 While recording the mode pill reads REC on red and the playhead is red; changed cells per playback frame do not grow
+- [ ] #8 One focus rule for all windows: one amber title on the focused window, a hollow cursor in the others
+- [ ] #9 Every hint and message uses Vim key notation, once; a pending 3d shows once and the key bar lists the motions
+- [ ] #10 A combining mark stays in its cell (Café draws as Café)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,3 +50,9 @@ Make the cursor, selection, beat, recording state and active split distinct with
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 UI review (.orchestrator/reports/UI-REVIEW.md, captures kept in the task-ui-review worktree as the before set). Owner decisions 12-13: (1) off switches M S R I, pan C, 0 dB, in only on the cursor row; lit ones on every row; (2) dim the clips of muted and solo-silenced parts (about 60 % toward the background); (3) a red REC mode pill and a red playhead while recording, no blink; (4) key notation: VIM NOTATION EVERYWHERE, on screen too (<C-w>p, <Space>mm), against the review's advice; one notation in all hints, and a remapped key shows its new key; (6) a quieter piano keyboard in a dark theme.
+<!-- SECTION:NOTES:END -->
