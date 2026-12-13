@@ -177,10 +177,15 @@ end
 --- True if a move of the cursor can go on from the last part to the
 --- master: a move of its own in normal mode, in the views that draw the
 --- master after the parts. After an operator or in a selection, only
---- parts count.
+--- parts count. A window of the arrange view too short for the master
+--- gives it no row (the `master` of its row map is nil).
 local function master_reachable(): boolean
   local keymap = paw.keymap
-  return keymap.mode == "n" and not keymap.motion_for and (paw.ui.focused == "arrange" or paw.ui.focused == "mixer")
+  if keymap.mode ~= "n" or keymap.motion_for then
+    return false
+  end
+  local focused = paw.ui.focused
+  return (focused == "arrange" and paw.groups.row_map().master ~= nil) or focused == "mixer"
 end
 M.master_reachable = master_reachable
 
@@ -319,8 +324,8 @@ local place: function(at: integer, quiet?: boolean): boolean
 
 --- Move by rows. In normal mode, the rows of open automation lanes count.
 --- After an operator or in a selection, only parts count, as for `dj`.
---- From the last part, a move down goes on to the master, and from the
---- master a move up returns to the parts. A closed block fold at the
+--- From the last part, a move down goes on to the master when the window
+--- shows the master, and from the master a move up returns to the parts. A closed block fold at the
 --- cursor's beat is one row (`paw.cursor.stop`).
 function M.move_part(delta: integer)
   local reach = master_reachable()

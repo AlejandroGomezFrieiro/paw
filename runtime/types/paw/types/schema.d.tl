@@ -1171,9 +1171,11 @@ local record schema
 
   record EventInput
     button: string
+    height: integer
     kind: string
     mods: string
     text: string
+    width: integer
     x: integer
     y: integer
   end

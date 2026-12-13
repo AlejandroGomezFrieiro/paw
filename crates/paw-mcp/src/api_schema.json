@@ -3558,15 +3558,23 @@
     "type": "string"
   },
   "EventInput": {
-    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, text pasted (`kind` \"paste\"), or the focus of the desktop\nthat the terminal lost or got (`kind` \"focus_lost\" or \"focus_gained\").",
+    "description": "An event that `input_keys` types, as the terminal sends it: an event\nof the mouse, text pasted (`kind` \"paste\"), the focus of the desktop\nthat the terminal lost or got (`kind` \"focus_lost\" or \"focus_gained\"),\nor a new size of the terminal (`kind` \"resize\", with `width` and\n`height`).",
     "properties": {
       "button": {
         "default": "",
         "description": "\"left\", \"middle\" or \"right\", or \"\" for a move or a scroll.",
         "type": "string"
       },
+      "height": {
+        "default": 0,
+        "description": "The new height of the terminal of a resize, in cells.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
+      },
       "kind": {
-        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", \"paste\", \"focus_lost\" or \"focus_gained\".",
+        "description": "\"down\", \"up\", \"drag\", \"move\", \"scroll_up\", \"scroll_down\",\n\"scroll_left\", \"scroll_right\", \"paste\", \"focus_lost\", \"focus_gained\"\nor \"resize\".",
         "type": "string"
       },
       "mods": {
@@ -3578,6 +3586,14 @@
         "default": "",
         "description": "The text of a paste.",
         "type": "string"
+      },
+      "width": {
+        "default": 0,
+        "description": "The new width of the terminal of a resize, in cells.",
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
       },
       "x": {
         "default": 0,
@@ -13956,7 +13972,7 @@
         "type": "array"
       },
       "master": {
-        "description": "The part on the row after the last row (the master).",
+        "description": "The master, on the row after the last row, when the layout of the\nwindow gives it a row: none in a window too short for it.",
         "format": "uint64",
         "minimum": 0,
         "type": [
@@ -17204,7 +17220,7 @@
         "description": "An event of the mouse, in cells of the screen, or a paste."
       }
     ],
-    "description": "One input that `input_keys` types: a key, or an event of the mouse or\na paste.",
+    "description": "One input that `input_keys` types: a key, or an event of the mouse, a\npaste or a new size of the terminal.",
     "x-teal": "string | EventInput"
   },
   "Typing": {

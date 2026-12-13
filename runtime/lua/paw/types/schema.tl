@@ -1587,18 +1587,25 @@ local record schema
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
-  --- of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
-  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
+  --- of the mouse, text pasted (`kind` "paste"), the focus of the desktop
+  --- that the terminal lost or got (`kind` "focus_lost" or "focus_gained"),
+  --- or a new size of the terminal (`kind` "resize", with `width` and
+  --- `height`).
   record EventInput
     --- "left", "middle" or "right", or "" for a move or a scroll.
     button: string
+    --- The new height of the terminal of a resize, in cells.
+    height: integer
     --- "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    --- "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
+    --- "scroll_left", "scroll_right", "paste", "focus_lost", "focus_gained"
+    --- or "resize".
     kind: string
     --- The modifiers held: "C", "A" and "S", in that order.
     mods: string
     --- The text of a paste.
     text: string
+    --- The new width of the terminal of a resize, in cells.
+    width: integer
     --- The column of the cell.
     x: integer
     --- The line of the cell.
@@ -4536,7 +4543,8 @@ local record schema
     --- The part whose row stands for each closed fold of parts, and the
     --- place of the fold (from 1).
     fold_rows: {FoldRow}
-    --- The part on the row after the last row (the master).
+    --- The master, on the row after the last row, when the layout of the
+    --- window gives it a row: none in a window too short for it.
     master: integer
     --- The subproject of the window, none for the song: the automatic
     --- marks of an operator go on it.

@@ -600,6 +600,7 @@ local record api
    roll_yank: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta
    row_map: function(window: integer, known?: integer): types.RowMapRead
    row_map_forget: function(window: integer)
+   row_map_master: function(window: integer, shown: boolean, focused: boolean)
    row_returns: function(part: integer, nest?: integer): integer
    rpc_clients: function(): {integer}
    rpc_push: function(client: integer, event: string, payload: any): boolean

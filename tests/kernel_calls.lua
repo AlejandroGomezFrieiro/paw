@@ -1066,6 +1066,49 @@ for _, case in ipairs(shapes) do
   end)
 end
 
+--- Each row is the height of the terminal, the keys that split and focus
+--- the windows of the arrange view above the mixer, the keys or the new
+--- height that the row checks, the row that the cursor ends on, and
+--- whether Lua runs the keys (`T.keys`). At 20 rows the two windows on the
+--- right are too short for the master, and the window on the left is not.
+--- At 24 rows each window has a master row.
+test("j goes to the master only in a window that gives the master a row", function()
+  local layout = require("paw.layout")
+  local width, height = api.ui_size()
+  local function resize(h) T.input({ { kind = "resize", width = width, height = h } }) end
+  local function start()
+    resize(height)
+    layout.restore({ { layout = layout.default_tree() } })
+  end
+  T.after(start)
+  local rows = {
+    { "the short window beside a tall one", 20, "<C-w>v<C-w>s", "Gj", "C" },
+    { "the tall window beside two short ones", 20, "<C-w>v<C-w>s<C-w>h", "Gj", "master" },
+    { "a resize that hides the master under the cursor", 24, "<C-w>v<C-w>sGj", 20, "C" },
+    { "the short window, with the keys of Lua", 20, "<C-w>v<C-w>s", "Gj", "C", true },
+  }
+  for _, row in ipairs(rows) do
+    local what, h, setup, act, want, lua = table.unpack(row)
+    song()
+    start()
+    paw.ui.toggle("mixer")
+    T.input("<C-w>k" .. setup)
+    resize(h)
+    local calls
+    if type(act) == "number" then
+      eq(paw.cursor.on_master(), true, what .. ": the cursor is on the master first")
+      resize(act)
+    elseif lua then
+      T.keys(act)
+    else
+      calls = T.input(act)
+    end
+    local on = paw.cursor.on_master() and "master" or api.part_get(paw.cursor.part_id(), "name")
+    eq(on, want, what .. ": the row of the cursor")
+    if calls then eq(calls.key, 0, what .. ": the kernel takes " .. act) end
+  end
+end)
+
 --- Each row is regions and the keys that close some of them. The row map
 --- closes the regions that the tree of `paw.regions` closes at the fold
 --- level of the window, the outermost of them, with the bars that

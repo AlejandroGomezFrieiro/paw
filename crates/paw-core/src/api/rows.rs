@@ -8,6 +8,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::keymap::{Mode, Over, off_master};
 use crate::model::{Id, NestId};
 use crate::rows::{Inputs, Read, RowMap, shows_place};
 use crate::view_state::WindowId;
@@ -19,7 +20,8 @@ use super::Shared;
 fn read(sh: &Shared, window: WindowId) -> Read {
     let states = sh.view_state.borrow();
     let session = sh.session.borrow();
-    let inputs = Inputs { project: &session.doc.project, levels: states.scope(window), folds: states.folds(window), open: states.open_rows() };
+    let shows_master = sh.rows.borrow().shows_master(states.seat(), window);
+    let inputs = Inputs { project: &session.doc.project, levels: states.scope(window), folds: states.folds(window), open: states.open_rows(), shows_master };
     let read = sh.rows.borrow_mut().read(states.seat(), window, states.rows_revision(), &inputs);
     sh.calls.read_rows();
     if read.built {
@@ -31,6 +33,21 @@ fn read(sh: &Shared, window: WindowId) -> Read {
 /// The row map of the window `window` of the seat whose turn it is.
 pub(crate) fn row_map(sh: &Shared, window: WindowId) -> Rc<RowMap> {
     read(sh, window).map
+}
+
+/// Move the cursor of the seat whose turn it is off the master to the
+/// nearest row of the window `window`, whose layout gives the master no
+/// row.
+fn leave_master(sh: &Shared, window: WindowId) {
+    let cursor = sh.view_state.borrow().cursor();
+    if cursor.part != Some(sh.session.borrow().doc.project.master.id()) {
+        return;
+    }
+    let map = row_map(sh, window);
+    let lanes = sh.view_state.borrow().mode() == Mode::Normal;
+    let mut at = cursor;
+    off_master(&mut at, Over { map: &map, lanes, stops: true });
+    super::view_state::put_cursor(sh, at);
 }
 
 /// A row map as Lua reads it, with its serial.
@@ -63,6 +80,18 @@ functions! {
         let session = sh.session.borrow();
         let shown = session.doc.project.part(part).is_some_and(|row| shows_place(nest, row));
         Ok(if shown { session.doc.project.part(part).and_then(|part| part.returned_nest()) } else { None })
+    }
+    /// Tell whether the layout of the arrange view gives the master a row
+    /// in the window `window` of the seat: `j` reaches the master only
+    /// there. When it does not and the window is `focused`, the cursor on
+    /// the master goes to the last row.
+    fn row_map_master(_, sh, window: WindowId, shown: bool, focused: bool) -> () {
+        let seat = sh.view_state.borrow().seat();
+        sh.rows.borrow_mut().set_shows_master(seat, window, shown);
+        if !shown && focused {
+            leave_master(&sh, window);
+        }
+        Ok(())
     }
     /// Forget the row maps of the window `window`, which closed, the
     /// scopes of the keys of its heads, the paint that the painter kept of
