@@ -277,9 +277,6 @@ function M.selection(): SelectionSummary
   }
 end
 
-local mode_names: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING"}
-local visual_names: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
-
 --- Where the keyboard is: the mode, what is half typed, the prompt or the
 --- message, the selection, and the cursors of the panels. Small, and sent
 --- every time, because a key press changes it without changing the project.
@@ -292,7 +289,7 @@ local function modal(): Modal
     mode = mode,
     pending = keymap.pending(),
     recording = keymap.recording() or "",
-    name = mode == "x" and (visual_names[selection.shape() or ""] or "VISUAL") or mode_names[mode] or mode:upper(),
+    name = paw.statusline.mode_name(mode),
     focused = ui.focused,
     mixer = ui.visible("mixer"),
     float = ui.float and (ui.float.title or ui.float.name) or nil,
@@ -628,8 +625,9 @@ end
 local kept: {integer: Kept} = {}
 
 --- What those parts depend on: the project's revision, the redraws, the
---- input that came (`paw.remote.touches`), the seat and the keys typed.
---- A render in the background changes the modal state on its own.
+--- input that came (`paw.remote.touches`), the seat, the name of the mode
+--- (a variant of insert mode can change with no change of the mode) and
+--- the keys typed. A render in the background changes the modal state on its own.
 local function still_key(): string
   if api.render_status() then
     return nil
@@ -642,7 +640,7 @@ local function still_key(): string
       api.ui_redraws(),
       paw.remote and paw.remote.touches or 0,
       seats.current,
-      keymap.mode,
+      paw.statusline.mode_name(keymap.mode),
       keymap.pending(),
       message and message.serial or 0,
     } as {string | number},

@@ -31,6 +31,7 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `stamp(self, ctx)` | a text of what `render` reads that no event tells, so that a window without the keyboard keeps its cells while the text stays the same (see [A stamp for each window](#a-stamp-for-each-window)) |
 | `moved(self, buf, ctx)` | when only the cursor moved since the last whole frame and the window is the only one on the screen, with the keyboard: draw again on `buf` each part of the window that shows the cursor or depends on where it is, for example the marks of the ruler, the bands and the part column, and give true. Give false for a whole frame. The arrange view has it. |
 | `operator_shown(self)` | true when the view draws something else while an operator such as `d` waits for its motion. Without it, paw draws only the status line and the command line after the operator key. |
+| `mode_name(self)` | in insert mode, the name of the kind of insert mode that the view is in, such as `"STEP"`, and a short name for a screen under 80 columns, such as `"STP"`. The mode pill of the status line shows it in place of `INSERT`. Give nil for plain insert mode. Each seat has its own, so read the state of the seat that has the keys |
 | `on_key(self, key)` | gets the keys that have no mapping |
 | `on_mouse(self, event)` | gets the pointer (see [The pointer](#the-pointer)) |
 | `gestures` | functions for the hit regions of roles (see [Roles](#roles)) |

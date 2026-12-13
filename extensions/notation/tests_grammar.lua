@@ -307,6 +307,23 @@ test("grammar: r re-pitches a note, R re-pitches in turn, rhythm kept", function
   eq(written(view), "h <C4 E4> e A3 s B3 s C4 qr | R", "an upper case letter adds to the chord")
 end)
 
+test("grammar: the mode pill names the entry mode", function()
+  song("cd")
+  for _, row in ipairs({
+    { "i", "INSERT", "INS" },
+    { "I", "PUSH", "PSH" },
+    { "I<Insert>", "INSERT", "INS" },
+    { "i<Insert>", "PUSH", "PSH" },
+    { "R", "REPITCH", "RPT" },
+  }) do
+    keys("<Esc><Esc>" .. row[1])
+    local what = "after `" .. row[1] .. "`"
+    eq(paw.statusline.line(140).left[1][1], " " .. row[2] .. "·notation ", what)
+    eq(paw.statusline.line(70).left[1][1], " " .. row[3] .. " ", what .. ", under 80 columns")
+  end
+  keys("<Esc>")
+end)
+
 test("grammar: in insert mode Ctrl-o runs one command, Ctrl-r pastes a register", function()
   local view = song("cd")
   view:set(C4, 0)

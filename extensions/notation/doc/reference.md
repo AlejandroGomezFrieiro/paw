@@ -419,7 +419,9 @@ copy a rhythm, then press `R` and type the letters. In this view,
 `R` is not record.
 
 The badge of insert mode shows `INS`, `PUSH` or `REPITCH`, and
-a tuplet or grace note that comes next.
+a tuplet or grace note that comes next. The mode pill of the status line
+shows `INSERT`, `PUSH` or `REPITCH`, and `INS`, `PSH` or `RPT` on a
+screen under 80 columns.
 
 ### A MIDI controller in insert mode
 

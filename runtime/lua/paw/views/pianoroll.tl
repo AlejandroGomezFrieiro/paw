@@ -789,6 +789,12 @@ function view:key_scope(name: string, order: number, active: function(): boolean
   table.sort(self.key_scopes, function(a: KeyScope, b: KeyScope): boolean return a.order < b.order end)
 end
 
+function view:mode_name(): string, string
+  if paw.roll_draw.stepping() then
+    return "STEP"
+  end
+end
+
 function view:subscope(): string | {string}
   local self = self as PianoRoll
   local out: {string} = self.lane_host and self.lane_host.scopes(self) or {}

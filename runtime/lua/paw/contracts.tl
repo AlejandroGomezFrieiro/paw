@@ -846,6 +846,12 @@ local record contracts
     subscope: function(self: View): string | {string}
     --- True when insert mode is a choice of keys that the key line lists.
     insert_hints: boolean
+    --- In insert mode: the name of the variant of insert mode that the
+    --- view is in, for the mode pill and `Modal.name` (`GRAB`, `STEP`),
+    --- and its short name for a screen under 80 columns (`GRB`). Nil
+    --- gives `INSERT`. Each seat has its own variant, so the function
+    --- reads the state of the seat with the keys.
+    mode_name: function(self: View): string, string
     title_of: function(self: View): string
     --- Pixels, in a graphical frontend and a terminal that shows images.
     paint: function(self: View, g: Painter, ctx?: PaintContext)

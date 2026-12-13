@@ -445,9 +445,48 @@ end
 
 local modes: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING", x = "VISUAL"}
 local short: {string: string} = {
-  n = "NOR", c = "CMD", i = "INS", o = "PND", VISUAL = "VIS", ["V-LINE"] = "VLN", ["V-BLOCK"] = "VBL"
+  NORMAL = "NOR",
+  COMMAND = "CMD",
+  INSERT = "INS",
+  PENDING = "PND",
+  VISUAL = "VIS",
+  ["V-LINE"] = "VLN",
+  ["V-BLOCK"] = "VBL",
+  GRAB = "GRB",
+  STEP = "STP",
 }
 local visual: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
+
+--- The variant of insert mode that the view with the keys gives
+--- (`View.mode_name`), and its short name, or nil for plain insert mode.
+--- A view whose `mode_name` fails gives no variant.
+local function insert_variant(): string, string
+  local view = paw.ui.focused and paw.ui.views:get(paw.ui.focused)
+  if not (view and view.mode_name) then
+    return nil
+  end
+  local ok, name, brief = pcall(view.mode_name, view)
+  if ok then
+    return name, brief
+  end
+end
+
+--- The name of `mode` (the mode of the seat with the keys when nil) as
+--- the mode pill and the frontend state (`Modal.name`) show it, and its
+--- short name for a screen under 80 columns. In insert mode it is the
+--- name of the variant that the view with the keys gives, else `INSERT`.
+function M.mode_name(mode?: string): string, string
+  mode = mode or paw.keymap.shown_mode()
+  local name: string
+  local brief: string
+  if mode == "i" then
+    name, brief = insert_variant()
+  elseif mode == "x" then
+    name = visual[paw.selection.shape() or ""]
+  end
+  name = name or modes[mode] or mode:upper()
+  return name, brief or short[name] or name:sub(1, 3)
+end
 
 --- A grid in beats as a note value: 1 is `1/4`, 0.25 is `1/16`.
 function M.grid_text(grid: number): string
@@ -476,14 +515,15 @@ spec(
     pill = true,
     fn = function(ctx: Context): StatusText
       local mode = ctx.mode
-      local name = mode == "x" and visual[paw.selection.shape() or ""] or modes[mode] or mode:upper()
+      local name, brief = M.mode_name(mode)
+      local style = ctx.theme.mode[name] or ctx.theme.mode[mode] or ctx.theme.mode.n
       if ctx.width < 80 then
-        name = short[name] or short[mode] or name:sub(1, 3)
+        name = brief
       elseif paw.ui.focused then
         -- The view that has the keys, so that focus can be told at a glance.
         name = name .. ctx.g.dot .. paw.ui.focused
       end
-      return {{" " .. name .. " ", ctx.theme.mode[mode] or ctx.theme.mode.n}}
+      return {{" " .. name .. " ", style}}
     end,
   }
 )

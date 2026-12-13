@@ -291,3 +291,35 @@ test("only a seat whose prompt is open sends its keys to the command line of a f
   K.seat_close(seat, "terminal")
   eq(api.cmdline_seats(), {}, "a seat that closed")
 end)
+
+test("each seat's mode pill names its own variant of insert mode", function()
+  start()
+  local seat = 7
+  api.midi_test_ports({ "Test Keys" })
+  T.after(function()
+    if paw.seats.has(seat) then K.seat_close(seat, "terminal") end
+    paw.keymap.feed("<Esc><Esc>")
+    api.midi_test_ports({})
+    paw.ui.hide("pianoroll")
+  end)
+  local clip = paw.add_part({ name = "Lead" }):add_clip({ name = "tune", start = 0, length = 4 })
+  K.seat_open(seat, "terminal")
+  for _, s in ipairs({ 0, seat }) do
+    as(s, function()
+      paw.ui.show("pianoroll")
+      paw.ui.focus("pianoroll")
+      paw.ui.views:get("pianoroll"):edit(clip)
+    end)
+  end
+  keys(0, "i")
+  keys(seat, "I")
+  local function pill(s)
+    local name
+    as(s, function() name = paw.statusline.mode_name() end)
+    return name
+  end
+  eq(pill(0), "INSERT", "the instance's seat draws")
+  eq(pill(seat), "STEP", "the terminal enters steps")
+  keys(seat, "<Esc>")
+  eq(pill(0), "INSERT", "the end of the terminal's step input leaves the instance's insert")
+end)
