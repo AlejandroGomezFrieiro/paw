@@ -54,9 +54,9 @@
 # wait for the slot, the run time and the CPU time of the part.
 #
 # Each paw of a part has a limit of data memory (RLIMIT_DATA, `ulimit -d`) of
-# $PAW_TEST_MEMORY kB (4000000, 4 GB): a paw that allocates without end
+# $PAW_TEST_MEMORY kB (2000000, 2 GB): a paw that allocates without end
 # fails at the limit and does not stop the machine. A part whose paw used
-# more than $PAW_SUITE_HEAVY kB (1500000) is named at the end (HEAVY PART).
+# more than $PAW_SUITE_HEAVY kB (HEAVY_DEFAULT_KB, 1100000) is named at the end (HEAVY PART).
 # tests/tools/run.sh used by hand has no limit.
 #
 # Prints what nextest reports (the parts that fail, run long or leak), the
@@ -69,6 +69,9 @@
 # result and its time).
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
+# The peak in kB above which the end of a run names a part (HEAVY PART).
+# Lower it to 500000 when the export test is short.
+HEAVY_DEFAULT_KB=1100000
 # A paw of the suite has PAW_TEST_IN_SUITE. A test that starts the suite
 # again would start paw processes without end, and stop the machine.
 if [ -n "$PAW_TEST_IN_SUITE" ]; then
@@ -184,8 +187,8 @@ heaviest() {
   for peak in "$SCRATCH"/parts/*/peak-kb; do
     [ -f "$peak" ] || continue
     kb=$(cat "$peak")
-    if [ "${kb:-0}" -gt "${PAW_SUITE_HEAVY:-1500000}" ]; then
-      echo "HEAVY PART: $(basename "$(dirname "$peak")") used $((kb / 1024)) MB at its peak; the limit of a paw is ${PAW_TEST_MEMORY:-4000000} kB"
+    if [ "${kb:-0}" -gt "${PAW_SUITE_HEAVY:-$HEAVY_DEFAULT_KB}" ]; then
+      echo "HEAVY PART: $(basename "$(dirname "$peak")") used $((kb / 1024)) MB at its peak; the limit of a paw is ${PAW_TEST_MEMORY:-2000000} kB"
     fi
   done
 }

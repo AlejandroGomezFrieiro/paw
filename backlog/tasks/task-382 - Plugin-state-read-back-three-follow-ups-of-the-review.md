@@ -1,10 +1,10 @@
 ---
 id: TASK-382
 title: 'Plugin state read back: three follow-ups of the review'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T16:31:00Z'
-updated_date: '2026-12-13T13:30:00Z'
+updated_date: '2026-12-13T22:26:00Z'
 labels:
   - engine
   - test

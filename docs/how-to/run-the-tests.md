@@ -226,7 +226,7 @@ of its folder in `target/test-scratch/parts`. Set `PAW_SUITE_SLOW` to change
 the 60 seconds. The report never makes a test fail.
 
 The suite also limits the memory of each paw. A paw of a part can use
-4 GB of data memory (4000000 kB). A paw that asks for more fails with a
+2 GB of data memory (2000000 kB). A paw that asks for more fails with a
 message that names the limit, so a test that allocates without end can't
 fill the memory of the machine. Set `PAW_TEST_MEMORY` to a number of
 kilobytes to change the limit. The limit applies only to the paws that the
@@ -240,8 +240,8 @@ test binary refuse to start when `PAW_TEST_IN_SUITE` is set, and
 paw starts.
 
 At the end of a run, the suite names each part whose paw used more than
-1.5 GB at its peak, for example `HEAVY PART: tests-guides_howto-lua used
-2100 MB at its peak`. Set `PAW_SUITE_HEAVY` to a number of kilobytes to
+1.1 GB at its peak, for example `HEAVY PART: tests-guides_howto-lua used
+1200 MB at its peak`. Set `PAW_SUITE_HEAVY` to a number of kilobytes to
 change that threshold. The peak of each part is in the file `peak-kb` of
 its folder in `target/test-scratch/parts`. The report never makes a test
 fail.

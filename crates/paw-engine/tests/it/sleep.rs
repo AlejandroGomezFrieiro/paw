@@ -3,7 +3,7 @@
 //! that sleep sound the same as devices that run every block.
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 
-use paw_engine::GraphPlan;
+use paw_engine::{Device, GraphPlan, Io, ProcessCtx};
 use paw_engine::launch::{Launch, Target};
 use paw_engine::{
     DeviceSlot, Engine, EngineHandle, MAX_BLOCK, Msg, Registry, SchedEntry, Schedule,
@@ -188,4 +188,35 @@ fn a_stopped_engine_stays_awake_while_something_can_sound() {
         let engine = sounds_in_full(&[chain], blocks, input, setup);
         assert_eq!(engine.shared().engine_rests(), 0, "{what} keeps the engine awake");
     }
+}
+
+/// A device that plays a constant level.
+struct Level(f32);
+
+impl Device for Level {
+    fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
+        io.left.fill(self.0);
+        io.right.fill(self.0);
+    }
+    fn set_param(&mut self, _index: u32, _value: f32) {}
+}
+
+#[test]
+fn a_device_that_takes_the_slot_of_a_removed_one_reads_silence_before_its_first_block() {
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
+    let slot = DeviceSlot(0);
+    send(&mut handle, &mut engine, Msg::InsertPart { slot: PartSlot(1), part: PartRt::new() });
+    send(&mut handle, &mut engine, Msg::insert_device(slot, Box::new(Level(0.5))));
+    send(&mut handle, &mut engine, Msg::SetGraph { slot: PartSlot(1).into(), plan: GraphPlan::serial(&[slot]) });
+    let entries = vec![SchedEntry::new(PartSlot(1), PartSlot::MASTER), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
+    send(&mut handle, &mut engine, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
+    send(&mut handle, &mut engine, Msg::Play);
+    block(&mut engine);
+    assert!(handle.shared.device_peak(slot) >= 0.5, "the first device sounds");
+
+    send(&mut handle, &mut engine, Msg::RemoveDevice { slot });
+    send(&mut handle, &mut engine, Msg::insert_device(slot, Box::new(Level(0.0))));
+
+    assert_eq!(handle.shared.device_peak(slot).to_bits(), 0.0f32.to_bits(), "the new device has no peak before it runs");
+    assert_eq!(handle.shared.device_loudness(slot).to_bits(), paw_engine::plan::LOUDNESS_FLOOR.to_bits(), "and no loudness");
 }

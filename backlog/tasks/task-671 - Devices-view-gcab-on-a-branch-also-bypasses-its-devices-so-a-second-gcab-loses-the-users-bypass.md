@@ -3,10 +3,10 @@ id: TASK-671
 title: >-
   Devices view: gcab on a branch also bypasses its devices, so a second gcab
   loses the user's bypass
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T16:42:00Z'
-updated_date: '2026-12-13T13:30:00Z'
+updated_date: '2026-12-13T22:26:00Z'
 labels:
   - bug
   - agent:worker
