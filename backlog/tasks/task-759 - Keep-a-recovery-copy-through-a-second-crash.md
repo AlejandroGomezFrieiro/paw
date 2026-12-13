@@ -1,10 +1,10 @@
 ---
 id: TASK-759
 title: Keep a recovery copy through a second crash
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:27:00Z'
-updated_date: '2026-12-13T10:47:00Z'
+updated_date: '2026-12-13T12:50:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -48,4 +48,6 @@ Opening a safety copy removes it before the user saves. Protect the source until
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13: built on task-759-recovery-copy (675bf41..146f26d): copy kept until save or :q!, per-session names <name>-<hash>-<pid>.json, start picker with offline lines, typed RecoveryNote, autosave.tl; ADR 0166 pending. Sent back: no start picker in script runs (-l, headless); message only. In review.
+
+12-13: merged (review MERGE after round 2, merge check all passed, ADR 0166 accepted).
 <!-- SECTION:NOTES:END -->
