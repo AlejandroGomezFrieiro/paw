@@ -1,9 +1,10 @@
 ---
 id: TASK-733
 title: The row map knows when a window shows the master row
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T00:40:00Z'
+updated_date: '2026-12-13T12:51:00Z'
 labels:
   - agent:builder
 milestone: m-23

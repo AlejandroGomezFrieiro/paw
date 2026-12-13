@@ -6,10 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06T16:42:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - bug
   - agent:worker
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: medium
 ordinal: 939000
@@ -38,3 +39,9 @@ docs/reference/devices-view.md:49 and docs/reference/key-rule.md:23 say gcab mut
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: moved into m-25 by the stability audit.
+<!-- SECTION:NOTES:END -->

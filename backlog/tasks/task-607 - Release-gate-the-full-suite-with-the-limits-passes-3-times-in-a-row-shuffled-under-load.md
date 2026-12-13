@@ -3,10 +3,10 @@ id: TASK-607
 title: >-
   Release gate: the full suite with the limits passes 3 times in a row,
   shuffled, under load
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
-updated_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-13T13:28:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -43,4 +43,6 @@ The owner, 12-02: a release cannot happen while testing is not robust. This tick
 
 <!-- SECTION:NOTES:BEGIN -->
 12-02: the release check runs after TASK-629 (lower suite limits), on the bounded Lua memory and time of TASK-615.
+
+12-13 PO pass: no agent runs it; back to To Do until 629 lands.
 <!-- SECTION:NOTES:END -->

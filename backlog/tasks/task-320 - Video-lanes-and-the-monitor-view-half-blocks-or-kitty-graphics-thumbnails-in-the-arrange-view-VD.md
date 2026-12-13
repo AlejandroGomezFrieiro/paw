@@ -6,10 +6,10 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T16:02:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-316
   - TASK-23
@@ -47,4 +47,6 @@ This ticket has a title and a description only. The product owner adds the accep
 Lane heads: the head video (design: backlog/docs/designs/lane-heads.md)
 
 Time motions (ADR 0036 proposed, backlog/docs/designs/time-motions.md): LA a lane kind declares its time base and atom, lane rows use paw.timegrid and the motion layer; TK take and comp edges are objects for w/b/e, comp ranges exact; VD grid=frame and the frame atom; PR1 the roll's grid follows the song's bars, cursor in song ticks (TASK-329).
+
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
 <!-- SECTION:NOTES:END -->

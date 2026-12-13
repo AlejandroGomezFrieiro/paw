@@ -4,13 +4,13 @@ title: 'perform: smart articulation and dynamics extension'
 status: To Do
 assignee: []
 created_date: '2026-11-21T18:33:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - extensions
   - midi
   - owner-decision
   - blocked-by-plan
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-316
 references:
@@ -43,4 +43,6 @@ Design done, awaits owner approval (9 open questions, 7 numbers to verify): rule
 Owner 2026-11-23: live performance is not a priority.
 
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): PF: perform becomes a producer of tier kernel with provenance (architecture-plan.md V2.13, ADR 0025). Unblocked by: RD, then the owner.
+
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
 <!-- SECTION:NOTES:END -->

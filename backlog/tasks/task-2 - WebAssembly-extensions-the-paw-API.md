@@ -4,11 +4,11 @@ title: WebAssembly extensions (the paw API)
 status: To Do
 assignee: []
 created_date: '2026-11-21T18:33:00Z'
-updated_date: '2026-11-24T14:22:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - wasm
   - extensions
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-1
 priority: low
@@ -37,4 +37,6 @@ Extensions written in languages that compile to Wasm calling the paw API (comman
 
 <!-- SECTION:NOTES:BEGIN -->
 Architecture review 2026-11-22 (backlog/docs/designs/architecture-review.md, E4 and E6): a smaller first step than the whole API: WebAssembly bakers, a third adapter of bake::Bake (scheduler.rs:75; Native and Helper today, media.md 2.9): an extension's render op as a module export, run on worker threads, portable to the web where helpers do not exist. TASK-104 (needs in manifests) is the declarative half of capabilities; real limits come from the imports a Wasm extension gets. Recommended: no Rust dylib extensions in the kernel (no stable ABI).
+
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
 <!-- SECTION:NOTES:END -->

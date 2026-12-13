@@ -4,10 +4,10 @@ title: A measurement waits for the threads of its plugins as a render does
 status: To Do
 assignee: []
 created_date: '2026-12-01T16:02:00Z'
-updated_date: '2026-12-01T19:00:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: low
 ordinal: 826000
@@ -41,4 +41,6 @@ offline.rs: a measurement plays the silent blocks only and does not wait for the
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-01 PO: TASK-541 is the same fault and is archived as a duplicate.
+
+12-13 owner: moved into m-25 by the stability audit.
 <!-- SECTION:NOTES:END -->

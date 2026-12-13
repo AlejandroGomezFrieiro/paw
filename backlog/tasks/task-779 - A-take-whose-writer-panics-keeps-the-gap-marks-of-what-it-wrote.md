@@ -4,10 +4,11 @@ title: A take whose writer panics keeps the gap marks of what it wrote
 status: To Do
 assignee: []
 created_date: '2026-12-13T10:25:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:worker
   - recording
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: low
 ordinal: 1034000
@@ -35,3 +36,11 @@ From the review of the take safety work (12-13). A writer that panics gives Writ
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: moved into m-25 by the stability audit.
+
+Do together with TASK-780 in one worker branch.
+<!-- SECTION:NOTES:END -->

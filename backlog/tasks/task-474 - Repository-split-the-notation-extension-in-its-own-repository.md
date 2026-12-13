@@ -6,11 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T12:50:00Z'
-updated_date: '2026-11-30T13:05:00Z'
+updated_date: '2026-12-13T13:30:00Z'
 labels:
   - agent:builder
   - repo-split
-milestone: m-18
+milestone: m-26
 dependencies:
   - TASK-135
 priority: low
@@ -42,3 +42,9 @@ Owner, 2026-11-30: the notation viewer and editor becomes an independent tool in
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: m-18 split; far work moves to m-26 (Leaves).
+<!-- SECTION:NOTES:END -->
