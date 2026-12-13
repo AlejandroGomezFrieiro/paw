@@ -787,7 +787,7 @@ command("clip.rename", function(ctx)
   end
 end, { desc = "Rename the clip" })
 command("clip.transpose", function(ctx)
-  local clip, row = need_clip(), cursor.index()
+  local clip, row = need_clip(), cursor.row()
   if not clip then return end
   -- The clip at the cursor, whole: a selection goes through the visual keys.
   edit.arrange.transpose(

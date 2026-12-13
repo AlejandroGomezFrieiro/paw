@@ -2200,6 +2200,13 @@ for _, case in ipairs({
     pasted = "0+4 4+2 8+4",
     what = "a clip cut at the start of the block",
   },
+  {
+    nested = true,
+    at = 23,
+    shown = "22+4",
+    pasted = "0+4 8+4 12+4",
+    what = "inside a subproject with an offset, one open in place with an offset",
+  },
 }) do
   test("a part open in place gives the clip with the times that the block shows: " .. case.what, function()
     start()
@@ -2211,14 +2218,34 @@ for _, case in ipairs({
         { nest = b.nest, start = case.block.start, length = case.block.length, offset = case.block.offset }
       )
     end
-    api.clip_add(b.piano, { start = 8, length = 4, notes = { { pitch = 64, start = 0, length = 1 } } })
+    local target = b.piano
+    local held = { { pitch = 64, start = 0, length = 1 } }
+    if case.nested then
+      api.clip_remove(b.clip)
+      api.clip_add(b.row, { nest = b.nest, start = 32, length = 30, offset = 2 })
+      local inner = api.nest_add({ name = "Inner", length = 32 })
+      target = api.part_add({ name = "Deep", nest = inner })
+      api.clip_add(target, { start = 0, length = 4, notes = held })
+      local inner_row = api.part_add({ name = "Inner", nest = b.nest })
+      api.clip_add(inner_row, { nest = inner, start = 16, length = 14, offset = 2 })
+      case.inner_row = inner_row
+    end
+    api.clip_add(target, { start = 8, length = 4, notes = held })
     paw.flush()
     api.undo_checkpoint()
     paw.keymap.registers['"'] = nil
     paw.cursor.set_part(b.row)
     paw.cursor.set_beat(32)
-    keys("za")
-    keys("j")
+    if case.nested then
+      keys("<CR>")
+      paw.cursor.set_part(case.inner_row)
+      paw.cursor.set_beat(16)
+      keys("za")
+      paw.cursor.set_part(target)
+    else
+      keys("za")
+      keys("j")
+    end
     paw.cursor.set_beat(case.at)
     local clip = paw.cursor.clip()
     eq(clip.start .. "+" .. clip.length, case.shown, case.what .. ": the clip as the window shows it")
@@ -2226,6 +2253,42 @@ for _, case in ipairs({
     local yanked = paw.keymap.registers['"']
     eq(yanked and yanked.length or false, clip.length, case.what .. ": yic yanks what the block shows")
     T.input("p")
-    eq(clips_at(b.piano), case.pasted, case.what .. ": p puts the clip that the block showed after it")
+    eq(clips_at(target), case.pasted, case.what .. ": p puts the clip that the block showed after it")
   end)
 end
+
+test("clip.transpose on a clip of a part open in place moves the notes of the clip that the block shows", function()
+  start()
+  local b = ballad()
+  api.clip_add(b.piano, { start = 8, length = 4, notes = { { pitch = 64, start = 0, length = 1 } } })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(32)
+  keys("za")
+  keys("j")
+  paw.cursor.set_beat(41)
+  keys(":clip.transpose 2<CR>")
+  local pitches = {}
+  for _, c in ipairs(api.clip_list(b.piano)) do
+    pitches[#pitches + 1] = api.clip_notes(c.id)[1].pitch
+  end
+  eq(pitches, { 60, 66 }, "only the clip that the block shows moved")
+  keys("u")
+  eq(api.clip_notes(api.clip_list(b.piano)[2].id)[1].pitch, 64, "u undoes it")
+end)
+
+test("a clip that a part open in place gives takes start and length in the beats of the window", function()
+  start()
+  local b = ballad()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(32)
+  keys("za")
+  keys("j")
+  paw.cursor.set_beat(33)
+  local clip = paw.cursor.clip()
+  clip.start = clip.start + 1
+  clip.length = 2
+  local stored = api.clip_list(b.piano)[1]
+  eq(stored.start .. "+" .. stored.length, "1+2", "the part keeps the beats of its own time")
+end)

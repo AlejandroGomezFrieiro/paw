@@ -1208,6 +1208,10 @@ clip_mt.__newindex = function(self: Clip, key: string, value: Value)
   local place = place_of(self)
   if place and key == "start" then
     value = ((value as number) - place.shift) as Value
+  elseif place and key == "length" then
+    local stored = plain_clip_index(self, "start") as number
+    local cut = math.max(place.from - (stored + place.shift), 0)
+    value = ((value as number) + cut) as Value
   end
   plain_clip_newindex(self, key, value)
 end
@@ -1376,7 +1380,7 @@ end
 --- A handle on the same clip that shows it where the window does, in the
 --- block `block` of a part open in place: `start` and `length` are in the
 --- beats of the window, cut to the block, and `start` is written back by
---- the same shift. The cursor gives such a handle on a part open in place.
+--- the same shift (and `length` by the cut at the start of the block). The cursor gives such a handle on a part open in place.
 function Clip:placed(block: types.InPlace): Clip
   return setmetatable(
     {id = self.id, shift = shift_of(self), refusal = rawget(self as {string: string}, "refusal"), place = block}

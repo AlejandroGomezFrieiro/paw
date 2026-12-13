@@ -461,7 +461,9 @@ local function block_at(part: integer): types.InPlace, boolean
 end
 
 --- The clip under the cursor, if any. On a part open in place, only in a
---- block of its return row.
+--- block of its return row, and the clip shows the times of the window:
+--- its `start` and `length` are in the beats of the window, cut to the
+--- block, and setting `start` writes it back by the shift of the block.
 function M.clip(): objects.Clip
   local part = M.part()
   if not part then

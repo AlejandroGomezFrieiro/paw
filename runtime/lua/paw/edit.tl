@@ -472,10 +472,11 @@ function A.transpose(region: Region, semitones: integer, only?: {integer: boolea
   -- The names of the clips that changed, each once.
   local names, named: {string}, {string: boolean} = {}, {}
   for _, id in ipairs(A.parts(region)) do
-    for _, c in ipairs(touching(id, region, only)) do
+    local inside = in_part(id, region)
+    for _, c in ipairs(touching(id, inside, only)) do
       if c.kind == "midi" then
         local notes = api.clip_notes(c.id)
-        local covered = notes_covered(c, notes, region, only ~= nil)
+        local covered = notes_covered(c, notes, inside, only ~= nil)
         local here = 0
         for i, n in ipairs(notes) do
           local pitch = util.clamp(n.pitch + semitones, 0, 127) as integer
