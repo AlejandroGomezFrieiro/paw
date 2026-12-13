@@ -539,6 +539,14 @@ place of the open one, as one undo step, and the merge uses it.
   its process and random characters. So two sessions that have the same
   project open never share a copy, and a session never writes over the
   copy of an earlier one that had the same process number.
+- paw writes each copy in the background, so a key that you press while
+  it writes does not wait for the disk. Only the states of the plugins
+  are read before the key.
+- paw keeps the last three copies of each session. The newest has the
+  name that ends in `.json`, and the two before it end in `.1.json` and
+  `.2.json`. If a copy cannot be written, for example because the disk is
+  full, the copies before it stay, and paw says so once, with the reason.
+  paw tries again at each interval, also when you make no new change.
 - paw removes the copies of its own session when you save the project, or
   close it with no changes. It never removes a copy that another session
   wrote.
@@ -550,8 +558,9 @@ place of the open one, as one undo step, and the merge uses it.
   some copies, the message says how many and in which folder, and paw
   keeps them.
 - `:recover` opens a copy with the name of the project that it is a copy
-  of. paw keeps that copy until you save the recovered project or quit
-  with `:q!`. If paw stops again before it makes its next copy, the same
+  of. If the newest copy of a session is damaged, it opens the one before
+  it and says so. paw keeps the copies of that session until you save the
+  recovered project or quit with `:q!`. If paw stops again before it makes its next copy, the same
   copy is offered at the next start. A save that fails, a prompt that you
   cancel and `:q`, which refuses, keep it too.
 - A safety copy is the project as a project file holds it, with a note
@@ -559,7 +568,8 @@ place of the open one, as one undo step, and the merge uses it.
   `time` is in seconds since 1970. `pid` is the process of the session
   that wrote it, `started` is when that process started, and `session`
   is the mark of the session. `paw.api.project_backup_note(file)` reads the note
-  without the rest of the file. Copies that an earlier version of paw
+  without the rest of the file, and `paw.api.project_backup_list(folder)`
+  gives each session's copies once, from their notes only. Copies that an earlier version of paw
   wrote, with the note at another place, still open.
 - A panic that stops paw writes a safety copy first, and paw says where the
   copy is (see [The audio engine](engine.md#a-device-that-fails)).

@@ -241,6 +241,14 @@ pub(crate) struct RenderProgress {
     pub seconds: f64,
 }
 
+/// A safety copy that could not be written: its file, and why. The copies
+/// before it are as they were. Sent once, until a copy is written again.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SafetyCopyFailed {
+    pub file: PathBuf,
+    pub error: String,
+}
+
 /// How much paw is baking (stretches, and later other bakes): the bakes
 /// being made, waiting and held until the first edit, and how far the
 /// running ones are together (`fraction`, 0 to 1). Sent at most 4 times a
@@ -574,6 +582,8 @@ pub(crate) enum KernelEvent {
     RenderFailed(RenderEnd),
     #[serde(rename = "render.cancelled")]
     RenderCancelled(RenderEnd),
+    #[serde(rename = "safety_copy.failed")]
+    SafetyCopyFailed(SafetyCopyFailed),
     #[serde(rename = "bake.progress")]
     BakeProgress(BakeProgress),
     #[serde(rename = "bake.rendered")]
@@ -641,7 +651,7 @@ impl KernelEvent {
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
-            E::RenderCancelled(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
+            E::RenderCancelled(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
             E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) | E::TextbufChanged(_) => return None,
         })

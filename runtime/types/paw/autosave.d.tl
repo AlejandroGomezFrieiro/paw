@@ -3,6 +3,7 @@
 local type objects = require("paw.objects")
 local record Choice
   file: string
+  older: {string}
   path: string
   name: string
   time: number
@@ -27,6 +28,7 @@ local record Offered
 end
 local record RecoverOptions
   as_path: string
+  older: {string}
   plugins_offline: boolean
   offline: {integer}
   force: boolean
@@ -40,6 +42,7 @@ local record M
   offered: Offered
   discard: boolean
   alive: function(pid: integer, started?: integer): boolean
+  wait: function()
   flush: function()
   file: function(): string
   copy: function(force?: boolean): string

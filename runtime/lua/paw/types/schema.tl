@@ -766,6 +766,18 @@ local record schema
     part: integer
   end
 
+  --- What `paw.api.project_backup_queue` did: whether the copy is queued,
+  --- and the cost of its capture on the turn, in milliseconds.
+  record BackupQueued
+    --- The time of the whole capture, the plugins included.
+    capture_ms: number
+    --- The time that the plugins took to give their states.
+    plugins_ms: number
+    --- False when a copy of another session has the name: nothing is
+    --- queued, and nothing is written over.
+    queued: boolean
+  end
+
   --- One bake, as `paw.api.bakes_list` gives it.
   record Bake
     error: string
@@ -4629,6 +4641,23 @@ local record schema
     whole: boolean
   end
 
+  --- The safety copies of a folder: each group once, and the files whose
+  --- note cannot be read.
+  record SafetyCopies
+    broken: {string}
+    copies: {SafetyCopy}
+  end
+
+  --- A group of generations in a folder of safety copies, as [`list`] gives it.
+  record SafetyCopy
+    --- The newest copy of the group whose note can be read.
+    file: string
+    --- The note of `file`.
+    note: RecoveryNote
+    --- The older copies of the group whose notes can be read, newest first.
+    older: {string}
+  end
+
   --- A message of a built-in command, with its level.
   record Said
     level: NotifyLevel
@@ -5680,6 +5709,7 @@ local record schema
     type AudioEdit = AudioEdit
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
+    type BackupQueued = BackupQueued
     type Bake = Bake
     type BarsRow = BarsRow
     type BeatsRow = BeatsRow
@@ -5948,6 +5978,8 @@ local record schema
     type RowMapRead = RowMapRead
     type RulerAsk = RulerAsk
     type RulerMark = RulerMark
+    type SafetyCopies = SafetyCopies
+    type SafetyCopy = SafetyCopy
     type Said = Said
     type SceneAxis = SceneAxis
     type SceneNode = SceneNode

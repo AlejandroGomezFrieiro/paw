@@ -535,7 +535,13 @@ local record api
    proc_write: function(id: integer, data: string)
    process_started: function(pid: integer): integer
    project_backup: function(path: string, note: types.RecoveryNote)
+   project_backup_failing: function(): boolean
+   project_backup_forget: function()
+   project_backup_list: function(dir: string): types.SafetyCopies
    project_backup_note: function(path: string): types.RecoveryNote
+   project_backup_queue: function(path: string, note: types.RecoveryNote): types.BackupQueued
+   project_backup_remove: function(path: string)
+   project_backup_wait: function()
    project_changed_files: function(): {string}
    project_file_managed: function(rel: string): boolean
    project_file_text: function(value: types.ProjectData): string
