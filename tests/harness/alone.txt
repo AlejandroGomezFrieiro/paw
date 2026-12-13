@@ -54,6 +54,7 @@ tests/guides_record.lua
 tests/guides_render.lua
 tests/guides_screen.lua
 tests/guides_trouble.lua
+tests/heads.lua
 tests/help.lua
 tests/help_owners.lua
 tests/kernel_calls.lua
@@ -80,6 +81,7 @@ tests/plugins.lua
 tests/project_folder.lua
 tests/record_mix.lua
 tests/robust.lua
+tests/roll_paint.lua
 tests/roll_scene.lua
 tests/roll_takes.lua
 tests/roll_ux.lua
