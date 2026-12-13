@@ -1,10 +1,10 @@
 ---
 id: TASK-527
 title: 'Tests: the live test of job slices fails under load'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T22:42:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:worker
   - tests
