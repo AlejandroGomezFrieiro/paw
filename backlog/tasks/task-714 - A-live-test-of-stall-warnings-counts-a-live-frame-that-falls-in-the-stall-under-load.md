@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-08T09:05:00Z'
-updated_date: '2026-12-13T08:47:00Z'
+updated_date: '2026-12-13T10:39:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -45,4 +45,8 @@ Seen 12-08 in the merge check of the arrange move frames, under load. tests/live
 12-08: bundled with TASK-712 (one worker, worktree task-712).
 
 12-08: the 0.0 s warning was a real 20 ms pause of a live frame, and the stall rule is right to name it; the test now counts only the warnings that name the key gS. Under load (4 cores, 8 busy loops) one run of 50 (seed 116) gave no warning for the key at all: its 400 ms sleep was not named (the watchdog thread starved?). Not proved. The test stays in quarantine with that fix line. Next: show whether the watchdog runs late under load, and make the test read the stall from the kernel's own record, not the warning time.
+
+12-13: fix e8ec15b2 (kernel_call reports its own stall at return; watchdog.rs stalled_in_call, report_call_stall); quarantine line removed; 50 shuffled runs under load pass. Cause from reading decide (watchdog.rs ~641), not reproduced. Sent back: the per-call clock cost (thread CPU clock is a syscall) must be cut and measured.
+
+12-13: 76b5557e reads the thread CPU clock once per callback (watch) and once at return only when the call took stall_ms; clock_gettime syscalls 608044 -> 2126 for the same script, 20000-call callback 8 -> 2.6 ms (dev build, strace counts; release bench not run: no perf here, syscalls not seen by instruction counters). Merge check queued.
 <!-- SECTION:NOTES:END -->

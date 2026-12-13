@@ -1,10 +1,10 @@
 ---
 id: TASK-527
 title: 'Tests: the live test of job slices fails under load'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T22:42:00Z'
-updated_date: '2026-12-13T08:47:00Z'
+updated_date: '2026-12-13T10:06:00Z'
 labels:
   - agent:worker
   - tests
@@ -37,4 +37,6 @@ tests/live_limits.lua 'a long job runs in slices of at most its time, and a key 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 triage: moved to m-24 (no flaky or order-dependent tests before the release).
+
+12-13 (TASK-714 worker): the test already runs on the manual clock (T.advance_until, commit cae26f3) and has no live flag; no code change needed.
 <!-- SECTION:NOTES:END -->
