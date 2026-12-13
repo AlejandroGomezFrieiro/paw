@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use paw_engine::record::{AudioCapture, Take, TakeShared};
+use paw_engine::record::{Take, TakeShared, WriterInput, audio_capture};
 use paw_engine::{Engine, EngineHandle, Msg};
 
 use crate::common::{SR, send};
@@ -30,17 +30,13 @@ fn run(engine: &mut Engine, frames: usize, block: usize) -> Vec<f32> {
 
 /// A take of the input's first channel, punched or not, and the ring its
 /// frames go into.
-fn take(punch: Option<(f64, f64)>) -> (Take, rtrb::Consumer<f32>, Arc<TakeShared>) {
-    let (audio_tx, audio_rx) = rtrb::RingBuffer::new(1 << 20);
+fn take(punch: Option<(f64, f64)>) -> (Take, WriterInput, Arc<TakeShared>) {
+    let (capture, audio_rx) = audio_capture(0, 1, 1 << 20);
     let (midi_tx, _midi_rx) = rtrb::RingBuffer::new(64);
     let (wraps_tx, _wraps_rx) = rtrb::RingBuffer::new(64);
     let shared = Arc::new(TakeShared::default());
     let mut take = Take::new(
-        vec![AudioCapture {
-            first: 0,
-            channels: 1,
-            ring: audio_tx,
-        }],
+        vec![capture],
         midi_tx,
         shared.clone(),
         wraps_tx,
@@ -113,7 +109,7 @@ fn a_punched_take_captures_from_the_punch_in_to_the_punch_out_and_no_more() {
         send(&mut handle, Msg::Play);
         run(&mut engine, 4 * BEAT, block);
         let mut frames = 0;
-        while ring.pop().is_ok() {
+        while ring.samples.pop().is_ok() {
             frames += 1;
         }
         assert_eq!(frames, 3 * BEAT / 2, "a beat and a half, in blocks of {block}");
@@ -132,7 +128,7 @@ fn a_take_punched_from_inside_its_range_starts_at_once() {
     send(&mut handle, Msg::Play);
     run(&mut engine, 2 * BEAT, 512);
     let mut frames = 0;
-    while ring.pop().is_ok() {
+    while ring.samples.pop().is_ok() {
         frames += 1;
     }
     assert_eq!(frames, BEAT, "from where it began to the punch out");

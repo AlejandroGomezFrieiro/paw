@@ -280,7 +280,21 @@ moves each take earlier by the sum of these delays:
   `:recover` lists them so that you can add them on the part that recorded
   them, and it works even after you move the project folder.
 - If paw cannot write a file (the disk is full), recording stops. paw
-  keeps what it wrote as a clip, and a message gives the reason.
+  keeps what it wrote as a clip, and a message names the part, the file
+  and the reason.
+- If paw cannot finish a file (its last header fails, or the program that
+  writes it stops), recording stops and paw never changes or removes the
+  file. It copies the sound that the file holds to a new file beside it,
+  `<name>-recovered.wav`, and the clip plays the copy. The message names
+  the part and both files.
+- paw removes a take's file only when the take recorded no sound at all.
+- If the disk falls behind while you record, the sound that it could not
+  take in is lost, and a message says which part lost sound while the
+  take goes on. paw writes silence there, so the sound after it stays in
+  time on every part. Each clip that lost sound shows a `!` in the
+  columns where the silence is, and `K` on the clip names the part and
+  the range, as in `lost while recording mic: 1.1.250 to 1.1.500`. The
+  project keeps these marks when you save it.
 - If the disk has room for less than `paw.opt.record_warn_minutes` (30)
   minutes when recording starts, paw says how many minutes remain.
 

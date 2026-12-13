@@ -87,6 +87,7 @@ fn lane_box(clip: &Clip, timeline: &Timeline, label: String, groups: (String, St
         body_group,
         repeats: Vec::new(),
         warps: Vec::new(),
+        lost: Vec::new(),
         moves: Vec::new(),
         cut_in,
         cut_out,

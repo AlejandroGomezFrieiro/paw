@@ -4,7 +4,7 @@ title: A send into a full engine queue gives an error, not a wait for ever
 status: In Progress
 assignee: []
 created_date: '2026-12-09T00:51:00Z'
-updated_date: '2026-12-13T08:47:00Z'
+updated_date: '2026-12-13T10:24:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -24,7 +24,7 @@ From TASK-729. The engine message queue holds 16384 messages (MSG_CAPACITY, crat
 <!-- AC:BEGIN -->
 - [ ] #1 A Rust test fills the queue of the stepped engine: the next send gives the error, with no wait
 - [ ] #2 On a real backend, a full queue never hangs the UI thread for ever: a bounded wait, then a clear error (Rust test with a fake clock)
-- [ ] #3 tests/api_boundary.lua with the block line removed fails fast with the clear message, not a 300 s timeout
+- [ ] #3 tests/api_boundary.lua with the block line removed passes fast: the messages over the queue wait in the outbox, not a 300 s timeout
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +38,9 @@ From TASK-729. The engine message queue holds 16384 messages (MSG_CAPACITY, crat
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13: built on task-734-engine-queue-full (7afd41d5e8): outbox on EngineHandle, Patience NoWait/Bounded(1 s), flush each turn, one warning per stall; ADR 0165 pending. AC #3 changed: a fast failure would drop a message and let the engine and the mirror differ. In review.
+<!-- SECTION:NOTES:END -->

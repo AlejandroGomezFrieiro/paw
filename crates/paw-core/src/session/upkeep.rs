@@ -300,6 +300,7 @@ impl Session {
         if self.rec.failed() {
             self.stop();
         }
+        self.warn_losing();
         let mut news = Woken::empty();
         for part in UPKEEPS {
             if part.poll(self) {

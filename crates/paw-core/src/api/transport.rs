@@ -1,13 +1,52 @@
 //! `paw.api`: the transport, live notes and auditions.
 
 use paw_types::EventKind;
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 use crate::model::Id;
 use crate::session::{PreviewView, TransportPatch, TransportView};
 
 use super::midi::live_velocity;
-use super::typed::{Many, Raw};
+use super::typed::{Data, Many, Raw};
 use super::{LiveAttr, LuaResult, patch};
+
+/// What goes wrong in the next take, on the lane of one part
+/// (`paw.api.record_faults`).
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RecordFaults {
+    /// The part whose take goes wrong.
+    part: Id,
+    /// Frames of the take that find the buffer full, as if the disk fell
+    /// behind there.
+    #[serde(default)]
+    full: Option<FrameSpan>,
+    /// The writer stops with an error once its file holds this many frames.
+    #[serde(default)]
+    panic_after: Option<u64>,
+    /// The writer does not write the last header of its file.
+    #[serde(default)]
+    no_final_header: bool,
+}
+
+/// Frames of a take, from `from` up to `to`.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FrameSpan {
+    from: u64,
+    to: u64,
+}
+
+impl From<RecordFaults> for crate::session::TakeFaults {
+    fn from(faults: RecordFaults) -> Self {
+        Self {
+            part: faults.part,
+            forced_full: faults.full.map(|span| (span.from, span.to)),
+            writer: paw_engine::record::WriterFaults { panic_after: faults.panic_after, no_final_header: faults.no_final_header },
+        }
+    }
+}
 
 functions! {
     /// The transport: whether the song plays or records, where, and its
@@ -63,6 +102,13 @@ functions! {
     }
     /// Record on the armed parts.
     fn transport_record(_, sh) -> () { sh.session.borrow_mut().record().lua() }
+    /// Make the next take go wrong on one part, as a disk that falls behind
+    /// or a writer that fails would, so that a test can check what paw does
+    /// then. The faults last for one take.
+    fn record_faults(_, sh, faults: Data<RecordFaults>) -> () {
+        sh.session.borrow_mut().set_record_faults(faults.0.into());
+        Ok(())
+    }
 
     /// `trial_end(false)` discards the edits made after `trial_begin`. The
     /// project is then as it was and the undo history does not change.

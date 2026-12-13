@@ -1516,6 +1516,16 @@
         "format": "double",
         "type": "number"
       },
+      "lost": {
+        "description": "The sound that a recording lost, in the part of the file that the\nclip plays: silence is there.",
+        "items": {
+          "$ref": "#/$defs/LostSound"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "made": {
         "format": "double",
         "type": [
@@ -4283,6 +4293,27 @@
     ],
     "type": "object"
   },
+  "FrameSpan": {
+    "additionalProperties": false,
+    "description": "Frames of a take, from `from` up to `to`.",
+    "properties": {
+      "from": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "to": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
   "FrameWindow": {
     "additionalProperties": false,
     "description": "A window of a frame as Lua gives it ([`Window`] is the window that the\nkernel composes).",
@@ -6728,6 +6759,34 @@
         "type": "string"
       }
     ]
+  },
+  "LostSound": {
+    "description": "Sound that a recording lost, where an audio clip plays it: seconds of\nits file, and the beats of the song where the clip plays them.",
+    "properties": {
+      "beat": {
+        "format": "double",
+        "type": "number"
+      },
+      "beat_end": {
+        "format": "double",
+        "type": "number"
+      },
+      "end": {
+        "format": "double",
+        "type": "number"
+      },
+      "start": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "start",
+      "end",
+      "beat",
+      "beat_end"
+    ],
+    "type": "object"
   },
   "MapRow": {
     "description": "A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,\n`{ part, take }` or `{ part, lane }`.",
@@ -12402,6 +12461,48 @@
     },
     "required": [
       "errors"
+    ],
+    "type": "object"
+  },
+  "RecordFaults": {
+    "additionalProperties": false,
+    "description": "What goes wrong in the next take, on the lane of one part\n(`paw.api.record_faults`).",
+    "properties": {
+      "full": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/FrameSpan"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Frames of the take that find the buffer full, as if the disk fell\nbehind there."
+      },
+      "no_final_header": {
+        "default": false,
+        "description": "The writer does not write the last header of its file.",
+        "type": "boolean"
+      },
+      "panic_after": {
+        "default": null,
+        "description": "The writer stops with an error once its file holds this many frames.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "part": {
+        "description": "The part whose take goes wrong.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "part"
     ],
     "type": "object"
   },

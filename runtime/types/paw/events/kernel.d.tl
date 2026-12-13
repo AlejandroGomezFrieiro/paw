@@ -85,6 +85,12 @@ local record kernel
       take: integer
    end
 
+   record Lost is Payload
+      take: integer
+      part: integer
+      seconds: number
+   end
+
    record AudioLost is Payload
       device: string
       reason: string
@@ -281,6 +287,7 @@ local record kernel
    transport_seek: events.Event<Position>
    transport_record: events.Event<Record>
    transport_recorded: events.Event<Recorded>
+   transport_lost: events.Event<Lost>
    midi_in: events.Event<types.MidiEvent>
    midi_lost: events.Event<MidiPort>
    midi_returned: events.Event<MidiPort>

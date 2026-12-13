@@ -1070,6 +1070,9 @@ local record schema
     loop: boolean
     loop_length: number
     loop_start: number
+    --- The sound that a recording lost, in the part of the file that the
+    --- clip plays: silence is there.
+    lost: {LostSound}
     made: number
     meta: base.Meta
     --- A MIDI clip's modifiers, top to bottom (`model/modifiers.rs`).
@@ -1752,6 +1755,12 @@ local record schema
     tl: string
     tr: string
     v: string
+  end
+
+  --- Frames of a take, from `from` up to `to`.
+  record FrameSpan
+    from: integer
+    to: integer
   end
 
   --- A window of a frame as Lua gives it ([`Window`] is the window that the
@@ -2475,6 +2484,15 @@ local record schema
     position: number
     take: integer
     xruns: integer
+  end
+
+  --- Sound that a recording lost, where an audio clip plays it: seconds of
+  --- its file, and the beats of the song where the clip plays them.
+  record LostSound
+    beat: number
+    beat_end: number
+    ["end"]: number
+    start: number
   end
 
   --- A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,
@@ -4036,6 +4054,20 @@ local record schema
     entries: {Modifier}
     --- Each line that does not read, in the order of the text.
     errors: {RecipeError}
+  end
+
+  --- What goes wrong in the next take, on the lane of one part
+  --- (`paw.api.record_faults`).
+  record RecordFaults
+    --- Frames of the take that find the buffer full, as if the disk fell
+    --- behind there.
+    full: FrameSpan
+    --- The writer does not write the last header of its file.
+    no_final_header: boolean
+    --- The writer stops with an error once its file holds this many frames.
+    panic_after: integer
+    --- The part whose take goes wrong.
+    part: integer
   end
 
   --- A named time of a timeline.
@@ -5688,6 +5720,7 @@ local record schema
     type FoldRow = FoldRow
     type FoundNotes = FoundNotes
     type FrameGlyphs = FrameGlyphs
+    type FrameSpan = FrameSpan
     type FrameWindow = FrameWindow
     type FreezeKey = FreezeKey
     type FreezeState = FreezeState
@@ -5737,6 +5770,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type LostSound = LostSound
     type MapRow = MapRow
     type Mark = Mark
     type MarkLayer = MarkLayer
@@ -5843,6 +5877,7 @@ local record schema
     type RangeFill = RangeFill
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
+    type RecordFaults = RecordFaults
     type Region = Region
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
