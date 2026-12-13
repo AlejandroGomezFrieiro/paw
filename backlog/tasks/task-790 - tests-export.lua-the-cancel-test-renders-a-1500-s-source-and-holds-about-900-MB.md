@@ -3,10 +3,10 @@ id: TASK-790
 title: >-
   tests/export.lua: the cancel test renders a 1500 s source and holds about 900
   MB
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T18:07:00Z'
-updated_date: '2026-12-13T21:24:00Z'
+updated_date: '2026-12-13T22:21:00Z'
 labels:
   - agent:worker
   - tests
@@ -39,3 +39,9 @@ From TASK-628 (12-13): tests/export.lua:125 'cancelling during the encode stops 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14: merged (orchestrator review; merge check all passed). Part peak 895 -> 73 MB; mutation fails. AC2 follow-up TASK-796.
+<!-- SECTION:NOTES:END -->
