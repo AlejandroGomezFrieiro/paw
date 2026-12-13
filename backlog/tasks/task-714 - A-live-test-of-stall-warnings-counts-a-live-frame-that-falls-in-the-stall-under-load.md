@@ -3,10 +3,10 @@ id: TASK-714
 title: >-
   A live test of stall warnings counts a live frame that falls in the stall
   under load
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T09:05:00Z'
-updated_date: '2026-12-13T10:39:00Z'
+updated_date: '2026-12-13T11:31:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -49,4 +49,8 @@ Seen 12-08 in the merge check of the arrange move frames, under load. tests/live
 12-13: fix e8ec15b2 (kernel_call reports its own stall at return; watchdog.rs stalled_in_call, report_call_stall); quarantine line removed; 50 shuffled runs under load pass. Cause from reading decide (watchdog.rs ~641), not reproduced. Sent back: the per-call clock cost (thread CPU clock is a syscall) must be cut and measured.
 
 12-13: 76b5557e reads the thread CPU clock once per callback (watch) and once at return only when the call took stall_ms; clock_gettime syscalls 608044 -> 2126 for the same script, 20000-call callback 8 -> 2.6 ms (dev build, strace counts; release bench not run: no perf here, syscalls not seen by instruction counters). Merge check queued.
+
+12-13 review: MERGE after the test fix; orchestrator commit ab69582 makes the short-wait case load-independent (stall 60 s, wall 0) and a failed CPU clock read returns. Soft: no Rust test of the kernel_call wiring (the Lua live test covers it).
+
+12-13: merged (review MERGE after the test fix, merge check all passed).
 <!-- SECTION:NOTES:END -->

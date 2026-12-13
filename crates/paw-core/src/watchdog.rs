@@ -202,6 +202,15 @@ struct Inner {
     /// The count of [`Inner::callbacks`] at the last stop at the cap of
     /// the Lua heap: a callback gets one report of a stop.
     stopped: AtomicU64,
+    /// How many turns of the loop that a callback asked for began
+    /// ([`nested_turn`]): a call of the kernel that holds one waits by design.
+    turns: AtomicU64,
+    /// The count of [`Inner::callbacks`] at the last stall report: a
+    /// callback gets one report, from the thread or from the end of the call.
+    reported: AtomicU64,
+    /// The processor time in microseconds when the running callback began,
+    /// from [`Watchdog::watch`]: an upper bound of what a call in it used.
+    callback_cpu: AtomicU64,
 }
 
 /// The state of a watchdog and its thread, which the thread that runs Lua
@@ -386,6 +395,9 @@ fn hold(watch_stall: bool) -> Outside {
         let Some(start) = link.micros() else { return Outside { held: None } };
         start
     };
+    if !watch_stall {
+        link.inner.turns.fetch_add(1, Ordering::SeqCst);
+    }
     link.set_held(watch_stall);
     link.inner.deadline.store(0, Ordering::SeqCst);
     let name = link.name().clone();
@@ -430,17 +442,53 @@ impl Drop for CallScope {
 }
 
 /// A function of `paw.api` that runs: while the guard lives, a stall report
-/// names it. The guard puts back the function that ran before.
+/// names it. The guard puts back the function that ran before. A call that
+/// waited the stall time and used no processor time is reported when it
+/// returns, if the thread of the watchdog did not report it first: a thread
+/// that the machine ran late sees the wait too late, or sees processor time
+/// that the callback used before the wait.
 pub(crate) struct KernelCall {
     was: Option<*mut &'static str>,
+    entered: Option<Entered>,
+}
+
+/// The time on the wall when a watched call began, and the callback and
+/// turns around it. It reads no processor clock: that is a system call.
+struct Entered {
+    wall: Instant,
+    callback: u64,
+    turns: u64,
+}
+
+/// Whether a call of the kernel stalled the callback: it took `stall` or
+/// more on the wall and used less than [`WAITS_BELOW`]th of that in
+/// processor time. No stall time (`paw.opt.stall_ms = 0`) is no stall.
+fn stalled_in_call(wall: Duration, cpu: Duration, stall: Duration) -> bool {
+    !stall.is_zero() && wall >= stall && cpu.saturating_mul(WAITS_BELOW) < wall
+}
+
+/// The time on the wall now, for the length of a call.
+#[expect(clippy::disallowed_methods, reason = "a stall is a time on the wall with no processor time")]
+fn began() -> Instant {
+    Instant::now()
 }
 
 /// The function of `paw.api` named `place` starts (see [`KernelCall`]).
 pub(crate) fn kernel_call(place: &'static &'static str) -> KernelCall {
     let pointer = std::ptr::from_ref(place).cast_mut();
-    let was = WATCHING
-        .with(|watching| watching.borrow().as_ref().map(|link| link.inner.place.swap(pointer, Ordering::Relaxed)));
-    KernelCall { was }
+    WATCHING.with(|watching| {
+        let watching = watching.borrow();
+        let Some(link) = watching.as_ref() else { return KernelCall { was: None, entered: None } };
+        let was = link.inner.place.swap(pointer, Ordering::Relaxed);
+        let watched = link.inner.stall.load(Ordering::Relaxed) != 0
+            && (link.inner.deadline.load(Ordering::Relaxed) != 0 || link.inner.held.load(Ordering::Relaxed));
+        let entered = watched.then(|| Entered {
+            wall: began(),
+            callback: link.inner.callbacks.load(Ordering::SeqCst),
+            turns: link.inner.turns.load(Ordering::SeqCst),
+        });
+        KernelCall { was: Some(was), entered }
+    })
 }
 
 impl Drop for KernelCall {
@@ -448,9 +496,34 @@ impl Drop for KernelCall {
         let Some(was) = self.was else { return };
         WATCHING.with(|watching| {
             if let Some(link) = watching.borrow().as_ref() {
+                if let Some(entered) = &self.entered {
+                    report_call_stall(link, entered);
+                }
                 link.inner.place.store(was, Ordering::Relaxed);
             }
         });
+    }
+}
+
+/// Report a call that stalled its callback ([`stalled_in_call`]) at its end.
+/// The wall time is the call's own. The processor time is the most that the
+/// call can have used: all that the callback used since it began. The
+/// processor clock is read only for a call that waited the stall time.
+fn report_call_stall(link: &Link, entered: &Entered) {
+    let inner = &link.inner;
+    let wall = entered.wall.elapsed();
+    let stall = Duration::from_micros(inner.stall.load(Ordering::SeqCst));
+    if wall < stall
+        || inner.callbacks.load(Ordering::SeqCst) != entered.callback
+        || inner.turns.load(Ordering::SeqCst) != entered.turns
+    {
+        return;
+    }
+    let began = inner.callback_cpu.load(Ordering::SeqCst);
+    let Some(now) = link.micros() else { return };
+    let cpu = Duration::from_micros(now.saturating_sub(began));
+    if stalled_in_call(wall, cpu, stall) {
+        report_stall(inner, wall);
     }
 }
 
@@ -470,6 +543,9 @@ impl Watchdog {
             stall: AtomicU64::new(micros_of(STALL)),
             report: Mutex::new(None),
             stopped: AtomicU64::new(u64::MAX),
+            turns: AtomicU64::new(0),
+            reported: AtomicU64::new(u64::MAX),
+            callback_cpu: AtomicU64::new(0),
         });
         let theirs = inner.clone();
         let handle = thread::Builder::new()
@@ -532,6 +608,7 @@ impl Watchdog {
         if let Some(name) = name {
             *self.link.name() = Arc::from(name);
             self.link.inner.callbacks.fetch_add(1, Ordering::SeqCst);
+            self.link.inner.callback_cpu.store(self.link.micros().unwrap_or(0), Ordering::SeqCst);
         } else if ms.is_none() && self.link.inner.held.load(Ordering::SeqCst) {
             let held = self.link.held_name().clone();
             *self.link.name() = held;
@@ -678,6 +755,10 @@ fn active(inner: &Inner, deadline: u64) -> bool {
 /// The stall report: one line in the log now, and the text for the
 /// message line when the callback returns.
 fn report_stall(inner: &Inner, waited: Duration) {
+    let callback = inner.callbacks.load(Ordering::SeqCst);
+    if inner.reported.swap(callback, Ordering::SeqCst) == callback {
+        return;
+    }
     let name = inner.name.lock().expect("a thread panicked while it held the lock").clone();
     let name = if name.is_empty() { "a callback" } else { &*name };
     let place = inner.place.load(Ordering::Relaxed);
@@ -826,6 +907,72 @@ mod tests {
         );
         assert_eq!(watchdog.take_stall(), None, "the message line shows a report once");
         watchdog.detach();
+    }
+
+    /// A call that began `wall` ago, in a callback whose processor time began
+    /// `cpu_back` microseconds before now.
+    fn call_since(link: &Link, wall: Duration, cpu_back: u64) -> Entered {
+        link.inner.callback_cpu.store(link.micros().expect("a clock").saturating_sub(cpu_back), Ordering::SeqCst);
+        Entered {
+            wall: began().checked_sub(wall).expect("the clock is older than the call"),
+            callback: link.inner.callbacks.load(Ordering::SeqCst),
+            turns: link.inner.turns.load(Ordering::SeqCst),
+        }
+    }
+
+    #[test]
+    fn a_call_that_waited_is_reported_when_it_returns_even_if_the_thread_did_not() {
+        let short = Duration::from_millis(20);
+        let long = Duration::from_secs(60);
+        let cases: [(&str, Duration, Duration, u64, bool, bool, bool); 5] = [
+            ("a wait of the stall time", short, Duration::from_millis(30), 0, false, false, true),
+            ("a wait of less than the stall time", long, Duration::ZERO, 0, false, false, false),
+            ("a call that used processor time", short, Duration::from_millis(30), 5_000, false, false, false),
+            ("a turn that the callback asked for", short, Duration::from_millis(30), 0, true, false, false),
+            ("a callback inside the call", short, Duration::from_millis(30), 0, false, true, false),
+        ];
+        for (what, stall, wall, cpu_back, turn, callback, reported) in cases {
+            let lua = Lua::new();
+            let watchdog = Watchdog::new();
+            watchdog.attach(&lua).expect("attach");
+            watchdog.set_stall(stall);
+            let link = &watchdog.link;
+            let entered = call_since(link, wall, cpu_back);
+            if turn {
+                link.inner.turns.fetch_add(1, Ordering::SeqCst);
+            }
+            if callback {
+                link.inner.callbacks.fetch_add(1, Ordering::SeqCst);
+            }
+            *link.name() = Arc::from("the key gS");
+            let _call = kernel_call(&"paw.api.sleep");
+            report_call_stall(link, &entered);
+            let want = reported.then(|| "stall: the key gS waited ".to_string());
+            let got = watchdog.take_stall();
+            assert_eq!(got.as_deref().map(|text| &text[..text.len().min(25)]), want.as_deref(), "{what}: {got:?}");
+            if reported {
+                let text = got.expect("a report");
+                assert!(text.ends_with(" s in paw.api.sleep and used no processor time"), "{what}: {text}");
+                report_call_stall(link, &entered);
+                assert_eq!(watchdog.take_stall(), None, "{what}: a callback gets one report");
+            }
+            watchdog.detach();
+        }
+    }
+
+    #[test]
+    fn a_call_stalls_by_its_wall_and_its_processor_time() {
+        let stall = Duration::from_millis(20);
+        let ms = Duration::from_millis;
+        for (what, wall, cpu, stall, want) in [
+            ("a wait", ms(20), ms(0), stall, true),
+            ("a shorter wait", ms(19), ms(0), stall, false),
+            ("under a hundredth of the wall in processor time", ms(200), ms(1), stall, true),
+            ("a hundredth of the wall in processor time", ms(200), ms(2), stall, false),
+            ("no stall time", ms(200), ms(0), Duration::ZERO, false),
+        ] {
+            assert_eq!(stalled_in_call(wall, cpu, stall), want, "{what}");
+        }
     }
 
     #[test]
