@@ -520,7 +520,8 @@ fn report_call_stall(link: &Link, entered: &Entered) {
         return;
     }
     let began = inner.callback_cpu.load(Ordering::SeqCst);
-    let cpu = Duration::from_micros(link.micros().unwrap_or(began).saturating_sub(began));
+    let Some(now) = link.micros() else { return };
+    let cpu = Duration::from_micros(now.saturating_sub(began));
     if stalled_in_call(wall, cpu, stall) {
         report_stall(inner, wall);
     }
@@ -908,8 +909,8 @@ mod tests {
         watchdog.detach();
     }
 
-    /// A call that began `wall` ago, in a callback that started `callbacks`
-    /// callbacks ago, with the processor time of now less `cpu_back`.
+    /// A call that began `wall` ago, in a callback whose processor time began
+    /// `cpu_back` microseconds before now.
     fn call_since(link: &Link, wall: Duration, cpu_back: u64) -> Entered {
         link.inner.callback_cpu.store(link.micros().expect("a clock").saturating_sub(cpu_back), Ordering::SeqCst);
         Entered {
@@ -921,15 +922,16 @@ mod tests {
 
     #[test]
     fn a_call_that_waited_is_reported_when_it_returns_even_if_the_thread_did_not() {
-        let stall = Duration::from_millis(20);
-        let cases: [(&str, Duration, u64, bool, bool, bool); 5] = [
-            ("a wait of the stall time", Duration::from_millis(30), 0, false, false, true),
-            ("a wait of less than the stall time", Duration::from_millis(10), 0, false, false, false),
-            ("a call that used processor time", Duration::from_millis(30), 5_000, false, false, false),
-            ("a turn that the callback asked for", Duration::from_millis(30), 0, true, false, false),
-            ("a callback inside the call", Duration::from_millis(30), 0, false, true, false),
+        let short = Duration::from_millis(20);
+        let long = Duration::from_secs(60);
+        let cases: [(&str, Duration, Duration, u64, bool, bool, bool); 5] = [
+            ("a wait of the stall time", short, Duration::from_millis(30), 0, false, false, true),
+            ("a wait of less than the stall time", long, Duration::ZERO, 0, false, false, false),
+            ("a call that used processor time", short, Duration::from_millis(30), 5_000, false, false, false),
+            ("a turn that the callback asked for", short, Duration::from_millis(30), 0, true, false, false),
+            ("a callback inside the call", short, Duration::from_millis(30), 0, false, true, false),
         ];
-        for (what, wall, cpu_back, turn, callback, reported) in cases {
+        for (what, stall, wall, cpu_back, turn, callback, reported) in cases {
             let lua = Lua::new();
             let watchdog = Watchdog::new();
             watchdog.attach(&lua).expect("attach");
