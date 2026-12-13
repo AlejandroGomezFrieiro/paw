@@ -1,10 +1,10 @@
 ---
 id: TASK-701
 title: yic through the Lua key path yanks nothing on a part open in place
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T13:40:00Z'
-updated_date: '2026-12-11T21:42:00Z'
+updated_date: '2026-12-13T23:10:00Z'
 labels:
   - agent:worker
   - terminal-first

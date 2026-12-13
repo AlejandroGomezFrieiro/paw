@@ -1,10 +1,10 @@
 ---
 id: TASK-779
 title: A take whose writer panics keeps the gap marks of what it wrote
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T10:25:00Z'
-updated_date: '2026-12-13T13:30:00Z'
+updated_date: '2026-12-13T23:10:00Z'
 labels:
   - agent:worker
   - recording
