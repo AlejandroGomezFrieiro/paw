@@ -697,6 +697,11 @@ local function fresh()
     paw.ui.close()
   end
   paw.ui.hover_close()
+  -- The screen holds a peak and a clip light for each part id: a new project
+  -- reuses the ids, so they go before the parts do.
+  for _, id in ipairs(api.part_list({ all = true })) do
+    paw.draw.clear_peak(id)
+  end
   paw.project.new()
   paw.transport.loop_enabled = false
   -- The automatic marks (`'<`, `'[`), the jump list and the places of the
@@ -705,8 +710,16 @@ local function fresh()
   -- The windows and tabs an earlier test opened would share the screen
   -- with this one's: each test starts from the default start layout.
   local L = require("paw.layout")
-  if #paw.ui.tabs > 1 or #L.windows(paw.ui.layout) ~= 1 or L.windows(paw.ui.layout)[1].view ~= "arrange" then
-    L.restore({ { layout = L.default_tree() } })
+  -- A hidden window counts: a panel that an earlier test revealed and hid
+  -- again stays in the tree, and it changes how the next test docks it.
+  local start = L.default_tree()
+  if
+    #paw.ui.tabs > 1
+    or #L.windows(paw.ui.layout) ~= 1
+    or L.windows(paw.ui.layout)[1].view ~= "arrange"
+    or #L.windows(paw.ui.layout, true) ~= #L.windows(start, true)
+  then
+    L.restore({ { layout = start } })
   end
   -- A window narrowed to a group or a region shows the whole song again.
   for _, w in ipairs(L.windows(paw.ui.layout)) do
@@ -1831,10 +1844,11 @@ local function run(t)
     cleanups[j] = nil
   end
   paw.option.restore(start_options)
-  -- A test that builds the state with no connection that watches it leaves
-  -- the options that the state read heard: the next test would count a Lua
+  -- A test that builds the state with no connection that watches it, or
+  -- that draws a mixer column, leaves the options that they read heard: the next test would count a Lua
   -- turn for each change of them. A connection forgets them when it stops.
   paw.frontend.forget_reads()
+  require("paw.views.mixer_strip").forget_reads()
   if snapshot_size then
     snapshot_size = nil
     api.ui_snapshot(api.ui_size())

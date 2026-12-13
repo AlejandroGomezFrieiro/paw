@@ -40,6 +40,7 @@ tests/derived_lanes.lua
 tests/device_graph_keys.lua
 tests/export.lua
 tests/export_sound.lua
+tests/extensions_api.lua
 tests/extensions_lazy.lua
 tests/file_marks.lua
 tests/files.lua
@@ -47,6 +48,7 @@ tests/flow.lua
 tests/folds.lua
 tests/fx.lua
 tests/graph_text.lua
+tests/graph_view.lua
 tests/guides.lua
 tests/guides_howto.lua
 tests/guides_projects.lua
@@ -54,6 +56,7 @@ tests/guides_record.lua
 tests/guides_render.lua
 tests/guides_screen.lua
 tests/guides_trouble.lua
+tests/heads.lua
 tests/help.lua
 tests/help_owners.lua
 tests/kernel_calls.lua
@@ -80,6 +83,7 @@ tests/plugins.lua
 tests/project_folder.lua
 tests/record_mix.lua
 tests/robust.lua
+tests/roll_paint.lua
 tests/roll_scene.lua
 tests/roll_takes.lua
 tests/roll_ux.lua
