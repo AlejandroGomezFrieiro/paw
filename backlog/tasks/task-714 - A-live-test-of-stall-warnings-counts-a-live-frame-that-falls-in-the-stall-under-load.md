@@ -3,10 +3,10 @@ id: TASK-714
 title: >-
   A live test of stall warnings counts a live frame that falls in the stall
   under load
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T09:05:00Z'
-updated_date: '2026-12-08T12:05:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:worker
 milestone: m-24

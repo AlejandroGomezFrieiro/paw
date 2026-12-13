@@ -1,9 +1,10 @@
 ---
 id: TASK-757
 title: Keep the take if the recording writer fails
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:27:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:builder
   - terminal-first

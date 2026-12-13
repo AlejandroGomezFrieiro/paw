@@ -1,10 +1,10 @@
 ---
 id: TASK-734
 title: A send into a full engine queue gives an error, not a wait for ever
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T00:51:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:builder
   - terminal-first
