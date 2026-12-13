@@ -54,20 +54,51 @@ pub(crate) struct Capture {
 
 /// How a job ended.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Outcome {
+enum Outcome {
     /// The copy is the newest of its generations.
-    Published(PathBuf),
+    Published,
     /// A forget came while the job ran: nothing was published.
     Forgotten,
     /// The copy could not be written. The copies before it are as they were.
-    Failed { file: PathBuf, error: String },
+    Failed(Failure),
 }
 
 /// A failed copy, to tell the user once.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Failure {
     pub file: PathBuf,
     pub error: String,
+}
+
+/// The copy in flight.
+enum InFlight {
+    /// A job writes the copy `file`.
+    Job { file: PathBuf, handle: Handle<Outcome> },
+    /// No job could start: the failure waits for the next poll.
+    NotStarted(Failure),
+}
+
+impl InFlight {
+    /// The end of the copy, when it ended.
+    fn take(&self) -> Option<Outcome> {
+        match self {
+            Self::Job { file, handle } => handle.take().map(|ended| outcome_of(file, ended)),
+            Self::NotStarted(failure) => Some(Outcome::Failed(failure.clone())),
+        }
+    }
+
+    /// Wait for the end of the copy.
+    fn wait(self) -> Outcome {
+        match self {
+            Self::Job { file, handle } => handle.wait().map_or(Outcome::Forgotten, |ended| outcome_of(&file, ended)),
+            Self::NotStarted(failure) => Outcome::Failed(failure),
+        }
+    }
+}
+
+/// The outcome of the job that wrote `file`, also when its work panicked.
+fn outcome_of(file: &Path, ended: std::thread::Result<Outcome>) -> Outcome {
+    ended.unwrap_or_else(|_| Outcome::Failed(Failure { file: file.to_path_buf(), error: "its writer stopped".into() }))
 }
 
 /// The safety copies of the session.
@@ -75,9 +106,7 @@ pub(crate) struct SafetyCopies {
     stage: Arc<dyn Stage>,
     /// The count of forgets. A job holds the lock while it publishes.
     forgets: Arc<Mutex<u64>>,
-    busy: Option<Handle<Outcome>>,
-    /// A copy that could not start: no job was made for it.
-    busy_failed: Option<Failure>,
+    in_flight: Option<InFlight>,
     /// The capture that waits for the end of the copy in flight.
     waiting: Option<Box<Capture>>,
     /// The newest generation of each copy that this session wrote.
@@ -95,7 +124,7 @@ impl Default for SafetyCopies {
 
 impl SafetyCopies {
     pub(crate) fn with_stage(stage: Arc<dyn Stage>) -> Self {
-        Self { stage, forgets: Arc::default(), busy: None, busy_failed: None, waiting: None, own: BTreeSet::new(), failing: false }
+        Self { stage, forgets: Arc::default(), in_flight: None, waiting: None, own: BTreeSet::new(), failing: false }
     }
 
     /// Whether a file of the generations of `file` is on the disk and this
@@ -108,7 +137,7 @@ impl SafetyCopies {
     /// Write `capture` in a job: now, or after the copy in flight.
     pub(crate) fn queue(&mut self, capture: Capture, jobs: &Jobs) {
         self.own.insert(capture.file.clone());
-        if self.busy.is_some() {
+        if self.in_flight.is_some() {
             self.waiting = Some(Box::new(capture));
         } else {
             self.start(capture, jobs);
@@ -120,32 +149,26 @@ impl SafetyCopies {
         let asked = *lock(&forgets);
         let file = capture.file.clone();
         let job = move || write(&capture, stage.as_ref(), &forgets, asked);
-        match jobs.submit(Woken::SAFETY_COPIES, "paw-safety-copy", job) {
-            Ok(handle) => self.busy = Some(handle),
-            Err(err) => self.busy_failed = Some(Failure { file, error: format!("no thread to write it: {err}") }),
-        }
+        self.in_flight = Some(match jobs.submit(Woken::SAFETY_COPIES, "paw-safety-copy", job) {
+            Ok(handle) => InFlight::Job { file, handle },
+            Err(err) => InFlight::NotStarted(Failure { file, error: format!("no thread to write it: {err}") }),
+        });
     }
 
     /// Take in the end of the copy in flight, and start the one that waits.
     /// Gives true when a copy ended, and the failure to tell, if any.
     pub(crate) fn poll(&mut self, jobs: &Jobs) -> (bool, Option<Failure>) {
-        if let Some(failure) = self.busy_failed.take() {
-            return (true, self.ended(Outcome::Failed { file: failure.file, error: failure.error }));
-        }
-        let Some(ended) = self.busy.as_ref().and_then(Handle::take) else { return (false, None) };
-        self.busy = None;
-        (true, self.finish(ended, jobs))
+        let Some(outcome) = self.in_flight.as_ref().and_then(InFlight::take) else { return (false, None) };
+        self.in_flight = None;
+        (true, self.finish(outcome, jobs))
     }
 
     /// Wait until the copy in flight and the one that waits are written.
     /// Gives the failure to tell, if any.
     pub(crate) fn wait(&mut self, jobs: &Jobs) -> Option<Failure> {
-        let mut failure = self.busy_failed.take().and_then(|f| self.ended(Outcome::Failed { file: f.file, error: f.error }));
-        while let Some(handle) = self.busy.take() {
-            let told = match handle.wait() {
-                Some(ended) => self.finish(ended, jobs),
-                None => None,
-            };
+        let mut failure = None;
+        while let Some(in_flight) = self.in_flight.take() {
+            let told = self.finish(in_flight.wait(), jobs);
             failure = failure.or(told);
         }
         failure
@@ -153,29 +176,24 @@ impl SafetyCopies {
 
     /// The end of the copy in flight: what to tell, then the start of the
     /// one that waits.
-    fn finish(&mut self, ended: std::thread::Result<Outcome>, jobs: &Jobs) -> Option<Failure> {
-        let outcome = ended.unwrap_or_else(|_| Outcome::Failed { file: PathBuf::new(), error: "its writer stopped".into() });
-        let told = self.ended(outcome);
+    fn finish(&mut self, outcome: Outcome, jobs: &Jobs) -> Option<Failure> {
+        let told = match outcome {
+            Outcome::Published => {
+                self.failing = false;
+                None
+            }
+            Outcome::Forgotten => None,
+            Outcome::Failed(failure) => (!std::mem::replace(&mut self.failing, true)).then_some(failure),
+        };
         if let Some(capture) = self.waiting.take() {
             self.start(*capture, jobs);
         }
         told
     }
 
-    fn ended(&mut self, outcome: Outcome) -> Option<Failure> {
-        match outcome {
-            Outcome::Published(_) => {
-                self.failing = false;
-                None
-            }
-            Outcome::Forgotten => None,
-            Outcome::Failed { file, error } => (!std::mem::replace(&mut self.failing, true)).then_some(Failure { file, error }),
-        }
-    }
-
     /// The copies in flight and the copy that waits.
     pub(crate) fn in_flight(&self) -> usize {
-        usize::from(self.busy.is_some() || self.busy_failed.is_some()) + usize::from(self.waiting.is_some())
+        usize::from(self.in_flight.is_some()) + usize::from(self.waiting.is_some())
     }
 
     /// Remove each copy that this session wrote, with its generations. The
@@ -200,7 +218,7 @@ impl Drop for SafetyCopies {
 /// publish it unless a forget came after the capture (`asked` is the count
 /// of forgets then).
 fn write(capture: &Capture, stage: &dyn Stage, forgets: &Mutex<u64>, asked: u64) -> Outcome {
-    let failed = |error: anyhow::Error| Outcome::Failed { file: capture.file.clone(), error: format!("{error:#}") };
+    let failed = |error: anyhow::Error| Outcome::Failed(Failure { file: capture.file.clone(), error: format!("{error:#}") });
     let bytes = match safety_copy_bytes(&capture.note, &capture.project, &capture.transport, &capture.take) {
         Ok(bytes) => bytes,
         Err(error) => return failed(error),
@@ -223,7 +241,7 @@ fn write(capture: &Capture, stage: &dyn Stage, forgets: &Mutex<u64>, asked: u64)
     let published = generations.publish(&staged);
     drop(guard);
     match published {
-        Ok(()) => Outcome::Published(capture.file.clone()),
+        Ok(()) => Outcome::Published,
         Err(error) => {
             let _ = std::fs::remove_file(&staged);
             failed(anyhow::Error::new(error).context(format!("writing {}", capture.file.display())))
