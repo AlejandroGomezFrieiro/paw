@@ -1,10 +1,10 @@
 ---
 id: TASK-759
 title: Keep a recovery copy through a second crash
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:27:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:builder
   - terminal-first

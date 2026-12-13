@@ -4,9 +4,10 @@ title: The canvas paint as a surface maker
 status: To Do
 assignee: []
 created_date: '2026-12-08T21:03:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:builder
-milestone: m-23
+milestone: m-18
 dependencies:
   - TASK-649
 ordinal: 993000
@@ -37,3 +38,9 @@ D6b, step 6 of the design of D6 (ADR 0154, decision 8). The paint(self, g, ctx) 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner: moved out of m-23 to after m-25 (stability first).
+<!-- SECTION:NOTES:END -->

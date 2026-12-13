@@ -1,10 +1,10 @@
 ---
 id: TASK-758
 title: Keep recorded parts in time when the disk falls behind
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:27:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-13T08:47:00Z'
 labels:
   - agent:builder
   - terminal-first

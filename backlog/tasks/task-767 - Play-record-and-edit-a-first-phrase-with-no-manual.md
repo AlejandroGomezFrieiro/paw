@@ -4,14 +4,14 @@ title: Play, record and edit a first phrase with no manual
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-13T08:48:00Z'
 labels:
   - agent:builder
   - terminal-first
   - ux
 milestone: m-25
 dependencies:
-  - TASK-756
+  - TASK-778
 references:
   - README.md
   - runtime/lua/paw/audio.lua
@@ -31,7 +31,7 @@ Walk the first session from the demo to a saved phrase. Surface the next action 
 <!-- AC:BEGIN -->
 - [ ] #1 With audio unavailable, distinguish intentional null output from device loss or failed startup. Offer :audio on failure. Explain a muted part or missing instrument where the user can act.
 - [ ] #2 A new user can discover play, stop, arm, record, select, repeat with dot, undo and save from the screen or ?. Esc cancels and restores focus. Hints follow mappings and can be hidden.
-- [ ] #3 Exercise the lesson with real keys and sealed audio fixtures. Record a first use review with musicians, including where they needed help, and fix the worst obstacle.
+- [ ] #3 Exercise the lesson with real keys and sealed audio fixtures. Prepare the script and the form of a first-use session for TASK-778, and fix the worst obstacle that the owner's notes name
 <!-- AC:END -->
 
 ## Definition of Done
