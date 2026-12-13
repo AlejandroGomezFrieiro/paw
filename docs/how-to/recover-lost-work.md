@@ -12,7 +12,8 @@ file. The rules are in [Project files](../reference/project-files.md).
 3. Look at the project, and if it is correct, type `:w`.
 
 paw keeps the safety copy until you save. If paw stops again before you
-save, start paw again and select the same copy.
+save, start paw again and select the same copy. If the newest copy is
+damaged, paw opens the copy before it and tells you so.
 
 If a plugin caused the crash, select the entry with "(plugins offline)".
 Then set the plugins online one at a time (see

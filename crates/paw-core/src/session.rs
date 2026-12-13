@@ -53,7 +53,7 @@ pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
-pub(crate) use project::{ProjectFileView, RecoveryNote, process_started, recovery_note, session_token};
+pub(crate) use project::{Generations, ProjectFileView, RecoveryNote, SafetyCopyListing, list_safety_copies, process_started, recovery_note, session_token};
 pub(crate) use loading::OpenOpts;
 mod parts;
 mod device_view;
@@ -99,6 +99,8 @@ pub(crate) use files_watch::{OwnFile, OwnWrites};
 pub mod folder;
 pub mod project_files;
 mod undo_file;
+mod safety_copies;
+pub(crate) use safety_copies::BackupQueued;
 pub(crate) use undo_file::UndoFileOpen;
 mod keep;
 pub(crate) mod cues;
@@ -381,6 +383,9 @@ pub(crate) struct Session {
     /// `session/undo_file.rs`. The states of the undo tree of `doc` that
     /// are only in this file are read back from it.
     undo_file: undo_file::UndoFile,
+    /// The safety copies that jobs write, and the copies this session
+    /// wrote: see `session/safety_copies.rs`.
+    safety_copies: safety_copies::SafetyCopies,
     /// The running engine and how it was started: see `session/engine.rs`.
     engine: engine::EngineLink,
     /// The kinds of device and the devices the engine runs: see
@@ -457,6 +462,7 @@ impl Session {
         let mut session = Self {
             doc,
             undo_file: Default::default(),
+            safety_copies: Default::default(),
             engine: engine::EngineLink {
                 handle,
                 mirror,

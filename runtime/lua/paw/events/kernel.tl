@@ -183,6 +183,13 @@ local record kernel
       seconds: number
    end
 
+   --- A safety copy that could not be written: its file, and why. The copies
+   --- before it are as they were. Sent once, until a copy is written again.
+   record SafetyCopyFailed is Payload
+      file: string
+      error: string
+   end
+
    --- How much paw is baking (stretches, and later other bakes): the bakes
    --- being made, waiting and held until the first edit, and how far the
    --- running ones are together (`fraction`, 0 to 1). Sent at most 4 times a
@@ -403,6 +410,7 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>
    clip_job: events.Event<ClipJobEnded>
@@ -466,6 +474,7 @@ kernel.render_progress = events.event("render.progress")
 kernel.render_done = events.event("render.done")
 kernel.render_failed = events.event("render.failed")
 kernel.render_cancelled = events.event("render.cancelled")
+kernel.safety_copy_failed = events.event("safety_copy.failed")
 kernel.bake_progress = events.event("bake.progress")
 kernel.bake_rendered = events.event("bake.rendered")
 kernel.clip_job = events.event("clip.job")

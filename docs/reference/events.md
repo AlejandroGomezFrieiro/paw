@@ -75,6 +75,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `proc.output` | `{ id }` | a helper process wrote output (see [Timers, programs and other modules](lua-other.md#helper-programs)) |
 | `render.progress` | `{ path, fraction, ... }` | a render in the background moved forward |
 | `render.done`, `render.failed`, `render.cancelled` | `{ path, ... }` | a render in the background stopped |
+| `safety_copy.failed` | `{ file, error }` | a safety copy could not be written, and the copies before it stay. It comes once, and again only after a copy is written |
 | `key.pre` | `{ key, mode, view }` | a key, before the keymap gets it. A handler can refuse: then the key does nothing more |
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |
 | `selection.changed` | `{ seat, window, clip, view, family, count }` | the selection of a seat opened, changed or closed. `window` is the window that holds it, or `clip` the clip of an editor while `paw.opt.editor_follow` is on. `family` is `ranges` (visual mode with `v`, `V` or `Ctrl-v`) or `objects` (things such as clips or notes), and `count` is the number of members. When the selection closes, `count` is 0 and there is no `family`. `paw.selection.get()` gives the members |

@@ -20,7 +20,6 @@ extensions/utau/lua/utau/singer_presets.lua 2 the presets of the singers, in the
 extensions/utau/lua/utau/voices.lua 4 the voices and auditions of the engine, in the cache
 extensions/vinput/lua/vinput/init.lua 1 the settings of the virtual input, in the state folder
 extensions/vinput/lua/vinput/run.lua 2 the logs of the virtual input, in the state folder
-runtime/lua/paw/autosave.tl 2 the autosave files, in the state folder
 runtime/lua/paw/export.tl 1 the hidden file of a mix that is rendered for its gain, which the watch skips
 runtime/lua/paw/frontend/dialogs.tl 2 the layout of the window, in the state folder
 runtime/lua/paw/fx.lua 1 the presets of devices, in the data folder
