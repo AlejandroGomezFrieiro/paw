@@ -1831,10 +1831,11 @@ local function run(t)
     cleanups[j] = nil
   end
   paw.option.restore(start_options)
-  -- A test that builds the state with no connection that watches it leaves
-  -- the options that the state read heard: the next test would count a Lua
+  -- A test that builds the state with no connection that watches it, or
+  -- that draws a mixer column, leaves the options that they read heard: the next test would count a Lua
   -- turn for each change of them. A connection forgets them when it stops.
   paw.frontend.forget_reads()
+  require("paw.views.mixer_strip").forget_reads()
   if snapshot_size then
     snapshot_size = nil
     api.ui_snapshot(api.ui_size())

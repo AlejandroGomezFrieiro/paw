@@ -574,6 +574,16 @@ end
 --- What a column kept by the place of its cells on the screen.
 local kept: {string: Kept} = {}
 
+--- Stop to hear the options that a column read, and drop the kept cells:
+--- the next draw reads and hears them again. A test that draws leaves the
+--- options heard, and the kernel then counts a Lua turn for each change.
+function M.forget_reads()
+  option_reads:forget()
+  for place in pairs(kept) do
+    kept[place] = nil
+  end
+end
+
 --- The places of `p` in the lines of the mixer's body: `top` lines down.
 local function moved(p: Placed, top: integer): Placed
   local out: Placed = {}

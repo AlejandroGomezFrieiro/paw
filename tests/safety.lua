@@ -449,8 +449,12 @@ test("a writer that does not finish leaves its file as it is for a copy that the
       api.record_faults(fault)
       local seen = #paw.ui.messages()
       T.keys("R")
-      T.until_beat(2)
-      T.keys("<Space><Space>")
+      T.advance_until(
+        function() return paw.transport.position >= 2 or not paw.transport.recording end,
+        "the take to reach beat 2, or to stop when its writer stops",
+        30000
+      )
+      if paw.transport.recording then T.keys("<Space><Space>") end
       T.until_recorded()
       local said = messages_since(seen)
       local file = said[1] and said[1]:match("the recording of (%S+) did not finish") or ""
