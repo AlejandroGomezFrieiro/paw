@@ -185,11 +185,10 @@ impl Shared {
         let agenda = Reactor::new(self, lua).agenda(now);
         // To ask an attachment whether its plugin works takes the session
         // mutably. A caller that holds the session (a callback inside a
-        // session call) gets the count of the plugins' threads only, and
-        // none while the session is held mutably.
+        // session call) gets the count of the plugins' threads only.
         let plugins_busy = match self.session.try_borrow_mut() {
             Ok(mut session) => session.plugins_busy(),
-            Err(_) => self.session.try_borrow().map_or(0, |session| session.plugin_threads_busy()),
+            Err(_) => self.session.borrow().plugin_threads_busy(),
         };
         let (in_flight, waiting, plays, plugins_owe) = {
             let session = self.session.borrow();
