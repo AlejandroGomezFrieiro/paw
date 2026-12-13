@@ -1,10 +1,10 @@
 ---
 id: TASK-733
 title: The row map knows when a window shows the master row
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T00:40:00Z'
-updated_date: '2026-12-13T12:51:00Z'
+updated_date: '2026-12-13T18:37:00Z'
 labels:
   - agent:builder
 milestone: m-23
@@ -38,3 +38,9 @@ From TASK-710. In an arrange window too short for its master row, the master tak
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13: merged after the fix round (master of the project in the mixer), re-review by the orchestrator, merge check all passed. ADR 0168 accepted.
+<!-- SECTION:NOTES:END -->
