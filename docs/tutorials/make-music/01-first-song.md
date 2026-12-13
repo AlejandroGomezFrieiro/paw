@@ -49,10 +49,11 @@ names.
    and Enter.
    - The clip has a snare on beats 2 and 4.
 4. Press `4k` (up to F#2) and `0` (the start of the clip).
-5. Press `i` and `l`. Then press `<Space>` and `l` seven times, and press
+5. Press `i`. Then press `<Space>` and `l` seven times, and press
    `<Esc>`.
-   - In insert mode, `l` draws a note one step long, and `<Space>` keeps
-     the note and leaves a rest of one step. paw says `wrote 8 notes`,
+   - In insert mode, `i` draws a note one step long, `<Space>` keeps
+     the note and leaves a rest of one step, and `l` draws the next note
+     one step long. paw says `wrote 8 notes`,
      which is a hi-hat on each eighth note.
 6. Press `<C-w>p` to return to the arrange view.
    - `<C-w>p` returns to the window that had the keys before. The clip

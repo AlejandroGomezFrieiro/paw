@@ -476,7 +476,7 @@ end
 
 --- Start drawing at the cursor. `how` as `take` has it: "i" or "a"; or
 --- "step", step input with a caret (a pen with no length) at the cursor.
---- `count` is the length of a new note in steps (one when nil).
+--- `count` is the length of a new note in steps; nil gives it no length.
 function M.start(how?: string, count?: integer)
   if not origin() then
     return
@@ -487,7 +487,7 @@ function M.start(how?: string, count?: integer)
   if how == "step" then
     session.pen, session.step = {fresh(r.pitch, at)}, true
   else
-    take(at, r.pitch, how or "i", count or 1)
+    take(at, r.pitch, how or "i", count)
   end
   local d = session.pen[1]
   session.first = {pitch = d.pitch, start = d.start, length = 0, velocity = d.velocity}
@@ -500,7 +500,7 @@ function M.append()
   how_next = "a"
 end
 
---- The next insert mode draws a new note of `count` steps (`4i`).
+--- The next insert mode draws a new note of `count` steps (`i` is 1, `4i` is 4).
 function M.length_next(count?: integer)
   count_next = count
 end

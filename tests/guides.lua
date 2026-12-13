@@ -89,7 +89,7 @@ test("make music 1: the first song has drums, bass and keys in a loop of four ba
   eq(paw.ui.focused, "pianoroll", "i m Enter opens the new clip in the piano roll")
   step("<C-d>", "<C-d>", "<CR>", "8l", "<CR>")
   step("2k", "4h", "<CR>", "8l", "<CR>")
-  step("4k", "0", "i", "l")
+  step("4k", "0", "i")
   for _ = 1, 7 do
     step("<Space>", "l")
   end

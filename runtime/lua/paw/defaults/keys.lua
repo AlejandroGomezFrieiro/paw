@@ -1301,11 +1301,11 @@ end, { view = "pianoroll", desc = "Set the playback loop to this and turn loopin
 -- Piano roll: single keys.
 pmap("<CR>", function() roll:toggle_note() end, "Add or remove a note")
 pmap("i", function(ctx)
-  paw.roll_draw.length_next(ctx.count)
+  paw.roll_draw.length_next(ctx.count or 1)
   keymap.set_mode("i")
 end, "Draw: the note under the cursor at its start, or a new one (a count is its steps)")
 pmap("a", function(ctx)
-  paw.roll_draw.length_next(ctx.count)
+  paw.roll_draw.length_next(ctx.count or 1)
   -- The pencil takes the note at its end, or starts a step on: past the
   -- end of the clip if need be, which grows to hold what is drawn.
   paw.roll_draw.append()

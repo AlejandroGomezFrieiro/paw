@@ -58,8 +58,9 @@ local record M
   moves_of: function(clip: objects.Clip, info?: types.Clip): clip_moves.Moves
   active: function(): boolean
   bend_of: function(moves: clip_moves.Moves, note: types.Note): number, number
-  start: function(how?: string)
+  start: function(how?: string, count?: integer)
   append: function()
+  length_next: function(count?: integer)
   grow: function(steps: integer)
   nudge: function(steps: integer)
   pitch: function(semitones: integer, step?: function(pitch: integer, n: integer): integer)
