@@ -850,7 +850,10 @@ local record contracts
     --- view is in, for the mode pill and `Modal.name` (`GRAB`, `STEP`),
     --- and its short name for a screen under 80 columns (`GRB`). Nil
     --- gives `INSERT`. Each seat has its own variant, so the function
-    --- reads the state of the seat with the keys.
+    --- reads the state of the seat with the keys. A change of the variant
+    --- must also draw again (`paw.frontend.refresh` or
+    --- `paw.api.ui_redraw`): the frontend state keeps its modal state
+    --- until a redraw, a key or an edit, and does not ask this function.
     mode_name: function(self: View): string, string
     title_of: function(self: View): string
     --- Pixels, in a graphical frontend and a terminal that shows images.

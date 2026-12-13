@@ -6,6 +6,7 @@ local T = ...
 local test, eq, fresh, after = T.test, T.eq, T.fresh, T.after
 local api = paw.api
 local sl = paw.statusline
+local messages = require("paw.messages")
 
 local W, H = 140, 40
 local initial = paw.layout.capture()
@@ -216,6 +217,7 @@ test(
       { "pianoroll", "iI", "STEP", "STP", "StatusInsert" },
       { "pianoroll", "iII", "INSERT", "INS", "StatusInsert" },
       { "pianoroll", "I<Esc>", "NORMAL", "NOR", "StatusMode" },
+      { "arrange", "i", "INSERT", "INS", "StatusInsert", fails = true },
       { "pianoroll", "I", "STEP", "STP", "StatusMacro", { mode = { STEP = "StatusMacro" } } },
     }
     start()
@@ -234,12 +236,26 @@ test(
       T.keys("<Esc><Esc>")
       paw.ui.focus(view)
       if theme then sl.setup({ theme = theme }) end
+      local shown = paw.ui.views:get(view)
+      if row.fails then
+        rawset(shown, "mode_name", function() error("no name") end)
+        after(function() rawset(shown, "mode_name", nil) end)
+      end
+      local warned = messages.counts.warn or 0
       T.keys(typed)
       local wide, narrow = line(W).left[1], line(70).left[1]
       eq(wide[1], " " .. name .. "·" .. view .. " ", what .. ": the pill")
       eq(narrow[1], " " .. short .. " ", what .. ": the pill under 80 columns")
       eq(wide[2], style, what .. ": the style of the pill")
       eq(paw.frontend.state(-1).modal.name, name, what .. ": the name the window shows")
+      eq((messages.counts.warn or 0) - warned, row.fails and 1 or 0, what .. ": warnings of a failed name")
+      if row.fails then
+        eq(
+          messages.last_text.warn:find("mode name of the view arrange failed: no name", 1, true) ~= nil,
+          true,
+          messages.last_text.warn
+        )
+      end
     end
   end
 )

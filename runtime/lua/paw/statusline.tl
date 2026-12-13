@@ -457,9 +457,14 @@ local short: {string: string} = {
 }
 local visual: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
 
+--- The views whose `mode_name` failed once: the warning comes only the
+--- first time, because each frame asks again.
+local failed_names: {contracts.View: boolean} = setmetatable({}, {__mode = "k"})
+
 --- The variant of insert mode that the view with the keys gives
 --- (`View.mode_name`), and its short name, or nil for plain insert mode.
---- A view whose `mode_name` fails gives no variant.
+--- A view whose `mode_name` fails gives no variant, and a warning the
+--- first time.
 local function insert_variant(): string, string
   local view = paw.ui.focused and paw.ui.views:get(paw.ui.focused)
   if not (view and view.mode_name) then
@@ -468,6 +473,11 @@ local function insert_variant(): string, string
   local ok, name, brief = pcall(view.mode_name, view)
   if ok then
     return name, brief
+  end
+  if not failed_names[view] then
+    failed_names[view] = true
+    api.log(tostring(name), "error")
+    messages.notify("the mode name of the view " .. paw.ui.focused .. " failed: " .. messages.failure(name), "warn")
   end
 end
 
