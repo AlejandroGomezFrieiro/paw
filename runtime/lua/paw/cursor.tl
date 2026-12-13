@@ -325,8 +325,8 @@ local place: function(at: integer, quiet?: boolean): boolean
 --- Move by rows. In normal mode, the rows of open automation lanes count.
 --- After an operator or in a selection, only parts count, as for `dj`.
 --- From the last part, a move down goes on to the master when the window
---- shows the master, and from the master a move up returns to the parts. A closed block fold at the
---- cursor's beat is one row (`paw.cursor.stop`).
+--- shows the master, and from the master a move up returns to the parts.
+--- A closed block fold at the cursor's beat is one row (`paw.cursor.stop`).
 function M.move_part(delta: integer)
   local reach = master_reachable()
   local lanes = paw.lanes.any_open() and paw.keymap.mode == "n"

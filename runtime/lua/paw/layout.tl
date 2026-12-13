@@ -805,6 +805,17 @@ end
 --- window: another window that shows the view becomes the bound window,
 --- with its own state. Else the home state takes its state, so that the
 --- view keeps the state of its last window.
+--- Give the window `win` the view `name` and the buffer `buf` in place.
+--- When the view changes, the kernel forgets what it kept for the view
+--- that the window showed (`paw.view_state.forget_row_map`): its row map,
+--- the facts that its layout told, and its paint.
+local function set_view(win: Node, name: string, buf: integer)
+  if win.view ~= name then
+    view_state.forget_row_map(win.id)
+  end
+  win.view, win.buf, win.state = name, buf, {}
+end
+
 local function drop_instances(win: Node)
   for name, own in pairs(win.instances or {}) do
     local entry = instanced[name]
@@ -1971,7 +1982,8 @@ local function take(name: string)
           paw.notify(called(name) .. " moved here from tab " .. i)
           -- A tab is not left without a window: it has an empty one instead.
           if not first_window(t.layout) then
-            win.hidden, win.view, win.buf, win.state = false, "empty", M.buf_create("empty").id, {}
+            win.hidden = false
+            set_view(win, "empty", M.buf_create("empty").id)
             win.size, win.weight, win.min, win.float_below = nil, nil, nil, nil
           end
         end
@@ -2295,7 +2307,7 @@ function M.show_in(win: Node, name: string, buf?: integer, target?: string): Nod
     buf = M.buf_create(name).id
   end
   drop_instances(win)
-  win.view, win.buf, win.state = name, not single_view and buf or nil, {}
+  set_view(win, name, not single_view and buf or nil)
   M.buf_of(win).listed = M.buf_of(win).listed or single_view
   if old_view ~= name and not old_buf and not M.find(t.layout, old_view, true) then
     local view = u.views:get(old_view)
