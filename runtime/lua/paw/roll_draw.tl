@@ -228,6 +228,7 @@ local BEND_RANGE = note_data.BEND_RANGE
 local RAMP_STEP, RAMP_STEPS = 1 / 32, 32
 
 local session: Session
+local count_next: integer
 local how_next: string -- how the next insert mode takes up a note: "a" at its end
 local record Seat
   session: Session
@@ -369,9 +370,31 @@ local function find(pitch: integer, fits: function(start: number, finish: number
   end
 end
 
---- A new note at `start` (project beats) on `pitch`, no length yet.
-local function fresh(pitch: integer, start: number): Drawn
-  return {pitch = pitch, start = start, length = 0, velocity = opt.velocity}
+--- Where the soonest note of `pitch` after `start` begins, in project beats,
+--- or infinity. The notes the pencil holds are left out.
+local function next_start(pitch: integer, start: number): number
+  local held, soonest = taken(), math.huge
+  for _, portion in ipairs(clips().portions()) do
+    local notes = portion.clip:notes({low = pitch, high = pitch})
+    for _, n in ipairs(notes) do
+      local at = n.start + portion.start
+      if not held[key_of(portion.id, n.id)] and at > start + EPS then
+        soonest = math.min(soonest, at)
+      end
+    end
+  end
+  return soonest
+end
+
+--- A new note at `start` (project beats) on `pitch`: `steps` times the
+--- roll's note length, cut at the next note of its pitch. With `steps` nil it
+--- has no length, as the caret of step input has.
+local function fresh(pitch: integer, start: number, steps?: integer): Drawn
+  local length: number = 0
+  if steps then
+    length = math.min(steps * roll():step_length(), next_start(pitch, start) - start)
+  end
+  return {pitch = pitch, start = start, length = length, velocity = opt.velocity}
 end
 
 --- A clip's note as the pencil holds it, with its bend.
@@ -390,8 +413,9 @@ end
 --- The pencil at `beat` (project) on `pitch`: on the note there, or a new
 --- one. `how` "i" takes the note under it at its start, "a" the note
 --- under it or ending at the beat at its end (else a new one a step on),
---- "next" a note that starts at the beat, at its start.
-local function take(beat: number, pitch: integer, how: string)
+--- "next" a note that starts at the beat, at its start. A new note is
+--- `steps` note lengths of the roll long, or has no length when nil.
+local function take(beat: number, pitch: integer, how: string, steps?: integer)
   local n, portion: types.Note, Portion
   if how ~= "next" then
     n, portion = find(pitch, function(s: number, f: number): boolean return s <= beat + EPS and f > beat + EPS end)
@@ -416,7 +440,7 @@ local function take(beat: number, pitch: integer, how: string)
   if how == "a" then
     beat = timegrid.beat(motion.grid(1, 1, timegrid.tick(beat), roll():time_grid()))
   end
-  session.pen, session.edge = {fresh(pitch, beat)}, "end"
+  session.pen, session.edge = {fresh(pitch, beat, steps)}, "end"
 end
 
 --- Where the cursor goes: the edge of the note being drawn.
@@ -452,7 +476,8 @@ end
 
 --- Start drawing at the cursor. `how` as `take` has it: "i" or "a"; or
 --- "step", step input with a caret (a pen with no length) at the cursor.
-function M.start(how?: string)
+--- `count` is the length of a new note in steps (one when nil).
+function M.start(how?: string, count?: integer)
   if not origin() then
     return
   end
@@ -462,7 +487,7 @@ function M.start(how?: string)
   if how == "step" then
     session.pen, session.step = {fresh(r.pitch, at)}, true
   else
-    take(at, r.pitch, how or "i")
+    take(at, r.pitch, how or "i", count or 1)
   end
   local d = session.pen[1]
   session.first = {pitch = d.pitch, start = d.start, length = 0, velocity = d.velocity}
@@ -473,6 +498,11 @@ end
 --- starts a step on (`a`).
 function M.append()
   how_next = "a"
+end
+
+--- The next insert mode draws a new note of `count` steps (`4i`).
+function M.length_next(count?: integer)
+  count_next = count
 end
 
 --- The count typed so far, taken: 1 when there is none.
@@ -2216,7 +2246,9 @@ events.on(
       entered = {clip = clip, notes = #clip:notes()}
       local how = how_next
       how_next = nil
-      M.start(how)
+      local count = count_next
+      count_next = nil
+      M.start(how, count)
       if session and session.step then
         stepin.refresh()
         stepin.ask_input(part_here())

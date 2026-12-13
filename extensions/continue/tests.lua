@@ -102,7 +102,7 @@ end)
 
 test("continue's suggestion is accepted with tab in insert mode as one undo step", function()
   with_bar(function(_, clip)
-    paw.keymap.feed("i<C-Space>")
+    paw.keymap.feed("ix<C-Space>")
     local cur = paw.complete.current()
     eq(cur and #cur.items, 4, "four alternatives")
     eq(cur.item.source, "continue", "from this source")

@@ -45,7 +45,7 @@ key G; key o; pause 0.8; key a; pause 0.6; TYPE_DELAY=130 typ "synth"; pause 1.1
 # Edit 5: the note drawn. The block moved up is undone in the chapter.
 cap "Piano roll: Enter opens the clip; i draws a note, 8l makes it longer"
 TYPE_DELAY=150 typ "4G5|"; pause 0.3; key Return; pause 1.1
-keys 0.25 W W W; key i; keys 0.25 8 l; pause 0.4; key Escape; pause 0.8
+keys 0.25 W W W; keys 0.25 8 i; pause 0.4; key Escape; pause 0.8
 cap "Ctrl-v selects a block of notes, 3 Ctrl-a transposes it, u undoes"
 keys 0.25 b ctrl+v; keys 0.25 B k k k; pause 0.4; TYPE_DELAY=120 typ "3"; key ctrl+a; pause 1.2
 key u; pause 0.8

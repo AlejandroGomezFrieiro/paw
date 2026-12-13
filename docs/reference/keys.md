@@ -217,8 +217,8 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 
 | Keys | |
 | --- | --- |
-| `i` | draw from the cursor: on a note, take it at its start; else a new note (in A: `i` `<CR>`, in the clip under the cursor, or a new one) |
-| `a` | take the note under the cursor, or the note that ends there (after `e`), at its end; else a new note a step on |
+| `i` | draw from the cursor: on a note, take it at its start; else a new note of one note length of the roll, a grid step until you set one; a count first is its steps: `4i` (in A: `i` `<CR>`, in the clip under the cursor, or a new one) |
+| `a` | take the note under the cursor, or the note that ends there (after `e`), at its end; else a new note a step on, as long as `i` makes it; a count first is its steps: `3a` |
 | `l` `h` | the edge under the cursor a step right, left: at the end, longer, shorter; at the start, shorter, longer; a count first: `4l` |
 | `o` `^` `$` `0` | the other edge; the start; the end; the start |
 | `+` `-` `<C-a>` `<C-x>` | the note up, down a semitone; a count first: `3+` |

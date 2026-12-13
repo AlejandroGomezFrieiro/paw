@@ -172,16 +172,16 @@ The clip `tune` has three notes in its second bar.
    - *Hint:* `<C-a>` is Ctrl and a. The cursor must be on the note.
    - ✓ The note is A4 now, and the cursor moved with it.
 6. Press `4l` to move one beat. Then press `i` to draw a note there. <span data-paw-keys='["4l",400,"i"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ The mode is INSERT at beat 2, and a note starts there with no length yet. The title row shows the pitch and the length of the note.
-7. In insert mode, `l` makes the note one step longer, and `h` makes it shorter. `+` and `-` change its pitch. Press `2-` (down to G) and `4l` (one beat long). <span data-paw-keys='["2-",400,"4l"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - *Hint:* Counts work as in normal mode, so `4l` is `l` four times. `h` moves one step back.
+   - ✓ The mode is INSERT at beat 2, and a note of one step starts there. The title row shows the pitch and the length of the note.
+7. In insert mode, `l` makes the note one step longer, and `h` makes it shorter. `+` and `-` change its pitch. The new note is one step long already, so press `2-` (down to G) and `3l` (one beat long). <span data-paw-keys='["2-",400,"3l"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+   - *Hint:* Counts work as in normal mode, so `3l` is `l` three times. `h` moves one step back.
    - ✓ A green G that is one beat long shows, and the cursor is at its end. paw has not written the note yet.
 8. `<CR>` keeps the note and starts the next note at its end. Press `<CR>`, `2-` (F), `4l`, `<CR>`, `-` (E) and `4l`. <span data-paw-keys='["&lt;CR&gt;",400,"2-",400,"4l",400,"&lt;CR&gt;",400,"-",400,"4l"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - *Hint:* Each new note starts with no length, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.
+   - *Hint:* The note that `<CR>` starts has no length yet, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.
    - ✓ paw keeps G and F, and you now draw an E.
 9. `<Esc>` writes the notes that you drew and leaves insert mode. Press `<Esc>`. <span data-paw-keys='["&lt;Esc&gt;"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ paw adds the notes A, G, F and E to the notes E, D and C that were there before, and the whole insert is one undo step.
-10. Now we add a chord at the end of the clip. Press `$` (the end), `i`, `4-` (down to C) and `4l`. <span data-paw-keys='["$",400,"i",400,"4-",400,"4l"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+10. Now we add a chord at the end of the clip. Press `$` (the end), `i`, `4-` (down to C) and `3l`. <span data-paw-keys='["$",400,"i",400,"4-",400,"3l"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
     - ✓ A C that is one beat long shows after the end of the clip, and the clip becomes longer to hold the note.
 11. `c` makes the note a chord, and it shows a list of chords with the chord of the key on C first. Press `c`, then `<CR>` to take the first chord. <span data-paw-keys='["c",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":4,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
     - ✓ C, E and G show in green, and the keys of insert mode now change the whole chord as one note. To get another chord, type a symbol, e.g., `V7` or `Am`.

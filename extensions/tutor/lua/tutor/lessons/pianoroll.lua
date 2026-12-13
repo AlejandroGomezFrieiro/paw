@@ -26,7 +26,8 @@ cursor. `<A-h>` and `<A-l>` change its length, and `H` and `L` move it.
 Moreover, `[` and `]` change its velocity.
 
 Insert mode (`i`, or `a` after the note) draws a note from the cursor, or
-takes the note under the cursor. `l` and `h` move the edge of the note
+takes the note under the cursor. A new note is one step long, and a
+count before `i` makes it that many steps. `l` and `h` move the edge of the note
 where the cursor is, so at the end of the note, `l` makes the note longer.
 `+` and `-` change the pitch, and `K` and `J` change the octave. `k` and
 `j` bend the note.
@@ -93,21 +94,21 @@ cursor, as Vim repeats an insert.]],
       say = "Press `4l` to move one beat. Then press `i` to draw a note there.",
       keys = { "4l", "i" },
       check = function() return paw.keymap.mode == "i" and paw.ui.views:get("pianoroll"):beat() == 1 end,
-      done = "The mode is INSERT at beat 2, and a note starts there with no length yet. The title row shows the pitch and the length of the note.",
+      done = "The mode is INSERT at beat 2, and a note of one step starts there. The title row shows the pitch and the length of the note.",
     },
     {
-      say = "In insert mode, `l` makes the note one step longer, and `h` makes it shorter. `+` and `-` change its pitch. Press `2-` (down to G) and `4l` (one beat long).",
-      keys = { "2-", "4l" },
+      say = "In insert mode, `l` makes the note one step longer, and `h` makes it shorter. `+` and `-` change its pitch. The new note is one step long already, so press `2-` (down to G) and `3l` (one beat long).",
+      keys = { "2-", "3l" },
       check = function() return select(2, paw.roll_draw.text()) == "67@1+1" end,
       done = "A green G that is one beat long shows, and the cursor is at its end. paw has not written the note yet.",
-      hint = "Counts work as in normal mode, so `4l` is `l` four times. `h` moves one step back.",
+      hint = "Counts work as in normal mode, so `3l` is `l` three times. `h` moves one step back.",
     },
     {
       say = "`<CR>` keeps the note and starts the next note at its end. Press `<CR>`, `2-` (F), `4l`, `<CR>`, `-` (E) and `4l`.",
       keys = { "<CR>", "2-", "4l", "<CR>", "-", "4l" },
       check = function() return paw.roll_draw.text() == "67@1+1 65@2+1" and select(2, paw.roll_draw.text()) == "64@3+1" end,
       done = "paw keeps G and F, and you now draw an E.",
-      hint = "Each new note starts with no length, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.",
+      hint = "The note that `<CR>` starts has no length yet, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.",
     },
     {
       say = "`<Esc>` writes the notes that you drew and leaves insert mode. Press `<Esc>`.",
@@ -119,8 +120,8 @@ cursor, as Vim repeats an insert.]],
       done = "paw adds the notes A, G, F and E to the notes E, D and C that were there before, and the whole insert is one undo step.",
     },
     {
-      say = "Now we add a chord at the end of the clip. Press `$` (the end), `i`, `4-` (down to C) and `4l`.",
-      keys = { "$", "i", "4-", "4l" },
+      say = "Now we add a chord at the end of the clip. Press `$` (the end), `i`, `4-` (down to C) and `3l`.",
+      keys = { "$", "i", "4-", "3l" },
       check = function() return select(2, paw.roll_draw.text()) == "60@8+1" end,
       done = "A C that is one beat long shows after the end of the clip, and the clip becomes longer to hold the note.",
     },

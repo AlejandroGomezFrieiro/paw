@@ -16,7 +16,7 @@ To move the cursor, use `h` and `l` for one step and `j` and `k` for one semiton
 
 In normal mode, `<CR>` adds or removes a note, and `gh` plays the pitch. `+` and `-` (or `<C-a>` and `<C-x>`) change the pitch of the note under the cursor. `<A-h>` and `<A-l>` change its length, and `H` and `L` move it. Moreover, `[` and `]` change its velocity.
 
-Insert mode (`i`, or `a` after the note) draws a note from the cursor, or takes the note under the cursor. `l` and `h` move the edge of the note where the cursor is, so at the end of the note, `l` makes the note longer. `+` and `-` change the pitch, and `K` and `J` change the octave. `k` and `j` bend the note.
+Insert mode (`i`, or `a` after the note) draws a note from the cursor, or takes the note under the cursor. A new note is one step long, and a count before `i` makes it that many steps. `l` and `h` move the edge of the note where the cursor is, so at the end of the note, `l` makes the note longer. `+` and `-` change the pitch, and `K` and `J` change the octave. `k` and `j` bend the note.
 
 In insert mode, `<CR>` keeps the note and draws the next note at its end, and `<Space>` adds a rest first. `c` makes the note a chord. `<BS>` removes the last note, and `<Esc>` writes the notes and leaves insert mode.
 
@@ -43,16 +43,16 @@ The tutor opens a practice project for the lesson, and it checks each step when 
    - *Hint:* `<C-a>` is Ctrl and a. The cursor must be on the note.
    - ✓ The note is A4 now, and the cursor moved with it.
 6. Press `4l` to move one beat. Then press `i` to draw a note there.
-   - ✓ The mode is INSERT at beat 2, and a note starts there with no length yet. The title row shows the pitch and the length of the note.
-7. In insert mode, `l` makes the note one step longer, and `h` makes it shorter. `+` and `-` change its pitch. Press `2-` (down to G) and `4l` (one beat long).
-   - *Hint:* Counts work as in normal mode, so `4l` is `l` four times. `h` moves one step back.
+   - ✓ The mode is INSERT at beat 2, and a note of one step starts there. The title row shows the pitch and the length of the note.
+7. In insert mode, `l` makes the note one step longer, and `h` makes it shorter. `+` and `-` change its pitch. The new note is one step long already, so press `2-` (down to G) and `3l` (one beat long).
+   - *Hint:* Counts work as in normal mode, so `3l` is `l` three times. `h` moves one step back.
    - ✓ A green G that is one beat long shows, and the cursor is at its end. paw has not written the note yet.
 8. `<CR>` keeps the note and starts the next note at its end. Press `<CR>`, `2-` (F), `4l`, `<CR>`, `-` (E) and `4l`.
-   - *Hint:* Each new note starts with no length, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.
+   - *Hint:* The note that `<CR>` starts has no length yet, and `4l` makes it one beat long. `<BS>` removes the last note that you kept.
    - ✓ paw keeps G and F, and you now draw an E.
 9. `<Esc>` writes the notes that you drew and leaves insert mode. Press `<Esc>`.
    - ✓ paw adds the notes A, G, F and E to the notes E, D and C that were there before, and the whole insert is one undo step.
-10. Now we add a chord at the end of the clip. Press `$` (the end), `i`, `4-` (down to C) and `4l`.
+10. Now we add a chord at the end of the clip. Press `$` (the end), `i`, `4-` (down to C) and `3l`.
     - ✓ A C that is one beat long shows after the end of the clip, and the clip becomes longer to hold the note.
 11. `c` makes the note a chord, and it shows a list of chords with the chord of the key on C first. Press `c`, then `<CR>` to take the first chord.
     - ✓ C, E and G show in green, and the keys of insert mode now change the whole chord as one note. To get another chord, type a symbol, e.g., `V7` or `Am`.

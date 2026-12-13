@@ -120,7 +120,7 @@ test(
 test("step input: I in the pencil, the part's port only, and nothing while playing", function()
   local clip, part = empty()
   part.midi_input = { port = "Test Keys" }
-  typed("ill")
+  typed("il")
   typed("I")
   play(64, 100, "Test Pads")
   eq(select(2, draw.text()), "60@0+0.5", "I in the pencil keeps the pen; a key of another port does not enter")

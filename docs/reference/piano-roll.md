@@ -273,7 +273,7 @@ When the producer isn't loaded, it's absent. The header says `singer: voice, abs
 
 Insert mode draws a new note, or it changes the note under the cursor, with a pencil that has an edge. In the arrange view, `i` and `Enter` open the clip under the cursor, or a new clip (see [Insert mode](insert-mode.md)).
 
-- On an empty place, `i` starts a new note at the cursor, with no length, and `a` starts it on the next line of the grid after the cursor.
+- On an empty place, `i` starts a new note at the cursor, and `a` starts it on the next line of the grid after the cursor. The new note is as long as the note length of the roll, which is one grid step until you set one, so `i` then `Esc` writes one step, and `il` writes two. A count before `i` or `a` is the length in steps, so `4i` draws a note of four steps. The note stops at the next note of its pitch.
 - On a note, `i` takes the note at its start and `a` takes it at its end. After `e`, the cursor is where the note ends, and `a` takes it there.
 
 The edge of the pencil is the start or the end of its note, and the cursor is on that edge. `h` and `l` move the edge, so at the end `l` makes the note longer, and at the start `l` makes it shorter. The note shows in the green of insert mode, and the title and the start of the bottom line give the note and its edge, as in `DRAW C4 end  2 steps · 0.5 beats  vel 100`.
@@ -313,7 +313,7 @@ At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
 
 - Notes of one pitch do not overlap, so a note stops at the next note of its pitch, and paw tells you.
 - A note does not go before the start of its clip.
-- paw does not write a new note with no length, and a note of the clip that you shorten to no length goes.
+- paw does not write a note with no length (the caret of step input, and the pen after `x` or `Ctrl-u`), and a note of the clip that you shorten to no length goes.
 - A note drawn over a note of the same pitch with the same start replaces it.
 - A note that you take keeps its articulation and its data, and its own controllers (its pitch bend, its pressure) move with it.
 - The clip grows by whole bars to hold notes that go past its end.
