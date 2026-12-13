@@ -123,32 +123,44 @@ test("a background render to MP3 reports the final file once", function()
 end)
 
 test("cancelling during the encode stops it and leaves nothing", function()
-  if missing() then return missing() end
   fresh()
   api.engine_restart({})
+  T.tone("Synth", 2)
   local dir = fresh_dir("cancel")
-  -- A long file to play, made by ffmpeg, so that the encode takes a while.
-  local src = dir .. "/src.wav"
-  os.execute("ffmpeg -v error -f lavfi -i 'sine=frequency=440:duration=1500:sample_rate=48000' -ac 2 " .. sh_quote(src))
-  local t = paw.add_part()
-  t:add_clip({ file = src, start = 0, length = 3000 })
+  local gate = dir .. "/gate"
+  local started = dir .. "/started"
+  local fake = dir .. "/ffmpeg"
+  T.write_file(
+    fake,
+    "#!/bin/sh\n"
+      .. 'case "$*" in *-encoders*) echo " A....D libmp3lame"; exit 0;; esac\n'
+      .. "echo started > "
+      .. sh_quote(started)
+      .. "\nread hold < "
+      .. sh_quote(gate)
+      .. "\n"
+  )
+  os.execute("chmod +x " .. sh_quote(fake) .. " && mkfifo " .. sh_quote(gate))
+  T.after(function()
+    local release = io.open(gate, "r+")
+    if release then
+      release:write("\n")
+      release:close()
+    end
+  end)
   local out = fresh_dir("cancel-out")
   local events = {}
   local handles = {}
   for _, name in ipairs({ "render.done", "render.cancelled", "render.failed" }) do
     handles[#handles + 1] = paw.on(name, function() events[#events + 1] = name end)
   end
-  local path = out .. "/long.mp3"
-  paw.render(path, { tail = 0, background = true, quality = "best" })
-  -- On a busy machine playing the long file can take a while before the
-  -- encode starts, so wait by the clock; and cancel whatever happens, so
-  -- that a failure here leaves no render running for the tests after it.
+  paw.render(out .. "/long.mp3", { tail = 0, background = true, ffmpeg = fake })
   local seen
   T.until_(function()
     local s = paw.render.status()
-    if s and s.stage == "encoding" then seen = s end
+    if s and s.stage == "encoding" and names(dir):find("started", 1, true) then seen = s end
     return seen or not s
-  end, "the encode to start", 120000)
+  end, "the encode to start")
   if not seen then
     if paw.render.status() then
       paw.cmd("export.cancel")
