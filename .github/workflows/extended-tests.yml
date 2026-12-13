@@ -133,7 +133,7 @@ jobs:
             filter="$filter - test(=$name)"
           done < <(grep '^paw' tests/quarantine.txt || true)
           echo "tiers that ran: default, release, hardware with no device (filter: $filter)"
-          nix develop -c cargo nextest run --locked --workspace --exclude paw-gui --run-ignored all --jobs 2 --test-threads 2 -E "$filter"
+          nix develop -c cargo nextest run --locked --workspace --exclude paw-gui --run-ignored all --build-jobs 2 --test-threads 2 -E "$filter"
 
   # The end-to-end scenarios in their short mode: the first days of each
   # (tests/tools/e2e.sh, docs/explanation/about-the-e2e-tests.md).
