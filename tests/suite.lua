@@ -705,8 +705,16 @@ local function fresh()
   -- The windows and tabs an earlier test opened would share the screen
   -- with this one's: each test starts from the default start layout.
   local L = require("paw.layout")
-  if #paw.ui.tabs > 1 or #L.windows(paw.ui.layout) ~= 1 or L.windows(paw.ui.layout)[1].view ~= "arrange" then
-    L.restore({ { layout = L.default_tree() } })
+  -- A hidden window counts: a panel that an earlier test revealed and hid
+  -- again stays in the tree, and it changes how the next test docks it.
+  local start = L.default_tree()
+  if
+    #paw.ui.tabs > 1
+    or #L.windows(paw.ui.layout) ~= 1
+    or L.windows(paw.ui.layout)[1].view ~= "arrange"
+    or #L.windows(paw.ui.layout, true) ~= #L.windows(start, true)
+  then
+    L.restore({ { layout = start } })
   end
   -- A window narrowed to a group or a region shows the whole song again.
   for _, w in ipairs(L.windows(paw.ui.layout)) do
