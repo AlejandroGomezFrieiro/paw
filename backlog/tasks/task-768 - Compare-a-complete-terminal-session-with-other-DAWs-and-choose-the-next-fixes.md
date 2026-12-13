@@ -4,7 +4,7 @@ title: Compare a complete terminal session with other DAWs and choose the next f
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:29:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-13T08:48:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -47,10 +47,10 @@ Repeat the baseline on the release candidate. Use the same musical result, not t
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Compare against REAPER and Ardour on the same machine, project content, sample rate, buffer and equivalent effects. Publish versions, raw runs, key or pointer actions, completion time, mistakes, CPU, GPU, memory, latency and xruns. Mark unsupported comparisons.
-- [ ] #2 Review dense and narrow screens with new and experienced keyboard users. Record where they needed help. Report results against the latency and resource budgets with no hidden misses.
-- [ ] #3 For each loss or missing measurement name a follow up, owner and next check. Rank the next work by musical impact before expanding features.
-- [ ] #4 After the other 21 tasks in this milestone are done, run the release checks. Replay a recorded phrase through editing, repeat, undo, recovery, portable save and reopen. Verify timing and sound.
+- [ ] #1 For each loss or missing measurement name a follow up, owner and next check. Rank the next work by musical impact before expanding features.
+- [ ] #2 After the other 21 tasks in this milestone are done, run the release checks. Replay a recorded phrase through editing, repeat, undo, recovery, portable save and reopen. Verify timing and sound.
+- [ ] #3 Measure paw on the same machine, project content, sample rate and buffer as the owner's comparison in TASK-778: completion time, CPU, GPU, memory, latency and xruns, with versions and raw runs. Mark unsupported comparisons
+- [ ] #4 Report the results against the latency and resource budgets with no hidden misses, with the notes of TASK-778 on where users needed help
 <!-- AC:END -->
 
 ## Definition of Done
@@ -64,3 +64,9 @@ Repeat the baseline on the release candidate. Use the same musical result, not t
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13: this is the closing checklist of m-25, not a build ticket; the sessions with people are TASK-778 (owner).
+<!-- SECTION:NOTES:END -->
