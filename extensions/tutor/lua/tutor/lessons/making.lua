@@ -58,8 +58,8 @@ renames.]],
       done = "The mode is INSERT, and the piano roll is open on C4. The title row of the piano roll shows the note that you draw.",
     },
     {
-      say = "`l` makes the note one step longer, so `4l` makes one beat. `<CR>` keeps the note and starts the next note at its end. `2+` moves the note up two semitones. Press `4l`, `<CR>`, `2+`, `4l`, `<CR>`, `2+`, `4l` and `<Esc>`.",
-      keys = { "4l", "<CR>", "2+", "4l", "<CR>", "2+", "4l", "<Esc>" },
+      say = "`l` makes the note one step longer, so `4l` makes one beat. `<CR>` keeps the note and starts the next note at its end, one step long, so `3l` makes it one beat. `2+` moves the note up two semitones. Press `4l`, `<CR>`, `2+`, `3l`, `<CR>`, `2+`, `3l` and `<Esc>`.",
+      keys = { "4l", "<CR>", "2+", "3l", "<CR>", "2+", "3l", "<Esc>" },
       check = function(_, look)
         local clip = look.clip("Bass")
         return clip and look.melody(clip) == "60@0+1 62@1+1 64@2+1" and look.mode() == "n"

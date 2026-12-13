@@ -18,7 +18,7 @@ local function images(on)
   after(function() api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } }) end)
 end
 
-local probe = paw.ui.view("surface_probe", {
+local probe = paw.ui.view("pixel_probe", {
   title = "Probe",
   render = function(self, buf)
     buf:text(0, 0, "title row", "Normal")
@@ -52,7 +52,7 @@ end
 
 --- Open the probe floating, draw the screen, and return its surface.
 local function shown()
-  paw.ui.open("surface_probe", { title = "Probe", width = 40, height = 12 })
+  paw.ui.open("pixel_probe", { title = "Probe", width = 40, height = 12 })
   local lines = api.ui_snapshot(W, H)
   return (paw.ui.rects.surfaces or {})[1], lines
 end
@@ -65,7 +65,7 @@ test("a view keeps cells for its pixels where the terminal shows images, and dra
 
   images()
   local s, lines = shown()
-  eq(s and s.name, "surface_probe", "a surface for the view")
+  eq(s and s.name, "pixel_probe", "a surface for the view")
   -- The float is 40 by 12 with a border: inside 38 by 10, less the title row.
   same({ s.w, s.h, s.cell.w, s.cell.h }, { 38, 9, 10, 20 }, "its cells and their size")
   local row = {}
@@ -140,7 +140,7 @@ test("the pointer over a surface reaches the view's pointer in pixels of its dra
     { "move", -30, -50, false },
     { "up", -30, -50, false },
   }, "hover, press, drags and release, exact to the pixel")
-  eq(paw.ui.focused, "surface_probe", "a press gives it the keyboard")
+  eq(paw.ui.focused, "pixel_probe", "a press gives it the keyboard")
 
   probe.events = {}
   m("down", x0 + 5, y0 + 5)

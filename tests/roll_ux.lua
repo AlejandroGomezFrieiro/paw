@@ -1286,7 +1286,10 @@ local function echo_kind()
   local dir = T.scratch .. "/roll-stack/echo"
   os.execute("mkdir -p '" .. dir .. "'")
   T.write_file(dir .. "/init.lua", ECHO)
-  T.after(function() paw.ext.unload("echo") end)
+  T.after(function()
+    paw.project.new()
+    paw.ext.unload("echo")
+  end)
   eq(paw.ext.load(dir).ok, true, "the extension of the kind echo loads")
 end
 
