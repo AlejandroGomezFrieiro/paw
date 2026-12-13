@@ -1,10 +1,10 @@
 ---
 id: TASK-761
 title: Write safety copies in the background and keep three good generations
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-13T13:27:00Z'
+updated_date: '2026-12-13T15:41:00Z'
 labels:
   - agent:builder
   - terminal-first
