@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-13T18:23:00Z'
+updated_date: '2026-12-13T18:35:00Z'
 labels:
   - agent:worker
   - tests
@@ -40,3 +41,11 @@ Owner 12-13: the CI keeps failing. Since 11-30 every push fails 'CI / Lua suite 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-13 owner log of the CI Lua job (dev, shuffle seed 13): 223 of 224 passed; the one failure is tests/frontend.lua:261 'an option that two caches read stays heard until the last of them forgets it': no reader left: got 1, want 0 (close_turn of zi is 1 after both watches forget). Likely a reader left by a test before it in the shuffled order of the file. Also in that log: the quarantined stall_ms test passed, so its quarantine line can go (the stall fix merged 12-13).
+
+12-13 orchestrator: tests/tools/suite.sh --shuffle 13 on main (bb1abbd): tests/frontend.lua PASSED (0.96 s). The file did not change since the pushed 37dfd6c, so either a fix since 12-10 elsewhere, or the failure depends on more than the seed (check whether the order of tests inside the file follows the seed; run seed 13 several times). Note: suite.sh took no file filter, it ran all parts; 4 parts killed by my own timeout while waiting for a slot, not failures.
+<!-- SECTION:NOTES:END -->

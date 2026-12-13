@@ -7,7 +7,7 @@
 //! again only when it changed: a move, a scroll, a zoom and an edit of a
 //! plain part do not change it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -107,7 +107,8 @@ pub(crate) struct RowMap {
     /// The parts of the scope of the window, in order: what `gg` and `G`
     /// count.
     pub scope_parts: Vec<Id>,
-    /// The part on the row after the last row (the master).
+    /// The master, on the row after the last row, when the layout of the
+    /// window gives it a row: none in a window too short for it.
     pub master: Option<Id>,
     /// The subproject of the window, none for the song: the automatic
     /// marks of an operator go on it.
@@ -201,6 +202,9 @@ pub(crate) struct Inputs<'a> {
     pub levels: &'a [ScopeLevel],
     pub folds: Option<&'a WindowFolds>,
     pub open: &'a OpenRows,
+    /// The layout of the window gives the master a row (`view:layout` of
+    /// the arrange view, through `paw.api.row_map_master`).
+    pub shows_master: bool,
 }
 
 impl Inputs<'_> {
@@ -422,7 +426,7 @@ pub(crate) fn build(inputs: &Inputs) -> RowMap {
         rows,
         parts,
         scope_parts: parts_of(inputs.levels, project),
-        master: Some(project.master.id()),
+        master: inputs.shows_master.then(|| project.master.id()),
         nest: inputs.nest(),
         time,
         places,
@@ -511,18 +515,19 @@ fn structure(project: &Project) -> u64 {
 struct Stamp {
     revision: u64,
     structure: u64,
+    shows_master: bool,
     watched: Vec<Watched>,
 }
 
 impl Stamp {
     fn of(revision: u64, inputs: &Inputs) -> Self {
-        Self { revision, structure: structure(inputs.project), watched: watched(inputs).map(Seen::kept).collect() }
+        Self { revision, structure: structure(inputs.project), shows_master: inputs.shows_master, watched: watched(inputs).map(Seen::kept).collect() }
     }
 
     /// Whether the inputs are the ones the map was built from. It makes no
     /// allocation.
     fn holds(&self, revision: u64, inputs: &Inputs) -> bool {
-        if self.revision != revision || self.structure != structure(inputs.project) {
+        if self.revision != revision || self.shows_master != inputs.shows_master || self.structure != structure(inputs.project) {
             return false;
         }
         let mut now = watched(inputs);
@@ -547,6 +552,8 @@ const KEPT_MAX: usize = 256;
 pub(crate) struct RowMaps {
     kept: HashMap<(SeatId, WindowId), Kept>,
     serial: u64,
+    /// The windows of each seat whose layout gives the master no row.
+    masterless: HashSet<(SeatId, WindowId)>,
     /// The pitch maps of the windows of the piano roll.
     pub pitch: pitch::PitchMaps,
 }
@@ -560,6 +567,22 @@ pub(crate) struct Read {
 }
 
 impl RowMaps {
+    /// Whether the layout of the window `window` of the seat `seat` gives
+    /// the master a row: true until the layout tells otherwise.
+    pub(crate) fn shows_master(&self, seat: SeatId, window: WindowId) -> bool {
+        !self.masterless.contains(&(seat, window))
+    }
+
+    /// Keep whether the layout of the window `window` of the seat `seat`
+    /// gives the master a row.
+    pub(crate) fn set_shows_master(&mut self, seat: SeatId, window: WindowId, shown: bool) {
+        if shown {
+            self.masterless.remove(&(seat, window));
+        } else {
+            self.masterless.insert((seat, window));
+        }
+    }
+
     /// The map of the window `window` of the seat `seat`, whose view state
     /// is at `revision` (`ViewStates::rows_revision`): the kept map while
     /// its inputs stay the same, else a map built now.
@@ -583,12 +606,14 @@ impl RowMaps {
     /// Forget the maps of the window `window`, which closed, in each seat.
     pub(crate) fn forget(&mut self, window: WindowId) {
         self.kept.retain(|&(_, of), _| of != window);
+        self.masterless.retain(|&(_, of)| of != window);
         self.pitch.forget(window);
     }
 
     /// Forget the maps of a seat that closed.
     pub(crate) fn close(&mut self, seat: SeatId) {
         self.kept.retain(|&(of, _), _| of != seat);
+        self.masterless.retain(|&(of, _)| of != seat);
         self.pitch.close(seat);
     }
 }

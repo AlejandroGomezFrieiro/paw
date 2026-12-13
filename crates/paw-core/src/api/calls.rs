@@ -17,8 +17,8 @@ use crate::view_state::SeatId;
 use super::Shared;
 use super::typed::{Data, Many};
 
-/// One input that `input_keys` types: a key, or an event of the mouse or
-/// a paste.
+/// One input that `input_keys` types: a key, or an event of the mouse, a
+/// paste or a new size of the terminal.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(extend("x-teal" = "string | EventInput"))]
@@ -30,12 +30,15 @@ pub(crate) enum Typed {
 }
 
 /// An event that `input_keys` types, as the terminal sends it: an event
-/// of the mouse, text pasted (`kind` "paste"), or the focus of the desktop
-/// that the terminal lost or got (`kind` "focus_lost" or "focus_gained").
+/// of the mouse, text pasted (`kind` "paste"), the focus of the desktop
+/// that the terminal lost or got (`kind` "focus_lost" or "focus_gained"),
+/// or a new size of the terminal (`kind` "resize", with `width` and
+/// `height`).
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct EventInput {
     /// "down", "up", "drag", "move", "scroll_up", "scroll_down",
-    /// "scroll_left", "scroll_right", "paste", "focus_lost" or "focus_gained".
+    /// "scroll_left", "scroll_right", "paste", "focus_lost", "focus_gained"
+    /// or "resize".
     pub kind: String,
     /// "left", "middle" or "right", or "" for a move or a scroll.
     #[serde(default)]
@@ -52,6 +55,12 @@ pub(crate) struct EventInput {
     /// The text of a paste.
     #[serde(default)]
     pub text: String,
+    /// The new width of the terminal of a resize, in cells.
+    #[serde(default)]
+    pub width: u16,
+    /// The new height of the terminal of a resize, in cells.
+    #[serde(default)]
+    pub height: u16,
 }
 
 impl From<Typed> for InputEvent {
@@ -60,6 +69,7 @@ impl From<Typed> for InputEvent {
             Typed::Key(key) => InputEvent::Key(key),
             Typed::Event(EventInput { kind, text, .. }) if kind == "paste" => InputEvent::Paste(text),
             Typed::Event(EventInput { kind, .. }) if kind == "focus_lost" || kind == "focus_gained" => InputEvent::Focus(kind == "focus_gained"),
+            Typed::Event(EventInput { kind, width, height, .. }) if kind == "resize" => InputEvent::Resize(width, height),
             Typed::Event(EventInput { kind, button, x, y, mods, .. }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
         }
     }

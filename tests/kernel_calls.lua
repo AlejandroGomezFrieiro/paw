@@ -1066,6 +1066,75 @@ for _, case in ipairs(shapes) do
   end)
 end
 
+--- Each row splits the arrange view above the mixer into three windows
+--- (`split`), makes the terminal `h` rows high, types `after`, then checks
+--- the keys or the new height `act`: the cursor ends on `want`. With
+--- `lua`, Lua runs the keys (`T.keys`), else the kernel. At 20 rows the
+--- two windows on the right are too short for the master, and the window
+--- on the left is not. At 24 rows each window has a master row.
+test("j goes to the master only in a window that gives the master a row", function()
+  local layout = require("paw.layout")
+  local width, height = api.ui_size()
+  local function resize(h) T.input({ { kind = "resize", width = width, height = h } }) end
+  local function start()
+    resize(height)
+    layout.restore({ { layout = layout.default_tree() } })
+  end
+  T.after(start)
+  local split = "<C-w>v<C-w>s"
+  local rows = {
+    { what = "the short window beside a tall one", h = 20, act = "Gj", want = "C" },
+    { what = "the tall window beside two short ones", h = 20, after = "<C-w>h", act = "Gj", want = "master" },
+    { what = "a resize that hides the master under the cursor", h = 24, after = "Gj", act = 20, want = "C" },
+    { what = "the short window, with the keys of Lua", h = 20, act = "Gj", want = "C", lua = true },
+    {
+      what = "the short window that shows the mixer now",
+      h = 20,
+      after = "G:e mixer<CR>",
+      act = "l",
+      want = "master",
+    },
+  }
+  for _, row in ipairs(rows) do
+    song()
+    start()
+    paw.ui.toggle("mixer")
+    T.input("<C-w>k" .. split)
+    resize(row.h)
+    T.input(row.after or {})
+    local calls
+    if type(row.act) == "number" then
+      eq(paw.cursor.on_master(), true, row.what .. ": the cursor is on the master first")
+      resize(row.act)
+    elseif row.lua then
+      T.keys(row.act)
+    else
+      calls = T.input(row.act)
+    end
+    local on = paw.cursor.on_master() and "master" or api.part_get(paw.cursor.part_id(), "name")
+    eq(on, row.want, row.what .. ": the row of the cursor")
+    if calls then eq(calls.key, 0, row.what .. ": the kernel takes " .. row.act) end
+  end
+end)
+
+--- What the layout of the arrange view tells of the master is the fact of
+--- the seat that draws the frame: a frame of another seat at a height too
+--- short for the master changes nothing for the first seat.
+test("the master row of a window is the fact of the seat that drew it", function()
+  song()
+  local window = paw.layout.current().id
+  local width = api.ui_size()
+  paw.seats.open(31, "window")
+  T.after(function() paw.seats.close(31, "window") end)
+  local other = paw.seats.within(31, function()
+    paw.ui.toggle("mixer")
+    api.ui_frame_snapshot(width, 18)
+    return require("paw.view_state").row_map(window).master
+  end)
+  eq(other, nil, "the seat whose frame is too short has no master row")
+  eq(require("paw.view_state").row_map(window).master ~= nil, true, "the first seat keeps its master row")
+end)
+
 --- Each row is regions and the keys that close some of them. The row map
 --- closes the regions that the tree of `paw.regions` closes at the fold
 --- level of the window, the outermost of them, with the bars that

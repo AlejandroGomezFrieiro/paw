@@ -94,7 +94,7 @@ local record Arrange is contracts.ArrangeView
     from?: number,
     to?: number
   ): roles.ClipProps
-  layout: function(self: Arrange, w: integer, h: integer): Layout
+  layout: function(self: Arrange, w: integer, h: integer, ctx?: contracts.RenderContext): Layout
   rows_with_lanes: function(
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer

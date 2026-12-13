@@ -188,7 +188,7 @@ local record Arrange is contracts.ArrangeView
     from?: number,
     to?: number
   ): roles.ClipProps
-  layout: function(self: Arrange, w: integer, h: integer): Layout
+  layout: function(self: Arrange, w: integer, h: integer, ctx?: contracts.RenderContext): Layout
   rows_with_lanes: function(
     self: Arrange, parts: {integer}, th: integer, ruler_rows: integer, room: integer, cursor_index: integer
   ): {Row}, integer
@@ -430,8 +430,10 @@ local MASTER_ROWS = 2
 --- Where everything goes on a `w` by `h` view: the header width, the ruler's
 --- rows, and the rows of the timeline, each `{ kind = "part", id, index, y,
 --- h }` from the first part shown, then the master's. All placement is
---- here, so that rows of other kinds can be added in one place.
-function view:layout(w: integer, h: integer): Layout
+--- here, so that rows of other kinds can be added in one place. With the
+--- window of a frame (`ctx`), the kernel learns whether the master has a
+--- row there (`paw.api.row_map_master`), before the cursor's row is read.
+function view:layout(w: integer, h: integer, ctx?: contracts.RenderContext): Layout
   local parts = paw.groups.rows()
   local map = paw.groups.row_map()
   local header = view.header_width(w)
@@ -467,6 +469,9 @@ function view:layout(w: integer, h: integer): Layout
   local places, band_y = paw.ruler.places(time)
   local ruler_rows = band_y + bands.rows
   local master_rows = math.min(MASTER_ROWS, math.max(0, h - ruler_rows - 1))
+  if ctx and ctx.win then
+    api.row_map_master(ctx.win.id, master_rows > 0, ctx.focused)
+  end
   local room = math.max(1, h - ruler_rows - master_rows)
   -- Take lanes and automation lanes shown as rows (two lines each, or as
   -- the window's vertical zoom says) take their lines first.
@@ -3094,7 +3099,7 @@ end
 function view:render(buf: Buf, ctx: contracts.RenderContext)
   local w, h = buf.width, buf.height
   local zoom = paw.opt.zoom
-  local L = self:layout(w, h)
+  local L = self:layout(w, h, ctx)
   local hw, tw = L.hw, L.tw
   -- The window's time folds: the map of its beats to its columns, and
   -- the folds as plain data, for the rows that the terminal keeps.
