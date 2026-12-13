@@ -625,9 +625,8 @@ end
 local kept: {integer: Kept} = {}
 
 --- What those parts depend on: the project's revision, the redraws, the
---- input that came (`paw.remote.touches`), the seat, the name of the mode
---- (a variant of insert mode can change with no change of the mode) and
---- the keys typed. A render in the background changes the modal state on its own.
+--- input that came (`paw.remote.touches`), the seat and the keys typed.
+--- A render in the background changes the modal state on its own.
 local function still_key(): string
   if api.render_status() then
     return nil
@@ -640,7 +639,7 @@ local function still_key(): string
       api.ui_redraws(),
       paw.remote and paw.remote.touches or 0,
       seats.current,
-      paw.statusline.mode_name(keymap.mode),
+      keymap.mode,
       keymap.pending(),
       message and message.serial or 0,
     } as {string | number},
