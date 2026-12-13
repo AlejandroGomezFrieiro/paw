@@ -1781,7 +1781,9 @@ end
 
 --- With PAW_TEST_MEMLOG, one line for each test in that file: the part,
 --- the Lua heap in kB, the resident memory and its peak in kB, the name,
---- and with PAW_TEST_MEMLOG_LIVE the heap after a full cycle.
+--- with PAW_TEST_MEMLOG_LIVE the heap after a full cycle, the data memory
+--- (VmData, what the limit PAW_TEST_MEMORY counts) and the peak of the
+--- address space (VmPeak, an upper bound of the data peak), all in kB.
 local function memlog(t)
   if not memlog_path then return end
   local file = io.open(memlog_path, "a")
@@ -1793,7 +1795,17 @@ local function memlog(t)
     live = collectgarbage("count")
   end
   file:write(
-    string.format("%s\t%d\t%d\t%d\t%s\t%d\n", t.part, heap, status_kb("VmRSS"), status_kb("VmHWM"), t.name, live)
+    string.format(
+      "%s\t%d\t%d\t%d\t%s\t%d\t%d\t%d\n",
+      t.part,
+      heap,
+      status_kb("VmRSS"),
+      status_kb("VmHWM"),
+      t.name,
+      live,
+      status_kb("VmData"),
+      status_kb("VmPeak")
+    )
   )
   file:close()
 end
