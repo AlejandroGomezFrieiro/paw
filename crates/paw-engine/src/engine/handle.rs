@@ -78,6 +78,7 @@ impl EngineHandle {
 
     /// Queue a message, or hand it back if the queue is full.
     pub fn try_send(&mut self, msg: Msg) -> Result<(), Msg> {
+        self.rest_readings_of_removal(&msg);
         self.tx.push(msg).map_err(|PushError::Full(msg)| msg)
     }
 
@@ -87,7 +88,14 @@ impl EngineHandle {
     /// outbox, after the messages that wait there already, and
     /// [`take_stall`](Self::take_stall) gives the cause.
     pub fn send(&mut self, msg: Msg) {
+        self.rest_readings_of_removal(&msg);
         self.outbox.send(&mut self.tx, msg);
+    }
+
+    fn rest_readings_of_removal(&self, msg: &Msg) {
+        if let Msg::RemoveDevice { slot } = msg {
+            self.shared.rest_device_readings(*slot);
+        }
     }
 
     /// How long a send waits for room in a full queue. The owner of a
