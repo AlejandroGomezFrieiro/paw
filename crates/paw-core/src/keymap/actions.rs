@@ -73,6 +73,10 @@ pub(crate) struct Over<'a> {
     pub map: &'a RowMap,
     pub lanes: bool,
     pub stops: bool,
+    /// The master that a move down from the last row reaches: the
+    /// `master` of the map in the arrange view, the master strip in the
+    /// mixer, none where the view does not draw it.
+    pub master: Option<Id>,
 }
 
 /// Where an action put the cursor.
@@ -314,7 +318,7 @@ fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
     }
     let count = i64::try_from(lines.len()).ok()?;
     let here = at.part?;
-    let row = if map.master == Some(here) {
+    let row = if rows.master == Some(here) {
         count + 1
     } else {
         let mut on = *at;
@@ -328,7 +332,7 @@ fn move_part(at: &mut Cursor, delta: i64, rows: Over<'_>) -> Option<()> {
     };
     let to = row.saturating_add(delta);
     let index = usize::try_from(to.clamp(1, count) - 1).ok()?;
-    match map.master {
+    match rows.master {
         Some(master) if to > count => set_part(at, master),
         _ => set_row(at, lines[index]),
     }

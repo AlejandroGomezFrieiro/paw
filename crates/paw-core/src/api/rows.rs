@@ -46,7 +46,7 @@ fn leave_master(sh: &Shared, window: WindowId) {
     let map = row_map(sh, window);
     let lanes = sh.view_state.borrow().mode() == Mode::Normal;
     let mut at = cursor;
-    off_master(&mut at, Over { map: &map, lanes, stops: true });
+    off_master(&mut at, Over { map: &map, lanes, stops: true, master: None });
     super::view_state::put_cursor(sh, at);
 }
 
@@ -93,10 +93,10 @@ functions! {
         }
         Ok(())
     }
-    /// Forget the row maps of the window `window`, which closed, the
-    /// scopes of the keys of its heads, the paint that the painter kept of
-    /// it for a move of the cursor, the heads that the view drew in it, and
-    /// its ruler.
+    /// Forget the row maps of the window `window`, which closed, what its
+    /// layout told of the master, the scopes of the keys of its heads, the
+    /// paint that the painter kept of it for a move of the cursor, the heads
+    /// that the view drew in it, and its ruler.
     fn row_map_forget(_, sh, window: WindowId) -> () {
         sh.rows.borrow_mut().forget(window);
         sh.keymap.borrow_mut().heads.forget(window);
