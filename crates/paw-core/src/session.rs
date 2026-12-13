@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::backend::{self, BackendChoice, BackendOptions, Stream, StreamInfo};
-use paw_engine::{Engine, EngineHandle, Msg, ParamInfo, Pool, Quality, Registry};
+use paw_engine::{Engine, EngineHandle, Msg, ParamInfo, Patience, Pool, Quality, Registry};
 use paw_proto::dirs::Dirs;
 use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
@@ -601,8 +601,11 @@ fn start_engine(opts: &BackendOptions) -> Result<(EngineHandle, Stream)> {
     }
     let opened = backend::open(opts)?;
     check_sample_rate(opened.sample_rate())?;
-    let (engine, handle) = Engine::new(f64::from(opened.sample_rate()))?;
+    let (engine, mut handle) = Engine::new(f64::from(opened.sample_rate()))?;
     let stream = opened.start(engine)?;
+    if stream.is_stepped() {
+        handle.set_patience(Patience::NoWait);
+    }
     Ok((handle, stream))
 }
 

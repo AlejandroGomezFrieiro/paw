@@ -288,12 +288,14 @@ fn count(n: usize) -> u32 {
 impl Session {
     /// The upkeep of a turn, at the time of the turn
     /// ([`set_now`](Self::set_now)): the stepped engine plays its blocks
-    /// first, then each part of [`UPKEEPS`] takes in what came. Gives the
-    /// kinds of news that came in.
+    /// first, the messages of the engine's outbox go into the room that
+    /// the blocks made, then each part of [`UPKEEPS`] takes in what came.
+    /// Gives the kinds of news that came in.
     pub(crate) fn idle(&mut self) -> Woken {
         // The stepped engine plays up to the time of the turn first: what
         // it played is then heard of below.
         self.run_stepped_audio();
+        self.flush_engine_outbox();
         // A take whose file could not be written stops; what it has is kept.
         if self.rec.failed() {
             self.stop();
@@ -309,7 +311,7 @@ impl Session {
 
     /// What the parts of the session have left at `now`.
     pub(crate) fn agenda(&self, now: ScheduleTime) -> Agenda {
-        UPKEEPS.iter().fold(Agenda::default(), |agenda, part| agenda | part.agenda(self, now))
+        UPKEEPS.iter().fold(self.engine_outbox_agenda(), |agenda, part| agenda | part.agenda(self, now))
     }
 
     /// The work in flight, by the name of its part: the parts with none

@@ -39,7 +39,7 @@ use crate::slot::{DeviceSlot, PartSlot};
 use clock::PlayHead;
 
 pub use device_rt::{KeyBuf, OutBufs, key_buf, out_bufs};
-pub use handle::EngineHandle;
+pub use handle::{EngineHandle, Patience, QueueFull};
 pub use msg::{DeviceLoudness, Msg};
 pub use rest::Waker;
 pub use schedule::{SchedEntry, Schedule, WorkClock};
@@ -248,6 +248,7 @@ impl Engine {
                 sample_rate,
                 midi_tx: Some(midi_tx),
                 waker,
+                outbox: handle::Outbox::default(),
             },
         ))
     }
