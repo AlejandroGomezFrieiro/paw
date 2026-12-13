@@ -825,9 +825,9 @@ mod tests {
     }
 
     #[test]
-    fn the_memory_limit_is_4_gb_unless_the_variable_gives_another() {
-        assert_eq!(memory_from(None), Ok(4_000_000));
-        assert_eq!(memory_from(Some("  ")), Ok(4_000_000));
+    fn the_memory_limit_is_2_gb_unless_the_variable_gives_another() {
+        assert_eq!(memory_from(None), Ok(2_000_000));
+        assert_eq!(memory_from(Some("  ")), Ok(2_000_000));
         assert_eq!(memory_from(Some("200000")), Ok(200_000));
         for bad in ["0", "4GB", "-1"] {
             let error = memory_from(Some(bad)).expect_err("a bad limit");

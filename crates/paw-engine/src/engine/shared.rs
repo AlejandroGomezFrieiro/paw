@@ -158,6 +158,19 @@ impl Shared {
         self.device_peaks.get(slot.index()).map_or(0.0, |p| p.load(Relaxed))
     }
 
+    /// Put the peak and the loudness of `slot` at rest, for a device that
+    /// leaves it. The next device in the slot reads silence before its
+    /// first block, also when the old device does not stop until the audio
+    /// thread takes the removal.
+    pub(super) fn rest_device_readings(&self, slot: DeviceSlot) {
+        if let Some(peak) = self.device_peaks.get(slot.index()) {
+            peak.store(0.0, Relaxed);
+        }
+        if let Some(loudness) = self.device_loudness.get(slot.index()) {
+            loudness.store(crate::plan::LOUDNESS_FLOOR, Relaxed);
+        }
+    }
+
     /// The loudness of the output of the device in `slot` in LUFS: the
     /// short-term loudness of EBU R 128, over about the last 3 s.
     pub fn device_loudness(&self, slot: DeviceSlot) -> f32 {
