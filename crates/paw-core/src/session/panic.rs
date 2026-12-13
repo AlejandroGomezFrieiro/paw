@@ -17,7 +17,7 @@ struct Latest {
     transport: Transport,
     path: Option<PathBuf>,
     modified: bool,
-    /// The directory `:recover` looks in (`runtime/lua/paw/autosave.lua`).
+    /// The directory `:recover` looks in (`runtime/lua/paw/autosave.tl`).
     recovery: PathBuf,
 }
 

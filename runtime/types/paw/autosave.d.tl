@@ -40,6 +40,7 @@ local record M
   offered: Offered
   discard: boolean
   alive: function(pid: integer): boolean
+  flush: function()
   file: function(): string
   copy: function(force?: boolean): string
   left_behind: function(): {Choice}
