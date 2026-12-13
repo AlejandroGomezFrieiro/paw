@@ -274,6 +274,7 @@ impl Engine {
     }
 
     fn remove_device(&mut self, slot: DeviceSlot) {
+        self.shared.rest_device_readings(slot);
         if let Some(old) = self
             .devices
             .get_mut(slot.index())

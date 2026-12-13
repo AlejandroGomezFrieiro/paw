@@ -71,9 +71,9 @@ const LIVE_LINE: &str = "live tests: ";
 /// Wasm devices reserve much of it.
 const MEMORY: &str = "PAW_TEST_MEMORY";
 
-/// The limit when `PAW_TEST_MEMORY` is not set: 4 GB. The largest part
-/// that works well uses about 2.1 GB.
-const DEFAULT_MEMORY_KB: u64 = 4_000_000;
+/// The limit when `PAW_TEST_MEMORY` is not set: 2 GB. Below 1.5 GB a
+/// part can fail: the export test failed once at 1.1 GB.
+const DEFAULT_MEMORY_KB: u64 = 2_000_000;
 
 /// The file in the folder of a part that holds its peak memory in kB.
 pub const PEAK_FILE: &str = "peak-kb";
@@ -825,9 +825,9 @@ mod tests {
     }
 
     #[test]
-    fn the_memory_limit_is_4_gb_unless_the_variable_gives_another() {
-        assert_eq!(memory_from(None), Ok(4_000_000));
-        assert_eq!(memory_from(Some("  ")), Ok(4_000_000));
+    fn the_memory_limit_is_2_gb_unless_the_variable_gives_another() {
+        assert_eq!(memory_from(None), Ok(2_000_000));
+        assert_eq!(memory_from(Some("  ")), Ok(2_000_000));
         assert_eq!(memory_from(Some("200000")), Ok(200_000));
         for bad in ["0", "4GB", "-1"] {
             let error = memory_from(Some(bad)).expect_err("a bad limit");

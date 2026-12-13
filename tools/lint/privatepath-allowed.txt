@@ -9,7 +9,7 @@ extensions/notation/lua/notation/roll.lua 1 the outline of one note in the roll 
 extensions/tutor/lua/tutor/init.lua 1 the lessons teach the piano roll and reset its step
 extensions/tutor/lua/tutor/lessons/grammar_notes.lua 2 a lesson of the piano roll checks its cursor
 extensions/tutor/lua/tutor/lessons/moving.lua 2 a lesson of the piano roll checks its cursor
-extensions/tutor/lua/tutor/lessons/pianoroll.lua 2 a lesson of the piano roll checks its cursor
+extensions/tutor/lua/tutor/lessons/pianoroll.lua 1 a lesson of the piano roll checks its cursor
 extensions/tutor/lua/tutor/look.lua 1 what the lessons of the piano roll look at
 runtime/lua/paw/defaults/keys.lua 1 the default keys of the piano roll
 runtime/lua/paw/defaults/views.lua 2 the commands of the piano roll's window (roll.toggle, the zoom of its notes)

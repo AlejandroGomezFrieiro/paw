@@ -59,6 +59,7 @@ local record M
   fader_row: function(volume: number, rows: integer): integer
   above_fader: function(height: integer): integer
   info_words: function(t: Part, devices_shown?: boolean, sends_shown?: boolean): string
+  forget_reads: function()
   draw: function(buf: Buf, x: integer, c: Column): Placed
   draw_lane: function(buf: Buf, x: integer, c: LaneColumn): Placed
   mark_row: function(buf: Buf, p: Placed, row: Row)

@@ -1,10 +1,10 @@
 ---
 id: TASK-795
 title: A device's meter starts at silence when it takes an engine slot
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T21:40:00Z'
-updated_date: '2026-12-13T22:13:00Z'
+updated_date: '2026-12-13T23:13:00Z'
 labels:
   - agent:worker
   - bug
@@ -45,4 +45,6 @@ Found 12-13 (suite seed 629303): chain_meters (crates/paw-core/src/session/engin
 12-13: done on the 629 branch (the stale peak broke a second test of device_graph_keys in the merge check).
 
 12-13 review: reset on send of RemoveDevice; a live engine can write the old peak once more before it applies the removal (one block, then the new device writes its own). Accepted.
+
+12-14: merged with the 629 branch.
 <!-- SECTION:NOTES:END -->
