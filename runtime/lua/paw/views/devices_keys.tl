@@ -1357,7 +1357,7 @@ operator(
   {count = "operator"}
 )
 
---- Every device in `ids` and inside the containers and branches of `ids`.
+--- Every device in `ids` and inside their containers. A branch adds none: it mutes as a whole.
 local function devices_in(ids: {integer}): {integer}
   local out: {integer} = {}
   local function walk(nodes: {layout.Node})
@@ -1373,9 +1373,7 @@ local function devices_in(ids: {integer}): {integer}
   end
   for _, id in ipairs(ids) do
     local place = view:places()[id]
-    if is_branch(place) then
-      walk(view:items_of(id))
-    elseif place then
+    if place and not is_branch(place) then
       walk({place.node})
     end
   end
@@ -1390,7 +1388,6 @@ operator(
     if #all == 0 and #ids == 0 then
       return paw.notify("nothing here to bypass", "warn")
     end
-    -- A branch mutes; a device or a container bypasses its devices.
     local any_on = false
     for _, id in ipairs(all) do
       any_on = any_on or not api.device_get(id).bypass
@@ -1399,13 +1396,12 @@ operator(
       local place = view:places()[id]
       if is_branch(place) then
         local muted = paw.chain.find(api.chain_get(owner()), id).branch.mute
+        any_on = any_on or not muted
         api.chain_set(owner(), id, {mute = not muted})
       end
     end
     for _, id in ipairs(all) do
-      if not is_branch(view:places()[id]) then
-        api.device_set(id, {bypass = any_on})
-      end
+      api.device_set(id, {bypass = any_on})
     end
     paw.notify((any_on and "bypassed " or "playing again: ") .. what(ids))
   end,
