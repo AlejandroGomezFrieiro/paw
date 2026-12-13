@@ -1443,6 +1443,9 @@ operator(
   "=",
   function(reg: Region)
     local meters = meters_now()
+    if meters and meters.loudness_seconds <= 0 then
+      meters = nil
+    end
     local done = 0
     local skipped: {string} = {}
     for _, id in ipairs(devices_in(targets(reg))) do

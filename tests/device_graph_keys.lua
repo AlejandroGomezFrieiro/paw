@@ -423,6 +423,28 @@ test("= matches the output gain of a device to its input from what played, and n
   T.until_meters_at_rest()
 end)
 
+test("= asks to play first when the window opened again after the sound stopped", function()
+  T.start()
+  local t = T.tone("Tone", 32)
+  t:add_device("eq")
+  api.device_set_param(api.part_get(t.id).devices[2], "fx_gain", 6)
+  open(t)
+  T.after(function() paw.transport.stop() end)
+  paw.transport.seek(0)
+  paw.transport.play()
+  T.next_block(40)
+  paw.transport.stop()
+  keys(":close<CR>")
+  open(t)
+  keys("G==")
+  eq(
+    message(),
+    "play the song first: `=` sets the output gain from the last 3 seconds that played",
+    "no sound reached the new window yet"
+  )
+  eq(api.device_get(api.part_get(t.id).devices[2]).params.fx_gain, 6, "the gain is as it was")
+end)
+
 test("two devices windows on two parts each keep the loudness of their part", function()
   T.start()
   local a, b = T.tone("Alpha", 8), T.tone("Beta", 8)
