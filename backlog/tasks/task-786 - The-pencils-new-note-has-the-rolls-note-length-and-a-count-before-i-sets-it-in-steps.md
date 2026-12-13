@@ -46,7 +46,7 @@ Owner 2026-12-13, ADR 0170 decisions 7 and 9 (design: .orchestrator/reports/ROLL
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-12-13 owner tried the browser prototype of the roll modes and approved it ('precisely this'). Reference: /home/alejandro/custom_daw/.orchestrator/prototypes/roll-modes.html (keys, messages, stop-together, BS, C-u, dot, visual I/A, step). Match its behaviour; paw's own look and messages win where they differ.
+12-13 owner tried the browser prototype of the roll modes and approved it ('precisely this'). Reference: .orchestrator/prototypes/roll-modes.html (keys, messages, stop-together, BS, C-u, dot, visual I/A, step). Match its behaviour; paw's own look and messages win where they differ.
 
 12-13 report: i/a on an empty place start at the roll's note length, count = steps (4i = 1 beat, i4l = 1.25); table test + mutation; docs, tutor lesson, course, GIFs tui-pianoroll and tui-tour remade (check by eye). Sent back: <CR>/next note also starts at one step (owner-approved prototype), and one full suite run.
 <!-- SECTION:NOTES:END -->

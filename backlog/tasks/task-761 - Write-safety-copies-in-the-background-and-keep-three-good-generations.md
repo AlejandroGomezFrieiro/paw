@@ -1,10 +1,10 @@
 ---
 id: TASK-761
 title: Write safety copies in the background and keep three good generations
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-13T19:01:00Z'
+updated_date: '2026-12-13T19:19:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -54,4 +54,6 @@ From 759 (12-13): generation files <file>.<n>.json also end in .json, so the lis
 PO 12-13: dropped the dependency on TASK-760. The owner puts safety first, and AC 4 here takes its own key latency baseline (before and after the change, same song, same keys). TASK-760 stays a separate bench ticket and may reuse this baseline.
 
 12-13 fix round: afe35d6 (S1: the folder fsync runs after the mutex is released), d456653 (S3: paw.api.project_backup_failing; the timer tries again at each tick while copies fail; test 'a safety copy that failed is written once the disk takes it, with no new edit' + mutation; S4 doc lines). One gate run before the merge of main failed with no kept FAIL line; three runs after passed. Merge check running.
+
+12-13: merged (review MERGE, fix round S1/S3/S4, merge check all passed). ADR 0169 accepted (amends 0166).
 <!-- SECTION:NOTES:END -->

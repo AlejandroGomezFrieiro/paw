@@ -41,5 +41,5 @@ From the UI review of 12-13. + on a part gives no message; x on a clip says 'del
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: /home/alejandro/custom_daw/.orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
+12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: .orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
 <!-- SECTION:NOTES:END -->

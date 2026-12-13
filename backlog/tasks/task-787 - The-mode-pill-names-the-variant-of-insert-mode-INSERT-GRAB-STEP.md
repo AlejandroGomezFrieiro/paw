@@ -43,7 +43,7 @@ ADR 0170 decision 2 (design: .orchestrator/reports/ROLL-MODES-DESIGN.md and arch
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-12-13 owner tried the browser prototype of the roll modes and approved it ('precisely this'). Reference: /home/alejandro/custom_daw/.orchestrator/prototypes/roll-modes.html (keys, messages, stop-together, BS, C-u, dot, visual I/A, step). Match its behaviour; paw's own look and messages win where they differ.
+12-13 owner tried the browser prototype of the roll modes and approved it ('precisely this'). Reference: .orchestrator/prototypes/roll-modes.html (keys, messages, stop-together, BS, C-u, dot, visual I/A, step). Match its behaviour; paw's own look and messages win where they differ.
 
 12-13 report: 6874224, 026e66e; paw.statusline.mode_name owns the pill text; STEP in the roll, PUSH/REPITCH (PSH/RPT) in notation; 3 real-key tests with mutations; full suite 224/224. Review and merge check next.
 <!-- SECTION:NOTES:END -->
