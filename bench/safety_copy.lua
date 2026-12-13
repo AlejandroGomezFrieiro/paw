@@ -29,12 +29,11 @@ local function project()
   for p = 1, args.parts do
     local part = api.part_add({ name = "Part " .. p })
     for c = 0, 7 do
-      local clip = api.clip_add(part, { start = c * 8, length = 8 })
       local notes = {}
       for n = 0, 31 do
         notes[#notes + 1] = { pitch = 48 + (n * 7) % 24, start = n * 0.25, length = 0.25, velocity = 90 }
       end
-      api.notes_add(clip, notes)
+      api.clip_add(part, { start = c * 8, length = 8, notes = notes })
     end
   end
   paw.flush()
@@ -43,6 +42,7 @@ end
 
 local dir = api.env().state_dir .. "/bench-recovery"
 local file = dir .. "/bench-copy.json"
+local sync_file = dir .. "/bench-sync.json"
 local note = { name = "bench", time = 0 }
 
 local function timed(fn)
@@ -85,8 +85,9 @@ paw.flush()
 
 local sync, capture, plugins = {}, {}, {}
 for _ = 1, args.reps do
-  sync[#sync + 1] = timed(function() api.project_backup(file, note) end)
+  sync[#sync + 1] = timed(function() api.project_backup(sync_file, note) end)
   local queued = api.project_backup_queue(file, note)
+  assert(queued.queued, "the copy was not queued")
   capture[#capture + 1] = queued.capture_ms
   plugins[#plugins + 1] = queued.plugins_ms
   api.project_backup_wait()
@@ -110,7 +111,9 @@ end
 
 report("nav_idle", keys_with({ "j", "k" }, false))
 report("nav_copying", keys_with({ "j", "k" }, true))
+local edits = api.project_get("edits")
 report("edit_idle", keys_with({ "+", "-" }, false))
 report("edit_copying", keys_with({ "+", "-" }, true))
+print(string.format('{"bench":"safety_copy","case":"edits","n":%d}', api.project_get("edits") - edits))
 api.project_backup_forget()
-os.remove(file)
+os.remove(sync_file)
