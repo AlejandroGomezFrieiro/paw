@@ -426,6 +426,9 @@ local record M
     --- On a handle from `Clip:shifted`, the semitones that the pitches it
     --- reads and takes are above the clip's stored pitches.
     shift: integer
+    --- On a handle from `Clip:placed`, the block of a part open in place
+    --- that gives it its times.
+    place: types.InPlace
     --- On a handle from `Clip:locked`, why it refuses each change of the
     --- notes and moves.
     refusal: string
@@ -439,6 +442,7 @@ local record M
     played: function(self: Clip, range?: types.NoteRange): types.Played
     shifted: function(self: Clip, semitones: integer): Clip
     locked: function(self: Clip, reason: string): Clip
+    placed: function(self: Clip, block: types.InPlace): Clip
     set_note: function(self: Clip, index: integer, fields: NoteChangeInput): integer
     remove_note: function(self: Clip, index: integer)
     edit_notes: function(self: Clip, edit: NotesEditInput)
@@ -1178,6 +1182,36 @@ class(
   end
 )
 
+local plain_clip_index = clip_mt.__index as function(Clip, string): Value
+local plain_clip_newindex = clip_mt.__newindex as function(Clip, string, Value)
+
+--- The block that a handle from `Clip:placed` shows the clip through.
+local function place_of(clip: Clip): types.InPlace
+  return rawget(clip as {string: types.InPlace}, "place")
+end
+
+clip_mt.__index = function(self: Clip, key: string): Value
+  local place = place_of(self)
+  if place and (key == "start" or key == "length") then
+    local stored = plain_clip_index(self, "start") as number
+    local from = math.max(stored + place.shift, place.from)
+    if key == "start" then
+      return from as Value
+    end
+    local ends = stored + (plain_clip_index(self, "length") as number) + place.shift
+    return (math.min(ends, place.to) - from) as Value
+  end
+  return plain_clip_index(self, key)
+end
+
+clip_mt.__newindex = function(self: Clip, key: string, value: Value)
+  local place = place_of(self)
+  if place and key == "start" then
+    value = ((value as number) - place.shift) as Value
+  end
+  plain_clip_newindex(self, key, value)
+end
+
 -- The semitones a handle from `Clip:shifted` adds to the stored pitches; 0
 -- for a plain handle. Read raw: any other field is the kernel's.
 local function shift_of(clip: Clip): integer
@@ -1337,6 +1371,18 @@ function Clip:shifted(semitones: integer): Clip
   end
   local refusal = rawget(self as {string: string}, "refusal")
   return setmetatable({id = self.id, shift = semitones, refusal = refusal} as Clip, getmetatable(self))
+end
+
+--- A handle on the same clip that shows it where the window does, in the
+--- block `block` of a part open in place: `start` and `length` are in the
+--- beats of the window, cut to the block, and `start` is written back by
+--- the same shift. The cursor gives such a handle on a part open in place.
+function Clip:placed(block: types.InPlace): Clip
+  return setmetatable(
+    {id = self.id, shift = shift_of(self), refusal = rawget(self as {string: string}, "refusal"), place = block}
+      as Clip,
+    getmetatable(self)
+  )
 end
 
 --- A handle on the same clip, at the same pitches, that reads the notes

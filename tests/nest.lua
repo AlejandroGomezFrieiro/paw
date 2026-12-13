@@ -2180,3 +2180,52 @@ test(
     eq(level(32) > 0.01 and level(384) > 0.01, true, "both play as before")
   end
 )
+
+-- A part open in place shows its clips later by the shift of the block, cut
+-- to the block: the clip that the cursor gives has the times that the window
+-- shows, so each key that reads it (`yic`, `ac`, `*`) is right in place.
+for _, case in ipairs({
+  { at = 40, shown = "40+4", pasted = "0+4 8+4 12+4", what = "a block with no offset" },
+  {
+    block = { start = 32, length = 30, offset = 2 },
+    at = 40,
+    shown = "38+4",
+    pasted = "0+4 8+4 12+4",
+    what = "a block with an offset",
+  },
+  {
+    block = { start = 32, length = 30, offset = 2 },
+    at = 33,
+    shown = "32+2",
+    pasted = "0+4 4+2 8+4",
+    what = "a clip cut at the start of the block",
+  },
+}) do
+  test("a part open in place gives the clip with the times that the block shows: " .. case.what, function()
+    start()
+    local b = ballad()
+    if case.block then
+      api.clip_remove(b.clip)
+      api.clip_add(
+        b.row,
+        { nest = b.nest, start = case.block.start, length = case.block.length, offset = case.block.offset }
+      )
+    end
+    api.clip_add(b.piano, { start = 8, length = 4, notes = { { pitch = 64, start = 0, length = 1 } } })
+    paw.flush()
+    api.undo_checkpoint()
+    paw.keymap.registers['"'] = nil
+    paw.cursor.set_part(b.row)
+    paw.cursor.set_beat(32)
+    keys("za")
+    keys("j")
+    paw.cursor.set_beat(case.at)
+    local clip = paw.cursor.clip()
+    eq(clip.start .. "+" .. clip.length, case.shown, case.what .. ": the clip as the window shows it")
+    keys("yic")
+    local yanked = paw.keymap.registers['"']
+    eq(yanked and yanked.length or false, clip.length, case.what .. ": yic yanks what the block shows")
+    T.input("p")
+    eq(clips_at(b.piano), case.pasted, case.what .. ": p puts the clip that the block showed after it")
+  end)
+end
