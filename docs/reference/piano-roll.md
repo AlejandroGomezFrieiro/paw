@@ -393,7 +393,7 @@ Step input enters notes from the keys of a MIDI controller, such as a keyboard, 
 | `x` | Erases the pen and leaves the caret at its start, so you can play again there. |
 | `I` | Stops step input, and you stay in the pencil. |
 
-The title shows what step input does, e.g., `STEP C4 E4 · 1 beat (=4) · vel key · from Keystation 49`, and while keys are held it shows `STEP holding C4 E4`. The key bar shows the keys of step input.
+The mode pill of the status line shows `STEP` while step input is on, or `STP` on a screen under 80 columns. The title shows what step input does, e.g., `STEP C4 E4 · 1 beat (=4) · vel key · from Keystation 49`, and while keys are held it shows `STEP holding C4 E4`. The key bar shows the keys of step input.
 
 - The step is the note length of the roll, or a grid step when the roll has no note length. The Note tool of the roll shows it.
 - `paw.opt.step_velocity` is `"key"` to use the velocity of each key, or a number from 1 to 127 to use for all notes.

@@ -277,9 +277,6 @@ function M.selection(): SelectionSummary
   }
 end
 
-local mode_names: {string: string} = {n = "NORMAL", c = "COMMAND", i = "INSERT", o = "PENDING"}
-local visual_names: {string: string} = {v = "VISUAL", V = "V-LINE", b = "V-BLOCK"}
-
 --- Where the keyboard is: the mode, what is half typed, the prompt or the
 --- message, the selection, and the cursors of the panels. Small, and sent
 --- every time, because a key press changes it without changing the project.
@@ -292,7 +289,7 @@ local function modal(): Modal
     mode = mode,
     pending = keymap.pending(),
     recording = keymap.recording() or "",
-    name = mode == "x" and (visual_names[selection.shape() or ""] or "VISUAL") or mode_names[mode] or mode:upper(),
+    name = paw.statusline.mode_name(mode),
     focused = ui.focused,
     mixer = ui.visible("mixer"),
     float = ui.float and (ui.float.title or ui.float.name) or nil,

@@ -25,7 +25,7 @@ name of the project before it removes a component.
 
 | Component | Shows |
 | --- | --- |
-| `mode` | The mode, and the view that has the keys: `NORMAL·mixer`. |
+| `mode` | The mode, and the view that has the keys: `NORMAL·mixer`. In insert mode, a view can name the kind of insert mode that it is in (`mode_name` in [Views](lua-views.md)), and the pill shows that name in place of `INSERT`: `STEP` for step input in the piano roll, `PUSH` and `REPITCH` in notation. Under 80 columns the pill shows a short name, such as `NOR`, `INS` or `STP`, and no view. |
 | `macro` | The register of a macro that paw records. |
 | `transport` | The transport state and the position of the playhead. In a scope with time, the position is in the bars of the scope, and outside the time of the scope it is the place in the song with `@` before it: `@1.1.00`. |
 | `clock` | The time. |
@@ -72,7 +72,7 @@ paw.statusline.setup({
 | --- | --- |
 | `sections` | The sections to change, by letter. |
 | `separators` | `component` and `section`: the text between components and between sections. `""` gives a space. |
-| `theme` | `"default"`, `"mono"` (one color for all modes), or a table of highlight groups: `mode = { n = "...", i = "..." }` for each mode, a letter for each section (`c = "StatusDim"`), and `sep` for the separators. |
+| `theme` | `"default"`, `"mono"` (one color for all modes), or a table of highlight groups: `mode = { n = "...", i = "..." }` for each mode, or by the name that the pill shows (`mode = { STEP = "..." }`), which comes before the group of the mode, a letter for each section (`c = "StatusDim"`), and `sep` for the separators. |
 | `views` | Sections for the time that a view has the keys: `views = { mixer = { sections = { ... } } }`. |
 | `inactive_sections` | Sections for the time that a float has the keys (a picker, help, the plan of a write). |
 | `winbar` | Sections added to the title bar of the window that has the keys. |
@@ -124,6 +124,7 @@ The `transport`, `clock`, `tempo`, `take`, `cursor`, `keys`, `engine` and `cpu` 
 | `paw.statusline.setup(opts)` | Changes the line (above). |
 | `paw.status.component(name, spec)` | Adds a component that a configuration can name: `paw.status.component("pulse", { fn = function(ctx) return "♥" end, min = 90, rank = 6 })`. `paw.status.components` holds them by name. |
 | `paw.statusline.reset()` | Gives back the default line. |
+| `paw.statusline.mode_name(mode)` | The name of the mode as the pill shows it, and its short name: `"STEP", "STP"`. Without `mode`, the mode of the keys. The graphical window gets the same name as `modal.name`. |
 | `paw.statusline.line(width)` | The line for a width. Its `errors` field lists the errors of components. An error does not show on the line. |
 
 ## In the graphical window

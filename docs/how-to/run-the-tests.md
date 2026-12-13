@@ -249,13 +249,19 @@ fail.
 To find the test that makes a part heavy, set `PAW_TEST_MEMLOG` to the
 path of a file. After each test, the suite adds one line to it, with
 tabs between the fields: the part, the Lua heap in kB, the resident
-memory and its peak in kB, the name of the test, and the heap again.
+memory and its peak in kB, the name of the test, the heap again, the data
+memory (the amount that `PAW_TEST_MEMORY` limits) and the peak of the
+address space.
+
 Before the line, the suite lets the garbage collector finish the work
 that it does at idle, so the heap after a test is the same in each run.
 With `PAW_TEST_MEMLOG_LIVE=1` the suite runs a full cycle of the
 garbage collector first, so the last field is the memory that is live.
 For example:
 `PAW_TEST_MEMLOG=$PWD/mem.tsv tests/tools/suite.sh only "nested"`.
+To see the parts with the largest peak, run
+`python3 tests/tools/memtable.py mem.tsv`. It takes more than one file, to
+compare two runs.
 
 You can also run the suite with cargo-nextest itself, for example to run
 the parts whose name holds a word:

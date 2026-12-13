@@ -1,10 +1,10 @@
 ---
 id: TASK-787
 title: 'The mode pill names the variant of insert mode: INSERT, GRAB, STEP'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T18:07:00Z'
-updated_date: '2026-12-13T19:17:00Z'
+updated_date: '2026-12-13T19:59:00Z'
 labels:
   - agent:builder
   - ux
@@ -46,4 +46,6 @@ ADR 0170 decision 2 (design: .orchestrator/reports/ROLL-MODES-DESIGN.md and arch
 12-13 owner tried the browser prototype of the roll modes and approved it ('precisely this'). Reference: .orchestrator/prototypes/roll-modes.html (keys, messages, stop-together, BS, C-u, dot, visual I/A, step). Match its behaviour; paw's own look and messages win where they differ.
 
 12-13 report: 6874224, 026e66e; paw.statusline.mode_name owns the pill text; STEP in the roll, PUSH/REPITCH (PSH/RPT) in notation; 3 real-key tests with mutations; full suite 224/224. Review and merge check next.
+
+12-13: merged (review MERGE, small round: log once, redraw rule; merge check all passed). 08-concepts paragraph added.
 <!-- SECTION:NOTES:END -->

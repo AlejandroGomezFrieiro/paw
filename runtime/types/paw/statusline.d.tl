@@ -101,6 +101,7 @@ local record M
   status: Status
   setup: function(opts?: Setup)
   reset: function()
+  mode_name: function(mode?: string): string, string
   grid_text: function(grid: number): string
   offset_text: function(ticks: integer): string
   segments: function(width: integer, which?: string, extra?: Extra): Segments

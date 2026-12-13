@@ -562,6 +562,7 @@ local record contracts
     caret: ScreenRect
     subscope: function(self: View): string | {string}
     insert_hints: boolean
+    mode_name: function(self: View): string, string
     title_of: function(self: View): string
     paint: function(self: View, g: Painter, ctx?: PaintContext)
     pointer: function(self: View, e: PointerEvent): boolean
