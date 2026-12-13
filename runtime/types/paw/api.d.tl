@@ -570,6 +570,7 @@ local record api
    rack_unlink: function(owner: types.ChainOwner, split: integer)
    read_dir: function(path: string, prefix?: string): {types.DirEntry}
    real_ms: function(): number
+   record_faults: function(faults: types.RecordFaults)
    redo: function(): boolean
    register_all: function(): {string: types.Meta}
    register_get: function(name?: string): types.Meta

@@ -178,6 +178,17 @@ local function under_cursor(full)
     elseif c.kind == "audio" then
       lines[#lines + 1] = string.format("  %s%s", c.file, lane_words(part.id, c))
       lines[#lines + 1] = string.format("  from %.3f s into the file, gain %+.1f dB", c.offset, c.gain)
+      for _, lost in ipairs(c.lost or {}) do
+        lines[#lines + 1] = {
+          text = string.format(
+            "  lost while recording %s: %s to %s, silence in its place",
+            t.name,
+            paw.time.format(lost.beat),
+            paw.time.format(lost.beat_end)
+          ),
+          style = "Warn",
+        }
+      end
     else
       lines[#lines + 1] = "  " .. (paw.clip_kinds.describe(c.id) or c.kind) .. lane_words(part.id, c)
     end

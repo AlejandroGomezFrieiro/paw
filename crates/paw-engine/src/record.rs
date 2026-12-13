@@ -10,6 +10,7 @@
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -75,13 +76,120 @@ impl Take {
 /// may start a rounding error short of it.
 pub const PUNCH_EPS: f64 = 1e-9;
 
-/// One part's input, copied as it arrives.
+/// A run of frames of a take that the engine could not put in a full
+/// ring: the frame of the take where the run starts, and its length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gap {
+    pub at: u64,
+    pub frames: u64,
+}
+
+impl Gap {
+    /// The first frame after the run.
+    pub fn end(self) -> u64 {
+        self.at + self.frames
+    }
+}
+
+/// Room in the ring of gaps of one input. A gap waits on the audio thread
+/// while the ring is full, and grows over the blocks that come in that
+/// time, so a full ring loses sound but never moves it.
+pub const GAP_SLOTS: usize = 64;
+
+/// One part's input, copied as it arrives. Its rings take the frames in
+/// order; a block that does not fit in the ring of samples is a [`Gap`],
+/// which goes into the ring of gaps before the first frame after it.
 pub struct AudioCapture {
     /// First input channel, counting from 0.
     pub first: usize,
     /// 1 or 2. Samples are interleaved when there are two.
     pub channels: usize,
-    pub ring: Producer<f32>,
+    ring: Producer<f32>,
+    gaps: Producer<Gap>,
+    /// The gap that is not in `gaps` yet. While it waits, each frame
+    /// that comes is added to it and not to `ring`.
+    waiting: Option<Gap>,
+    /// Frames of this input lost so far, for the main thread.
+    lost: Arc<AtomicU64>,
+    /// Frames of the take that count as a full ring, for a test that
+    /// makes the disk fall behind on purpose: a start and an end.
+    pub forced_full: Option<(u64, u64)>,
+}
+
+/// What a writer thread reads of one input: the samples and the gaps
+/// between them, in the order that [`AudioCapture`] wrote them.
+pub struct WriterInput {
+    pub samples: Consumer<f32>,
+    pub gaps: Consumer<Gap>,
+}
+
+/// The rings of one input of `channels` channels from the input channel
+/// `first`, with room for `frames` frames of sound.
+pub fn audio_capture(first: usize, channels: usize, frames: usize) -> (AudioCapture, WriterInput) {
+    rings(first, channels, frames, GAP_SLOTS)
+}
+
+fn rings(first: usize, channels: usize, frames: usize, gap_slots: usize) -> (AudioCapture, WriterInput) {
+    let (ring, samples) = rtrb::RingBuffer::new(frames * channels);
+    let (gaps_in, gaps) = rtrb::RingBuffer::new(gap_slots);
+    let capture = AudioCapture {
+        first,
+        channels,
+        ring,
+        gaps: gaps_in,
+        waiting: None,
+        lost: Arc::default(),
+        forced_full: None,
+    };
+    (capture, WriterInput { samples, gaps })
+}
+
+impl AudioCapture {
+    /// The count of the frames that this input lost, as the audio thread
+    /// adds to it.
+    pub fn lost(&self) -> Arc<AtomicU64> {
+        self.lost.clone()
+    }
+
+    /// Copy the `n` frames of `inputs` that are the frames from `at` of
+    /// the take. Gives the frames lost: `n` when the block does not fit.
+    pub(crate) fn capture(&mut self, at: u64, n: usize, inputs: &[Vec<f32>]) -> u64 {
+        let forced = self.forced_full.is_some_and(|(from, to)| at < to && at + n as u64 > from);
+        let samples = n * self.channels;
+        // The gap goes into its ring before the first frame after it.
+        let room = !forced && self.ring.slots() >= samples && self.send_waiting();
+        let Some(mut chunk) = room.then(|| self.ring.write_chunk(samples).ok()).flatten() else {
+            self.lose(at, n as u64);
+            return n as u64;
+        };
+        let (a, b) = chunk.as_mut_slices();
+        for (i, s) in a.iter_mut().chain(b.iter_mut()).enumerate() {
+            let ch = self.first + i % self.channels;
+            *s = inputs.get(ch).map_or(0.0, |input| input[i / self.channels]);
+        }
+        chunk.commit_all();
+        0
+    }
+
+    /// Put the waiting gap in the ring of gaps. False when the ring is
+    /// full and the gap must wait more.
+    fn send_waiting(&mut self) -> bool {
+        match self.waiting {
+            Some(gap) if self.gaps.push(gap).is_err() => false,
+            _ => {
+                self.waiting = None;
+                true
+            }
+        }
+    }
+
+    fn lose(&mut self, at: u64, frames: u64) {
+        self.lost.fetch_add(frames, Ordering::Relaxed);
+        match &mut self.waiting {
+            Some(gap) => gap.frames = at + frames - gap.at,
+            None => self.waiting = Some(Gap { at, frames }),
+        }
+    }
 }
 
 /// A note that reached an armed part while recording.
@@ -103,6 +211,9 @@ pub struct TakeShared {
     started: AtomicBool,
     closed: AtomicBool,
     dropped: AtomicU64,
+    /// Frames of the take that the engine captured so far: the length
+    /// of each file at the end, with the lost frames as silence.
+    captured: AtomicU64,
     /// A writer could not write: the take should stop.
     failed: AtomicBool,
     /// Writer threads that have not finished their files.
@@ -167,6 +278,15 @@ impl TakeShared {
         self.dropped.fetch_add(frames, Ordering::Relaxed);
     }
 
+    /// Frames of the take that the engine captured so far.
+    pub fn captured(&self) -> u64 {
+        self.captured.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn captured_to(&self, frames: u64) {
+        self.captured.store(frames, Ordering::Release);
+    }
+
     /// Whether a writer has stopped on an error (the disk is full, say).
     /// What it wrote before is kept; the take should be stopped.
     pub fn failed(&self) -> bool {
@@ -178,12 +298,44 @@ impl TakeShared {
     }
 }
 
-/// What a writer thread did: the frames now in its file, and the error it
-/// stopped on, if it stopped early. The file is a complete WAV file either way.
-#[derive(Debug, Default)]
+/// How a writer thread ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriterEnd {
+    /// It wrote each frame of the take and the final header.
+    Finished,
+    /// It stopped on a write error (the disk is full, say). The file is a
+    /// complete WAV file of the frames before the error.
+    Stopped(String),
+    /// It could not write the final header, or the thread stopped. The
+    /// file may hold more frames than its header names: the length is
+    /// not known, and the file must stay as it is.
+    Unfinished(String),
+}
+
+/// What a writer thread did: the frames in its file, the silence that it
+/// wrote for each [`Gap`] (frames of the file, start and end), and how it
+/// ended. For [`WriterEnd::Unfinished`], `frames` is what the writer
+/// counted, not what the file holds.
+#[derive(Debug)]
 pub struct Written {
     pub frames: u64,
-    pub error: Option<String>,
+    pub gaps: Vec<Range<u64>>,
+    pub end: WriterEnd,
+}
+
+impl Written {
+    /// A writer whose thread stopped before it could say what it wrote.
+    pub fn lost(reason: impl Into<String>) -> Self {
+        Self { frames: 0, gaps: Vec::new(), end: WriterEnd::Unfinished(reason.into()) }
+    }
+}
+
+/// Faults that a test puts in a writer: it panics once its file has
+/// `panic_after` frames, or it does not write the final header.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WriterFaults {
+    pub panic_after: Option<u64>,
+    pub no_final_header: bool,
 }
 
 /// How often a writer brings its file's header up to date and flushes it to
@@ -307,12 +459,18 @@ struct TakeWriter {
     every_frames: u64,
     /// The frames of the file at the last update of the header.
     updated_frames: u64,
+    /// The silence written for each gap, in frames of the file.
+    gaps: Vec<Range<u64>>,
+    faults: WriterFaults,
 }
 
+/// Zero samples to write a gap from.
+const SILENCE: [f32; 4096] = [0.0; 4096];
+
 impl TakeWriter {
-    fn new(file: TakeFile, sample_rate: u32) -> Self {
+    fn new(file: TakeFile, sample_rate: u32, faults: WriterFaults) -> Self {
         let every_frames = u64::from(sample_rate) * HEADER_EVERY.as_secs();
-        Self { file, bytes: Vec::with_capacity(16384 * 4), every_frames, updated_frames: 0 }
+        Self { file, bytes: Vec::with_capacity(16384 * 4), every_frames, updated_frames: 0, gaps: Vec::new(), faults }
     }
 
     /// Append `samples`, and bring the header up to date when `waited`
@@ -320,6 +478,9 @@ impl TakeWriter {
     /// [`HEADER_EVERY`]. True when the header was brought up to date.
     fn write(&mut self, samples: &[f32], waited: Duration) -> std::io::Result<bool> {
         self.file.write(samples, &mut self.bytes)?;
+        if self.faults.panic_after.is_some_and(|frames| self.file.frames() >= frames) {
+            panic!("a test stopped the writer of a take");
+        }
         let due = waited >= HEADER_EVERY || self.file.frames() - self.updated_frames >= self.every_frames;
         if due {
             self.updated_frames = self.file.frames();
@@ -327,27 +488,128 @@ impl TakeWriter {
         }
         Ok(due)
     }
+
+    /// Write silence up to the frame `end` of the file, and keep where it
+    /// is. True when the header was brought up to date.
+    fn silence_to(&mut self, end: u64, waited: Duration) -> std::io::Result<bool> {
+        let start = self.file.frames();
+        if start >= end {
+            return Ok(false);
+        }
+        let channels = u64::from(self.file.channels);
+        let mut updated = Ok(false);
+        while self.file.frames() < end && updated.is_ok() {
+            let frames = (end - self.file.frames()).min(SILENCE.len() as u64 / channels);
+            let written = self.write(&SILENCE[..(frames * channels) as usize], waited);
+            updated = updated.and_then(|before| written.map(|now| before | now));
+        }
+        self.gaps.push(start..self.file.frames());
+        updated
+    }
+
+    /// Write the next of what `input` holds: the silence of a gap that
+    /// starts at the end of the file, or else the samples up to the next
+    /// gap. Gives the frames taken, and whether the header was brought up
+    /// to date.
+    fn take_from(&mut self, input: &mut WriterInput, buf: &mut [f32], waited: Duration) -> std::io::Result<(u64, bool)> {
+        // The samples first: each gap before them is in its ring by now.
+        let ready = input.samples.slots();
+        let channels = usize::from(self.file.channels);
+        let frames = self.file.frames();
+        let next_gap = input.gaps.peek().ok().copied();
+        if let Some(gap) = next_gap.filter(|gap| gap.at <= frames) {
+            let _ = input.gaps.pop();
+            let updated = self.silence_to(gap.end(), waited)?;
+            return Ok((gap.frames, updated));
+        }
+        let before_gap = next_gap.map_or(usize::MAX, |gap| usize::try_from(gap.at - frames).unwrap_or(usize::MAX));
+        let count = ready.min(buf.len()).min(before_gap.saturating_mul(channels));
+        let got = &mut buf[..count - count % channels];
+        if got.is_empty() {
+            return Ok((0, false));
+        }
+        let _ = input.samples.pop_entire_slice(got);
+        let updated = self.write(got, waited)?;
+        Ok(((got.len() / channels) as u64, updated))
+    }
+
+    /// Write what `input` holds until the take is closed and both rings
+    /// are empty, then pad the file with silence to the frames that the
+    /// engine captured, and finish it. A write error stops it early and
+    /// marks the take failed.
+    fn run(mut self, input: &mut WriterInput, shared: &TakeShared) -> Written {
+        let mut buf = vec![0f32; 16384];
+        let mut updated = Instant::now();
+        loop {
+            // Read the flag first: whatever was captured before it was set
+            // is in the rings by now.
+            let closed = shared.closed();
+            let taken = self.take_from(input, &mut buf, updated.elapsed()).and_then(|(frames, header)| {
+                if header {
+                    updated = Instant::now();
+                }
+                if frames == 0 && closed {
+                    self.silence_to(shared.captured(), updated.elapsed())?;
+                }
+                Ok(frames)
+            });
+            match taken {
+                Err(err) => {
+                    shared.fail();
+                    let mut written = self.finish();
+                    if written.end == WriterEnd::Finished {
+                        written.end = WriterEnd::Stopped(err.to_string());
+                    }
+                    return written;
+                }
+                Ok(0) if closed => return self.finish(),
+                Ok(0) => std::thread::sleep(Duration::from_millis(5)),
+                Ok(_) => {}
+            }
+        }
+    }
+
+    /// Cut off a frame left half written and write the final header.
+    fn finish(self) -> Written {
+        let Self { file, gaps, faults, .. } = self;
+        let frames = file.frames();
+        if faults.no_final_header {
+            return Written { frames, gaps, end: WriterEnd::Unfinished("a test stopped the final header".into()) };
+        }
+        match file.finish() {
+            Ok(frames) => Written { frames, gaps, end: WriterEnd::Finished },
+            Err(err) => Written { frames, gaps, end: WriterEnd::Unfinished(format!("the final header could not be written: {err}")) },
+        }
+    }
 }
 
-/// Create a 32-bit float WAV file and write whatever arrives in `ring` into it
-/// until the take is closed and the ring is empty. Every [`HEADER_EVERY`] the
-/// header is brought up to date and the file flushed to the disk. On a write
-/// error the writer stops, keeps what it wrote, finishes the file and marks
-/// the take [`failed`](TakeShared::failed).
+/// Create a 32-bit float WAV file and write whatever arrives in `input`
+/// into it, with silence for each gap, until the take is closed and both
+/// rings are empty. The file then has each frame that the engine
+/// captured (silence to the end for a gap there). Every [`HEADER_EVERY`]
+/// the header is brought up to date and the file flushed to the disk. On
+/// a write error the writer stops, keeps what it wrote, finishes the file
+/// and marks the take [`failed`](TakeShared::failed). A writer that panics
+/// marks it failed too.
 pub fn spawn_writer(
     path: &Path,
     sample_rate: u32,
     channels: u16,
-    mut ring: Consumer<f32>,
+    mut input: WriterInput,
     shared: Arc<TakeShared>,
+    faults: WriterFaults,
 ) -> Result<JoinHandle<Written>> {
-    let mut writer = TakeWriter::new(TakeFile::create(path, sample_rate, channels)?, sample_rate);
+    let writer = TakeWriter::new(TakeFile::create(path, sample_rate, channels)?, sample_rate, faults);
     shared.writing.fetch_add(1, Ordering::AcqRel);
     /// Says that the writer finished, at the end of the thread's work
-    /// however it ends: the count first, then the bell.
+    /// however it ends: a panic marks the take failed, then the count
+    /// goes down, then the bell rings.
     struct Finished(Arc<TakeShared>);
     impl Drop for Finished {
         fn drop(&mut self) {
+            if std::thread::panicking() {
+                self.0.fail();
+            }
             self.0.writing.fetch_sub(1, Ordering::AcqRel);
             self.0.bell.ring();
         }
@@ -357,56 +619,177 @@ pub fn spawn_writer(
         .name("paw-recorder".into())
         .spawn(move || {
             let _finished = finished;
-            let mut buf = vec![0f32; 16384];
-            let mut updated = Instant::now();
-            let mut error = None;
-            loop {
-                // Read the flag first: whatever was captured before it was set
-                // is in the ring by now.
-                let closed = shared.closed();
-                let (got, _) = ring.pop_partial_slice(&mut buf);
-                let empty = got.is_empty();
-                let written = writer.write(got, updated.elapsed()).map(|header| {
-                    if header {
-                        updated = Instant::now();
-                    }
-                });
-                if let Err(err) = written {
-                    error = Some(err.to_string());
-                    shared.fail();
-                    break;
-                }
-                if empty {
-                    if closed {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            }
-            let file = writer.file;
-            let frames = file.frames();
-            match file.finish() {
-                Ok(frames) => Written { frames, error },
-                Err(err) => Written {
-                    frames,
-                    error: error.or(Some(err.to_string())),
-                },
-            }
+            writer.run(&mut input, &shared)
         })?;
     Ok(thread)
+}
+
+/// Copy the whole frames of the take file `original` to the new file
+/// `copy`, with a header that names them all. A writer that did not
+/// finish can leave more frames in its file than the header names. The
+/// original is only read. Gives the frames of the copy.
+pub fn recover(original: &Path, copy: &Path) -> Result<u64> {
+    let mut from = File::open(original).with_context(|| format!("opening {}", original.display()))?;
+    let mut header = [0u8; HEADER_LEN as usize];
+    std::io::Read::read_exact(&mut from, &mut header).with_context(|| format!("reading the header of {}", original.display()))?;
+    let field = |at: usize| u16::from_le_bytes([header[at], header[at + 1]]);
+    let ours = &header[..4] == b"RIFF" && &header[8..16] == b"WAVEfmt " && field(20) == 3 && &header[36..40] == b"data";
+    anyhow::ensure!(ours, "{} is not a take file of paw", original.display());
+    let channels = field(22);
+    anyhow::ensure!(matches!(channels, 1 | 2), "{} has {channels} channels", original.display());
+    let rate = u32::from_le_bytes([header[24], header[25], header[26], header[27]]);
+    let data = from.metadata()?.len().saturating_sub(HEADER_LEN);
+    let mut to = TakeFile::create(copy, rate, channels)?;
+    let whole = data / to.frame_bytes() * to.frame_bytes();
+    let copied = std::io::copy(&mut std::io::Read::take(&mut from, whole), &mut to.file)
+        .with_context(|| format!("copying {} to {}", original.display(), copy.display()))?;
+    to.data = copied;
+    Ok(to.finish()?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clip::AudioData;
+    use std::path::PathBuf;
     use std::process::Command;
+
+    /// Frames of each block of the scripts.
+    const BLOCK: usize = 64;
+
+    /// The input channels of the frames from `at`: frame `f` of the take
+    /// is `f + 1` on the left and `-(f + 1)` on the right, so that each
+    /// sample names the frame that it belongs on.
+    fn ramp(at: u64, n: usize) -> Vec<Vec<f32>> {
+        let left: Vec<f32> = (0..n).map(|i| (at + i as u64 + 1) as f32).collect();
+        let right = left.iter().map(|s| -s).collect();
+        vec![left, right]
+    }
+
+    /// The frames of a take file, each as its samples.
+    fn frames_of(path: &Path, channels: usize) -> Vec<Vec<f32>> {
+        let bytes = std::fs::read(path).unwrap();
+        let samples: Vec<f32> = bytes[44..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        samples.chunks_exact(channels).map(<[f32]>::to_vec).collect()
+    }
+
+    /// One way that a take goes: the ring of each kind and a script of
+    /// steps. `B` captures the next block, and `w` lets the writer take
+    /// one step with room for one block: the silence of a gap, or samples
+    /// up to the next gap.
+    struct Script {
+        channels: usize,
+        ring_blocks: usize,
+        gap_slots: usize,
+        forced_full: Option<(u64, u64)>,
+        steps: &'static str,
+        /// The silence that the file must have, as frames: a start and an end.
+        gaps: &'static [(u64, u64)],
+    }
+
+    const B: u64 = BLOCK as u64;
+
+    #[test]
+    fn a_full_ring_writes_silence_for_exactly_the_lost_frames_and_moves_no_sample() {
+        let block = B;
+        let rows = [
+            ("no frame lost", Script { channels: 1, ring_blocks: 4, gap_slots: GAP_SLOTS, forced_full: None, steps: "BBwwBB", gaps: &[] }),
+            ("a block in the middle", Script { channels: 2, ring_blocks: 2, gap_slots: GAP_SLOTS, forced_full: None, steps: "BBBwwB", gaps: &[(2 * B, 3 * B)] }),
+            ("blocks in a row", Script { channels: 1, ring_blocks: 2, gap_slots: GAP_SLOTS, forced_full: None, steps: "BBBBBwwB", gaps: &[(2 * B, 5 * B)] }),
+            ("the last blocks", Script { channels: 2, ring_blocks: 2, gap_slots: GAP_SLOTS, forced_full: None, steps: "BBBB", gaps: &[(2 * B, 4 * B)] }),
+            ("the first block", Script { channels: 1, ring_blocks: 4, gap_slots: GAP_SLOTS, forced_full: Some((0, 1)), steps: "BB", gaps: &[(0, B)] }),
+            ("a full ring of gaps", Script { channels: 1, ring_blocks: 3, gap_slots: 1, forced_full: None, steps: "BBBBwBBwBwwwB", gaps: &[(3 * B, 4 * B), (5 * B, 7 * B)] }),
+        ];
+        for (what, script) in rows {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("take.wav");
+            let shared = TakeShared::default();
+            let (mut capture, mut input) = rings(0, script.channels, script.ring_blocks * BLOCK, script.gap_slots);
+            capture.forced_full = script.forced_full;
+            let mut writer = TakeWriter::new(TakeFile::create(&path, 48000, script.channels as u16).unwrap(), 48000, WriterFaults::default());
+            let mut buf = vec![0.0; BLOCK * script.channels];
+            let mut at = 0;
+            for step in script.steps.chars() {
+                if step == 'B' {
+                    capture.capture(at, BLOCK, &ramp(at, BLOCK));
+                    at += block;
+                } else {
+                    writer.take_from(&mut input, &mut buf, Duration::ZERO).unwrap();
+                }
+            }
+            shared.captured_to(at);
+            shared.close(0.0);
+            let written = writer.run(&mut input, &shared);
+            assert_eq!(written.end, WriterEnd::Finished, "{what}");
+            let gaps: Vec<Range<u64>> = script.gaps.iter().map(|&(start, end)| start..end).collect();
+            assert_eq!(written.gaps, gaps, "the silence written: {what}");
+            let lost: u64 = gaps.iter().map(|gap| gap.end - gap.start).sum();
+            assert_eq!(capture.lost().load(Ordering::Relaxed), lost, "the frames counted lost: {what}");
+            let frames = frames_of(&path, script.channels);
+            assert_eq!(frames.len() as u64, at, "each frame captured has its place in the file: {what}");
+            for (f, samples) in frames.iter().enumerate() {
+                let silent = gaps.iter().any(|gap| gap.contains(&(f as u64)));
+                let want: Vec<f32> = if silent { vec![0.0; script.channels] } else { ramp(f as u64, 1).iter().take(script.channels).map(|ch| ch[0]).collect() };
+                assert_eq!(*samples, want, "frame {f}: {what}");
+            }
+        }
+    }
+
+    /// A writer that a test stops, after the frames of `ramp` up to
+    /// `frames` are captured: how it ends, its file, and the take.
+    fn stopped_writer(dir: &Path, frames: usize, faults: WriterFaults) -> (std::thread::Result<Written>, PathBuf, Arc<TakeShared>) {
+        let path = dir.join("take.wav");
+        let shared = Arc::new(TakeShared::default());
+        let (mut capture, input) = audio_capture(0, 2, frames);
+        for at in (0..frames).step_by(BLOCK) {
+            capture.capture(at as u64, BLOCK, &ramp(at as u64, BLOCK));
+        }
+        shared.captured_to(frames as u64);
+        shared.close(0.0);
+        let thread = spawn_writer(&path, 48000, 2, input, shared.clone(), faults).unwrap();
+        (thread.join(), path, shared)
+    }
+
+    #[test]
+    fn a_writer_that_stops_leaves_its_file_and_a_copy_recovers_each_whole_frame() {
+        let frames = 8 * BLOCK;
+        let rows = [
+            ("a panic", WriterFaults { panic_after: Some(1), no_final_header: false }),
+            ("no final header", WriterFaults { panic_after: None, no_final_header: true }),
+        ];
+        for (what, faults) in rows {
+            let dir = tempfile::tempdir().unwrap();
+            let (ended, path, shared) = stopped_writer(dir.path(), frames, faults);
+            match ended {
+                Err(_) => assert!(shared.failed(), "a writer that panics fails the take: {what}"),
+                Ok(written) => assert!(matches!(written.end, WriterEnd::Unfinished(_)), "{what}: {:?}", written.end),
+            }
+            assert_eq!(shared.writing(), 0, "the writer is counted out: {what}");
+            let before = std::fs::read(&path).expect("the file stays");
+            assert_eq!(&before[40..44], &[0; 4], "its header names no frame: {what}");
+            let copy = dir.path().join("copy.wav");
+            assert_eq!(recover(&path, &copy).unwrap(), frames as u64, "{what}");
+            assert_eq!(std::fs::read(&path).unwrap(), before, "the original is only read: {what}");
+            let kept = frames_of(&copy, 2);
+            assert!(kept.iter().enumerate().all(|(f, s)| *s == [(f + 1) as f32, -((f + 1) as f32)]), "each frame on its place: {what}");
+            assert_eq!(AudioData::load(&copy).unwrap().frames(), frames, "the copy reads as a WAV file: {what}");
+        }
+    }
+
+    #[test]
+    fn a_take_that_captured_nothing_finishes_an_empty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ended, path, _) = stopped_writer(dir.path(), 0, WriterFaults::default());
+        let written = ended.unwrap();
+        assert_eq!((written.frames, written.end), (0, WriterEnd::Finished));
+        assert_eq!(std::fs::metadata(path).unwrap().len(), 44, "a header and no frame");
+    }
 
     /// Feed one second at a time into a writer until it stops or `seconds` pass.
     fn record(path: &Path, seconds: usize) -> Written {
         let shared = Arc::new(TakeShared::default());
-        let (mut tx, rx) = rtrb::RingBuffer::new(48000 * 4);
-        let thread = spawn_writer(path, 48000, 1, rx, shared.clone()).unwrap();
+        let (mut capture, input) = audio_capture(0, 1, 48000 * 4);
+        let thread = spawn_writer(path, 48000, 1, input, shared.clone(), WriterFaults::default()).unwrap();
         let second: Vec<f32> = (0..48000).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
         for _ in 0..seconds {
             if shared.failed() {
@@ -414,8 +797,8 @@ mod tests {
             }
             let mut rest = &second[..];
             while !rest.is_empty() && !shared.failed() {
-                let n = tx.slots().min(rest.len());
-                if let Ok(chunk) = tx.write_chunk_uninit(n) {
+                let n = capture.ring.slots().min(rest.len());
+                if let Ok(chunk) = capture.ring.write_chunk_uninit(n) {
                     chunk.fill_from_iter(rest[..n].iter().copied());
                 }
                 rest = &rest[n..];
@@ -481,7 +864,7 @@ mod tests {
         )
         .unwrap();
         let written = record(Path::new(&path), 10);
-        let error = written.error.expect("the writer stopped on the error");
+        let WriterEnd::Stopped(error) = written.end else { panic!("the writer stopped on the error: {:?}", written.end) };
         assert!(error.contains("too large"), "{error}");
         assert_eq!(written.frames, (300_000 - 44) / 4);
     }
@@ -498,8 +881,8 @@ mod tests {
             rung.fetch_add(1, Ordering::AcqRel);
         });
         let shared = Arc::new(TakeShared::with_bell(Bell::new(bits.clone(), 1, ringer)));
-        let (_tx, rx) = rtrb::RingBuffer::new(16);
-        let thread = spawn_writer(&dir.join("take.wav"), 48000, 1, rx, shared.clone()).unwrap();
+        let (_capture, input) = audio_capture(0, 1, 16);
+        let thread = spawn_writer(&dir.join("take.wav"), 48000, 1, input, shared.clone(), WriterFaults::default()).unwrap();
         assert_eq!(shared.writing(), 1, "the writer is counted as it starts");
         shared.close(0.0);
         thread.join().unwrap();
@@ -513,7 +896,7 @@ mod tests {
     fn the_header_is_kept_up_to_date_while_recording() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("take.wav");
-        let mut writer = TakeWriter::new(TakeFile::create(&path, 48000, 2).unwrap(), 48000);
+        let mut writer = TakeWriter::new(TakeFile::create(&path, 48000, 2).unwrap(), 48000, WriterFaults::default());
         let block = vec![0.25f32; 9600];
         let mut updates = 0;
         for _ in 0..25 {

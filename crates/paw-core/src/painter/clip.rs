@@ -48,6 +48,9 @@ pub(super) struct ClipBox {
     pub repeats: Vec<f64>,
     /// Beats from its start of each warp marker.
     pub warps: Vec<f64>,
+    /// Beats from its start where it plays sound that its recording lost:
+    /// a start and an end.
+    pub lost: Vec<(f64, f64)>,
     /// The height of the controller that moves most, in each column from
     /// its first: none before the first move.
     pub moves: Vec<Option<f64>>,
@@ -104,6 +107,7 @@ impl ClipBox {
             canvas.fill(area, 0, 1, w, h - 1, &self.body_group);
             self.body(canvas, area, look, h);
         }
+        self.lost_marks(canvas, area, h);
         let x0 = i32::from(w > 2);
         let text = title(&self.label, self.mark.as_deref(), w - x0, &look.ellipsis);
         canvas.text(area, x0, 0, &text, None);
@@ -172,6 +176,20 @@ impl ClipBox {
             let x = self.into(*at);
             if x > 0 && x < self.w {
                 canvas.paint(area, Rect { x, y: 0, w: 1, h: 1 }, look.tick.chars().next(), "ClipWarp");
+            }
+        }
+    }
+
+    /// A `!` in each column where the clip plays sound that its recording
+    /// lost, on the first row of its body (on its name row when it has no
+    /// body), so that the mark does not need its colour to be seen.
+    fn lost_marks(&self, canvas: &mut Canvas, area: Area, h: i32) {
+        let y = i32::from(h >= 2);
+        for &(from, to) in &self.lost {
+            let first = self.into(from).max(0);
+            let after = self.into(to).max(first + 1).min(self.w);
+            if first < after {
+                canvas.paint(area, Rect { x: first, y, w: after - first, h: 1 }, Some('!'), "ClipLost");
             }
         }
     }

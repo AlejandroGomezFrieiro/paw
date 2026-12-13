@@ -720,6 +720,7 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
         body_group: hue(&format!("body{kind}"), colour),
         repeats: if clip.looped { clip::repeats(repeat, clip.length) } else { Vec::new() },
         warps: shown.warps.iter().map(|beat| beat - start).collect(),
+        lost: shown.lost.iter().map(|(from, to)| (from - start, to - start)).collect(),
         moves: moves.unwrap_or_default(),
         cut_in,
         cut_out,

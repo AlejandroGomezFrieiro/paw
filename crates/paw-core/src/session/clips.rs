@@ -25,6 +25,9 @@ pub(crate) struct ClipShown {
     pub linked: bool,
     /// The beat of the song of each warp marker.
     pub warps: Vec<f64>,
+    /// Where it plays sound that its recording lost: beats of the song, a
+    /// start and an end.
+    pub lost: Vec<(f64, f64)>,
 }
 
 impl Session {
@@ -43,6 +46,7 @@ impl Session {
         let clip = self.doc.project.clip(id).unwrap();
         let mut view = clip_json(clip, part, self.files_there.after(self.doc.changes(), self.clock.now));
         self.note_stretching(clip, &mut view);
+        self.note_lost(clip, &mut view);
         view.link = self.doc.project.link_name(clip);
         view.link_count = clip.link.as_ref().map(|link| self.doc.project.link_count(link.of));
         Ok(view)
@@ -103,6 +107,7 @@ impl Session {
             stretching: view.stretching == Some(true),
             linked: view.link.is_some(),
             warps: view.warp.iter().flatten().map(|warp| warp.beat).collect(),
+            lost: view.lost.iter().flatten().map(|lost| (lost.beat, lost.beat_end)).collect(),
         }
     }
 
@@ -111,6 +116,7 @@ impl Session {
         let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
         view.link = self.doc.project.link_name(c);
         self.note_stretching(c, &mut view);
+        self.note_lost(c, &mut view);
         view
     }
 

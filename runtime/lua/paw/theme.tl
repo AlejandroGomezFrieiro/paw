@@ -390,6 +390,7 @@ local function build(): Groups
     TakeLaneName = {fg = c.dim, bg = c.bg_dark},
     ClipEdge = {fg = c.bg},
     ClipWarp = {fg = c.yellow, bold = true},
+    ClipLost = {fg = c.red, bold = true},
     ClipMidi = {fg = c.bg, bg = c.blue},
     ClipAudio = {fg = c.bg, bg = c.green},
     ClipMuted = {fg = c.dim, bg = c.bg_hl},
