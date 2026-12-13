@@ -1,10 +1,10 @@
 ---
 id: TASK-734
 title: A send into a full engine queue gives an error, not a wait for ever
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T00:51:00Z'
-updated_date: '2026-12-13T10:24:00Z'
+updated_date: '2026-12-13T11:07:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -43,4 +43,6 @@ From TASK-729. The engine message queue holds 16384 messages (MSG_CAPACITY, crat
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13: built on task-734-engine-queue-full (7afd41d5e8): outbox on EngineHandle, Patience NoWait/Bounded(1 s), flush each turn, one warning per stall; ADR 0165 pending. AC #3 changed: a fast failure would drop a message and let the engine and the mirror differ. In review.
+
+12-13: merged (review MERGE, merge check all passed, ADR 0165 accepted). Follow-up TASK-780.
 <!-- SECTION:NOTES:END -->
