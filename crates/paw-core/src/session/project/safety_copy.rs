@@ -176,9 +176,13 @@ impl Generations {
                 _ => {}
             }
         }
-        std::fs::rename(staged, newest)?;
-        crate::safe::sync_dir(&crate::safe::folder_of(newest));
-        Ok(())
+        std::fs::rename(staged, newest)
+    }
+
+    /// Make the renames of [`Generations::publish`] last through a power
+    /// loss. It needs no lock: a forget only removes files.
+    pub(crate) fn sync(&self) {
+        crate::safe::sync_dir(&crate::safe::folder_of(self.newest()));
     }
 
     /// Remove each generation. A file that is not there is no error.
