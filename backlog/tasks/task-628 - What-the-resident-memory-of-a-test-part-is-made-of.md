@@ -1,9 +1,10 @@
 ---
 id: TASK-628
 title: What the resident memory of a test part is made of
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
+updated_date: '2026-12-13T15:41:00Z'
 labels:
   - agent:worker
 milestone: m-24
