@@ -62,6 +62,11 @@ impl Session {
         self.safety_copies.forget();
     }
 
+    /// True after a copy failed, until a copy is written.
+    pub(crate) fn project_backup_failing(&self) -> bool {
+        self.safety_copies.failing()
+    }
+
     /// Wait until the safety copies in flight are written: before the
     /// program ends.
     pub(crate) fn project_backup_wait(&mut self) {

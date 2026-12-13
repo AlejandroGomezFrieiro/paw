@@ -254,17 +254,22 @@ local function messages_since(from)
   return texts
 end
 
-test("a safety copy that cannot be written is told once", function()
-  changed_project("full")
+--- A session with one safety copy, whose next copies fail as on a full
+--- disk: a folder is where the copy is written first.
+local function failing_copies(name)
+  changed_project(name)
   paw.flush()
   paw.add_part({ name = "Copied" })
   api.undo_checkpoint()
   paw.opt.autosave = 1
   local file = paw.autosave.file()
   T.advance_until(function() return exists(file) end, "the first copy", 5000)
-  local first = T.read_file(file)
-  -- A folder where the copy is written first fails each write, as a full disk does.
   os.execute("mkdir -p '" .. file .. ".tmp'")
+  return file, T.read_file(file)
+end
+
+test("a safety copy that cannot be written is told once", function()
+  local file, first = failing_copies("full")
   local from = #paw.ui.messages()
   for _, name in ipairs({ "Lost", "Lost again" }) do
     paw.add_part({ name = name })
@@ -278,11 +283,16 @@ test("a safety copy that cannot be written is told once", function()
     "paw says it once: " .. said
   )
   eq(T.read_file(file), first, "the copy before stays as it was")
-  os.remove(file .. ".tmp")
-  paw.add_part({ name = "Written" })
+end)
+
+test("a safety copy that failed is written once the disk takes it, with no new edit", function()
+  local file, first = failing_copies("full-again")
+  paw.add_part({ name = "Lost" })
   api.undo_checkpoint()
+  T.advance_until(function() return paw.api.project_backup_failing() end, "a failed copy", 5000)
+  os.remove(file .. ".tmp")
   T.advance_until(function() return T.read_file(file) ~= first end, "a copy once the disk takes it", 5000)
-  eq(T.read_file(file:gsub("%.json$", ".1.json")), first, "and the copy before it is the older one")
+  eq(T.read_file(file:gsub("%.json$", ".1.json")), first, "the copy before it is the older one")
 end)
 
 test("a session whose newest copy is damaged recovers from the copy before it", function()

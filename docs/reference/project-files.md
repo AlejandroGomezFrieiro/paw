@@ -546,6 +546,7 @@ place of the open one, as one undo step, and the merge uses it.
   name that ends in `.json`, and the two before it end in `.1.json` and
   `.2.json`. If a copy cannot be written, for example because the disk is
   full, the copies before it stay, and paw says so once, with the reason.
+  paw tries again at each interval, also when you make no new change.
 - paw removes the copies of its own session when you save the project, or
   close it with no changes. It never removes a copy that another session
   wrote.

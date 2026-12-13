@@ -168,11 +168,13 @@ function M.file(): string
   return string.format("%s/%s-%08x-%s.json", M.dir, (name:gsub("[^%w%-_]", "_")), hash, env.session)
 end
 
---- Write a copy now, if the project changed after the last copy (or with
---- `force`, as when a take starts). Returns the written file, or nil.
+--- Write a copy now, if the project changed after the last copy, or the
+--- last copy failed (or with `force`, as when a take starts). Returns the
+--- file, or nil.
 function M.copy(force?: boolean): string
   local p = api.project_get()
-  if not force and (not paw.project.unsaved() or p.edits == copied) then
+  local due = p.edits ~= copied or api.project_backup_failing()
+  if not force and (not paw.project.unsaved() or not due) then
     return nil
   end
   -- Something being tried in a picker is not work to keep: the next copy has it if it stays.

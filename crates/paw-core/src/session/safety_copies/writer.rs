@@ -164,7 +164,9 @@ impl SafetyCopies {
     }
 
     /// Wait until the copy in flight and the one that waits are written.
-    /// Gives the failure to tell, if any.
+    /// Gives the failure to tell, if any. `jobs` starts the copy that waits:
+    /// [`Drop`] gives a `Jobs::default()` on purpose, because the jobs of
+    /// the session are gone then.
     pub(crate) fn wait(&mut self, jobs: &Jobs) -> Option<Failure> {
         let mut failure = None;
         while let Some(in_flight) = self.in_flight.take() {
@@ -191,6 +193,11 @@ impl SafetyCopies {
         told
     }
 
+    /// True after a copy failed, until a copy is written.
+    pub(crate) fn failing(&self) -> bool {
+        self.failing
+    }
+
     /// The copies in flight and the copy that waits.
     pub(crate) fn in_flight(&self) -> usize {
         usize::from(self.in_flight.is_some()) + usize::from(self.waiting.is_some())
@@ -209,6 +216,9 @@ impl SafetyCopies {
 }
 
 impl Drop for SafetyCopies {
+    /// Write the copies in flight before the session goes. The copy that
+    /// waits starts on a `Jobs::default()` on purpose: the jobs of the
+    /// session are gone at this point.
     fn drop(&mut self) {
         let _ = self.wait(&Jobs::default());
     }
@@ -241,7 +251,10 @@ fn write(capture: &Capture, stage: &dyn Stage, forgets: &Mutex<u64>, asked: u64)
     let published = generations.publish(&staged);
     drop(guard);
     match published {
-        Ok(()) => Outcome::Published,
+        Ok(()) => {
+            generations.sync();
+            Outcome::Published
+        }
         Err(error) => {
             let _ = std::fs::remove_file(&staged);
             failed(anyhow::Error::new(error).context(format!("writing {}", capture.file.display())))

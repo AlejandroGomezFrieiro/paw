@@ -129,6 +129,12 @@ functions! {
         sh.session.borrow_mut().project_backup_wait();
         Ok(())
     }
+    /// True when the last safety copy that `project_backup_queue` wrote
+    /// failed, until one is written. A copy is then due again, also with no
+    /// new edit.
+    fn project_backup_failing(_, sh) -> bool {
+        Ok(sh.session.borrow().project_backup_failing())
+    }
     /// The safety copies in the folder `dir`, each with its note and its
     /// older copies, and the files whose note cannot be read. Reads only
     /// the note of each file.
