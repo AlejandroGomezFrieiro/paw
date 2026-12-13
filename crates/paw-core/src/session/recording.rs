@@ -570,7 +570,7 @@ impl Session {
                     offset: latency,
                     source_tempo: Some(map.tempo(first.start)),
                     lost: lost.to_vec(),
-                ..ClipOpts::default()
+                    ..ClipOpts::default()
                 };
                 self.record_clip(into, opts)?;
             } else {
