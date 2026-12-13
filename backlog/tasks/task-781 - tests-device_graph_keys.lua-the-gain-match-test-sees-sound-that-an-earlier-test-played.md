@@ -3,10 +3,10 @@ id: TASK-781
 title: >-
   tests/device_graph_keys.lua: the gain match test sees sound that an earlier
   test played
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T12:15:00Z'
-updated_date: '2026-12-13T12:34:00Z'
+updated_date: '2026-12-13T12:50:00Z'
 labels:
   - agent:worker
   - tests
