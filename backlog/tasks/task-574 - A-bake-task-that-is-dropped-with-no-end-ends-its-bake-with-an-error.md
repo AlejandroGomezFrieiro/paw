@@ -4,7 +4,7 @@ title: A bake task that is dropped with no end ends its bake with an error
 status: In Progress
 assignee: []
 created_date: '2026-12-01T18:03:00Z'
-updated_date: '2026-12-13T15:41:00Z'
+updated_date: '2026-12-13T16:12:00Z'
 labels:
   - agent:builder
   - bug
@@ -43,4 +43,6 @@ Follow-up of TASK-550: bake_render_wait waits with no limit; a bake whose work p
 2026-12-01 PO: covers the open part of the old TASK-539 (a wait with no limit).
 
 12-13 owner: moved into m-25 by the stability audit.
+
+12-13: fix 3e5e390: Drop on Task ends a bake that did not end with an error that names it (panic: internal error; else stopped before it finished); 2 Rust tests, 2 mutations. Worker skipped the skills and the full gate/suite: orchestrator reviewed the diff; merge check runs the gate and suite.
 <!-- SECTION:NOTES:END -->
