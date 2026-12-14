@@ -240,8 +240,8 @@ test binary refuse to start when `PAW_TEST_IN_SUITE` is set, and
 paw starts.
 
 At the end of a run, the suite names each part whose paw used more than
-1.1 GB at its peak, for example `HEAVY PART: tests-guides_howto-lua used
-1200 MB at its peak`. Set `PAW_SUITE_HEAVY` to a number of kilobytes to
+500 MB at its peak, for example `HEAVY PART: tests-guides_howto-lua used
+600 MB at its peak`. Set `PAW_SUITE_HEAVY` to a number of kilobytes to
 change that threshold. The peak of each part is in the file `peak-kb` of
 its folder in `target/test-scratch/parts`. The report never makes a test
 fail.

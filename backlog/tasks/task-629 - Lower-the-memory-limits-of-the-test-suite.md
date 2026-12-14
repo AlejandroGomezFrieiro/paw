@@ -1,10 +1,10 @@
 ---
 id: TASK-629
 title: Lower the memory limits of the test suite
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-13T23:13:00Z'
+updated_date: '2026-12-14T00:20:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -43,4 +43,6 @@ TASK-615 follow-up. PAW_TEST_MEMORY (4 GB) and PAW_SUITE_HEAVY (1.5 GB) go to th
 12-13 from TASK-628: set PAW_TEST_MEMORY to 2 GB and PAW_SUITE_HEAVY to 1.1 GB now; to 500 MB after the export test is shortened (new ticket). Never below 1.5 GB for PAW_TEST_MEMORY (1.1 GB failed once on export).
 
 12-14: merged (3 shuffled seeds green; merge check all passed).
+
+12-14: heavy threshold 500 MB merged after the export test change.
 <!-- SECTION:NOTES:END -->

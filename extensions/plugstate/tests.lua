@@ -161,6 +161,24 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   keys("u")
   settle(amp.id, models .. "/BossLSTM-1x24.nam")
 
+  -- An undo of )m before the plugin took its model on, then a file that
+  -- sets the state at once: the model of )m does not come back after it,
+  -- and an undo and a redo keep the file.
+  local feather = models .. "/BossWN-feather.nam"
+  keys(")m")
+  keys("u")
+  keys(":plugstate.load " .. feather .. "<CR>")
+  settle(amp.id, feather)
+  local plays = render()
+  eq(plays.samples ~= second.samples, true, "the file plays")
+  keys("u")
+  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  keys("<C-r>")
+  settle(amp.id, feather)
+  eq(render().samples, plays.samples, "a redo gives the file back")
+  keys("u")
+  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+
   local path = paw.project.save(T.scratch .. "/plugstate.json")
   fresh()
   paw.project.load(path)
