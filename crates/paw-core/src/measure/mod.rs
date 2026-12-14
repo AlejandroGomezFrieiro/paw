@@ -182,10 +182,7 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
     Ok(Job { progress, work, waits: None, started, context: json!({ "file": path }) })
 }
 
-/// Start to measure the project, or a part's share of it: its span plays
-/// on a thread of its own, as a render does, and the turn of the session
-/// serves what the thread asks.
-#[expect(clippy::disallowed_methods, reason = "the seconds that a measure took are a measure of work")]
+/// Start to measure the project, or a part's share of it.
 fn start_project(session: &RefCell<Session>, running: &Running, opts: &MeasureOpts) -> Result<Job> {
     let master = session.borrow().doc.project.master.id();
     let solo = opts.part.filter(|id| *id != master);
@@ -198,8 +195,16 @@ fn start_project(session: &RefCell<Session>, running: &Running, opts: &MeasureOp
         parts: solo.into_iter().collect(),
         ..RenderOpts::default()
     };
+    start_span(session, running, &render, solo)
+}
+
+/// Start to measure the span of the project that `render` gives: it plays
+/// on a thread of its own, as a render does, and the turn of the session
+/// serves what the thread asks.
+#[expect(clippy::disallowed_methods, reason = "the seconds that a measure took are a measure of work")]
+fn start_span(session: &RefCell<Session>, running: &Running, render: &RenderOpts, solo: Option<Id>) -> Result<Job> {
     let started = Instant::now();
-    let Offline { mut engine, mut handle, span, waits, slots, start, tempo } = session.borrow_mut().offline(&render)?;
+    let Offline { mut engine, mut handle, span, waits, slots, start, tempo } = session.borrow_mut().offline(render)?;
     let progress = span.progress.clone();
     let token = running.enter();
     let work = session.borrow().jobs().beside(Woken::MEASURES, "measure", move || -> Outcome {
@@ -377,14 +382,34 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 mod tests {
     use std::sync::atomic::Ordering;
 
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD as BASE64;
+    use serde_json::Map;
+
     use super::*;
     use crate::doorbell::Waiter;
     use crate::jobs::Mode;
-    use crate::session::fake_plugin::setup_with;
+    use crate::model::LaneState;
+    use crate::session::fake_plugin::{Setup, setup_with};
+    use crate::session::{LaneKind, LaneOpts};
 
     /// The looks of the main thread that the thread of the fake plugin
     /// works for before its sound is there.
-    const LOOKS: u32 = 40;
+    const LOOKS: u8 = 40;
+
+    /// One beat of the project, as a 32-bit file holds it.
+    fn one_beat() -> RenderOpts {
+        RenderOpts { end: Some(1.0), tail: 0.0, bits: 32, ..RenderOpts::default() }
+    }
+
+    /// A session with the fake plugin `kind`, whose jobs run on threads
+    /// and ring the doorbell of the waiter.
+    fn threads(kind: &str) -> (Setup, Waiter) {
+        let mut s = setup_with(kind);
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        (s, waiter)
+    }
 
     /// Turn the session as its loop does until `done`: the turn takes in
     /// what the threads of the spans did, and the loop sleeps until a ring
@@ -403,33 +428,120 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_measurement_waits_for_the_threads_of_its_plugins_and_measures_what_a_render_of_the_span_writes() {
-        let mut s = setup_with("slow");
-        let waiter = Waiter::new().unwrap();
-        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+    /// Render the span of `opts` to a file, and analyze the file.
+    fn rendered(s: &mut Setup, waiter: &Waiter, opts: &RenderOpts) -> Map<String, Value> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mix.wav");
-        s.values.work.store(LOOKS, Ordering::Relaxed);
-        let render = RenderOpts { end: Some(1.0), tail: 0.0, bits: 32, ..RenderOpts::default() };
-        s.session.render_start(&path, &render).unwrap();
-        turn_until(&mut s.session, &waiter, |session| !session.rendering());
+        s.session.render_start(&path, opts).unwrap();
+        turn_until(&mut s.session, waiter, |session| !session.rendering());
         let data = AudioData::load(&path).unwrap();
         let mut analyzer = Analyzer::new(f64::from(data.sample_rate));
         analyzer.push(&data.channels[0], &data.channels[1]);
-        let Value::Object(rendered) = serde_json::to_value(analyzer.finish()).unwrap() else { panic!("an analysis is an object") };
+        let Value::Object(analysis) = serde_json::to_value(analyzer.finish()).unwrap() else { panic!("an analysis is an object") };
+        analysis
+    }
 
-        s.values.work.store(LOOKS, Ordering::Relaxed);
-        let session = RefCell::new(s.session);
-        let opts = MeasureOpts { end: Some(1.0), tail: Some(0.0), ..MeasureOpts::default() };
-        let job = start_project(&session, &Running::default(), &opts).unwrap();
-        turn_until(&mut session.borrow_mut(), &waiter, |_| job.work.is_done());
-        let measured = job.join(&session).unwrap();
+    /// Measure the span of `opts`, with the turns of the loop.
+    fn measured(session: &RefCell<Session>, waiter: &Waiter, opts: &RenderOpts) -> Value {
+        let job = start_span(session, &Running::default(), opts, None).unwrap();
+        turn_until(&mut session.borrow_mut(), waiter, |_| job.work.is_done());
+        job.join(session).unwrap()
+    }
 
-        assert!(rendered["sample_peak"].as_f64().unwrap() > -20.0, "the sound of the plugin is in the file: {}", rendered["sample_peak"]);
-        for (key, value) in &rendered {
+    fn assert_same(measured: &Value, rendered: &Map<String, Value>) {
+        for (key, value) in rendered {
             assert_eq!(&measured[key], value, "the {key} of the measurement and of the rendered file");
         }
+    }
+
+    #[test]
+    fn a_measurement_waits_for_the_threads_of_its_plugins_and_measures_what_a_render_of_the_span_writes() {
+        let (mut s, waiter) = threads("slow");
+        s.values.work.store(LOOKS.into(), Ordering::Relaxed);
+        let rendered = rendered(&mut s, &waiter, &one_beat());
+        s.values.work.store(LOOKS.into(), Ordering::Relaxed);
+        let session = RefCell::new(s.session);
+        let measured = measured(&session, &waiter, &one_beat());
+
+        assert!(rendered["sample_peak"].as_f64().unwrap() > -20.0, "the sound of the plugin is in the file: {}", rendered["sample_peak"]);
+        assert_same(&measured, &rendered);
         assert!(session.borrow().doc.warnings.is_empty(), "{:?}", session.borrow().doc.warnings);
+    }
+
+    #[test]
+    fn a_measurement_stops_at_a_state_of_a_lane_until_the_plugin_is_ready_as_a_render_does() {
+        let (mut s, waiter) = threads("slow");
+        let state = |name: &str, looks: u8, quieter: u8| LaneState {
+            name: name.into(),
+            state: Some(BASE64.encode([looks, quieter])),
+            ..LaneState::default()
+        };
+        let lane = LaneOpts {
+            target: Some(LaneKind::State),
+            device: Some(s.id),
+            points: vec![(0.0, 0.0), (0.5, 1.0)],
+            states: vec![state("ready", 0, 0), state("quiet model", LOOKS, 50)],
+            ..LaneOpts::default()
+        };
+        s.session.lane_add(s.part, lane).unwrap();
+        s.session.flush();
+        s.session.checkpoint();
+        let rendered = rendered(&mut s, &waiter, &one_beat());
+        let session = RefCell::new(s.session);
+        let measured = measured(&session, &waiter, &one_beat());
+
+        let (sound_end, seconds) = (rendered["sound_end"].as_f64().unwrap(), rendered["seconds"].as_f64().unwrap());
+        assert!(sound_end > 0.75 * seconds, "the sound goes on after the stop at the half: it ends at {sound_end} of {seconds} s");
+        let peaks = rendered["series"]["sample_peak"].as_array().unwrap();
+        let (first, last) = (peaks[0].as_f64().unwrap(), peaks[peaks.len() - 1].as_f64().unwrap());
+        assert!(last < first - 3.0, "the quiet model plays after the stop: {first} dB, then {last} dB");
+        assert_same(&measured, &rendered);
+    }
+
+    /// Each look of a stepped turn waits for a frame tick, so the plugin
+    /// works for few looks here.
+    #[test]
+    fn on_the_manual_clock_the_turn_after_the_start_ends_the_measurement_with_what_a_render_writes() {
+        let (mut s, waiter) = threads("slow");
+        s.values.work.store(LOOKS.into(), Ordering::Relaxed);
+        let rendered = rendered(&mut s, &waiter, &one_beat());
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Stepped);
+        s.values.work.store(3, Ordering::Relaxed);
+        let session = RefCell::new(s.session);
+        let job = start_span(&session, &Running::default(), &one_beat(), None).unwrap();
+        session.borrow_mut().spans_poll();
+
+        assert!(job.work.is_done(), "the turn after the start waits for the end of the measurement");
+        assert_same(&job.join(&session).unwrap(), &rendered);
+    }
+
+    #[test]
+    fn a_plugin_that_still_works_after_the_settle_time_is_named_and_the_measurement_goes_on() {
+        let (s, waiter) = threads("late");
+        s.values.busy.store(true, Ordering::Relaxed);
+        let session = RefCell::new(s.session);
+        let opts = RenderOpts { settle: 0.0, ..one_beat() };
+        measured(&session, &waiter, &opts);
+
+        assert_eq!(session.borrow().doc.warnings, ["Late was still busy when the measurement went on"]);
+    }
+
+    #[test]
+    fn a_cancel_while_the_measurement_waits_for_its_plugins_ends_its_thread() {
+        let (s, waiter) = threads("late");
+        s.values.busy.store(true, Ordering::Relaxed);
+        let session = RefCell::new(s.session);
+        let running = Running::default();
+        let opts = RenderOpts { settle: 600.0, ..one_beat() };
+        let job = start_span(&session, &running, &opts, None).unwrap();
+        while !session.borrow_mut().spans_poll() {
+            waiter.wait(None).unwrap();
+            waiter.doorbell().take();
+        }
+        assert!(session.borrow().spans_agenda().tick.is_some(), "the plugin works: the span waits");
+
+        drop(job);
+        assert_eq!(running.count(), 0, "the thread of the measurement ended");
+        assert!(session.borrow().spans_agenda().tick.is_none(), "the session forgets the span");
     }
 }

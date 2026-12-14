@@ -23,13 +23,15 @@ use super::{LoadCall, PresetLoad};
 /// What a call asks for, and what the plugin holds: a block copies the
 /// first to the second, as an LV2 plugin takes a property in its `run`.
 /// `busy` is what the plugin says of its own threads. `work` is the count
-/// of looks of the main thread that the thread of `slow` still works for.
+/// of looks of the main thread that the thread of `slow` still works for,
+/// and `quieter` the percent that `slow` takes off its level.
 #[derive(Clone, Default)]
 pub(crate) struct Values {
     pub asked: Arc<AtomicU8>,
     pub held: Arc<AtomicU8>,
     pub busy: Arc<AtomicBool>,
     pub work: Arc<AtomicU32>,
+    pub quieter: Arc<AtomicU8>,
 }
 
 struct LateDevice(Values);
@@ -86,18 +88,19 @@ impl DeviceFactory for Late {
 /// The device of `slow`: a saw wave once its thread prepared it, and
 /// silence before.
 struct SlowDevice {
-    work: Arc<AtomicU32>,
+    values: Values,
     phase: u16,
 }
 
 impl Device for SlowDevice {
     fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
-        if self.work.load(Ordering::Relaxed) > 0 {
+        if self.values.work.load(Ordering::Relaxed) > 0 {
             return;
         }
+        let level = f32::from(100 - self.values.quieter.load(Ordering::Relaxed).min(100)) / 100.0;
         for (left, right) in io.left.iter_mut().zip(io.right.iter_mut()) {
             self.phase = (self.phase + 1) % 100;
-            *left = f32::from(self.phase) / 200.0 - 0.25;
+            *left = (f32::from(self.phase) / 200.0 - 0.25) * level;
             *right = -*left;
         }
     }
@@ -105,8 +108,9 @@ impl Device for SlowDevice {
 }
 
 /// The controller of `slow`: each look at its threads is one step of
-/// their work.
-struct SlowController(Arc<AtomicU32>);
+/// their work. A state `[looks, quieter]` starts that many steps of work
+/// again, as a new model does, and sets the level of the new model.
+struct SlowController(Values);
 
 impl Controller for SlowController {
     fn params(&self) -> Vec<ParamInfo> {
@@ -118,11 +122,13 @@ impl Controller for SlowController {
     fn save_state(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    fn load_state(&mut self, _state: &[u8]) -> anyhow::Result<()> {
+    fn load_state(&mut self, state: &[u8]) -> anyhow::Result<()> {
+        self.0.work.store(u32::from(state.first().copied().unwrap_or(0)), Ordering::Relaxed);
+        self.0.quieter.store(state.get(1).copied().unwrap_or(0), Ordering::Relaxed);
         Ok(())
     }
     fn threads_working(&self) -> Option<bool> {
-        Some(self.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1)).is_ok())
+        Some(self.0.work.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1)).is_ok())
     }
 }
 
@@ -135,8 +141,8 @@ impl DeviceFactory for Slow {
     }
     fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
         Ok(Instance {
-            device: Box::new(SlowDevice { work: self.0.work.clone(), phase: 0 }),
-            controller: Some(Box::new(SlowController(self.0.work.clone()))),
+            device: Box::new(SlowDevice { values: self.0.clone(), phase: 0 }),
+            controller: Some(Box::new(SlowController(self.0.clone()))),
         })
     }
 }
@@ -144,6 +150,7 @@ impl DeviceFactory for Slow {
 /// A session on the stepped backend with one fake plugin on a part.
 pub(crate) struct Setup {
     pub session: Session,
+    pub part: Id,
     pub id: Id,
     pub values: Values,
 }
@@ -176,7 +183,7 @@ pub(crate) fn setup_with(kind: &str) -> Setup {
     let id = session.device_add(part, kind, Default::default()).unwrap();
     session.flush();
     session.checkpoint();
-    Setup { session, id, values }
+    Setup { session, part, id, values }
 }
 
 impl Setup {
