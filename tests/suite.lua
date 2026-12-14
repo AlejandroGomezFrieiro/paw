@@ -582,7 +582,8 @@ local function advance_until(cond, what, ms)
 end
 
 --- Wait until no meter of the engine shows a level: the master's and each
---- part's are under the meters' floor (-60 dB). A meter falls as the
+--- part's is zero: a level under the floor of the meters (-60 dB) still
+--- falls, and each fall is a new state for a connection. A meter falls as the
 --- engine plays its blocks, so the sound of a test before can still show
 --- when the next test draws a meter or waits for the engine to rest. A loud
 --- meter falls for longer than one wait of `until_` plays: the clock moves
@@ -593,7 +594,7 @@ local function until_meters_at_rest()
   ids[#ids + 1] = 0
   advance_until(function()
     for _, id in ipairs(ids) do
-      if math.max(api.part_meter(id)) >= 0.001 then return false end
+      if math.max(api.part_meter(id)) > 0 then return false end
     end
     return true
   end, "the meters of the engine at rest", 5000)
