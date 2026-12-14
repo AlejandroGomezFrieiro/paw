@@ -44,36 +44,72 @@ local function editor_of(): CurveEditor
   return (paw.curves as {string: CurveEditor}).editor
 end
 
---- The device of a lane, or nil when it is gone.
-local function device_of(lane: Lane): types.Device
+--- What a lane reads of its device and its curve, kept while the project
+--- does not change: the address of the curve (nil when the device or the
+--- parameter is gone), the label, the curve (with the range and the text
+--- of a value), and the value of the device while no lane of the part
+--- moves the parameter (nil when one does).
+local record Read
+  uri: string
+  label: string
+  target: Target
+  flat: number
+end
+
+local reads: {string: Read} = {}
+local reads_edits = -1
+local project_edits = api.project_get as function(key: string): integer
+
+--- Read the device of a lane once, and its curve.
+local function read(lane: Lane): Read
+  local gone: Read = {label = "A parameter that is gone (" .. tostring(lane.param) .. ")"}
   local ok, device = pcall(api.device_get, lane.number) as (boolean, types.Device)
-  return ok and device or nil
+  if not (ok and device) then
+    return gone
+  end
+  local info: types.ParamInfo
+  for _, p in ipairs(device.param_info or {}) do
+    if p.key == lane.param then
+      info = p
+    end
+  end
+  if not info then
+    return gone
+  end
+  local uri = paw.address.part(device.part) .. "/device/" .. lane.number .. "/param/" .. paw.address.encode(lane.param)
+  local target = paw.curves.target(uri)
+  if not target then
+    return gone
+  end
+  local flat: number
+  if #target.points() == 0 then
+    flat = device.params[lane.param]
+  end
+  return {uri = uri, label = device.name .. " › " .. info.name, target = target, flat = flat}
 end
 
---- The address of the curve of a lane of a parameter, or nil when its
---- device is gone.
+--- What the lane reads, from one read for each edit of the project: a
+--- move of the cursor or a frame reads nothing again.
+local function read_of(lane: Lane): Read
+  local now = project_edits("edits")
+  if now ~= reads_edits then
+    reads, reads_edits = {}, now
+  end
+  local id = lanes.id(lane)
+  local r = reads[id]
+  if not r then
+    r = read(lane)
+    reads[id] = r
+  end
+  return r
+end
+
 local function uri_of(lane: Lane): string
-  return device_of(lane) and paw.address.param(lane.number, lane.param) or nil
-end
-
---- The curve of a lane, or nil when its device or parameter is gone.
-local function target_of(lane: Lane): Target
-  local uri = uri_of(lane)
-  return uri and (paw.curves.target(uri))
-end
-
---- The information of the parameter of a lane, or nil.
-local function info_of(lane: Lane): types.ParamInfo
-  local ok, info = pcall(api.device_param, lane.number, lane.param) as (boolean, types.ParamInfo)
-  return ok and info or nil
+  return read_of(lane).uri
 end
 
 local function label(lane: Lane): string
-  local device, info = device_of(lane), info_of(lane)
-  if not (device and info) then
-    return "A parameter that is gone (" .. tostring(lane.param) .. ")"
-  end
-  return device.name .. " › " .. info.name
+  return read_of(lane).label
 end
 
 local function short(lane: Lane): string
@@ -134,13 +170,14 @@ end
 --- of the device holds. With the keys, the cursor of the curve editor.
 --- Gives the value at the cursor.
 local function draw(ctx: Context): string
-  local t = target_of(ctx.lane)
+  local r = read_of(ctx.lane)
+  local t = r.target
   if not t then
     return "gone"
   end
   local win = window(ctx)
   local points = win and editor_of().shown_points(win, t) or t.points()
-  local flat = #points == 0 and t.flat and t.flat() or nil
+  local flat = #points == 0 and r.flat or nil
   local style = flat and "Faint" or ctx.hue.fg
   local start, rows = ctx.info.start, ctx.rows
   for x = 0, ctx.width - 1 do
@@ -169,7 +206,8 @@ end
 --- lane of the part moves it.
 local function describe(lane: Lane, clip: objects.Clip): contracts.Description
   local lines: contracts.Description = {only = true, title = label(lane)}
-  local t = target_of(lane)
+  local r = read_of(lane)
+  local t = r.target
   if not t then
     lines[#lines + 1] = "  the device or the parameter is gone: `\\l` chooses another lane"
     return lines
@@ -181,7 +219,7 @@ local function describe(lane: Lane, clip: objects.Clip): contracts.Description
   if win and win.uri == t.uri then
     beat = win.state.beat or beat
   end
-  local value = #points == 0 and t.flat and t.flat() or paw.curves.value_at(points, beat)
+  local value = #points == 0 and r.flat or paw.curves.value_at(points, beat)
   if value then
     lines[#lines + 1] = "  " .. t.format(value) .. " at " .. paw.time.format(beat)
   end
