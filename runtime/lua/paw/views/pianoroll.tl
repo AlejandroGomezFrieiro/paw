@@ -128,6 +128,12 @@ local interface Provided
   order: number
 end
 
+--- A row of the ruler that the roll shows after its own rows while
+--- `active(clip)` (`view.ruler_row`).
+local record RulerRowEntry is Provided
+  active: function(clip: objects.Clip): boolean
+end
+
 --- A layer of the roll: `paint(layer)` draws it, from back to front by `order`.
 local record LayerEntry is Provided
   paint: function(layer: Layer)
@@ -385,6 +391,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   tools: {ToolEntry}
   key_scopes: {KeyScope}
   layers: {LayerEntry}
+  ruler_rows: {RulerRowEntry}
   row_providers: {RowProvider}
   bands: {Band}
   describers: {Describer}
@@ -404,6 +411,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   toolbar: function(self: PianoRoll): {Tool}
   key_scope: function(self: PianoRoll, name: string, order: number, active: function(): boolean)
   layer: function(name: string, order: number, paint: function(layer: Layer))
+  ruler_row: function(name: string, order: number, active: function(clip: objects.Clip): boolean)
   rows: function(name: string, fn: function(pitch: integer, part: integer): RowLook)
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
@@ -799,9 +807,18 @@ function view:mode_name(): string, string
   end
 end
 
+--- The scope of the keys of the kind of the part of the active clip:
+--- `pianoroll.kind.<name>`, or nil.
+local function kind_scope(self: PianoRoll): string
+  local clip = self:clip()
+  local kind = clip and paw.part_kinds.of(clip:get().part)
+  return kind and "pianoroll.kind." .. kind or nil
+end
+
 function view:subscope(): string | {string}
   local self = self as PianoRoll
   local out: {string} = self.lane_host and self.lane_host.scopes(self) or {}
+  out[#out + 1] = kind_scope(self)
   for _, scope in ipairs(view.key_scopes) do
     local ok, on = pcall(scope.active) as (boolean, boolean)
     if ok and on then
@@ -878,6 +895,16 @@ end
 -- selection and the cursor last of all.
 view.layers = {}
 lists.layers = view.layers as {Provided}
+
+--- Show the row `name` of the ruler (`paw.ruler.row`) after the roll's
+--- own rows while `active(clip)` is true for the active clip, by
+--- `order` among such rows (nil removes it).
+view.ruler_rows = {}
+lists.ruler_rows = view.ruler_rows as {Provided}
+
+function view.ruler_row(name: string, order: number, active: function(clip: objects.Clip): boolean)
+  provide(view.ruler_rows, name, active and {order = order, active = active} as RulerRowEntry)
+end
 
 --- Draw `paint(p)` as a layer of the roll, replacing one of the same name
 --- (nil removes it). `p` holds `roll` and `ruler` (cell buffers), `plane`
@@ -1323,20 +1350,32 @@ local function lanes_key(self: PianoRoll, clip: objects.Clip): string
   return lanes.key(self:lanes(clip)) .. (paw.ui.can_picture(true) and " pixels" or "")
 end
 
---- The rows of the ruler of a window `h` rows tall: its own
+--- The rows of the ruler of a window `h` rows tall on `clip`: its own
 --- (`rulerrows`), else the bars, and the chords on a row of their own at
---- 30 rows or more when `paw.opt.chords` asks for them.
-local function ruler_rows(self: PianoRoll, h: integer): {string}
-  return self.rulerrows or ((h >= 30 and opt.chords) and {"bars", "chords"} or {"bars"})
+--- 30 rows or more when `paw.opt.chords` asks for them. Then each row of
+--- `view.ruler_row` that is active for the clip.
+local function ruler_rows(self: PianoRoll, h: integer, clip: objects.Clip): {string}
+  local own = self.rulerrows or ((h >= 30 and opt.chords) and {"bars", "chords"} or {"bars"})
+  local out: {string} = {}
+  for i, name in ipairs(own) do
+    out[i] = name
+  end
+  for _, row in ipairs(view.ruler_rows) do
+    local ok, on = pcall(row.active, clip) as (boolean, boolean)
+    if ok and on and not has(out, row.name) then
+      out[#out + 1] = row.name
+    end
+  end
+  return out
 end
 
 --- The time of the ruler of the roll, in beats of the song: the rows of
 --- the window, and its marks for the roll alone.
-local function ruler_time(self: PianoRoll, h: integer): contracts.RulerContext
+local function ruler_time(self: PianoRoll, h: integer, clip: objects.Clip): contracts.RulerContext
   local ctx = paw.ruler.time()
   ctx.here = function(beat: number): number return beat end
   ctx.from, ctx.to = nil, nil
-  ctx.rows = ruler_rows(self, h)
+  ctx.rows = ruler_rows(self, h, clip)
   ctx.view = "pianoroll"
   ctx.cursor = timegrid.beat(self.tick)
   return ctx
@@ -1356,7 +1395,7 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
   local tools = shown and view.toolbar_rows(h, w) or 0
   local keys = view.keys_width(w)
   local bands = h >= 12 and view.active_bands(clip) or {}
-  local time = ruler_time(self, h)
+  local time = ruler_time(self, h, clip)
   local places, ruler_lines = paw.ruler.places(time)
   ruler_lines = math.max(1, ruler_lines)
   local head = 1 + tools + ruler_lines + #bands

@@ -1557,12 +1557,14 @@ local record contracts
     "curve"
     "value"
     "record"
+    "choice"
+    "param"
     "phonemes"
   end
 
   record Phoneme
     phoneme: string
-    ms: number
+    tick: integer
   end
 
   record ProducerControl
@@ -1578,7 +1580,10 @@ local record contracts
     number: integer
     fields: {string: string}
     toggle: string
+    choices: function(part: integer): {string}
+    param: string
     split: function(lyric: string): {Phoneme}
+    of: function(note: types.Note, clip: types.Clip): {Phoneme}, boolean
   end
 
   record ProducerKind is Kind
@@ -1592,6 +1597,35 @@ local record contracts
     controls: {ProducerControl}
     meta: string
     head: string
+  end
+
+
+  enum SungState
+    "waiting"
+    "rendering"
+    "draft"
+    "sung"
+    "failed"
+  end
+
+  record SungPhrase
+    from: number
+    to: number
+    state: SungState
+    message: string
+  end
+
+  record SingerKind
+    meta: string
+    controls: {ProducerControl}
+    switch: string
+    voices: integer
+    name: function(part: integer): string
+    phrases: function(clip: types.Clip): {SungPhrase}
+    sing_again: function(clip: integer): boolean, string
+    audition: function(clip: integer, note: types.Note)
+    choose: function(part: integer)
+    pitch_line: function(clip: types.Clip, from: number, to: number): {{number}}
   end
 
 
@@ -1609,6 +1643,7 @@ local record contracts
     head: string
     clip_kind: string
     strip: boolean
+    singer: SingerKind
     create: function(part: PartHandle, args: PartKindArgs)
     editor: function(clip: integer): boolean
     describe: function(part: integer): string

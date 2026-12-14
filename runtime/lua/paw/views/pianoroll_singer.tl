@@ -3,6 +3,9 @@ local util = require("paw.util")
 local lanes = require("paw.editor.lanes")
 local controls = require("paw.editor.controls")
 local lane_derive = require("paw.lane_derive")
+local timegrid = require("paw.timegrid")
+local ruler = require("paw.ruler")
+local marks = require("paw.extmarks")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -17,22 +20,29 @@ local type PianoRoll = Roll.PianoRoll
 local type Portion = RollClips.Portion
 local type Phoneme = contracts.Phoneme
 local type Singer = controls.Singer
+local type Layer = Roll.Layer
 
 local view = paw.ui.views:get("pianoroll") as PianoRoll
 local note_here = (require("paw.views.pianoroll_note") as RollNote).note_here
 
---- A clip with lyrics in the piano roll: the producer that sings it (the
---- producer node of its part that reads its lane) in the header, the
---- phoneme row (a lane of the clip), `\w` to type the lyrics from the note
---- at the cursor on, and `gR` to sing again. The fields and the curves of
---- the producer are in the note line and the lanes of a note
---- (paw/editor/controls.tl). While the producer is absent, its data shows
---- and no key changes it.
+--- A clip with lyrics in the piano roll: the singer of the clip (a
+--- producer node of its part that reads its lane, else the kind of its
+--- part) in the header, the phoneme row (a lane of the clip), `\w` to
+--- type the lyrics from the note at the cursor on, and `gR` to sing
+--- again. The fields and the curves of the singer are in the note line
+--- and the lanes of a note (paw/editor/controls.tl). The keys of the
+--- scope `pianoroll.sung` hold while the clip has a singer. A singer of a
+--- kind of part also gives the ruler row `sung` and the line of the
+--- pitch that it sang. While a producer is absent, its data shows and no
+--- key changes it.
 local record M
-  --- How far `+` and `-` move a phoneme, in milliseconds.
-  STEP_MS: number
+  --- How far `+` and `-` move a phoneme, in ticks: 5 ticks of 480 to a
+  --- beat, as OpenUtau counts them.
+  STEP_TICKS: integer
 end
-M.STEP_MS = 5
+M.STEP_TICKS = timegrid.TPQ // 96
+
+local EPS = 1e-9
 
 local NO_NOTE = "no note at the cursor: `w` goes to the next note"
 
@@ -52,13 +62,15 @@ local function index_of(lane: Lane, list: {Phoneme}): integer
   return math.floor(util.clamp(lane.field or 1, 1, math.max(1, #list)))
 end
 
---- Where phoneme `p` of a note of `clip` starts, in beats of the clip.
-local function beat_of(clip: types.Clip, note: types.Note, p: Phoneme): number
-  if p.ms == 0 then
-    return note.start
-  end
-  local song = clip.start + note.start
-  return api.tempo_beat(api.tempo_seconds(song) + p.ms / 1000) - clip.start
+--- Where phoneme `p` of `note` starts, in beats of the clip.
+local function beat_of(note: types.Note, p: Phoneme): number
+  return note.start + timegrid.beat(p.tick)
+end
+
+--- Phoneme `p` of `note` as a message names it: `u +5 ms`.
+local function phoneme_said(s: Singer, note: types.Note, p: Phoneme): string
+  local ms = controls.phoneme_ms(s, note, p)
+  return ms ~= 0 and string.format("%s %+d ms", p.phoneme, ms) or p.phoneme
 end
 
 --- The phoneme lane of the window of the roll that has the keys, or nil.
@@ -75,7 +87,7 @@ end
 local function draw(ctx: Context): string
   local s = controls.singer(ctx.info)
   if not s then
-    ctx.buf:text(0, 0, util.fit("no producer sings this clip", ctx.width), "Faint")
+    ctx.buf:text(0, 0, util.fit("no singer sings this clip", ctx.width), "Faint")
     return nil
   end
   local notes = ctx.clip:notes({from = ctx.from - 1, to = ctx.to + 1})
@@ -84,21 +96,21 @@ local function draw(ctx: Context): string
   local said: string
   local last = -1
   for _, note in ipairs(notes) do
-    local list = controls.phonemes(s, note)
+    local list, waits = controls.phonemes(s, note)
     local at_cursor = here and here.id == note.id
     local chosen = at_cursor and index_of(ctx.lane, list)
     for i, p in ipairs(list) do
-      local x = math.max(ctx.x(beat_of(ctx.info, note, p)), last + 1)
+      local x = math.max(ctx.x(beat_of(note, p)), last + 1)
       if x >= ctx.width then
         break
       end
       if x >= 0 then
         local lit = ctx.focused and chosen == i
-        ctx.buf:text(x, 0, p.phoneme, lit and "RollCursor" or ctx.hue.fg)
+        ctx.buf:text(x, 0, p.phoneme, lit and "RollCursor" or waits and "Faint" or ctx.hue.fg)
         last = x + api.str_width(p.phoneme)
       end
       if chosen == i then
-        said = p.ms ~= 0 and string.format("%s %+g ms", p.phoneme, p.ms) or p.phoneme
+        said = phoneme_said(s, note, p)
       end
     end
   end
@@ -109,10 +121,10 @@ local function describe(lane: Lane): contracts.Description
   local lines: contracts.Description = {only = true, title = "Phonemes"}
   local s = singer()
   if not s then
-    lines[#lines + 1] = "  no producer sings this clip"
+    lines[#lines + 1] = "  no singer sings this clip"
     return lines
   end
-  if not s.spec then
+  if controls.absent(s) then
     lines[#lines + 1] = "  " .. controls.absent_text(s)
   end
   local note = note_here()
@@ -120,16 +132,20 @@ local function describe(lane: Lane): contracts.Description
     lines[#lines + 1] = "  " .. NO_NOTE
     return lines
   end
-  local list = controls.phonemes(s, note)
+  local list, waits = controls.phonemes(s, note)
   local chosen = index_of(lane, list)
-  lines[#lines + 1] = string.format("  the lyric %q, sung by %s", note.lyric or "", s.producer)
+  lines[#lines + 1] = string.format("  the lyric %q, sung by %s", note.lyric or "", s.name)
   for i, p in ipairs(list) do
-    lines[#lines + 1] = string.format("  %s %-4s %+g ms", i == chosen and "▸" or " ", p.phoneme, p.ms)
+    local ticks = string.format("%+d/480 beat", p.tick * 480 // timegrid.TPQ)
+    lines[#lines + 1] = string.format(
+      "  %s %-4s %s (%+d ms)", i == chosen and "▸" or " ", p.phoneme, ticks, controls.phoneme_ms(s, note, p)
+    )
   end
   local kept = type(controls.data(s, note).phonemes) == "table"
-  lines[#lines + 1] = kept and "  changed on this note: `x` gives back the producer's phoneme"
-    or "  as the producer sings the lyric"
-  lines[#lines + 1] = "  `)p` `(p` choose a phoneme, `+` `-` move it 5 ms, `c` types it"
+  lines[#lines + 1] = kept and "  changed on this note: `x` gives back the singer's phoneme"
+    or waits and "  the singer works on the phonemes of the phrase"
+    or "  as the singer sings the lyric"
+  lines[#lines + 1] = "  `)p` `(p` choose a phoneme, `+` `-` move it 5/480 beat, `c` types it"
   return lines
 end
 
@@ -166,9 +182,9 @@ end
 local function here(change: boolean): Here, string
   local s = singer()
   if not s then
-    return nil, "no producer sings this clip"
+    return nil, "no singer sings this clip"
   end
-  if change and not s.spec then
+  if change and controls.absent(s) then
     return nil, controls.absent_text(s)
   end
   local note, place, portion = note_here()
@@ -189,15 +205,42 @@ local function keep(h: Here, list: {Phoneme}, said: string)
   paw.notify(said)
 end
 
+--- Give the keys to the phoneme row of the roll's clip, with the first
+--- phoneme of the note at the cursor lit (`dir` 1), or its last. Adds the
+--- row when the window does not show it. Gives the row.
+local function enter_phonemes(dir: integer): Lane
+  local clip = view:clip()
+  local state = clip and view:lanes(clip)
+  if not state then
+    return nil
+  end
+  local at = lanes.find(state, {kind = "phonemes"})
+  if not at then
+    at = lanes.add(state, {kind = "phonemes"})
+  end
+  lanes.focus(state, at)
+  local lane = lanes.focused(state)
+  local s, note = singer(), note_here()
+  lane.field = dir > 0 and 1 or math.max(1, s and note and #controls.phonemes(s, note) or 1)
+  return lane
+end
+
 --- `)p` (`dir` 1) and `(p`: the next phoneme, after the last one of a note
---- the first of the next note.
+--- the first of the next note. On the notes, they give the keys to the
+--- phoneme row first, on the first (`)p`) or last (`(p`) phoneme of the
+--- note at the cursor.
 local function by_phoneme(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
     local lane = phoneme_lane()
+    local count = ctx.count or 1
     if not lane then
-      return
+      lane = enter_phonemes(dir)
+      count = count - 1
+      if not lane then
+        return
+      end
     end
-    for _ = 1, ctx.count or 1 do
+    for _ = 1, count do
       local h, why = here(false)
       if not h then
         return paw.notify(why, "warn")
@@ -218,7 +261,7 @@ local function by_phoneme(dir: integer): contracts.KeyFn
   end
 end
 
---- `+` (`dir` 1) and `-`: the phoneme at the cursor `STEP_MS` later or earlier.
+--- `+` (`dir` 1) and `-`: the phoneme at the cursor `STEP_TICKS` later or earlier.
 local function shift(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
     local h, why = here(true)
@@ -226,8 +269,8 @@ local function shift(dir: integer): contracts.KeyFn
       return paw.notify(why, "warn")
     end
     local p = h.list[h.at]
-    p.ms = p.ms + dir * M.STEP_MS * (ctx.count or 1)
-    keep(h, h.list, string.format("phoneme %s at %+g ms", p.phoneme, p.ms))
+    p.tick = p.tick + dir * M.STEP_TICKS * (ctx.count or 1)
+    keep(h, h.list, "phoneme " .. phoneme_said(h.singer, h.note, p))
   end
 end
 
@@ -248,19 +291,19 @@ local function type_phoneme()
           out[#out + 1] = p
         else
           for w in text:gmatch("%S+") do
-            out[#out + 1] = {phoneme = w, ms = typed.ms}
+            out[#out + 1] = {phoneme = w, tick = typed.tick}
           end
         end
       end
       if #out < #h.list then
-        return paw.notify("a phoneme is a word: `x` gives back the producer's phoneme", "warn")
+        return paw.notify("a phoneme is a word: `x` gives back the singer's phoneme", "warn")
       end
-      keep(h, out, "phonemes " .. controls.phonemes_text(out))
+      keep(h, out, "phonemes " .. controls.phonemes_text(h.singer, h.note, out))
     end
   )
 end
 
---- `x`: the phoneme at the cursor as the producer sings it.
+--- `x`: the phoneme at the cursor as the singer sings it.
 local function restore()
   local h, why = here(true)
   if not h then
@@ -269,12 +312,12 @@ local function restore()
   local own = controls.split(h.singer, h.note)
   local list = h.list
   if own[h.at] then
-    list[h.at] = {phoneme = own[h.at].phoneme, ms = own[h.at].ms}
+    list[h.at] = {phoneme = own[h.at].phoneme, tick = own[h.at].tick}
   elseif #own > 0 then
     list = own
   end
   local p = list[math.min(h.at, #list)]
-  keep(h, list, "phoneme " .. p.phoneme .. " as " .. h.singer.producer .. " sings it")
+  keep(h, list, "phoneme " .. p.phoneme .. " as " .. h.singer.name .. " sings it")
 end
 
 local map = paw.keymap.set
@@ -288,17 +331,17 @@ pmap(")p", by_phoneme(1), "The next phoneme", {motion = true})
 pmap("(p", by_phoneme(-1), "The phoneme before", {motion = true})
 pmap("w", function(ctx: contracts.KeyContext) view:to_note(1, ctx.count) end, "The next note", {motion = true})
 pmap("b", function(ctx: contracts.KeyContext) view:to_note(-1, ctx.count) end, "The note before", {motion = true})
-pmap("+", shift(1), "The phoneme 5 ms later", {role = "main+"})
-pmap("-", shift(-1), "The phoneme 5 ms earlier", {role = "main-"})
+pmap("+", shift(1), "The phoneme 5/480 beat later", {role = "main+"})
+pmap("-", shift(-1), "The phoneme 5/480 beat earlier", {role = "main-"})
 pmap("<C-a>", shift(1), "The phoneme later by the count", {role = "main+"})
 pmap("<C-x>", shift(-1), "The phoneme earlier by the count", {role = "main-"})
 pmap("c", function() type_phoneme() end, "Type the phoneme")
-pmap("x", function() restore() end, "The phoneme as the producer sings it")
+pmap("x", function() restore() end, "The phoneme as the singer sings it")
 
 paw.ui.keybar.set(
   "pianoroll.lane.phonemes",
   "n",
-  {{")p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "producer's"}, {"K", "phonemes"}}
+  {{")p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "singer's"}, {"K", "phonemes"}}
 )
 
 --- The note with the id `id` in the clip of `portion`, and its place, or nil.
@@ -442,12 +485,28 @@ map(
   {view = "pianoroll", desc = "Type the lyrics from the note at the cursor on: Tab the next note, Enter done"}
 )
 
---- `gR`: the producer sings the clip again: a derive of the lane that its
---- store wire feeds.
+--- `gR` with the singer of a kind of part: it sings the clip again.
+local function kind_sings_again(s: Singer)
+  if not s.kind.sing_again then
+    return paw.notify(string.format("%s cannot sing the clip again", s.name), "warn")
+  end
+  local ok, done, why = pcall(s.kind.sing_again, s.clip.id) as (boolean, boolean | string, string)
+  if not ok then
+    return paw.notify(tostring(done), "error")
+  elseif not done then
+    return paw.notify(why or string.format("%s cannot sing the clip again", s.name), "warn")
+  end
+  paw.notify(string.format("%s sings %s again", s.name, s.clip.name))
+end
+
+--- `gR`: the singer sings the clip again. A producer derives the lane that
+--- its store wire feeds.
 local function sing_again()
   local s = singer()
   if not s then
-    return paw.notify("no producer sings this clip: wire its lane into a producer in the part graph", "warn")
+    return paw.notify("no singer sings this clip: wire its lane into a producer in the part graph", "warn")
+  elseif s.kind then
+    return kind_sings_again(s)
   elseif not s.spec then
     return paw.notify(controls.absent_text(s), "warn")
   elseif not s.store then
@@ -460,7 +519,7 @@ local function sing_again()
   paw.notify(string.format("%s sings %s again", s.producer, lane_derive.name(s.part, s.store)))
 end
 
-map("gR", function() sing_again() end, {view = "pianoroll", desc = "The producer sings the clip again"})
+map("gR", function() sing_again() end, {view = "pianoroll", desc = "The singer sings the clip again"})
 
 view.describer(
   "singer",
@@ -469,11 +528,158 @@ view.describer(
     if not s then
       return nil
     end
-    local out: Roll.Described = {string.format("sung by %s", s.producer)}
-    if not s.spec then
+    local out: Roll.Described = {string.format("sung by %s", s.name)}
+    if controls.absent(s) then
       out[#out + 1] = controls.absent_text(s)
     end
     return out
+  end
+)
+
+-- The keys of a sung clip ------------------------------------------------------------
+
+--- `~`: switch the control that the singer names as its switch on the
+--- note at the cursor.
+local function switch()
+  local s = singer()
+  local key = s and s.kind and s.kind.switch
+  if not key then
+    return paw.notify("the singer names no switch: `~` in the note line switches its field", "warn")
+  end
+  local note, place, portion = note_here()
+  if not note then
+    return paw.notify(NO_NOTE, "warn")
+  end
+  for _, f in ipairs(controls.fields(s)) do
+    if f.key == key and f.toggle then
+      local change = f.toggle(note, portion.clip)
+      portion.clip:set_note(place, change)
+      note.meta = change.meta
+      return paw.notify(f.text(note, portion.clip))
+    end
+  end
+  paw.notify(string.format("the switch %s of %s is no control with a switch", key, s.name), "warn")
+end
+
+--- `\S`: the singer of the kind of part chooses the voice of the part.
+local function choose_voice()
+  local s = singer()
+  if not (s and s.kind and s.kind.choose) then
+    return paw.notify(string.format("%s has no voice to choose", s and s.name or "the singer"), "warn")
+  end
+  local ok, err = pcall(s.kind.choose, s.part) as (boolean, string)
+  if not ok then
+    paw.notify(err, "error")
+  end
+end
+
+--- `gh`: the singer of a kind of part sings the note at the cursor. Else,
+--- and with no note there, hear the pitch at the cursor.
+local function sing_note()
+  local s = singer()
+  local note, _, portion = note_here()
+  if not (s and s.kind and s.kind.audition and note) then
+    return view:audition()
+  end
+  local ok, err = pcall(s.kind.audition, portion.clip.id, note) as (boolean, string)
+  if not ok then
+    return paw.notify(err, "error")
+  end
+  paw.notify(string.format("%s sings %s", s.name, note.lyric or paw.music.name(note.pitch)))
+end
+
+local function smap(lhs: string, rhs: contracts.KeyFn, desc: string, opts?: paw.keymap.MapOptions)
+  local o: paw.keymap.MapOptions = opts or {}
+  o.view, o.desc = "pianoroll.sung", desc
+  map(lhs, rhs, o)
+end
+smap("~", function() switch() end, "Switch the singer's switch on the note (the vibrato, for example)")
+smap(")p", by_phoneme(1), "The phoneme row: the first phoneme of the note", {motion = true})
+smap("(p", by_phoneme(-1), "The phoneme row: the last phoneme of the note", {motion = true})
+smap("<localleader>S", function() choose_voice() end, "Choose the voice of the part")
+smap("gh", function() sing_note() end, "Hear the note at the cursor sung")
+
+view:key_scope("pianoroll.sung", 80, function(): boolean return singer() ~= nil end)
+
+-- The phrases on the ruler, and the pitch that the voice sang ---------------------------
+
+--- Whether the singer of `clip` gives its phrases: a singer of a kind of part.
+local function sings_phrases(clip: objects.Clip): boolean
+  local s = controls.singer(clip:get())
+  return s ~= nil and s.kind ~= nil and s.kind.phrases ~= nil
+end
+
+ruler.row("sung", {priority = 5, hidden = true, sight = false, glyphs = {}, styles = {}})
+view.ruler_row("sung", 10, sings_phrases)
+
+marks.namespace(
+  "roll.sung",
+  {
+    sight = false,
+    route = "row:sung",
+    priority = 5,
+    glyphs = {sign = "▏"},
+    styles = {
+      waiting = "RulerSungWaiting",
+      rendering = "RulerSungRendering",
+      draft = "RulerSungDraft",
+      sung = "RulerSung",
+      failed = "RulerSungFailed",
+    },
+    source = function(ctx: contracts.RulerContext): {contracts.RulerMark}
+      local out: {contracts.RulerMark} = {}
+      local clip = ctx.view == "pianoroll" and view:clip()
+      local s = clip and controls.singer(clip:get())
+      if not s then
+        return out
+      end
+      for _, p in ipairs(controls.phrases(s)) do
+        local from, to = s.clip.start + p.from, s.clip.start + p.to
+        local style = ctx.styles[p.state as string]
+        out[#out + 1] = {beat = from, to = to, style = style, priority = 1, kind = "phrase"}
+        out[#out + 1] = {
+          beat = from,
+          sign = ctx.glyphs.sign,
+          label = p.state,
+          style = style,
+          kind = "phrase",
+          text = "phrase " .. p.state .. (p.message and ": " .. p.message or ""),
+        }
+      end
+      return out
+    end,
+  }
+)
+
+--- The line of the pitch that the singer of a kind of part sang: in each
+--- column from its first point to its last, on the row of the pitch of the
+--- point before.
+view.layer(
+  "sung pitch",
+  31,
+  function(L: Layer)
+    local s = controls.singer(L.data)
+    local line_of = s and s.kind and s.kind.pitch_line
+    if not line_of then
+      return
+    end
+    local ok, points = pcall(line_of, L.data, L.from, L.to) as (boolean, {{number}})
+    if not (ok and points and #points > 0) then
+      return
+    end
+    local glyph = paw.opt.ascii and "~" or "╌"
+    local last = L.x(points[#points][1])
+    local at, pitch = 1, nil as number
+    for x = math.max(0, L.x(points[1][1])), math.min(L.width - 1, last) do
+      local _, until_beat = L.axis:cell_span(x)
+      while points[at] and points[at][1] < until_beat - EPS do
+        pitch, at = points[at][2], at + 1
+      end
+      local row = pitch and L.row(math.floor(pitch + 0.5))
+      if row then
+        L.roll:fill(x, row, 1, L.per, glyph, "RollBend")
+      end
+    end
   end
 )
 
@@ -481,13 +687,14 @@ local keybar = require("paw.keybar")
 local before = keybar.lines.pianoroll and keybar.lines.pianoroll.n
 
 --- The key bar of the roll in normal mode: the keys of lyrics for a clip
---- that a producer sings, else the keys before.
+--- that a singer sings, else the keys before.
 local function normal_keys(): {KeybarModule.Entry}
   if singer() then
     return {
       {"<localleader>w", "lyrics"},
+      {")p", "phonemes"},
       {"gR", "sing again"},
-      {"<C-w>j", "lanes"},
+      {"gh", "hear"},
       {"K", "the singer"},
     }
   end

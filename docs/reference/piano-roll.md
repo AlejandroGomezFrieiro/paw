@@ -234,15 +234,17 @@ When the roll shows several clips and one of them refuses edits, a delete or a p
 
 <!-- tags: roll-lyrics roll-singer phoneme-row -->
 
-A clip is sung when a producer in the part graph reads its lane, for example a singer that an extension defines (see [Derived lanes](takes.md#derived-lanes)). The roll then shows the lyric of each note on the note in place of its pitch name, the header names the singer, for example `Words › Lyrics · singer: voice`, and the right of the header starts with the lyric under the cursor. A note keeps its lyric as its own data, and the values of the singer in its `meta`, under the name of the producer.
+A clip is sung when a producer in the part graph reads its lane, for example a singer that an extension defines (see [Derived lanes](takes.md#derived-lanes)). A clip is also sung when the kind of its part gives a singer (see [Kinds of part](extensions.md#kinds-of-part)), and a producer that reads the lane comes first. The roll then shows the lyric of each note on the note in place of its pitch name, the header names the singer, for example `Words › Lyrics · singer: voice`, and the right of the header starts with the lyric under the cursor. A note keeps its lyric as its own data, and the values of the singer in its `meta`, under the name of the singer.
 
-The controls that the producer gives (`controls` of `paw.producers.define`) decide what the roll shows:
+The controls that the singer gives (`controls` of `paw.producers.define`, or of the singer of a kind of part) decide what the roll shows:
 
 | Control | Shows as |
 | --- | --- |
 | A curve | A lane of the note, with the keys of a lane of a note. |
 | A value | A field of the note line. `+` `-` step it, and `c` types it. |
 | A record, for example a vibrato | A field of the note line with its values. `~` switches it on or off, and `c` types `on`, `off` or `depth=25`. |
+| A choice, for example the language of a note | A field of the note line with one of the names that the singer gives, or `none` for the part's own. `+` `-` go through the names, and `c` types one. |
+| A parameter of a device of the part | A field of the note line with the value of the parameter where the note starts. Its lane changes it, and the note line doesn't. |
 | The phonemes | The phoneme row, a lane of the clip with the name `phon`, and a field `ph` of the note line. |
 
 A new window on a sung clip shows the phoneme row, the velocity lane, the note line and the curves, as many as the window has room for.
@@ -250,22 +252,34 @@ A new window on a sung clip shows the phoneme row, the velocity lane, the note l
 | Keys | Effect |
 | --- | --- |
 | `\w` | Types the lyrics from the note under the cursor on. The prompt names the note. The text that you type replaces the lyric, `Tab` keeps it and goes to the next note, `Enter` keeps it and stops, and `Esc` drops the lyric that you are typing. Words with spaces between them, for example pasted words, fill the notes in order. All of it is one undo step. |
-| `gR` | The producer sings the clip again: paw makes the lane of its store wire again, as `:lane.derive` does. |
+| `gR` | The singer sings the clip again. For a producer, paw makes the lane of its store wire again, as `:lane.derive` does. |
+| `gh` | The singer of a kind of part sings the note under the cursor. With another singer, or with no note there, you hear the pitch under the cursor. |
+| `)p` `(p` | Give the keys to the phoneme row, with the first phoneme of the note under the cursor lit, or its last. |
+| `~` | Switches the control that the singer of a kind of part names as its switch, for example the vibrato of the note under the cursor. |
+| `\S` | Chooses the voice of the part, when the singer of its kind offers a choice. |
 
-In the phoneme row, each phoneme shows where it starts, and the phoneme under the cursor is lit, with its offset at the right, for example `k -40 ms`.
+The keys `gh`, `)p`, `(p`, `~` and `\S` belong to the key scope `pianoroll.sung`, which holds while the clip has a singer. A kind of part also has the key scope `pianoroll.kind.<name>`, which holds while the clip is on a part of that kind, so an extension can map keys for its kind alone. Both come before the keys of the roll.
+
+A singer of a kind of part adds more to the roll:
+
+- The ruler shows the row `sung`, with each phrase and its state: `waiting`, `rendering`, `draft`, `sung` or `failed`. `K` on the ruler gives the message of a failed phrase.
+- The pitch that the voice sang shows as a dashed line over the notes, on the row of its pitch.
+- A singer that sings one note at a time refuses a chord. `c` and `C` in insert mode say so, and step input takes the highest key of the keys that you hold.
+
+In the phoneme row, each phoneme shows where it starts, and the phoneme under the cursor is lit, with its offset at the right, for example `k -42 ms`. A phoneme keeps its start in steps of the beat, so it keeps its place in the music when the tempo changes. The offset in milliseconds is what that start is at the tempo there.
 
 | Keys | Effect |
 | --- | --- |
 | `)p` `(p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
-| `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5 ms later or earlier, or by the count. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5/480 of a beat later or earlier, or by the count. That's about 5 ms at 120 beats a minute. |
 | `c` | Types the phoneme. Words with spaces between them become phonemes of their own. |
-| `x` | Gives back the phoneme that the producer sings for the lyric. |
+| `x` | Gives back the phoneme that the singer sings for the lyric. |
 | `w` `b` | The next note, or the note before. |
 | `K` | The lyric, its phonemes with their offsets, and whether the note changed them. |
 
-A note keeps its phonemes only after you change them. Until then, the row shows the phonemes that the producer gives for the lyric.
+A note keeps its phonemes only after you change them. Until then, the row shows the phonemes that the singer gives for the lyric. A singer can give them in the context of the phrase, and while it works on them, they show faint.
 
-When the producer isn't loaded, it's absent. The header says `singer: voice, absent`, the note line shows the data that the notes keep, and `K` says that the producer isn't loaded. Each key that would change that data is refused with the same message, and so is `gR`. The lyric is data of the note, so `\w` and `:note.set lyric=` still change it.
+When the kind of the part isn't loaded, the clip has no singer, and its lyrics and the data of its notes stay as they are. When the producer isn't loaded, it's absent. The header says `singer: voice, absent`, the note line shows the data that the notes keep, and `K` says that the producer isn't loaded. Each key that would change that data is refused with the same message, and so is `gR`. The lyric is data of the note, so `\w` and `:note.set lyric=` still change it.
 
 ## Insert mode: draw notes
 

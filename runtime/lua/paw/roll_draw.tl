@@ -33,6 +33,7 @@ local motion = require("paw.motion")
 local note_data = require("paw.note_data")
 local note_objects = require("paw.note_objects")
 local clip_moves = require("paw.clip_moves")
+local singers = require("paw.editor.controls")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -271,6 +272,12 @@ local function roll(): PianoRoll
 end
 local function clips(): RollClipsModule
   return paw.roll_clips
+end
+
+--- Whether the singer of the clip of the roll sings one note at a time.
+local function one_voice(): boolean
+  local clip = roll():clip()
+  return clip ~= nil and singers.voices(api.clip_get(clip.id)) == 1
 end
 
 local function changed()
@@ -1474,6 +1481,9 @@ function M.pick_chord(strum?: boolean)
   if not begin() then
     return
   end
+  if one_voice() then
+    return paw.notify("the singer of the clip sings one note at a time: no chord", "warn")
+  end
   draw_on("note")
   local given = counted()
   local n = take_count()
@@ -2414,6 +2424,13 @@ local function step_note(e: contracts.StepNote)
   end
   local fields: ArtFields = e.attr and {attr = e.attr} or nil
   local d = session.pen[1]
+  if e.chord and d.length > EPS and one_voice() then
+    if e.pitch > d.pitch then
+      d.pitch = e.pitch
+      fit(d)
+    end
+    return place()
+  end
   if e.chord and d.length > EPS then
     for _, p in ipairs(session.pen) do
       if p.pitch == e.pitch then

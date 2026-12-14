@@ -124,7 +124,9 @@ the fields of its kind:
 | `curve` | `move`, the type of the moves of the note that keep it (`bend`, `pressure`, or `cc` with `number`), `unit` and `range`. |
 | `value` | `range`, `step` (1 when not given), `default` and `unit`. |
 | `record` | `fields`, the values by name with their units, and `toggle`, the name of its switch. |
-| `phonemes` | `split(lyric)`, which gives the phonemes of a lyric, each `{ phoneme = "k", ms = -40 }`, with its start in milliseconds from the start of the note. |
+| `choice` | `choices(part)`, which gives the names that a note can choose, for example the languages. |
+| `param` | `param`, the name of a parameter of a device of the part. The note line shows its value where the note starts. |
+| `phonemes` | `split(lyric)`, which gives the phonemes of a lyric, each `{ phoneme = "k", tick = -5120 }`, with its start in ticks of `paw.timegrid` (61440 to a beat) from the start of the note. `of(note, clip)`, when it's given, gives the phonemes of the note in the context of its phrase, and `true` while they aren't ready. |
 
 `label` names a control in the roll, and is its `key` when not given.
 

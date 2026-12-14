@@ -288,7 +288,7 @@ lanes.define(
       if not c then
         return "A curve of the producer (none here)"
       end
-      return string.format("%s of the note (%s%s)", c.label or c.key, singer.producer, c.unit and ", " .. c.unit or "")
+      return string.format("%s of the note (%s%s)", c.label or c.key, singer.name, c.unit and ", " .. c.unit or "")
     end,
     short = function(lane: Lane): string
       local c = producer_curve(lane)
@@ -306,7 +306,7 @@ lanes.define(
     describe = describe_note_lane,
     curve = function(lane: Lane): string
       local _, singer = producer_curve(lane)
-      if singer and not singer.spec then
+      if singer and controls.absent(singer) then
         return nil
       end
       return move_of(lane) and note_curve(lane) or nil

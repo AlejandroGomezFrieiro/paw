@@ -502,6 +502,12 @@ local function build(): Groups
     -- is active, its span on the chord row, what the picker would write.
     RulerChord = {fg = c.fg, bg = c.bg_alt, bold = true},
     RulerChordEdge = {fg = c.faint, bg = c.bg_alt},
+    -- The phrases of a singer on the ruler row `sung`, by their state.
+    RulerSungWaiting = {fg = c.faint, bg = c.bg_alt},
+    RulerSungRendering = {fg = c.accent, bg = c.bg_alt, bold = true},
+    RulerSungDraft = {fg = c.dim, bg = c.bg_alt},
+    RulerSung = {fg = c.green, bg = c.bg_alt},
+    RulerSungFailed = {fg = c.red, bg = c.bg_alt, bold = true},
     SnippetNote = {fg = c.bg, bg = c.visual, bold = true},
     SnippetSpan = {fg = c.bg, bg = c.visual},
     SnippetGhost = {fg = c.visual, bg = c.bg_hl},

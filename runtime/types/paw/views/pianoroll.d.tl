@@ -44,6 +44,9 @@ local interface Provided
   name: string
   order: number
 end
+local record RulerRowEntry is Provided
+  active: function(clip: objects.Clip): boolean
+end
 local record LayerEntry is Provided
   paint: function(layer: Layer)
 end
@@ -186,6 +189,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   tools: {ToolEntry}
   key_scopes: {KeyScope}
   layers: {LayerEntry}
+  ruler_rows: {RulerRowEntry}
   row_providers: {RowProvider}
   bands: {Band}
   describers: {Describer}
@@ -205,6 +209,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   toolbar: function(self: PianoRoll): {Tool}
   key_scope: function(self: PianoRoll, name: string, order: number, active: function(): boolean)
   layer: function(name: string, order: number, paint: function(layer: Layer))
+  ruler_row: function(name: string, order: number, active: function(clip: objects.Clip): boolean)
   rows: function(name: string, fn: function(pitch: integer, part: integer): RowLook)
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
