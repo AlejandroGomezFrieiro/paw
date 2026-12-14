@@ -1,11 +1,9 @@
 //! What a render's thread does: play its engine through as fast as it
 //! can, measure and encode what comes out, and give the file its name
 //! when it is complete.
-#![expect(clippy::match_same_arms, reason = "debt: pay down")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
