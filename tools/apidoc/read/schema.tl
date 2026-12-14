@@ -45,6 +45,7 @@ local function keys(s: Schema): Keys
 end
 
 local record schema
+  in_types: function(teal: string, where: string): string
 end
 
 -- The lines of a description.
@@ -273,8 +274,21 @@ local BUILTIN: {string: boolean} = {
 }
 
 --- A Teal type of the schema as a module that requires paw.types names it:
---- `Clip | integer` is `types.Clip | integer`.
-local function in_types(teal: string): string
+--- `Clip | integer` is `types.Clip | integer`. A function type has
+--- parameter names, and no word-by-word rewrite can tell them from type
+--- names, so it is refused: the message names the alias to add.
+local function in_types(teal: string, where: string): string
+  if teal:match("%f[%w_]function%f[^%w_]") then
+    error(
+      where
+        .. ": `x-teal` gives the function type `"
+        .. teal
+        .. "`, which a signature cannot hold. Add a named alias of it to runtime/lua/paw/types/base.tl"
+        .. " (a `type Name = "
+        .. teal
+        .. "` and a `type Name = Name` line in `Types`), and give `x-teal` the name `Name`"
+    )
+  end
   return (
     teal:gsub("[%a_][%w_]*", function(word: string): string return BUILTIN[word] and word or "types." .. word end)
   )
@@ -307,8 +321,10 @@ local function result_of(s: Schema, defs: {string: Schema}, where: string): stri
   if (s as boolean | Schema) ~= true and s.type == "null" then
     return "nil"
   end
-  return in_types(teal_of(s, defs, where))
+  return in_types(teal_of(s, defs, where), where)
 end
+
+schema.in_types = in_types
 
 --- A typed function as `paw.api.api_functions` gives it.
 local record Signature
@@ -344,7 +360,7 @@ function schema.functions(): {string: model.KernelFunction}
       f.params[i] = {
         name = p.name,
         type = {kind = "named", text = p.rust},
-        teal = in_types(teal_of(p.schema, defs, where)),
+        teal = in_types(teal_of(p.schema, defs, where), where),
         optional = nullable(p.schema),
       }
     end
