@@ -1036,6 +1036,7 @@ local record types is base.Types, schema.Types
   record SavedEditorLane
     kind: string
     number: integer
+    param: string
     height: integer
   end
 

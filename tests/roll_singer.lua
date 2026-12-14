@@ -96,6 +96,15 @@ test("sung kind: the ruler row sung shows the state that the singer gives for ea
   eq(text:find("▏sung", 1, true) ~= nil and text:find("waiting", 1, true) == nil, true, "the new state shows")
 end)
 
+test("sung kind: the lane of the parameter that the singer names shows under the notes", function()
+  choir()
+  local list = {}
+  for _, lane in ipairs(roll:lanes(roll:clip()).list) do
+    list[#list + 1] = lane.param or lane.kind
+  end
+  eq(table.concat(list, " "), "phonemes velocity note cutoff", "the lanes of a sung clip")
+end)
+
 test("sung kind: the note line shows the fields of the controls choice and param", function()
   choir()
   T.keys("<C-w>j<C-w>j")

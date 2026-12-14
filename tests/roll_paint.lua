@@ -510,6 +510,13 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     { what = "a lane of the takes, which the view draws", lanes = only({ kind = "takes" }) },
     { what = "a lane of the takes of a derived take", setup = play_a_derived_take, lanes = only({ kind = "takes" }) },
     {
+      what = "a lane of a parameter of a device, which the view draws",
+      setup = function(_, win)
+        local synth = paw.parts()[1]:add_device("synth")
+        win.lanes = only({ kind = "param", number = synth.id, param = "cutoff" }, true)
+      end,
+    },
+    {
       what = "a lane that the view draws under a lane that the kernel draws",
       lanes = { list = { { kind = "velocity" }, { kind = "pitch" } }, focus = 2, custom = true },
       pitch = 64,

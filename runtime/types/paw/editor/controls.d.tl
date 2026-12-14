@@ -33,6 +33,7 @@ local record M
   phoneme_ms: function(s: Singer, note: types.Note, p: Phoneme): integer
   phonemes_text: function(s: Singer, note: types.Note, list: {Phoneme}): string
   keep_phonemes: function(s: Singer, note: types.Note, list: {Phoneme}): types.Meta
+  param_device: function(part_id: integer, name: string): integer
   fields: function(s: Singer): {Field}
   curve: function(s: Singer, n: integer): Control
   has_phonemes: function(s: Singer): boolean

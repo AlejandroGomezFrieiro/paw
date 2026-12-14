@@ -1296,10 +1296,12 @@ local record types is base.Types, schema.Types
   end
 
   --- A lane of an editor as the project's screen keeps it: its kind, the
-  --- number of its controller and its rows.
+  --- number of its controller or the id of its device, the key of its
+  --- parameter and its rows.
   record SavedEditorLane
     kind: string
     number: integer
+    param: string
     height: integer
   end
 

@@ -348,7 +348,7 @@ lanes.define(
       return "CC " .. lane.number .. (name and " " .. name or "")
     end,
     short = function(lane: Lane): string return M.short_names[lane.number] or "cc" .. lane.number end,
-    choices = function(): {Lane}
+    choices = function(_: objects.Clip): {Lane}
       local out: {Lane} = {}
       for n = 0, 127 do
         out[#out + 1] = {kind = "cc", number = n}

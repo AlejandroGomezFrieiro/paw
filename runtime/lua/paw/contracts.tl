@@ -1110,12 +1110,14 @@ local record contracts
   type PitchFolds = types.RollFolds
 
   --- A lane of an editor (paw/editor/lanes.tl): its kind ("velocity",
-  --- "cc", "bend"), the number of a controller, its rows (nil: as the
-  --- height of the window gives), and in a note line the place of the
-  --- field that has the cursor (nil: the first).
+  --- "cc", "bend", "param"), the number of a controller or the id of a
+  --- device, the key of a parameter of that device (`param`), its rows
+  --- (nil: as the height of the window gives), and in a note line the
+  --- place of the field that has the cursor (nil: the first).
   record EditorLane
     kind: string
     number: integer
+    param: string
     height: integer
     field: integer
   end

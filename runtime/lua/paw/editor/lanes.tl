@@ -54,8 +54,10 @@ end
 --- A kind of lane. `label` names a lane in full and `short` in its column
 --- of names. `choices` gives the lanes of the kind that the picker lists
 --- (one lane with no number when nil), and `used` the lanes of the kind
---- that a clip has data for. `draw` draws a lane and gives the text at the
---- right of its first row. `describe` gives what `K` says in the lane.
+--- that a clip has data for. `choices` takes the clip of the editor: the
+--- lanes of a parameter are the parameters of the devices of its part.
+--- `draw` draws a lane and gives the text at the right of its first row.
+--- `describe` gives what `K` says in the lane.
 --- `curve` gives the address of the curve that the lane shows
 --- (`paw.curves`), for the keys of the curve editor, or nil when it shows
 --- none now. `scope` names the keys of the lane while it has the focus;
@@ -71,7 +73,7 @@ local record Kind
   name: string
   label: function(lane: Lane): string
   short: function(lane: Lane): string
-  choices: function(): {Lane}
+  choices: function(clip: objects.Clip): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
   picture: function(ctx: Context): boolean
@@ -163,15 +165,27 @@ function M.short(lane: Lane): string
 end
 
 local function same(a: Lane, b: Lane): boolean
-  return a.kind == b.kind and a.number == b.number
+  return a.kind == b.kind and a.number == b.number and a.param == b.param
 end
 
---- Every lane the picker lists, kind by kind in the order they were defined.
-function M.choices(): {Lane}
+--- A text that names a lane and no other: its kind, its number and its parameter.
+function M.id(lane: Lane): string
+  return lane.kind .. ":" .. tostring(lane.number) .. ":" .. (lane.param or "")
+end
+
+--- The lanes of the kind `name` that the picker lists for `clip`: one
+--- lane with no number when the kind gives no choices.
+local function choices_of(name: string, clip: objects.Clip): {Lane}
+  local kind = kinds[name]
+  return kind.choices and kind.choices(clip) or {{kind = name}}
+end
+
+--- Every lane the picker lists for `clip`, kind by kind in the order they
+--- were defined.
+function M.choices(clip: objects.Clip): {Lane}
   local out: {Lane} = {}
   for _, name in ipairs(order) do
-    local kind = kinds[name]
-    for _, lane in ipairs(kind.choices and kind.choices() or {{kind = name}}) do
+    for _, lane in ipairs(choices_of(name, clip)) do
       out[#out + 1] = lane
     end
   end
@@ -186,7 +200,7 @@ function M.defaults(clip: objects.Clip): {Lane}
     local kind = kinds[name]
     if kind.used and clip then
       for _, lane in ipairs(kind.used(clip)) do
-        out[#out + 1] = {kind = lane.kind, number = lane.number}
+        out[#out + 1] = {kind = lane.kind, number = lane.number, param = lane.param}
       end
     end
   end
@@ -214,6 +228,34 @@ function M.find(state: Lanes, lane: Lane): integer
     end
   end
   return nil
+end
+
+--- The lane of the kind of the lane at `index` that is `by` places after it
+--- (before it when negative) among the choices of the kind for `clip`.
+--- The lanes that the set shows are left out. Gives nil when the kind has
+--- no other lane.
+function M.next_of(state: Lanes, index: integer, clip: objects.Clip, by: integer): Lane
+  local now = state.list[index]
+  if not now or not kinds[now.kind] then
+    return nil
+  end
+  local list: {Lane} = {}
+  local at: integer
+  for _, lane in ipairs(choices_of(now.kind, clip)) do
+    if same(lane, now) then
+      at = #list + 1
+      list[at] = lane
+    elseif not M.find(state, lane) then
+      list[#list + 1] = lane
+    end
+  end
+  if not at then
+    return list[by > 0 and 1 or #list]
+  end
+  if #list < 2 then
+    return nil
+  end
+  return list[(at - 1 + by) % #list + 1]
 end
 
 --- The lane that has the keys, and its place, or nil when the rows of the
@@ -251,7 +293,7 @@ function M.add(state: Lanes, lane: Lane): integer, boolean
   if at then
     return at, false
   end
-  state.list[#state.list + 1] = {kind = lane.kind, number = lane.number, height = lane.height}
+  state.list[#state.list + 1] = {kind = lane.kind, number = lane.number, param = lane.param, height = lane.height}
   state.custom = true
   api.ui_redraw()
   return #state.list, true
@@ -281,7 +323,7 @@ function M.replace(state: Lanes, index: integer, lane: Lane)
     M.remove(state, there)
     index = there < index and index - 1 or index
   end
-  state.list[index] = {kind = lane.kind, number = lane.number, height = old.height}
+  state.list[index] = {kind = lane.kind, number = lane.number, param = lane.param, height = old.height}
   state.custom = true
   api.ui_redraw()
 end
@@ -374,7 +416,7 @@ end
 function M.key(state: Lanes): string
   local parts: {string} = {tostring(state.focus or 0)}
   for _, lane in ipairs(state.list) do
-    parts[#parts + 1] = lane.kind .. ":" .. tostring(lane.number) .. ":" .. tostring(lane.height)
+    parts[#parts + 1] = M.id(lane) .. ":" .. tostring(lane.height)
   end
   return table.concat(parts, " ")
 end
