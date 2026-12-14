@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-06T17:30:00Z'
-updated_date: '2026-12-14T05:00:00Z'
+updated_date: '2026-12-14T07:25:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -39,3 +39,9 @@ TASK-665 found these when it grouped parts into one paw (PAW_TEST_GROUPS=1, shuf
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 review: order fixes kept; grouping NOT made default (measured slower: grouped 326 s vs ungrouped 217 s, seed 22, load 25). AC2 waits for an idle-machine measurement that shows a gain.
+<!-- SECTION:NOTES:END -->
