@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-14T15:22:00Z'
+updated_date: '2026-12-14T18:52:00Z'
 labels:
   - agent:worker
   - ux
@@ -37,3 +38,9 @@ Follow-up of the change messages (12-14). Part volume and pan keys in the arrang
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 also from the review of TASK-803: the header comment of part_kinds.lua does not list the singer field of a kind.
+<!-- SECTION:NOTES:END -->

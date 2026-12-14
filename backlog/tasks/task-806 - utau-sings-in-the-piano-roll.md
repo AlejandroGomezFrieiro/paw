@@ -4,6 +4,7 @@ title: utau sings in the piano roll
 status: To Do
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
+updated_date: '2026-12-14T18:52:00Z'
 labels:
   - agent:builder
   - utau
@@ -37,3 +38,9 @@ Step 4 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 from the review of TASK-803: kind_singer (controls.tl ~134) is not cached; each frame and each subscope call does part_kinds.spec plus pcall(kind.name, part), and kind_scope does clip:get() and part_kinds.of on every subscope call. Before utau gives a heavy name (a read of the voice), cache kind_singer per project stamp as controls.singer does, and add a test that counts the reads (like controls.reads()). Also: kind_singer gives the title in silence when name fails or is empty.
+<!-- SECTION:NOTES:END -->
