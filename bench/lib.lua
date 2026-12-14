@@ -86,6 +86,30 @@ function M.rss()
   return tonumber(text:match("VmRSS:%s+(%d+)")), tonumber(text:match("VmHWM:%s+(%d+)"))
 end
 
+--- Write a 16-bit stereo WAV file of `seconds` at 48 kHz, a 440 Hz tone,
+--- one second at a time, so that a long file costs no more Lua memory than
+--- a second of it.
+function M.steady_stereo_wav(path, seconds)
+  local function u32(v)
+    return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216))
+  end
+  local frames = seconds * 48000
+  local f = assert(io.open(path, "wb"))
+  f:write("RIFF" .. u32(36 + frames * 4) .. "WAVEfmt " .. u32(16) .. "\1\0\2\0" .. u32(48000) .. u32(192000))
+  f:write("\4\0\16\0" .. "data" .. u32(frames * 4))
+  local second = {}
+  for i = 0, 47999 do
+    local s = math.floor(math.sin(i * 2 * math.pi * 440 / 48000) * 16000) % 65536
+    local frame = string.char(s % 256, math.floor(s / 256))
+    second[#second + 1] = frame .. frame
+  end
+  second = table.concat(second)
+  for _ = 1, seconds do
+    f:write(second)
+  end
+  f:close()
+end
+
 --- Sorted copy, and quantiles of a list of numbers.
 function M.stats(list)
   local s = {}

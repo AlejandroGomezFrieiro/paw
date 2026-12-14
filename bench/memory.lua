@@ -14,6 +14,10 @@
 --       `frames` times, each a frame of the live parts only (the playhead,
 --       the meters, the status line), as the terminal draws it while a song
 --       plays: resident memory should stay flat
+--   paw --clean --no-plugins --audio null -l bench/memory.lua longclip <seconds>
+--       one stereo clip of `seconds` (1500 is 25 minutes), decoded into the
+--       media store, then rendered: the resident memory at idle, the peak of
+--       the decode, the peak of the render and the resident memory after it
 local paw = require("paw")
 local api = paw.api
 local B = dofile(debug.getinfo(1, "S").source:sub(2):match("(.*)/") .. "/lib.lua")
@@ -180,9 +184,44 @@ elseif mode == "play" then
     rss_last_kb = samples[#samples],
     growth_kb_per_1000_frames = (samples[#samples] - samples[half]) * 1000 / ((#samples - half) * frames / 10),
   })
+elseif mode == "longclip" then
+  local seconds = tonumber(a) or 1500
+  local function reset_peak()
+    local f = assert(io.open("/proc/self/clear_refs", "w"))
+    f:write("5")
+    f:close()
+  end
+  local path = B.tmp .. "/longclip.wav"
+  B.steady_stereo_wav(path, seconds)
+  api.engine_restart({ backend = "null" })
+  collectgarbage()
+  local idle = B.rss()
+  reset_peak()
+  local part = paw.add_part({ name = "Long" })
+  part:add_clip({ file = path, start = 0 })
+  paw.project.tempo = 120
+  paw.flush()
+  paw.render(B.tmp .. "/longclip-first.wav", { tail = 0, ["end"] = 1 })
+  local decoded, decode_peak = B.rss()
+  reset_peak()
+  local info = paw.render(B.tmp .. "/longclip-out.wav", { tail = 0 })
+  local after, render_peak = B.rss()
+  for _, name in ipairs({ "longclip.wav", "longclip-first.wav", "longclip-out.wav" }) do
+    os.remove(B.tmp .. "/" .. name)
+  end
+  B.emit({
+    workload = "longclip",
+    seconds = info.seconds,
+    rss_idle_kb = idle,
+    rss_decoded_kb = decoded,
+    peak_decode_kb = decode_peak,
+    peak_render_kb = render_peak,
+    rss_after_kb = after,
+    render_ms = info.elapsed,
+  })
 else
   error(
-    "usage: memory.lua project <parts> <clips> <steps> | churn <rounds> | bigclip <notes> <steps> <adds> | play <frames> [width] [height]"
+    "usage: memory.lua project <parts> <clips> <steps> | churn <rounds> | bigclip <notes> <steps> <adds> | play <frames> [width] [height] | longclip <seconds>"
   )
 end
 api.quit(0)

@@ -69,6 +69,8 @@ realfft = "3.5"
 rustc-hash = "2.1"
 # Content hashes of source files (media/hash.rs).
 blake3.workspace = true
+# The map of a big file that media/hash.rs hashes a window at a time.
+memmap2.workspace = true
 rustls = { workspace = true, optional = true }
 # I/O that waits (io_runtime.rs): the control socket and the network
 # server (rpc/server.rs) and the output of helper processes (io/unix.rs),

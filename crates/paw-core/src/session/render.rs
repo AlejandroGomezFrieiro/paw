@@ -512,8 +512,24 @@ impl Session {
             live,
             settle: Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0)),
             bell: self.clock.bell.bell(bell),
+            sounds: self.span_sounds(project, opts, sample_rate),
         });
         Ok(SpanStart { engine, handle, span, waits, slots, unchanged })
+    }
+
+    /// The sounds on the disk that a span of `project` plays at `rate`: those
+    /// of the clips that overlap the beats of the span, and of the frozen
+    /// parts. The span gives back their pages, so a file that only plays
+    /// live keeps its pages.
+    fn span_sounds(&self, project: &Project, opts: &RenderOpts, rate: u32) -> Vec<Arc<paw_engine::AudioData>> {
+        let end = opts.end.unwrap_or(f64::INFINITY);
+        let in_span = |clip: &crate::model::Clip| clip.start < end && clip.start + clip.length > opts.start;
+        super::stretching::sound_files(project, in_span)
+            .iter()
+            .filter_map(|file| self.sounds.audio.playing(file, rate))
+            .filter(|sound| sound.on_disk())
+            .cloned()
+            .collect()
     }
 
     /// The running render makes the file of a bake into `target`: the bake

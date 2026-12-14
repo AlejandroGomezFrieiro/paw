@@ -751,10 +751,7 @@ impl Session {
     /// for the end of a decode, not a sleep.
     #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the decodes of a render")]
     pub(super) fn await_decodes(&mut self, project: &Project, rate: u32, limit: Duration) -> Result<()> {
-        let files: HashSet<std::path::PathBuf> = project
-            .all_parts()
-            .flat_map(|part| part.clips.iter().chain(&part.cues).filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part)))
-            .collect();
+        let files = sound_files(project, |_| true);
         let deadline = Instant::now() + limit;
         loop {
             let mut missing = false;
@@ -907,6 +904,18 @@ impl Session {
 }
 
 /// The sound file that `clip` plays.
+/// The sound files that `project` plays: those of its clips for which
+/// `plays` holds, of its cues, and of its frozen parts.
+pub(super) fn sound_files(project: &Project, plays: impl Fn(&Clip) -> bool) -> HashSet<std::path::PathBuf> {
+    project
+        .all_parts()
+        .flat_map(|part| {
+            let clips = part.clips.iter().filter(|c| plays(c)).chain(&part.cues);
+            clips.filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part))
+        })
+        .collect()
+}
+
 fn sound_file(clip: &Clip) -> Option<std::path::PathBuf> {
     match clip.playable() {
         Some(ClipContent::Audio { file, .. }) => Some(file.clone()),

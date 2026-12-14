@@ -778,6 +778,78 @@ test(
   end
 )
 
+--- The resident pages of mapped files of this paw, and the most resident
+--- memory since the last reset of the peak, in MB.
+local function resident()
+  local status = T.read_file("/proc/self/status")
+  local function mb(field) return tonumber(status:match(field .. ":%s*(%d+)")) / 1024 end
+  return mb("RssFile"), mb("VmHWM")
+end
+
+test("a long file played from the disk is resident a few seconds at a time", function()
+  fresh()
+  T.after(function() api.media_store(tonumber(paw.opt.media_stream) or 0) end)
+  api.media_store(1)
+  local path = T.steady_wav(T.scratch .. "/resident.wav", 120, 0.5)
+  paw.project.tempo = 120
+  collectgarbage()
+  local file_before = resident()
+  T.write_file("/proc/self/clear_refs", "5")
+  local _, peak_before = resident()
+  paw.add_part({ name = "Long" }):add_clip({ file = path, start = 0 })
+  T.settle()
+  local info = T.render({ tail = 0, bits = 16, ["end"] = 240 })
+  local file_after, peak = resident()
+  T.near(info.seconds, 120, 0.01, "two minutes, 46 MB of decoded sound on the disk")
+  eq(
+    peak - peak_before < 24,
+    true,
+    "the peak of the decode and the render: " .. peak_before .. " MB, then " .. peak .. " MB"
+  )
+  eq(
+    file_after - file_before < 8,
+    true,
+    "the file pages after them: " .. file_before .. " MB, then " .. file_after .. " MB"
+  )
+end)
+
+--- The resident kB of the maps of the media store, summed by the size in
+--- kB of each map: the two channels of one sound have the same size.
+local function store_maps_resident()
+  local maps, store, size = {}, false, 0
+  for line in T.read_file("/proc/self/smaps"):gmatch("[^\n]+") do
+    if line:match("^%x+%-%x+ ") then
+      store = line:find("/paw/media/", 1, true) ~= nil
+    elseif store and line:match("^Size:") then
+      size = tonumber(line:match("(%d+)"))
+    elseif store and line:match("^Rss:") then
+      maps[size] = (maps[size] or 0) + tonumber(line:match("(%d+)"))
+    end
+  end
+  return maps
+end
+
+test("a render gives back no page of a file that plays outside its span", function()
+  fresh()
+  T.after(function() api.media_store(tonumber(paw.opt.media_stream) or 0) end)
+  api.media_store(1)
+  paw.project.tempo = 120
+  local part = paw.add_part({ name = "Two files" })
+  part:add_clip({ file = T.steady_wav(T.scratch .. "/inside.wav", 40, 0.5), start = 0 })
+  part:add_clip({ file = T.steady_wav(T.scratch .. "/outside.wav", 20, 0.25), start = 200 })
+  T.render({ tail = 0, bits = 16, ["end"] = 1 })
+  paw.transport.seek(200)
+  T.keys("<leader><Space>")
+  T.until_beat(204)
+  T.stop()
+  local outside = math.ceil(20 * 48000 * 4 / 4096) * 4
+  local played = store_maps_resident()[outside] or 0
+  T.render({ tail = 0, bits = 16, ["end"] = 80 })
+  local after = store_maps_resident()[outside] or 0
+  eq(played > 0, true, "the live play mapped pages of the file outside the span: " .. played .. " kB")
+  eq(after, played, "and they stay after a render of the span")
+end)
+
 --- The MP3 fixture without the frame that tells its length, at `path`:
 --- a file whose header gives no length.
 local function mp3_with_no_length(path)
