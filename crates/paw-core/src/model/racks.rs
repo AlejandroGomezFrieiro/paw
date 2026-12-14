@@ -15,7 +15,7 @@
 //! the definition's.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -390,7 +390,7 @@ impl RackDef {
         );
         set_values(&mut split, &mut devices, &values);
         // The ids: the instance's for the parts it had, new ones for the rest.
-        let used: HashSet<NodeId> = split.ids().into_iter().collect();
+        let used: BTreeSet<NodeId> = split.ids().into_iter().collect();
         instance.overrides.ids.retain(|def, _| used.contains(def));
         instance.overrides.values.0.retain(|key| used.contains(&key.node()));
         for def in &used {
