@@ -4,7 +4,7 @@ title: Give arrange, piano roll and mixer a clear visual hierarchy
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-14T06:55:00Z'
+updated_date: '2026-12-14T17:10:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -61,4 +61,8 @@ Make the cursor, selection, beat, recording state and active split distinct with
 12-13 from TASK-787: put REC into paw.statusline.mode_name (it returns the name and the short name; the mode component and Modal.name read it).
 
 12-14 (788 review): keybar.tl M.show renders <C-u> as Ctrl-u and <BS> as Bksp; the Vim-notation change must update tests/roll_grab.lua:157 (the key bar line).
+
+12-14 from TASK-785: the focus colour item moves here. The review wants an inner view (Inspector) to count as part of its panel: the Devices title amber, the Inspector bar in a new sel style (theme.tl). From TASK-782: use cue in theme.tl for a state that needs a mark with no colour; paw.draw.depth() gives the depth; the arrange view has no focus mark of its own. The window's meter (paw-gui, paused) still draws linear levels.
+
+12-14 from TASK-782 round 2: at 16 colours a faint gray on a gray strip now takes the nearest other colour, which is blue (off switches MSRI, labels, -inf, fader rails). Off must read dim: when the source colour is a gray, take the nearest other gray (0, 8, 7, 15), not a hue; or give those groups a cue.
 <!-- SECTION:NOTES:END -->
