@@ -868,3 +868,32 @@ test("changing a lyric or a note sings it again", function()
   local info = render({ bits = 16, tail = 0 })
   near(pitch(info, 0.65, 0.95) or 0, midi_hz(67), midi_hz(67) * 0.03, "at the new pitch")
 end)
+
+test("a vocal clip in the piano roll shows the phonemes that the engine sang, and + moves one 5 ticks", function()
+  fresh()
+  local why = need_singer()
+  if why then return why end
+  paw.project.tempo = 120
+  local part, clip = vocal({ 60, 62, 64 })
+  utau.configure(part.id, { singer = SINGER })
+  eq(utau.finish(120), true, "the engine sang the clip")
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  paw.keymap.feed("<CR>")
+  local roll = paw.ui.views:get("pianoroll")
+  roll:set(62, 1)
+  local function second()
+    local of = require("utau.singer").controls[4].of
+    return of(clip:notes()[2], clip:get())
+  end
+  local sang, waits = second()
+  eq(#sang > 0 and not waits, true, "the roll shows the phonemes of the engine")
+  local last = sang[#sang]
+  paw.keymap.feed(")p" .. string.rep(")p", #sang - 1) .. "+")
+  eq(clip:notes()[2].meta.utau.phonemes[#sang].tick, last.tick + paw.timegrid.TPQ / 96, "the roll keeps 5 ticks later")
+  eq(utau.finish(120), true, "the engine sang it again")
+  local now = second()
+  eq(now[#now].tick, last.tick + paw.timegrid.TPQ / 96, "the engine sings the phoneme 5 ticks of 480 later")
+  paw.ui.focus("arrange")
+end)
