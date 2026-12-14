@@ -1,10 +1,10 @@
 ---
 id: TASK-805
 title: A parameter lane under the notes of the piano roll
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T19:42:00Z'
+updated_date: '2026-12-14T20:48:00Z'
 labels:
   - agent:builder
   - roll
@@ -24,7 +24,7 @@ Step 3 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A device parameter shows as a lane under the notes and its curve edits with the curve keys (real keys \l, A, +, )e, u)
+- [x] #1 A device parameter shows as a lane under the notes and its curve edits with the curve keys (real keys \l, A, +, )e, u)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +38,9 @@ Step 3 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged after a review round: param lane kind, \l picker lists every automatable parameter, A/o/+/u curve keys, )e (e through the kind's choices, default lanes after velocity and CC; device reads cached per project edit (test: 0 reads per move). Lane drawn in Lua: TASK-808 moves it to the kernel painter.
+<!-- SECTION:NOTES:END -->
