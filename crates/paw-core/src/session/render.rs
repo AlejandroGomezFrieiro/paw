@@ -46,12 +46,15 @@ use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
 mod format;
 mod job;
+mod span;
 mod thread;
 
 pub(crate) use format::{Format, format_of, formats_json};
 pub(super) use job::Job;
-use job::{Ended, JobStart, Owner, Polled, Progress, run_out};
-use thread::{Encode, Plan, run, start_playing};
+pub(crate) use span::{Progress, Span, Spans, Waits};
+use job::{Ended, JobStart, Owner, Polled};
+use span::SpanParts;
+use thread::{Encode, Plan, run};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
@@ -65,8 +68,47 @@ struct BuiltEngine {
     latency: usize,
     mapper_states: std::collections::HashMap<Id, Vec<bool>>,
     mapper_devices: std::collections::HashMap<Id, paw_engine::DeviceSlot>,
+    /// Every part's slot in the engine, the master included.
+    slots: Vec<(Id, paw_engine::PartSlot)>,
     /// The modifiers that the render plays unchanged, as messages.
     unchanged: Vec<String>,
+}
+
+/// What plays an offline span of the project: a render to a file, or a
+/// measurement of the mix. The words of its messages name it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Work {
+    Render,
+    Measure,
+}
+
+impl Work {
+    fn noun(self) -> &'static str {
+        match self {
+            Work::Render => "render",
+            Work::Measure => "measurement",
+        }
+    }
+
+    fn verb(self) -> &'static str {
+        match self {
+            Work::Render => "render",
+            Work::Measure => "measure",
+        }
+    }
+}
+
+/// A span of the project, built: its engine and the thread side, which go
+/// to the thread of the span, and the main side.
+pub(crate) struct SpanStart {
+    pub(crate) engine: Engine,
+    pub(crate) handle: paw_engine::EngineHandle,
+    pub(crate) span: Span,
+    pub(crate) waits: Waits,
+    /// Every part's slot in the engine, the master included.
+    pub(crate) slots: Vec<(Id, paw_engine::PartSlot)>,
+    /// The modifiers that the span plays unchanged, as messages.
+    pub(crate) unchanged: Vec<String>,
 }
 
 /// The point in the signal where a render listens (`tap=`). Each point
@@ -197,6 +239,17 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
     Ok(())
 }
 
+/// The check that a file of `format` holds the frames of a render: a WAV
+/// file holds at most 4 GiB of samples.
+fn check_file_size(opts: &RenderOpts, format: Format, bits: u16, sample_rate: u32, frames: usize) -> Result<()> {
+    let bytes = frames as f64 * f64::from(opts.channels.most()) * (bits / 8) as f64;
+    if (format == Format::Wav || format.lossy().is_some()) && bytes >= u32::MAX as f64 - 64.0 {
+        let seconds = frames as f64 / f64::from(sample_rate);
+        bail!("{seconds:.0} s at {sample_rate} Hz and {bits} bits is more than a WAV file can hold");
+    }
+    Ok(())
+}
+
 /// The checks of the levels and of the folder of a render.
 fn check_render_target(opts: &RenderOpts, path: &Path) -> Result<()> {
     if let Some(level) = opts.normalize
@@ -240,8 +293,8 @@ impl Session {
     /// Wait for the running render to end, and give what it gives.
     pub(super) fn render_wait(&mut self) -> Result<Value> {
         let mut job = self.render_job.take().context("the render did not start")?;
-        let late = run_out(&mut job);
-        self.warn_late(&late);
+        let late = job.run_out();
+        self.warn_late(&late, Work::Render);
         let Ended { result, unchanged: mut left_out, live, .. } = job.end();
         left_out.extend(self.render_left_out(live));
         result.map(|info| with_left_out(info, left_out))
@@ -252,19 +305,36 @@ impl Session {
     /// that needs the render to end.
     pub(super) fn render_run_out(&mut self) {
         if let Some(job) = self.render_job.as_mut() {
-            let late = run_out(job);
-            self.warn_late(&late);
+            let late = job.run_out();
+            self.warn_late(&late, Work::Render);
         }
     }
 
     /// Tell of each plugin that still worked when the time to get ready
-    /// was over: the render went on with it as it was.
-    fn warn_late(&mut self, late: &[Id]) {
+    /// was over: the `work` went on with it as it was.
+    pub(crate) fn warn_late(&mut self, late: &[Id], work: Work) {
         for id in late {
             let kind = self.doc.project.device(*id).map_or("", |d| d.kind.as_str());
             let name = self.device_name(kind);
-            self.doc.warnings.push(format!("{name} was still busy when the render went on (see the render's `settle`)"));
+            let warning = match work {
+                Work::Render => format!("{name} was still busy when the render went on (see the render's `settle`)"),
+                Work::Measure => format!("{name} was still busy when the measurement went on"),
+            };
+            self.doc.warnings.push(warning);
         }
+    }
+
+    /// Serve what the threads of the measurements ask. Gives true when a
+    /// thread asked or ended.
+    pub(crate) fn spans_poll(&mut self) -> bool {
+        let (news, late) = self.spans.poll(self.clock.jobs.mode() == Mode::Stepped);
+        self.warn_late(&late, Work::Measure);
+        news
+    }
+
+    /// What the measurements leave for the loop.
+    pub(crate) fn spans_agenda(&self) -> Agenda {
+        self.spans.agenda(self.clock.jobs.mode() == Mode::Stepped)
     }
 
     /// Plugins of a render that stopped answering and were left out of the
@@ -321,23 +391,15 @@ impl Session {
     /// song in its time (see `session/file_marks.rs`).
     pub(super) fn render_snapshot(
         &mut self,
-        mut project: Project,
+        project: Project,
         path: &Path,
         opts: &RenderOpts,
         marks: bool,
     ) -> Result<()> {
         let (format, quality, bits) = self.check_render_opts(path, opts)?;
-        select_render_parts(&mut project, opts)?;
-        let (sample_rate, _) = self.render_extent(&project, opts, format, bits)?;
-        self.await_decodes(&project, sample_rate, Duration::from_secs(120))?;
-        for (id, length) in super::stretching::length_fixes(&project, &self.sounds.audio.corrections) {
-            if let Some(clip) = project.clip_mut(id) {
-                clip.length = length;
-            }
-        }
+        let fits = |sample_rate, frames| check_file_size(opts, format, bits, sample_rate, frames);
+        let (project, sample_rate, frames) = self.span_project(project, opts, Work::Render, &fits)?;
         let project = &project;
-        let (sample_rate, frames) = self.render_extent(project, opts, format, bits)?;
-        self.await_stretches(project, sample_rate, Duration::from_secs(120))?;
         check_render_target(opts, path)?;
 
         let marks = if marks {
@@ -349,38 +411,19 @@ impl Session {
             .tags
             .load_cover(self.opened.path.as_deref().and_then(Path::parent))?;
 
-        let mut built = self.build_render_engine(project, sample_rate, opts)?;
-        let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
-        let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
-        devices.sort_unstable_by_key(|(id, _)| *id);
-        let plugins = built.live.values().any(|d| d.controller.is_some());
-        let BuiltEngine { engine, handle, live, latency, unchanged, .. } = built;
-        // A plugin that loads in the background (a model) is given time
-        // to be ready before the first frame.
-        let settle = Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0));
-        // The handle stays with the engine: dropping it would leave the
-        // engine's side of the channel without its other end.
-        let progress = Arc::new(Progress::default());
-        let (ask, asks) = std::sync::mpsc::channel();
-        let (answers, answered) = std::sync::mpsc::channel();
+        let SpanStart { engine, handle, span, waits, unchanged, .. } =
+            self.start_span(project, opts, (sample_rate, frames), Woken::RENDER)?;
+        let progress = span.progress.clone();
         let plan = Plan {
+            span,
             own: self.files_watch.own().clone(),
-            stops: stops.iter().map(|s| s.frame).collect(),
-            ask,
-            answered,
             format,
             path: path.to_path_buf(),
-            sample_rate,
             bits,
-            channels: opts.channels,
-            frames,
-            latency,
             dither: opts.dither && format.lossy().is_none(),
             peak: opts.normalize,
             loudness: opts.loudness,
             gain: opts.gain.map_or(1.0, paw_engine::db_to_gain),
-            progress: progress.clone(),
-            bell: self.clock.bell.bell(Woken::RENDER),
             encode: format.lossy().map(|lossy| Encode {
                 format: lossy,
                 program: encode::program(opts.ffmpeg.as_deref()).to_owned(),
@@ -390,15 +433,14 @@ impl Session {
             tags: opts.tags.clone(),
             cover,
             marks,
-            devices,
-            start: opts.start,
-            plugins,
         };
+        // The handle stays with the engine: dropping it would leave the
+        // engine's side of the channel without its other end.
         let work = self
             .jobs()
             .beside(Woken::RENDER, "render", move || {
                 let (mut engine, mut handle) = (engine, handle);
-                start_playing(&mut engine, &mut handle, &plan)?;
+                plan.span.start_playing(&mut engine, &mut handle)?;
                 run(engine, plan)
             })
             .context("starting the render's thread")?;
@@ -409,15 +451,69 @@ impl Session {
             file: claim,
             progress,
             work,
-            live,
+            waits,
             now: self.clock.now,
-            stops,
-            asks,
-            answers,
             unchanged,
-            settle,
         }));
         Ok(())
+    }
+
+    /// The project as a span of `work` hears it, with its sample rate and
+    /// its frames. It waits first for the decodes of long files at the
+    /// span's rate, then for the versions of stretched clips, which are
+    /// made from the decoded files. `fits` checks the extent before each
+    /// wait.
+    pub(super) fn span_project(
+        &mut self,
+        mut project: Project,
+        opts: &RenderOpts,
+        work: Work,
+        fits: &dyn Fn(u32, usize) -> Result<()>,
+    ) -> Result<(Project, u32, usize)> {
+        select_render_parts(&mut project, opts)?;
+        let (sample_rate, frames) = self.span_extent(&project, opts, work)?;
+        fits(sample_rate, frames)?;
+        self.await_decodes(&project, sample_rate, Duration::from_secs(120))?;
+        for (id, length) in super::stretching::length_fixes(&project, &self.sounds.audio.corrections) {
+            if let Some(clip) = project.clip_mut(id) {
+                clip.length = length;
+            }
+        }
+        let (sample_rate, frames) = self.span_extent(&project, opts, work)?;
+        fits(sample_rate, frames)?;
+        self.await_stretches(&project, sample_rate, Duration::from_secs(120))?;
+        Ok((project, sample_rate, frames))
+    }
+
+    /// Build the private engine of a span of `project`, give it the state
+    /// lanes' states in force at the start, and make the two sides of the
+    /// span. The thread of the span rings `bell` when it asks for its
+    /// plugins or ends.
+    pub(super) fn start_span(
+        &mut self,
+        project: &Project,
+        opts: &RenderOpts,
+        (sample_rate, frames): (u32, usize),
+        bell: Woken,
+    ) -> Result<SpanStart> {
+        let mut built = self.build_render_engine(project, sample_rate, opts)?;
+        let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
+        let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
+        devices.sort_unstable_by_key(|(id, _)| *id);
+        let BuiltEngine { engine, handle, live, latency, unchanged, slots, .. } = built;
+        let (span, waits) = span::sides(SpanParts {
+            sample_rate,
+            frames,
+            latency,
+            channels: opts.channels,
+            start: opts.start,
+            stops,
+            devices,
+            live,
+            settle: Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0)),
+            bell: self.clock.bell.bell(bell),
+        });
+        Ok(SpanStart { engine, handle, span, waits, slots, unchanged })
     }
 
     /// The running render makes the file of a bake into `target`: the bake
@@ -477,40 +573,23 @@ impl Session {
         Ok((format, quality, bits))
     }
 
-    /// The sample rate and the number of frames of a render, after the
-    /// checks of its range and of the size of the file.
-    fn render_extent(
-        &self,
-        project: &Project,
-        opts: &RenderOpts,
-        format: Format,
-        bits: u16,
-    ) -> Result<(u32, usize)> {
+    /// The sample rate and the number of frames of a span of `work`,
+    /// after the checks of its range.
+    fn span_extent(&self, project: &Project, opts: &RenderOpts, work: Work) -> Result<(u32, usize)> {
         let sample_rate = opts.sample_rate.unwrap_or(self.engine.stream.info.sample_rate);
         check_sample_rate(sample_rate)?;
         let end = opts.end.unwrap_or_else(|| project.end());
         if !opts.start.is_finite() || !end.is_finite() || !opts.tail.is_finite() {
-            bail!("a render needs a finite start, end and tail");
+            bail!("a {} needs a finite start, end and tail", work.noun());
         }
         if opts.tail > MAX_TAIL {
-            bail!("a render's tail is at most {MAX_TAIL} seconds, not {}", opts.tail);
+            bail!("a {}'s tail is at most {MAX_TAIL} seconds, not {}", work.noun(), opts.tail);
         }
         if end <= opts.start {
-            bail!(
-                "nothing to render between beat {} and beat {end}",
-                opts.start
-            );
+            bail!("nothing to {} between beat {} and beat {end}", work.verb(), opts.start);
         }
         let seconds = project.tempo_map().seconds_between(opts.start, end) + opts.tail.max(0.0);
-        let frames = (seconds * sample_rate as f64).ceil();
-        // A WAV file holds at most 4 GiB of samples.
-        let bytes = frames * f64::from(opts.channels.most()) * (bits / 8) as f64;
-        if (format == Format::Wav || format.lossy().is_some()) && bytes >= u32::MAX as f64 - 64.0 {
-            bail!(
-                "{seconds:.0} s at {sample_rate} Hz and {bits} bits is more than a WAV file can hold"
-            );
-        }
-        Ok((sample_rate, frames as usize))
+        Ok((sample_rate, (seconds * sample_rate as f64).ceil() as usize))
     }
 
     /// A private engine with its own instances of every device, plugins
@@ -548,6 +627,7 @@ impl Session {
         let unchanged = self.unchanged(project, mapper);
         Ok(BuiltEngine {
             unchanged,
+            slots: mapper.part_slots().iter().map(|(id, slot)| (*id, *slot)).collect(),
             latency: mapper.latency() as usize,
             mapper_states: mapper.state_main().clone(),
             mapper_devices: mapper.device_slots().clone(),
@@ -647,7 +727,7 @@ impl Session {
             return false;
         };
         let Polled { asked, progress, ended, late } = job.poll(self.clock.jobs.mode() == Mode::Stepped, self.clock.now);
-        self.warn_late(&late);
+        self.warn_late(&late, Work::Render);
         if let Some(progress) = progress {
             self.doc.emit(E::RenderProgress(progress));
         }

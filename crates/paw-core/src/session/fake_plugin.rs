@@ -1,10 +1,12 @@
-//! A fake plugin for the tests of the session: it takes a call on in its
-//! next block, as an LV2 plugin takes a property in its `run`, and tells
-//! whether a thread of its own works, as the sandbox does.
+//! Fake plugins for the tests of the session. `late` takes a call on in
+//! its next block, as an LV2 plugin takes a property in its `run`, and
+//! tells whether a thread of its own works, as the sandbox does. `slow`
+//! is silent until a thread of its own prepared its sound, as a plugin
+//! that loads a model is.
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use paw_engine::backend::{BackendChoice, BackendOptions};
 use paw_engine::device::{Controller, Device, DeviceFactory, DeviceInfo, Instance, Io, ParamInfo};
@@ -20,12 +22,14 @@ use super::{LoadCall, PresetLoad};
 
 /// What a call asks for, and what the plugin holds: a block copies the
 /// first to the second, as an LV2 plugin takes a property in its `run`.
-/// `busy` is what the plugin says of its own threads.
+/// `busy` is what the plugin says of its own threads. `work` is the count
+/// of looks of the main thread that the thread of `slow` still works for.
 #[derive(Clone, Default)]
-pub(super) struct Values {
+pub(crate) struct Values {
     pub asked: Arc<AtomicU8>,
     pub held: Arc<AtomicU8>,
     pub busy: Arc<AtomicBool>,
+    pub work: Arc<AtomicU32>,
 }
 
 struct LateDevice(Values);
@@ -79,8 +83,66 @@ impl DeviceFactory for Late {
     }
 }
 
+/// The device of `slow`: a saw wave once its thread prepared it, and
+/// silence before.
+struct SlowDevice {
+    work: Arc<AtomicU32>,
+    phase: u16,
+}
+
+impl Device for SlowDevice {
+    fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
+        if self.work.load(Ordering::Relaxed) > 0 {
+            return;
+        }
+        for (left, right) in io.left.iter_mut().zip(io.right.iter_mut()) {
+            self.phase = (self.phase + 1) % 100;
+            *left = f32::from(self.phase) / 200.0 - 0.25;
+            *right = -*left;
+        }
+    }
+    fn set_param(&mut self, _index: u32, _value: f32) {}
+}
+
+/// The controller of `slow`: each look at its threads is one step of
+/// their work.
+struct SlowController(Arc<AtomicU32>);
+
+impl Controller for SlowController {
+    fn params(&self) -> Vec<ParamInfo> {
+        Vec::new()
+    }
+    fn value(&self, _index: usize) -> Option<f64> {
+        None
+    }
+    fn save_state(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+    fn load_state(&mut self, _state: &[u8]) -> anyhow::Result<()> {
+        Ok(())
+    }
+    fn threads_working(&self) -> Option<bool> {
+        Some(self.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1)).is_ok())
+    }
+}
+
+/// A plugin that is silent until its thread prepared its sound (a fake).
+struct Slow(Values, DeviceInfo);
+
+impl DeviceFactory for Slow {
+    fn info(&self) -> &DeviceInfo {
+        &self.1
+    }
+    fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
+        Ok(Instance {
+            device: Box::new(SlowDevice { work: self.0.work.clone(), phase: 0 }),
+            controller: Some(Box::new(SlowController(self.0.work.clone()))),
+        })
+    }
+}
+
 /// A session on the stepped backend with one fake plugin on a part.
-pub(super) struct Setup {
+pub(crate) struct Setup {
     pub session: Session,
     pub id: Id,
     pub values: Values,
@@ -91,6 +153,8 @@ pub(super) fn registry(values: &Values) -> Registry {
     let mut registry = Registry::with_builtins();
     let info = DeviceInfo { kind: "late".into(), name: "Late".into(), ..Default::default() };
     registry.register(Rc::new(Late(values.clone(), info)));
+    let info = DeviceInfo { kind: "slow".into(), name: "Slow".into(), ..Default::default() };
+    registry.register(Rc::new(Slow(values.clone(), info)));
     registry
 }
 
@@ -101,10 +165,15 @@ pub(super) fn session_with(values: &Values) -> Session {
 }
 
 pub(super) fn setup() -> Setup {
+    setup_with("late")
+}
+
+/// A session on the stepped backend with the fake plugin `kind` on a part.
+pub(crate) fn setup_with(kind: &str) -> Setup {
     let values = Values::default();
     let mut session = session_with(&values);
     let part = session.doc.part_add(PartOpts::default()).unwrap();
-    let id = session.device_add(part, "late", Default::default()).unwrap();
+    let id = session.device_add(part, kind, Default::default()).unwrap();
     session.flush();
     session.checkpoint();
     Setup { session, id, values }

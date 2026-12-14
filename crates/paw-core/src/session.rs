@@ -110,7 +110,7 @@ mod midi_out;
 mod promote;
 mod readback;
 #[cfg(test)]
-mod fake_plugin;
+pub(crate) mod fake_plugin;
 mod save;
 mod export;
 pub(crate) use export::{ExportOpts, Exported};
@@ -428,6 +428,9 @@ pub(crate) struct Session {
 
     /// The render running on a thread of its own: session/render.rs.
     render_job: Option<render::Job>,
+    /// The measurements of the mix, whose threads ask the turn for their
+    /// plugins: session/render/span.rs.
+    spans: render::Spans,
     /// The bakes of freezes: session/freezing.rs.
     freezes: freezing::Freezes,
     /// The jobs of normalize and glue: session/clip_jobs.rs.
@@ -487,6 +490,7 @@ impl Session {
             files_there: Default::default(),
             row_hashes: Default::default(),
             render_job: None,
+            spans: Default::default(),
             freezes: Default::default(),
             clip_jobs: Default::default(),
             loads: Default::default(),

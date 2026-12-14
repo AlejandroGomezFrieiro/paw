@@ -1,0 +1,480 @@
+//! An offline span of the project: a private engine that plays from a
+//! start to an end on a thread of its own, as fast as it can. A render
+//! writes the span to a file, and a measurement measures it. Both play it
+//! here, so that both hear the same sound.
+//!
+//! The span has two sides. The thread side ([`Span`]) brings the engine to
+//! its first frame and plays it through. When the span has plugins, it
+//! asks the main thread ([`Ask`]) to wait until the threads of the plugins
+//! are ready, at the start and at each stop for a state lane's state. The
+//! main side ([`Waits`]) holds the devices of the span and answers each
+//! ask (ADR 0111).
+
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, bail};
+use paw_engine::{Engine, EngineHandle, Msg, backend};
+use paw_measure::Analyzer;
+use serde_json::Value;
+
+use super::Channels;
+use crate::clock::Agenda;
+use crate::model::Id;
+use crate::session::statelanes::{self, Settle, Settling, Stop};
+use crate::session::{SETTLE_BLOCKS, block_json, play_silence};
+use crate::sync::LiveDevices;
+
+/// Where a span is up to, shared with its thread.
+#[derive(Default)]
+pub(crate) struct Progress {
+    /// Fraction done, as the bits of an `f64`.
+    fraction: AtomicU64,
+    cancel: AtomicBool,
+    /// The file is being encoded by ffmpeg: `fraction` is now the encode's.
+    encoding: AtomicBool,
+}
+
+impl Progress {
+    pub(crate) fn set(&self, fraction: f64) {
+        self.fraction.store(fraction.to_bits(), Ordering::Relaxed);
+    }
+
+    pub(crate) fn get(&self) -> f64 {
+        f64::from_bits(self.fraction.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    /// From now, `fraction` is the encode's.
+    pub(super) fn set_encoding(&self) {
+        self.encoding.store(true, Ordering::Relaxed);
+    }
+
+    pub(super) fn stage(&self) -> &'static str {
+        if self.encoding.load(Ordering::Relaxed) {
+            "encoding"
+        } else {
+            "rendering"
+        }
+    }
+}
+
+/// What the thread of a span asks of the main thread, and waits for the
+/// answer of.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Ask {
+    /// The plugins are to be ready before the first frame.
+    Start,
+    /// The state of the stop of this number is to be given, and its plugin
+    /// ready.
+    Stop(usize),
+}
+
+/// The thread side of a span: what plays its engine through.
+pub(crate) struct Span {
+    pub(crate) sample_rate: u32,
+    pub(crate) frames: usize,
+    /// Frames the engine's output is late by, played and thrown away.
+    pub(super) latency: usize,
+    pub(super) channels: Channels,
+    /// The beat the span starts at.
+    pub(super) start: f64,
+    /// Whether a device of the span has a controller: a plugin that can
+    /// prepare in the background. The span then plays silent blocks and
+    /// asks the main thread for its plugins to be ready before it starts.
+    pub(super) plugins: bool,
+    /// The engine's frames (from the start, before the latency is played
+    /// away) where the span stops for the main thread to give a state;
+    /// the main thread is asked by a stop's number, and answers when the
+    /// plugin is ready.
+    pub(super) stops: Vec<u64>,
+    /// The thread drops it as it ends: the main thread then sees the
+    /// channel closed.
+    ask: Sender<Ask>,
+    answered: Receiver<()>,
+    /// Tells the main loop that the span asks for its plugins, or that it
+    /// ended.
+    bell: paw_engine::Bell,
+    pub(crate) progress: Arc<Progress>,
+    /// The engine's slot of each device of the span.
+    pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
+}
+
+/// What a span is made of, besides the channels between its two sides.
+pub(super) struct SpanParts {
+    pub(super) sample_rate: u32,
+    pub(super) frames: usize,
+    pub(super) latency: usize,
+    pub(super) channels: Channels,
+    pub(super) start: f64,
+    pub(super) stops: Vec<Stop>,
+    pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
+    pub(super) live: LiveDevices,
+    pub(super) settle: Duration,
+    pub(super) bell: paw_engine::Bell,
+}
+
+/// The two sides of a new span: the thread side, and the main side with
+/// the devices of the span.
+pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
+    let SpanParts { sample_rate, frames, latency, channels, start, stops, devices, live, settle, bell } = parts;
+    let (ask, asks) = std::sync::mpsc::channel();
+    let (answers, answered) = std::sync::mpsc::channel();
+    let span = Span {
+        sample_rate,
+        frames,
+        latency,
+        channels,
+        start,
+        plugins: live.values().any(|device| device.controller.is_some()),
+        stops: stops.iter().map(|stop| stop.frame).collect(),
+        ask,
+        answered,
+        bell,
+        progress: Arc::new(Progress::default()),
+        devices,
+    };
+    let waits = Waits { live: Some(live), stops, asks, answers, settling: None, settle, ran_out: false, end: None };
+    (span, waits)
+}
+
+/// What playing a span through found.
+pub(crate) struct Pass {
+    pub(super) peak: f32,
+    pub(super) nonfinite: u64,
+    /// Whether each frame had the same left and right sample.
+    pub(super) sides_equal: bool,
+    pub(super) elapsed: f64,
+    pub(super) processing: f64,
+    pub(super) blocks: Value,
+    pub(super) threads: u32,
+    /// Blocks of devices run, and slept through.
+    pub(super) device_blocks: (u64, u64),
+    /// Integrated loudness of what was played, when it was measured.
+    pub(super) loudness: Option<f64>,
+    /// The devices that the engine silenced, each with why: `panicked`
+    /// or `not_finite` (it put out NaN or infinity).
+    pub(super) silenced: Vec<(Id, &'static str)>,
+}
+
+/// What the sink of a span takes: the frames of one block of the engine,
+/// after the latency, on the left and the right.
+pub(crate) type Sink<'a> = dyn FnMut(&[f32], &[f32]) -> Result<()> + 'a;
+
+impl Span {
+    /// Bring the engine to its first frame, on the span's thread. Plugins
+    /// first play silent blocks, to begin what they prepare in the
+    /// background, and the main thread is asked to wait until they are
+    /// ready. A plugin that has loaded a model can then fade over to it as
+    /// it plays (TONE3000 takes about a third of a second): half a second
+    /// of silence, with the song stopped, lets it finish before the first
+    /// frame, so that each span starts the same.
+    pub(crate) fn start_playing(&self, engine: &mut Engine, handle: &mut EngineHandle) -> Result<()> {
+        if self.plugins {
+            play_silence(engine, SETTLE_BLOCKS);
+            self.wait_for(Ask::Start)?;
+            play_silence(engine, (self.sample_rate as usize / 2).div_ceil(paw_engine::MAX_BLOCK));
+        }
+        handle.send_while(Msg::Seek(self.start), engine);
+        handle.send_while(Msg::StatesHeld, engine);
+        handle.send_while(Msg::Play, engine);
+        Ok(())
+    }
+
+    /// Ask the main thread for `ask`, and wait for its answer: the plugins
+    /// are ready, or late.
+    fn wait_for(&self, ask: Ask) -> Result<()> {
+        let asked = self.ask.send(ask);
+        self.bell.ring();
+        if asked.is_err() {
+            return Ok(());
+        }
+        loop {
+            match self.answered.recv_timeout(Duration::from_millis(50)) {
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.progress.cancelled() {
+                        bail!("the render was cancelled");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Play the engine through from its first frame, and give each block
+    /// of its output (mono or stereo as the span says) to `sink`. Progress
+    /// goes from `span.0` to `span.1`. With `loudness`, the pass measures
+    /// the integrated loudness.
+    #[expect(clippy::disallowed_methods, reason = "the processor time of a render is a measure of work")]
+    #[expect(clippy::cast_possible_truncation, reason = "a block is at most 512 frames")]
+    #[expect(clippy::cast_precision_loss, reason = "a fraction of the frames")]
+    pub(crate) fn play(&self, engine: &mut Engine, loudness: bool, span: (f64, f64), sink: &mut Sink<'_>) -> Result<Pass> {
+        let frames = self.frames;
+        let mut left = vec![0.0f32; 512];
+        let mut right = vec![0.0f32; 512];
+        let mut peak = 0f32;
+        let mut nonfinite = 0u64;
+        let mut sides_equal = true;
+        let mut done = 0;
+        let began = Instant::now();
+        let mut processing = Duration::ZERO;
+        let mut analyzer = loudness.then(|| Analyzer::new(f64::from(self.sample_rate)));
+        let denormals = backend::NoDenormals::new();
+        let mut skip = self.latency;
+        let mut played = 0u64;
+        let mut stop = 0;
+        while done < frames {
+            if self.progress.cancelled() {
+                bail!("the render was cancelled");
+            }
+            while self.stops.get(stop).is_some_and(|&at| at <= played) {
+                if self.stops[stop] == played && played > 0 {
+                    self.wait_for(Ask::Stop(stop))?;
+                }
+                stop += 1;
+            }
+            let mut n = (frames - done + skip).min(left.len());
+            if let Some(&at) = self.stops.get(stop) {
+                n = n.min((at - played) as usize);
+            }
+            played += n as u64;
+            let block = Instant::now();
+            engine.process(&mut left[..n], &mut right[..n]);
+            processing += block.elapsed();
+            let skipped = skip.min(n);
+            skip -= skipped;
+            if self.channels == Channels::Mono {
+                for i in skipped..n {
+                    let mono = (left[i] + right[i]) * 0.5;
+                    left[i] = mono;
+                    right[i] = mono;
+                }
+            }
+            let (left, right) = (&left[skipped..n], &right[skipped..n]);
+            for (l, r) in left.iter().zip(right) {
+                peak = peak.max(l.abs()).max(r.abs());
+                nonfinite += u64::from(!l.is_finite()) + u64::from(!r.is_finite());
+                sides_equal &= l == r || l.to_bits() == r.to_bits();
+            }
+            if !left.is_empty() {
+                sink(left, right)?;
+            }
+            if let Some(analyzer) = &mut analyzer {
+                analyzer.push(left, right);
+            }
+            done += n - skipped;
+            self.progress.set(span.0 + (span.1 - span.0) * done as f64 / frames.max(1) as f64);
+        }
+        drop(denormals);
+        Ok(Pass {
+            peak,
+            nonfinite,
+            sides_equal,
+            elapsed: began.elapsed().as_secs_f64() * 1000.0,
+            processing: processing.as_secs_f64() * 1000.0,
+            blocks: block_json(&engine.shared().blocks.summary(), self.sample_rate),
+            threads: engine.shared().threads(),
+            device_blocks: engine.shared().device_blocks(),
+            loudness: analyzer.and_then(|a| a.finish().integrated),
+            silenced: silenced(engine, &self.devices),
+        })
+    }
+}
+
+/// The devices of `devices` that the engine silenced, each with why.
+fn silenced(engine: &Engine, devices: &[(Id, paw_engine::DeviceSlot)]) -> Vec<(Id, &'static str)> {
+    use paw_engine::guard::Fault;
+    devices
+        .iter()
+        .filter_map(|(id, slot)| {
+            let fault = engine.shared().fault(*slot, Fault::empty());
+            if fault.contains(Fault::PANICKED) {
+                Some((*id, "panicked"))
+            } else if fault.contains(Fault::NOT_FINITE) {
+                Some((*id, "not_finite"))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The main side of a span: its devices, and the answers to what its
+/// thread asks.
+pub(crate) struct Waits {
+    /// The main-thread side of the span's devices: kept here until its
+    /// engine is gone.
+    live: Option<LiveDevices>,
+    /// Where the span stops for a state lane's state that the main thread
+    /// gives (see `statelanes.rs`): the span's thread asks by the stop's
+    /// number, and is answered once the plugin is ready.
+    stops: Vec<Stop>,
+    asks: Receiver<Ask>,
+    answers: Sender<()>,
+    /// The stop being given, while the plugin gets ready; or the start,
+    /// while all the plugins get ready (no device).
+    settling: Option<(Option<Id>, Settle)>,
+    settle: Duration,
+    /// [`Self::run_out`] saw the thread close its channel: the span ended,
+    /// and the value of its job comes in a moment.
+    ran_out: bool,
+    /// Waits for the value of the span's job after its thread closed the
+    /// channel, for an owner that does not take the value itself.
+    end: Option<Box<dyn Fn()>>,
+}
+
+impl Waits {
+    /// Serve what the thread asks until it ends, and give the plugins that
+    /// were late. Blocks on the channel of the thread: the thread closes
+    /// it as it ends. While plugins get ready, it looks at them on each
+    /// frame tick.
+    pub(crate) fn run_out(&mut self) -> Vec<Id> {
+        let mut late = Vec::new();
+        loop {
+            let ask = match &self.settling {
+                Some(_) => self.asks.recv_timeout(crate::session::upkeep::FRAME),
+                None => self.asks.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match ask {
+                Ok(ask) => late.extend(self.serve_ask(ask)),
+                Err(RecvTimeoutError::Timeout) => late.extend(self.look_at_settling()),
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.ran_out = true;
+                    return late;
+                }
+            }
+        }
+    }
+
+    /// Take what the thread asked, and answer it once the plugins are
+    /// ready. Never waits. Gives whether the thread asked, and the plugins
+    /// that were late.
+    pub(super) fn serve(&mut self) -> (bool, Vec<Id>) {
+        if self.settling.is_none()
+            && let Ok(ask) = self.asks.try_recv()
+        {
+            return (true, self.serve_ask(ask));
+        }
+        (false, self.look_at_settling())
+    }
+
+    /// Whether plugins get ready: the loop looks at them on the frame tick.
+    pub(super) fn is_settling(&self) -> bool {
+        self.settling.is_some()
+    }
+
+    /// Whether [`Self::run_out`] saw the end of the thread.
+    pub(super) fn ran_out(&self) -> bool {
+        self.ran_out
+    }
+
+    /// The main-thread side of the span's devices, once its engine is gone.
+    pub(crate) fn take_live(&mut self) -> Option<LiveDevices> {
+        self.live.take()
+    }
+
+    /// Give the wait for the value of the span's job: the turn on the
+    /// manual clock waits for it after the thread ends.
+    pub(crate) fn set_end(&mut self, end: impl Fn() + 'static) {
+        self.end = Some(Box::new(end));
+    }
+
+    /// Begin what the thread asks: give a stop's state, and wait for the
+    /// plugins to be ready. Gives the plugins that were late.
+    fn serve_ask(&mut self, ask: Ask) -> Vec<Id> {
+        let Some(live) = self.live.as_mut() else {
+            let _ = self.answers.send(());
+            return Vec::new();
+        };
+        match ask {
+            Ask::Start => self.settling = Some((None, Settle::new(self.settle))),
+            Ask::Stop(at) => match self.stops.get(at).and_then(|stop| Some((stop, live.get_mut(&stop.device)?))) {
+                Some((stop, device)) => {
+                    let _ = statelanes::give(device, &stop.state);
+                    self.settling = Some((Some(stop.device), Settle::new(self.settle)));
+                }
+                None => {
+                    let _ = self.answers.send(());
+                }
+            },
+        }
+        self.look_at_settling()
+    }
+
+    /// Look once at the plugins that the span waits for, and answer its
+    /// thread when they are ready or late. Gives the plugins that were late.
+    fn look_at_settling(&mut self) -> Vec<Id> {
+        let (Some(live), Some((device, settle))) = (self.live.as_mut(), self.settling.as_mut()) else {
+            return Vec::new();
+        };
+        let late = match settle.look(live, device.as_ref().map(std::slice::from_ref)) {
+            Settling::Working => return Vec::new(),
+            Settling::Ready => Vec::new(),
+            Settling::Late(late) => late,
+        };
+        self.settling = None;
+        let _ = self.answers.send(());
+        late
+    }
+}
+
+/// The spans of the session that are not its render (the measurements):
+/// the turn serves what their threads ask. Each owner keeps its span's
+/// main side, and the session forgets a span once its owner drops it.
+#[derive(Default)]
+pub(crate) struct Spans(Vec<Weak<RefCell<Waits>>>);
+
+impl Spans {
+    pub(crate) fn add(&mut self, waits: &Rc<RefCell<Waits>>) {
+        self.0.push(Rc::downgrade(waits));
+    }
+
+    /// Serve the asks of each span. With `stepped` jobs each span runs out
+    /// here, and the turn waits for the value of its job. Gives whether a
+    /// thread asked or ended, and the plugins that were late.
+    pub(super) fn poll(&mut self, stepped: bool) -> (bool, Vec<Id>) {
+        self.0.retain(|waits| waits.strong_count() > 0);
+        let mut news = false;
+        let mut late = Vec::new();
+        for waits in self.0.iter().filter_map(Weak::upgrade) {
+            let mut waits = waits.borrow_mut();
+            if waits.ran_out {
+                continue;
+            }
+            if stepped {
+                late.extend(waits.run_out());
+                if let Some(end) = &waits.end {
+                    end();
+                }
+                news = true;
+            } else {
+                let (asked, was_late) = waits.serve();
+                news |= asked;
+                late.extend(was_late);
+            }
+        }
+        (news, late)
+    }
+
+    /// What the spans leave for the loop: a tick while plugins get ready;
+    /// with `stepped` jobs, a turn to run out each span.
+    pub(super) fn agenda(&self, stepped: bool) -> Agenda {
+        let running = || self.0.iter().filter_map(Weak::upgrade).filter(|waits| !waits.borrow().ran_out);
+        if stepped {
+            return Agenda { ready: running().next().is_some(), ..Agenda::default() };
+        }
+        let settling = running().any(|waits| waits.borrow().is_settling());
+        Agenda { tick: settling.then_some(crate::session::upkeep::FRAME), ..Agenda::default() }
+    }
+}
