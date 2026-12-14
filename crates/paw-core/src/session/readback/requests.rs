@@ -3,7 +3,7 @@
 //! look the count of blocks, the `loaded` id of each device in the project
 //! and the live devices, and keeps the states that a look finds.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use paw_engine::device::BUSY;
 
@@ -80,11 +80,11 @@ enum Look {
 #[derive(Default)]
 pub(in crate::session) struct Readbacks {
     /// The requests that the session looks at.
-    active: HashMap<Id, Readback>,
+    active: BTreeMap<Id, Readback>,
     /// The requests whose step was left (an undo) before the plugin showed
     /// the new state. When the undo tree comes back to that step (a redo),
     /// the session asks the plugin again.
-    left: HashMap<Id, Readback>,
+    left: BTreeMap<Id, Readback>,
     /// The devices that do not know the call [`BUSY`].
     no_busy: HashSet<Id>,
     /// The last load id given ([`Readbacks::next_load_id`]).
