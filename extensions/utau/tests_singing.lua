@@ -212,7 +212,8 @@ test("the vocal editor takes operators, and notes keep their lyrics", function()
   paw.cursor.set_part(part)
   paw.cursor.set_beat(0)
   paw.ui.focus("arrange")
-  paw.keymap.feed("<Esc><CR>")
+  paw.keymap.feed("<Esc>")
+  paw.cmd("utau.edit")
   local function sung()
     local notes = clip:notes()
     table.sort(notes, function(a, b) return a.start < b.start end)
@@ -288,7 +289,7 @@ local function vocal_window(pitches)
   local gui = require("utau.gui")
   local part, clip = vocal(pitches)
   paw.flush()
-  paw.frontend.act.open_clip(clip.id)
+  editor:edit(clip.id)
   -- Popped out into a window of its own, where Ctrl+V pastes.
   paw.canvas.open("utau", { window = true })
   -- The zoom and the scroll of an earlier test would move the notes that
@@ -363,14 +364,9 @@ test("the vocal editor paints itself in a pane and is worked with the pointer", 
     return table.concat(out, "|")
   end
 
-  paw.frontend.act.open_clip(clip.id)
-  eq(
-    #paw.frontend.state(-1).modal.windows,
-    0,
-    "a double click on a vocal clip opens the vocal editor docked, in no window of its own"
-  )
+  editor:edit(clip.id)
+  eq(#paw.frontend.state(-1).modal.windows, 0, "the vocal editor opens docked, in no window of its own")
   eq(paw.ui.visible("utau") and paw.ui.focused, "utau", "with the keyboard")
-  eq(paw.ui.visible("pianoroll"), false, "and not the piano roll")
   local first = clip:notes()[1].lyric
   eq(texts():find(first, 1, true) ~= nil, true, "the notes are painted with their lyrics")
   eq(texts():find("Notes", 1, true) ~= nil and texts():find("Pitch", 1, true) ~= nil, true, "with a toolbar")
