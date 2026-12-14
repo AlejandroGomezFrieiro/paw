@@ -10,7 +10,7 @@ local ffi = require("ffi")
 local utau = require("utau")
 local proto = require("utau.proto")
 
-paw.option.define("utau_audition", true) -- hear notes as they are placed in the piano roll
+paw.option.define("utau_audition", true) -- gh in the piano roll sings the note under the cursor
 
 local M = { request = 0, pending = {}, last = 0, heard = {} }
 

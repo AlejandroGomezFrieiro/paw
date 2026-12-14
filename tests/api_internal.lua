@@ -98,7 +98,7 @@ test("no bundled extension requires or reads an internal module", function()
   end
   table.sort(found)
   eq(table.concat(found, "\n"), "", "extensions use the public forms")
-  eq(scanned["extensions/utau/lua/utau/editor.lua"], true, "the scan reads the files of the extensions")
+  eq(scanned["extensions/utau/lua/utau/commands.lua"], true, "the scan reads the files of the extensions")
 end)
 
 test("paw.cmdline.ran records a line for @: and for the history of the command line", function()
