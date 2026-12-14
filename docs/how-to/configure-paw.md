@@ -100,7 +100,7 @@ The details are in [Windows, buffers and tabs](../reference/windows.md#layouts).
   extensions, and it loads the bundled extensions. To try it, start
   `paw --config config` in the source tree.
 - [extensions/utau](../../extensions/utau) is a larger extension, with song
-  synthesis by the engines of OpenUtau, a vocal editor and a lyric sheet.
+  synthesis by the engines of OpenUtau, sung in the piano roll.
 
 ## See also
 

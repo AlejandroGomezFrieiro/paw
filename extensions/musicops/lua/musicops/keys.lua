@@ -1,8 +1,8 @@
--- The keys of musicops: operators under `gz`, the phrase text objects and
--- motions of the vocal editor, the key commands, and the scale lock. The
--- piano roll's text objects (`ip`, `ic` and the rest) are paw's own.
+-- The keys of musicops: operators under `gz`,
+-- the key commands, and the scale lock. The piano roll's text objects
+-- (`ip`, `ic` and the rest) are paw's own.
 --
--- Operators act in the piano roll and the vocal editor on the notes of the
+-- Operators act in the piano roll on the notes of the
 -- region (as `d` and `>` do), and in the arrange view on the notes of the
 -- MIDI clips the region reaches. A count typed in visual mode before the
 -- operator sets its amount (`v3gzk` is up three scale steps); with a motion
@@ -14,9 +14,8 @@ local EPS = 1e-9
 
 local M = {}
 
-local NOTES = { "pianoroll", "utau" } -- views that edit one clip's notes
-local ALL = { "pianoroll", "utau", "arrange" }
-local POLY = { "pianoroll", "arrange" } -- not the vocal editor: one voice, and lyrics
+local NOTES = { "pianoroll" } -- views that edit one clip's notes
+local ALL = { "pianoroll", "arrange" }
 
 -- Targets ---------------------------------------------------------------------
 
@@ -217,7 +216,7 @@ end)
 op(
   "gzs",
   "Strum chords upwards",
-  POLY,
+  ALL,
   function(notes, amount)
     return mo.strum(notes, { step = pct(amount) or opt("strum"), dir = "up", tolerance = opt("together") })
   end
@@ -225,7 +224,7 @@ op(
 op(
   "gzS",
   "Strum chords downwards",
-  POLY,
+  ALL,
   function(notes, amount)
     return mo.strum(notes, { step = pct(amount) or opt("strum"), dir = "down", tolerance = opt("together") })
   end
@@ -234,7 +233,7 @@ for lhs, mode in pairs({ gzp = "up", gzP = "down", gzb = "updown", gzB = "played
   op(
     lhs,
     "Arpeggiate chords " .. (mode == "played" and "as played" or mode),
-    POLY,
+    ALL,
     function(notes, amount)
       return mo.arpeggiate(notes, {
         mode = mode,
@@ -283,29 +282,29 @@ op(
     })
   end
 )
-op("gz>", "Crescendo", POLY, function(notes, amount) return mo.crescendo(notes, { amount = amount or opt("ramp") }) end)
+op("gz>", "Crescendo", ALL, function(notes, amount) return mo.crescendo(notes, { amount = amount or opt("ramp") }) end)
 op(
   "gz<lt>",
   "Diminuendo",
-  POLY,
+  ALL,
   function(notes, amount) return mo.diminuendo(notes, { amount = amount or opt("ramp") }) end
 )
 op(
   "gzc",
   "Compress velocities towards their average",
-  POLY,
+  ALL,
   function(notes, amount) return mo.compress(notes, { ratio = pct(amount) or opt("compress") }) end
 )
 op(
   "gzv",
   "Even out velocities: all the average, or the count",
-  POLY,
+  ALL,
   function(notes, amount) return mo.set_velocity(notes, { velocity = amount }) end
 )
 op(
   "gze",
   "Accent the notes on the beat",
-  POLY,
+  ALL,
   function(notes, amount) return mo.accent(notes, { amount = amount or opt("accent"), grid = 1 }) end
 )
 op("gzr", "Reverse in time", ALL, function(notes) return mo.reverse(notes) end)
@@ -314,14 +313,14 @@ op("gzD", "Half time: half as fast", ALL, function(notes) return mo.half_time(no
 op(
   "gzu",
   "Invert chords upwards",
-  POLY,
+  ALL,
   function(notes, amount) return mo.invert(notes, { dir = 1, times = amount or 1, tolerance = opt("together") }) end,
   true
 )
 op(
   "gzU",
   "Invert chords downwards",
-  POLY,
+  ALL,
   function(notes, amount) return mo.invert(notes, { dir = -1, times = amount or 1, tolerance = opt("together") }) end,
   true
 )
@@ -356,96 +355,18 @@ op(
 op(
   "gzo",
   "Double an octave up",
-  POLY,
+  ALL,
   function(notes, amount) return mo.add_octave(notes, { by = 12 * (amount or 1) }) end,
   true
 )
 op(
   "gzO",
   "Double an octave down",
-  POLY,
+  ALL,
   function(notes, amount) return mo.add_octave(notes, { by = -12 * (amount or 1) }) end,
   true
 )
 op("gzx", "Remove overlapping notes of a pitch", ALL, function(notes) return mo.remove_overlaps(notes) end)
-
--- Text objects and motions ------------------------------------------------------------
-
-local function phrases(clip) return mo.phrases(clip:notes(), paw.opt.phrase_rest) end
-
---- The phrase at the cursor (or the next one, from a rest) and `count - 1`
---- more; with `around` up to where the phrase after them starts.
-function M.phrase_region(view, count, around)
-  local clip, v = M.view_clip(view)
-  if not clip then return end
-  local list = phrases(clip)
-  if #list == 0 then return end
-  local first = #list
-  local pitch, beat = v.grid.get()
-  for i, p in ipairs(list) do
-    if beat < p.finish - EPS then
-      first = i
-      break
-    end
-  end
-  local last = math.min(#list, first + (count or 1) - 1)
-  local c0, c1 = list[first].start, list[last].finish
-  if around then c1 = list[last + 1] and list[last + 1].start or math.max(c1, clip.length) end
-  return { view = view, kind = "char", r0 = pitch, r1 = pitch, c0 = c0, c1 = c1 }
-end
-
---- Go to the start of the next (`dir` 1) or previous (-1) phrase.
-function M.phrase_motion(view, dir, count)
-  local clip, v = M.view_clip(view)
-  if not clip then return end
-  local list = phrases(clip)
-  local pitch, beat = v.grid.get()
-  for _ = 1, count or 1 do
-    local found
-    if dir > 0 then
-      for _, p in ipairs(list) do
-        if p.start > beat + EPS then
-          found = p
-          break
-        end
-      end
-    else
-      for i = #list, 1, -1 do
-        if list[i].start < beat - EPS then
-          found = list[i]
-          break
-        end
-      end
-    end
-    if not found then
-      beat = dir > 0 and clip.length or 0
-      break
-    end
-    pitch, beat = found.notes[1].pitch, found.start
-  end
-  v.grid.set(pitch, beat)
-end
-
--- The vocal editor's phrases; the piano roll has paw's own (`ip`, `)f` `(f`).
-for _, view in ipairs({ "utau" }) do
-  local function object(lhs, fn, desc) keymap.textobject(lhs, fn, { view = view, desc = desc }) end
-  object(
-    "ip",
-    function(ctx) return M.phrase_region(view, ctx.count, false) end,
-    "The phrase: notes with no long rest between them"
-  )
-  object("ap", function(ctx) return M.phrase_region(view, ctx.count, true) end, "The phrase and the rest after it")
-  keymap.set(
-    ")f",
-    function(ctx) M.phrase_motion(view, 1, ctx.count) end,
-    { view = view, motion = true, jump = true, desc = "Next phrase" }
-  )
-  keymap.set(
-    "(f",
-    function(ctx) M.phrase_motion(view, -1, ctx.count) end,
-    { view = view, motion = true, jump = true, desc = "Start of this phrase, or the previous one" }
-  )
-end
 
 -- Key and scale -----------------------------------------------------------------------
 
@@ -577,8 +498,7 @@ end, { desc = "Apply a musicops function to the clip being edited: `musicops.app
 --
 -- With `musicops_scale_lock` on, the piano roll's insert-mode keys enter the
 -- nearest pitch of the key, and `<C-a>` `<C-x>` move notes by scale steps in
--- the piano roll (normal and visual mode) and the vocal editor (visual
--- mode). These replace the runtime's mappings and hand back to them while
+-- the piano roll (normal and visual mode). These replace the runtime's mappings and hand back to them while
 -- the lock is off.
 
 paw.state.musicops_originals = paw.state.musicops_originals or {}
@@ -609,8 +529,7 @@ end
 
 local function locked() return paw.opt.musicops_scale_lock end
 
---- Put the scale-lock mappings in place over the runtime's (and the vocal
---- editor's, which may be loaded later: this runs again when a view is focused).
+--- Put the scale-lock mappings in place over the runtime's.
 function M.install_locks()
   -- Insert mode drawing: the note being drawn moves by steps of the scale.
   for lhs, dir in pairs({ ["+"] = 1, ["<C-a>"] = 1, ["-"] = -1, ["<C-x>"] = -1 }) do
@@ -663,12 +582,5 @@ function M.install_locks()
 end
 
 M.install_locks()
-paw.on("view.focused", function()
-  local m = nil
-  for _, map in ipairs(keymap.list("x", "utau")) do
-    if map.scope == "utau" and map.lhs == "<C-a>" then m = map end
-  end
-  if m and not m.musicops then M.install_locks() end
-end)
 
 return M

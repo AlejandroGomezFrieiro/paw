@@ -104,14 +104,13 @@ and it does the same in the mixer and the panel. `A` already added a point
 of automation at the cursor in every view that had it.
 
 `=` is only an operator. It snaps in the arrange view and the piano roll,
-it plays the score as written, and it puts a curve back in the vocal editor
-(`=in`, `==`). `c` types a value, and `x` puts a setting back to its
+it plays the score as written. `c` types a value, and `x` puts a setting back to its
 default.
 
 ### Sections, windows and the local leader
 
 `))` `((` go between sections, and `)s` `(s` stay the parts of a group.
-`)p` `(p` go through the phonemes of the vocal editor, and `)f` `(f` go by
+`)p` `(p` go through the phonemes of a sung clip in the piano roll, and `)f` `(f` go by
 phrase in a score.
 
 ### Lists on `(` and `)`
@@ -167,8 +166,8 @@ domain, e.g., `<Space>n` for notation and `<Space>u` for utau.
 ## Escape never leaves
 
 `Esc` cancels and stays, so the keys that you type after it go where you
-expect. Before the rule, the piano roll, the drum grid, the virtual inputs,
-the vocal editor and the doctor left or closed on `Esc`. The mix report,
+expect. Before the rule, the piano roll, the drum grid, the virtual inputs
+and the doctor left or closed on `Esc`. The mix report,
 the undo tree and the lists of sections did the same in a window of their
 own. Now `Ctrl-w p` returns, and `q` closes a page.
 

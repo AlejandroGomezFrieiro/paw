@@ -15,10 +15,6 @@ vocal:add_clip({ start = 0, length = 4, notes = {
 paw.render("vocal.wav")   -- waits until every phrase is sung at final quality
 ```
 
-![A vocal part added to the demo song with :part.add vocal, its singer chosen with \Vs and its phonemizer with :utau.phonemizer, the melody pasted in, lyrics typed in romaji with :utau.lyrics and made kana with :utau.batch. The phrases turn green as the engine sings them](images/tui-utau.gif)
-
-![The vocal editor on the sung melody: the phonemes under the notes, ~ puts a vibrato on the long note, \]e and } raise its dynamics, r sings it again, and Space pressed twice plays it](images/tui-utau-editor.gif)
-
 ## Try it
 
 1. Start paw with the extension (see [How to enable the
@@ -79,18 +75,17 @@ When the file of the device changes, paw loads it again
   syllables of a word (`twin-kle lit-tle star`). Each syllable goes to a
   note, and `\L` shows the lyric sheet of the clip. See [Syllables and the
   lyric sheet](../../docs/reference/piano-roll.md#syllables-and-the-lyric-sheet).
-- For one note in the old vocal editor (`:utau.edit`), press `c` and type
-  the lyric. `Tab` goes to the next note.
-- For many notes, type `:utau.lyrics` and the words, from the cursor on, or
-  paste several words at `c`.
-- From a text file, type `:utau.lyrics_file <path>`.
-- To change romaji to kana, type `:utau.batch romaji_to_hiragana`.
+- For one note, press `c` in the piano roll and type the lyric.
+- For many notes, type `:lyrics` and the words, or press `\L` and edit the
+  sheet as text.
+- To change romaji to kana, put the cursor on the clip in the arrange view
+  and type `:utau.batch romaji_to_hiragana`.
 
 ### How to shape the voice
 
 - To switch vibrato on a note, press `~` in the piano roll.
-- To choose the curve under the notes, press `)e` or `(e`, and to raise or
-  lower it at the cursor, press `}` or `{`.
+- To draw a curve of the voice under the notes, press `\l` in the piano
+  roll, choose `pitd` or `dyn`, and edit it in its lane.
 - To apply a tuning preset, type `:utau.preset` and choose one.
 
 ### How to add a harmony or a double
@@ -121,11 +116,11 @@ A vocal part is a kind of part (`paw.part_kinds`).
 - `<localleader>Vs` (`:utau.singer`) chooses its singer from a list.
 - The header shows `V` before the name of the part. `K` and the header in
   the graphical window tell who sings.
-- Enter on a clip of a vocal part opens the piano roll, with the rows and
+- Enter, or a double click in the graphical window, on a clip of a vocal part opens the piano roll, with the rows and
   the keys of the singer (see [The piano roll](#the-piano-roll)). The roll
   opens in the same window, and `Ctrl-^` shows the arrange view again. With
   `paw.opt.roll_open = "split"`, it opens in a window of its own beside the
-  arrange view. `:utau.edit` opens the old vocal editor.
+  arrange view.
 - In insert mode of the arrange view (`i`), `u` inserts a vocal clip at
   the cursor, and Enter after it opens it in the piano roll. On a part that
   is not a vocal part, `u` tells you so and inserts nothing. See [Insert
@@ -141,80 +136,11 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
 | `<Space>ut` | `utau.part` | adds a vocal part |
 | `<Space>uv` | `utau.voice` | makes the part at the cursor a vocal part |
 | `<Space>us` | `utau.singer` | chooses the singer of the vocal part |
-| `<Space>ue` | `utau.edit` | opens the clip under the cursor in the vocal editor |
-| `<Space>ul` | `utau.sheet` | shows or hides the lyric sheet |
+| `<Space>ul` | `lyrics` | opens the lyric sheet of the clip under the cursor |
 | `<Space>ur` | `utau.render` | renders the vocal part again |
 | `<Space>uf` `<Space>uF` | `utau.freeze`, `utau.unfreeze` | freezes the vocal part, or sings it again |
 | `<Space>uo` | `utau.openutau` | opens the vocal parts in OpenUtau |
 | `<Space>ui` | `utau.status` | tells what the singing engine does |
-
-### The vocal editor
-
-`:utau.edit` and `<Space>ue` open the vocal editor of the extension, which
-has these keys.
-
-| Keys | Effect |
-| --- | --- |
-| `h` `l` | go to the next line of the song's note grid, or the line before. The lines start at the bars of the song, also in a clip that starts between two lines. From a place between two lines, the first step goes to the line next to it |
-| `j` `k`, `<C-d>` `<C-u>` | move the cursor a semitone, an octave |
-| `w` `b`, `Tab` `S-Tab`, `0` `$`, `W` `B` | go to the next and previous note, the start and end of the clip, and the next and previous bar of the song. A note or a clip that starts between two lines puts the cursor there: it shows as one column in its own color, and the status line gives how far it is after the line (`grid 1/16 · +.06`) |
-| `d` `y` `>` `<` `gl` with a motion, `in` `ib` `ic`, or a selection (`v` `V` `<C-v>`) | delete, yank, move or loop notes, as in the piano roll. The notes keep their lyrics and tuning |
-| `p` `P` | paste after the note, or at the cursor |
-| `/` | finds a note by its lyric. `n` and `N` continue |
-| `i` `x` | add a note, or remove the note (`x` and `Del` remove the selected notes, if any) |
-| `I` | step input from a MIDI controller: each key adds a note at the cursor, `2 * note_grid` long, with the default lyric, and the cursor goes to its end. A chord enters its highest note, because a voice sings one note at a time. `<Space>` rests one step, `<BS>` takes the last note back, `Esc` ends, and `u` takes back the whole insert. The controls of `:step.learn` work (`rest`, `back`, `dur.8`), and nothing enters while the song plays |
-| `c`, `Enter` | type the lyric of the note. The first key replaces the lyric, `Tab` keeps it and goes to the next note, `S-Tab` goes to the previous note, `Enter` keeps the lyric, and `Esc` drops it. Several pasted words fill the notes from this note on |
-| `+` `-` (`C-a` `C-x` with a count), `A-l` `A-h`, `H` `L` | move the selected notes (or the note under the cursor) up and down a semitone, make them longer and shorter, and move them |
-| `gA`, `ip` `ap` | select every note, and use the phrase as a text object (`yip`, `vap`) |
-| `<C-c>`, `d` `x` | copy the selected notes (or the note) and cut them, and `p` `P` paste them with their pitches |
-| `)e` `(e`, `:utau.curve <abbr>` | the curve under the notes: next, previous, by name |
-| `}` `{` | raise or lower that curve at the cursor (the pitch by 10 cents, the others by their own step, and a count multiplies) |
-| `=` | an operator that resets that curve to its default over what it covers, as in `=in` under the note, `==` in the full clip, and `=` on a selection |
-| `(p` `)p` | choose the previous or next phoneme (in the phoneme row and the bottom line) |
-| `[` `]` | make that phoneme start 5 ticks earlier or later |
-| `grp`, `gR` | type the phoneme to sing in its place, or restore it from the voicebank |
-| `~`, `:utau.note key=value ...` | turn vibrato on or off, and set properties of the selected notes, such as `tuning`, `vibrato=on`, `length` `period` `depth` `in` `out` `shift` `drift` `volume`, `po` (phonemizer, `default` for the part's), `transition=default`, and any expression (`vel=120`) |
-| `<Space><Space>`, `gh` | play from the cursor or stop, and hear the note under the cursor |
-| `S`, `s`, `r` | choose the singer, show the lyric sheet, render again |
-| `Esc`, `<C-w>p`, `<C-w>c` | forget the selection (the editor stays), return to the window before, and close the editor |
-
-- The selection is the same in both frontends. It is the notes in a visual
-  selection while there is one, and otherwise the notes chosen with the pointer.
-  Each key above that says "selected" acts on the selection, or on the note under the
-  cursor when nothing is selected.
-- In visual mode, `v` then `m` on a note makes a set of that note, and `m` on
-  other notes adds them or takes them out. `Backspace`, `,`, `)m` and `(m`
-  change the set, and `d` and the keys that say "selected" act on each note of
-  the set in one undo step.
-- When the engine runs and the part has a singer, you hear notes when you
-  place or click them, with the voice of the part, and otherwise you hear a soft
-  tone. `paw.opt.utau_audition = false` stops the sound.
-- While the transport plays, the editor scrolls to keep the
-  playhead in view.
-
-The editor shows the following:
-
-- the lyric of each note, and in the row under it the phonemes that the engine made (red when the
-  voicebank does not have one, orange when changed here)
-- the state of each phrase in the ruler (gray pending, yellow rendering,
-  blue draft, green final, red error)
-- the sung pitch as a white line across the rows (`▔`, `─` and `▁` for the
-  upper, middle and lower third of a semitone), and the bends that you drew, as orange dots
-- under the notes, the chosen curve in cells (`paw.opt.curve_glyphs`), with
-  its value at the cursor
-
-In a terminal that shows pictures (`buf:strip`, see [Pictures in the
-terminal](../../docs/reference/pictures.md)), the pitch and the curve are lines in pixels
-under the notes. Orange is the pitch of each note, with its transition from the
-note before, its vibrato (a vibrato of 25 cents shows), and your bends,
-and white is the pitch that the engine sang. The curve has the area under it,
-and the notes, lyrics, cursor and playhead stay cells over the lines. `:set
-graphics!` returns to cells.
-
-The lyric sheet (`s`, `:utau.sheet`) shows the lyrics of the clip, one
-line for each phrase, with the sung note lit. `c` types a line again, and
-the words go to its notes in order, and `K` splits Japanese into one kana for
-each note.
 
 ### The piano roll
 
@@ -267,14 +193,10 @@ extension gives each its own:
 | --- | --- |
 | `utau.part [singer]`, `utau.voice` | adds a vocal part, or makes the cursor part a vocal part |
 | `utau.singer [name]`, `utau.phonemizer`, `utau.renderer`, `utau.resampler`, `utau.color` | the voice of the part |
-| `utau.edit`, `utau.sheet` | opens the vocal editor, or the lyric sheet |
-| `utau.lyric <text>`, `utau.lyrics <words...>`, `utau.lyrics_file <path>` | set the lyric of a note, of the notes from the cursor on, or from a text file |
-| `utau.vibrato`, `utau.tuning <cents>`, `utau.bend <cents>`, `utau.flatten` | properties and pitch of each note |
-| `utau.batch [name]` | batch edits: `romaji_to_hiragana`, `kana_to_romaji`, `vcv_to_cv`, `remove_tone_suffix`, `remove_hint`, `dash_to_plus`, `lowercase`, `replace find=a replace=b`, `reset_pitch`, `clear_vibrato`, `vibrato_long`, `reset_exp`, `reset_phonemes`, `reset_po`, `reset_all`, `fix_overlap`, `fill_gaps`. `note=1` for the note under the cursor only |
+| `utau.batch [name]` | batch edits: `romaji_to_hiragana`, `kana_to_romaji`, `vcv_to_cv`, `remove_tone_suffix`, `remove_hint`, `dash_to_plus`, `lowercase`, `replace find=a replace=b`, `reset_pitch`, `clear_vibrato`, `vibrato_long`, `reset_exp`, `reset_phonemes`, `reset_po`, `reset_all`, `fix_overlap`, `fill_gaps` on the vocal clip under the cursor |
 | `utau.preset [name]` | tuning presets: breath at phrase starts, soft endings, swells, tension on high notes, overshoot and preparation on leaps, crisp consonants, vibrato styles, raspy, scream, growl, vocal fry, reset |
 | `utau.import <file>` | an OpenUtau `.ustx`, UTAU `.ust`, VOCALOID `.vsqx`, Synthesizer V `.svp`, MIDI or MusicXML file as vocal parts, read by the code of OpenUtau |
 | `utau.render`, `utau.restart`, `utau.status` | renders a part again, starts the engine again, or shows what the engine does |
-| `utau.inspector` | shows or hides the note inspector in the window of the vocal editor |
 
 ### Commands of parts, files and the engine
 
@@ -287,9 +209,9 @@ extension gives each its own:
 | `utau.install <archive or folder>`, `utau.singers` | installs a voicebank (zip, rar, 7z, uar, a folder), a Vogen singer (`.vogeon`) or a dependency package (`.oudep`). `utau.singers` lists the installed singers, so that you can choose one for the part |
 | `utau.harmony [3up\|3down\|5up\|4down\|6down\|8up\|8down] [key=Dm] [preset=name]`, `utau.double [take=2]` | make a part under this one that sings a harmony in the key, or doubles it |
 | `utau.ai_pitch [on\|off]` | starts AI pitch, where the pitch model of the renderer sings and paw adds the drawn pitch to it |
-| `utau.retake [new\|prev\|next\|info] [kind=timbre] [note=1] [whole=1]` | a new AI pitch (or timbre) take of the phrases of the clip, or of the note under the cursor of the editor. The command also steps between takes |
+| `utau.retake [new\|prev\|next\|info] [kind=timbre] [whole=1]` | a new AI pitch (or timbre) take of the phrases of the vocal clip under the cursor. The command also steps between takes |
 | `utau.timing [take]` | makes a timing take, which humanizes the starts of the notes by up to 18 ticks, the same for the same take. `0` removes it |
-| `utau.curve [abbr] [off=1]` | shows a curve under the notes of the editor. A curve of the renderer (energy, voice color blends, and other) first gets the lane of a device slot `x1` to `x8`. With no name, the command lists the curves |
+| `utau.curve [abbr] [off=1]` | gives the vocal part a curve of the renderer (energy, voice color blends, and other) as the lane of a device slot `x1` to `x8`, and `off=1` takes it away. With no name, the command lists the curves. `\l` in the piano roll shows the lane |
 | `utau.unison <voices> [spacing= pitch= timing= level=]`, `utau.shift <semitones> [cents=]` | `utau.unison` sings with several voices, and `utau.shift` sings higher or lower without a move of the notes |
 
 - Export and import go through the engine. `paw-utau-engine --export`
@@ -324,25 +246,6 @@ extension gives each its own:
   engine, and its cache keeps the takes across sessions. You hear them with
   DiffSinger and other renderers that have a pitch model or such curves, but a
   classic UTAU voicebank sings the same with or without them.
-
-### In the graphical window
-
-A double click on a clip of a vocal part opens the piano roll. The vocal
-editor (`:utau.edit`) can open in a window of its own, and the extension paints the window (`lua/utau/gui.lua` and the
-`gui_*.lua` panels beside it), through `paw.canvas`.
-
-| Where | With the pointer |
-| --- | --- |
-| Toolbar | the name of the singer opens the list of singers, `Notes`, `Select` and `Pitch` choose the tool, and `Curves` and `Inspector` show or hide those panels. The grid and the zoom follow |
-| Ruler | a click moves the playhead, and the colored line shows how far each phrase is rendered |
-| Notes tool | a drag on empty space draws a note, a click on a note selects it, and Shift+click adds or removes it. Ctrl+drag on empty space selects the notes in a box. A drag on a note moves the selection, and a drag on its right edge stretches it. A double click types the lyric (Tab goes to the next note), and a double click on empty space selects the phrase there. A right click removes the note, or its selection |
-| Select tool | as the Notes tool, but a drag on empty space always draws a box |
-| Pitch tool | draw over the notes to bend the pitch (orange), and a right click on a note restores its pitch. You drag the transition points of each note (green). A double click on a note adds a point, and a right click removes one. Ctrl+click on a point changes how the line leaves it (circle for ease in and out, diamond for straight, triangles for ease in or ease out), and Ctrl+click on a note switches its vibrato. On the selected note, you drag its handles (start, fade in, fade out, depth, period, shift, drift). The white line is the sung pitch |
-| Phoneme row | drag the start of a phoneme (the line on its left) to move it, with Shift for single ticks. A double click types the phoneme to sing in its place, and a right click restores it |
-| Curve panel | the tabs choose the curve (a dot marks curves with a lane), a drag draws it, a right drag restores its default, and a double click restores it under a note |
-| Inspector | lyric, tuning, phonemizer, vibrato and its numbers, transition, expressions of each note, and the phonemes of the note, for the selected notes (else the note under the cursor). You drag a value to the side (Shift for small steps), or click it and type, and a right click restores it. Several words typed as the lyric go to the notes in order |
-| Wheel | scrolls, and with Shift it scrolls to the side. With Ctrl, it zooms, and with Ctrl and Shift the rows grow or shrink |
-| Keys | every key of the editor in the terminal. `Ctrl+V` pastes at the cursor here, while in the terminal it selects a block |
 
 ### Where the data is
 
@@ -379,7 +282,7 @@ applies to it.
 paw finds the engine through the `utau_engine` option, `$PAW_UTAU_ENGINE`,
 `bin/paw-utau-engine` beside the extension (where the package puts it), or
 `paw-utau-engine` on the `PATH`. Without the engine, the device and the
-editor work but nothing sings, and an offline render tells you so.
+piano roll work but nothing sings, and an offline render tells you so.
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -393,7 +296,7 @@ editor work but nothing sings, and an offline render tells you so.
 ```
  Lua: extensions/utau                       paw-utau-engine (.NET, OpenUtau.Core)
    project ── snapshot/diff ── msgpack ─────▶ phonemize, render phrases
-   editor  ◀── phonemes, sung pitch ────────
+   piano roll ◀── phonemes, sung pitch ─────
    phrase files, device_post("voice.N") ◀── PhraseAudio ─
           │
    devices/utau.lua (lua:utau) maps the files and plays each phrase at its time
@@ -424,8 +327,7 @@ editor work but nothing sings, and an offline render tells you so.
   offline renders are deterministic.
 - A device that crashes stops alone, as any device in Lua, and
   `:device.restart` starts it again with its voice.
-- The engine runs only while there is a vocal part or a command of the
-  editor needs it, and it stops with paw.
+- The engine runs only while there is a vocal part or a command needs it, and it stops with paw.
 - Curves follow clips because the extension answers each edit of a clip with
   edits of lanes in the same turn, so the core puts both in one undo step.
   The extension only notes changes that the core marks `restored` (undo, redo, an
@@ -435,9 +337,8 @@ editor work but nothing sings, and an offline render tells you so.
 
 - The extension has no expression pad and no panel for curves that only one renderer has.
 - The sung pitch does not become pitch points.
-- In the terminal, there are no keys to move pitch points and vibrato (you drag them
-  in the graphical window), and no inspector panel (`:utau.note` and the
-  bottom line do the work of the inspector).
+- Pitch points and the fields of the vibrato have no keys. `~` switches the vibrato, and `:note.set vb depth=40` and
+  the note line set its numbers.
 - The extension has no expression graphs and no macro lanes for them.
 - paw cannot take a part back from OpenUtau over the DAW protocol of
   OpenUtau, so `:utau.openutau` writes the file and starts OpenUtau, and
@@ -460,11 +361,8 @@ extensions](../../docs/explanation/about-core-and-extensions.md).
 
 ```
 extensions/utau/
-  init.lua, lua/utau/   the vocal editor, the commands, the talk with the engine
+  init.lua, lua/utau/   the singer of the piano roll, the commands, the talk with the engine
   devices/utau.lua      the device that plays the voice (a device written in Lua)
   engine/               the C# source of the engine, on OpenUtau.Core (engine/README.md)
   nix/                  how the engine and the extension are built and packaged
 ```
-
-The window of the vocal editor is an example of how an extension makes a
-painted window.

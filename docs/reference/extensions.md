@@ -34,7 +34,7 @@ Each extension has a README. Its pictures are in `extensions/<name>/images`, and
 | [`snippets`](../../extensions/snippets/README.md) | a set of snippets to start with: chords, parts and voices | none |
 | [`tutor`](../../extensions/tutor/README.md) | a course for new users, inside the program | none |
 | [`undotree`](../../extensions/undotree/README.md) | a window on the undo tree, named checkpoints, A/B comparison | none |
-| [`utau`](../../extensions/utau/README.md) | singing synthesis: vocal parts, a vocal editor, the device that plays the voice and the engine that sings | `ffi`, `processes`, `native` |
+| [`utau`](../../extensions/utau/README.md) | singing synthesis: vocal parts that sing in the piano roll, the device that plays the voice and the engine that sings | `ffi`, `processes`, `native` |
 | [`vinput`](../../extensions/vinput/README.md) | virtual inputs: a guitar heard as MIDI through gdi2m, as a port that any part takes | `processes` |
 
 The manifests of doctor, drums, mixdiag, notation, plugstate and tutor name their commands, keys and views, so `paw.ext.use` makes them wait for their first use ([Load on first use](#load-on-first-use)). The other extensions load at once, for example articulations, which sends keyswitches while the song plays, and the extensions whose devices a project needs when it opens.
@@ -340,7 +340,7 @@ A view that an extension registers with `paw.ui.view` and draws in cells works i
 | `paint(g, ctx)`, `pointer(e)` | the window paints the view in pixels with `paw.canvas`. The terminal continues to draw `render` |
 | `painted = "name"` | a second view, painted, beside the view of the terminal. The painted view has `window = false`. More offers it under the title of the view of the terminal |
 
-A painted view gets `hover` events in `pointer`, which are pointer moves over the window with no button pressed. The undo tree and the mix report use this in `paint.lua` beside `view.lua`, and the vocal editor of utau uses `paint`.
+A painted view gets `hover` events in `pointer`, which are pointer moves over the window with no button pressed. The undo tree and the mix report use this in `paint.lua` beside `view.lua`.
 
 Braille in a view of cells, or in `g:mono`, shows as dots in the window. A layer of the arrange view in the terminal goes into the ruler of the window as a band (see [`paw.frontend.bands`](window-lua.md#pawfrontendbands) and [Bands under the ruler](window.md#bands-under-the-ruler)).
 

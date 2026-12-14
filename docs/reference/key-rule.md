@@ -32,10 +32,10 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | `A` | Automate the main value: a point at the cursor on the volume of the part, the parameter, the lane. |
 | `c` | Change what is under the cursor: an operator over clips and notes. On a lane point or a parameter, type its value. On a device, choose a preset. |
 | `~` | Switch a property of what is under the cursor: the mute of a clip, the shape of a part of a curve, the vibrato of a note. |
-| `)x` `(x` | The next and the previous item of a list, with a count, and as a motion after an operator where the list is of things in time (`d)c`): `)d` diagnostics, `)q` the quickfix list (`)Q` `(Q` its ends), `)l` the location list, `)t` takes, `)p` presets (phonemes in the vocal editor and in the phoneme row of the piano roll, where `x` gives back the phoneme that the producer sings), `)c` chords (piano roll) and clips of the same kind (arrange view), `)e` curves (vocal editor, and a lane of the piano roll), `)'` marks (`` )` `` on their part too), `)r` regions, `)z` scopes (arrange view), `)f` phrases (piano roll, score, vocal editor). `(` and `)` alone are no key. |
+| `)x` `(x` | The next and the previous item of a list, with a count, and as a motion after an operator where the list is of things in time (`d)c`): `)d` diagnostics, `)q` the quickfix list (`)Q` `(Q` its ends), `)l` the location list, `)t` takes, `)p` presets (phonemes in the phoneme row of the piano roll, where `x` gives back the phoneme that the producer sings), `)c` chords (piano roll) and clips of the same kind (arrange view), `)e` curves (a lane of the piano roll), `)'` marks (`` )` `` on their part too), `)r` regions, `)z` scopes (arrange view), `)f` phrases (piano roll, score). `(` and `)` alone are no key. |
 | `m` `Backspace` `,` `)m` `(m` `s` `g/` `g!` `Alt-s` `Alt-S` in visual mode | The members of a selection: `m` adds the thing under the cursor or keeps the range that grows, `Backspace` takes out the primary member, `,` keeps only it, `)m` and `(m` go from member to member. `s` selects the things in it that a query finds, `g/` and `g!` keep the members that a query finds or does not, and `Alt-s` and `Alt-S` split its ranges. These keys change the selection and no music, and each view with things to select has them: the arrange view, the piano roll, the devices view, the mixer, and the views of extensions that declare a kind with `paw.selection.kind`. See [Sets in each view](grammar.md#sets-in-each-view). |
 | `.` `@a` in visual mode | Repeat a change and play a macro at each member of the selection. They are the keys of normal mode, run on the selection. See [Repeat and macros](grammar.md#repeat-and-macros). |
-| `Ctrl-d` `Ctrl-u` | A big step along `j` `k`: four parts, an octave (piano roll, score, vocal editor), ten steps of a curve. |
+| `Ctrl-d` `Ctrl-u` | A big step along `j` `k`: four parts, an octave (piano roll, score), ten steps of a curve. |
 
 ## The main and the second value
 
@@ -54,7 +54,7 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | Score (notation) | the pitch of the note: sharpen, flatten | |
 | Drum grid | the velocity of the hit, by 16 | the same: a hit has no pitch |
 | Curve editor | the value of the point | the bend of the smooth part after it |
-| Vocal editor | the pitch of the note | the start of its phoneme |
+| Piano roll, on a vocal clip, on a phoneme | the start of the phoneme | |
 | Virtual inputs | the setting. On the row of an input, on or off | |
 
 ## Leaders
@@ -64,7 +64,7 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | The leader | `<leader>` in a mapping. It is `paw.opt.leader`, the space bar by default (`" "`). It starts the keys that mean the same in every view: `<Space>mm` the mixer, `<Space>dd` the devices view. `<Space><Space>` plays and stops at once: no other key starts with it. `<Space>.` adjusts the last change. |
 | The local leader | `<localleader>` in a mapping. It is `paw.opt.localleader`, a backslash by default, as in Vim. It starts the keys of one view, for example the notation popovers (`\d` dynamics, `\t` tempo), the fades of a clip and the templates in the arrange view (`\fi`, `\fo`, `\Ti`, `\Tl`), and the racks in the devices view (`\Ri`, `\Rl`). |
 
-A key of one view must not use a key of the global leader, or the leader alone. One exception is that a view can play in its own way on the keys that play (`role = "play"`), as the vocal editor plays from its cursor. `:lua =paw.keyrule.broken()` lists the keys that do not obey. The key hints show both leaders as you type them.
+A key of one view must not use a key of the global leader, or the leader alone. One exception is that a view can play in its own way on the keys that play (`role = "play"`). `:lua =paw.keyrule.broken()` lists the keys that do not obey. The key hints show both leaders as you type them.
 
 When you set `paw.opt.leader` in `init.lua` or with `:set`, every key on the leader moves to the new leader, also the keys that paw mapped before. With `paw.opt.leader = ","`, the mixer is `,mm` and `,<Space>` plays.
 
@@ -99,7 +99,7 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 | Piano roll | `J` `K` an octave | `Ctrl-d` `Ctrl-u` |
 | Piano roll | `+` `-` length | `Alt-l` `Alt-h`. `+` `-` the pitch |
 | Piano roll | `gc` the lane of the controller, `gC` the curve of the note | `gC`, and `gX` then `Ctrl-w f` |
-| Piano roll, drum grid, virtual inputs, vocal editor | `Esc` back to the window before, after it ends a take | `Ctrl-w p`. `Esc` stays |
+| Piano roll, drum grid, virtual inputs | `Esc` back to the window before, after it ends a take | `Ctrl-w p`. `Esc` stays |
 | Doctor | `Esc` closes the page when nothing runs | `q`. `Esc` stops a run |
 | Curve editor | `J` `K` ten steps | `Ctrl-d` `Ctrl-u` |
 | Curve editor | `s` shape, `<` `>` bend | `~`, `[` `]`. `<` `>` move points in time |
@@ -107,5 +107,3 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 | Session | `s` `S` stop, `b` `B` back, `e` notes | `S` `gS`, `B` `gB`, `i`. `s` solos |
 | Virtual inputs | `h` `l`, `H` `L` the setting | `+` `-`, with a count |
 | Score | `+` `-` length, `Alt-h` `Alt-l` move the chord, `J` `K` octave, `ge` respell | `Alt-l` `Alt-h`, `H` `L`, `Ctrl-d` `Ctrl-u`, `g~`. `+` `-` sharpen and flatten |
-| Vocal editor | `+` `-` length, `J` `K` octave, `Ctrl-a` select all, `Ctrl-x` cut, `gc` `gC` curves, `gA` phrase | `Alt-l` `Alt-h`, `Ctrl-d` `Ctrl-u`, `gA`, `d`, `)e` `(e`, `vap`. `+` `-` `Ctrl-a` `Ctrl-x` the pitch |
-| Lyric sheet | `K` kana, `Esc` closes | `~`, `q` |

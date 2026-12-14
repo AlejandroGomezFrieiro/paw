@@ -4,7 +4,7 @@ The extension turns the edits that a musician makes to notes each day into
 operators, for example humanize, strum, arpeggiate, quantize with swing,
 crescendo and transpose in the key. Motions, text objects, visual
 selections, counts, `.` and macros all work with them. The extension also
-adds text objects for phrases and chords, and motions for phrases. It keeps
+keeps
 the key of the project, and it has a scale lock for the entry and the
 movement of notes.
 
@@ -72,7 +72,7 @@ options. For example, type `:musicops.apply humanize timing=0.05 seed=3`, or
 
 An operator acts on what a motion, a text object or a selection covers:
 
-- In the piano roll (`pianoroll`) and the vocal editor (`utau`), an operator
+- In the piano roll (`pianoroll`), an operator
   acts on the notes of the region, as `d` and `>` do. `gzkip` moves the
   phrase under the cursor a step up the scale, `gzs2w` strums the next two
   notes, and `vjjgzq` quantizes a selection.
@@ -113,11 +113,7 @@ before the operator sets its amount: `vip2gzk` is two scale steps, and
 | `gzo` `gzO` | double each note an octave up, down | octaves | roll, arrange | `gzoip` |
 | `gzx` | remove overlapped notes of one pitch | | all | `gzxic` |
 
-- "All" is the piano roll, the vocal editor and the arrange view.
-- The vocal editor has no strum, arpeggio, inversion, velocity edit or
-  added octave. It sings one voice, and new notes would repeat lyrics.
-  In the vocal editor, notes keep their lyrics and pitch curves through
-  each edit.
+- "All" is the piano roll and the arrange view.
 - `gzh` uses a new seed each time and gives it (`humanized, seed 1234`).
   `paw.opt.musicops_seed` set to a number makes each humanize the same.
 - Notes that go past the end of their clip (half time, an arpeggio) make
@@ -132,14 +128,6 @@ The operators take paw's text objects of the piano roll: `ic` the chord,
 lists. `gzsic` strums the chord at the cursor, `gzkip` moves the phrase a
 step up the scale.
 
-In the vocal editor, musicops adds the following:
-
-| Keys | What it selects |
-| --- | --- |
-| `ip` | the phrase at the cursor: notes with no rest longer than `paw.opt.phrase_rest` beats (half a beat) between them. From a rest, the next phrase. `2ip` two phrases |
-| `ap` | the phrase and the rest after it, to the next phrase |
-| `)f` `(f` | motions: the start of the next phrase. The start of this phrase, or of the previous phrase. With a count, that many |
-
 ### Key and scale
 
 | Command | Effect |
@@ -150,7 +138,7 @@ In the vocal editor, musicops adds the following:
 | `:key off` | clears the key |
 | `:musicops.scales` | lists the scales |
 | `:musicops.lock`, `:musicops.lock on`, `gzL` | the scale lock, on or off |
-| `:musicops.apply <function> name=value ...` | applies a function of the module to the full clip that you edit (the clip of the piano roll or the vocal editor, or the clip under the arrange cursor) |
+| `:musicops.apply <function> name=value ...` | applies a function of the module to the full clip that you edit (the clip of the piano roll, or the clip under the arrange cursor) |
 
 - The key of the project is the key of the core (`paw.harmony.key`, see
   [Harmony](../../docs/reference/harmony.md)). The project keeps it as
@@ -169,8 +157,7 @@ on:
   the scale (`+` `-` and `<C-a>` `<C-x>`, `2+` from C is E in C major).
 - `<C-a>` and `<C-x>` move notes by steps of the scale, not by semitones
   (`3<C-a>`: three steps). They move the note under the cursor in the
-  piano roll, and the selected notes in the piano roll and the vocal
-  editor.
+  piano roll, and the selected notes in the piano roll.
 
 ### The module
 
@@ -242,7 +229,7 @@ Helpers:
 
 `require("musicops.keys")` has what the keys use: `apply(view, region,
 fn)`, `apply_arrange(region, fn)`, `apply_to_clip(clip, pick, fn)`,
-`phrase_region`, `chord_region`, `phrase_motion`. `operator(lhs, desc,
+`operator(lhs, desc,
 views, fn)` adds an operator of your own in the same way.
 
 ### Options
@@ -271,8 +258,7 @@ The suite runs `tests.lua` (`paw --clean --no-plugins -l tests/suite.lua
 musicops`), and the tests cover the following:
 
 - each function on known notes, with exact results
-- the operators through typed keys in the piano roll, the arrange view and
-  the vocal editor, with `.`, counts and counts in visual mode
+- the operators through typed keys in the piano roll and the arrange view, with `.`, counts and counts in visual mode
 - the text objects and the motions
 - the key through undo, redo, save and load
 - the scale lock
@@ -293,8 +279,7 @@ musicops`), and the tests cover the following:
 - The scale lock applies to insert mode and to `<C-a>` `<C-x>` only. The
   `j` `k` of the cursor, `Enter` (a note at the cursor), the pointer and
   pasted notes stay chromatic. It does not apply in the arrange view, where
-  `<C-a>` transposes a full clip in semitones, and it does not apply in the
-  normal mode of the vocal editor, which has no `<C-a>` of its own.
+  `<C-a>` transposes a full clip in semitones.
 - Operators in the arrange view edit each clip separately. A phrase across
   two clips is reversed, stretched or ramped clip by clip, and notes of a
   clip that start before the region do not change, also when they sound in
