@@ -3,10 +3,10 @@ id: TASK-788
 title: >-
   Grab mode in the piano roll: hold the notes that are there and move their
   edges
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T18:07:00Z'
-updated_date: '2026-12-14T05:50:00Z'
+updated_date: '2026-12-14T07:23:00Z'
 labels:
   - agent:builder
   - ux
@@ -53,4 +53,6 @@ ADR 0170 (design: .orchestrator/reports/ROLL-MODES-DESIGN.md and architecture/de
 12-13 from TASK-787: return "GRAB" (short GRB) from the piano roll's view:mode_name().
 
 12-13: the key bar of the pencil and the GIF tui-pianoroll still say 'k bend'; with k j on pitch, change the key bar, keys.md and remake the GIF (paw-gifs).
+
+12-14: merged (review MERGE + round: notation, redo rows, velocity read; merge check all passed). Bench grab 200 notes: median 21 ms, max 33 ms. Frame with 200 held: ~8 ms. Decided: i<Esc> that changes nothing gives no refusal. 08-concepts and ADR 0170 updated.
 <!-- SECTION:NOTES:END -->
