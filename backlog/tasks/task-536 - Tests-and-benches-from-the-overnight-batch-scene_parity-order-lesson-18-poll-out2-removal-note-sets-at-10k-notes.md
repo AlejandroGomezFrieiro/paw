@@ -3,10 +3,10 @@ id: TASK-536
 title: >-
   Tests and benches from the overnight batch: scene_parity order, lesson 18
   poll, out2 removal, note sets at 10k notes
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T06:20:00Z'
-updated_date: '2026-12-14T13:40:00Z'
+updated_date: '2026-12-14T14:29:00Z'
 labels:
   - agent:worker
   - follow-up
