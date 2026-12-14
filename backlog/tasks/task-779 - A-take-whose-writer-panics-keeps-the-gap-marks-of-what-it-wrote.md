@@ -1,10 +1,10 @@
 ---
 id: TASK-779
 title: A take whose writer panics keeps the gap marks of what it wrote
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T10:25:00Z'
-updated_date: '2026-12-13T23:10:00Z'
+updated_date: '2026-12-14T01:09:00Z'
 labels:
   - agent:worker
   - recording
@@ -43,4 +43,6 @@ From the review of the take safety work (12-13). A writer that panics gives Writ
 12-13 owner: moved into m-25 by the stability audit.
 
 Do together with TASK-780 in one worker branch.
+
+12-14: merged (review OK; merge check all passed).
 <!-- SECTION:NOTES:END -->

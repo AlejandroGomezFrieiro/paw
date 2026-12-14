@@ -294,6 +294,7 @@ local record M
     warp: {types.WarpMarker}
     modifiers: {types.Modifier}
     shift: integer
+    place: types.InPlace
     refusal: string
     get: function(self: Clip): types.Clip
     exists: function(self: Clip): boolean
@@ -305,6 +306,7 @@ local record M
     played: function(self: Clip, range?: types.NoteRange): types.Played
     shifted: function(self: Clip, semitones: integer): Clip
     locked: function(self: Clip, reason: string): Clip
+    placed: function(self: Clip, block: types.InPlace): Clip
     set_note: function(self: Clip, index: integer, fields: NoteChangeInput): integer
     remove_note: function(self: Clip, index: integer)
     edit_notes: function(self: Clip, edit: NotesEditInput)

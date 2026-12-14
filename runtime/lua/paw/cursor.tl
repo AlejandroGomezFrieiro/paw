@@ -440,34 +440,41 @@ function M.snap(beat: number): number
 end
 
 --- How many beats later than its own beats the window shows the part
---- `part` at the beat of the cursor: the shift of the block under the
---- cursor for a part of a subproject open in place under its return row
---- (the row map of the window), else 0. Nil in a gap between its blocks.
-local function shift_at(part: integer): number
+--- `part` at the beat of the cursor: the block under the cursor for a part
+--- of a subproject open in place under its return row (the row map of the
+--- window). The second value is false in a gap between its blocks, and true
+--- when the part is not shown in place (no block).
+local function block_at(part: integer): types.InPlace, boolean
   if next(view_state.open_rows().in_place) == nil then
-    return 0
+    return nil, true
   end
   local shown = false
   for _, block in ipairs(paw.groups.row_map().places) do
     if block.part == part then
       shown = true
       if M.beat >= block.from and M.beat < block.to then
-        return block.shift
+        return block, true
       end
     end
   end
-  return not shown and 0 or nil
+  return nil, not shown
 end
 
 --- The clip under the cursor, if any. On a part open in place, only in a
---- block of its return row.
+--- block of its return row, and the clip shows the times of the window:
+--- its `start` and `length` are in the beats of the window, cut to the
+--- block, and setting `start` writes it back by the shift of the block.
 function M.clip(): objects.Clip
   local part = M.part()
   if not part then
     return nil
   end
-  local shift = shift_at(part.id)
-  return shift and part:clip_at(M.beat - shift) or nil
+  local block, shown = block_at(part.id)
+  if not shown then
+    return nil
+  end
+  local clip = part:clip_at(M.beat - (block and block.shift or 0))
+  return clip and block and clip:placed(block) or clip
 end
 
 return M
