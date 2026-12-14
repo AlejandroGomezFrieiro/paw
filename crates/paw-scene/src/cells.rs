@@ -261,11 +261,18 @@ pub fn write_text(
     let clip = clip.intersect(&bounds(cells, width));
     let row = width as usize;
     let mut col = x;
+    let mut base: Option<usize> = None;
     for ch in text.chars().map(visible) {
         let w = ch.width().unwrap_or(0) as i32;
         if w == 0 {
+            if let Some(at) = base
+                && let Some(joined) = unicode_normalization::char::compose(cells[at].ch, ch)
+            {
+                cells[at].ch = joined;
+            }
             continue;
         }
+        base = None;
         // A column past the largest i32 is off any screen: the sums stop
         // there and do not overflow.
         let last = col.saturating_add(w - 1);
@@ -274,6 +281,7 @@ pub fn write_text(
             touched(last, y);
             let at = y as usize * row + col as usize;
             cells[at].ch = ch;
+            base = Some(at);
             style.apply(&mut cells[at]);
             if w == 2 {
                 cells[at + 1].ch = '\0';
@@ -479,6 +487,15 @@ mod tests {
         for text in ["plain", "\u{2764}\u{fe0f}x", "e\u{301}x", "\u{1f600}\u{200d}\u{1f600}x", "a\tb\u{85}", "\u{1f1e9}\u{1f1ea}x", "\u{6f22}\u{5b57}"] {
             let mut cells = Cells::new(30, 1);
             assert_eq!(text_width(text), cells.text(cells.rect(), 0, 0, text, Style::default()), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_combining_mark_joins_the_character_of_its_cell() {
+        for (text, shown) in [("Cafe\u{301}", "Café  "), ("n\u{303}a\u{308}", "ñä    "), ("x\u{20dd}y", "xy    "), ("\u{301}a", "a     "), ("a\u{323}\u{301}", "ạ     "), ("界\u{301}x", "界\0x   ")] {
+            let mut cells = Cells::new(6, 1);
+            cells.text(cells.rect(), 0, 0, text, Style::default());
+            assert_eq!(cells.cells.iter().map(|c| c.ch).collect::<String>(), shown, "{text:?}");
         }
     }
 

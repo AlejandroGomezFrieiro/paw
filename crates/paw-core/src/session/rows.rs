@@ -28,6 +28,9 @@ pub(crate) struct ArrangeRow<'a> {
     armed: bool,
     /// True when the part has an audio input.
     input: bool,
+    /// True when the part is silent in the mix: muted, or left quiet by a
+    /// solo elsewhere.
+    silent: bool,
 }
 
 /// A writer that only adds the bytes to a hash.
@@ -115,6 +118,7 @@ impl Session {
                     index: project.parts.iter().position(|p| p.id() == id).map(|i| i + 1),
                     armed: part.armed(),
                     input: part.input().is_some(),
+                    silent: self.silent(id),
                 })
             })
             .collect()

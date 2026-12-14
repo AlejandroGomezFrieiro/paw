@@ -194,19 +194,31 @@ test("MIDI input plays armed parts and records into a clip", function()
   end)
 end)
 
-test("the status line shows recording", function()
+--- Whether the ruler, the first row of a frame of 100 by 30, has text in
+--- the red of the theme: the playhead while paw records.
+local function red_ruler()
+  local r, g, b = require("paw.theme").palette.red:match("#(%x%x)(%x%x)(%x%x)")
+  local red = string.format("fg: Rgb(%d, %d, %d)", tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+  return api.ui_frame_snapshot(100, 30).cells[1]:find(red, 1, true) ~= nil
+end
+
+test("while paw records, the mode pill reads REC and the playhead is red", function()
   fresh()
   local function status()
     for _, line in ipairs(api.ui_snapshot(100, 30)) do
       if line:find("bpm", 1, true) then return line end
     end
   end
-  eq(status():find("rec", 1, true), nil, "the rec flag shows only when it is on")
+  eq(status():match("^%s*(%u+)"), "NORMAL", "the pill before a take")
+  eq(red_ruler(), false, "the playhead before a take")
   paw.transport.recording = true
-  eq(status():find("rec", 1, true) ~= nil, true, "and then it is there")
+  eq(status():match("^%s*(%u+)"), "REC", "the pill reads REC")
+  eq(status():find("rec", 1, true), nil, "the pill says it once: no rec flag beside it")
   paw.transport.play()
   eq(status():find("●", 1, true) ~= nil, true, "the transport shows it is recording")
+  eq(red_ruler(), true, "the playhead is red")
   T.stop()
   paw.transport.recording = false
   eq(status():find("●", 1, true), nil, "and stops showing it")
+  eq({ status():match("^%s*(%u+)"), red_ruler() }, { "NORMAL", false }, "the pill and the playhead after the take")
 end)

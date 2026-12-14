@@ -692,6 +692,12 @@ impl Session {
         self.flush();
     }
 
+    /// Whether the part `part` is silent in the mix that plays: muted, or
+    /// left quiet by a solo elsewhere.
+    pub(crate) fn silent(&self, part: Id) -> bool {
+        self.engine.mirror.map.silent(part)
+    }
+
     /// Let only these parts be heard for now, with what they pass through
     /// (as a solo would, without the project's solos changing), or every
     /// part again with `None`.

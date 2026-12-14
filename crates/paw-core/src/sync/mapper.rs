@@ -160,6 +160,14 @@ impl Mapper {
         self.ledger.parts.get(&part).copied()
     }
 
+    /// Whether the part `part` is silent in the mix of the last sync: its
+    /// fader is muted, by itself or by a VCA, or a solo elsewhere leaves it
+    /// quiet. A part with no fader of its own is not silent.
+    pub(crate) fn silent(&self, part: Id) -> bool {
+        let Some(graph) = &self.ledger.graph else { return false };
+        graph.slot_head(part).and_then(|node| graph.mix().get(&node)).is_some_and(|mix| mix.mute || mix.quiet)
+    }
+
     /// The slot of node `node`: a head, a lane strip, a bus or a master.
     pub(crate) fn node_slot(&self, node: NodeId) -> Option<PartSlot> {
         self.ledger.slots.get(&node).copied()

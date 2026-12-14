@@ -1129,7 +1129,7 @@ function view:render(buf: contracts.Buf, ctx: contracts.RenderContext)
     {
       name = name,
       context = context,
-      focused = ctx.focused,
+      focused = ctx.focused or paw.ui.focused == "inspector",
       right = part and tree.devices > 0 and header(part, tree) or nil,
     }
   )

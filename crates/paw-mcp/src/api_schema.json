@@ -153,6 +153,10 @@
         "minimum": 0,
         "type": "integer"
       },
+      "silent": {
+        "description": "True when the part is silent in the mix: muted, or left quiet by a\nsolo elsewhere.",
+        "type": "boolean"
+      },
       "stamp": {
         "description": "A number that changes when a clip comes into the stretch or goes\nout of it, or when a clip there changes in a field that\n`clip_list` gives.",
         "format": "uint64",
@@ -165,7 +169,8 @@
       "stamp",
       "master",
       "armed",
-      "input"
+      "input",
+      "silent"
     ],
     "type": "object"
   },

@@ -64,6 +64,18 @@ pub(crate) struct Crossed {
     pub curve: bool,
 }
 
+/// The group that a piece of the playhead in `style` takes while paw
+/// records: its red form (`paw.draw.playhead_style`).
+pub(crate) fn recording_style(style: &str) -> &str {
+    match style {
+        "Playhead" => "PlayheadRec",
+        "PlayheadClip" => "PlayheadRecClip",
+        "PlayheadShade" => "PlayheadRecShade",
+        "RulerPlayhead" => "RulerPlayheadRec",
+        other => other,
+    }
+}
+
 /// The playhead over the timeline of a window: a line in the column of
 /// the beat of the song that plays, with a cap on the ruler.
 #[derive(Clone, Debug, PartialEq)]
