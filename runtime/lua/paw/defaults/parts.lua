@@ -698,18 +698,18 @@ command("part.volume", function(ctx)
   local part = need_part()
   if not part or folder_refuses(part, "fader") then return end
   if ctx.args.by then
-    part.volume = util.fader_db(part.volume, part.volume + ctx.args.by * (ctx.count or 1))
+    common.change_parts({ part.id }, "volume", ctx.args.by * (ctx.count or 1))
   elseif tonumber(ctx.args[1]) then
-    part.volume = tonumber(ctx.args[1])
+    common.change_parts({ part.id }, "volume", nil, tonumber(ctx.args[1]))
   end
 end, { desc = "Set the volume in dB, or nudge it: `part.volume -6`, `part.volume by=1`" })
 command("part.pan", function(ctx)
   local part = need_part()
   if not part or folder_refuses(part, "pan") then return end
   if ctx.args.by then
-    part.pan = util.round(part.pan + ctx.args.by * (ctx.count or 1), 0.01)
+    common.change_parts({ part.id }, "pan", ctx.args.by * (ctx.count or 1))
   elseif tonumber(ctx.args[1]) then
-    part.pan = tonumber(ctx.args[1])
+    common.change_parts({ part.id }, "pan", nil, tonumber(ctx.args[1]))
   end
 end, { desc = "Set the pan from -1 to 1, or nudge it: `part.pan by=0.1`" })
 command("part.move", function(ctx)

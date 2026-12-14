@@ -2203,7 +2203,7 @@ local function part_names()
 end
 
 for _, case in ipairs({
-  { before = "w", keys = "x", clips = "two@12+2", said = "deleted 4 beats" },
+  { before = "w", keys = "x", clips = "two@12+2", said = "deleted the clip one" },
   { before = "w", keys = "dw", clips = "two@12+2", said = "deleted 8 beats" },
   { before = "w", keys = "x", clips = "two@8+2", ripple = true, what = "x with ripple pulls what follows" },
   { before = "w", keys = "yw", clips = "one@4+4 two@12+2", said = "yanked 8 beats", no_step = true },
