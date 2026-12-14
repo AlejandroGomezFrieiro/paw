@@ -61,12 +61,14 @@ impl Woken {
     /// The kinds whose workers ring when their work ends. A result of one
     /// of them that a turn finds with no ring is a missed wake. The others
     /// are marks (the audio thread, a plugin) or due times: the loop looks
-    /// for them on a tick.
+    /// for them on a tick. [`Self::FILES`] is not in the set: no worker
+    /// rings it, and only the wait sets its bit. A turn that reads the
+    /// descriptor before the next wait takes in the change and leaves no
+    /// bit, and no wake is missed.
     pub(crate) const RINGING: Self = Self::BAKES
         .union(Self::HASHES)
         .union(Self::LOADS)
         .union(Self::RENDER)
-        .union(Self::FILES)
         .union(Self::PREVIEW)
         .union(Self::CLIP_JOBS)
         .union(Self::SAFETY_COPIES);

@@ -257,6 +257,31 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
     assert!(kernel.shared.missed.get().is_empty());
 }
 
+/// The bell of the watched folders is the descriptor: the wait turns its
+/// readiness into the bit. A change that comes after a wait ended on the
+/// safety tick, and that the turn reads before the next wait, never sets
+/// the bit, and no wake was missed.
+#[test]
+fn a_folder_change_that_the_turn_reads_before_a_wait_is_no_missed_wake() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    let reactor = kernel.reactor();
+    let turn = || {
+        let _ = reactor.turn(kernel.shared.clock.now());
+    };
+    let dir = home.path().join("song");
+    kernel.shared.session.borrow_mut().project_save_folder(&dir, None).unwrap();
+    turn();
+
+    kernel.shared.looked_on_a_tick.set(true);
+    std::fs::write(dir.join("notes.txt"), "a change after the wait").unwrap();
+    turn();
+    turn();
+
+    assert_eq!(counted(&kernel), 0, "the turn read the change itself");
+}
+
 #[test]
 fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
     let home = tempfile::tempdir().unwrap();
