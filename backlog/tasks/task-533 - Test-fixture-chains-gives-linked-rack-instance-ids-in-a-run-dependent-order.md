@@ -1,10 +1,10 @@
 ---
 id: TASK-533
 title: Test fixture chains() gives linked rack instance ids in a run-dependent order
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T05:08:00Z'
-updated_date: '2026-12-14T06:56:00Z'
+updated_date: '2026-12-14T07:49:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -34,4 +34,6 @@ Found in DP6: the ids 108 and 110 of a linked rack instance swap between runs in
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 triage: moved to m-24 (no flaky or order-dependent tests before the release).
+
+12-14: merged (product cause: HashSet walk in RackDef::instance; merge check all passed). Audit: TASK-802.
 <!-- SECTION:NOTES:END -->
