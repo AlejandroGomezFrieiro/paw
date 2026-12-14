@@ -4,7 +4,6 @@
 local T = ...
 local eq = T.eq
 local api = paw.api
-local roll = paw.ui.views:get("pianoroll")
 
 --- The notes of the clip as "60 0+1, 62 1+1", by start, the lower first.
 local function notes_of(clip)

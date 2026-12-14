@@ -235,7 +235,7 @@ M.keys = registry.new(
   }
 )
 
--- Semitones each `j` `k` bends the note being drawn.
+-- Semitones each `<A-k>` `<A-j>` bends the note being drawn.
 local bend_step = options.define("bend_step", 1 as number)
 -- Beats between the notes of a strum (`C`): a 64th note.
 local strum_step = options.define("strum", 1 / 16 as number)
@@ -520,26 +520,26 @@ local function voice_from(d: Drawn, count: integer): {Drawn}
   return out
 end
 
+--- The notes of the pen as they are now, apart from the pen.
+local function pen_now(): {Drawn}
+  local out: {Drawn} = {}
+  for i, d in ipairs(session.pen) do
+    out[i] = clone(d)
+  end
+  return out
+end
+
 --- Grab mode holds the notes of the pen as they are now.
 local function hold()
-  local held: {Drawn} = {}
-  for i, d in ipairs(session.pen) do
-    held[i] = clone(d)
-  end
-  session.grab = {held = held, keys = {}}
+  session.grab = {held = pen_now(), keys = {}}
 end
 
 --- Grab mode keeps the pen as it is before a key changes it, for `<BS>`.
 local function remember()
   local grab = session.grab
-  if not grab then
-    return
+  if grab then
+    grab.keys[#grab.keys + 1] = {pen = pen_now(), edge = session.edge}
   end
-  local pen: {Drawn} = {}
-  for i, d in ipairs(session.pen) do
-    pen[i] = clone(d)
-  end
-  grab.keys[#grab.keys + 1] = {pen = pen, edge = session.edge}
 end
 
 --- Where the cursor goes: the edge of the note being drawn.
@@ -996,16 +996,12 @@ local function put()
   end
 end
 
+--- A new note with the values of `d`: no note of a clip, and its bend
+--- is written.
 local function copy(d: Drawn): Drawn
-  return {
-    pitch = d.pitch,
-    start = d.start,
-    length = d.length,
-    velocity = d.velocity,
-    bend = d.bend and {semis = d.bend.semis, ramp = d.bend.ramp},
-    bent = d.bend ~= nil,
-    fields = d.fields,
-  }
+  local c = clone(d)
+  c.source, c.bent = nil, d.bend ~= nil
+  return c
 end
 
 --- A key that draws, in grab mode: the held notes are kept, and the pencil

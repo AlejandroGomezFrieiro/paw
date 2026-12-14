@@ -53,7 +53,10 @@ keys of insert mode. There, the keys keep their meaning as far as they can:
 - `+` `-` change the pitch, which is the main value, and `[` `]` change the
   velocity, which is the second value. `<` `>` move the note in time.
 - `h` `l` move the edge of the note under the cursor, so the note follows
-  the cursor, and `j` `k` bend the note up and down.
+  the cursor, and `j` `k` move the note down and up a semitone, as the
+  cursor moves in normal mode. `Alt-j` `Alt-k` bend the note.
+- Grab mode is insert mode on notes that are there: `i` or `a` on a note,
+  or `I` or `A` in visual mode, holds them, and the same keys change them.
 - To go to another note, `Ctrl-o` does one command of normal mode, e.g.,
   `w`.
 

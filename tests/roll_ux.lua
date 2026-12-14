@@ -1337,7 +1337,7 @@ test("roll stack: \\m steps the looks, and the look played refuses each edit wit
   eq(stack_looks.look(roll), "played", "the look played")
   local refusal = "the roll shows what plays: \\m to edit the notes"
   T.expect_error(refusal)
-  for _, key in ipairs({ "+", "]", "dd", "x", "i<Esc>", "<C-w>j+" }) do
+  for _, key in ipairs({ "+", "]", "dd", "x", "il<Esc>", "<C-w>j+" }) do
     paw.ui.message.text = ""
     T.keys(key)
     eq(stored(s.verse), before, key .. " changes no note")
