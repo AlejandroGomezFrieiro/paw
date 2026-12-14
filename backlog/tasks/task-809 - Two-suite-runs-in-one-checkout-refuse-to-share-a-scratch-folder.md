@@ -1,9 +1,10 @@
 ---
 id: TASK-809
 title: Two suite runs in one checkout refuse to share a scratch folder
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:44:00Z'
+updated_date: '2026-12-14T13:15:00Z'
 labels:
   - agent:worker
   - tests
