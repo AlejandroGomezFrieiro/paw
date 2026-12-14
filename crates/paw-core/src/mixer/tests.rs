@@ -118,16 +118,12 @@ fn levels(left: f32, right: f32, hold: f32, clipped: bool) -> StripLevels {
 }
 
 #[test]
-fn a_meter_lights_its_cells_from_the_bottom_over_60_db() {
+fn a_meter_lights_its_cells_from_the_bottom_on_the_scale_of_the_fader_marks() {
     let cases = [
-        (8, levels(1.0, 0.0, 0.0, false), "HMLLLLLL|........", "full scale lights each cell, the top ones in the louder colors"),
-        (8, levels(0.03, 0.0, 0.0, false), "....8LLL|........", "-30 dB reaches 0.49 of the height; the last cell is eight eighths"),
-        (8, levels(0.013_804, 0.0, 0.0, false), ".....LLL|........", "a cell with 0.04 of a cell lit stays unlit"),
-        (8, levels(0.03, 0.0, 0.3, false), ".^..8LLL|.^......", "the loudest of late shows over the lit cells"),
-        (8, levels(0.0, 0.0, 0.3, false), ".^......|.^......", "also on a meter with nothing lit"),
+        (8, levels(1.0, 0.0, 0.0, false), ".2LLLLLL|........", "0 dB reaches 0.79 of the height, under the +6 dB top"),
+        (8, levels(0.03, 0.0, 0.0, false), "......1L|........", "-30 dB reaches 0.14 of the height: one eighth of the second cell"),
+        (8, levels(0.0, 0.0, 0.3, false), "....^...|....^...", "-10 dB held is at 0.49 of the height, on a meter with nothing lit"),
         (8, levels(0.0, 0.0, 0.0, true), "U.......|U.......", "the clip light is on the top cell of both sides"),
-        (25, levels(1.0, 0.0, 0.0, false), &format!("HHMMMMM{}|{}", "L".repeat(18), ".".repeat(25)), "a cell at 0.92 of the height is not the loudest color; at 0.76 it is the middle one"),
-        (20, levels(1.0, 0.0, 0.0, false), &format!("HHMMM{}|{}", "L".repeat(15), ".".repeat(20)), "a cell at 0.75 of the height is not the middle color"),
     ];
     let wrong: Vec<String> = cases
         .iter()
@@ -137,6 +133,14 @@ fn a_meter_lights_its_cells_from_the_bottom_over_60_db() {
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_peak_of_19_db_below_full_scale_stays_under_the_mark_of_minus_12() {
+    let cells = draw(meter(), 1, 40, levels(0.105_925, 0.0, 0.0, false));
+    let lit = columns(&cells).chars().filter(|&ch| ch != '.').count();
+    let mark_12 = (crate::mixer::fader_position(-12.0) * 40.0).ceil() as usize;
+    assert!(lit < mark_12, "{lit} cells are lit and the mark of -12 dB is at {mark_12}");
 }
 
 #[test]
@@ -155,8 +159,8 @@ fn the_peak_is_in_db_at_the_right_edge_and_red_when_it_clipped() {
         (0.988, false, "  -0.1", INDEX, "below -0.1 dB is the plain color"),
         (0.977_24, false, "  -0.2", INDEX, "a quiet peak"),
         (0.001_01, false, " -59.9", INDEX, "above -60 dB"),
-        (0.000_99, false, "  -inf", INDEX, "below -60 dB"),
-        (0.0, false, "  -inf", INDEX, "no sound"),
+        (0.000_99, false, "      ", 0, "below -60 dB the cells stay empty"),
+        (0.0, false, "      ", 0, "no sound: the cells stay empty"),
         (0.5, true, "  -6.0", CLIP, "a clipped part, red at any level"),
     ];
     let wrong: Vec<String> = cases

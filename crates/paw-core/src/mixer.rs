@@ -259,6 +259,14 @@ pub(crate) fn fader_position(volume: f64) -> f64 {
     ((volume + 60.0) / 66.0).clamp(0.0, 1.0).powf(2.5)
 }
 
+/// Where a level meter reaches for the linear peak `peak`, from 0 to 1
+/// (`paw.draw.meter_position`). The meter has its own law: the dB marks of
+/// the mixer name its levels as they name the fader's, so a peak of -6 dB
+/// reaches the mark `-6`.
+pub(crate) fn meter_position(peak: f64) -> f64 {
+    fader_position(20.0 * peak.max(1e-6).log10())
+}
+
 /// The row of a fader `rows` tall, from the bottom, of the level `volume`.
 fn fader_row(volume: f64, rows: i32) -> i32 {
     row_of(fader_position(volume), rows)

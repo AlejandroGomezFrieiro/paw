@@ -1131,7 +1131,7 @@ function M.describe(clip: types.Clip, row?: integer): {string}
   end
   local made = takes.list[k].provenance
   local seed = made and made.seed
-  lines[#lines + 1] = seed and string.format("seed %d", seed) or "no seed: a recorded take"
+  lines[#lines + 1] = seed and string.format("seed %d", seed) or "a recorded take"
   local pieces: {types.Clip} = {}
   for _, c in ipairs(api.clip_list(clip.part)) do
     if same_comp(c, clip) then

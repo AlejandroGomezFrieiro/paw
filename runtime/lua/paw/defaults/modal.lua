@@ -176,7 +176,7 @@ local function under_cursor(full)
       end
       if c.origin then lines[#lines + 1] = string.format("  copied from %s", c.origin) end
     elseif c.kind == "audio" then
-      lines[#lines + 1] = string.format("  %s%s", c.file, lane_words(part.id, c))
+      lines[#lines + 1] = string.format("  %s%s", paw.util.basename(c.file), lane_words(part.id, c))
       lines[#lines + 1] = string.format("  from %.3f s into the file, gain %+.1f dB", c.offset, c.gain)
       for _, lost in ipairs(c.lost or {}) do
         lines[#lines + 1] = {
@@ -235,7 +235,8 @@ local function under_cursor(full)
   if t.input then lines[#lines + 1] = "  input   " .. t.input end
   for i, device in ipairs(part:devices()) do
     local d = device:get()
-    lines[#lines + 1] = string.format("  %d. %s%s", i, d.name, d.bypass and "  (bypassed)" or "")
+    lines[#lines + 1] =
+      string.format("  %-8s%d. %s%s", i == 1 and "devices" or "", i, d.name, d.bypass and "  (bypassed)" or "")
   end
   -- MIDI with nothing to play it is silent: say so, and how to fix it.
   local midi = false

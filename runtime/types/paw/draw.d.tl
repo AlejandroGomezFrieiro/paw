@@ -76,9 +76,11 @@ local record M
   part_hue: function(part: types.Part): Hue
   note_style: function(hue: Hue, velocity: number): string
   level: function(peak: number): number
+  fader_position: function(volume: number): number
+  meter_position: function(peak: number): number
   meter: function(buf: Buf, x: integer, y: integer, width: integer, peak: number, hold?: number)
   meter_shown: function(width: integer, peak: number, hold?: number): string
-  vmeter: function(buf: Buf, x: integer, y: integer, height: integer, peak: number, hold?: number)
+  vmeter: function( buf: Buf, x: integer, y: integer, height: integer, peak: number, hold?: number, law?: function(number): number )
   stereo_meter: function(buf: Buf, x: integer, y: integer, width: integer, left: number, right: number)
   stereo_meter_shown: function(width: integer, left: number, right: number): string
   part_peak: function(id: integer): number, number, number, boolean

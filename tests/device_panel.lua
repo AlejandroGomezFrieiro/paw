@@ -192,8 +192,13 @@ test("Ctrl and the wheel nudge a parameter, the wheel alone moves the row; A aut
   eq(panel.row, index + 1, "the wheel alone moves the row")
   eq(lay.tools ~= nil, true, "a wide panel has its automate and learn buttons")
   local _, lines = shown(t)
+  paw.ui.focus("inspector")
+  lines = api.ui_snapshot(W, H)
   y = row_y(rect, index)
-  eq(lines[y + 1]:sub(-6):find("A", 1, true) ~= nil, true, "A on the row: " .. lines[y + 1])
+  eq(lines[y + 1]:sub(-6):find("[AL]") == nil, true, "no A and L on a row that is not the cursor row: " .. lines[y + 1])
+  local here = lines[row_y(rect, index + 1) + 1]:sub(-6)
+  eq(here:find("A", 1, true) ~= nil and here:find("L", 1, true) ~= nil, true, "both on the cursor row: " .. here)
+  T.expect_screen("params_buttons", W, H, { rows = { 1, 20 }, styles = false })
   click(rect.x + lay.tools, y)
   local lane
   for _, l in ipairs(api.lane_list(t.id)) do

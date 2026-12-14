@@ -818,35 +818,48 @@ local function param_row(
     } as contracts.ParamMark
   )
   if lay.tools then
-    buf:mark(
-      "button",
-      lay.tools,
-      y,
-      2,
-      1,
-      {
-        text = "A",
-        style = lane and "ParamBar" or "Faint",
-        icon = "automate",
-        quiet = true,
-        on = lane ~= nil,
-        hit = {kind = "automate", device = d.id, key = p.key},
-      } as contracts.ButtonMark
-    )
-    buf:mark(
-      "button",
-      lay.tools + 2,
-      y,
-      2,
-      1,
-      {
-        text = "L",
-        style = "Faint",
-        icon = "learn",
-        quiet = true,
-        hit = {kind = "learn", device = d.id, key = p.key},
-      } as contracts.ButtonMark
-    )
+    local learning = paw.learn.learning
+    local learns = learning ~= nil and (learning.device as integer) == d.id and (learning.param as string) == p.key
+    local automate_hit: contracts.HitAction = {kind = "automate", device = d.id, key = p.key}
+    local learn_hit: contracts.HitAction = {kind = "learn", device = d.id, key = p.key}
+    if chosen or lane ~= nil then
+      buf:mark(
+        "button",
+        lay.tools,
+        y,
+        2,
+        1,
+        {
+          text = "A",
+          style = lane and "ParamBar" or "Faint",
+          icon = "automate",
+          quiet = true,
+          on = lane ~= nil,
+          hit = automate_hit,
+        } as contracts.ButtonMark
+      )
+    else
+      buf:hit(lay.tools, y, 2, 1, automate_hit)
+    end
+    if chosen or learns then
+      buf:mark(
+        "button",
+        lay.tools + 2,
+        y,
+        2,
+        1,
+        {
+          text = "L",
+          style = learns and "ParamBar" or "Faint",
+          icon = "learn",
+          quiet = true,
+          on = learns,
+          hit = learn_hit,
+        } as contracts.ButtonMark
+      )
+    else
+      buf:hit(lay.tools + 2, y, 2, 1, learn_hit)
+    end
   end
 end
 
