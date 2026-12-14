@@ -114,6 +114,9 @@ local stepped = derived.node({
 test("derived: on the manual clock the job steps to its end and reads no wall time", function()
   fresh()
   T.after(function()
+    for key = 1, 40 do
+      stepped:unwant(key)
+    end
     derived.reset()
     stepped_value = 0
   end)
