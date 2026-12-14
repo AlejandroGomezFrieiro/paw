@@ -612,7 +612,7 @@ test("frames: a row of the timeline the cursor is not on shows each change to it
   eq(row ~= nil, true, "a new name shows")
   local was = paw.opt.termcolors
   T.after(function() paw.opt.termcolors = was end)
-  paw.opt.termcolors = paw.draw.truecolor() and "256" or "true"
+  paw.opt.termcolors = paw.draw.depth() == "24bit" and "256" or "true"
   eq(frame().cells[row] ~= drawn.cells[row], true, "new colours show")
 end)
 

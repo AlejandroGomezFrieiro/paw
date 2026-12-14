@@ -133,7 +133,7 @@ T.test("the shades of a part's colour follow each change of the colours on the s
   T.eq(cell_of("Riff").bg, "Rgb(137, 66, 70)", "the name of the clip on the terminal's background")
   for _, case in ipairs({
     { ":set termpalette!<CR>", "Rgb(130, 61, 59)", "on paw's background" },
-    { ":set termcolors=256<CR>", "Indexed(95)", "as the nearest of the 256 colours" },
+    { ":set termcolors=256<CR>", "Indexed(88)", "as the nearest of the 256 colours" },
   }) do
     T.keys(case[1])
     T.eq(cell_of("Riff").bg, case[2], "the name of the clip " .. case[3])

@@ -2103,9 +2103,6 @@ local record schema
     --- The colors of the palette that the terminal shows as its own, as a
     --- foreground and as a background (`paw.opt.termpalette`).
     shown_fg: {string: integer | string}
-    --- The terminal shows 24-bit color: else each `#rrggbb` shows as the
-    --- nearest of the 256 colors.
-    truecolor: boolean
   end
 
   --- A block of a return row that is open in place (`za`): the window shows

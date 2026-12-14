@@ -1491,7 +1491,6 @@ local record schema
     meter: {string}
     shown_bg: {string: integer | string}
     shown_fg: {string: integer | string}
-    truecolor: boolean
   end
 
   record InPlace

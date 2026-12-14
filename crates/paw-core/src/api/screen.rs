@@ -13,6 +13,7 @@ use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
 use serde_json::{Value, json};
 
+use crate::colour_depth::Depth;
 use crate::compose::KeptWindows;
 use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
@@ -206,6 +207,15 @@ fn parse_style(table: &Table) -> mlua::Result<Style> {
     Ok(style)
 }
 
+/// Forget the cells that keep their colors, so that they are drawn again
+/// with the groups of now.
+fn forget_drawn_colours(sh: &Shared) {
+    sh.screen.kept_cells.borrow_mut().clear();
+    sh.screen.painter.borrow_mut().forget();
+    sh.screen.roll.borrow_mut().forget();
+    sh.screen.kept_windows.borrow_mut().clear();
+}
+
 /// A style given as the number of a highlight group (`hl_id`), its name, a
 /// table of attributes, or nil. The number is what a frame passes: it costs
 /// no look-up of a name.
@@ -222,7 +232,11 @@ fn style_of(shared: &Shared, value: &LuaValue) -> mlua::Result<Style> {
         LuaValue::Integer(id) => by_id(*id as f64),
         LuaValue::Number(id) => by_id(*id),
         LuaValue::String(name) => Ok(shared.screen.highlights.borrow().get(&name.to_str()?)),
-        LuaValue::Table(table) => parse_style(table),
+        LuaValue::Table(table) => {
+            let style = parse_style(table)?;
+            let highlights = shared.screen.highlights.borrow();
+            Ok(if highlights.full_colour { style } else { highlights.depth().style(style, None) })
+        }
         _ => Err(mlua::Error::runtime(
             "a style must be a highlight group's number or name, or a table",
         )),
@@ -305,6 +319,14 @@ pub(crate) fn draw_view(lua: &Lua, sh: &Shared, name: &str, width: u16, height: 
     Ok((grid, at, fg, bg))
 }
 
+/// Give the text of the screen that has the color of its background
+/// another color (`Grid::part_text_from_background`), before a terminal
+/// shows it.
+pub(crate) fn part_text_from_background(sh: &Shared) {
+    let highlights = sh.screen.highlights.borrow();
+    sh.screen.grid.borrow_mut().part_text_from_background(|index| highlights.depth().twin(index));
+}
+
 /// [`draw_view`] as rows of runs of one style (see [`Grid::runs`]).
 fn view_snapshot(lua: &Lua, sh: &Shared, name: &str, width: u16, height: u16) -> mlua::Result<Value> {
     let (grid, at, fg, bg) = draw_view(lua, sh, name, width, height)?;
@@ -376,6 +398,10 @@ fn snapshot(lua: &Lua, sh: &Shared, width: u16, height: u16, again: Again) -> ml
     if !drawn {
         return Ok(LuaValue::Nil);
     }
+    let mut grid = grid;
+    let highlights = sh.screen.highlights.borrow();
+    grid.part_text_from_background(|index| highlights.depth().twin(index));
+    drop(highlights);
     let out = snapshot_table(lua, &grid)?;
     sh.screen.snapshot.replace(Some(grid));
     Ok(LuaValue::Table(out))
@@ -670,16 +696,37 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 _ => return Err(mlua::Error::runtime("a highlight is a table of attributes or the name of another group")),
             });
             let highlight = parse(&def)?;
-            // Kept cells have their colours: they are drawn again.
-            sh.screen.kept_cells.borrow_mut().clear();
-            sh.screen.painter.borrow_mut().forget();
-            sh.screen.roll.borrow_mut().forget();
-            sh.screen.kept_windows.borrow_mut().clear();
+            let cue = match &def {
+                LuaValue::Table(table) => table.get::<Option<Table>>("cue")?.map(|cue| parse_style(&cue)).transpose()?,
+                _ => None,
+            };
+            forget_drawn_colours(&sh);
             let mut highlights = sh.screen.highlights.borrow_mut();
-            highlights.set(&name, highlight);
+            highlights.set_with_cue(&name, highlight, cue);
             if !full.is_nil() {
                 highlights.set_full(&name, parse(&full)?);
             }
+            sh.screen.dirty.set(true);
+            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            Ok(())
+        }
+        // Show the terminal the colors of `depth`: "24bit", "256", "16" or
+        // "none", as `paw.draw.depth` gives it. "24bit" is the depth that
+        // `paw.opt.termcolors` calls "true". At 16 colors the 16 are those
+        // that the terminal of the current seat said when this is called,
+        // else those of xterm. A terminal that attaches later does not
+        // change them until the next call. With `bright_backgrounds`
+        // false, a background at 16 colors takes only one of the first 8,
+        // for a terminal that cannot show the bright ones as a background,
+        // as the console of Linux.
+        // @param depth string
+        // @param bright_backgrounds? boolean
+        // @return nil
+        fn hl_depth(_, sh, (depth, bright_backgrounds) => (String, Option<bool>)) {
+            let depth: Depth = depth.parse().map_err(mlua::Error::runtime)?;
+            let sixteen = sh.screen.caps.borrow().get(&sh.screen.seat.get()).and_then(|caps| caps.palette);
+            sh.screen.highlights.borrow_mut().set_depth(depth, sixteen, bright_backgrounds.unwrap_or(true));
+            forget_drawn_colours(&sh);
             sh.screen.dirty.set(true);
             sh.screen.redraws.set(sh.screen.redraws.get() + 1);
             Ok(())
@@ -773,6 +820,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 return Ok(true);
             }
             let colour = |c: Option<paw_raster::Rgba>| c.map_or(Color::Default, |c| Color::Rgb(c.0, c.1, c.2));
+            let highlights = sh.screen.highlights.borrow();
+            let shown = |c: Color| if highlights.full_colour { c } else { highlights.depth().colour(c) };
             let halves = paw_raster::pixels::half_blocks(&pixmap, area.w as u32, area.h as u32);
             let (mut grid, mut scenes) = (sh.screen.grid.borrow_mut(), sh.scenes.borrow_mut());
             for (i, [top, bottom]) in halves.into_iter().enumerate() {
@@ -785,6 +834,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 };
                 let style = Style { fg: Some(colour(fg)), bg: Some(colour(bg)), ..Style::default() };
                 scenes.text(clip, col, row, ch, style);
+                let style = Style { fg: style.fg.map(shown), bg: style.bg.map(shown), ..style };
                 grid.text(clip, col, row, ch, style);
             }
             Ok(true)

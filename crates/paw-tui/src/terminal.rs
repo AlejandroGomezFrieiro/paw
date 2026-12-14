@@ -331,10 +331,13 @@ const ATTRIBUTES: [(u8, &str, &str); 6] = [
 ];
 
 /// A colour as SGR parameters: `base` is 30 for the foreground, 40 for the
-/// background.
+/// background. One of the 16 colours has the parameter of the 16 (30 to 37,
+/// 90 to 97), which a terminal of 16 colours knows too.
 fn colour_params(out: &mut Vec<u8>, colour: Color, base: u8) {
     match colour {
         Color::Default => write!(out, "{}", base + 9),
+        Color::Indexed(index @ 0..8) => write!(out, "{}", base + index),
+        Color::Indexed(index @ 8..16) => write!(out, "{}", base + 60 + index - 8),
         Color::Indexed(index) => write!(out, "{};5;{index}", base + 8),
         Color::Rgb(r, g, b) => write!(out, "{};2;{r};{g};{b}", base + 8),
     }
@@ -507,7 +510,8 @@ mod tests {
         };
         let red = Color::Rgb(255, 0, 0);
         assert_eq!(pen(None, (red, Color::Default, grid::BOLD)), "\x1b[0;1;38;2;255;0;0m", "from a pen not known, all after a reset");
-        assert_eq!(pen(Some((red, Color::Default, 0)), (red, Color::Indexed(4), 0)), "\x1b[48;5;4m", "the background alone");
+        assert_eq!(pen(Some((red, Color::Default, 0)), (red, Color::Indexed(4), 0)), "\x1b[44m", "the background alone");
+        assert_eq!(pen(Some((red, Color::Default, 0)), (Color::Indexed(9), Color::Indexed(100), 0)), "\x1b[91;48;5;100m", "a bright one of the 16, and one of the 256");
         assert_eq!(pen(Some((red, Color::Default, 0)), PLAIN), "\x1b[39m");
         assert_eq!(pen(Some((red, red, grid::BOLD | grid::DIM)), (red, red, grid::DIM)), "\x1b[22;2m", "dim stays when bold ends: 22 ends both");
         assert_eq!(pen(Some((red, red, grid::BOLD | grid::UNDERLINE)), (red, red, grid::ITALIC)), "\x1b[22;24;3m");
