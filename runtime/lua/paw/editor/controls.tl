@@ -129,20 +129,59 @@ function M.reads(): integer
   return reads
 end
 
---- The singer that the kind of the part of clip `c` gives, or nil. A
---- kind that is not loaded gives none.
-local function kind_singer(c: types.Clip): Singer
+--- The name of the voice that `kind` gives part `part`: the title of the
+--- kind when it gives none, and the title with the error when it fails.
+local function voice_name(kind: contracts.SingerKind, title: string, part: integer): string
+  if not kind.name then
+    return title
+  end
+  local ok, voice = pcall(kind.name, part) as (boolean, string)
+  if not ok then
+    return string.format("%s (the voice failed: %s)", title, tostring(voice):match("[^\n]*"))
+  end
+  return (voice and voice ~= "") and voice or title
+end
+
+--- The singers of the kinds of part by the id and the take of a clip,
+--- while `events.stamp()` stays the same: false for a clip that no kind
+--- sings.
+local kind_singers: {string: Singer | boolean} = {}
+local kind_singers_stamp = -1
+local kind_reads = 0
+
+--- Read the singer that the kind of the part of clip `c` gives, or nil.
+--- A kind that is not loaded gives none.
+local function read_kind_singer(c: types.Clip): Singer
+  kind_reads = kind_reads + 1
   local spec = paw.part_kinds.spec(c.part)
   local kind = spec and spec.singer
   if not kind then
     return nil
   end
-  local name = spec.title
-  if kind.name then
-    local ok, voice = pcall(kind.name, c.part) as (boolean, string)
-    name = ok and voice or name
-  end
+  local name = voice_name(kind, spec.title, c.part)
   return {part = c.part, clip = c, name = name, meta = kind.meta or spec.name, kind = kind}
+end
+
+--- The singer that the kind of the part of clip `c` gives, read once for
+--- each change of the project.
+local function kind_singer(c: types.Clip): Singer
+  local now = events.stamp()
+  if now ~= kind_singers_stamp then
+    kind_singers, kind_singers_stamp = {}, now
+  end
+  local key = c.id .. ":" .. c.take
+  local found = kind_singers[key]
+  if found == nil then
+    found = read_kind_singer(c) or false
+    kind_singers[key] = found
+  end
+  return found ~= false and found as Singer or nil
+end
+
+--- How many times `singer` read the kind of the part of a clip and the
+--- name of its voice, since paw started.
+function M.kind_reads(): integer
+  return kind_reads
 end
 
 --- The singer of clip `c`, or nil: the first producer node of its part

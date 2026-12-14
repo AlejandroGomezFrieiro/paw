@@ -1,10 +1,10 @@
 ---
 id: TASK-766
 title: Give arrange, piano roll and mixer a clear visual hierarchy
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-14T17:10:00Z'
+updated_date: '2026-12-14T21:07:00Z'
 labels:
   - agent:builder
   - terminal-first

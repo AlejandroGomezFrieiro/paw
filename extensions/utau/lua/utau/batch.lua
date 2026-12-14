@@ -1,6 +1,7 @@
 -- Batch edits and tuning presets for a vocal clip. Each runs as one edit, so one undo step.
 local api = paw.api
 local notes = require("utau.notes")
+local shapes = require("utau.shapes")
 local kana = require("utau.kana")
 
 local M = {}
@@ -99,8 +100,8 @@ M.OPS = {
     id = "vibrato_long",
     name = "Add vibrato to long notes (1 beat or more)",
     props = function(p, note)
-      if p.vb or note.length < 1 - 1e-6 or notes.is_rest(notes.lyric(note)) then return false end
-      p.vb = notes.copy(VIBRATO_ON)
+      if shapes.vb_of(p) or note.length < 1 - 1e-6 or notes.is_rest(notes.lyric(note)) then return false end
+      shapes.set_vb(p, VIBRATO_ON)
       return true
     end,
   },
@@ -429,7 +430,7 @@ function M.preset(id, clip_id, which)
           return true
         end
         if note.length < (op.min or 0) - 1e-9 or notes.is_rest(notes.lyric(note)) then return false end
-        p.vb = notes.copy(op.vibrato)
+        shapes.set_vb(p, op.vibrato)
         return true
       end, selected)
       done[#done + 1] = string.format("vibrato on %d notes", count)

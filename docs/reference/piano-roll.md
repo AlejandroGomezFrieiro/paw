@@ -255,7 +255,8 @@ A new window on a sung clip shows the phoneme row, the velocity lane, the note l
 
 | Keys | Effect |
 | --- | --- |
-| `\w` | Types the lyrics from the note under the cursor on. The prompt names the note. The text that you type replaces the lyric, `Tab` keeps it and goes to the next note, `Enter` keeps it and stops, and `Esc` drops the lyric that you are typing. Words with spaces between them, for example pasted words, fill the notes in order. All of it is one undo step. |
+| `\w` | Types the lyrics from the note under the cursor on. The prompt names the note. The text that you type replaces the lyric, `Tab` keeps it and goes to the next note, `Enter` keeps it and stops, and `Esc` drops the lyric that you are typing. The syllables of the text fill the notes in order, so `twin-kle` fills two notes (see [Syllables and the lyric sheet](#syllables-and-the-lyric-sheet)). The syllables after the last note wait for new notes. All of it is one undo step. |
+| `\L` | Opens the lyric sheet of the clip. |
 | `gR` | The singer sings the clip again. For a producer, paw makes the lane of its store wire again, as `:lane.derive` does. |
 | `gh` | The singer of a kind of part sings the note under the cursor. With another singer, or with no note there, you hear the pitch under the cursor. |
 | `)p` `(p` | Give the keys to the phoneme row, with the first phoneme of the note under the cursor lit, or its last. |
@@ -284,6 +285,31 @@ In the phoneme row, each phoneme shows where it starts, and the phoneme under th
 A note keeps its phonemes only after you change them. Until then, the row shows the phonemes that the singer gives for the lyric. A singer can give them in the context of the phrase, and while it works on them, they show faint.
 
 When the kind of the part isn't loaded, the clip has no singer, and its lyrics and the data of its notes stay as they are. When the producer isn't loaded, it's absent. The header says `singer: voice, absent`, the note line shows the data that the notes keep, and `K` says that the producer isn't loaded. Each key that would change that data is refused with the same message, and so is `gR`. The lyric is data of the note, so `\w` and `:note.set lyric=` still change it.
+
+### Syllables and the lyric sheet
+
+<!-- tags: lyric-sheet lyric-marks -->
+
+A lyric is the syllable that its note sings, in any language, with the marks of its word. The marks are part of the text of the lyric, so a MIDI file keeps them as its lyric events, and a project without the singer still shows them.
+
+| Text | Syllables | What the mark says |
+| --- | --- | --- |
+| `twin-kle` | `twin-` `kle` | A `-` at the end of a syllable: the word goes on at the next note. |
+| `dón-de_es-tás` | `dón-` `de_es-` `tás` | A `_` joins two words that one note sings. |
+| `la -` | `la` `-` | A `-` alone: the note holds the vowel of the note before. A `+` is the same as a `-`, so a lyric never holds `+`. |
+| `read[r iy d]` | `read[r iy d]` | Text in `[` `]` goes to the singer as it is, spaces too, for example its phonemes. |
+| `さくら、` | `さ` `く` `ら、` | Kana and other syllabic scripts give one character to each note. A small kana, `ー` and a mark such as `、` or `!` stay with the character before. |
+
+The syllables go on the notes in time order, and at one start the highest note comes first. `\w`, `:lyrics` and the lyric sheet use the same rules, and so does `paw.lyrics.split` in Lua.
+
+`:lyrics` opens the lyric sheet of the clip, `paw://clip/12/lyrics`, as a text buffer (see [Lists edited as text](lists-edited-as-text.md)). It has a line for each phrase, with `-` between the syllables of a word, and `paw.opt.phrase_rest` decides where a phrase ends. A note with no lyric shows as `-`. When a word goes on across a phrase break, its line ends with `-`, as in `my dar-` and then `ling` on the next line.
+
+`:w` in the sheet puts the syllables on the notes as one undo step, and the message says what it did, for example `Song: 14 syllables on 12 notes: 2 wait for a note`. A note keeps its lyric when the sheet shows it the same. When the clip changed after paw read the sheet, `:w` refuses, and `:w!` writes the sheet over the change.
+
+- When the sheet has fewer syllables than the clip has notes, each note after the last syllable gets `-`.
+- When the sheet has more syllables than notes, the other syllables wait. The clip keeps them in `meta.lyrics`, and the sheet shows them on its last line. A new note that starts after the last note with a lyric takes the first syllable that waits, and the message says so, for example `took "ling": 1 waits`. A new note between notes with lyrics takes none.
+
+`:lyrics <text>` puts the syllables of the text on the notes of the clip in the same way, without the sheet, for example `:lyrics twin-kle twin-kle lit-tle star`.
 
 ## Insert mode: draw notes
 

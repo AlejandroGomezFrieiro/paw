@@ -2,25 +2,22 @@
 -- engine reads (`NotePayload` in engine/PawUtau.Protocol).
 --
 -- A note's lyric is `note.lyric`. Everything else the engine reads per note
--- is in `note.meta.utau`, in the shape `paw-utau-engine --convert` writes, so
--- an imported project is stored as it comes:
+-- is in `note.meta.utau`, in the shape `paw-utau-engine --convert` writes
+-- (utau.import keeps the vibrato by name):
 --
 --   tu = 20                                      tuning, cents
 --   po = "OpenUtau.Core.DiffSinger..."           phonemizer for this note
---   vb = { length, period, depth, in, out, shift, drift, vol_link }
+--   vb = { on = true, length = 75, depth = 25, ... }   vibrato (see utau.shapes)
 --   pp = { snap = true, pts = { { x_ms, y_tenths, shape }, ... } }
 --   ex = { { "vel", 120, -1 }, ... }             expression, value, phoneme (-1: all)
 --   ph = { { index = 0, phoneme = "a", offset = 10, pre = 5, ovl = 2, atk = 0, rel = 0 }, ... }
+--   phonemes = { { phoneme = "a", tick = 640 }, ... }   the phonemes that the
+--     piano roll keeps, ticks of paw from the note start; the payload
+--     sends them as `ph` (utau.sung)
 local mp = require("utau.msgpack")
+local shapes = require("utau.shapes")
 
 local M = {}
-
---- The lyric a note sings, falling back to `default`.
-function M.lyric(note, default)
-  local lyric = note.lyric
-  if type(lyric) ~= "string" or lyric == "" then return default end
-  return lyric
-end
 
 --- The utau properties of a note, or an empty table.
 function M.props(note) return note.meta and type(note.meta.utau) == "table" and note.meta.utau or {} end
@@ -50,10 +47,11 @@ function M.encode(id, lyric, props)
         )
     )
   end
-  if type(props.vb) == "table" and (props.vb[1] or 0) > 0 then
+  local vibrato = shapes.vb_of(props)
+  if vibrato then
     local vb = { mp.array(8) }
     for i = 1, 8 do
-      vb[i + 1] = mp.float(props.vb[i] or 0)
+      vb[i + 1] = mp.float(vibrato[i])
     end
     add("vb", table.concat(vb))
   end
