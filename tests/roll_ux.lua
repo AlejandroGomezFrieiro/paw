@@ -1493,4 +1493,5 @@ test("roll frame: the key of the song on the edge of the chords row has a label 
   local text = T.screen(120, 40)
   eq(text:find("key %u#?m?%s") ~= nil, true, "the key comes with the word key:\n" .. text)
   T.expect_screen("key_label-120", 120, 40, { rows = { 1, 6 } })
+  T.keys(":roll.rulerrows<CR>")
 end)
