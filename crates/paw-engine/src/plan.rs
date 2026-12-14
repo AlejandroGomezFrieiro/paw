@@ -198,6 +198,19 @@ const LOUDNESS_BUCKETS: usize = 12;
 /// BS.1770. A window never reads less.
 pub const LOUDNESS_FLOOR: f32 = -70.0;
 
+/// The level under which a meter shows nothing: -60 dB, linear. A held
+/// peak that falls under it is stored as exactly zero, so a silent engine
+/// makes no new meter value.
+pub const METER_FLOOR: f32 = 0.001;
+
+/// A held peak `held` after one block of fall: `held * fall`, or zero
+/// when that is under [`METER_FLOOR`].
+#[inline]
+pub(crate) fn fallen(held: f32, fall: f32) -> f32 {
+    let fell = held * fall;
+    if fell < METER_FLOOR { 0.0 } else { fell }
+}
+
 /// What each loudness window of a block shares: the frames of one part of
 /// the window, and the K-weighting filter of the sample rate.
 #[derive(Clone, Copy)]
@@ -378,7 +391,7 @@ impl PlanMeters {
         let meter = meter as usize;
         if let Some(m) = self.peaks.get(meter) {
             for (ch, p) in peak.into_iter().enumerate() {
-                let held = m[ch].load(Relaxed) * fall;
+                let held = fallen(m[ch].load(Relaxed), fall);
                 m[ch].store(p.max(held), Relaxed);
             }
         }
@@ -499,6 +512,21 @@ mod tests {
     /// A block of `n` frames of a sine of `hz` with the peak `peak`, from the frame `from`.
     fn sine(hz: f64, peak: f64, from: usize, n: usize) -> Vec<f32> {
         (from..from + n).map(|i| (peak * (std::f64::consts::TAU * hz * i as f64 / 48000.0).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn a_held_peak_falls_to_exactly_zero_when_it_passes_the_floor() {
+        let fall = (-128.0_f32 / (48000.0 * 0.3)).exp();
+        let mut peak = 0.5_f32;
+        let mut blocks = 0;
+        while peak != 0.0 {
+            let before = peak;
+            peak = fallen(peak, fall);
+            blocks += 1;
+            assert!(peak == 0.0 || peak >= METER_FLOOR, "a level under the floor is kept: {before} -> {peak}");
+            assert!(blocks <= 700, "the peak still falls after 700 blocks: {peak}");
+        }
+        assert_eq!(blocks, 700, "the blocks from 0.5 to the floor: 0.3 s * ln(500) at 128 frames");
     }
 
     #[test]

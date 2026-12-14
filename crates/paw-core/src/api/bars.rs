@@ -24,8 +24,7 @@ use super::calls::KernelCalls;
 use super::typed::Data;
 use super::{Entry, Shared, call_kernel};
 
-/// The meters lit below this level are at rest.
-const METER_FLOOR: f32 = 0.001;
+use paw_engine::METER_FLOOR;
 
 /// The longest time that a poke keeps the frames going.
 const LONGEST_POKE_MS: f64 = 60_000.0;
