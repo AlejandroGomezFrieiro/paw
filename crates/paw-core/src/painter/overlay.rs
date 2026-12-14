@@ -329,7 +329,7 @@ impl LiveOverlay {
 const HOLD_MS: f64 = 2000.0;
 
 /// A level from which a meter shows a part lit: -60 dB.
-const FLOOR: f32 = 0.001;
+const FLOOR: f32 = paw_engine::METER_FLOOR;
 
 /// The loudest peak of late of each part, and the parts that reached full
 /// scale since their light was put out: one state for the meters of the

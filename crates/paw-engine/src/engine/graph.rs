@@ -272,7 +272,7 @@ impl Work<'_> {
                 dev.skip(n);
                 run.sleeps += 1;
                 if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
-                    peak.store(peak.load(Relaxed) * fall, Relaxed);
+                    peak.store(crate::plan::fallen(peak.load(Relaxed), fall), Relaxed);
                 }
                 if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
                     let reading = if run.loudness {
@@ -333,7 +333,7 @@ impl Work<'_> {
         }
         if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
             let now = peak_of(left).max(peak_of(right));
-            peak.store(now.max(peak.load(Relaxed) * fall), Relaxed);
+            peak.store(now.max(crate::plan::fallen(peak.load(Relaxed), fall)), Relaxed);
         }
         if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
             let reading = if run.loudness {

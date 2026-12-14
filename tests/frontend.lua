@@ -198,6 +198,18 @@ test("a move that the kernel takes sends the state that Lua builds, with no Lua 
   end
 end)
 
+test("meters at rest leave the levels of the state as they are when the clock moves", function()
+  T.start({ engine = true })
+  T.tone("Lead", 8)
+  paw.transport.play()
+  advance(300)
+  paw.transport.stop()
+  T.until_meters_at_rest()
+  local before = paw.frontend.state(-1).levels
+  advance(20)
+  eq(paw.frontend.state(-1).levels, before, "the levels of the state after the clock moved")
+end)
+
 test("a move after a connection stopped to watch the state calls no Lua", function()
   T.start({ parts = { { name = "a" }, { name = "b" } } })
   watch_state()

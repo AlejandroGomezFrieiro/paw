@@ -196,9 +196,9 @@ local record Op
 end
 
 --- The last change, which `.` does again: the keys that made it, or for a
---- key of visual mode on a set (more than one member, or things), the
---- record of the key: its mapping, its counts and register, and the set
---- that it acted on, whose shape `.` puts at the cursor.
+--- key of visual mode on a set, the record of the key: its mapping, its
+--- counts and register, and the set that it acted on, whose shape `.` puts
+--- at the cursor.
 local record Change
   keys: {string}
   map: Map
@@ -209,14 +209,14 @@ local record Change
 end
 
 --- The command being typed: its keys, the count of edits of the project
---- and of text changes when it began, whether `.` leaves it out, and the
---- record of a key of visual mode on a set that it ran.
+--- and of text changes when it began, whether `.` leaves it out, and
+--- whether a key of visual mode on a set offered its change to the kernel.
 local record Command
   keys: {string}
   edits: integer
   texts: integer
   norepeat: boolean
-  change: Change
+  offered: boolean
 end
 
 --- A mapping that `classic` made, with what it covered in each mode (to put back).
@@ -1654,9 +1654,17 @@ local function run_operator(map: Map, ctx: Context, g: Grid)
     end
     local span = selection.span(sel)
     remember("[", "]", span.c0, span.c1)
-    if #sel.members > 1 or sel.family == "objects" then
-      command.change = {map = map, count = ctx.count, op_count = ctx.op_count, register = ctx.register, set = sel}
-    end
+    api.change_offer(
+      {
+        kind = "set",
+        binding = map.id,
+        count = ctx.count,
+        op_count = ctx.op_count,
+        register = ctx.register,
+        set = sel as types.Meta,
+      }
+    )
+    command.offered = true
     return apply_operator(map, sel, ctx)
   end
   if not g then
@@ -1878,8 +1886,12 @@ local function finish_command()
     marks.push_change()
   end
   local changed = command.keys and (edited or text_changes ~= command.texts)
-  if changed and not replaying and (command.change or not command.norepeat) then
-    keep_change(command.change or {keys = command.keys})
+  if changed and not replaying and (command.offered or not command.norepeat) then
+    if command.offered then
+      api.change_keep_offer()
+    else
+      keep_change({keys = command.keys})
+    end
   end
   command = {}
   -- The command that asked is done now; the one after it is the one waited for.

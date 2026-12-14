@@ -380,7 +380,7 @@ pub(super) fn fader(t: &mut PartRt, slot: PartSlot, block: &Block, shared: &Shar
         t.applied[ch] = target[ch];
         // A part silenced by a solo shows nothing, as it is heard.
         let peak = if t.quiet { 0.0 } else { peak };
-        t.peak[ch] = peak.max(t.peak[ch] * block.meter_fall);
+        t.peak[ch] = peak.max(crate::plan::fallen(t.peak[ch], block.meter_fall));
         if let Some(meter) = shared.meters.get(slot.index()) {
             meter[ch].store(t.peak[ch], Relaxed);
         }

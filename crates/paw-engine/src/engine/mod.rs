@@ -423,7 +423,7 @@ impl Engine {
                 peak = peak.max(s.abs());
             }
             let meter = &self.shared.input_meters[ch];
-            let held = meter.load(Relaxed) * fall;
+            let held = crate::plan::fallen(meter.load(Relaxed), fall);
             meter.store(peak.max(held), Relaxed);
         }
         // Channels the device no longer has fall silent.

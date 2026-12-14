@@ -258,6 +258,28 @@ end)
   end
 end)
 
+test("a frame that a test draws at a size of its own is not a timer in the key of the next test", function()
+  local printed, passed = run_fixture({
+    ["size.lua"] = [[
+local T = ...
+local api = paw.api
+local sizes = { "ui_snapshot", "ui_frame_snapshot", "ui_move_snapshot" }
+for _, name in ipairs(sizes) do
+  T.test("a frame of " .. name .. " at a small size", function()
+    T.start({ parts = { { name = "a" } } })
+    if name == "ui_move_snapshot" then api.ui_frame_snapshot(60, 20) end
+    api[name](60, 20)
+  end)
+  T.test("a key after " .. name .. " runs no timer", function()
+    T.start({ parts = { { name = "a" }, { name = "b" } } })
+    T.eq(T.input("j").timer, 0, "timers in the turn of the key")
+  end)
+end
+]],
+  })
+  eq(passed, true, "the run passes: " .. printed)
+end)
+
 test("an extension that a test loads, and its plugin folder, are not a leak", function()
   local printed, passed = run_fixture({
     ["zzext/manifest.lua"] = 'return { name = "zzext", version = "0.1.0", description = "a fixture", requires = { paw = "^1.0" } }\n',

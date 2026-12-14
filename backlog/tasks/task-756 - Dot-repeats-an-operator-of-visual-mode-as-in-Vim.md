@@ -1,10 +1,10 @@
 ---
 id: TASK-756
 title: Dot repeats an operator of visual mode, as in Vim
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-10T09:23:00Z'
-updated_date: '2026-12-14T02:01:00Z'
+updated_date: '2026-12-14T03:38:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -39,3 +39,9 @@ Owner decision 2026-12-10: '.' repeats a visual operator. As in Vim, the repeat 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14: merged (review round: kernel only store; master-row bug in visual motions fixed; merge check all passed). y keeps the earlier change, as in Vim. 08-concepts paragraph applied. Rust replay: TASK-801.
+<!-- SECTION:NOTES:END -->

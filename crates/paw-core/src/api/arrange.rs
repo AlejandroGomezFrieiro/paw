@@ -250,13 +250,27 @@ functions! {
 }
 
 /// A built-in operator as it acts: its binding, the register that `"`
-/// named and the keys that `.` types again. A visual operator has no keys:
-/// Lua keeps no change for it either.
+/// named and the change that `.` does again: the typed keys, or for a
+/// visual operator the set that it acted on.
 pub(super) struct Acting<'a> {
     pub builtin: Operator,
     pub binding: &'a Binding,
     pub register: Option<&'a str>,
-    pub keys: Option<Vec<String>>,
+    pub change: Change,
+}
+
+impl Acting<'_> {
+    /// Make the change of the operator the change that `.` does again,
+    /// when the operator removes something, `.` repeats its binding, and
+    /// the project changed since the count `before` (`doc.changes()`).
+    /// A visual operator and a typed one follow this one rule.
+    pub(super) fn keep_change(&self, sh: &Shared, before: u64) {
+        let kept = self.builtin.removes() && self.binding.joins.repeats == Repeat::Atom && sh.session.borrow().doc.changes() != before;
+        if kept {
+            let seat = sh.view_state.borrow().seat();
+            sh.keymap.borrow_mut().seats.registers(seat).set_change(self.change.clone());
+        }
+    }
 }
 
 /// The region of the built-in text object `object` at `cursor`, on the row
@@ -382,6 +396,7 @@ pub(super) fn said(text: String, level: Level) -> Done {
 /// change that `.` does again.
 pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shape, cursor: Cursor) -> Done {
     let Acting { builtin, binding, register, .. } = *acting;
+    let before = sh.session.borrow().doc.changes();
     let map = &shape.map;
     let parts = region.parts(&map.parts).to_vec();
     let whole = region.kind == RegionKind::Line;
@@ -432,13 +447,8 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shap
         Said { text: std::iter::once(text).chain(skipped).collect::<Vec<_>>().join("; "), level }
     });
     let seat = sh.view_state.borrow().seat();
-    {
-        let mut keymap = sh.keymap.borrow_mut();
-        keymap.seats.registers(seat).set(taken.value, register, builtin == Operator::Yank);
-        if let Some(keys) = acting.keys.clone().filter(|_| builtin.removes() && binding.joins.repeats == Repeat::Atom) {
-            keymap.seats.registers(seat).set_change(Change::Keys { keys });
-        }
-    }
+    sh.keymap.borrow_mut().seats.registers(seat).set(taken.value, register, builtin == Operator::Yank);
+    acting.keep_change(sh, before);
     match builtin {
         Operator::Yank => Done { message, ..Done::default() },
         Operator::Delete => Done { edited: Some(AutoPlace { beat: beat_of(at.tick), part: at.part }), message, ..Done::default() },
@@ -489,7 +499,7 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
                 let project = &session.doc.project;
                 (object_region(Object::Clip, cursor, row, project, map), off_block(project, map, cursor))
             };
-            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), keys: Some(keys) };
+            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), change: Change::Keys { keys } };
             match (region, off) {
                 (Some(region), _) => Some(vec![on_time(sh, &acting, region, &shape, cursor)]),
                 (None, off) => Some(off.map(|text| said(text, Level::Warn)).into_iter().collect()),
