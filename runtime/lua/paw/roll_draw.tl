@@ -695,10 +695,84 @@ local function join()
   end
 end
 
+--- Where the notes of the clips that the pencil does not hold are, read
+--- once for one key, so that a key on many held notes reads each pitch
+--- once: by pitch, `{start, finish}` in project beats, by start. Only the
+--- notes that sound from `from` to `to` (project beats) count, or all when
+--- they are nil: a key that moves notes by a known amount reads no more.
+local record Spans
+  from: number
+  to: number
+  held: {integer: {integer: boolean}}
+  pitches: {integer: {{number}}}
+end
+
+--- The spans of one key: the notes that sound from `from` to `to`, or all.
+local function spans_near(from?: number, to?: number): Spans
+  local held: {integer: {integer: boolean}} = {}
+  local function hold_source(s: Source)
+    held[s.clip] = held[s.clip] or {}
+    held[s.clip][s.id] = true
+  end
+  for _, list in ipairs({session.notes, session.pen}) do
+    for _, d in ipairs(list) do
+      if d.source then
+        hold_source(d.source)
+      end
+    end
+  end
+  for _, s in ipairs(session.removed) do
+    hold_source(s)
+  end
+  return {from = from, to = to, held = held, pitches = {}}
+end
+
+local function spans_of(pitch: integer, spans: Spans): {{number}}
+  local list = spans.pitches[pitch]
+  if list then
+    return list
+  end
+  list = {}
+  for _, portion in ipairs(clips().portions()) do
+    local held = spans.held[portion.id] or {}
+    local notes = portion.clip:notes(
+      {
+        low = pitch,
+        high = pitch,
+        from = spans.from and spans.from - portion.start,
+        to = spans.to and spans.to - portion.start,
+      }
+    )
+    for _, n in ipairs(notes) do
+      if not held[n.id] then
+        list[#list + 1] = {n.start + portion.start, n.start + portion.start + n.length}
+      end
+    end
+  end
+  table.sort(list, function(a: {number}, b: {number}): boolean return a[1] < b[1] end)
+  spans.pitches[pitch] = list
+  return list
+end
+
+--- The place in `list` (sorted by start) of the first span that starts
+--- after `beat`, or one past the last.
+local function first_after(list: {{number}}, beat: number): integer
+  local lo, hi = 1, #list + 1
+  while lo < hi do
+    local mid = (lo + hi) // 2
+    if list[mid][1] > beat + EPS then
+      hi = mid
+    else
+      lo = mid + 1
+    end
+  end
+  return lo
+end
+
 --- The notes on `pitch` around a note, in project beats: where the one
 --- before it ends and where the one after it starts. The notes the pencil
---- holds count where it holds them.
-local function room(d: Drawn): number, number
+--- holds count where it holds them. `spans` keeps what one key read.
+local function room(d: Drawn, spans?: Spans): number, number
   local before, after = -math.huge, math.huge
   local function see(s: number, f: number)
     if s < d.start - EPS then
@@ -708,13 +782,15 @@ local function room(d: Drawn): number, number
       after = math.min(after, s)
     end
   end
-  local held = taken()
-  for _, portion in ipairs(clips().portions()) do
-    local notes = portion.clip:notes({low = d.pitch, high = d.pitch})
-    for _, n in ipairs(notes) do
-      if not held[key_of(portion.id, n.id)] then
-        see(n.start + portion.start, n.start + portion.start + n.length)
-      end
+  local near = spans_of(d.pitch, spans or spans_near())
+  local next_one = first_after(near, d.start)
+  if near[next_one] then
+    see(near[next_one][1], near[next_one][2])
+  end
+  for i = next_one - 1, 1, -1 do
+    if near[i][1] < d.start - EPS then
+      see(near[i][1], near[i][2])
+      break
     end
   end
   for _, list in ipairs({session.notes, session.pen}) do
@@ -725,6 +801,17 @@ local function room(d: Drawn): number, number
     end
   end
   return before, after
+end
+
+--- The spans of a key that moves the notes of the pen by `delta` beats at
+--- most: the notes that sound that far from them.
+local function near_pen(delta: number): Spans
+  local from, to = math.huge, -math.huge
+  for _, d in ipairs(session.pen) do
+    from, to = math.min(from, d.start), math.max(to, finish_of(d))
+  end
+  local reach = math.abs(delta) + EPS
+  return spans_near(from - reach, to + reach)
 end
 
 --- Where the clips edited start, in project beats: no note goes before.
@@ -771,8 +858,9 @@ function M.grow(steps: integer)
   local delta = timegrid.beat(to) - edge
   local hit: Drawn
   local short: Drawn
+  local spans = near_pen(delta)
   for _, d in ipairs(session.pen) do
-    local before, after = room(d)
+    local before, after = room(d, spans)
     if session.edge == "end" then
       if delta > after - finish_of(d) then
         delta, hit = math.max(0, after - finish_of(d)), d
@@ -818,8 +906,9 @@ function M.nudge(steps: integer)
   local start = timegrid.tick(session.pen[1].start)
   local delta = timegrid.beat(motion.relative(start, steps * take_count(), roll():time_grid()) - start)
   local hit: Drawn
+  local spans = near_pen(delta)
   for _, d in ipairs(session.pen) do
-    local before, after = room(d)
+    local before, after = room(d, spans)
     if delta > after - finish_of(d) then
       delta, hit = math.max(0, after - finish_of(d)), d
     end
