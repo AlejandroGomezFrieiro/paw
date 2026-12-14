@@ -217,7 +217,7 @@ class Screen:
 
 
 class Paw:
-    def __init__(self, opts, project, extra_args=(), env_extra=None):
+    def __init__(self, opts, project, extra_args=(), env_extra=None, screen=Screen):
         self.opts = opts
         self.run = tempfile.mkdtemp(prefix="paw-prof.", dir=os.environ.get("TMPDIR", "/tmp"))
         os.chmod(self.run, 0o700)
@@ -258,7 +258,7 @@ class Paw:
             os.execvpe(argv[0], argv, env)
         self.child = pid
         self.fd = fd
-        self.screen = Screen(fd)
+        self.screen = screen(fd)
         self.sock = None
         self.ids = 0
         self.pid = None
