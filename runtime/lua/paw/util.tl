@@ -53,6 +53,17 @@ function M.sorted_keys(t: {Data: Data}): {Data}
   return keys
 end
 
+--- The integer keys of a table, in ascending order. A loop over a set of ids
+--- uses it, so that the order of its effects does not depend on the table.
+function M.sorted_ids<V>(t: {integer: V}): {integer}
+  local ids: {integer} = {}
+  for id in pairs(t) do
+    ids[#ids + 1] = id
+  end
+  table.sort(ids)
+  return ids
+end
+
 --- Render any value as readable Lua-like text.
 function M.inspect<T>(value: T, indent?: string, seen?: {Data: boolean}): string
   indent, seen = indent or "", seen or {}

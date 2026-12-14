@@ -4,6 +4,7 @@ title: Small fixes of K, the mixer and the devices view from the UI review
 status: To Do
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-14T13:40:00Z'
 labels:
   - agent:worker
   - ux

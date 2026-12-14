@@ -118,4 +118,11 @@ while IFS='	' read -r want command; do
   printf '%s' "$input" | python3 -I "$here/tools/guard-hook.py" > /dev/null 2>&1
   check "guard: $command" "$?" "$want"
 done < "$here/tests/tools/guard-cases.txt"
+
+lock_scratch=$work/lock-scratch
+mkdir -p "$lock_scratch"
+echo "pid 4242, started then" > "$lock_scratch/suite.running"
+refusal=$(flock "$lock_scratch/suite.lock" env PAW_TEST_SCRATCH=$lock_scratch ROOT=$here sh "$here/tests/tools/suite.sh" only nothing 2>&1)
+check "a second suite run in the same scratch folder is refused with status 2" "$?" 2
+check "the refusal names the running one" "$(echo "$refusal" | grep -c 'pid 4242, started then')" 1
 exit "$failed"

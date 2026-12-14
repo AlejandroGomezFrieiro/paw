@@ -413,6 +413,47 @@ fn the_ids_of_a_linked_rack_instance_are_the_same_in_each_run() {
     }
 }
 
+/// The linked song with a subproject (a master and one part inside it)
+/// and a block that plays it.
+fn nested_song() -> Project {
+    let mut song = linked_song();
+    let part = |id: u64, name: &str| -> Part {
+        let mut part = Part::new(id);
+        part.name = name.into();
+        part.nest = Some(crate::model::NestId(60));
+        part
+    };
+    song.parts.push(Arc::new(part(61, "Inner master")));
+    song.parts.push(Arc::new(part(62, "Inner keys")));
+    let nest = json!({ "id": 60, "name": "Verse", "length": 4.0, "master": 61 });
+    song.nests.insert(crate::model::NestId(60), Arc::new(serde_json::from_value(nest).unwrap()));
+    let block: Clip = serde_json::from_value(json!({ "id": 63, "name": "", "start": 0.0, "length": 4.0,
+        "muted": false, "content": { "kind": "nest", "nest": 60, "play": { "part": 62 } } }))
+    .unwrap();
+    Arc::make_mut(&mut song.parts[0]).clips.push(Arc::new(block));
+    song
+}
+
+/// The bytes of every file that saving `project` makes.
+fn saved_bytes(project: &Project) -> BTreeMap<PathBuf, Vec<u8>> {
+    let transport = serde_json::to_value(crate::session::Transport::default()).unwrap();
+    layout(project, &transport, None, &SaveFolder::on_disk(Path::new("/scratch/song"), &Home::default())).unwrap().files
+}
+
+/// The std hash order changes in each map that a run makes, so a walk of a
+/// hash map that reaches a saved id or a saved order gives other bytes in
+/// some run. Each project here has racks, sends or subprojects.
+#[test]
+fn the_files_of_a_project_have_the_same_bytes_in_each_run() {
+    let made = || [("racks", chains()), ("sends", linked_song()), ("subprojects", nested_song())];
+    let first = made().map(|(what, project)| (what, saved_bytes(&project)));
+    for run in 1..48 {
+        for ((what, project), (_, want)) in made().into_iter().zip(&first) {
+            assert_eq!(&saved_bytes(&project), want, "{what}, run {run}");
+        }
+    }
+}
+
 /// A chain file in the home folder that the session gives is named
 /// `~/...` in `part.json`, and comes back as the same absolute path.
 /// With no home folder, the project names it by its absolute path.

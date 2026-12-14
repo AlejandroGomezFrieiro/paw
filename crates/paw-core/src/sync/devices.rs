@@ -3,7 +3,7 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -80,7 +80,7 @@ fn deliver_clips(project: &Project, parts: &HashSet<Id>, ctx: &mut SyncCtx) {
     if parts.is_empty() {
         return;
     }
-    let by_id: HashMap<Id, &Part> =
+    let by_id: BTreeMap<Id, &Part> =
         project.all_parts().filter(|t| parts.contains(&t.id())).map(|t| (t.id(), &**t)).collect();
     for part in by_id.values() {
         for device in part.devices() {

@@ -124,7 +124,7 @@ impl LiveDevice {
     }
 }
 
-pub type LiveDevices = HashMap<Id, LiveDevice>;
+pub type LiveDevices = std::collections::BTreeMap<Id, LiveDevice>;
 
 pub struct SyncCtx<'a> {
     pub registry: &'a Registry,
