@@ -120,7 +120,7 @@ M.draws = 0
 --- Where the cap is for a level, from 0 at the bottom to 1 at the top, and
 --- the level for a place.
 function M.fader_position(volume: number): number
-  return util.clamp((volume + 60) / 66, 0, 1) ^ 2.5
+  return paw.draw.fader_position(volume)
 end
 function M.fader_volume(position: number): number
   return util.clamp(position, 0, 1) ^ (1 / 2.5) * 66 - 60

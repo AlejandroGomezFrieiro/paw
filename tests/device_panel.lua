@@ -192,8 +192,13 @@ test("Ctrl and the wheel nudge a parameter, the wheel alone moves the row; A aut
   eq(panel.row, index + 1, "the wheel alone moves the row")
   eq(lay.tools ~= nil, true, "a wide panel has its automate and learn buttons")
   local _, lines = shown(t)
+  paw.ui.focus("inspector")
+  lines = api.ui_snapshot(W, H)
   y = row_y(rect, index)
-  eq(lines[y + 1]:sub(-6):find("A", 1, true) ~= nil, true, "A on the row: " .. lines[y + 1])
+  eq(lines[y + 1]:sub(-6):find("[AL]") == nil, true, "no A and L on a row that is not the cursor row: " .. lines[y + 1])
+  local here = lines[row_y(rect, index + 1) + 1]:sub(-6)
+  eq(here:find("A", 1, true) ~= nil and here:find("L", 1, true) ~= nil, true, "both on the cursor row: " .. here)
+  T.expect_screen("params_buttons", W, H, { rows = { 1, 20 }, styles = false })
   click(rect.x + lay.tools, y)
   local lane
   for _, l in ipairs(api.lane_list(t.id)) do
@@ -203,6 +208,35 @@ test("Ctrl and the wheel nudge a parameter, the wheel alone moves the row; A aut
   click(rect.x + lay.tools + 2, y)
   eq(paw.learn.learning ~= nil and paw.learn.learning.param, p.key, "L waits for a controller for it")
 end)
+
+test(
+  "a parameter that a controller moves keeps its L off the cursor row, and loses it when the binding goes",
+  function()
+    fresh()
+    T.after(function() paw.learn.clear() end)
+    T.after(done)
+    local t = paw.add_part({ name = "Keys" })
+    local synth = t:add_device("synth")
+    local rect = shown(t)
+    local index = heading_of(synth.id) + 1
+    local p = panel:rows()[index].param
+    paw.learn.bind({ cc = 74 }, { part = t.id, target = "param", device = synth.id, param = p.key })
+    paw.ui.focus("inspector")
+    api.ui_snapshot(W, H)
+    eq(paw.ui.focused, "inspector", "the keys are in the panel")
+    T.keys("jj")
+    eq(panel.row, 3, "the cursor went down two rows")
+    local lines = api.ui_snapshot(W, H)
+    local mine = lines[row_y(rect, index) + 1]:sub(-6)
+    eq(mine:find("L", 1, true) ~= nil, true, "L stays on the bound row: " .. mine)
+    eq(mine:find("A", 1, true), nil, "and A stays hidden: " .. mine)
+    local other = lines[row_y(rect, index + 2) + 1]:sub(-6)
+    eq(other:find("L", 1, true), nil, "a row with no binding shows no L: " .. other)
+    paw.learn.unbind(1)
+    lines = api.ui_snapshot(W, H)
+    eq(lines[row_y(rect, index) + 1]:sub(-6):find("L", 1, true), nil, "the binding goes and L goes")
+  end
+)
 
 test("a device's name dragged down the panel moves it after the device it is let go on", function()
   fresh()

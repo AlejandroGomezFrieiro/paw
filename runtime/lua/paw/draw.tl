@@ -473,6 +473,19 @@ function M.level(peak: number): number
   return paw.util.clamp((db + 60) / 60, 0, 1)
 end
 
+--- The fader's travel: most of it is the top twenty decibels, as on a desk.
+--- Where the cap is for a level, from 0 at the bottom to 1 at the top.
+function M.fader_position(volume: number): number
+  return paw.util.clamp((volume + 60) / 66, 0, 1) ^ 2.5
+end
+--- The law of a level meter: where a linear peak stands, from 0 to 1. The
+--- scale of the mixer names the fader's levels, so a peak of -6 dB reaches
+--- the mark `-6` and no further. The meter owns this function, and a change
+--- of the fader's travel does not move the meter unless it changes here.
+function M.meter_position(peak: number): number
+  return M.fader_position(20 * math.log10(math.max(peak, 1e-6)))
+end
+
 --- A level meter `width` cells wide for a linear peak: a thin rail, lit
 --- from the left, green then yellow then red. With `hold` (a linear peak),
 --- the loudest of late is marked.
@@ -517,16 +530,19 @@ end
 
 --- A level meter `height` cells tall, lit from the bottom, with the peak
 --- held (`hold`, linear) marked by a line over its cell.
-function M.vmeter(buf: Buf, x: integer, y: integer, height: integer, peak: number, hold?: number)
+function M.vmeter(
+  buf: Buf, x: integer, y: integer, height: integer, peak: number, hold?: number, law?: function(number): number
+)
   local g = M.g
-  local filled = M.level(peak) * height
+  local position = law or M.level
+  local filled = position(peak) * height
   -- The unlit part in one go: most of a meter, most of the time.
   local lit = math.min(height, math.ceil(filled - 0.06))
   local off = height - math.max(0, lit)
   if off > 0 then
     buf:fill(x, y, 1, off, g.v, "MeterOff")
   end
-  local hold_row = hold and hold > 1e-5 and math.min(height - 1, math.floor(M.level(hold) * height)) or nil
+  local hold_row = hold and hold > 1e-5 and math.min(height - 1, math.floor(position(hold) * height)) or nil
   for row = 0, height - 1 do
     local from_bottom = height - 1 - row
     local amount = filled - from_bottom

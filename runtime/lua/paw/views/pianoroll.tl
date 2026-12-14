@@ -1618,7 +1618,9 @@ local function draw_ruler(
   for _, place in ipairs(f.places) do
     if place.row.name == "chords" then
       local key = paw.harmony.key(c.start + self.scroll, true)
-      buf:text(0, top + place.y, (key.name:gsub(" major", ""):gsub(" minor", "m")):sub(1, keys - 1), "RulerChordEdge")
+      local name = (key.name:gsub(" major", ""):gsub(" minor", "m"))
+      local label = #name + 4 <= keys - 1 and "key " .. name or name
+      buf:text(0, top + place.y, label:sub(1, keys - 1), "RulerChordEdge")
     end
   end
   local lines: {DrawModule.RulerLine} = {}

@@ -256,7 +256,7 @@ The devices view shows in any number of windows, and each window has its own cur
 | --- | --- |
 | Heading of a device | The name. The preset, or a caret when no preset is loaded. At the right: the buttons `⧉` `↑` `↓` `×`, the format, the wet mix, the outputs and the side-chain, and the power chip (`on` or `off`). A device that does not run shows its state in place of the chip. |
 | Picture | What a built-in effect does: the curve of the equalizer, the gain reduction, the loudness, the needle of the tuner. |
-| Parameter | The name, a slider, the value in its unit, and, when the panel is 36 columns wide or more, `A` (automate) and `L` (learn). |
+| Parameter | The name, a slider, the value in its unit, and, when the panel is 36 columns wide or more, `A` (automate) and `L` (learn). `A` shows on the row of the cursor while the panel has focus, and on a row that has a lane. `L` shows on the row of the cursor, on a row that a controller moves, and on the row that waits for a controller. A click where a hidden button would be still works. |
 | Add line | `+ add a device`. |
 | Output | The part that this part plays into, and `+ send`. The master has no output row. |
 | Send | The part, a slider for the level, the level in dB, `pre` and `×`. |

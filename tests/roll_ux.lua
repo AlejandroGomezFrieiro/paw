@@ -1485,3 +1485,13 @@ test("paw.edit.roll.inside_each answers for every note of a list in one call, in
   T.eq(paw.edit.roll.inside_each(notes, region), { true, false, true }, "every note inside")
   T.eq(paw.edit.roll.inside_each({}, region), {}, "no notes")
 end)
+
+test("roll frame: the key of the song on the edge of the chords row has a label and is not a lone letter", function()
+  song()
+  open()
+  T.keys(":roll.rulerrows bars chords<CR>")
+  local text = T.screen(120, 40)
+  eq(text:find("key %u#?m?%s") ~= nil, true, "the key comes with the word key:\n" .. text)
+  T.expect_screen("key_label-120", 120, 40, { rows = { 1, 6 } })
+  T.keys(":roll.rulerrows<CR>")
+end)
