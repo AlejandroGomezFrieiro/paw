@@ -1,10 +1,10 @@
 ---
 id: TASK-803
 title: A kind of part gives the piano roll a singer
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T18:03:00Z'
+updated_date: '2026-12-14T19:36:00Z'
 labels:
   - agent:builder
   - utau
@@ -24,7 +24,7 @@ Step 1 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The roll shows and edits a sung clip of a test kind with real keys (~, )p, \S, gR, gh, ruler row sung), with no code of the kind in the roll
+- [x] #1 The roll shows and edits a sung clip of a test kind with real keys (~, )p, \S, gR, gh, ruler row sung), with no code of the kind in the roll
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +38,9 @@ Step 1 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged after review (MERGE, no hard): SingerKind and PartKind.singer, choice and param controls, Phoneme.tick, scopes pianoroll.sung and pianoroll.kind.<name>, generic view.ruler_row, test kind choir in tests/roll_singer.lua. Soft findings on 806 (cache kind_singer) and 811 (part_kinds header). Skill paw-extension line for singer still to add (skills are write-denied for agents).
+<!-- SECTION:NOTES:END -->
