@@ -2,10 +2,10 @@
 //! `bench/media.md` for why this hash and the numbers behind the limits).
 //!
 //! Two ways to make the same hash: [`file`] for a file on disk (a big file
-//! is memory-mapped and hashed on all cores, a window at a time), and [`Incremental`] for bytes
-//! that pass by while something else reads or writes them (an import that
-//! decodes, a recording that writes). The tests have `bytes` for bytes in
-//! memory.
+//! is memory-mapped and hashed on all cores, a window at a time), and
+//! [`Incremental`] for bytes that pass by while something else reads or
+//! writes them (an import that decodes, a recording that writes). The
+//! tests have `bytes` for bytes in memory.
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 
 use std::fs::File;
@@ -134,12 +134,14 @@ mod tests {
     }
 
     /// The most resident memory of the process since the last reset, in MB.
+    #[cfg(target_os = "linux")]
     fn resident_peak_mb() -> usize {
         let status = std::fs::read_to_string("/proc/self/status").unwrap();
         let line = status.lines().find(|l| l.starts_with("VmHWM:")).expect("VmHWM in the status");
         line.split_whitespace().nth(1).unwrap().parse::<usize>().unwrap() / 1024
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_big_file_is_hashed_with_one_window_of_it_resident() {
         let dir = tempfile::tempdir().unwrap();
