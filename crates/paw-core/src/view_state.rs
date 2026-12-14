@@ -49,7 +49,7 @@ pub(crate) use roll::{FoldMode, Look, PitchFolds, RollCursor, RollWindow};
 use roll::RollWindows;
 pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, is_group, parts_of};
 use scope::Scopes;
-pub(crate) use selection::{GrowShape, MemberSplice, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
+pub(crate) use selection::{GridRegion, GrowShape, MemberShape, MemberSplice, RegionMade, SelectionMember, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 pub(crate) use visual::VisualAt;
 pub(crate) use zoom::{BeatColumns, VZoom};
 use zoom::Zooms;

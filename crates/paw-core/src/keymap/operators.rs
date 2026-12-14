@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding};
 use crate::model::Id;
-use crate::view_state::{GrowShape, SelectionFamily, SelectionSet, beat_of, tick_of};
+use crate::view_state::{GridRegion, GrowShape, MemberShape, RegionMade, SelectionFamily, SelectionMember, SelectionSet, beat_of, tick_of};
 
 /// A built-in operator, by the name of its action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,6 +243,36 @@ impl Region {
             }
             GrowShape::Rectangle => None,
         }
+    }
+
+    /// The set of one range in `view` that this region is, as
+    /// `paw.selection` gives it: the change that `.` does again.
+    pub(crate) fn as_set(&self, view: &str) -> serde_json::Value {
+        let kind = match self.kind {
+            RegionKind::Char => MemberShape::Char,
+            RegionKind::Line => MemberShape::Line,
+        };
+        let region = GridRegion {
+            view: Some(view.to_owned()),
+            kind: Some(kind),
+            r0: Some(f64::from(self.r0)),
+            r1: Some(f64::from(self.r1)),
+            c0: Some(self.c0),
+            c1: Some(self.c1),
+            made: Some(RegionMade::Selection),
+        };
+        let set = SelectionSet {
+            view: Some(view.to_owned()),
+            family: SelectionFamily::Ranges,
+            kind: None,
+            members: vec![SelectionMember { region, thing: None }],
+            primary: Some(1),
+            grow: None,
+            made: None,
+            row: None,
+            col: None,
+        };
+        serde_json::to_value(set).unwrap_or_default()
     }
 
     /// The parts of `rows` (the parts on the rows of the view, from the
