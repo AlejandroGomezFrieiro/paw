@@ -1,9 +1,10 @@
 ---
 id: TASK-796
 title: A render does not keep a long clip's audio and its freed pages in memory
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T21:42:00Z'
+updated_date: '2026-12-14T18:03:00Z'
 labels:
   - agent:builder
   - perf

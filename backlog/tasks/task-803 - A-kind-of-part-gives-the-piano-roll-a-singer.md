@@ -1,10 +1,10 @@
 ---
 id: TASK-803
 title: A kind of part gives the piano roll a singer
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T10:18:00Z'
+updated_date: '2026-12-14T18:03:00Z'
 labels:
   - agent:builder
   - utau

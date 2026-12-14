@@ -128,6 +128,10 @@ impl Screen {
                         49 => pen.1 = Color::Default,
                         38 => pen.0 = colour(&mut it),
                         48 => pen.1 = colour(&mut it),
+                        30..=37 => pen.0 = Color::Indexed((n - 30) as u8),
+                        40..=47 => pen.1 = Color::Indexed((n - 40) as u8),
+                        90..=97 => pen.0 = Color::Indexed((n - 90 + 8) as u8),
+                        100..=107 => pen.1 = Color::Indexed((n - 100 + 8) as u8),
                         other => panic!("SGR {other}"),
                     }
                 }
