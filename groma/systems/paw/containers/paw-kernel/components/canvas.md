@@ -14,10 +14,9 @@ groma:
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callback: require("paw.api") | teal |
+| [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.transport_get, require("paw.api") | teal |
 | [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [crates/paw-core/src/api/screen.rs](../../../../../../crates/paw-core/src/api/screen.rs) | Invokes supplied callbacks: paw.api.canvas_image, paw.api.grid_image, paw.api.smufl_outline, paw.api.str_width, paw.api.ui_attached, paw.api.ui_redraw, paw.api.ui_redraws, paw.api.ui_view_snapshot | teal |
 | [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [crates/paw-core/src/api/timers.rs](../../../../../../crates/paw-core/src/api/timers.rs) | Invokes supplied callbacks: paw.api.log, paw.api.now | teal |
-| [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [crates/paw-core/src/api/transport.rs](../../../../../../crates/paw-core/src/api/transport.rs) | Invokes supplied callback: paw.api.transport_get | teal |
 | [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [runtime/lua/paw/events.tl](../../../../../../runtime/lua/paw/events.tl) | Invokes supplied callbacks: paw.events.emit, require("paw.events") | teal |
 | [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [runtime/lua/paw/keymap.tl](../../../../../../runtime/lua/paw/keymap.tl) | Invokes supplied callbacks: paw.keymap.feed, paw.keymap.mode, paw.keymap.set_mode | teal |
 | [runtime/lua/paw/canvas.tl](../../../../../../runtime/lua/paw/canvas.tl) | [runtime/lua/paw/layout.tl](../../../../../../runtime/lua/paw/layout.tl) | Invokes supplied callback: paw.layout | teal |

@@ -15,7 +15,7 @@ groma:
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
 | [runtime/lua/paw/views/help.lua](../../../../../../runtime/lua/paw/views/help.lua) | [crates/paw-core/src/api/screen.rs](../../../../../../crates/paw-core/src/api/screen.rs) | Invokes supplied callback: paw.api.ui_redraw | teal |
-| [runtime/lua/paw/views/help.lua](../../../../../../runtime/lua/paw/views/help.lua) | [runtime/lua/paw/commands.tl](../../../../../../runtime/lua/paw/commands.tl) | Invokes supplied callback: paw.commands | teal |
+| [runtime/lua/paw/views/help.lua](../../../../../../runtime/lua/paw/views/help.lua) | [runtime/lua/paw/command.tl](../../../../../../runtime/lua/paw/command.tl) | Invokes supplied callback: paw.command | teal |
 | [runtime/lua/paw/views/help.lua](../../../../../../runtime/lua/paw/views/help.lua) | [runtime/lua/paw/help.tl](../../../../../../runtime/lua/paw/help.tl) | Invokes supplied callbacks: paw.help.complete, paw.help.open | teal |
 | [runtime/lua/paw/views/help.lua](../../../../../../runtime/lua/paw/views/help.lua) | [runtime/lua/paw/keymap.tl](../../../../../../runtime/lua/paw/keymap.tl) | Invokes supplied callbacks: paw.keymap.has, paw.keymap.human, paw.keymap.list | teal |
 | [runtime/lua/paw/views/help.lua](../../../../../../runtime/lua/paw/views/help.lua) | [runtime/lua/paw/seats.tl](../../../../../../runtime/lua/paw/seats.tl) | Invokes supplied callback: paw.seats.fields | teal |
