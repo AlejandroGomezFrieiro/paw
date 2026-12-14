@@ -144,7 +144,10 @@ if not quarantined then
   return
 end
 
-local tmp = os.getenv("TMPDIR") or "/tmp"
+-- The scratch folder sits in the data folder of the run, on the mount of
+-- the trash: a file goes to the trash by a rename, which does not cross
+-- mounts. The data folder is the part's own, so parts keep apart.
+local tmp = os.getenv("XDG_DATA_HOME") or os.getenv("TMPDIR") or "/tmp"
 -- A name of this run (T.scratch_id): the seconds and the microseconds of
 -- its start, digits and one dash only. A test that needs a name that
 -- outlives the run (a file in the trash) takes it, and never parses the

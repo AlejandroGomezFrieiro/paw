@@ -12,10 +12,7 @@ local tb = paw.textbuf
 
 local W, H = 160, 48
 local initial = L.capture()
--- The folders of the tests sit in the data folder, on the mount of the trash:
--- a file goes to the trash by a rename, which does not cross mounts (the agent
--- sandbox has $TMPDIR and the checkout on two).
-local home = os.getenv("XDG_DATA_HOME") .. "/files-tests-" .. T.scratch_id
+local home = T.scratch .. "/files-tests"
 local root = home .. "/files"
 
 local function sh(cmd) os.execute(cmd) end
