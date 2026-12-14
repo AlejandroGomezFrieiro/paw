@@ -1,10 +1,10 @@
 ---
 id: TASK-807
 title: The utau extension's own vocal editor is removed
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T21:41:00Z'
+updated_date: '2026-12-14T22:56:00Z'
 labels:
   - agent:worker
   - utau
