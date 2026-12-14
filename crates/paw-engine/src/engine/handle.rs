@@ -7,7 +7,7 @@ mod outbox;
 use std::sync::Arc;
 
 use paw_types::EventKind;
-use rtrb::{Consumer, Producer, PushError, RingBuffer};
+use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::midi_out::MidiOut;
 
@@ -76,10 +76,12 @@ impl EngineHandle {
         self.send(Msg::SetMonitor(None));
     }
 
-    /// Queue a message, or hand it back if the queue is full.
+    /// Queue a message, or hand it back if the queue is full or messages
+    /// wait in the outbox. The message goes after the waiting messages, so
+    /// it never overtakes one.
     pub fn try_send(&mut self, msg: Msg) -> Result<(), Msg> {
         self.rest_readings_of_removal(&msg);
-        self.tx.push(msg).map_err(|PushError::Full(msg)| msg)
+        self.outbox.try_send(&mut self.tx, msg)
     }
 
     /// Queue a message. It never waits for ever and never loses the
@@ -194,6 +196,31 @@ mod tests {
         engine.process(&mut left, &mut right);
         assert_eq!(engine.shared().seeks(), queued + 1, "each message reaches the engine");
         assert_eq!(engine.shared().position().to_bits(), 42.0f64.to_bits(), "the kept message comes last");
+    }
+
+    #[test]
+    fn a_message_of_try_send_or_send_while_never_overtakes_a_waiting_message() {
+        for through_send_while in [false, true] {
+            let (mut engine, mut handle, queued, _) = full(Patience::NoWait);
+            handle.send(Msg::Seek(10.0));
+            assert_eq!(handle.waiting(), 1);
+
+            if through_send_while {
+                handle.send_while(Msg::Seek(20.0), &mut engine);
+            } else {
+                let mut msg = Msg::Seek(20.0);
+                while let Err(back) = handle.try_send(msg) {
+                    msg = back;
+                    engine.pump();
+                }
+            }
+
+            assert!(handle.flush_outbox());
+            let (mut left, mut right) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+            engine.process(&mut left, &mut right);
+            assert_eq!(engine.shared().seeks(), queued + 2, "each message reaches the engine");
+            assert_eq!(engine.shared().position().to_bits(), 20.0f64.to_bits(), "the later message comes last");
+        }
     }
 
     #[test]

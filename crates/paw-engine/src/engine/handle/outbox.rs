@@ -102,6 +102,15 @@ impl Outbox {
         }
     }
 
+    /// Queue a message with no wait, behind the messages that wait. When
+    /// one of them still waits or the queue is full, the message comes back.
+    pub(super) fn try_send(&mut self, tx: &mut Producer<Msg>, msg: Msg) -> Result<(), Msg> {
+        if !self.flush(tx) {
+            return Err(msg);
+        }
+        tx.push(msg).map_err(|PushError::Full(msg)| msg)
+    }
+
     /// Move the waiting messages into the queue while it has room. True
     /// when none waits.
     pub(super) fn flush(&mut self, tx: &mut Producer<Msg>) -> bool {
