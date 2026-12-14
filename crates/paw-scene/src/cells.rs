@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn a_combining_mark_joins_the_character_of_its_cell() {
-        for (text, shown) in [("Cafe\u{301}", "Café  "), ("n\u{303}a\u{308}", "ñä    "), ("x\u{20dd}y", "xy    "), ("\u{301}a", "a     ")] {
+        for (text, shown) in [("Cafe\u{301}", "Café  "), ("n\u{303}a\u{308}", "ñä    "), ("x\u{20dd}y", "xy    "), ("\u{301}a", "a     "), ("a\u{323}\u{301}", "ạ     "), ("界\u{301}x", "界\0x   ")] {
             let mut cells = Cells::new(6, 1);
             cells.text(cells.rect(), 0, 0, text, Style::default());
             assert_eq!(cells.cells.iter().map(|c| c.ch).collect::<String>(), shown, "{text:?}");

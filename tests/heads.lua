@@ -1717,3 +1717,15 @@ test("the clips of a part that the mix silences are faint as M, s and u change i
     eq(faint(), row[3], row[2] .. " on " .. row[1] .. ": the parts whose clips are faint")
   end
 end)
+
+test("while paw records, the painter of the kernel draws the red playhead as the view draws it", function()
+  three_parts()
+  paw.api.transport_seek(2)
+  paw.transport.recording = true
+  T.after(function() paw.transport.recording = false end)
+  local lua, kernel = frames(100)
+  eq(kernel.cells, lua.cells, "the cells of the frame")
+  local r, g, b = require("paw.theme").palette.red:match("#(%x%x)(%x%x)(%x%x)")
+  local red = string.format("fg: Rgb(%d, %d, %d)", tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+  eq(table.concat(kernel.cells):find(red, 1, true) ~= nil, true, "the playhead is red")
+end)

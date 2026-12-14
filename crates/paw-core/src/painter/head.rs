@@ -178,10 +178,10 @@ impl Class {
     }
 }
 
-/// A volume in dB as few cells as it can: `-4.0`, `-inf`, `+2.5`.
 /// The volume of a part that nothing moved, as [`db_text`] writes it.
 const DEFAULT_VOLUME: &str = "0.0";
 
+/// A volume in dB as few cells as it can: `-4.0`, `-inf`, `+2.5`.
 fn db_text(db: f64) -> String {
     if db <= -100.0 {
         "-inf".to_string()
