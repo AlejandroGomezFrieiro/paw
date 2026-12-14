@@ -1,10 +1,10 @@
 ---
 id: TASK-804
 title: Lyrics are syllables with the marks of their word
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T19:42:00Z'
+updated_date: '2026-12-14T21:06:00Z'
 labels:
   - agent:builder
   - utau
@@ -24,7 +24,7 @@ Step 2 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 paw.lyrics splits twin-kle, dón-de_es-tás, kana and [..] as the ADR says; the sheet's :w is one undo step; a word across a phrase break and waiting syllables work (tests/lyrics.lua)
+- [x] #1 paw.lyrics splits twin-kle, dón-de_es-tás, kana and [..] as the ADR says; the sheet's :w is one undo step; a word across a phrase break and waiting syllables work (tests/lyrics.lua)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +38,9 @@ Step 2 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged after a review round: paw.lyrics split/join/place (hyphens, _ joins, kana with small kana and ー, CJK, Hangul, [...], + read as -, punctuation stays with its syllable), the lyric sheet (:lyrics, \L, :w direct as one undo step), waiting syllables in clip.meta.lyrics.waiting. ADR 0172 decision 7 words changed: :w applies at once.
+<!-- SECTION:NOTES:END -->
