@@ -64,6 +64,7 @@ local type LimitModule = require("paw.limit")
 local type LoadingModule = require("paw.loading")
 local type LspModule = require("paw.lsp")
 local type LuadevModule = require("paw.luadev")
+local type LyricsModule = require("paw.lyrics")
 local type MarkdownModule = require("paw.markdown")
 local type MarksModule = require("paw.marks")
 local type MediaModule = require("paw.media")
@@ -216,6 +217,7 @@ global record paw
    loading: LoadingModule
    lsp: LspModule
    luadev: LuadevModule
+   lyrics: LyricsModule
    markdown: MarkdownModule
    marks: MarksModule
    master: ObjectsModule.Part

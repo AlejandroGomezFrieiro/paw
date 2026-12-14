@@ -87,6 +87,8 @@ paw.edit
 # The registers hold what a yank took: paw.edit's records are registers.
 paw.keymap.registers
 paw.note_objects
+# Lyrics as syllables with the marks of their word.
+paw.lyrics
 paw.address
 paw.marks
 paw.regions
