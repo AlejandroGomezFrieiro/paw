@@ -2100,7 +2100,7 @@ local depth_sent = false
 --- of each group for it.
 local function send_depth()
   depth_sent = true
-  api.hl_depth(paw.draw.depth())
+  api.hl_depth(paw.draw.depth(), paw.draw.bright_backgrounds())
 end
 
 local function set(name: string, def: Style)

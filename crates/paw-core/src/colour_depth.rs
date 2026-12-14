@@ -14,6 +14,7 @@
 //! attributes of the cue show. So a cursor or a selection that the theme
 //! shows by a background has a mark that needs no color.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::LazyLock;
@@ -126,11 +127,6 @@ fn nearest(choices: &[Choice], colour: Rgb) -> u8 {
     choices.iter().min_by(|a, b| a.lab.distance(lab).total_cmp(&b.lab.distance(lab))).map_or(0, |choice| choice.index)
 }
 
-/// The nearest of the 256 colors to `colour` by perception.
-pub(crate) fn nearest256(colour: Rgb) -> u8 {
-    nearest(&CUBE_AND_GRAYS, colour)
-}
-
 /// One different color of the 256 for each member of `set`: the pairs
 /// nearest by perception go first, and a member of hue takes no gray.
 fn assign_apart(set: &[Rgb]) -> HashMap<Rgb, u8> {
@@ -157,6 +153,19 @@ fn assign_apart(set: &[Rgb]) -> HashMap<Rgb, u8> {
     out
 }
 
+/// The colors that a search of the nearest color picks from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Choices {
+    /// The colors 16 to 255: the cube and the grays.
+    CubeAndGrays,
+    /// The first `n` of the terminal's 16.
+    Sixteen(u8),
+}
+
+/// A search of the nearest color: the choices, the color, and the index
+/// that the result must not be.
+type Search = (Choices, Rgb, Option<u8>);
+
 /// The depth of the terminal and what it needs to make the form of a
 /// color: the 16 colors of the terminal, and the colors that stay apart.
 #[derive(Debug)]
@@ -165,9 +174,18 @@ pub(crate) struct ColourDepth {
     /// The 16 colors as the terminal shows them: its own when it said
     /// them, else those of xterm.
     sixteen: Vec<Choice>,
+    /// The same 16 colors by their channels.
+    sixteen_rgb: [Rgb; 16],
+    /// Whether the terminal shows the bright colors 8 to 15 as a
+    /// background. When it does not, a background at 16 colors takes one
+    /// of the first 8.
+    bright_backgrounds: bool,
     /// The color of the 256 for each color that stays apart
     /// (`keep_apart`).
     apart: HashMap<Rgb, u8>,
+    /// The result of each search of the nearest color. Cleared when the
+    /// choices change (`set`).
+    found: RefCell<HashMap<Search, u8>>,
 }
 
 impl Default for ColourDepth {
@@ -180,7 +198,7 @@ impl ColourDepth {
     /// The depth `depth` on a terminal whose 16 colors are `sixteen`, when
     /// it said them.
     pub(crate) fn new(depth: Depth, sixteen: Option<[Rgb; 16]>) -> ColourDepth {
-        let mut out = ColourDepth { depth, sixteen: Vec::new(), apart: HashMap::new() };
+        let mut out = ColourDepth { depth, sixteen: Vec::new(), sixteen_rgb: *XTERM_SIXTEEN, bright_backgrounds: true, apart: HashMap::new(), found: RefCell::default() };
         out.set(depth, sixteen);
         out
     }
@@ -190,7 +208,15 @@ impl ColourDepth {
     pub(crate) fn set(&mut self, depth: Depth, sixteen: Option<[Rgb; 16]>) {
         let colours = sixteen.unwrap_or(*XTERM_SIXTEEN);
         self.sixteen = colours.iter().zip(0..).map(|(&colour, index)| choice(index, colour)).collect();
+        self.sixteen_rgb = colours;
         self.depth = depth;
+        self.found.get_mut().clear();
+    }
+
+    /// Let a background at 16 colors take the bright colors 8 to 15, or
+    /// only the first 8 (the console of Linux).
+    pub(crate) fn set_bright_backgrounds(&mut self, bright: bool) {
+        self.bright_backgrounds = bright;
     }
 
     /// Give each member of each of `sets` a color of the 256 that no other
@@ -205,25 +231,78 @@ impl ColourDepth {
         }
     }
 
-    /// The form of `colour` at this depth.
+    /// The form of `colour` at this depth, as the color of text.
     pub(crate) fn colour(&self, colour: Color) -> Color {
-        match (self.depth, colour) {
-            (Depth::Full, _) | (_, Color::Default) | (Depth::Ansi256, Color::Indexed(_)) => colour,
-            (Depth::Mono, _) => Color::Default,
-            (Depth::Ansi256, Color::Rgb(r, g, b)) => Color::Indexed(self.apart.get(&(r, g, b)).copied().unwrap_or_else(|| nearest256((r, g, b)))),
-            (Depth::Ansi16, Color::Indexed(index)) if index < 16 => colour,
-            (Depth::Ansi16, _) => Color::Indexed(nearest(&self.sixteen, rgb(colour, (0, 0, 0)))),
-        }
+        self.shown(colour, Choices::Sixteen(16), None)
     }
 
     /// The form of a group at this depth: `style`, or its `cue` where colors
-    /// are few, with the colors of this depth.
+    /// are few, with the colors of this depth. A text color that the depth
+    /// would make the same as the background takes the nearest other color.
     pub(crate) fn style(&self, style: Style, cue: Option<Style>) -> Style {
         let shown = match cue {
             Some(cue) if self.depth.uses_cues() => cue,
             _ => style,
         };
-        Style { fg: shown.fg.map(|c| self.colour(c)), bg: shown.bg.map(|c| self.colour(c)), ..shown }
+        let bg = shown.bg.map(|c| self.shown(c, Choices::Sixteen(if self.bright_backgrounds { 16 } else { 8 }), None));
+        let avoid = match bg {
+            Some(Color::Indexed(index)) => Some(index),
+            _ => None,
+        };
+        Style { fg: shown.fg.map(|c| self.shown(c, Choices::Sixteen(16), avoid)), bg, ..shown }
+    }
+
+    /// The color for text of the color `index` on a background of the same
+    /// index: the nearest other color of the depth. None where the depth
+    /// does not show `index`.
+    pub(crate) fn twin(&self, index: u8) -> Option<u8> {
+        match self.depth {
+            Depth::Full | Depth::Mono => None,
+            Depth::Ansi16 => self.sixteen_rgb.get(usize::from(index)).map(|&colour| self.nearest(Choices::Sixteen(16), colour, Some(index))),
+            Depth::Ansi256 => {
+                let colour = if index < 16 { self.sixteen_rgb[usize::from(index)] } else { rgb(Color::Indexed(index), (0, 0, 0)) };
+                Some(self.nearest(Choices::CubeAndGrays, colour, Some(index)))
+            }
+        }
+    }
+
+    /// The form of `colour` at this depth, from `sixteen` at 16 colors, and
+    /// never the index `avoid`.
+    fn shown(&self, colour: Color, sixteen: Choices, avoid: Option<u8>) -> Color {
+        let free = |index: u8| Some(index) != avoid;
+        let found = match (self.depth, colour) {
+            (Depth::Full, _) | (_, Color::Default) => return colour,
+            (Depth::Mono, _) => return Color::Default,
+            (Depth::Ansi256, Color::Indexed(index)) if free(index) => index,
+            (Depth::Ansi256, Color::Rgb(r, g, b)) => match self.apart.get(&(r, g, b)) {
+                Some(&index) if free(index) => index,
+                _ => self.nearest(Choices::CubeAndGrays, (r, g, b), avoid),
+            },
+            (Depth::Ansi256, _) => self.nearest(Choices::CubeAndGrays, rgb(colour, (0, 0, 0)), avoid),
+            (Depth::Ansi16, Color::Indexed(index)) if index < self.count(sixteen) && free(index) => index,
+            (Depth::Ansi16, _) => self.nearest(sixteen, rgb(colour, (0, 0, 0)), avoid),
+        };
+        Color::Indexed(found)
+    }
+
+    fn count(&self, choices: Choices) -> u8 {
+        match choices {
+            Choices::CubeAndGrays => 0,
+            Choices::Sixteen(count) => count,
+        }
+    }
+
+    /// The nearest of `choices` to `colour` that is not `avoid`, searched
+    /// once for each depth.
+    fn nearest(&self, choices: Choices, colour: Rgb, avoid: Option<u8>) -> u8 {
+        *self.found.borrow_mut().entry((choices, colour, avoid)).or_insert_with(|| {
+            let list: &[Choice] = match choices {
+                Choices::CubeAndGrays => &CUBE_AND_GRAYS,
+                Choices::Sixteen(count) => &self.sixteen[..usize::from(count)],
+            };
+            let open: Vec<Choice> = list.iter().filter(|choice| Some(choice.index) != avoid).copied().collect();
+            nearest(&open, colour)
+        })
     }
 }
 
@@ -243,7 +322,8 @@ mod tests {
             ((0xe0, 0x60, 0x5a), 167, "a coral stays a coral"),
         ];
         for (colour, index, what) in cases {
-            assert_eq!(nearest256(colour), index, "{what}");
+            let (r, g, b) = colour;
+            assert_eq!(ColourDepth::new(Depth::Ansi256, None).colour(Color::Rgb(r, g, b)), Color::Indexed(index), "{what}");
         }
     }
 
@@ -273,6 +353,49 @@ mod tests {
         assert_eq!(depth.colour(Color::Rgb(0xf0, 0x80, 0x10)), Color::Indexed(4), "the terminal's 4 is orange");
         assert_eq!(depth.colour(Color::Indexed(196)), Color::Indexed(9), "a color of the 256 too");
         assert_eq!(depth.colour(Color::Indexed(3)), Color::Indexed(3), "one of the 16 stays");
+    }
+
+    #[test]
+    fn text_never_takes_the_color_of_its_background() {
+        let faint = Color::Rgb(0x56, 0x5d, 0x6d);
+        let bg_hl = Color::Rgb(0x20, 0x24, 0x2d);
+        let line = Color::Rgb(0x1b, 0x1f, 0x26);
+        let screen = Color::Rgb(0x10, 0x12, 0x16);
+        let cases = [
+            (Depth::Ansi16, faint, bg_hl),
+            (Depth::Ansi16, line, screen),
+            (Depth::Ansi16, Color::Indexed(8), Color::Indexed(8)),
+            (Depth::Ansi256, line, screen),
+            (Depth::Ansi256, screen, screen),
+            (Depth::Ansi256, Color::Indexed(60), Color::Indexed(60)),
+        ];
+        let got: Vec<(Option<Color>, Option<Color>)> = cases
+            .iter()
+            .map(|&(depth, fg, bg)| {
+                let style = ColourDepth::new(depth, None).style(Style { fg: Some(fg), bg: Some(bg), on: 0, off: 0 }, None);
+                (style.fg, style.bg)
+            })
+            .collect();
+        let want = [(4, 8), (8, 0), (4, 8), (234, 233), (234, 233), (241, 60)].map(|(fg, bg)| (Some(Color::Indexed(fg)), Some(Color::Indexed(bg))));
+        assert_eq!(got, want, "the text and the background of each pair");
+    }
+
+    #[test]
+    fn text_on_its_own_color_takes_the_nearest_other_one() {
+        let twins = |depth| [8, 0, 60, 233].map(|index| ColourDepth::new(depth, None).twin(index));
+        assert_eq!(twins(Depth::Ansi16), [Some(4), Some(8), None, None], "at 16 colors, of the 16 only");
+        assert_eq!(twins(Depth::Ansi256), [Some(241), Some(16), Some(241), Some(234)], "at 256 colors");
+        assert_eq!(twins(Depth::Full), [None; 4], "in 24-bit color");
+    }
+
+    #[test]
+    fn a_terminal_with_no_bright_backgrounds_gets_one_of_the_first_8() {
+        let gray = Style { fg: Some(Color::Indexed(15)), bg: Some(Color::Rgb(0x2a, 0x2a, 0x2a)), on: 0, off: 0 };
+        let mut depth = ColourDepth::new(Depth::Ansi16, None);
+        assert_eq!(depth.style(gray, None).bg, Some(Color::Indexed(8)), "a bright gray where the terminal shows it");
+        depth.set_bright_backgrounds(false);
+        assert_eq!(depth.style(gray, None).bg, Some(Color::Indexed(0)), "else black");
+        assert_eq!(depth.style(Style { bg: Some(Color::Indexed(12)), ..gray }, None).bg, Some(Color::Indexed(4)), "and blue for bright blue");
     }
 
     #[test]

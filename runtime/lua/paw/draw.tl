@@ -179,6 +179,13 @@ function M.depth(): string
   return term == "linux" and "16" or "256"
 end
 
+--- Whether the terminal shows the bright colors as a background. The
+--- console of Linux (`TERM=linux`) does not, so at 16 colors a background
+--- there takes one of the first 8.
+function M.bright_backgrounds(): boolean
+  return M.getenv("TERM") ~= "linux"
+end
+
 options.checks.termcolors = function(value: options.Value): string
   if value is number and value ~= 16 and value ~= 256 then
     return '"auto", "true", 256, 16 or "none"'

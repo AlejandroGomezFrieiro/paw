@@ -64,6 +64,7 @@ local record M
   getenv: function(name: string): string
   mix: function(a: string, b: string, t: number): string
   depth: function(): string
+  bright_backgrounds: function(): boolean
   use_glyphs: function()
   playhead_cap: function(): (string, string)
   send_palette: function()

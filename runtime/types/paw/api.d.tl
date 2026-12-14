@@ -285,7 +285,7 @@ local record api
    harmony_reading: function(step: number, from?: number, to?: number): types.HarmonyReading
    harmony_reset: function()
    harmony_revision: function(step: number): integer
-   hl_depth: function(depth: string)
+   hl_depth: function(depth: string, bright_backgrounds?: boolean)
    hl_id: function(name: string): integer
    hl_set: function(name: string, def: string | types.CellStyle, full?: string | types.CellStyle)
    hue_make: function(colour: string): {string: string}

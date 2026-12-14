@@ -81,6 +81,12 @@ cursor, a selection, the focused title bar, a switch that is on, the mode
 and recording also show by their attributes: reverse, bold and underline.
 A highlight group gives that form in its `cue` (`paw.ui.hl`).
 
+Text never
+takes the color of its own background: when both would get the same
+color, the text takes the nearest other one. On the Linux console
+(`TERM=linux`), a background at 16 colors uses only the first 8 colors,
+because the console can't show the bright ones as a background.
+
 `paw.opt.ascii` draws with ASCII characters only. `paw.opt.curve_glyphs`
 sets the characters of curves. See [Options](options.md#screen).
 

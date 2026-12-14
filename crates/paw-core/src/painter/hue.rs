@@ -241,7 +241,7 @@ fn is_dark((r, g, b): Rgb) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::colour_depth::{Depth, nearest256};
+    use crate::colour_depth::Depth;
 
     fn palette(bg: &str) -> HuePalette {
         HuePalette {
@@ -291,14 +291,14 @@ mod tests {
     #[test]
     fn the_terminal_is_shown_its_own_form_of_a_color_of_the_palette_and_the_nearest_of_its_depth_for_others() {
         let mut highlights = Highlights::default();
-        highlights.set_depth(Depth::Ansi256, None);
+        highlights.set_depth(Depth::Ansi256, None, true);
         let mut hues = Hues::default();
         assert!(!hues.make("#e0605a", &mut highlights), "no palette yet");
         let own = HashMap::from([("#e0605a".to_string(), Shown::Index(1))]);
         hues.set_palette(HuePalette { shown_fg: own, ..palette("#1e1e2e") }, &mut highlights);
         assert!(hues.make("#e0605a", &mut highlights), "made");
         assert_eq!(highlights.get("Hue_fg_e0605a").fg, Some(Color::Indexed(1)), "the terminal's own red");
-        assert_eq!(highlights.get("Hue_body_e0605a").bg, Some(Color::Indexed(nearest256(mix((0x1e, 0x1e, 0x2e), (0xe0, 0x60, 0x5a), 0.2)))), "the nearest of the 256");
+        assert_eq!(highlights.get("Hue_body_e0605a").bg, Some(Color::Indexed(236)), "the nearest of the 256");
         highlights.full_colour = true;
         assert_eq!(highlights.get("Hue_fg_e0605a").fg, Some(Color::Rgb(0xe0, 0x60, 0x5a)), "the 24-bit form for a window");
     }
@@ -308,7 +308,7 @@ mod tests {
         let theme = ["#e0605a", "#e58a45", "#d9ab3a", "#a9c04a", "#5fb56a", "#45b3a3", "#4aa3df", "#6d8ff0", "#9a7ff0", "#c773d6", "#e06b9a", "#b39c7d"];
         for bg in ["#101216", "#1e1e2e", "#fafafa", "#000000"] {
             let mut highlights = Highlights::default();
-            highlights.set_depth(Depth::Ansi256, None);
+            highlights.set_depth(Depth::Ansi256, None, true);
             let mut hues = Hues::default();
             hues.set_palette(HuePalette { hues: theme.map(String::from).to_vec(), ..palette(bg) }, &mut highlights);
             for (shade, field) in [("fg", "the color"), ("title", "the name row")] {
@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn the_shades_of_the_cursor_and_of_notes_are_reversed_where_the_terminal_shows_no_color() {
         let mut highlights = Highlights::default();
-        highlights.set_depth(Depth::Mono, None);
+        highlights.set_depth(Depth::Mono, None, true);
         let mut hues = Hues::default();
         hues.set_palette(palette("#1e1e2e"), &mut highlights);
         hues.make("#e0605a", &mut highlights);

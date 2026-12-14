@@ -797,6 +797,22 @@ impl Grid {
         paw_scene::cells::write_fill(&mut self.cells, self.width, clip, area, ch, style, |x, y| cover(strips, x, y))
     }
 
+    /// Give each character whose color is the color of its background the
+    /// color that `twin` gives for that index, so that it shows. A group
+    /// that sets only its text color can land on the background of
+    /// another group where colors are few.
+    pub(crate) fn part_text_from_background(&mut self, twin: impl Fn(u8) -> Option<u8>) {
+        for cell in &mut self.cells {
+            if let (Color::Indexed(fg), Color::Indexed(bg)) = (cell.fg, cell.bg)
+                && fg == bg
+                && !matches!(cell.ch, ' ' | '\0')
+                && let Some(other) = twin(fg)
+            {
+                cell.fg = Color::Indexed(other);
+            }
+        }
+    }
+
     /// The grid as rows of runs of one style each, with the terminal's own
     /// colours given as `fg` and `bg`.
     pub fn runs(&self, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> Vec<Vec<Run>> {
@@ -870,9 +886,11 @@ impl Highlights {
     }
 
     /// Show the terminal the groups with the colors of `depth`, on a
-    /// terminal whose 16 colors are `sixteen` when it said them.
-    pub(crate) fn set_depth(&mut self, depth: Depth, sixteen: Option<[colour_depth::Rgb; 16]>) {
+    /// terminal whose 16 colors are `sixteen` when it said them, and that
+    /// shows a bright background when `bright_backgrounds`.
+    pub(crate) fn set_depth(&mut self, depth: Depth, sixteen: Option<[colour_depth::Rgb; 16]>, bright_backgrounds: bool) {
         self.depth.set(depth, sixteen);
+        self.depth.set_bright_backgrounds(bright_backgrounds);
         self.resolve();
         self.revision += 1;
     }

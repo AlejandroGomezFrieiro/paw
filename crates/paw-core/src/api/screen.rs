@@ -319,6 +319,14 @@ pub(crate) fn draw_view(lua: &Lua, sh: &Shared, name: &str, width: u16, height: 
     Ok((grid, at, fg, bg))
 }
 
+/// Give the text of the screen that has the color of its background
+/// another color (`Grid::part_text_from_background`), before a terminal
+/// shows it.
+pub(crate) fn part_text_from_background(sh: &Shared) {
+    let highlights = sh.screen.highlights.borrow();
+    sh.screen.grid.borrow_mut().part_text_from_background(|index| highlights.depth().twin(index));
+}
+
 /// [`draw_view`] as rows of runs of one style (see [`Grid::runs`]).
 fn view_snapshot(lua: &Lua, sh: &Shared, name: &str, width: u16, height: u16) -> mlua::Result<Value> {
     let (grid, at, fg, bg) = draw_view(lua, sh, name, width, height)?;
@@ -390,6 +398,10 @@ fn snapshot(lua: &Lua, sh: &Shared, width: u16, height: u16, again: Again) -> ml
     if !drawn {
         return Ok(LuaValue::Nil);
     }
+    let mut grid = grid;
+    let highlights = sh.screen.highlights.borrow();
+    grid.part_text_from_background(|index| highlights.depth().twin(index));
+    drop(highlights);
     let out = snapshot_table(lua, &grid)?;
     sh.screen.snapshot.replace(Some(grid));
     Ok(LuaValue::Table(out))
@@ -699,14 +711,21 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             Ok(())
         }
         // Show the terminal the colors of `depth`: "24bit", "256", "16" or
-        // "none" (`paw.draw.depth`). At 16 colors the 16 are those that the
-        // terminal said, else those of xterm.
+        // "none", as `paw.draw.depth` gives it. "24bit" is the depth that
+        // `paw.opt.termcolors` calls "true". At 16 colors the 16 are those
+        // that the terminal of the current seat said when this is called,
+        // else those of xterm. A terminal that attaches later does not
+        // change them until the next call. With `bright_backgrounds`
+        // false, a background at 16 colors takes only one of the first 8,
+        // for a terminal that cannot show the bright ones as a background,
+        // as the console of Linux.
         // @param depth string
+        // @param bright_backgrounds? boolean
         // @return nil
-        fn hl_depth(_, sh, depth => String) {
+        fn hl_depth(_, sh, (depth, bright_backgrounds) => (String, Option<bool>)) {
             let depth: Depth = depth.parse().map_err(mlua::Error::runtime)?;
             let sixteen = sh.screen.caps.borrow().get(&sh.screen.seat.get()).and_then(|caps| caps.palette);
-            sh.screen.highlights.borrow_mut().set_depth(depth, sixteen);
+            sh.screen.highlights.borrow_mut().set_depth(depth, sixteen, bright_backgrounds.unwrap_or(true));
             forget_drawn_colours(&sh);
             sh.screen.dirty.set(true);
             sh.screen.redraws.set(sh.screen.redraws.get() + 1);
@@ -801,6 +820,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 return Ok(true);
             }
             let colour = |c: Option<paw_raster::Rgba>| c.map_or(Color::Default, |c| Color::Rgb(c.0, c.1, c.2));
+            let highlights = sh.screen.highlights.borrow();
+            let shown = |c: Color| if highlights.full_colour { c } else { highlights.depth().colour(c) };
             let halves = paw_raster::pixels::half_blocks(&pixmap, area.w as u32, area.h as u32);
             let (mut grid, mut scenes) = (sh.screen.grid.borrow_mut(), sh.scenes.borrow_mut());
             for (i, [top, bottom]) in halves.into_iter().enumerate() {
@@ -813,6 +834,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 };
                 let style = Style { fg: Some(colour(fg)), bg: Some(colour(bg)), ..Style::default() };
                 scenes.text(clip, col, row, ch, style);
+                let style = Style { fg: style.fg.map(shown), bg: style.bg.map(shown), ..style };
                 grid.text(clip, col, row, ch, style);
             }
             Ok(true)
