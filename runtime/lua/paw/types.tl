@@ -1470,7 +1470,8 @@ local record types is base.Types, schema.Types
   type Colour = string | integer
 
   --- A style of cells (`api.rs` `parse_style`): attributes true to set,
-  --- false to clear, nil to keep.
+  --- false to clear, nil to keep. `cue` is the form of a highlight group
+  --- where the terminal shows 16 colors or none (`colour_depth.rs`).
   record CellStyle
     fg: Colour
     bg: Colour
@@ -1480,6 +1481,7 @@ local record types is base.Types, schema.Types
     underline: boolean
     reverse: boolean
     strike: boolean
+    cue: CellStyle
   end
 
   --- `{ w, h }`, or `{ x, y }`, in cells, pixels or units of a scene.

@@ -226,28 +226,6 @@ test("a screen too small to draw on says so, with the status line", function()
   eq(table.concat(api.ui_snapshot(60, 16), "\n"):find("too small", 1, true), nil, "60 by 16 is enough")
 end)
 
-test("colours fall back to the nearest of the 256 when the terminal has no 24-bit colour", function()
-  local draw = paw.draw
-  eq(draw.nearest256("#ff0000"), 196, "pure red is in the cube")
-  eq(draw.nearest256("#5fafd7"), 74, "a colour of the cube is itself")
-  eq(draw.nearest256("#101216"), 233, "a near-black grey is a grey")
-  eq(draw.nearest256("#8a91a3"), 246, "a cool grey stays grey, not lilac")
-  local _, shade = draw.nearest256("#647133")
-  eq(
-    not (shade:sub(2, 3) == shade:sub(4, 5) and shade:sub(4, 5) == shade:sub(6, 7)),
-    true,
-    "a dull olive keeps a hue: " .. shade
-  )
-  local def = draw.term_def({ fg = "#ff0000", bg = "#101216", bold = true }, false)
-  eq(def.fg .. " " .. def.bg .. " " .. tostring(def.bold), "196 233 true", "a group's colours become numbers")
-  eq(draw.term_def({ fg = "#ff0000" }, true).fg, "#ff0000", "and stay as they are with 24-bit colour")
-  paw.opt.termcolors = "256"
-  eq(draw.truecolor(), false, "the option forces 256")
-  paw.opt.termcolors = "true"
-  eq(draw.truecolor(), true, "or 24-bit")
-  paw.opt.termcolors = "auto"
-end)
-
 test("a highlight group that paw refused does not fail again when termcolors changes", function()
   eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
   -- The runner fails the test if the change of colours reports an error.

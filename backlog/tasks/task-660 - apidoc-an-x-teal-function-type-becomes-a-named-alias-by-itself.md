@@ -1,9 +1,10 @@
 ---
 id: TASK-660
 title: 'apidoc: an x-teal function type becomes a named alias by itself'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T12:05:00Z'
+updated_date: '2026-12-14T18:03:00Z'
 labels:
   - agent:worker
 milestone: m-24

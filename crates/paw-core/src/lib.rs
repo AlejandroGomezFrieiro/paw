@@ -31,6 +31,7 @@ mod bars;
 mod chain_schema;
 mod chain_text;
 mod codec;
+mod colour_depth;
 mod compose;
 mod doorbell;
 mod cmdline;
