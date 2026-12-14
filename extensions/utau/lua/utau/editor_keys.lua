@@ -176,12 +176,12 @@ command("utau.note", function(ctx)
           p.tu = (number and number ~= 0) and math.floor(number + 0.5) or nil
         elseif key == "vibrato" or key == "vb" then
           local on = value == "on" or value == "1" or value == "true"
-          p.vb = on and (shapes.vb(note) or shapes.copy(shapes.DEFAULT_VB)) or nil
+          shapes.set_vb(p, on and (shapes.vb(note) or shapes.copy(shapes.DEFAULT_VB)) or nil)
         elseif VB_KEYS[key] then
-          local vb = p.vb and shapes.copy(p.vb) or shapes.copy(shapes.DEFAULT_VB)
+          local vb = shapes.vb_of(p) or shapes.copy(shapes.DEFAULT_VB)
           local f = VB_KEYS[key]
           vb[f.i] = util.clamp(number or 0, f.min, f.max)
-          p.vb = vb
+          shapes.set_vb(p, vb)
         elseif key == "po" or key == "phonemizer" then
           p.po = (value ~= "default" and value ~= "") and value or nil
         elseif key == "transition" and value == "default" then

@@ -208,7 +208,7 @@ return function(gui)
       gui.drag = nil
       if d.moved then
         notes.change_props(view.clip_id, function(p)
-          p.vb = d.vb
+          shapes.set_vb(p, d.vb)
           return true
         end, { [d.index] = true })
       end
@@ -289,7 +289,7 @@ return function(gui)
     local note, index = gui.note_at(list, x, y)
     if note and e.ctrl and e.button ~= "right" then
       notes.change_props(view.clip_id, function(p)
-        p.vb = not shapes.vb(note) and shapes.copy(shapes.DEFAULT_VB) or nil
+        shapes.set_vb(p, not shapes.vb(note) and shapes.copy(shapes.DEFAULT_VB) or nil)
         return true
       end, { [index] = true })
       view.pitch = note.pitch

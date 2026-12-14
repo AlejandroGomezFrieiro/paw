@@ -129,7 +129,7 @@ local function fields(view, S)
     label = "Vibrato",
     kind = "toggle",
     get = function(n) return shapes.vb(n) ~= nil end,
-    set = function(p, on) p.vb = on and shapes.copy(shapes.DEFAULT_VB) or nil end,
+    set = function(p, on) shapes.set_vb(p, on and shapes.copy(shapes.DEFAULT_VB) or nil) end,
   })
   local first = S.list[S.targets[1]]
   if first and shapes.vb(first) then
@@ -150,7 +150,7 @@ local function fields(view, S)
         set = function(p, v, n)
           local vb = shapes.vb(n) or shapes.copy(shapes.DEFAULT_VB)
           vb[vf.i] = v == nil and shapes.DEFAULT_VB[vf.i] or v
-          p.vb = vb
+          shapes.set_vb(p, vb)
         end,
       })
     end

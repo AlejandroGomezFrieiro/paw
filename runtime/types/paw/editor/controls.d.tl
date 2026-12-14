@@ -21,6 +21,7 @@ end
 local record M
   type Singer = Singer
   reads: function(): integer
+  kind_reads: function(): integer
   singer: function(c: types.Clip): Singer
   absent: function(s: Singer): boolean
   absent_text: function(s: Singer): string
