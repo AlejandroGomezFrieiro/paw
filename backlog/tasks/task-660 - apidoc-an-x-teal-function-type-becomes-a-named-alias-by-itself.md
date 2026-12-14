@@ -1,10 +1,10 @@
 ---
 id: TASK-660
 title: 'apidoc: an x-teal function type becomes a named alias by itself'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T12:05:00Z'
-updated_date: '2026-12-14T18:03:00Z'
+updated_date: '2026-12-14T19:11:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -20,7 +20,7 @@ Follow-up of TASK-644 and TASK-656: an x-teal function type in a paw.api signatu
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 An x-teal function type in a signature gives valid Teal in api.d.tl, or apidoc check fails with a message
+- [x] #1 An x-teal function type in a signature gives valid Teal in api.d.tl, or apidoc check fails with a message
 <!-- AC:END -->
 
 ## Definition of Done
@@ -34,3 +34,9 @@ Follow-up of TASK-644 and TASK-656: an x-teal function type in a paw.api signatu
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged: apidoc refuses an x-teal function type in a signature with a message that names the parameter and the alias to add in types/base.tl; FitRows and StampOf stay as the named aliases. Test in tests/apidoc.lua (mutation shown).
+<!-- SECTION:NOTES:END -->
