@@ -68,6 +68,49 @@ function M.param_reader(p)
   end
 end
 
+local fields = {
+  volume = {
+    unit = " dB",
+    read = function(value) return paw.draw.db_text(value) end,
+    nudge = function(now, by) return util.fader_db(now, now + by) end,
+    words = function(by) return (by > 0 and "up " or "down ") .. string.format("%g", math.abs(by)) .. " dB" end,
+  },
+  pan = {
+    unit = "",
+    read = function(value) return string.format("%+.2f", value) end,
+    nudge = function(now, by) return util.clamp(util.round(now + by, 0.01), -1, 1) end,
+    words = function(by) return (by > 0 and "right " or "left ") .. string.format("%g", util.round(math.abs(by), 0.01)) end,
+  },
+}
+
+--- Change `field` (volume or pan) of the parts `ids`: by `by` from each
+--- value, or to `value`. The undo step and the message have the same
+--- words, `Bass volume +1.0 dB` for one part and `3 parts volume up 1 dB`
+--- for more.
+function M.change_parts(ids, field, by, value)
+  local kind = fields[field]
+  local parts, wanted = {}, {}
+  for i, id in ipairs(ids) do
+    parts[i] = paw.part(id)
+    wanted[i] = value or kind.nudge(parts[i][field], by)
+  end
+  if #parts == 0 then return end
+  local text
+  if #parts == 1 then
+    text = parts[1].name .. " " .. field .. " " .. kind.read(wanted[1]) .. kind.unit
+  elseif by then
+    text = #parts .. " parts " .. field .. " " .. kind.words(by)
+  else
+    text = #parts .. " parts " .. field .. " " .. kind.read(value) .. kind.unit
+  end
+  paw.api.undo_label(nil)
+  paw.api.undo_label(text)
+  for i, part in ipairs(parts) do
+    part[field] = wanted[i]
+  end
+  paw.notify(text)
+end
+
 function M.amap(lhs, rhs, desc, opts) map(lhs, rhs, util.merge({ view = "arrange", desc = desc }, opts)) end
 
 M.motion = { motion = true }
