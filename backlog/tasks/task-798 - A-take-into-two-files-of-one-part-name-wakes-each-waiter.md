@@ -4,7 +4,7 @@ title: A take into two files of one part name wakes each waiter
 status: In Progress
 assignee: []
 created_date: '2026-12-13T22:44:00Z'
-updated_date: '2026-12-14T00:42:00Z'
+updated_date: '2026-12-14T01:13:00Z'
 labels:
   - agent:builder
   - bug
@@ -39,3 +39,9 @@ Found 12-14 by the CI work (release build, suite shuffle seed 3): tests/project_
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 review: cause FILES in Woken::RINGING (bit set only by the wait); fix removes it; deterministic Rust test. Trade-off: a watch whose descriptor never joins the poll is no longer caught by the missed-wake check (a start-up error of the watch).
+<!-- SECTION:NOTES:END -->
