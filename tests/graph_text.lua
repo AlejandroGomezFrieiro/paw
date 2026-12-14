@@ -68,6 +68,25 @@ test(
   end
 )
 
+test(
+  "deleting the out2 field of a device in the part graph plays that pair on its own part again, and u gives the route back",
+  function()
+    local bass, reverb = mix()
+    local kit = bass:add_device("drums")
+    paw.graph.connect(string.format('@"Bass#%d.out2"', kit.id), "Reverb")
+    paw.flush()
+    api.undo_checkpoint()
+    T.keys(":e paw://part/Bass/devices<CR>")
+    eq(lines()[3], string.format('  drums #%d out2=@"Reverb"', kit.id), "the pair is a field of the device line")
+    T.keys("/out2<CR>dW:w<CR>")
+    eq(last_message(), string.format("Bass: #%d out2 plays into no part", kit.id), "the message")
+    eq(next(api.device_get(kit.id).outputs), nil, "no pair is routed away from the part")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(api.device_get(kit.id).outputs["2"], reverb.id, "one u gives the route back")
+  end
+)
+
 test("a :w of a part graph that changed since its print is refused, and :w! applies it", function()
   local bass, _, drums = mix()
   T.keys(":e paw://part/Bass/devices<CR>")
