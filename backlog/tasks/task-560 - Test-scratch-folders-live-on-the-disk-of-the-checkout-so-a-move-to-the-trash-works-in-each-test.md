@@ -3,10 +3,10 @@ id: TASK-560
 title: >-
   Test scratch folders live on the disk of the checkout, so a move to the trash
   works in each test
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T16:27:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-14T22:10:00Z'
 labels:
   - agent:worker
   - tests

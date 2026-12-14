@@ -1,10 +1,10 @@
 ---
 id: TASK-806
 title: utau sings in the piano roll
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T18:52:00Z'
+updated_date: '2026-12-14T21:07:00Z'
 labels:
   - agent:builder
   - utau

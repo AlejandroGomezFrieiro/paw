@@ -1,9 +1,10 @@
 ---
 id: TASK-661
 title: 'paw-mcp reference: read every api/*.rs file by itself, with no hand list'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T12:37:00Z'
+updated_date: '2026-12-14T22:10:00Z'
 labels:
   - agent:worker
 milestone: m-24
