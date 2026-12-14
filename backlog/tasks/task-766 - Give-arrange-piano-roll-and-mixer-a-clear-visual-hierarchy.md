@@ -1,10 +1,10 @@
 ---
 id: TASK-766
 title: Give arrange, piano roll and mixer a clear visual hierarchy
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-14T21:07:00Z'
+updated_date: '2026-12-14T23:34:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -27,16 +27,16 @@ Make the cursor, selection, beat, recording state and active split distinct with
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Review before and after terminal captures of the same dense song at 80 by 24 and 187 by 56. Include light, dark, 16 color and no color output. Record the review decisions.
+- [x] #1 Review before and after terminal captures of the same dense song at 80 by 24 and 187 by 56. Include light, dark, 16 color and no color output. Record the review decisions.
 - [ ] #2 Keep labels aligned with wide and combining characters. Show focus, mute, solo, clipping, record and selection without color alone. Preserve cursor and warning visibility in crowded splits.
 - [ ] #3 Use real keys to verify focus, pending count and operator, K, ?, Esc and resize. Remove stale hints. Retain a clear path to help with remapped keys.
-- [ ] #4 Compare changed cells and bytes for movement and playback. No idle animation or full screen repaint for a local highlight.
-- [ ] #5 Part headers show off switches and default values only on the cursor row; a golden frame of a dense song at 187x56 proves it
-- [ ] #6 Clips of muted and solo-silenced parts use a dimmed style; real keys M, s and u prove it
-- [ ] #7 While recording the mode pill reads REC on red and the playhead is red; changed cells per playback frame do not grow
-- [ ] #8 One focus rule for all windows: one amber title on the focused window, a hollow cursor in the others
+- [x] #4 Compare changed cells and bytes for movement and playback. No idle animation or full screen repaint for a local highlight.
+- [x] #5 Part headers show off switches and default values only on the cursor row; a golden frame of a dense song at 187x56 proves it
+- [x] #6 Clips of muted and solo-silenced parts use a dimmed style; real keys M, s and u prove it
+- [x] #7 While recording the mode pill reads REC on red and the playhead is red; changed cells per playback frame do not grow
+- [x] #8 One focus rule for all windows: one amber title on the focused window, a hollow cursor in the others
 - [ ] #9 Every hint and message uses Vim key notation, once; a pending 3d shows once and the key bar lists the motions
-- [ ] #10 A combining mark stays in its cell (Café draws as Café)
+- [x] #10 A combining mark stays in its cell (Café draws as Café)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -65,4 +65,6 @@ Make the cursor, selection, beat, recording state and active split distinct with
 12-14 from TASK-785: the focus colour item moves here. The review wants an inner view (Inspector) to count as part of its panel: the Devices title amber, the Inspector bar in a new sel style (theme.tl). From TASK-782: use cue in theme.tl for a state that needs a mark with no colour; paw.draw.depth() gives the depth; the arrange view has no focus mark of its own. The window's meter (paw-gui, paused) still draws linear levels.
 
 12-14 from TASK-782 round 2: at 16 colours a faint gray on a gray strip now takes the nearest other colour, which is blue (off switches MSRI, labels, -inf, fader rails). Off must read dim: when the source colour is a gray, take the nearest other gray (0, 8, 7, 15), not a hue; or give those groups a cue.
+
+12-15 merged as a checkpoint after a review round and a stale golden (two_windows: the lower window has the keys after :split). Done: AC 1, 4 (cells), 5, 6, 7, 8 (arrange view), 10. Open in follow-ups: AC9 TASK-821, AC3 TASK-822, AC2 TASK-823 (with stacked combining marks), rest of AC8 TASK-824, bytes of AC4 TASK-825. Owner points decided as the builder recommended: Song amber only when the tab is shared; group head and master hide 0.0 off the cursor row.
 <!-- SECTION:NOTES:END -->
