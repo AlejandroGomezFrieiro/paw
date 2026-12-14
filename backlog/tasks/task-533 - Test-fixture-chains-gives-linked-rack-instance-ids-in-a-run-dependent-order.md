@@ -1,10 +1,10 @@
 ---
 id: TASK-533
 title: Test fixture chains() gives linked rack instance ids in a run-dependent order
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T05:08:00Z'
-updated_date: '2026-12-06T09:15:00Z'
+updated_date: '2026-12-14T06:56:00Z'
 labels:
   - agent:worker
 milestone: m-24

@@ -85,6 +85,27 @@ measure("x then u", { "x", "u" }, 60, at_middle)
 measure("v62W> (about 1 000 notes)", { "v62W>" }, 60, at_middle)
 measure(":%quantize 1/32 (every note, on the grid already)", { ":%quantize 1/32<CR>" }, 60, at_middle)
 
+--- Grab mode on 200 notes from the middle (visual `A` holds them so):
+--- `l` moves the end of each held note, and Lua paints the frame of the
+--- roll while notes are held. Each run starts a new grab on the clip as it
+--- was: `<Esc>` writes the run before, and `u` takes it back.
+local function grab_200()
+  if paw.keymap.mode == "i" then
+    turn("<Esc>")
+    turn("u")
+  end
+  roll:set(60, middle)
+  local held = {}
+  for _, n in ipairs(paw.roll_clips.notes({ from = middle, to = middle + 60 })) do
+    if #held < 200 then held[#held + 1] = n end
+  end
+  paw.roll_draw.grab_next(held, "end")
+  turn(function() paw.keymap.set_mode("i") end)
+end
+measure("grab 200 notes: l", { "l" }, 30, grab_200)
+turn("<Esc>")
+turn("u")
+
 --- A stack of three entries on the clip (transpose, quantize, velocity):
 --- an edit with its sync, what the clip plays in a screen of 32 beats
 --- beside its ink, and a motion on a screen with the ghosts of the roll.

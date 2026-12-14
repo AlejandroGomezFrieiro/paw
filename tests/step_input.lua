@@ -117,6 +117,21 @@ test(
   end
 )
 
+test("step input: k j move the pitch of the note entered last, and Alt-k bends it", function()
+  local clip = empty()
+  typed("I")
+  play(64)
+  typed("2k<A-k>")
+  eq(paw.statusline.mode_name(), "STEP", "the pill says STEP")
+  typed("<Esc>")
+  eq(melody(clip), "66@0+0.25", "k moves the note a semitone up")
+  local bend
+  for _, c in ipairs(clip:controls()) do
+    if c.type == "bend" then bend = c.value * 48 end
+  end
+  eq(bend, 1, "Alt-k bends it at its end")
+end)
+
 test("step input: I in the pencil, the part's port only, and nothing while playing", function()
   local clip, part = empty()
   part.midi_input = { port = "Test Keys" }

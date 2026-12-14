@@ -494,6 +494,7 @@ local record RollDraw
   moves_of: function(clip: objects.Clip): clip_moves.Moves
   bend_of: function(moves: clip_moves.Moves, note: types.Note): number, number
   stepping: function(): boolean
+  grabbing: function(): boolean
   status: function(): string
   label: function(): string
 end
@@ -792,6 +793,9 @@ end
 function view:mode_name(): string, string
   if paw.roll_draw.stepping() then
     return "STEP"
+  end
+  if paw.roll_draw.grabbing() then
+    return "GRAB", "GRB"
   end
 end
 

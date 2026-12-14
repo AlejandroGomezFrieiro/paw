@@ -5,6 +5,7 @@ local type clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
+local type RollClipsModule = require("paw.roll_clips")
 local enum Edge
   "start"
   "end"
@@ -15,6 +16,7 @@ local record Source
   pitch: integer
   start: number
   length: number
+  velocity: integer
 end
 local record ArtFields
   attr: types.NoteAttr
@@ -39,6 +41,7 @@ local record Drawn
   pending: boolean
   fields: ArtFields
 end
+local type RollNote = RollClipsModule.Note
 local record PencilKey is contracts.OwnedEntry
   char: boolean
   run: function(count: integer, char: string)
@@ -61,6 +64,8 @@ local record M
   start: function(how?: string, count?: integer)
   append: function()
   length_next: function(count?: integer)
+  grab_next: function(notes: {RollNote}, edge: Edge)
+  grabbing: function(): boolean
   grow: function(steps: integer)
   nudge: function(steps: integer)
   pitch: function(semitones: integer, step?: function(pitch: integer, n: integer): integer)

@@ -6,7 +6,7 @@ Every view obeys one rule for its keys, which is that a key has the same meaning
 
 Buffers of text (`:e paw://parts`) keep the keys of Vim for text, so `Ctrl-a` adds to the number under the cursor there, and `-` goes up to the buffer above, as in oil.nvim. Their motions and operators obey the rule.
 
-The rule is for normal mode, visual mode and the motions after an operator. In insert mode, keys insert, in the same way that letters insert text in Vim. In the arrange view, `m` inserts a MIDI clip (see [Insert mode](insert-mode.md)), and in the piano roll, `l` makes the note longer.
+The rule is for normal mode, visual mode and the motions after an operator. In insert mode, keys insert, in the same way that letters insert text in Vim. In the arrange view, `m` inserts a MIDI clip (see [Insert mode](insert-mode.md)), and in the piano roll, `l` makes the note longer. Grab mode is a kind of insert mode in the piano roll, so its keys change notes too: `l` moves the edge of the held notes, and `k` `j` move their pitch. In visual mode, `I` and `A` start grab mode, as `i` and `a` start it in normal mode (see [Grab mode](piano-roll.md#grab-mode-hold-the-notes-that-are-there)).
 
 In every view, `[` and `]` change the second value at once, and `)` or `(` with a letter goes to the next or the previous item of a list, such as `)q` for the next entry of the quickfix list.
 

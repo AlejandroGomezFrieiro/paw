@@ -274,7 +274,7 @@ When the producer isn't loaded, it's absent. The header says `singer: voice, abs
 Insert mode draws a new note, or it changes the note under the cursor, with a pencil that has an edge. In the arrange view, `i` and `Enter` open the clip under the cursor, or a new clip (see [Insert mode](insert-mode.md)).
 
 - On an empty place, `i` starts a new note at the cursor, and `a` starts it on the next line of the grid after the cursor. The new note is as long as the note length of the roll, which is one grid step until you set one, so `i` then `Esc` writes one step, and `il` writes two. A count before `i` or `a` is the length in steps, so `4i` draws a note of four steps. The note stops at the next note of its pitch.
-- On a note, `i` takes the note at its start and `a` takes it at its end. After `e`, the cursor is where the note ends, and `a` takes it there.
+- On a note, `i` holds the note at its start and `a` holds it at its end, in [grab mode](#grab-mode-hold-the-notes-that-are-there). After `e`, the cursor is where the note ends, and `a` holds it there.
 
 The edge of the pencil is the start or the end of its note, and the cursor is on that edge. `h` and `l` move the edge, so at the end `l` makes the note longer, and at the start `l` makes it shorter. The note shows in the green of insert mode, and the title and the start of the bottom line give the note and its edge, as in `DRAW C4 end  2 steps · 0.5 beats  vel 100`.
 
@@ -282,10 +282,10 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | --- | --- |
 | `l` `h` | Move the edge to the next line of the grid, or the line before. A count goes first, so `4l` is a beat at the usual grid. |
 | `o` | Goes to the other edge. `^` and `0` go to the start, `$` to the end. |
-| `+` `-`, `Ctrl-a` `Ctrl-x` | Move the note a semitone. |
+| `k` `j`, `+` `-`, `Ctrl-a` `Ctrl-x` | Move the note a semitone. |
 | `K` `J` | Move the note an octave. |
 | `r` and a name | Moves the note to the nearest pitch of that name, e.g., `ra`, `rf#` or `rbb`. |
-| `k` `j` | Bend the note up or down at its end, `bend_step` semitones for each key (one by default). |
+| `Alt-k` `Alt-j` | Bend the note up or down at its end, `bend_step` semitones for each key (one by default). |
 | `>` `<` | Move the note one grid step later or earlier, at the same distance from the grid. |
 | `=` and a value | Sets the length as a note value, so `=4` is a beat, `=8` an eighth, `=8.` a dotted eighth and `=8t` a triplet eighth. |
 | `c` | Makes the note a chord (see [Chords](#chords)). |
@@ -322,9 +322,43 @@ At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
 - Where the roll edits several clips, the notes go into the active clip (or, outside it, into the clip where the note starts).
 - When a suggestion shows, its keys come first, so `Esc` dismisses it and the next `Esc` leaves insert mode.
 
+### Grab mode: hold the notes that are there
+
+<!-- tags: grab-mode grab -->
+
+Grab mode holds notes that are in the clip and changes them, and it adds no note. The mode pill says `GRAB` (`GRB` in a narrow terminal), and the title gives the first held note, its edge and the number of notes held, as in `GRAB C4 end  4 steps · 1 beat  1 note  vel 100`.
+
+| Keys | Holds |
+| --- | --- |
+| `i` on a note | The note, at its start. |
+| `a` on a note | The note, at its end. After `e`, `a` holds the note that ends at the cursor. |
+| `3a`, `3i` | The note and the next two notes of its voice, as `3x` takes them. |
+| `I` in visual mode | The start of each note that starts in the selection. |
+| `A` in visual mode | The end of each note that starts in the selection. |
+
+Grab mode has the keys of insert mode, and these keys work in their own way.
+
+| Keys | Effect |
+| --- | --- |
+| `l` `h` | Move the held edge of every held note to the next line of the grid, or the line before. A held note keeps one grid step, or its own length when that is shorter. |
+| `z[` `z]` | Make the grid finer or coarser, which is the step of `l` `h` `>` `<`. |
+| `k` `j`, `+` `-` | Move every held note a semitone. When one of them would meet a note at its new pitch, no note moves, and paw names that pitch. |
+| `[` `]` | Change the velocity of the held notes. The velocity of new notes stays as it is. |
+| `x` | Removes the held notes when insert mode ends, and the pencil draws again (`INSERT`). |
+| `Backspace`, `Ctrl-w` | Take back the last key. |
+| `Ctrl-u` | Puts every held note back as it was, and the notes stay held. |
+| `Enter` `Space` `.` `c` `C` `Ctrl-r` `Tab` `Ctrl-n` `Ctrl-p` | Keep the held notes, and draw on after the held note that ends last. The pill says `INSERT` again. |
+| `I` | Keeps the held notes, and starts step input after them. |
+| `Ctrl-o` | Does one command of normal mode, and the cursor goes back to the held edge. |
+| `Esc` | Writes the change as one undo step and returns to normal mode. |
+
+- All held notes move together. When one of them meets the next note of its pitch, or the start of the clip, all of them stop, and paw names the pitch: `E4 stops at the next E4`.
+- At `Esc`, paw says what changed, for example `changed 3 notes: end +2 steps`. When nothing changed, it says `grab: nothing changed`, and there is no undo step.
+- `.` in normal mode does the grab again on the note under the cursor, with the same steps: after `all` and `Esc`, `w` then `.` makes the next note two steps longer too.
+
 ### Bends
 
-`k` and `j` bend the note with its own pitch bend (MIDI 2.0 per-note pitch bend). The bend rises or falls from the middle of the note to its end, and a second `k` bends one step more.
+`Alt-k` and `Alt-j` bend the note with its own pitch bend (MIDI 2.0 per-note pitch bend). The bend rises or falls from the middle of the note to its end, and a second `Alt-k` bends one step more.
 
 paw writes the bend as short steps of the pitch bend of that key in the clip, and a plugin that takes MIDI 2.0 or MPE plays it. The note shows the bend as an arrow at its end in the terminal and as a line in the window, and `K` in normal mode gives the bend. `gX` gives the keys to the pitch bend lane of the note, to draw the bend by hand.
 
