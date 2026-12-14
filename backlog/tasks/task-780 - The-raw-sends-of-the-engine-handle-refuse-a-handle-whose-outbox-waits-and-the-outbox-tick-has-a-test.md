@@ -3,10 +3,10 @@ id: TASK-780
 title: >-
   The raw sends of the engine handle refuse a handle whose outbox waits, and the
   outbox tick has a test
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T10:25:00Z'
-updated_date: '2026-12-14T00:05:00Z'
+updated_date: '2026-12-14T01:32:00Z'
 labels:
   - agent:worker
   - engine
@@ -46,4 +46,6 @@ From the review of the full engine queue work (12-13). EngineHandle::try_send an
 12-13 owner: moved into m-25 by the stability audit.
 
 Do together with TASK-779 in one worker branch.
+
+12-14: merged (review OK; merge check all passed).
 <!-- SECTION:NOTES:END -->

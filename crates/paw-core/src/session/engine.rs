@@ -809,4 +809,20 @@ mod tests {
         );
         assert_eq!(session.engine.handle.waiting(), 1, "the change waits for the engine");
     }
+
+    #[test]
+    fn the_session_asks_for_the_frame_tick_only_while_messages_wait() {
+        let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
+        let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+        session.engine.handle.set_patience(Patience::NoWait);
+        assert_eq!(session.engine_outbox_agenda().tick, None, "nothing waits");
+
+        while session.engine.handle.try_send(Msg::Stop).is_ok() {}
+        session.engine.handle.send(Msg::Stop);
+        assert_eq!(session.engine_outbox_agenda().tick, Some(crate::session::upkeep::FRAME), "a message waits");
+
+        session.engine.stream.run_to(std::time::Duration::from_secs(1));
+        session.flush_engine_outbox();
+        assert_eq!(session.engine_outbox_agenda().tick, None, "the outbox is empty again");
+    }
 }

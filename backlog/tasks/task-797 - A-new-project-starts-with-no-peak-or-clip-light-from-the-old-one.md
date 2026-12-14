@@ -1,9 +1,10 @@
 ---
 id: TASK-797
 title: A new project starts with no peak or clip light from the old one
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-13T22:44:00Z'
+updated_date: '2026-12-14T02:49:00Z'
 labels:
   - agent:worker
   - bug
@@ -37,3 +38,9 @@ Found 12-14 by the CI work: a new project reuses part ids, and the screen keeps 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14: merged (merge check all passed). Held peaks also reset at play start.
+<!-- SECTION:NOTES:END -->

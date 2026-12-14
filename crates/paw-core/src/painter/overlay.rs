@@ -355,14 +355,17 @@ impl MeterHolds {
         (held.0, self.clipped.get(&part).copied().unwrap_or(false))
     }
 
-    /// Put out the light of `part` and let its peak fall, or of each part.
+    /// Put out the light of `part` and let its peak fall, or do so for each part.
     pub(crate) fn clear(&mut self, part: Option<Id>) {
         match part {
             Some(part) => {
                 self.clipped.remove(&part);
                 self.held.remove(&part);
             }
-            None => self.clipped.clear(),
+            None => {
+                self.clipped.clear();
+                self.held.clear();
+            }
         }
     }
 
@@ -477,5 +480,18 @@ mod tests {
         holds.forget_gone(|part| part == kept);
         assert!(!holds.falling(|part| if part == gone { (1.0, 1.0) } else { (0.0, 0.0) }), "no peak of the part that is gone");
         assert_eq!(holds.read(gone, 0.1, 0.0, 100.0), (0.1, false), "a part that comes back starts with no peak and no light");
+    }
+
+    #[test]
+    fn clearing_every_part_puts_out_each_light_and_peak() {
+        let mut holds = MeterHolds::default();
+        let parts: [Id; 2] = [1, 2];
+        for part in parts {
+            holds.read(part, 1.0, 0.0, 0.0);
+        }
+        holds.clear(None);
+        for part in parts {
+            assert_eq!(holds.read(part, 0.1, 0.0, 100.0), (0.1, false), "part {part} starts again");
+        }
     }
 }
