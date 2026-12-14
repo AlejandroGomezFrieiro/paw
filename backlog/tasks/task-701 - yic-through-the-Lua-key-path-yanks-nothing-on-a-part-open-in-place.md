@@ -1,10 +1,10 @@
 ---
 id: TASK-701
 title: yic through the Lua key path yanks nothing on a part open in place
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T13:40:00Z'
-updated_date: '2026-12-13T23:10:00Z'
+updated_date: '2026-12-14T01:09:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -37,3 +37,9 @@ Found 12-07 by the work on p x c in the kernel: paw.keymap.feed('yic') on a part
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14: merged (review round: nested, transpose, cursor.clip doc; merge check all passed).
+<!-- SECTION:NOTES:END -->
