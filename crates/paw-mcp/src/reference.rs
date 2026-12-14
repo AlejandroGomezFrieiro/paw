@@ -7,64 +7,9 @@
 use include_dir::{Dir, include_dir};
 
 static RUNTIME: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../runtime/lua");
-/// The files of `crates/paw-core/src/api/`, sorted by name, one line for
-/// each, so that two branches that add a file do not touch the same line.
-/// A file left out of this list loses its functions from the reference:
-/// the test `every_file_of_the_api_is_read` checks it.
-const API: &[(&str, &str)] = &[
-    ("animate.rs", include_str!("../../paw-core/src/api/animate.rs")),
-    ("arrange.rs", include_str!("../../paw-core/src/api/arrange.rs")),
-    ("automation.rs", include_str!("../../paw-core/src/api/automation.rs")),
-    ("bakes.rs", include_str!("../../paw-core/src/api/bakes.rs")),
-    ("bars.rs", include_str!("../../paw-core/src/api/bars.rs")),
-    ("calls.rs", include_str!("../../paw-core/src/api/calls.rs")),
-    ("chain.rs", include_str!("../../paw-core/src/api/chain.rs")),
-    ("clips.rs", include_str!("../../paw-core/src/api/clips.rs")),
-    ("cmdline.rs", include_str!("../../paw-core/src/api/cmdline.rs")),
-    ("devices.rs", include_str!("../../paw-core/src/api/devices.rs")),
-    ("engine.rs", include_str!("../../paw-core/src/api/engine.rs")),
-    ("ex.rs", include_str!("../../paw-core/src/api/ex.rs")),
-    ("folds.rs", include_str!("../../paw-core/src/api/folds.rs")),
-    ("formats.rs", include_str!("../../paw-core/src/api/formats.rs")),
-    ("frame.rs", include_str!("../../paw-core/src/api/frame.rs")),
-    ("frontend.rs", include_str!("../../paw-core/src/api/frontend.rs")),
-    ("graph.rs", include_str!("../../paw-core/src/api/graph.rs")),
-    ("harmony.rs", include_str!("../../paw-core/src/api/harmony.rs")),
-    ("jumps.rs", include_str!("../../paw-core/src/api/jumps.rs")),
-    ("keymap.rs", include_str!("../../paw-core/src/api/keymap.rs")),
-    ("kind_data.rs", include_str!("../../paw-core/src/api/kind_data.rs")),
-    ("kinds.rs", include_str!("../../paw-core/src/api/kinds.rs")),
-    ("live.rs", include_str!("../../paw-core/src/api/live.rs")),
-    ("messages.rs", include_str!("../../paw-core/src/api/messages.rs")),
-    ("midi.rs", include_str!("../../paw-core/src/api/midi.rs")),
-    ("mixer.rs", include_str!("../../paw-core/src/api/mixer.rs")),
-    ("mod.rs", include_str!("../../paw-core/src/api/mod.rs")),
-    ("painter.rs", include_str!("../../paw-core/src/api/painter.rs")),
-    ("parts.rs", include_str!("../../paw-core/src/api/parts.rs")),
-    ("pick.rs", include_str!("../../paw-core/src/api/pick.rs")),
-    ("pointer.rs", include_str!("../../paw-core/src/api/pointer.rs")),
-    ("processes.rs", include_str!("../../paw-core/src/api/processes.rs")),
-    ("project.rs", include_str!("../../paw-core/src/api/project.rs")),
-    ("registers.rs", include_str!("../../paw-core/src/api/registers.rs")),
-    ("roll.rs", include_str!("../../paw-core/src/api/roll.rs")),
-    ("roll_paint.rs", include_str!("../../paw-core/src/api/roll_paint.rs")),
-    ("rows.rs", include_str!("../../paw-core/src/api/rows.rs")),
-    ("ruler.rs", include_str!("../../paw-core/src/api/ruler.rs")),
-    ("scope.rs", include_str!("../../paw-core/src/api/scope.rs")),
-    ("screen.rs", include_str!("../../paw-core/src/api/screen.rs")),
-    ("scroll.rs", include_str!("../../paw-core/src/api/scroll.rs")),
-    ("surface.rs", include_str!("../../paw-core/src/api/surface.rs")),
-    ("system.rs", include_str!("../../paw-core/src/api/system.rs")),
-    ("text.rs", include_str!("../../paw-core/src/api/text.rs")),
-    ("textbuf.rs", include_str!("../../paw-core/src/api/textbuf.rs")),
-    ("timers.rs", include_str!("../../paw-core/src/api/timers.rs")),
-    ("transport.rs", include_str!("../../paw-core/src/api/transport.rs")),
-    ("typed.rs", include_str!("../../paw-core/src/api/typed.rs")),
-    ("undo.rs", include_str!("../../paw-core/src/api/undo.rs")),
-    ("view_state.rs", include_str!("../../paw-core/src/api/view_state.rs")),
-    ("views.rs", include_str!("../../paw-core/src/api/views.rs")),
-    ("zoom.rs", include_str!("../../paw-core/src/api/zoom.rs")),
-];
+/// The files of `crates/paw-core/src/api/`, sorted by name. `build.rs` lists
+/// the folder and embeds each file, so a new area needs no edit here.
+const API: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/api_files.rs"));
 
 /// The name and the arguments of a function of `paw.api`, as
 /// `name(id: Id, range: LuaValue)`, from the line that starts it: a typed
@@ -302,8 +247,8 @@ mod tests {
         files.sort();
         let listed: Vec<&str> = API.iter().map(|(name, _)| *name).collect();
         let missing: Vec<&String> = files.iter().filter(|f| !listed.contains(&f.as_str())).collect();
-        assert!(missing.is_empty(), "add to API in reference.rs: {missing:?}");
-        assert!(listed.is_sorted(), "keep API sorted by name: {listed:?}");
+        assert!(missing.is_empty(), "build.rs left out of API: {missing:?}");
+        assert!(listed.is_sorted(), "API is sorted by name: {listed:?}");
         let extra: Vec<&&str> = listed.iter().filter(|n| !files.iter().any(|f| f == **n)).collect();
         assert!(extra.is_empty(), "no such file in api/: {extra:?}");
     }
