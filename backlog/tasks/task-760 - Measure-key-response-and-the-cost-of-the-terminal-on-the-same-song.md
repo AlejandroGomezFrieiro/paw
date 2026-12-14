@@ -1,10 +1,10 @@
 ---
 id: TASK-760
 title: Measure key response and the cost of the terminal on the same song
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-14T13:40:00Z'
+updated_date: '2026-12-14T14:29:00Z'
 labels:
   - agent:builder
   - terminal-first
