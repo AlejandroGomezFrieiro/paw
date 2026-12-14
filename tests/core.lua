@@ -38,6 +38,49 @@ test("a new project starts with the meters at rest, whatever sounded before", fu
   eq(select(3, paw.draw.part_peak(0)) < 0.001, true, "and the peak that the master holds")
 end)
 
+local function clip_light_of_first_part()
+  local meter = api.part_meter
+  api.part_meter = function() return 1.0, 1.0 end
+  local ok, err = pcall(function() paw.draw.part_peak(api.part_list()[1]) end)
+  api.part_meter = meter
+  if not ok then error(err, 0) end
+end
+
+local function lit(id)
+  local meter = api.part_meter
+  api.part_meter = function() return 0, 0 end
+  local _, _, hold, clipped = paw.draw.part_peak(id)
+  api.part_meter = meter
+  return clipped or hold > 0.001
+end
+
+for _, row in ipairs({
+  { how = "made new", keys = function() T.keys(":new!<CR>") end },
+  {
+    how = "opened",
+    keys = function()
+      local song = T.scratch .. "/clip-light-song"
+      T.keys(":w " .. song .. "<CR>")
+      T.keys(":e " .. song .. "<CR>")
+    end,
+  },
+}) do
+  test("a project " .. row.how .. " shows no clip light or peak that the old parts made", function()
+    fresh()
+    local old = paw.add_part({ name = "Old" })
+    clip_light_of_first_part()
+    eq(lit(old.id), true, "the old part shows a clip light")
+    row.keys()
+    T.settle()
+    paw.add_part({ name = "New" })
+    local ids = api.part_list({ all = true })
+    ids[#ids + 1] = old.id
+    for _, id in ipairs(ids) do
+      eq(lit(id), false, "part " .. id .. " shows no light or peak of the old part")
+    end
+  end)
+end
+
 test("audio clips fade in and out, and a cut edge does not click", function()
   fresh()
   local file = steady("steady", 4, 0.5)

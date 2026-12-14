@@ -1087,7 +1087,7 @@ functions! {
         Ok(Many(sh.screen.holds.borrow_mut().read(part, left, right, now)))
     }
     /// Put out the light of full scale of `part` and let the peak that its
-    /// meter holds fall, or put out the light of each part.
+    /// meter holds fall, or do so for each part.
     fn meter_clear(_, sh, part: Option<Id>) -> () {
         sh.screen.holds.borrow_mut().clear(part);
         Ok(())

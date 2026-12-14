@@ -697,11 +697,6 @@ local function fresh()
     paw.ui.close()
   end
   paw.ui.hover_close()
-  -- The screen holds a peak and a clip light for each part id: a new project
-  -- reuses the ids, so they go before the parts do.
-  for _, id in ipairs(api.part_list({ all = true })) do
-    paw.draw.clear_peak(id)
-  end
   paw.project.new()
   paw.transport.loop_enabled = false
   -- The automatic marks (`'<`, `'[`), the jump list and the places of the
