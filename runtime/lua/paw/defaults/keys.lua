@@ -532,7 +532,7 @@ local function aobject(lhs, fn, desc, opts)
   keymap.textobject(lhs, fn, util.merge({ view = "arrange", desc = desc }, opts or {}))
 end
 local function on_row(c0, c1)
-  local row = cursor.index() or 1
+  local row = cursor.row() or 1
   return { view = "arrange", kind = "char", r0 = row, r1 = row, c0 = c0, c1 = c1 }
 end
 aobject("ic", function()
@@ -597,7 +597,7 @@ aobject("ar", function(ctx)
 end, "The region the cursor is in, on every part of the scope (2ar: the region around it)")
 for _, lhs in ipairs({ "it", "at" }) do
   aobject(lhs, function()
-    local row = cursor.index() or 1
+    local row = cursor.row() or 1
     local c0, c1 = in_scope(edit.arrange.span(rows(row)))
     if c1 > c0 then
       local reg = on_row(c0, c1)

@@ -96,6 +96,7 @@ end
 local record Groups
   rows: function(): {integer}
   sounding: function(ids: {integer}): {integer}
+  row_map: function(): types.RowMap
 end
 local record Stretch
   sounding: function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
@@ -177,6 +178,26 @@ local function with<T>(t: T, changes: {string: Value}): T
   return util.merge(t as {string: Value}, changes) as T
 end
 
+--- A region of the window as the beats of the part `id` hold it. A part
+--- open in place shows the beats of its subproject later by the shift of
+--- its block, and only inside the block: the region is moved by the shift
+--- of the block at its start and cut to the block. A region that starts
+--- outside each block of the part is empty. Any other part keeps the region.
+local function in_part(id: integer, region: Region): Region
+  local shown = false
+  for _, block in ipairs(paw.groups.row_map().places) do
+    if block.part == id then
+      shown = true
+      if region.c0 >= block.from and region.c0 < block.to then
+        return with(
+          region, {c0 = (region.c0 - block.shift) as Value, c1 = (math.min(region.c1, block.to) - block.shift) as Value}
+        )
+      end
+    end
+  end
+  return shown and with(region, {c1 = region.c0 as Value}) or region
+end
+
 --- What a part holds between two beats: clip snapshots that start counting
 --- from `from`. The cut of a clip is the kernel's
 --- (crates/paw-core/src/session/cut.rs).
@@ -256,9 +277,10 @@ function A.yank(region: Region, only?: {integer: boolean}): Yanked
     local rows: {{ClipSnapshot}} = {}
     for i, id in ipairs(A.parts(region)) do
       rows[i] = {}
-      for _, c in ipairs(starting_in(id, region, only)) do
+      local inside = in_part(id, region)
+      for _, c in ipairs(starting_in(id, inside, only)) do
         local p = api.clip_piece(c.id, c.start, c.start + c.length, false, paw.time.window()) as ClipSnapshot
-        p.start = p.start - region.c0
+        p.start = p.start - inside.c0
         rows[i][#rows[i] + 1] = p
       end
     end
@@ -273,7 +295,8 @@ function A.yank(region: Region, only?: {integer: boolean}): Yanked
   end
   local rows: {{ClipSnapshot}} = {}
   for i, id in ipairs(A.parts(region)) do
-    rows[i] = A.copy(id, region.c0, region.c1)
+    local inside = in_part(id, region)
+    rows[i] = A.copy(id, inside.c0, inside.c1)
   end
   return {kind = "range", length = region.c1 - region.c0, rows = rows}
 end
@@ -284,16 +307,17 @@ end
 function A.delete(region: Region, only?: {integer: boolean}): Yanked
   local value = A.yank(region, only)
   for _, id in ipairs(A.parts(region)) do
+    local inside = in_part(id, region)
     if only then
-      for _, c in ipairs(starting_in(id, region, only)) do
+      for _, c in ipairs(starting_in(id, inside, only)) do
         api.clip_remove(c.id)
       end
     elseif region.kind == "line" then
       api.part_remove(id)
     else
-      A.clear(id, region.c0, region.c1)
+      A.clear(id, inside.c0, inside.c1)
       if options.opt.ripple then
-        A.ripple(id, region.c1, region.c0 - region.c1)
+        A.ripple(id, inside.c1, inside.c0 - inside.c1)
       end
     end
   end
@@ -448,10 +472,11 @@ function A.transpose(region: Region, semitones: integer, only?: {integer: boolea
   -- The names of the clips that changed, each once.
   local names, named: {string}, {string: boolean} = {}, {}
   for _, id in ipairs(A.parts(region)) do
-    for _, c in ipairs(touching(id, region, only)) do
+    local inside = in_part(id, region)
+    for _, c in ipairs(touching(id, inside, only)) do
       if c.kind == "midi" then
         local notes = api.clip_notes(c.id)
-        local covered = notes_covered(c, notes, region, only ~= nil)
+        local covered = notes_covered(c, notes, inside, only ~= nil)
         local here = 0
         for i, n in ipairs(notes) do
           local pitch = util.clamp(n.pitch + semitones, 0, 127) as integer

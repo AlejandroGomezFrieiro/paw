@@ -1,9 +1,10 @@
 ---
 id: TASK-798
 title: A take into two files of one part name wakes each waiter
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T22:44:00Z'
+updated_date: '2026-12-14T00:42:00Z'
 labels:
   - agent:builder
   - bug

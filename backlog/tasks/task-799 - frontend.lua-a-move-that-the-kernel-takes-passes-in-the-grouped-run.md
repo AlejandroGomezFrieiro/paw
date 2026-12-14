@@ -1,9 +1,10 @@
 ---
 id: TASK-799
 title: frontend.lua 'a move that the kernel takes' passes in the grouped run
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T22:44:00Z'
+updated_date: '2026-12-14T00:42:00Z'
 labels:
   - agent:worker
   - bug
