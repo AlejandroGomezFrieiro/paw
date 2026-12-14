@@ -1,9 +1,10 @@
 ---
 id: TASK-785
 title: Small fixes of K, the mixer and the devices view from the UI review
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-14T14:29:00Z'
 labels:
   - agent:worker
   - ux

@@ -575,7 +575,7 @@ fn check_graph(p: &Project) -> Result<()> {
     let name = |n: NestId| p.nests.get(&n).map_or_else(|| n.to_string(), |x| x.name.clone());
     let path_text = |path: &[NestId]| path.iter().map(|n| name(*n)).collect::<Vec<_>>().join(" › ");
     // The longest chain of nests from each nest down, found depth first.
-    let mut deepest: HashMap<NestId, Vec<NestId>> = HashMap::new();
+    let mut deepest: BTreeMap<NestId, Vec<NestId>> = BTreeMap::new();
     for &start in p.nests.keys() {
         if deepest.contains_key(&start) {
             continue;
@@ -772,6 +772,26 @@ pub(crate) mod tests {
         chain(MAX_DEPTH as u64).validate().expect("8 deep loads");
         let text = refused(&chain(MAX_DEPTH as u64 + 1));
         assert!(text.contains("9 deep (N1 › N2 › N3 › N4 › N5 › N6 › N7 › N8 › N9)"), "{text}");
+    }
+
+    #[test]
+    fn of_two_chains_too_deep_the_refusal_names_the_one_that_starts_with_the_later_nest() {
+        let build = || {
+            let mut p = song(10);
+            Arc::make_mut(&mut p.parts[0]).clips.push(nest_clip(3, 110, 0.0, json!("master")));
+            for (first, family) in [(10, "A"), (110, "B")] {
+                for level in 0..=MAX_DEPTH as u64 {
+                    let id = first + level * 10;
+                    let inner = (level < MAX_DEPTH as u64).then(|| nest_clip(id + 5, id + 10, 0.0, json!("master")));
+                    add_nest(&mut p, id, &format!("{family}{}", level + 1), inner.into_iter().collect());
+                }
+            }
+            p
+        };
+        for run in 0..16 {
+            let text = refused(&build());
+            assert!(text.contains("(B1 › B2 › B3"), "run {run}: {text}");
+        }
     }
 
     #[test]

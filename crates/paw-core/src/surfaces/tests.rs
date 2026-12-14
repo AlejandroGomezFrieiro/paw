@@ -140,6 +140,20 @@ fn a_seat_that_closes_takes_only_its_own_windows() {
 }
 
 #[test]
+fn the_moved_windows_and_cursors_are_taken_in_the_order_of_their_keys() {
+    let mut surfaces = Surfaces::default();
+    for window in (1..=12).rev() {
+        let at = key(0, window);
+        surfaces.made(at, VIEW, (AREA.w, AREA.h), Ok(page(4.0, &[1])));
+        surfaces.set_cursor(at, 1);
+    }
+    let want: Vec<SurfaceKey> = (1..=12).map(|window| key(0, window)).collect();
+    assert_eq!(surfaces.take_moved(0), want, "the moved windows");
+    let cursors: Vec<SurfaceKey> = surfaces.take_cursors().into_iter().map(|(at, _)| at).collect();
+    assert_eq!(cursors, want, "the windows whose cursor moved");
+}
+
+#[test]
 fn a_window_that_closes_takes_its_surface_and_its_view_state() {
     let mut surfaces = shown(key(0, 1), page(4.0, &[1, 2]));
     surfaces.set_cursor(key(0, 1), 2);

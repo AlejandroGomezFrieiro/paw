@@ -1,9 +1,10 @@
 ---
 id: TASK-809
 title: Two suite runs in one checkout refuse to share a scratch folder
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14T10:44:00Z'
+updated_date: '2026-12-14T13:56:00Z'
 labels:
   - agent:worker
   - tests
@@ -22,7 +23,7 @@ Found 12-14 by the release gate check: two tests/tools/suite.sh runs started at 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A second suite.sh in the same checkout while one runs refuses at once with a message naming the running one, or runs in its own scratch folder; a test shows it
+- [x] #1 A second suite.sh in the same checkout while one runs refuses at once with a message naming the running one, or runs in its own scratch folder; a test shows it
 <!-- AC:END -->
 
 ## Definition of Done
@@ -36,3 +37,9 @@ Found 12-14 by the release gate check: two tests/tools/suite.sh runs started at 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged: flock lock on the scratch folder in suite.sh (exit 2, names the holder), devtools test, docs; orchestrator added util-linux to the dev shell and the devtools check.
+<!-- SECTION:NOTES:END -->

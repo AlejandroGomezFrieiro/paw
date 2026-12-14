@@ -27,7 +27,7 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
@@ -215,7 +215,7 @@ struct Router {
     dests: HashMap<u32, (Addr, bool)>,
     /// What each route to a port sends, by port key and form, and the
     /// notes it has left sounding there.
-    converters: HashMap<(u32, Form), Converter>,
+    converters: BTreeMap<(u32, Form), Converter>,
 }
 
 #[cfg_attr(not(feature = "midi"), allow(dead_code))]
@@ -226,7 +226,7 @@ impl Router {
             port,
             own: Vec::new(),
             dests: HashMap::new(),
-            converters: HashMap::new(),
+            converters: BTreeMap::new(),
         }
     }
 
@@ -818,6 +818,28 @@ mod tests {
             )),
             "from our output port to the synth, from our own port to its subscribers, each at its stamp: {froms:?}"
         );
+    }
+
+    #[test]
+    fn all_notes_off_ends_the_notes_of_each_form_of_a_port_in_the_order_of_the_forms() {
+        let forms = [Form::Auto, Form::Plain, Form::Cc14, Form::Mpe(3)];
+        for run in 0..16 {
+            let (mut router, mut sent) = (router(), Sent::default());
+            for (key, form) in (60..).zip(forms) {
+                router.send(message("Synth: in", form, 1_000, on(key)), &mut sent);
+            }
+            sent.0.clear();
+            router.send(message("Synth: in", Form::Auto, 9_000, EventKind::AllNotesOff), &mut sent);
+            let ended: Vec<u8> = sent
+                .0
+                .iter()
+                .filter_map(|(_, wire, _)| match *wire {
+                    Wire::Midi1([status, key, 0], 3) if status & 0xF0 == 0x80 => Some(key),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(ended, [60, 61, 62, 63], "run {run}");
+        }
     }
 
     #[test]

@@ -1,10 +1,10 @@
 ---
 id: TASK-783
 title: Value keys and clip deletes say what changed, in the words of their undo
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-13T19:02:00Z'
+updated_date: '2026-12-14T14:29:00Z'
 labels:
   - agent:worker
   - ux

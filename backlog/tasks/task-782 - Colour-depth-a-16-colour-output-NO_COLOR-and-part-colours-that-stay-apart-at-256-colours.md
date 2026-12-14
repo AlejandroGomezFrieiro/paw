@@ -3,9 +3,10 @@ id: TASK-782
 title: >-
   Colour depth: a 16-colour output, NO_COLOR, and part colours that stay apart
   at 256 colours
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-14T14:29:00Z'
 labels:
   - agent:builder
   - ux

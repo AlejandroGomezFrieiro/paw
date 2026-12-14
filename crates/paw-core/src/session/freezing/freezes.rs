@@ -286,7 +286,9 @@ impl Freezes {
     pub(in crate::session) fn ended(&mut self) -> Vec<Ended> {
         self.bakes.failures.clear();
         let mut ended = Vec::new();
-        for key in std::mem::take(&mut self.bakes.finished) {
+        let mut finished = std::mem::take(&mut self.bakes.finished);
+        finished.sort_unstable();
+        for key in finished {
             let Some(name) = self.asked.get(&key).map(|asked| asked.plan.name.clone()) else {
                 continue;
             };
