@@ -361,7 +361,8 @@ command("art.mod", function(ctx)
     spans[p.clip] = s
     s.from, s.to = math.min(s.from, p.note.start), math.max(s.to, p.note.start + p.note.length)
   end
-  for id, s in pairs(spans) do
+  for _, id in ipairs(paw.util.sorted_keys(spans)) do
+    local s = spans[id]
     write_mod(id, mod, s.from, s.to)
   end
   paw.notify((mod.text or mod.name) .. " over " .. #places .. " note" .. (#places == 1 and "" or "s"))

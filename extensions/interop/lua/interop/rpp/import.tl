@@ -15,6 +15,7 @@ local midi = require("interop.rpp.midi")
 local fx = require("interop.rpp.fx")
 local interop = require("interop")
 local reports = require("interop.report")
+local util = require("paw.util")
 local type types = require("paw.types")
 
 local api = paw.api
@@ -205,7 +206,8 @@ local function add_lane(part: integer, opts: types.LaneOptions, shapes: Shapes, 
   if next(shapes) then
     local stored = api.lane_points(id)
     local list: {types.LaneSegment} = {}
-    for i, shape in pairs(shapes) do
+    for _, i in ipairs(util.sorted_ids(shapes)) do
+      local shape = shapes[i]
       if stored[i] and i < #stored then
         list[#list + 1] = {beat = stored[i][1], shape = shape, tension = 0}
       end
