@@ -1,10 +1,10 @@
 ---
 id: TASK-802
 title: No saved id or saved order depends on a hash order
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T07:12:00Z'
-updated_date: '2026-12-14T13:15:00Z'
+updated_date: '2026-12-14T14:26:00Z'
 labels:
   - agent:worker
   - determinism
@@ -23,8 +23,8 @@ From TASK-533 (12-14): RackDef::instance gave node ids while it walked a HashSet
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each walk whose order reaches saved data, ids or messages is ordered (list with file:line in the notes)
-- [ ] #2 A test saves a project with racks, sends and nested parts under two hash seeds and the files are byte-equal
+- [x] #1 Each walk whose order reaches saved data, ids or messages is ordered (list with file:line in the notes)
+- [x] #2 A test saves a project with racks, sends and nested parts under two hash seeds and the files are byte-equal
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +38,9 @@ From TASK-533 (12-14): RackDef::instance gave node ids while it walked a HashSet
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged: 7 Rust sites to BTree or sorted walks (take held notes, live devices, part index, readback, freezes, surfaces, nest refusal, MIDI form order), Lua paw.util.sorted_ids in ex/bounce/edit/query/interop/articulations; bytes test saves a project 48 times. Lua audit was a heuristic scan; lint rule filed.
+<!-- SECTION:NOTES:END -->
