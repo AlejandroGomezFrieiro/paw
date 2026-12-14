@@ -1,4 +1,4 @@
--- Tests of the utau extension outside the vocal editor: curves that follow
+-- Tests of the utau extension: the vocal clip in the piano roll, curves that follow
 -- their clips, export, freezing, singer presets, installing singers,
 -- harmony and doubling, and the renderer's own features. Loaded by
 -- tests/suite.lua with its helpers. Tests that sing need paw-utau-engine and
@@ -15,14 +15,6 @@ local function load()
   if not (paw.ext.loaded.utau and paw.ext.loaded.utau.ok) then paw.ext.load("extensions/utau") end
   utau = require("utau")
   return utau
-end
-
---- The vocal editor is one view for all the tests: a test that changes the
---- curve under its notes puts the curve back when it ends.
-local function keep_curve()
-  local editor = require("utau.editor").editor
-  local was = editor.curve
-  T.after(function() editor.curve = was end)
 end
 
 --- Skip unless the engine runs and has the test voicebank.
@@ -424,6 +416,47 @@ test(
   end
 )
 
+test("utau: a phoneme start that moved is sent again when the phonemes arrive, also after its note moved", function()
+  local _, clip = lead_in_roll()
+  local engine = utau.engine
+  local was = { connected = engine.connected, send = engine.send, state = engine.state }
+  engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
+  T.after(function()
+    engine.connected, engine.send, engine.state = was.connected, was.send, was.state
+    engine.on_connect()
+    utau.phonemes[clip.id], utau.own[clip.id] = nil, nil
+  end)
+  local function sang(pos)
+    engine.handlers.Phonemes({
+      vpart = tostring(clip.id),
+      seq = 1000000,
+      notes = {
+        {
+          id = 1,
+          phonemes = {
+            { phoneme = "t", alias = "", start = pos - 30 },
+            { phoneme = "ih", alias = "", start = pos },
+          },
+        },
+      },
+    })
+    T.settle()
+  end
+  local function sent_offsets() return utau.sent_vpart(clip.id).notes[1].offsets end
+  engine.on_connect()
+  T.keys("\\wtin<CR>")
+  T.settle()
+  sang(utau.sent_vpart(clip.id).notes[1].pos)
+  T.keys(")p)p+")
+  T.settle()
+  eq(sent_offsets(), { { index = 1, offset = 5 } }, "the engine gets the offset of the phoneme that moved")
+  T.keys(">in")
+  T.settle()
+  eq(sent_offsets()[1].offset, nil, "a note that moved has a new key, and its offset waits for its phonemes")
+  sang(utau.sent_vpart(clip.id).notes[1].pos)
+  eq(sent_offsets(), { { index = 1, offset = 5 } }, "it is sent when the phonemes of the new place come")
+end)
+
 test("utau: gR in the piano roll says why the engine cannot sing the clip again", function()
   lead_in_roll()
   T.keys("gR")
@@ -507,200 +540,9 @@ test("utau: where phrases overlap, the vocal device sounds them together", funct
   eq(peak > 0.5, true, "the phrases sound together: the peak is " .. peak)
 end)
 
--- The vocal editor in pictures -----------------------------------------------------
-
---- The heights a drawing's lines reach between two x, in pixels: lowest and highest.
-local function reach(ops, colour, x0, x1)
-  local lo, hi
-  for _, op in ipairs(ops) do
-    if op[1] == "p" and op[3] == colour then
-      for x, y in op[2]:gmatch("[ML] ([%d.-]+) ([%d.-]+)") do
-        x, y = tonumber(x), tonumber(y)
-        if x >= x0 and x <= x1 then
-          lo, hi = math.min(lo or y, y), math.max(hi or y, y)
-        end
-      end
-    end
-  end
-  return lo, hi
-end
-
-test("utau: where the terminal shows pictures the pitch and the curve are strips under the notes", function()
-  T.fresh()
-  load()
-  local part, clip = vocal("Lead", { 60, 62, 64, 65 })
-  local notes = require("utau.notes")
-  -- The second note sings a vibrato 25 cents deep over its last half.
-  notes.change_props(clip.id, function(p)
-    require("utau.shapes").set_vb(p, { 50, 175, 25, 0, 0, 0, 0, 0 })
-    return true
-  end, { [2] = true })
-  notes.stroke(part.id, utau.device_of(part.id), "dyn", { { 0, -50 }, { 2, 30 }, { 4, -20 } })
-  paw.flush()
-  local editor = require("utau.editor").editor
-  editor:edit(clip.id)
-  keep_curve()
-  editor.curve = "dyn"
-  local W, H = 120, 36
-  local cells = api.ui_snapshot(W, H)
-  eq(paw.ui.rects.surfaces, nil, "no pictures: cells")
-
-  api.ui_caps_set({ graphics = true, cell = { w = 10, h = 20 }, under = true })
-  T.after(function() api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } }) end)
-  api.ui_snapshot(W, H)
-  local strips = {}
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    strips[s.key:match("^utau:(%a+)#")] = s
-  end
-  eq(strips.roll ~= nil and strips.curve ~= nil, true, "a strip for the roll and one for the curve")
-  eq(strips.roll.under and strips.curve.under, true, "under the cells")
-  local function ops_of(s) return paw.canvas.draw(s.draw, { w = s.w * 10, h = s.h * 20, cell = { w = 10, h = 20 } }) end
-  local roll = ops_of(strips.roll)
-  local P = require("paw.theme").palette
-  local ppb = paw.opt.note_zoom * 10
-  -- The vibrato swings 25 cents either side: half a row of 20 pixels from
-  -- top to bottom, in the second half of the second note.
-  local lo, hi = reach(roll, P.orange, 1.6 * ppb, 1.95 * ppb)
-  eq(lo ~= nil, true, "the second note's line is drawn")
-  eq(hi - lo >= 8, true, string.format("the vibrato shows: %.1f to %.1f", lo, hi))
-  lo, hi = reach(roll, P.orange, 0.1 * ppb, 0.4 * ppb)
-  eq(hi - lo < 1, true, "a note without one is level")
-  local curve = ops_of(strips.curve)
-  local lines = 0
-  for _, op in ipairs(curve) do
-    if op[1] == "p" and op[3] == P.green then lines = lines + 1 end
-  end
-  eq(lines >= 1, true, "the curve is a line in pixels")
-
-  -- The pitch the engine sang, a line of its own.
-  utau.pitch[clip.id] = { step = 5, ticks = {} }
-  for tick = 0, 4 * require("utau.proto").TICKS, 5 do
-    utau.pitch[clip.id].ticks[tick] = 6000 + 10 * math.sin(tick / 50)
-  end
-  T.after(function() utau.pitch[clip.id] = nil end)
-  api.ui_snapshot(W, H)
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    if s.key:find("^utau:roll#") then strips.roll = s end
-  end
-  roll = ops_of(strips.roll)
-  lo = reach(roll, "#ffffff", 0, 4 * ppb)
-  eq(lo ~= nil, true, "the sung pitch is drawn")
-
-  paw.keymap.feed("l")
-  api.ui_snapshot(W, H)
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    strips[s.key:match("^utau:(%a+)#")] = s
-  end
-  eq(paw.inspect(ops_of(strips.roll)) == paw.inspect(roll), true, "a cursor move changes nothing in the picture")
-
-  utau.pitch[clip.id] = nil
-  api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } })
-  paw.ui.message = nil
-  cells = api.ui_snapshot(W, H)
-  api.ui_caps_set({ graphics = true, cell = { w = 10, h = 20 }, under = true })
-  paw.opt.graphics = false
-  local now = api.ui_snapshot(W, H)
-  local rect
-  for _, r in ipairs(paw.ui.rects) do
-    if r.name == "utau" then rect = r end
-  end
-  for i = rect.y + 1, rect.y + rect.h do
-    eq(now[i], cells[i], "graphics off draws the same cells, row " .. i)
-  end
-  eq(paw.ui.rects.surfaces, nil, "and keeps no strip")
-  paw.opt.graphics = true
-
-  -- Split: the editor is in one window at a time, its strips that window's.
-  paw.commands.exec("vs")
-  api.ui_snapshot(W, H)
-  local rolls = {}
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    if s.key:find("^utau:roll#") then rolls[#rolls + 1] = s end
-  end
-  eq(#rolls, 1, "one roll")
-  eq(rolls[1].key, "utau:roll#" .. rolls[1].win, "under its window's key")
-end)
-
-test("utau: the pitch line in pixels meets each note's edges where its cells do", function()
-  load()
-  local strips = require("utau.strips")
-  -- Three cells a beat: a note from beat 0.35 is drawn from cell 1 (1.05
-  -- rounds down), not 10.5 pixels in; one ending at 1.35 ends at cell 4.
-  local list = { { pitch = 60, start = 0.35, length = 1 }, { pitch = 62, start = 2, length = 0.5 } }
-  local x_at, beat_at = strips.warp(list, 0, 3, 10)
-  eq(x_at(0.35), 10, "the note's start, on its cell's edge")
-  eq(x_at(1.35), 40, "its end too")
-  eq(x_at(2), 60, "the next note's start")
-  eq(math.abs(beat_at(x_at(1.7)) - 1.7) < 1e-9, true, "and back")
-  local ops = paw.canvas.draw(
-    function(g, px)
-      strips.roll(g, px, { list = list, clip = { start = 0, length = 4 }, scroll = 0, zoom = 3, top = 72 })
-    end,
-    { w = 200, h = 400, cell = { w = 10, h = 20 } }
-  )
-  local left, right
-  for _, op in ipairs(ops) do
-    if op[1] == "p" and op[3] == require("paw.theme").palette.orange then
-      for x in op[2]:gmatch("[ML] ([%d.-]+) [%d.-]+") do
-        x = tonumber(x)
-        if x < 50 then
-          left, right = math.min(left or x, x), math.max(right or x, x)
-        end
-      end
-    end
-  end
-  eq(left, 10, "the line starts on the note's first cell")
-  eq(right, 40, "and ends on its last cell's edge")
-end)
-
 -- Curves that follow their clip ------------------------------------------------
 
 local UNDER = { 4, 5, 6, 7, 7.9 }
-
-test("utau: in the vocal editor h and l go to the lines of the song's grid, and w to the exact note", function()
-  T.start()
-  load()
-  local TPQ = paw.timegrid.TPQ
-  paw.opt.note_grid = 0.25
-  local _, clip = vocal("Lead", { 60, 62 }, 5.312)
-  local editor = require("utau.editor").editor
-  editor:edit(clip.id)
-  paw.ui.focus("utau")
-  local start = paw.timegrid.tick(5.312)
-  eq(editor.tick, start, "the cursor starts at the start of the clip, off the grid")
-  T.keys("l")
-  eq(editor.tick, 5.5 * TPQ, "l goes to the next line of the song")
-  T.keys("w")
-  eq(editor.tick, start + TPQ, "w goes to the start of the next note, off the grid")
-  T.settle()
-  T.expect_screen("offgrid-cursor-80", 80, 24, { rows = { 2, 12 } })
-  eq(T.screen(120, 30):find("grid 1/16 · +.06", 1, true) ~= nil, true, "the status line gives the offset")
-  T.keys("h")
-  eq(editor.tick, 6.25 * TPQ, "h goes to the line before")
-  T.keys("0")
-  eq(editor.tick, start, "0 goes to the start of the clip")
-  T.keys("3l")
-  eq(editor.tick, 6 * TPQ, "3l: three lines on")
-end)
-
-test("utau: u takes back a note added at a cursor between two lines, and the cursor stays", function()
-  T.start()
-  load()
-  paw.opt.note_grid = 0.25
-  local _, clip = vocal("Lead", { 60, 62 }, 5.312)
-  local editor = require("utau.editor").editor
-  editor:edit(clip.id)
-  paw.ui.focus("utau")
-  T.keys("wk")
-  local at = editor.tick
-  paw.api.undo_checkpoint()
-  T.keys("<CR>")
-  eq(#clip:notes(), 3, "Enter on an empty row adds a note")
-  eq(clip:notes()[3].start, 1, "at the cursor, between two lines")
-  T.keys("u")
-  eq(#clip:notes(), 2, "u takes it back")
-  eq(editor.tick, at, "and the cursor stays")
-end)
 
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
@@ -720,6 +562,19 @@ contract.open_in_place(
   }
 )
 
+local roll = paw.ui.views:get("pianoroll")
+
+--- Open `clip` of `part` in the piano roll, with the cursor in the clip.
+local function open_roll(part, clip)
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(clip.start + 0.5)
+  paw.flush()
+  api.undo_checkpoint()
+  T.keys("<CR>")
+  eq(paw.ui.focused, "pianoroll", "Enter opens the piano roll")
+end
+
 local contract_clip
 local function pitches()
   local out = {}
@@ -730,29 +585,22 @@ local function pitches()
 end
 
 local function on(pitch, beat)
-  return function()
-    local editor = require("utau.editor").editor
-    editor.pitch = pitch
-    editor:set_beat(beat)
-  end
+  return function() roll:set(pitch, beat) end
 end
 
-contract.sets("utau: in the vocal editor m makes a set of notes apart, and d deletes each in one undo step", {
+contract.sets("utau: in the piano roll m makes a set of notes apart, and d deletes each in one undo step", {
   {
-    what = "the vocal editor",
+    what = "a vocal clip in the piano roll",
     open = function()
       T.start()
-      load()
-      local _
-      _, contract_clip = vocal("Lead", { 60, 62, 64, 65 }, 0)
-      require("utau.editor").editor:edit(contract_clip.id)
-      paw.ui.focus("utau")
-      api.undo_checkpoint()
+      local part
+      part, contract_clip = vocal("Lead", { 60, 62, 64, 65 }, 0)
+      open_roll(part, contract_clip)
     end,
     first = on(60, 0),
     second = on(64, 2),
-    first_said = "added - あ: 1 note",
-    second_said = "added - う: 2 notes",
+    first_said = "added C4: 1 note",
+    second_said = "added E4: 2 notes",
     act = "d",
     state = pitches,
     after = "62 65",
@@ -762,55 +610,51 @@ contract.sets("utau: in the vocal editor m makes a set of notes apart, and d del
 local function meter(grid, timesig, swing)
   return function()
     T.start()
-    load()
     paw.opt.note_grid, paw.opt.swing = grid, swing or 50
     if timesig then paw.commands.exec(timesig) end
-    local _
-    _, contract_clip = vocal("Lead", { 60, 62 }, 0)
+    local part
+    part, contract_clip = vocal("Lead", { 60, 62 }, 0)
     contract_clip.length = 12
-    local editor = require("utau.editor").editor
-    editor:edit(contract_clip.id)
-    paw.ui.focus("utau")
-    return function() return editor.tick end
+    open_roll(part, contract_clip)
+    return function() return roll.tick end
   end
 end
 
 local function at(beat)
-  return function() require("utau.editor").editor:set_beat(beat) end
+  return function() roll:set(roll.pitch, beat) end
 end
 
-contract.song_lines("utau: in the vocal editor a short bar of the song's meter and swing move the lines", {
-  { what = "7/8 from bar 2", open = meter(1, "timesig 7/8 at 2"), from = at(6), keys = "ll", want = 7.5 },
-  { what = "after the short cell", open = meter(1, "timesig 7/8 at 2"), from = at(7), keys = "ll", want = 8.5 },
-  { what = "swing 60 %: the second eighth is later", open = meter(0.5, nil, 60), from = at(0), keys = "l", want = 0.6 },
+contract.song_lines(
+  "utau: in the piano roll a short bar of the song's meter and swing move the lines of a vocal clip",
   {
-    what = "swing 60 %: then the beat",
-    open = meter(0.5, nil, 60),
-    from = at(0),
-    keys = "ll",
-    want = 1,
-    check = function() paw.ui.hide("utau") end,
-  },
-})
+    { what = "7/8 from bar 2", open = meter(1, "timesig 7/8 at 2"), from = at(6), keys = "ll", want = 7.5 },
+    { what = "after the short cell", open = meter(1, "timesig 7/8 at 2"), from = at(7), keys = "ll", want = 8.5 },
+    {
+      what = "swing 60 %: the second eighth is later",
+      open = meter(0.5, nil, 60),
+      from = at(0),
+      keys = "l",
+      want = 0.6,
+    },
+    { what = "swing 60 %: then the beat", open = meter(0.5, nil, 60), from = at(0), keys = "ll", want = 1 },
+  }
+)
 
 local model_keys = dofile("tests/tools/model_keys.lua")(T)
 
 test(
-  "utau: 200 keys from a fixed seed: each motion keeps the notes, each edit of the vocal editor is one undo step",
+  "utau: 200 keys from a fixed seed: each motion keeps the notes, each edit of a vocal clip in the roll is one undo step",
   function()
     local clip
     model_keys({
-      what = "the vocal editor",
+      what = "the piano roll on a vocal clip",
       seed = 13,
       open = function()
         T.start()
-        load()
         paw.opt.note_grid = 0.25
-        local _
-        _, clip = vocal("Lead", { 60, 62, 64, 65 }, 1.312)
-        require("utau.editor").editor:edit(clip.id)
-        paw.ui.focus("utau")
-        api.undo_checkpoint()
+        local part
+        part, clip = vocal("Lead", { 60, 62, 64, 65 }, 1.312)
+        open_roll(part, clip)
       end,
       state = function()
         local out = {}
@@ -823,26 +667,8 @@ test(
       motions = { "h", "l", "j", "k", "w", "b", "0", "$", "3l", "2j" },
       changes = { "<CR>", "x", "+", "-", ">in", "<lt>in" },
     })
-    paw.ui.hide("utau")
   end
 )
-
-test("utau: = puts the curve back over what it covers", function()
-  local part, clip = sung()
-  local editor = require("utau.editor").editor
-  editor:edit(clip.id)
-  paw.ui.focus("utau")
-  keep_curve()
-  editor.curve, editor.pitch = "dyn", 62
-  editor:set_beat(1)
-  T.keys("=in")
-  paw.flush()
-  eq(curves(part, { 4, 5, 7 }), "4:-50/0 5:0/100 7:5/-100", "=in under the note at the cursor, that curve only")
-  T.keys("==")
-  paw.flush()
-  eq(curves(part, { 4, 7 }), "4:0/0 7:0/-100", "== in the whole clip")
-  paw.ui.hide("utau")
-end)
 
 --- `text` of `curves` with each beat moved by `shift`.
 local function shifted(text, shift)
@@ -1488,7 +1314,6 @@ test("utau: AI pitch, takes and the renderer's curves send what the protocol say
       names[#names + 1] = e.abbr
     end
     eq(table.concat(names, " "), "ene spk1", "the renderer's own curves are offered")
-    keep_curve()
     paw.cmd("utau.curve", { "ene" })
     paw.cmd("utau.curve", { "spk1" })
     eq(r.slot_of(part.id, "ene") .. " " .. r.slot_of(part.id, "spk1"), "x1 x2", "each on a slot")
@@ -1547,110 +1372,4 @@ test("utau: a timing take moves note onsets, and take 0 puts them back", functio
     eq(((note.meta or {}).utau or {}).ph, nil, "take 0 takes the offsets away")
   end
   eq(part ~= nil, true, "")
-end)
-
--- Step input in the vocal editor (utau.step) -----------------------------------------
-
---- A vocal part with an empty clip open in the editor, and a controller on a test port.
-local function stepping()
-  T.fresh()
-  load()
-  api.midi_test_ports({ "Test Keys" })
-  paw.opt.note_grid = 0.25
-  local part = paw.add_part({ name = "Vocal" })
-  part:add_device(utau.DEVICE)
-  local clip = part:add_clip({ start = 0, length = 8 })
-  paw.flush()
-  api.undo_checkpoint()
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(0)
-  paw.cmd("utau.edit")
-  local editor = require("utau.editor").editor
-  editor.pitch = 60
-  editor:set_beat(0)
-  return editor, clip
-end
-
-local function hold(pitch) paw.midi.inject({ type = "note_on", pitch = pitch, velocity = 100, port = "Test Keys" }) end
-local function let_go(pitch) paw.midi.inject({ type = "note_off", pitch = pitch, port = "Test Keys" }) end
-local function strike(pitch)
-  hold(pitch)
-  let_go(pitch)
-  paw.flush()
-end
-
-local function stepping_test(name, fn)
-  test(name, function()
-    local ok, err = xpcall(fn, debug.traceback)
-    paw.keymap.set_mode("n")
-    api.midi_test_ports({})
-    if not ok then error(err, 0) end
-  end)
-end
-
-stepping_test(
-  "utau step input: I, then keys one after the other add notes, and Esc with u takes them all back",
-  function()
-    local editor, clip = stepping()
-    T.keys("I")
-    eq(paw.step.active(), "utau", "the vocal editor listens")
-    strike(60)
-    strike(64)
-    local list = clip:notes()
-    eq(#list, 2, "two notes")
-    eq(list[1].pitch .. "@" .. list[1].start .. "+" .. list[1].length, "60@0+0.5", "a step long: two steps of the grid")
-    eq(list[2].pitch .. "@" .. list[2].start, "64@0.5", "the second after the first")
-    eq(list[1].lyric, nil, "with the default lyric")
-    eq(editor:beat(), 1, "the cursor is at the end of the second")
-    T.keys("<Esc>")
-    T.keys("u")
-    eq(#clip:notes(), 0, "u takes back every note of the insert")
-  end
-)
-
-stepping_test("utau step input: a chord enters its highest note, and paw says so once", function()
-  local editor, clip = stepping()
-  local said = {}
-  local notify = paw.notify
-  paw.notify = function(text, ...)
-    said[#said + 1] = text
-    return notify(text, ...)
-  end
-  local ok, err = pcall(function()
-    T.keys("I")
-    hold(60)
-    hold(67)
-    let_go(60)
-    let_go(67)
-    paw.flush()
-    hold(62)
-    hold(65)
-    let_go(62)
-    let_go(65)
-    paw.flush()
-  end)
-  paw.notify = notify
-  if not ok then error(err, 0) end
-  local list = clip:notes()
-  eq(#list, 2, "a note for each chord")
-  eq(list[1].pitch .. "," .. list[2].pitch, "67,65", "the highest of each")
-  local count = 0
-  for _, text in ipairs(said) do
-    if text:find("one note at a time", 1, true) then count = count + 1 end
-  end
-  eq(count, 1, "the message comes once")
-  eq(editor:beat(), 1, "the cursor stepped on twice")
-end)
-
-stepping_test("utau step input: <Space> rests one step and adds nothing", function()
-  local editor, clip = stepping()
-  T.keys("I")
-  T.keys("<Space>")
-  eq(editor:beat(), 0.5, "one step on")
-  eq(#clip:notes(), 0, "no note")
-  strike(60)
-  eq(clip:notes()[1].start, 0.5, "the next note starts after the rest")
-  T.keys("<BS>")
-  eq(#clip:notes(), 0, "<BS> takes the last note back")
-  eq(editor:beat(), 0.5, "and the cursor")
 end)

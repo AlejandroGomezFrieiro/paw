@@ -667,12 +667,15 @@ end
 
 --- Keep the phonemes that the phonemizer sings with no override, from the
 --- phonemes `notes` of `clip` that the engine sang with the overrides of
---- the vpart it last received.
+--- the vpart it last received. Returns whether a note has such phonemes
+--- for the first time: a note that moved has a new key, and the offsets of
+--- its kept phonemes are sent only after this.
 local function keep_own(clip, notes)
   local vpart = M.sent_vpart(clip)
-  if not vpart then return end
+  if not vpart then return false end
   local own = M.own[clip] or {}
   local fresh = {}
+  local learned = false
   for _, n in ipairs(vpart.notes) do
     local key = M.note_key(n.pos, n.tone)
     local offsets = {}
@@ -687,8 +690,10 @@ local function keep_own(clip, notes)
       list[k] = { phoneme = name, tick = sung.ticks(p.start - n.pos - (o.offset or 0)) }
     end
     fresh[key] = list
+    learned = learned or own[key] == nil
   end
   M.own[clip] = fresh
+  return learned
 end
 
 engine.handlers.Phonemes = function(m)
@@ -700,7 +705,7 @@ engine.handlers.Phonemes = function(m)
   end
   M.phonemes[clip] = { seq = m.seq, notes = notes }
   local waiting = resent[clip]
-  if not (waiting and m.seq < waiting.seq) then keep_own(clip, notes) end
+  if not (waiting and m.seq < waiting.seq) and keep_own(clip, notes) then M.schedule() end
   if waiting and m.seq >= waiting.seq then
     -- The phrases made from these come in a layout after this.
     arrivals = arrivals + 1

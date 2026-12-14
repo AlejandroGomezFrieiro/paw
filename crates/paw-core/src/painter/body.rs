@@ -130,6 +130,14 @@ enum Waves {
     Pictures,
 }
 
+/// Whether the part sounds in the mix. The clips of a silent part are
+/// faint: it is muted, or a solo elsewhere leaves it quiet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Heard {
+    Sounds,
+    Silent,
+}
+
 /// What the cells of the timeline of a row were drawn from.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Stamp {
@@ -159,6 +167,7 @@ pub(super) struct Stamp {
     lanes_open: bool,
     /// How the curves are drawn.
     curve: CurveGlyphs,
+    heard: Heard,
     /// Whether the waveforms are cells or pictures under the cells.
     waves: Waves,
 }
@@ -325,6 +334,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         blocks: row.blocks.iter().map(|block| (block.from, block.to, block.shift)).collect(),
         lanes_open: row.lanes_open,
         curve: timeline.curve,
+        heard: if session.silent(row.part) { Heard::Silent } else { Heard::Sounds },
         waves: if timeline.pixels { Waves::Pictures } else { Waves::Cells },
     })
 }
@@ -454,7 +464,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
     for (clip_box, sound, _, _) in &mut boxes {
         if let Some(id) = sound {
             if timeline.pixels {
-                let faint = session.doc.project.clip(*id).is_some_and(|clip| clip.muted);
+                let faint = session.silent(row.part) || session.doc.project.clip(*id).is_some_and(|clip| clip.muted);
                 pictures.push(Picture { clip: *id, take: None, x: clip_box.x, w: clip_box.w, phase: clip_box.phase, colour: colour.clone(), faint });
                 continue;
             }
@@ -681,6 +691,8 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
         "_off"
     } else if timeline.cursor_clip == Some(clip.id) {
         "_cur"
+    } else if session.silent(part) {
+        "_off"
     } else {
         ""
     };

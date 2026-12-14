@@ -225,10 +225,6 @@ for a part of itself, each drawn by a function, with
 time in them (see [Pictures in the
 terminal](pictures.md)).
 
-The vocal editor of [extensions/utau](../../extensions/utau) is a view that
-paints ([gui.lua](../../extensions/utau/lua/utau/gui.lua)), and it shows notes
-with lyrics, the drawn pitch and the sung pitch, and phonemes. Its toolbar
-has the singer, the tools and the grid.
 
 ## Kinds of part
 

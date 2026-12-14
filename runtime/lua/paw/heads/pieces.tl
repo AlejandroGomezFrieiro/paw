@@ -102,6 +102,18 @@ local function not_master(ctx: Ctx): boolean
   return not ctx.part.master
 end
 
+--- Whether the head draws a switch that is off or a value at its default:
+--- only on the row of the cursor, so that the other rows show only what
+--- is set.
+local function shows_defaults(ctx: Ctx): boolean
+  return ctx.selected
+end
+
+--- Whether `db` is the default volume, as the head writes it.
+local function default_volume(db: number): boolean
+  return draw.db_text(db) == "0.0"
+end
+
 -- The first line ----------------------------------------------------------------------
 
 --- The name a head shows. A folded group says how many parts it holds,
@@ -305,15 +317,17 @@ heads.piece(
       local list, gap = chips(ctx), chip_gap(ctx)
       for i, chip in ipairs(list) do
         local cx = x + (i - 1) * (1 + gap)
-        local props: contracts.SwitchMark = {
-          letter = chip.letter,
-          on = chip.on or false,
-          style = chip.style,
-          tone = chip_tones[chip.flag],
-          icon = chip.flag == "monitor" and "speaker" or nil,
-          label = chip.flag,
-        }
-        ctx.buf:mark("switch", cx, y, 1, 1, props)
+        if chip.on or shows_defaults(ctx) then
+          local props: contracts.SwitchMark = {
+            letter = chip.letter,
+            on = chip.on or false,
+            style = chip.style,
+            tone = chip_tones[chip.flag],
+            icon = chip.flag == "monitor" and "speaker" or nil,
+            label = chip.flag,
+          }
+          ctx.buf:mark("switch", cx, y, 1, 1, props)
+        end
         local flag = chip.flag
         ctx:hit(
           cx, y, 1, 1, function(s: contracts.HeadSubject, e: contracts.MouseEvent) gestures.flag(s, e, flag) end, flag
@@ -454,7 +468,9 @@ heads.piece(
     has = function(ctx: Ctx): boolean return ctx.height == 1 and ctx.class ~= "narrow" end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
       local vol = draw.db_text(ctx.part.volume)
-      ctx.buf:text(x, y, vol, "PartInfo")
+      if shows_defaults(ctx) or not default_volume(ctx.part.volume) then
+        ctx.buf:text(x, y, vol, "PartInfo")
+      end
       return #vol
     end,
   }
@@ -472,16 +488,19 @@ heads.piece(
     width = function(): integer return 2 end,
     has = function(ctx: Ctx): boolean return ctx.class ~= "narrow" and head_kind.records(ctx.part.id, ctx.map) end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
-      local input: contracts.ButtonMark = {
-        text = "in",
-        icon = "mic",
-        on = ctx.part.input ~= nil,
-        on_style = "Input",
-        style = "PartIndex",
-        quiet = true,
-        label = "input",
-      }
-      ctx.buf:mark("button", x, y, 2, 1, input)
+      local on = ctx.part.input ~= nil
+      if on or shows_defaults(ctx) then
+        local input: contracts.ButtonMark = {
+          text = "in",
+          icon = "mic",
+          on = on,
+          on_style = "Input",
+          style = "PartIndex",
+          quiet = true,
+          label = "input",
+        }
+        ctx.buf:mark("button", x, y, 2, 1, input)
+      end
       ctx:hit(x, y, 2, 1, function(s: contracts.HeadSubject, e: contracts.MouseEvent) gestures.input(s, e) end, "input")
       return 2
     end,
@@ -557,7 +576,9 @@ heads.piece(
           "volume"
         )
       end
-      ctx.buf:text(vol_at, y, vol, ctx.selected and "Bright" or "PartInfo")
+      if shows_defaults(ctx) or not default_volume(t.volume) then
+        ctx.buf:text(vol_at, y, vol, ctx.selected and "Bright" or "PartInfo")
+      end
       ctx:hit(
         vol_at, y, #vol, 1, function(s: contracts.HeadSubject, e: contracts.MouseEvent) gestures.peak(s, e) end, "peak"
       )
@@ -601,14 +622,16 @@ heads.piece(
       local pan = draw.pan_text(t.pan or 0)
       local at = x
       if not (narrow and pan == "C") then
-        local knob: contracts.KnobMark = {
-          value = t.pan or 0,
-          text = pan,
-          style = pan == "C" and "PartIndex" or "PartInfo",
-          round = true,
-          label = "pan",
-        }
-        ctx.buf:mark("knob", at, y, math.max(3, #pan), 1, knob)
+        if pan ~= "C" or shows_defaults(ctx) then
+          local knob: contracts.KnobMark = {
+            value = t.pan or 0,
+            text = pan,
+            style = pan == "C" and "PartIndex" or "PartInfo",
+            round = true,
+            label = "pan",
+          }
+          ctx.buf:mark("knob", at, y, math.max(3, #pan), 1, knob)
+        end
         ctx:hit(at, y, 4, 1, function(s: contracts.HeadSubject, e: contracts.MouseEvent) gestures.pan(s, e) end, "pan")
         at = at + (narrow and #pan + 1 or math.max(4, #pan + 1))
       end

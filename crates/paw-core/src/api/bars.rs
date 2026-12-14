@@ -16,7 +16,7 @@ use crate::model::Project;
 use crate::session::clip_shown;
 use crate::view_state::beat_of;
 use crate::grid::{Grid, Highlights, KernelPart, Rect};
-use crate::painter::{Levels, LiveOverlay};
+use crate::painter::{Levels, LiveOverlay, recording_style};
 use crate::kernel::Reactor;
 use crate::ticker::{Busy, Moves};
 
@@ -157,8 +157,12 @@ impl Shared {
         let styles = |name: &str| highlights.get(name);
         match overlay {
             LiveOverlay::Playhead(playhead) => {
-                let position = self.session.borrow().playhead().1;
-                playhead.draw(grid, position, &styles);
+                let (position, recording) = {
+                    let session = self.session.borrow();
+                    (session.playhead().1, session.transport.recording)
+                };
+                let red = |name: &str| highlights.get(recording_style(name));
+                playhead.draw(grid, position, if recording { &red } else { &styles });
             }
             LiveOverlay::Meter(meter) => {
                 let (left, right) = self.session.borrow().meter(meter.part);

@@ -19,7 +19,17 @@ From the top:
 A docked panel (the devices view, the mixer, the piano roll, the view of an
 extension) has a title bar of one row. The title bar of the focused panel
 shows in amber, inverted, and a panel next to a different panel has a rule on
-its left side.
+its left side. When the inspector under the devices view has the keys, the
+title of the devices view stays amber and the bar of the inspector is lit.
+
+Only the window that has the keys draws a filled cursor. In an arrange view
+that doesn't have the keys, the cursor is a line under its cells. An arrange
+view that has the keys beside other windows shows its place in amber at the
+left end of its ruler, such as `Song`.
+
+While paw records, the mode pill reads `REC` on red in normal and insert
+mode, and the playhead is red in the arrange view and the piano roll. The
+status line then leaves out its `rec` flag, because the pill says it.
 
 A screen narrower than 80 columns shows the devices view as a float over
 the arrange view. A screen smaller than 60 × 16 shows only a message that
@@ -49,6 +59,8 @@ the mixer.
 
 paw draws what belongs to a part in shades of its color, including
 its clips, its notes in the piano roll, and its name plate in the mixer.
+The clips of a part that is muted, or that a solo on another part leaves
+quiet, are faint.
 
 | Color | Use |
 | --- | --- |

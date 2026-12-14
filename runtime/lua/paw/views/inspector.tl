@@ -1088,10 +1088,12 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     {
       name = "Inspector",
       context = place and place.node.name or nil,
-      focused = ctx.focused,
       right = place and place.node.warn and "plays branch 1" or nil,
     }
   )
+  if ctx.focused then
+    buf:fill(0, 0, buf.width, 1, nil, "TitleBarSel")
+  end
   local w, h = inner.width, inner.height
   -- The bound parameters of this window, kept apart from its other windows'.
   local mine = bound[paw.seats.current] or {}

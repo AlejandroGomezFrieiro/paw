@@ -371,10 +371,25 @@ function M.use_glyphs()
   end
 end
 
+--- The style of each piece of a playhead while paw records.
+local recording_styles: {string: string} = {
+  Playhead = "PlayheadRec",
+  PlayheadClip = "PlayheadRecClip",
+  PlayheadShade = "PlayheadRecShade",
+  RulerPlayhead = "RulerPlayheadRec",
+}
+
+--- The style that a piece of a playhead in `style` takes: its red form
+--- while paw records.
+function M.playhead_style(style: string, recording?: boolean): string
+  return recording and recording_styles[style] or style
+end
+
 --- The cap that a playhead shows on a ruler: its character, as
---- `paw.opt.ascii` gives it, and the style that it takes.
-function M.playhead_cap(): (string, string)
-  return M.g.cap, "RulerPlayhead"
+--- `paw.opt.ascii` gives it, and the style that it takes, red while paw
+--- records.
+function M.playhead_cap(recording?: boolean): (string, string)
+  return M.g.cap, M.playhead_style("RulerPlayhead", recording)
 end
 
 -- Shades of a colour ----------------------------------------------------------

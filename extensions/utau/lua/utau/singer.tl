@@ -174,8 +174,8 @@ end
 
 --- Choose the singer of the part from the list of the engine's singers.
 local function choose(part: integer)
-  local editor = package.loaded["utau.editor"] as {string: Picker}
-  editor.picker:open(part)
+  local picker = package.loaded["utau.singer_picker"] as Picker
+  picker:open(part)
 end
 
 --- The pitch that the engine sang from and to beats of `clip`, as points

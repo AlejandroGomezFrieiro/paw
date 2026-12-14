@@ -576,7 +576,7 @@ function M.part_of(uri: string): integer
 end
 
 --- Add a kind of address, `paw://<name>/...`, for the data of an extension
---- (the phrases of the vocal editor, the measures of a score).
+--- (the phrases of a lyric sheet, the measures of a score).
 --- `spec.resolve(uri, parts)` gives the item or nil. The optional fields are
 --- `of(object)`, `children(uri, parts)` and `parent(uri, parts)`. For the
 --- quickfix list, `go(location, parts)` goes to an item and

@@ -1,9 +1,10 @@
 ---
 id: TASK-813
 title: After a paste or an undo the kernel sends an empty frame about 30 ms later
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T18:01:00Z'
+updated_date: '2026-12-14T22:56:00Z'
 labels:
   - agent:worker
   - performance
