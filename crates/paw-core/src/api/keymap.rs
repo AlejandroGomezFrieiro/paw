@@ -310,7 +310,7 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     match operator.operator() {
         Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
         Some(builtin) if region.r0 <= len && !on_master => {
-            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: Some(typing.keys_typed(key)) };
+            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), change: Change::Keys { keys: typing.keys_typed(key) } };
             let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
             Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
         }
@@ -359,7 +359,14 @@ fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing) -> Operation
     if let Some(first) = first.filter(|_| region.kind == RegionKind::Char) {
         set_part(&mut cursor, first);
     }
-    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), keys: None };
+    let change = Change::Set {
+        binding: operator.id,
+        count: typing.count,
+        op_count: None,
+        register: typing.register.clone(),
+        set: region.as_set(&shape.native.view),
+    };
+    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), change };
     Operation::Done(if region.kind == RegionKind::Line { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
 }
 
@@ -418,6 +425,7 @@ fn history(sh: &Shared, redo: bool, count: Option<u32>) -> Option<Vec<Done>> {
 /// the change that `.` does again.
 fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: Cursor) -> Done {
     let Acting { builtin, binding, register, .. } = *acting;
+    let before = sh.session.borrow().doc.changes();
     let parts = region.parts(&map.parts).to_vec();
     let mut at = cursor;
     if let Some(&first) = parts.first()
@@ -440,15 +448,11 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
     let value = json!({ "kind": "parts", "parts": snapshots });
     let message = crate::session::taken(builtin.verb(), &value).map(|text| Said { text, level: Level::Info });
     let seat = sh.view_state.borrow().seat();
-    let mut keymap = sh.keymap.borrow_mut();
-    keymap.seats.registers(seat).set(value, register, builtin == Operator::Yank);
+    sh.keymap.borrow_mut().seats.registers(seat).set(value, register, builtin == Operator::Yank);
     if builtin == Operator::Yank {
         return Done { message, ..Done::default() };
     }
-    if let Some(keys) = acting.keys.clone().filter(|_| binding.joins.repeats == Repeat::Atom) {
-        keymap.seats.registers(seat).set_change(Change::Keys { keys });
-    }
-    drop(keymap);
+    acting.keep_change(sh, before);
     let left: Vec<Id> = map.scope_parts.iter().copied().filter(|part| !parts.contains(part)).collect();
     let part = settle(region.r0, &left).unwrap_or_else(|| sh.session.borrow().doc.project.master.id());
     set_part(&mut at, part);

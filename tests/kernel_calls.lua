@@ -2932,6 +2932,8 @@ local function visual_operated()
   end
   return {
     label = label,
+    steps = #api.undo_tree().states,
+    change = api.change_get(),
     marks = { beat_of("<"), beat_of(">"), beat_of("["), beat_of("]") },
     project = T.fixture_text(),
     registers = without_inputs({ paw.keymap.getreg(nil), paw.keymap.getreg("a"), paw.keymap.getreg("0") }),
@@ -2954,7 +2956,11 @@ local function visual_song(grid)
 end
 
 --- Each row: the keys, and the key calls of the kernel (0 when it runs the
---- operator, 1 when Lua does more and takes the operator key).
+--- operator, 1 when Lua does more and takes the operator key). Lua types
+--- the keys before a dot and the dot in two calls, as the kernel's turns
+--- do: one call would join both changes in one undo step. A lenient row
+--- leaves out the change that `.` repeats: a range that reaches the last
+--- row is one row longer where the kernel moved the cursor.
 local function derived_clip_on_b()
   local parts = paw.parts()
   local source = parts[1]:clips()[1]
@@ -3005,16 +3011,29 @@ local visual_rows = {
   { "vwd", 1 },
   { "vjc", 1, undo = false },
   { "v<C-v>d", 1 },
-  { "vjd.", 0, name = "after a change", setup = function() api.change_set({ kind = "keys", keys = { "d", "d" } }) end },
+  {
+    "vjd.",
+    0,
+    name = "that changes nothing keeps the change before",
+    setup = function() api.change_set({ kind = "keys", keys = { "d", "d" } }) end,
+  },
   { "vjd.", 1, name = "with no change to repeat" },
+  { "Vjd.", 1 },
+  { "jVd.", 1 },
+  { 'Vj"ad.', 1 },
+  { "Vjdu.", 1, name = "after an undo" },
+  { "Vjy.", 1, name = "with no change to repeat" },
+  { "Vjy.", 0, name = "after a change", setup = function() api.change_set({ kind = "keys", keys = { "d", "d" } }) end },
+  { "Vj<Esc>.", 0, name = "after Esc", setup = function() api.change_set({ kind = "keys", keys = { "d", "d" } }) end },
+  { "Vjd2.", 1 },
   { "jjVd", 0 },
   { "jjVy", 0 },
   { "jjvd", 0 },
-  { "vjjjd", 1 },
-  { "Vjjjd", 1 },
+  { "vjjjd", 1, lenient = true },
+  { "Vjjjd", 1, lenient = true },
   { "vjjd", 0, name = "over a derived take", setup = derived_clip_on_b },
   { "Vjd", 0, name = "over a derived take", setup = derived_clip_on_b },
-  { "Vjjd", 1, name = "over a folded group", setup = folded_group },
+  { "Vjjd", 1, name = "over a folded group", setup = folded_group, lenient = true },
   { "vjjd", 1, name = "over a folded group", setup = folded_group },
   { "vd", 0, name = "in a clip", setup = function() paw.cursor.set_beat(5) end },
   { "vjd", 0, name = "at the end of a clip", setup = function() paw.cursor.set_beat(7.9) end },
@@ -3035,13 +3054,22 @@ for _, row in ipairs(visual_rows) do
       visual_song(row.grid)
       if row.setup then row.setup() end
       local before = without_cursor(T.fixture_text())
-      T.keys(keys)
+      local dot = keys:find(".", 1, true)
+      if dot then
+        T.keys(keys:sub(1, dot - 1))
+        T.keys(keys:sub(dot))
+      else
+        T.keys(keys)
+      end
       local lua = visual_operated()
       T.keys("<Esc>")
       visual_song(row.grid)
       if row.setup then row.setup() end
       local calls = T.input(keys)
       local kernel = visual_operated()
+      if row.lenient then
+        lua.change, kernel.change = nil, nil
+      end
       eq({ kernel, calls.key }, { lua, calls_want }, keys .. ": the kernel does what Lua does, with its key calls")
       if row.undo ~= false and without_cursor(kernel.project) ~= before and not keys:find(".", 1, true) then
         T.input("u")
@@ -3183,3 +3211,91 @@ test("the move that ends a count in the mixer runs no Lua and shows the keys of 
     eq(rows_other_than_a_whole_frame(), {}, row[1] .. row[2] .. " in the mixer: the rows other than a whole frame")
   end
 end)
+
+local function seven_parts()
+  local parts = {}
+  for _, name in ipairs({ "A", "B", "C", "D", "E", "F", "G" }) do
+    parts[#parts + 1] = { name = name }
+  end
+  T.start({ parts = parts })
+  api.undo_checkpoint()
+end
+
+--- Each row: the keys of the first change, the keys typed after it, and
+--- the parts that are left.
+for _, row in ipairs({
+  { "Vjd", ".", "E F G", what = "the same count of parts from the cursor" },
+  { "Vjjd", ".", "G", what = "three parts" },
+  { "Vjd", "j.", "C F G", what = "from another part" },
+  { "Vjd", "2.", "E F G", what = "a count of dot does not grow the range" },
+  { "Vjd", "V<Esc>.", "E F G", what = "Esc leaves the repeat as it was" },
+  { "Vjd", "Vjy.", "E F G", what = "a yank leaves the repeat as it was" },
+  { "dd", "Vjy.", "C D E F G", what = "a yank after dd leaves dd to repeat" },
+  { "Vjd", "u.", "A B E F G", what = "dot after an undo, with the cursor where the undo left it" },
+  { 'Vj"ad', ".", "E F G", what = "with a register" },
+  { "Vjd", "$.", "E F G", what = "after a motion" },
+}) do
+  test("dot repeats a visual operator on a selection of the same size: " .. row.what, function()
+    seven_parts()
+    T.input(row[1])
+    T.input(row[2])
+    eq(part_names(), row[3], row[1] .. row[2])
+    T.input("u")
+    eq(#paw.parts() > 3, true, row[1] .. row[2] .. ": u undoes only the repeat")
+  end)
+end
+
+test("dot after a visual yank does nothing when nothing was changed before", function()
+  seven_parts()
+  T.input("Vjy.")
+  eq(part_names(), "A B C D E F G", "Vjy.")
+end)
+
+test("dot after a visual operator is one undo step and the same in the kernel and in Lua", function()
+  local function after(run)
+    seven_parts()
+    run("Vjd")
+    run(".")
+    local names = part_names()
+    run("u")
+    return { names, part_names() }
+  end
+  eq(after(T.input), after(T.keys), "the parts after the repeat and after one u")
+  eq(after(T.input), { "E F G", "C D E F G" }, "one u undoes the repeat only")
+end)
+
+test("dot repeats a visual operator that the user defined with the same range", function()
+  seven_parts()
+  paw.keymap.operator("X", function(sel)
+    local span = paw.selection.span(sel)
+    for row = span.r1, span.r0, -1 do
+      paw.parts()[row]:remove()
+    end
+  end, { view = "arrange", desc = "Remove parts" })
+  T.after(function()
+    paw.keymap.del("X", { view = "arrange" })
+    paw.keymap.del("X", { view = "arrange", mode = "x" })
+  end)
+  T.input("VjX")
+  eq(part_names(), "C D E F G", "VjX")
+  T.input(".")
+  eq(part_names(), "E F G", "VjX.")
+  T.input("u")
+  eq(part_names(), "C D E F G", "one u undoes the repeat")
+end)
+
+--- Each row: the keys of the first change on the song at beat 5, and the
+--- keys that must give what the same change gives at beat 12.
+for _, row in ipairs({ { "vd" }, { "vjd" }, { "Vd" }, { 'vj"ad' } }) do
+  test("dot repeats a visual operator over the same span of time: " .. row[1], function()
+    local function project_after(again)
+      visual_song()
+      paw.cursor.set_beat(5)
+      T.input(row[1])
+      paw.cursor.set_beat(12)
+      T.input(again)
+      return without_cursor(T.fixture_text())
+    end
+    eq(project_after("."), project_after(row[1]), row[1] .. " then dot at beat 12 is " .. row[1] .. " at beat 12")
+  end)
+end
