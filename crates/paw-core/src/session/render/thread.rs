@@ -1,45 +1,36 @@
 //! What a render's thread does: play its engine through as fast as it
 //! can, measure and encode what comes out, and give the file its name
 //! when it is complete.
-#![expect(clippy::match_same_arms, reason = "debt: pay down")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::{Engine, Msg, backend, wav};
-use paw_measure::Analyzer;
+use paw_engine::{Engine, wav};
 use serde_json::{Value, json};
 
 use super::format::Format;
-use super::job::Progress;
+use super::span::Span;
 use super::Channels;
-use crate::model::Id;
 use crate::session::encode::{self, Lossy, Quality};
 use crate::session::files_watch::{OwnFile, OwnWrites};
 use crate::session::file_marks::FileMarks;
 use crate::session::tags::{self, Cover, Tags};
-use crate::session::{Dither, SETTLE_BLOCKS, block_json, play_silence};
+use crate::session::Dither;
 
-/// What a render's thread needs besides its engine.
+/// What a render's thread needs besides its engine: the span that it
+/// plays, and the file that it writes.
 pub(super) struct Plan {
+    pub(super) span: Span,
     pub(super) format: Format,
     pub(super) path: PathBuf,
     /// The claims of the files that the render writes.
     pub(super) own: OwnWrites,
-    pub(super) sample_rate: u32,
     pub(super) bits: u16,
-    pub(super) channels: Channels,
-    pub(super) frames: usize,
-    /// Frames the engine's output is late by, played and thrown away.
-    pub(super) latency: usize,
     pub(super) dither: bool,
     /// Bring the loudest sample to this level in dB.
     pub(super) peak: Option<f64>,
@@ -48,10 +39,6 @@ pub(super) struct Plan {
     /// A fixed gain for each sample, as a factor: 1 when none is given.
     /// [`check_render_target`] refuses it with `peak` or `loudness`.
     pub(super) gain: f32,
-    pub(super) progress: Arc<Progress>,
-    /// Tells the main loop that the render asks for a stop's state, or
-    /// that it ended.
-    pub(super) bell: paw_engine::Bell,
     /// For a lossy format: how ffmpeg is to make the file from the WAV
     /// that is rendered first.
     pub(super) encode: Option<Encode>,
@@ -61,34 +48,6 @@ pub(super) struct Plan {
     pub(super) cover: Option<Cover>,
     /// The marks of the song in the time of the file.
     pub(super) marks: FileMarks,
-    /// The engine's frames (from the start, before the latency is played
-    /// away) where the render stops for the main thread to give a state;
-    /// the main thread is asked by a stop's number, and answers when the
-    /// plugin is ready.
-    pub(super) stops: Vec<u64>,
-    /// The thread drops it as it ends: the main thread then sees the
-    /// channel closed.
-    pub(super) ask: std::sync::mpsc::Sender<Ask>,
-    pub(super) answered: std::sync::mpsc::Receiver<()>,
-    /// The engine's slot of each device of the render.
-    pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
-    /// The beat the render starts at.
-    pub(super) start: f64,
-    /// Whether a device of the render has a controller: a plugin that can
-    /// prepare in the background. The render then plays silent blocks and
-    /// asks the main thread for its plugins to be ready before it starts.
-    pub(super) plugins: bool,
-}
-
-/// What a render's thread asks of the main thread, and waits for the
-/// answer of.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Ask {
-    /// The plugins are to be ready before the first frame.
-    Start,
-    /// The state of the stop of this number is to be given, and its plugin
-    /// ready.
-    Stop(usize),
 }
 
 pub(super) struct Encode {
@@ -105,25 +64,6 @@ fn partial(path: &Path, what: &str) -> PathBuf {
 }
 
 
-/// Bring the engine of a render to its first frame, on the render's
-/// thread. Plugins first play silent blocks, to begin what they prepare in
-/// the background, and the main thread is asked to wait until they are
-/// ready. A plugin that has loaded a model can then fade over to it as it
-/// plays (TONE3000 takes about a third of a second): half a second of
-/// silence, with the song stopped, lets it finish before the first frame,
-/// so that each render starts the same.
-pub(super) fn start_playing(engine: &mut Engine, handle: &mut paw_engine::EngineHandle, plan: &Plan) -> Result<()> {
-    if plan.plugins {
-        play_silence(engine, SETTLE_BLOCKS);
-        wait_for_state(plan, Ask::Start)?;
-        play_silence(engine, (plan.sample_rate as usize / 2).div_ceil(paw_engine::MAX_BLOCK));
-    }
-    handle.send_while(Msg::Seek(plan.start), engine);
-    handle.send_while(Msg::StatesHeld, engine);
-    handle.send_while(Msg::Play, engine);
-    Ok(())
-}
-
 /// What the render's thread does: play the engine through, write the file
 /// under a temporary name, and give it its name when it is complete.
 pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
@@ -133,7 +73,7 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
         None => write(engine, &plan, &part, &raw).and_then(|info| {
             if plan.format == Format::Wav {
                 let mut chunks = tags::wav_info(&plan.tags)?;
-                chunks.extend(plan.marks.wav_chunks(plan.sample_rate)?);
+                chunks.extend(plan.marks.wav_chunks(plan.span.sample_rate)?);
                 tags::append_wav_chunks(&part, &chunks).context("tagging the file")?;
             }
             Ok(info)
@@ -148,16 +88,16 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
                 &format!("cover.{}", plan.cover.as_ref().map_or("png", Cover::extension)),
             ));
             let result = write(engine, &plan, &wav, &raw).and_then(|info| {
-                plan.progress.set_encoding();
-                plan.progress.set(0.0);
-                let seconds = plan.frames as f64 / plan.sample_rate as f64;
+                plan.span.progress.set_encoding();
+                plan.span.progress.set(0.0);
+                let seconds = plan.span.frames as f64 / plan.span.sample_rate as f64;
                 encode::run(
                     &encode::Job {
                         format: encode.format,
                         program: &encode.program,
                         input: wav.path(),
                         output: part.path(),
-                        rate: plan.sample_rate,
+                        rate: plan.span.sample_rate,
                         seconds,
                         tags: &plan.tags,
                         cover: plan.cover.as_ref(),
@@ -167,10 +107,10 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
                         quality: encode.quality,
                         bitrate: encode.bitrate,
                     },
-                    &|f| plan.progress.set(f),
-                    &|| plan.progress.cancelled(),
+                    &|f| plan.span.progress.set(f),
+                    &|| plan.span.progress.cancelled(),
                 )?;
-                plan.progress.set(1.0);
+                plan.span.progress.set(1.0);
                 Ok(info)
             });
             let _ = wav.remove();
@@ -199,167 +139,23 @@ pub(super) fn run(engine: Engine, plan: Plan) -> Result<Value> {
     }
 }
 
-/// What playing the engine through found.
-struct Pass {
-    peak: f32,
-    nonfinite: u64,
-    /// Whether each frame had the same left and right sample.
-    sides_equal: bool,
-    elapsed: f64,
-    processing: f64,
-    blocks: Value,
-    threads: u32,
-    /// Blocks of devices run, and slept through.
-    device_blocks: (u64, u64),
-    /// Integrated loudness of what was played, when it was measured.
-    loudness: Option<f64>,
-    /// The devices that the engine silenced, each with why: `panicked`
-    /// or `not_finite` (it put out NaN or infinity).
-    silenced: Vec<(Id, &'static str)>,
-}
-
-/// Play the engine through, handing every frame of output (mono or stereo
-/// as the plan says) to `sink`. Progress goes from `from` to `to`.
-#[expect(clippy::disallowed_methods, reason = "the processor time of a render is a measure of work")]
-fn play(
-    mut engine: Engine,
-    plan: &Plan,
-    measure: bool,
-    span: (f64, f64),
-    sink: &mut dyn FnMut(f32, f32) -> Result<()>,
-) -> Result<Pass> {
-    let frames = plan.frames;
-    let mut left = vec![0.0f32; 512];
-    let mut right = vec![0.0f32; 512];
-    let mut peak = 0f32;
-    let mut nonfinite = 0u64;
-    let mut sides_equal = true;
-    let mut done = 0;
-    let began = Instant::now();
-    let mut processing = Duration::ZERO;
-    let mut analyzer = measure.then(|| Analyzer::new(plan.sample_rate as f64));
-    // As on the audio thread: decaying tails must not slow the render down.
-    let denormals = backend::NoDenormals::new();
-    let mut skip = plan.latency;
-    // Frames the engine has played, and the next stop for a state.
-    let mut played = 0u64;
-    let mut stop = 0;
-    while done < frames {
-        if plan.progress.cancelled() {
-            bail!("the render was cancelled");
-        }
-        while plan.stops.get(stop).is_some_and(|&at| at <= played) {
-            if plan.stops[stop] == played && played > 0 {
-                wait_for_state(plan, Ask::Stop(stop))?;
-            }
-            stop += 1;
-        }
-        let mut n = (frames - done + skip).min(left.len());
-        if let Some(&at) = plan.stops.get(stop) {
-            n = n.min((at - played) as usize);
-        }
-        played += n as u64;
-        let block = Instant::now();
-        engine.process(&mut left[..n], &mut right[..n]);
-        processing += block.elapsed();
-        let skipped = skip.min(n);
-        skip -= skipped;
-        if plan.channels == Channels::Mono {
-            for i in skipped..n {
-                let mono = (left[i] + right[i]) * 0.5;
-                left[i] = mono;
-                right[i] = mono;
-            }
-        }
-        for (l, r) in left[skipped..n].iter().zip(&right[skipped..n]) {
-            peak = peak.max(l.abs()).max(r.abs());
-            nonfinite += (!l.is_finite()) as u64 + (!r.is_finite()) as u64;
-            // `==` takes 0 and -0 as equal, which the file also does.
-            sides_equal &= l == r || l.to_bits() == r.to_bits();
-            sink(*l, *r)?;
-        }
-        if let Some(analyzer) = &mut analyzer {
-            analyzer.push(&left[skipped..n], &right[skipped..n]);
-        }
-        done += n - skipped;
-        plan.progress
-            .set(span.0 + (span.1 - span.0) * done as f64 / frames.max(1) as f64);
-    }
-    drop(denormals);
-    let sample_rate = plan.sample_rate;
-    Ok(Pass {
-        peak,
-        nonfinite,
-        sides_equal,
-        elapsed: began.elapsed().as_secs_f64() * 1000.0,
-        processing: processing.as_secs_f64() * 1000.0,
-        blocks: block_json(&engine.shared().blocks.summary(), sample_rate),
-        threads: engine.shared().threads(),
-        device_blocks: engine.shared().device_blocks(),
-        loudness: analyzer.and_then(|a| a.finish().integrated),
-        silenced: silenced(&engine, &plan.devices),
-    })
-}
-
-/// The devices of `devices` that the engine silenced, each with why.
-fn silenced(engine: &Engine, devices: &[(Id, paw_engine::DeviceSlot)]) -> Vec<(Id, &'static str)> {
-    use paw_engine::guard::Fault;
-    devices
-        .iter()
-        .filter_map(|(id, slot)| {
-            let fault = engine.shared().fault(*slot, Fault::empty());
-            if fault.contains(Fault::PANICKED) {
-                Some((*id, "panicked"))
-            } else if fault.contains(Fault::NOT_FINITE) {
-                Some((*id, "not_finite"))
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-
-/// Ask the main thread for `ask`, and wait for its answer: the plugins
-/// are ready, or late.
-fn wait_for_state(plan: &Plan, ask: Ask) -> Result<()> {
-    let asked = plan.ask.send(ask);
-    plan.bell.ring();
-    if asked.is_err() {
-        return Ok(());
-    }
-    loop {
-        match plan.answered.recv_timeout(Duration::from_millis(50)) {
-            Ok(()) => return Ok(()),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                if plan.progress.cancelled() {
-                    bail!("the render was cancelled");
-                }
-            }
-        }
-    }
-}
-
-fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<Value> {
+fn write(mut engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<Value> {
     let normalizing = plan.peak.is_some() || plan.loudness.is_some();
     // `channels=auto` knows the channels of the file only at the end, as
     // normalizing knows its gain only at the end.
-    let (pass, gain, channels) = if normalizing || plan.channels == Channels::Auto {
+    let (pass, gain, channels) = if normalizing || plan.span.channels == Channels::Auto {
         // Play it all into a raw file, measuring, then encode from there.
         let mut out = BufWriter::new(
             raw.create().with_context(|| format!("creating {}", raw.path().display()))?,
         );
-        let pass = play(
-            engine,
-            plan,
-            plan.loudness.is_some(),
-            (0.0, 0.8),
-            &mut |l, r| {
+        let pass = plan.span.play(&mut engine, plan.loudness.is_some(), (0.0, 0.8), &mut |left, right| {
+            for (l, r) in left.iter().zip(right) {
                 out.write_all(&l.to_le_bytes())?;
                 out.write_all(&r.to_le_bytes())?;
-                Ok(())
-            },
-        )?;
+            }
+            Ok(())
+        })?;
+        drop(engine);
         out.flush()?;
         drop(out);
         let mut gain = plan.gain;
@@ -378,7 +174,7 @@ fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<V
                 to_loudness
             };
         }
-        let channels = match plan.channels {
+        let channels = match plan.span.channels {
             Channels::Auto if pass.sides_equal => 1,
             other => other.most(),
         };
@@ -387,8 +183,8 @@ fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<V
             BufReader::new(File::open(raw.path()).with_context(|| format!("reading {}", raw.path().display()))?);
         input.seek(SeekFrom::Start(0))?;
         let mut bytes = [0u8; 8];
-        for i in 0..plan.frames {
-            if plan.progress.cancelled() {
+        for i in 0..plan.span.frames {
+            if plan.span.progress.cancelled() {
                 bail!("the render was cancelled");
             }
             input.read_exact(&mut bytes)?;
@@ -396,27 +192,28 @@ fn write(engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Result<V
             let r = f32::from_le_bytes(bytes[4..].try_into().expect("4 bytes"));
             encoder.frame(l * gain, r * gain)?;
             if i % 65536 == 0 {
-                plan.progress
-                    .set(0.8 + 0.2 * i as f64 / plan.frames.max(1) as f64);
+                plan.span.progress
+                    .set(0.8 + 0.2 * i as f64 / plan.span.frames.max(1) as f64);
             }
         }
         encoder.finish()?;
         (pass, gain, channels)
     } else {
-        let channels = plan.channels.most();
+        let channels = plan.span.channels.most();
         let mut encoder = Encoder::create(plan, channels, part)?;
         let gain = plan.gain;
-        let pass = play(engine, plan, false, (0.0, 1.0), &mut |l, r| {
-            encoder.frame(l * gain, r * gain)
+        let pass = plan.span.play(&mut engine, false, (0.0, 1.0), &mut |left, right| {
+            left.iter().zip(right).try_for_each(|(l, r)| encoder.frame(l * gain, r * gain))
         })?;
+        drop(engine);
         encoder.finish()?;
         (pass, gain, channels)
     };
-    plan.progress.set(1.0);
-    let seconds = plan.frames as f64 / plan.sample_rate as f64;
+    plan.span.progress.set(1.0);
+    let seconds = plan.span.frames as f64 / plan.span.sample_rate as f64;
     Ok(json!({
-        "path": plan.path, "frames": plan.frames, "seconds": seconds,
-        "sample_rate": plan.sample_rate, "peak": pass.peak * gain,
+        "path": plan.path, "frames": plan.span.frames, "seconds": seconds,
+        "sample_rate": plan.span.sample_rate, "peak": pass.peak * gain,
         "format": plan.format.name(), "bits": plan.bits, "channels": channels,
         // What normalizing raised or lowered the level by, in dB.
         "gain": paw_engine::gain_to_db(gain),
@@ -455,7 +252,7 @@ impl Encoder {
             Format::Wav | Format::Mp3 | Format::Vorbis | Format::Opus => Out::Wav(
                 wav::WavFormat::from_bits(plan.bits)
                     .ok_or_else(|| anyhow!("cannot write a WAV file at {} bits", plan.bits))
-                    .and_then(|format| file.wav(plan.sample_rate, format, channels))
+                    .and_then(|format| file.wav(plan.span.sample_rate, format, channels))
                     .with_context(|| format!("creating {}", path.display()))?,
             ),
             Format::Flac => Out::Flac(Box::new(Flac::create(file, plan, channels)?)),
@@ -524,7 +321,7 @@ impl Flac {
         let config = config
             .into_verified()
             .map_err(|e| anyhow!("FLAC settings: {e:?}"))?;
-        let mut stream = flacenc::component::Stream::new(plan.sample_rate as usize, channels, bits)
+        let mut stream = flacenc::component::Stream::new(plan.span.sample_rate as usize, channels, bits)
             .map_err(|e| anyhow!("FLAC stream: {e:?}"))?;
         stream
             .stream_info_mut()

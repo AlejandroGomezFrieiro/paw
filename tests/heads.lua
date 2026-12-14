@@ -765,8 +765,9 @@ local function timeline_case(case, parts)
     for _, clip in ipairs(paw.api.clip_list(parts.Vox.id)) do
       if paw.api.clip_get(clip.id).stretching then return false end
     end
-    return not require("paw.derived").busy()
-  end, "the sounds that follow the tempo and the derived lanes are made", 60000)
+    return true
+  end, "the sounds that follow the tempo are made", 60000)
+  require("paw.derived").run()
   paw.flush()
   T.settle()
 end

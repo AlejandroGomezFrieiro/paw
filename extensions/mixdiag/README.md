@@ -145,7 +145,9 @@ The measurement is in Rust, in the crate `crates/paw-measure`, which the
 MCP server uses too. The kernel's part is in `crates/paw-core/src/measure/`,
 and scripts call it as `paw.api.measure*` (see below). A private engine renders the
 project, as `paw.render` does, but into memory, on a worker thread, and paw
-measures the audio during the render. A sound file to measure is decoded on
+measures the audio during the render. As for `paw.render`, a plugin that
+prepares its sound on a thread of its own, such as one that loads a model,
+is ready before the first frame. A sound file to measure is decoded on
 that thread too, so a file that paw cannot read gives its error in
 `measure_poll`, not in `measure_start`.
 
@@ -242,6 +244,10 @@ paw.api.measure_poll(id)    -- { done = false, progress = 0.4, elapsed } or { do
 paw.api.measure_cancel(id)
 ```
 
+A measurement of the project takes the same limits as `paw.render`. paw
+refuses a `tail` over 600 seconds and a `sample_rate` outside 8000 to
+384000 Hz.
+
 The fields of the result:
 
 | Fields | Value |
@@ -255,7 +261,7 @@ The fields of the result:
 | `sound_start`, `sound_end` | where sound starts and stops |
 | `bands` | `{ name, low, high, share }` |
 | `centroid` | Hz, the spectral centroid. 0 for silence |
-| `parts` | `{ id, peak, peak_at, over_at }` |
+| `parts` | `{ id, peak, peak_at, over_at }`. `peak_at` and `over_at` are the end of the block of 512 frames that holds the peak or the first sample over full scale, about 11 ms at 48 kHz |
 | `series` | `hop`, `momentary`, `short_term`, `correlation`, `correlation_hop`, `mono_loss`, `sample_peak`, `true_peak`, `dc_left`, `dc_right`. Point `i` is the window that ends at `(i + 1) * hop` seconds. `-150` is silence |
 | `sample_rate`, `frames`, `seconds`, `elapsed` | the measurement |
 | `start` (beat), `end`, `tail`, `tempo`, `part`, `edits` | for a project |

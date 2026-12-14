@@ -6,9 +6,9 @@ paw does its work in turns, and each turn runs the same steps in the same order.
 
 ## The steps of a turn
 
-1. **Background jobs on the manual clock.** With `paw --clock manual`, paw first runs the background jobs that were asked for since the last turn, such as a bake or a measurement of the mix, each to its end and in the order they were asked for. On the wall clock each job runs on its own and doesn't wait for a turn.
+1. **Background jobs on the manual clock.** With `paw --clock manual`, paw first runs the background jobs that were asked for since the last turn, such as a bake or a measurement of a sound file, each to its end and in the order they were asked for. On the wall clock each job runs on its own and doesn't wait for a turn.
 2. **Messages.** paw takes the messages that came since the last turn, in the order they came. These are the keys, the mouse and the size of each terminal, the requests of connections, and the MIDI that came in from ports, which gives `midi.*` events. Then paw hears the output of helper programs, with `proc.output` events.
-3. **Upkeep.** paw looks after the plugins (their idle calls and their loads), the files that changed on the disk, the bakes and the renders. With the stepped audio backend of the tests (`paw --audio step`), the engine first plays the blocks up to the time of the turn.
+3. **Upkeep.** paw looks after the plugins (their idle calls and their loads), the files that changed on the disk, the bakes, the renders and the measurements of the mix. A render or a measurement of the mix asks here for its plugins to be ready, and on the manual clock the turn after its start waits for its end. With the stepped audio backend of the tests (`paw --audio step`), the engine first plays the blocks up to the time of the turn.
 4. **Timers.** paw runs the timers that are due at the time of the turn, in the order of their due times.
 5. **The end of the turn.**
     1. paw sends the edits of the turn to the engine. Automation that a control holds is written, and the media files are read ahead of the playhead.

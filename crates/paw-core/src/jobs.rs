@@ -258,6 +258,22 @@ impl<T> Handle<T> {
         }
     }
 
+    /// A wait for the end of the job that leaves its value in the handle:
+    /// for a part of the session that waits for the end while the owner of
+    /// the handle takes the value.
+    pub(crate) fn end_wait(&self) -> impl Fn() + 'static
+    where
+        T: 'static,
+    {
+        let slot = self.slot.clone();
+        move || {
+            let mut state = lock(&slot.state);
+            while matches!(*state, State::Running) {
+                state = slot.ended.wait(state).unwrap_or_else(PoisonError::into_inner);
+            }
+        }
+    }
+
     /// Wait for the end of the job and give its value. A job that waits
     /// in the queue of the stepped adapter runs now. None when the value
     /// was taken before.

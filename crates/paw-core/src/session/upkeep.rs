@@ -82,6 +82,25 @@ impl Upkeep for Render {
     }
 }
 
+/// The measurements of the mix, which wait for the threads of their
+/// plugins as a render does.
+struct Measures;
+
+impl Upkeep for Measures {
+    fn name(&self) -> &'static str {
+        "measure_plugins"
+    }
+    fn kind(&self) -> Woken {
+        Woken::MEASURES
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.spans_poll()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.spans_agenda()
+    }
+}
+
 /// The bakes of freezes, which run on the render of the session.
 struct Freezes;
 
@@ -274,8 +293,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 12] =
-    [&Takes, &Render, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &SafetyCopies, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 13] =
+    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &SafetyCopies, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a
