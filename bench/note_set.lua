@@ -5,9 +5,8 @@
 --- screen of 120 by 40. Each turn is the key with its prompt, as the user
 --- types it, and one frame. Prints one JSON line for each set: the median,
 --- the smallest and the largest processor time of the kernel thread over
---- `reps` runs (default 25), `set_notes`, the notes of the set, and
---- `notes_read`, the notes that the query of one run reads (two counts that
---- do not change with the load of the machine).
+--- `reps` runs (default 25), and `set_notes`, the notes of the set (a count
+--- that does not change with the load of the machine).
 local paw = require("paw")
 local api = paw.api
 local B = dofile(debug.getinfo(1, "S").source:sub(2):match("(.*)/") .. "/lib.lua")
@@ -33,14 +32,6 @@ paw.cursor.set_part(part)
 paw.editor.open(paw.clip(clip.id))
 paw.keymap.feed("<C-w>o")
 api.ui_snapshot(120, 40)
-
-local query = paw.query
-local run, notes_read = query.run, 0
-query.run = function(q, opts)
-  local result = run(q, opts)
-  notes_read = type(result) == "table" and #result or 0
-  return result
-end
 
 local all = api.clip_notes(clip.id)
 
@@ -76,12 +67,10 @@ local function measure(name, from, to)
     cpu_ms_median = times[math.ceil(#times / 2)],
     cpu_ms_min = times[1],
     cpu_ms_max = times[#times],
-    notes_read = notes_read,
     load = B.load(),
   })
 end
 
 measure("g/ on the set of all notes", 1, #all)
-measure("g/ on a set of one eighth of the notes", 1, math.max(1, #all // 8))
-query.run = run
+measure("g/ on a set of one eighth of the notes", 1, math.max(1, math.floor(#all / 8)))
 paw.keymap.feed("<Esc><Esc>")
