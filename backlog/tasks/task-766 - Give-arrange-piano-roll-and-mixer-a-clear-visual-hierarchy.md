@@ -4,7 +4,7 @@ title: Give arrange, piano roll and mixer a clear visual hierarchy
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-13T19:17:00Z'
+updated_date: '2026-12-14T06:55:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -59,4 +59,6 @@ Make the cursor, selection, beat, recording state and active split distinct with
 12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: .orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
 
 12-13 from TASK-787: put REC into paw.statusline.mode_name (it returns the name and the short name; the mode component and Modal.name read it).
+
+12-14 (788 review): keybar.tl M.show renders <C-u> as Ctrl-u and <BS> as Bksp; the Vim-notation change must update tests/roll_grab.lua:157 (the key bar line).
 <!-- SECTION:NOTES:END -->
