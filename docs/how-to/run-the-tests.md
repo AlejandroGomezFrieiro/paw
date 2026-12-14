@@ -111,6 +111,13 @@ In a git worktree, the suite also tries the
 binary of the main checkout, so a branch that changes only Lua or Teal
 needs no build.
 
+Only one run of the suite can use a checkout at a time, because the parts
+write to `target/test-scratch/parts`. A second run in the same checkout
+stops at once with status 2, and its message gives the process number and
+the start time of the run that holds the folder. The lock ends with the
+run, also when the run crashes. Set `PAW_TEST_SCRATCH` to give a run
+another scratch folder.
+
 The suite writes its full output to `target/test-scratch/suite.out`, and
 the output of each part to `target/test-scratch/parts/<part>/suite.out`.
 Each line of a test ends with its wall time, for example

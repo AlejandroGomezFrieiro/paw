@@ -1,9 +1,10 @@
 ---
 id: TASK-802
 title: No saved id or saved order depends on a hash order
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T07:12:00Z'
+updated_date: '2026-12-14T13:15:00Z'
 labels:
   - agent:worker
   - determinism
