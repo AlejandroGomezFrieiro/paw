@@ -1,10 +1,10 @@
 ---
 id: TASK-806
 title: utau sings in the piano roll
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T21:07:00Z'
+updated_date: '2026-12-14T22:12:00Z'
 labels:
   - agent:builder
   - utau
@@ -43,4 +43,6 @@ Step 4 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-14 from the review of TASK-803: kind_singer (controls.tl ~134) is not cached; each frame and each subscope call does part_kinds.spec plus pcall(kind.name, part), and kind_scope does clip:get() and part_kinds.of on every subscope call. Before utau gives a heavy name (a read of the voice), cache kind_singer per project stamp as controls.singer does, and add a test that counts the reads (like controls.reads()). Also: kind_singer gives the title in silence when name fails or is empty.
+
+12-15 merged (review MERGE; I fixed the musicops vocal-editor test: Enter now opens the roll, the test uses :utau.edit). AC1 met except the one engine run: TASK-820 (needs-owner). ADR 0172 decision 10 now says a _ join goes as one text (dees). Stale docs and the moved-phoneme loss are in TASK-807 notes.
 <!-- SECTION:NOTES:END -->
