@@ -5,6 +5,7 @@
 local api = paw.api
 local engine = require("utau.engine")
 local utau = require("utau")
+local shapes = require("utau.shapes")
 
 local M = {}
 
@@ -26,6 +27,14 @@ end
 local CURVES = {}
 for _, abbr in ipairs(utau.CURVES) do
   CURVES[abbr] = true
+end
+
+--- The lyric of paw for the lyric of a note of OpenUtau. OpenUtau's `+`
+--- (and `+~`, `+*`) goes on with the note before: paw keeps it as `-`
+--- alone, which the payload gives back as `+`.
+function M.lyric(lyric)
+  if type(lyric) == "string" and lyric:match("^%+[~*]?$") then return "-" end
+  return lyric
 end
 
 --- Add the parts of a converted project after the existing ones. Returns the
@@ -80,15 +89,16 @@ function M.add(project, opts)
       local notes = {}
       for _, n in ipairs(vpart.notes or {}) do
         local props = {}
-        for _, key in ipairs({ "tu", "po", "vb", "pp", "ex", "ph" }) do
+        for _, key in ipairs({ "tu", "po", "pp", "ex", "ph" }) do
           props[key] = n[key]
         end
+        if type(n.vb) == "table" and (n.vb[1] or 0) > 0 then shapes.set_vb(props, n.vb) end
         notes[#notes + 1] = {
           pitch = n.tone,
           start = n.pos / resolution,
           length = n.dur / resolution,
           velocity = 100,
-          lyric = n.lyric,
+          lyric = M.lyric(n.lyric),
           meta = next(props) and { utau = props } or nil,
         }
       end

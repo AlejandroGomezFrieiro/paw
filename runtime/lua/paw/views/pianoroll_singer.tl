@@ -3,6 +3,7 @@ local util = require("paw.util")
 local lanes = require("paw.editor.lanes")
 local controls = require("paw.editor.controls")
 local lane_derive = require("paw.lane_derive")
+local lyrics = require("paw.lyrics")
 local timegrid = require("paw.timegrid")
 local ruler = require("paw.ruler")
 local marks = require("paw.extmarks")
@@ -377,9 +378,11 @@ end
 
 --- `\w`: type the lyrics from the note at the cursor on. The first key
 --- replaces the lyric, `Tab` keeps it and goes on to the next note,
---- `Enter` keeps it and stops, `Esc` drops the one being typed. Words
---- apart by spaces (pasted, for example) fill the notes in order. All of
---- it is one undo step. The prompt keeps the id of its note, so an edit
+--- `Enter` keeps it and stops, `Esc` drops the one being typed. The
+--- syllables of the text (`paw.lyrics.split`: `twin-kle` is two) fill the
+--- notes in order. The syllables after the last note wait for new
+--- notes, and when all fit, no syllable of the clip waits. All of it is
+--- one undo step. The prompt keeps the id of its note, so an edit
 --- of the clip while it is open does not move it to another note.
 local function type_lyrics()
   local first, _, portion = note_here()
@@ -388,7 +391,7 @@ local function type_lyrics()
   end
   local id = first.id
   local group: integer
-  local count = 0
+  local count, left = 0, 0
   local function join()
     if group then
       api.undo_group_join(group)
@@ -402,9 +405,10 @@ local function type_lyrics()
     end
   end
   local function put(text: string): boolean
-    local words: {string} = {}
-    for w in text:gmatch("%S+") do
-      words[#words + 1] = w
+    local words, bad = lyrics.split(text)
+    if not words then
+      paw.notify(bad, "warn")
+      return false
     end
     local note, place = find(portion, id)
     if #words == 0 or not note then
@@ -418,7 +422,9 @@ local function type_lyrics()
       if k < #words then
         local after = next_note(portion, note)
         if not after then
-          paw.notify(string.format("%d lyric%s: no note for the rest", count, count == 1 and "" or "s"), "warn")
+          local rest = {table.unpack(words, k + 1)}
+          lyrics.set_waiting(portion.clip.id, rest)
+          left = #rest
           return false
         end
         id = after.id
@@ -450,10 +456,18 @@ local function type_lyrics()
       return
     end
     done = true
+    if group and left == 0 and #lyrics.waiting(portion.clip:get()) > 0 then
+      join()
+      lyrics.set_waiting(portion.clip.id, {})
+    end
     if group then
       api.undo_group_close(group)
     end
-    paw.notify(string.format("%d lyric%s typed", count, count == 1 and "" or "s"))
+    local lyrics_typed = string.format("%d lyric%s", count, count == 1 and "" or "s")
+    if left > 0 then
+      return paw.notify(string.format("%s: %d wait%s for a note", lyrics_typed, left, left == 1 and "s" or ""))
+    end
+    paw.notify(lyrics_typed .. " typed")
   end
   paw.ui.input(
     {
@@ -485,6 +499,31 @@ map(
   "<localleader>w",
   function() type_lyrics() end,
   {view = "pianoroll", desc = "Type the lyrics from the note at the cursor on: Tab the next note, Enter done"}
+)
+
+map(
+  "<localleader>L",
+  function() paw.cmd("lyrics") end,
+  {
+    view = "pianoroll",
+    desc = "The lyric sheet of the clip: a line for each phrase, `:w` puts the syllables on the notes",
+  }
+)
+
+--- A new note after the last note with a lyric takes the first syllable
+--- that waits (`paw.lyrics.take_waiting`). The message comes after the
+--- message of the key that added the note.
+view.entering(
+  "lyrics",
+  function(note: objects.NoteInput, clip: objects.Clip)
+    local took, left = lyrics.take_waiting(clip, note)
+    if took then
+      local said = string.format(
+        "took %q: %s", took, left == 0 and "none wait" or left .. (left == 1 and " waits" or " wait")
+      )
+      paw.defer(function() paw.notify(said) end, 0)
+    end
+  end
 )
 
 --- `gR` with the singer of a kind of part: it sings the clip again.

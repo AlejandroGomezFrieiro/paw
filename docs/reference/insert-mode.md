@@ -13,7 +13,7 @@ In the arrange view, `i` starts insert mode, as in Vim, and the status line show
 | `r` | A region, as long as `paw.opt.clip_length`. | Asks for the name of the region. |
 | `'` | A mark. | Asks for the name of the mark. |
 | `f` | A sound file or a MIDI file. paw asks for the file. | Stops insert mode. |
-| `u` | A vocal clip on a vocal part. Only with the utau extension. | Opens the vocal editor. |
+| `u` | A vocal clip on a vocal part. Only with the utau extension. | Opens it in the piano roll, in insert mode. |
 
 The other keys of insert mode are in the table below.
 

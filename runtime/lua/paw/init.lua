@@ -145,6 +145,7 @@ paw.registry = require("paw.registry")
 -- the declared keys of `meta` (paw/meta.tl).
 paw.kinds = require("paw.kinds")
 paw.meta = require("paw.meta")
+paw.lyrics = require("paw.lyrics")
 paw.store = require("paw.store")
 require("paw.chain_templates").provide()
 -- The kinds of template, and the templates of each in the store (paw/templates.tl).
@@ -385,6 +386,7 @@ function K.startup()
   paw.health = require("paw.health")
   require("paw.graph_text")
   require("paw.views.stack_recipe")
+  require("paw.views.lyric_sheet")
   -- `:profile`: LuaJIT's sampling profiler (paw/profile.tl).
   paw.profile = require("paw.profile")
   -- Extensions that wait for their first use (paw/lazy.tl).

@@ -121,13 +121,13 @@ test("vocal parts keep lyrics, properties and curves through undo and saving", f
   notes.set_lyric(clip.id, 2, "ら")
   api.undo_checkpoint()
   notes.change_props(clip.id, function(p)
-    p.vb = { 75, 175, 25, 10, 10, 0, 0, 0 }
+    require("utau.shapes").set_vb(p, { 75, 175, 25, 10, 10, 0, 0, 0 })
     return true
   end, { [1] = true })
   notes.bend(part.id, device, "pitd", 1.5, 50, 0.25)
   api.undo_checkpoint()
   eq(clip:notes()[2].lyric, "ら", "lyric")
-  eq(clip:notes()[1].meta.utau.vb[2], 175, "vibrato")
+  eq(require("utau.shapes").vb(clip:notes()[1])[2], 175, "vibrato")
   eq(notes.curve_at(part.id, device, "pitd", 1.5), 50, "pitch bend")
   eq(notes.curve_at(part.id, device, "pitd", 1), 0, "only where it was bent")
   -- The engine sees all of it.
@@ -159,7 +159,7 @@ test("vocal parts keep lyrics, properties and curves through undo and saving", f
   device = utau.device_of(part.id)
   clip = part:clips()[1]
   eq(clip:notes()[2].lyric, "ら", "the lyric is loaded")
-  eq(clip:notes()[1].meta.utau.vb[1], 75, "the vibrato is loaded")
+  eq(require("utau.shapes").vb(clip:notes()[1])[1], 75, "the vibrato is loaded")
   eq(utau.config(part.id).singer, "Someone else", "the singer is loaded")
   eq(notes.lane(part.id, device, "pitd") ~= nil, true, "the curve is loaded")
   eq(notes.curve_at(part.id, device, "pitd", 1.5), 50, "with its points")
@@ -173,8 +173,8 @@ test("lyrics are typed note by note, from text, and by batch edits", function()
   paw.cursor.set_part(part)
   paw.cursor.set_beat(0)
   paw.ui.focus("arrange")
-  paw.keymap.feed("<CR>")
-  eq(paw.ui.focused, "utau", "Enter on a vocal clip opens the vocal editor")
+  paw.cmd("utau.edit")
+  eq(paw.ui.focused, "utau", ":utau.edit opens the vocal editor")
   eq(editor.clip_id, clip.id, "on that clip")
   paw.keymap.feed("cka<Tab>ki<Tab>ku<Esc>")
   local function lyrics()
@@ -192,7 +192,7 @@ test("lyrics are typed note by note, from text, and by batch edits", function()
   paw.cmd("utau.batch", { "replace", find = "り", replace = "る" })
   eq(lyrics(), "か き ら る", "find and replace")
   paw.cmd("utau.preset", { "vib_pop" })
-  eq(clip:notes()[1].meta.utau.vb[2], 150, "a tuning preset sets vibrato")
+  eq(require("utau.shapes").vb(clip:notes()[1])[2], 150, "a tuning preset sets vibrato")
   paw.cmd("utau.preset", { "raspy" })
   local notes = require("utau.notes")
   eq(notes.curve_at(part.id, utau.device_of(part.id), "tenc", 1.5), 40, "and curves")
@@ -212,7 +212,8 @@ test("the vocal editor takes operators, and notes keep their lyrics", function()
   paw.cursor.set_part(part)
   paw.cursor.set_beat(0)
   paw.ui.focus("arrange")
-  paw.keymap.feed("<Esc><CR>")
+  paw.keymap.feed("<Esc>")
+  paw.cmd("utau.edit")
   local function sung()
     local notes = clip:notes()
     table.sort(notes, function(a, b) return a.start < b.start end)
@@ -288,7 +289,7 @@ local function vocal_window(pitches)
   local gui = require("utau.gui")
   local part, clip = vocal(pitches)
   paw.flush()
-  paw.frontend.act.open_clip(clip.id)
+  editor:edit(clip.id)
   -- Popped out into a window of its own, where Ctrl+V pastes.
   paw.canvas.open("utau", { window = true })
   -- The zoom and the scroll of an earlier test would move the notes that
@@ -363,14 +364,9 @@ test("the vocal editor paints itself in a pane and is worked with the pointer", 
     return table.concat(out, "|")
   end
 
-  paw.frontend.act.open_clip(clip.id)
-  eq(
-    #paw.frontend.state(-1).modal.windows,
-    0,
-    "a double click on a vocal clip opens the vocal editor docked, in no window of its own"
-  )
+  editor:edit(clip.id)
+  eq(#paw.frontend.state(-1).modal.windows, 0, "the vocal editor opens docked, in no window of its own")
   eq(paw.ui.visible("utau") and paw.ui.focused, "utau", "with the keyboard")
-  eq(paw.ui.visible("pianoroll"), false, "and not the piano roll")
   local first = clip:notes()[1].lyric
   eq(texts():find(first, 1, true) ~= nil, true, "the notes are painted with their lyrics")
   eq(texts():find("Notes", 1, true) ~= nil and texts():find("Pitch", 1, true) ~= nil, true, "with a toolbar")
@@ -714,7 +710,11 @@ test("the vocal editor's inspector sets properties of every selected note", func
   eq(require("utau.shapes").vb(clip:notes()[2]) ~= nil, true, "the vibrato switch")
   fx, fy = field("Depth")
   win.drag(fx, fy, fx + 10, fy)
-  eq(clip:notes()[1].meta.utau.vb[3] .. " " .. clip:notes()[2].meta.utau.vb[3], "35 35", "and its numbers")
+  eq(
+    require("utau.shapes").vb(clip:notes()[1])[3] .. " " .. require("utau.shapes").vb(clip:notes()[2])[3],
+    "35 35",
+    "and its numbers"
+  )
   fx, fy = field("Phonemizer")
   win.press("down", fx, fy)
   eq(gui.popup ~= nil, true, "the phonemizer opens a list")
@@ -736,7 +736,11 @@ test("the vocal editor's inspector sets properties of every selected note", func
   eq(clip:notes()[1].lyric .. " " .. clip:notes()[2].lyric, "la li", "several words go to the notes in order")
   -- The same from the command line.
   paw.cmd("utau.note", { tuning = "7", depth = "40" })
-  eq(clip:notes()[1].meta.utau.tu .. " " .. clip:notes()[2].meta.utau.vb[3], "7 40", "`utau.note` sets them too")
+  eq(
+    clip:notes()[1].meta.utau.tu .. " " .. require("utau.shapes").vb(clip:notes()[2])[3],
+    "7 40",
+    "`utau.note` sets them too"
+  )
   utau.phonemizers = {}
   win.close()
 end)
@@ -791,7 +795,7 @@ test("OpenUtau projects import as vocal parts", function()
     "a note"
   )
   eq(notes[1].meta.utau.tu, 15, "tuning")
-  eq(notes[2].meta.utau.vb[1], 60, "vibrato")
+  eq(require("utau.shapes").vb(notes[2])[1], 60, "vibrato")
   local n = require("utau.notes")
   eq(n.curve_at(part.id, utau.device_of(part.id), "dyn", 3), -60, "curves become lanes")
 end)
@@ -863,4 +867,33 @@ test("changing a lyric or a note sings it again", function()
   eq(hashes() ~= second, true, "so is a new pitch")
   local info = render({ bits = 16, tail = 0 })
   near(pitch(info, 0.65, 0.95) or 0, midi_hz(67), midi_hz(67) * 0.03, "at the new pitch")
+end)
+
+test("a vocal clip in the piano roll shows the phonemes that the engine sang, and + moves one 5 ticks", function()
+  fresh()
+  local why = need_singer()
+  if why then return why end
+  paw.project.tempo = 120
+  local part, clip = vocal({ 60, 62, 64 })
+  utau.configure(part.id, { singer = SINGER })
+  eq(utau.finish(120), true, "the engine sang the clip")
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  paw.keymap.feed("<CR>")
+  local roll = paw.ui.views:get("pianoroll")
+  roll:set(62, 1)
+  local function second()
+    local of = require("utau.singer").controls[4].of
+    return of(clip:notes()[2], clip:get())
+  end
+  local sang, waits = second()
+  eq(#sang > 0 and not waits, true, "the roll shows the phonemes of the engine")
+  local last = sang[#sang]
+  paw.keymap.feed(")p" .. string.rep(")p", #sang - 1) .. "+")
+  eq(clip:notes()[2].meta.utau.phonemes[#sang].tick, last.tick + paw.timegrid.TPQ / 96, "the roll keeps 5 ticks later")
+  eq(utau.finish(120), true, "the engine sang it again")
+  local now = second()
+  eq(now[#now].tick, last.tick + paw.timegrid.TPQ / 96, "the engine sings the phoneme 5 ticks of 480 later")
+  paw.ui.focus("arrange")
 end)

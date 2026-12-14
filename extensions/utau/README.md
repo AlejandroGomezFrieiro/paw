@@ -2,8 +2,8 @@
 
 The utau extension adds vocal parts whose notes and lyrics the engines of OpenUtau sing, including classic
 UTAU voicebanks, DiffSinger, ENUNU, Vogen and VOICEVOX. The engines sing through the
-own engine of the extension, `paw-utau-engine`, and the extension also has its
-own vocal editor.
+own engine of the extension, `paw-utau-engine`. The piano roll edits the
+notes, the lyrics and the voice of a vocal clip.
 
 ```lua
 local vocal = paw.part_kinds.add("vocal", { name = "Vocal", ask = false })
@@ -27,10 +27,10 @@ paw.render("vocal.wav")   -- waits until every phrase is sung at final quality
 2. Type `:part.add vocal`, and a vocal part appears, with `V` before its name.
 3. Press `\Vs` and choose a singer.
 4. Put the cursor on an empty place of the part. Press `i`, then `u`, to
-   insert a vocal clip, and press Enter, and the vocal editor opens.
-5. Press `i` to add a note, then `c`, type `a` and press Enter. The phrase
-   in the ruler turns green when the engine has sung it, and you press Space two
-   times to hear it.
+   insert a vocal clip, and press Enter, and the piano roll opens.
+5. Press `i` to add a note and `Esc`, then `\w`, type `la` and press Enter.
+   The ruler row `sung` says `sung` when the engine has sung the phrase,
+   and you press Space two times to hear it.
 
 ## How to
 
@@ -75,8 +75,12 @@ When the file of the device changes, paw loads it again
 
 ### How to type lyrics
 
-- For one note, press `c` in the vocal editor and type the lyric. `Tab`
-  goes to the next note.
+- In the piano roll, press `\w` and type the lyrics, with a `-` between the
+  syllables of a word (`twin-kle lit-tle star`). Each syllable goes to a
+  note, and `\L` shows the lyric sheet of the clip. See [Syllables and the
+  lyric sheet](../../docs/reference/piano-roll.md#syllables-and-the-lyric-sheet).
+- For one note in the old vocal editor (`:utau.edit`), press `c` and type
+  the lyric. `Tab` goes to the next note.
 - For many notes, type `:utau.lyrics` and the words, from the cursor on, or
   paste several words at `c`.
 - From a text file, type `:utau.lyrics_file <path>`.
@@ -84,7 +88,7 @@ When the file of the device changes, paw loads it again
 
 ### How to shape the voice
 
-- To switch vibrato on a note, press `~`.
+- To switch vibrato on a note, press `~` in the piano roll.
 - To choose the curve under the notes, press `)e` or `(e`, and to raise or
   lower it at the cursor, press `}` or `{`.
 - To apply a tuning preset, type `:utau.preset` and choose one.
@@ -117,12 +121,13 @@ A vocal part is a kind of part (`paw.part_kinds`).
 - `<localleader>Vs` (`:utau.singer`) chooses its singer from a list.
 - The header shows `V` before the name of the part. `K` and the header in
   the graphical window tell who sings.
-- Enter on a clip of a vocal part opens the vocal editor and not the piano
-  roll. The editor opens in the same window, and `Ctrl-^` shows the arrange
-  view again. With `paw.opt.roll_open = "split"`, it opens in a window of its
-  own beside the arrange view.
+- Enter on a clip of a vocal part opens the piano roll, with the rows and
+  the keys of the singer (see [The piano roll](#the-piano-roll)). The roll
+  opens in the same window, and `Ctrl-^` shows the arrange view again. With
+  `paw.opt.roll_open = "split"`, it opens in a window of its own beside the
+  arrange view. `:utau.edit` opens the old vocal editor.
 - In insert mode of the arrange view (`i`), `u` inserts a vocal clip at
-  the cursor, and Enter after it opens the vocal editor. On a part that
+  the cursor, and Enter after it opens it in the piano roll. On a part that
   is not a vocal part, `u` tells you so and inserts nothing. See [Insert
   mode](../../docs/reference/insert-mode.md).
 - Without the extension, a vocal part is an ordinary MIDI part.
@@ -145,6 +150,9 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
 
 ### The vocal editor
 
+`:utau.edit` and `<Space>ue` open the vocal editor of the extension, which
+has these keys.
+
 | Keys | Effect |
 | --- | --- |
 | `h` `l` | go to the next line of the song's note grid, or the line before. The lines start at the bars of the song, also in a clip that starts between two lines. From a place between two lines, the first step goes to the line next to it |
@@ -165,7 +173,7 @@ The keys below work from every view, and they are in the domain `<Space>u` (utau
 | `(p` `)p` | choose the previous or next phoneme (in the phoneme row and the bottom line) |
 | `[` `]` | make that phoneme start 5 ticks earlier or later |
 | `grp`, `gR` | type the phoneme to sing in its place, or restore it from the voicebank |
-| `~`, `:utau.note key=value ...` | turn vibrato on or off, and set properties of the selected notes, such as `tuning`, `vibrato=on`, `length` `period` `depth` `in` `out` `shift` `drift` `vol_link`, `po` (phonemizer, `default` for the part's), `transition=default`, and any expression (`vel=120`) |
+| `~`, `:utau.note key=value ...` | turn vibrato on or off, and set properties of the selected notes, such as `tuning`, `vibrato=on`, `length` `period` `depth` `in` `out` `shift` `drift` `volume`, `po` (phonemizer, `default` for the part's), `transition=default`, and any expression (`vel=120`) |
 | `<Space><Space>`, `gh` | play from the cursor or stop, and hear the note under the cursor |
 | `S`, `s`, `r` | choose the singer, show the lyric sheet, render again |
 | `Esc`, `<C-w>p`, `<C-w>c` | forget the selection (the editor stays), return to the window before, and close the editor |
@@ -208,28 +216,50 @@ line for each phrase, with the sung note lit. `c` types a line again, and
 the words go to its notes in order, and `K` splits Japanese into one kana for
 each note.
 
-### Keys that the piano roll also has
+### The piano roll
 
-The piano roll edits the lyrics and the voice of a clip that a producer
-sings (see [Lyrics and a singer](../../docs/reference/piano-roll.md#lyrics-and-a-singer)).
-The following keys of the vocal editor have a key of the piano roll that
-does the same:
+A vocal part gives the piano roll its singer (see [Lyrics and a
+singer](../../docs/reference/piano-roll.md#lyrics-and-a-singer)). On a
+vocal clip, the roll has these rows and keys:
 
-| Vocal editor | Piano roll |
+| Keys or row | Effect |
 | --- | --- |
-| `c` and `Tab` to type lyrics | `\w`, with `Tab` and `Enter` |
-| `:utau.note key=value` | `:note.set key=value` |
-| `(p` `)p` | `(p` `)p` in the phoneme row |
-| `[` `]`, a phoneme 5 ticks earlier or later | `-` `+` in the phoneme row, 5 ms earlier or later |
-| `grp` | `c` in the phoneme row |
-| `gR`, the phoneme from the voicebank | `x` in the phoneme row |
-| `~` for the vibrato | `~` on the field of the vibrato in the note line |
-| `r`, render again | `gR`, the producer sings the clip again |
-| `)e` `(e` and `}` `{` on a curve | a lane of the note for each curve, with `+` `-` |
+| `\w`, `\L` | type the lyrics of the notes, or open the lyric sheet of the clip |
+| the header | the singer of the part (`no singer yet` before you choose one) |
+| ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed` |
+| phoneme row, `)p` `(p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
+| `~` | switches the vibrato of the note on or off |
+| `\S` | chooses the singer of the part from a list |
+| `gh` | sings the note under the cursor |
+| `gR` | sings the clip again from the start |
+| the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` or one of its numbers by name (`depth=40`), `po` the phonemizer of the note, `ph` its phonemes, and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
+| `\l` | adds the lane of a curve of the voice under the notes, such as `pitd` or `dyn`, which the curve keys edit |
 
-The utau extension doesn't define its singer as a producer yet, so the
-vocal editor stays the editor of a vocal part. The extension decides when
-its parts move to the piano roll.
+A phoneme keeps its start in ticks, so it stays at its place in the beat
+when the tempo changes.
+
+### Lyrics for each phonemizer
+
+A lyric of paw is one syllable with the marks of its word: `twin-` goes on
+at the next note, `-` alone holds the vowel, and `_` puts two words on one
+note. OpenUtau's phonemizers read lyrics in one of two ways, and the
+extension gives each its own:
+
+| Phonemizer | `twin-` `kle` | `la` `-` | `dón-` `de_es-` `tás` | `my dar-`, a rest, `ling` |
+| --- | --- | --- | --- | --- |
+| Of words, the default (English, Spanish, and the others) | `twinkle` `+` | `la` `+` | `dóndeestás` `+` `+` | `my` `dar` `ling` |
+| Of syllables (Japanese, Chinese, Korean) | `twin` `kle` | `la` `+` | `dón` `dees` `tás` | `my` `dar` `ling` |
+
+- The language that the engine gives for the phonemizer decides it. Without
+  the engine's list, a phonemizer with Japanese, Chinese, Cantonese or
+  Korean in its name reads syllables.
+- The phonemizer of a note (`po`) decides for the word that starts on that
+  note. Else the phonemizer of the part (`:utau.phonemizer`), else the one
+  of the singer.
+- A word doesn't go across a rest that ends a phrase
+  (`paw.opt.phrase_rest`): the syllables on each side are two words.
+- An imported OpenUtau project turns `+` into `-`, so `twinkle` `+` stays
+  `twinkle` `-`.
 
 ### Commands of the voice
 
@@ -297,8 +327,8 @@ its parts move to the piano roll.
 
 ### In the graphical window
 
-A double click on a clip of a vocal part opens the vocal editor in a
-window of its own, and the extension paints the window (`lua/utau/gui.lua` and the
+A double click on a clip of a vocal part opens the piano roll. The vocal
+editor (`:utau.edit`) can open in a window of its own, and the extension paints the window (`lua/utau/gui.lua` and the
 `gui_*.lua` panels beside it), through `paw.canvas`.
 
 | Where | With the pointer |

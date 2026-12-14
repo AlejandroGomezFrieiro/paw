@@ -258,9 +258,8 @@ test("utau: a vocal part is a kind of part: made, shown, described and opened as
   paw.cursor.set_part(part)
   paw.cursor.set_beat(0.5)
   paw.cmd("clip.edit")
-  eq(paw.ui.focused, "utau", "clip.edit opens the vocal editor")
-  eq(require("utau.editor").editor.clip_id, clip.id, "on the clip")
-  paw.ui.hide("utau")
+  eq(paw.ui.focused, "pianoroll", "clip.edit opens the piano roll")
+  eq(paw.ui.views:get("pianoroll"):clip().id, clip.id, "on the clip")
   paw.ui.focus("arrange")
   -- A vocal part from before there were kinds of part: it has the device.
   local old = paw.add_part({ name = "Old vocal" })
@@ -275,6 +274,160 @@ test("utau: a vocal part is a kind of part: made, shown, described and opened as
     "vocal true",
     "utau.voice makes it a vocal part"
   )
+end)
+
+--- The lyric that the engine reads for each note, for a phonemizer of
+--- words and one of syllables. A row gives the lyrics of the notes, a beat
+--- each: `.` is a note with no lyric, and `|` a rest of two beats, which
+--- ends a phrase.
+local PAYLOAD = {
+  { "twin- kle", "twinkle +", "twin kle" },
+  { "twin- - kle", "twinkle + +", "twin + kle" },
+  { "la -", "la +", "la +" },
+  { "dón- de_es- tás", "dóndeestás + +", "dón dees tás" },
+  { "my dar- | ling", "my dar ling", "my dar ling" },
+  { "twin- R kle", "twin R kle", "twin R kle" },
+  { "read[r iy d] me", "read[r iy d] me", "read[r iy d] me" },
+  { "さ く ら", "さ く ら", "さ く ら" },
+  { "la . la", "la a la", "la a la" },
+}
+
+test("utau: the payload gives a phonemizer of words each word with +, and one of syllables each syllable", function()
+  load()
+  local sung = require("utau.sung")
+  for _, row in ipairs(PAYLOAD) do
+    for mode, want in pairs({ words = row[2], syllables = row[3] }) do
+      local notes, at = {}, 0
+      for word in row[1]:gmatch("%S+") do
+        if word == "|" then
+          at = at + 2
+        else
+          notes[#notes + 1] = { start = at, length = 1, lyric = word ~= "." and word or nil, mode = mode }
+          at = at + 1
+        end
+      end
+      eq(table.concat(sung.lyrics(notes, 0.5, "a"), " "), want, row[1] .. " for a phonemizer of " .. mode)
+    end
+  end
+end)
+
+--- The mode of a phonemizer: by the language that the engine lists, else
+--- by its name.
+local MODES = {
+  { "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer", {}, "syllables" },
+  { "OpenUtau.Plugin.Builtin.ArpasingPhonemizer", {}, "words" },
+  { "Some.Kana", { { id = "Some.Kana", language = "ja" } }, "syllables" },
+  { "Some.Spanish", { { id = "Some.Spanish", language = "ES" } }, "words" },
+  { "", {}, "words" },
+}
+
+test("utau: a phonemizer reads words or syllables by its language, else by its name", function()
+  load()
+  local sung = require("utau.sung")
+  for _, row in ipairs(MODES) do
+    eq(sung.mode(row[1], row[2]), row[3], row[1] .. " reads " .. row[3])
+  end
+end)
+
+local ENGLISH = "OpenUtau.Plugin.Builtin.ArpasingPhonemizer"
+local JAPANESE = "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer"
+
+--- The lyric of each note that the engine reads, from its payload.
+local function sent_lyrics(clip)
+  local mp = require("utau.msgpack")
+  local vpart
+  for _, v in ipairs(utau.snapshot().vparts) do
+    if v.clip == clip.id then vpart = v end
+  end
+  local out = {}
+  for i, n in ipairs(vpart.notes) do
+    out[i] = mp.decode(n.payload, 1).ly
+  end
+  return table.concat(out, " ")
+end
+
+--- A vocal part Lead, its phonemizer English, with the clip Words of three
+--- notes C4 D4 E4 with no lyric from beat 0, open in the piano roll on its
+--- first note.
+local function lead_in_roll()
+  T.start()
+  load()
+  paw.opt.note_grid, paw.opt.note_zoom = "1/16", 4
+  local part = paw.add_part({ name = "Lead" })
+  part:add_device(utau.DEVICE)
+  utau.configure(part.id, { phonemizer = ENGLISH })
+  local list = {}
+  for i, pitch in ipairs({ 60, 62, 64 }) do
+    list[i] = { pitch = pitch, start = i - 1, length = 1, velocity = 90 }
+  end
+  local clip = part:add_clip({ name = "Words", start = 0, length = 4, notes = list })
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  paw.flush()
+  api.undo_checkpoint()
+  T.keys("<CR>")
+  paw.ui.views:get("pianoroll"):set(60, 0)
+  T.settle()
+  return part, clip
+end
+
+test(
+  "utau: lyrics typed with \\w in the piano roll go to the engine as words, or as syllables by the phonemizer",
+  function()
+    local _, clip = lead_in_roll()
+    eq(paw.ui.focused, "pianoroll", "Enter opens the vocal clip in the piano roll")
+    T.keys("\\wtwin-kle star<CR>")
+    eq(sent_lyrics(clip), "twinkle + star", "a phonemizer of words gets the word, then +")
+    local listed = utau.phonemizers
+    T.after(function() utau.phonemizers = listed end)
+    utau.phonemizers = { { id = ENGLISH, language = "EN" }, { id = JAPANESE, language = "JA" } }
+    T.keys(":note.set po=" .. JAPANESE .. "<CR>")
+    eq(sent_lyrics(clip), "twin kle star", "a note with a phonemizer of syllables starts a word of syllables")
+  end
+)
+
+test("utau: ~ in the piano roll switches the vibrato that the engine sings on and off, one undo step each", function()
+  local _, clip = lead_in_roll()
+  local mp = require("utau.msgpack")
+  local function vibrato()
+    local note = utau.snapshot().vparts[1].notes[1]
+    return mp.decode(note.payload, 1).vb ~= nil
+  end
+  T.keys("~")
+  eq(clip:notes()[1].meta.utau.vb, { on = true }, "the note keeps the switch")
+  eq(vibrato(), true, "the engine sings the vibrato")
+  T.keys("~")
+  eq(vibrato(), false, "~ again switches it off")
+  T.keys("u")
+  eq(vibrato(), true, "one u takes back the switch")
+end)
+
+test(
+  "utau: + on a phoneme in the piano roll moves its start 5 ticks of 480, which the engine gets as an offset",
+  function()
+    local _, clip = lead_in_roll()
+    local sent_vpart = utau.sent_vpart
+    T.after(function()
+      utau.sent_vpart = sent_vpart
+      utau.phonemes[clip.id], utau.own[clip.id] = nil, nil
+    end)
+    utau.sent_vpart = function(id) return id == clip.id and { ids = { ["0:60"] = 1 } } or sent_vpart(id) end
+    utau.phonemes[clip.id] =
+      { seq = 1, notes = { { { phoneme = "t", alias = "", start = -30 }, { phoneme = "ih", alias = "", start = 0 } } } }
+    utau.own[clip.id] = { ["0:60"] = { { phoneme = "t", tick = -30 * 128 }, { phoneme = "ih", tick = 0 } } }
+    T.keys("\\wtin<CR>)p)p+")
+    eq(clip:notes()[1].meta.utau.phonemes[2].tick, paw.timegrid.TPQ / 96, "the vowel starts 5/480 of a beat later")
+    eq(utau.snapshot().vparts[1].notes[1].offsets, { { index = 1, offset = 5 } }, "the engine moves it 5 ticks")
+    T.keys("u")
+    eq(utau.snapshot().vparts[1].notes[1].offsets, nil, "one u gives back the phonemes of the phonemizer")
+  end
+)
+
+test("utau: gR in the piano roll says why the engine cannot sing the clip again", function()
+  lead_in_roll()
+  T.keys("gR")
+  eq(paw.ui.message.text, "the engine is " .. tostring(utau.engine.state), "gR says the state of the engine")
 end)
 
 test("utau: a project saved when the device was built in sings with the Lua device", function()
@@ -379,7 +532,7 @@ test("utau: where the terminal shows pictures the pitch and the curve are strips
   local notes = require("utau.notes")
   -- The second note sings a vibrato 25 cents deep over its last half.
   notes.change_props(clip.id, function(p)
-    p.vb = { 50, 175, 25, 0, 0, 0, 0, 0 }
+    require("utau.shapes").set_vb(p, { 50, 175, 25, 0, 0, 0, 0, 0 })
     return true
   end, { [2] = true })
   notes.stroke(part.id, utau.device_of(part.id), "dyn", { { 0, -50 }, { 2, 30 }, { 4, -20 } })
@@ -552,18 +705,17 @@ end)
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
 contract.open_in_place(
-  "utau: Enter on a vocal clip opens the editor in place, Ctrl-^ returns, and roll_open split opens it below",
+  "utau: Enter on a vocal clip opens the piano roll in place, Ctrl-^ returns, and roll_open split opens it below",
   {
     {
-      what = "the vocal editor",
-      view = "utau",
+      what = "the piano roll of a vocal clip",
+      view = "pianoroll",
       open = function()
         T.start()
         local part = voice_part("Lead")
         paw.cursor.set_part(part)
         paw.cursor.set_beat(0.5)
       end,
-      check = function() paw.ui.hide("utau") end,
     },
   }
 )
@@ -836,7 +988,7 @@ local function rich()
   local notes = require("utau.notes")
   notes.change_props(clip.id, function(p, _, i)
     if i == 1 then p.tu = 15 end
-    if i == 2 then p.vb = { 60, 175, 30, 10, 20, 0, 0, 0 } end
+    if i == 2 then require("utau.shapes").set_vb(p, { 60, 175, 30, 10, 20, 0, 0, 0 }) end
     if i == 3 then p.pp = { snap = true, pts = { { -40, 0, 2 }, { 20, 5, 2 }, { 80, 0, 2 } } } end
     if i == 4 then p.ex = { { "vel", 140, -1 } } end
     return true
@@ -854,7 +1006,8 @@ local function describe(clip)
     local p = n.meta and n.meta.utau or {}
     local pieces = { n.pitch, n.start, n.length, n.lyric or "" }
     if p.tu then pieces[#pieces + 1] = "tu" .. p.tu end
-    if p.vb then pieces[#pieces + 1] = "vb" .. table.concat(p.vb, ",") end
+    local vb = require("utau.shapes").vb_of(p)
+    if vb then pieces[#pieces + 1] = "vb" .. table.concat(vb, ",") end
     if p.ex then pieces[#pieces + 1] = "ex" .. p.ex[1][1] .. p.ex[1][2] end
     out[#out + 1] = table.concat(pieces, "/")
   end
@@ -1411,7 +1564,7 @@ local function stepping()
   api.undo_checkpoint()
   paw.cursor.set_part(part)
   paw.cursor.set_beat(0)
-  paw.cmd("clip.edit")
+  paw.cmd("utau.edit")
   local editor = require("utau.editor").editor
   editor.pitch = 60
   editor:set_beat(0)

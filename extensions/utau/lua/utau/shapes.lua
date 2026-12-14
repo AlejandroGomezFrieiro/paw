@@ -9,10 +9,12 @@
 --     point: 0 ease in and out, 1 straight, 2 ease in, 3 ease out. With
 --     `snap` the first point starts at the previous note's pitch when that
 --     note ends where this one starts.
---   vb = { length, period, depth, in, out, shift, drift, vol_link }
---     length in % of the note (from its end), period in ms, depth in cents,
---     fade in and out in % of the vibrato, shift in % of a period, drift in
---     % of the depth, volume link in %.
+--   vb = { on = true, length, period, depth, in, out, shift, drift, volume }
+--     by name: length in % of the note (from its end), period in ms, depth
+--     in cents, fade in and out in % of the vibrato, shift in % of a period,
+--     drift in % of the depth, volume link in %. The vibrato sings only
+--     with `on`; a field that is not there has its value of DEFAULT_VB.
+--     `~` in the piano roll switches `on` (the `record` control `vb`).
 local M = {}
 
 M.SHAPES = { [0] = "ease in and out", "straight", "ease in", "ease out" }
@@ -29,7 +31,7 @@ M.VB_FIELDS = {
   { i = 5, key = "out", name = "Fade out", unit = "%", min = 0, max = 100, step = 0.5 },
   { i = 6, key = "shift", name = "Shift", unit = "%", min = 0, max = 100, step = 0.5 },
   { i = 7, key = "drift", name = "Drift", unit = "%", min = -100, max = 100, step = 0.5 },
-  { i = 8, key = "vol_link", name = "Volume link", unit = "%", min = 0, max = 100, step = 0.5 },
+  { i = 8, key = "volume", name = "Volume link", unit = "%", min = 0, max = 100, step = 0.5 },
 }
 
 local copy = paw.util.copy
@@ -63,15 +65,35 @@ function M.has_pp(note)
   return type(pp) == "table" and type(pp.pts) == "table" and #pp.pts > 0
 end
 
---- A note's vibrato, or nil when it has none.
-function M.vb(note)
-  local vb = props(note).vb
-  if type(vb) ~= "table" or (vb[1] or 0) <= 0 then return nil end
+--- The vibrato of the properties `p` of a note, as the list of the
+--- values of VB_FIELDS, or nil when it is off.
+function M.vb_of(p)
+  local vb = p.vb
+  if type(vb) ~= "table" or vb.on ~= true then return nil end
   local out = {}
-  for i = 1, 8 do
-    out[i] = vb[i] or 0
+  for _, f in ipairs(M.VB_FIELDS) do
+    out[f.i] = tonumber(vb[f.key]) or M.DEFAULT_VB[f.i]
   end
+  if out[1] <= 0 then return nil end
   return out
+end
+
+--- A note's vibrato, or nil when it has none.
+function M.vb(note) return M.vb_of(props(note)) end
+
+--- Set the vibrato of the properties `p` of a note from the list of the
+--- values of VB_FIELDS, or switch it off with nil. Off keeps the values.
+function M.set_vb(p, list)
+  if not list then
+    if type(p.vb) == "table" then p.vb.on = nil end
+    if type(p.vb) ~= "table" or next(p.vb) == nil then p.vb = nil end
+    return
+  end
+  local vb = { on = true }
+  for _, f in ipairs(M.VB_FIELDS) do
+    vb[f.key] = list[f.i]
+  end
+  p.vb = vb
 end
 
 --- The points of a transition as they are sung: the first one moved to the

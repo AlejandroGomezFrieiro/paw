@@ -205,3 +205,29 @@ test("sung kind: a clip of a kind that is not loaded has no singer, with its lyr
   eq(kept(clip, 4).po, "es", "the data of the notes stays")
   eq(clip:notes()[1].lyric, "la", "the lyric stays")
 end)
+
+test("sung kind: frames that show no change read the kind of the part and the voice no more", function()
+  choir()
+  T.screen(90, 24)
+  local before = paw.editor.controls.kind_reads()
+  T.screen(90, 24)
+  T.screen(90, 24)
+  eq(paw.editor.controls.kind_reads() - before, 0, "two more frames read the kind and the voice again")
+end)
+
+--- What the header shows for a voice that `name` gives.
+local VOICES = {
+  { function() return "" end, "singer: Choir part" },
+  { function() error("no voicebank") end, "singer: Choir part (the voice failed:" },
+}
+
+test("sung kind: a voice that has no name or fails shows the title of the kind, and why it failed", function()
+  local name = CHOIR.singer.name
+  T.after(function() CHOIR.singer.name = name end)
+  for _, row in ipairs(VOICES) do
+    CHOIR.singer.name = row[1]
+    choir()
+    local text = T.screen(90, 24)
+    eq(text:find(row[2], 1, true) ~= nil, true, row[2])
+  end
+end)
