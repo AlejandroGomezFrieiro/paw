@@ -1,9 +1,10 @@
 ---
 id: TASK-794
 title: 'Design: the vocal editor is the piano roll plus vocal keys and rows'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-13T19:46:00Z'
+updated_date: '2026-12-14T10:18:00Z'
 labels:
   - agent:builder
   - design
@@ -41,3 +42,11 @@ Owner 12-13: the vocal editor must work as the piano roll, with the same base gr
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14: design done; ADR 0172 accepted with the owner's answers (c = change, ticks). Tickets: TASK-803     .
+
+12-14: design done; ADR 0172 accepted with the owner's answers (c = change, ticks). Tickets: TASK-803 TASK-804 TASK-805 TASK-806 TASK-807 TASK-808.
+<!-- SECTION:NOTES:END -->
