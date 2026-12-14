@@ -3,10 +3,10 @@ id: TASK-671
 title: >-
   Devices view: gcab on a branch also bypasses its devices, so a second gcab
   loses the user's bypass
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T16:42:00Z'
-updated_date: '2026-12-13T22:26:00Z'
+updated_date: '2026-12-14T00:20:00Z'
 labels:
   - bug
   - agent:worker
@@ -44,4 +44,6 @@ docs/reference/devices-view.md:49 and docs/reference/key-rule.md:23 say gcab mut
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13 owner: moved into m-25 by the stability audit.
+
+12-14: merged (review round: a mixed region goes one way; merge check all passed).
 <!-- SECTION:NOTES:END -->

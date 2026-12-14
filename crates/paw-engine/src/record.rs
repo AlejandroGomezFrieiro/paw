@@ -536,8 +536,25 @@ impl TakeWriter {
     /// Write what `input` holds until the take is closed and both rings
     /// are empty, then pad the file with silence to the frames that the
     /// engine captured, and finish it. A write error stops it early and
-    /// marks the take failed.
+    /// marks the take failed. A panic in the loop does not lose the gaps
+    /// that the writer wrote before it: see [`Self::after_panic`].
     fn run(mut self, input: &mut WriterInput, shared: &TakeShared) -> Written {
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.pump(input, shared)));
+        match ended {
+            Ok(None) => self.finish(),
+            Ok(Some(reason)) => {
+                let mut written = self.finish();
+                if written.end == WriterEnd::Finished {
+                    written.end = WriterEnd::Stopped(reason);
+                }
+                written
+            }
+            Err(_) => self.after_panic(shared),
+        }
+    }
+
+    /// The loop of [`run`](Self::run). Gives the reason of a write error.
+    fn pump(&mut self, input: &mut WriterInput, shared: &TakeShared) -> Option<String> {
         let mut buf = vec![0f32; 16384];
         let mut updated = Instant::now();
         loop {
@@ -556,17 +573,21 @@ impl TakeWriter {
             match taken {
                 Err(err) => {
                     shared.fail();
-                    let mut written = self.finish();
-                    if written.end == WriterEnd::Finished {
-                        written.end = WriterEnd::Stopped(err.to_string());
-                    }
-                    return written;
+                    return Some(err.to_string());
                 }
-                Ok(0) if closed => return self.finish(),
+                Ok(0) if closed => return None,
                 Ok(0) => std::thread::sleep(Duration::from_millis(5)),
                 Ok(_) => {}
             }
         }
+    }
+
+    /// What the writer says when its loop panicked: the take is failed,
+    /// the file stays as it is, and the gaps that were written before the
+    /// panic stay marked, so the recovered clip plays them as lost.
+    fn after_panic(self, shared: &TakeShared) -> Written {
+        shared.fail();
+        Written { frames: self.file.frames(), gaps: self.gaps, end: WriterEnd::Unfinished("its thread stopped".into()) }
     }
 
     /// Cut off a frame left half written and write the final header.
@@ -590,7 +611,7 @@ impl TakeWriter {
 /// the header is brought up to date and the file flushed to the disk. On
 /// a write error the writer stops, keeps what it wrote, finishes the file
 /// and marks the take [`failed`](TakeShared::failed). A writer that panics
-/// marks it failed too.
+/// marks it failed too, and gives back the gaps that it wrote before.
 pub fn spawn_writer(
     path: &Path,
     sample_rate: u32,
@@ -760,10 +781,9 @@ mod tests {
         for (what, faults) in rows {
             let dir = tempfile::tempdir().unwrap();
             let (ended, path, shared) = stopped_writer(dir.path(), frames, faults);
-            match ended {
-                Err(_) => assert!(shared.failed(), "a writer that panics fails the take: {what}"),
-                Ok(written) => assert!(matches!(written.end, WriterEnd::Unfinished(_)), "{what}: {:?}", written.end),
-            }
+            let written = ended.expect("the writer thread ends with what it wrote");
+            assert!(matches!(written.end, WriterEnd::Unfinished(_)), "{what}: {:?}", written.end);
+            assert_eq!(shared.failed(), faults.panic_after.is_some(), "only a panic fails the take: {what}");
             assert_eq!(shared.writing(), 0, "the writer is counted out: {what}");
             let before = std::fs::read(&path).expect("the file stays");
             assert_eq!(&before[40..44], &[0; 4], "its header names no frame: {what}");
@@ -774,6 +794,30 @@ mod tests {
             assert!(kept.iter().enumerate().all(|(f, s)| *s == [(f + 1) as f32, -((f + 1) as f32)]), "each frame on its place: {what}");
             assert_eq!(AudioData::load(&copy).unwrap().frames(), frames, "the copy reads as a WAV file: {what}");
         }
+    }
+
+    #[test]
+    fn a_writer_that_panics_after_a_gap_still_gives_the_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("take.wav");
+        let shared = TakeShared::default();
+        let (mut capture, mut input) = rings(0, 2, 2 * BLOCK, GAP_SLOTS);
+        let faults = WriterFaults { panic_after: Some(3 * B + 1), no_final_header: false };
+        let mut writer = TakeWriter::new(TakeFile::create(&path, 48000, 2).unwrap(), 48000, faults);
+        let mut buf = vec![0.0; 2 * BLOCK];
+        for (block, step) in "BBBwwB".chars().enumerate() {
+            if step == 'B' {
+                capture.capture(block as u64 * B, BLOCK, &ramp(block as u64 * B, BLOCK));
+            } else {
+                writer.take_from(&mut input, &mut buf, Duration::ZERO).unwrap();
+            }
+        }
+        shared.captured_to(4 * B);
+        shared.close(0.0);
+        let written = writer.run(&mut input, &shared);
+        assert!(matches!(written.end, WriterEnd::Unfinished(_)), "{:?}", written.end);
+        assert!(shared.failed(), "a panic fails the take");
+        assert_eq!(written.gaps, vec![2 * B..3 * B], "the gap that came before the panic");
     }
 
     #[test]

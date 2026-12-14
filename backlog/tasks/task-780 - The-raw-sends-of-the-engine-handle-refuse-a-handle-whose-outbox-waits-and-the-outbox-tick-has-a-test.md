@@ -3,10 +3,10 @@ id: TASK-780
 title: >-
   The raw sends of the engine handle refuse a handle whose outbox waits, and the
   outbox tick has a test
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T10:25:00Z'
-updated_date: '2026-12-13T13:30:00Z'
+updated_date: '2026-12-14T00:05:00Z'
 labels:
   - agent:worker
   - engine

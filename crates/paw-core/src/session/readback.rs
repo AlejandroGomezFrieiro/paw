@@ -42,11 +42,14 @@ impl Session {
     }
 
     /// An id for a new load of device `id` that no other load of this
-    /// session has, also on another branch of the undo tree: a read back
-    /// finds the steps of its load by it.
+    /// session has, also on another branch of the undo tree and in a step
+    /// that an undo file of an earlier session gave: a read back finds the
+    /// steps of its load by it.
     pub(super) fn next_load_id(&mut self, id: Id) -> u32 {
+        let steps = self.doc.undo.history.states().map(|step| &step.snapshot);
         let held = [&self.doc.project, &self.doc.undo.checkpoint, self.engine.mirror.project()]
-            .iter()
+            .into_iter()
+            .chain(steps)
             .filter_map(|project| project.device(id).map(|d| d.loaded))
             .max()
             .unwrap_or(0);
@@ -134,7 +137,7 @@ mod tests {
     use super::requests::MOST_SECONDS;
     use crate::session::PresetLoad;
     use crate::session::document::PartOpts;
-    use crate::session::fake_plugin::{held, setup};
+    use crate::session::fake_plugin::{Values, held, session_with, setup};
 
     /// The load keeps the state of before and owes the new one; the turn
     /// after the plugin's next block keeps the new one in the load's undo
@@ -230,6 +233,35 @@ mod tests {
             .map(|d| d.state.clone())
             .collect();
         assert_eq!(steps, vec![held(7)], "the step of the first load keeps its own state");
+    }
+
+    /// A project that opens again with the undo file of an earlier session:
+    /// a new load does not take the id of a step that the file brought.
+    #[test]
+    fn a_new_load_does_not_take_an_id_that_an_undo_file_of_an_earlier_session_holds() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("song");
+        let undo_dir = home.path().join("undo");
+        std::fs::create_dir_all(folder.join("media")).unwrap();
+        let mut first = setup();
+        first.load(7);
+        first.play(1);
+        first.load(9);
+        first.play(1);
+        first.session.project_save(Some(&folder)).unwrap();
+        first.session.undo_file_write(&undo_dir, u64::MAX);
+        first.session.undo_file_wait();
+        let id = first.id;
+
+        let mut session = session_with(&Values::default());
+        session.project_load(&folder).unwrap();
+        assert_eq!(session.undo_file_open(&undo_dir).unwrap().states, Some(first.session.doc.undo.history.len()));
+        assert!(session.undo(), "back to the first load, which reads its step from the file");
+        session.device_load(id, PresetLoad { state: held(5), ..Default::default() }).unwrap();
+        session.checkpoint();
+        let new = session.doc.project.device(id).unwrap().loaded;
+        let others = session.doc.undo.history.states().filter_map(|step| step.snapshot.device(id)).filter(|d| d.loaded == new).count();
+        assert_eq!(others, 1, "only the step of the new load has its id");
     }
 
     /// A call that changes nothing stops the wait after a second of blocks.
