@@ -365,6 +365,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             } else {
                 from_lua(lua, opts)?
             };
+            let _outside = crate::watchdog::outside();
             let result = start(&sh, opts).and_then(|job| job.join(&sh.session)).lua()?;
             to_lua(lua, &result)
         }))?,
