@@ -40,7 +40,12 @@ meta.define("lyrics", {title = "The syllables of a clip that wait for a note"})
 --- A note's lyric as text shows it: `-` for a note with no lyric.
 local HOLD = "-"
 
+local PUNCTUATION_IN_KANA: {integer: boolean} = {[0x30A0] = true, [0x30FB] = true}
+
 local function syllabic(cp: integer): boolean
+  if PUNCTUATION_IN_KANA[cp] then
+    return false
+  end
   return (cp >= 0x3040 and cp <= 0x30FF)
     or (cp >= 0x3400 and cp <= 0x9FFF)
     or (cp >= 0xAC00 and cp <= 0xD7A3)
@@ -110,9 +115,17 @@ local function syllabic_text(text: string): boolean
   return cp ~= nil and syllabic(cp)
 end
 
---- The syllables of `text`, in order:
+--- The syllables of `text`, in order, or nil and why when the text is
+--- not UTF-8. A `+` is a `-`: a lyric never holds `+`. A character that
+--- is not a space after a syllable of a syllabic script stays with it,
+--- so `さくら、` gives `ら、`:
 ---   paw.lyrics.split("twin-kle lit-tle star")   --> { "twin-", "kle", "lit-", "tle", "star" }
-function M.split(text: string): {string}
+function M.split(text: string): {string}, string
+  text = text or ""
+  local valid, bad = utf8.len(text)
+  if not valid then
+    return nil, string.format("the lyrics are not UTF-8 text: byte %d", bad)
+  end
   local out: {string} = {}
   local current, in_script = "", false
   local function flush()
@@ -122,7 +135,7 @@ function M.split(text: string): {string}
     current, in_script = "", false
   end
   local codes: {{integer, integer}} = {}
-  for at, cp in utf8.codes(text or "") do
+  for at, cp in utf8.codes(text) do
     codes[#codes + 1] = {at, cp}
   end
   local i = 1
@@ -140,7 +153,7 @@ function M.split(text: string): {string}
       end
     elseif ch:match("^%s$") or cp == 0x3000 then
       flush()
-    elseif ch == "-" then
+    elseif ch == "-" or ch == "+" then
       out[#out + 1] = current .. "-"
       current, in_script = "", false
     elseif syllabic(cp) or (in_script and JOINS_BEFORE[cp]) then
@@ -149,9 +162,6 @@ function M.split(text: string): {string}
       end
       current, in_script = current .. ch, true
     else
-      if in_script then
-        flush()
-      end
       current = current .. ch
     end
     i = i + 1
@@ -231,7 +241,7 @@ end
 --- Keep `waiting` as the syllables of the clip `id` that wait for a note.
 function M.set_waiting(id: integer, waiting: {string})
   local c = api.clip_get(id) as types.Clip
-  local m: {string: any} = {}
+  local m: types.Meta = {}
   for k, v in pairs(c.meta or {}) do
     m[k] = v
   end

@@ -292,15 +292,15 @@ A lyric is the syllable that its note sings, in any language, with the marks of 
 | --- | --- | --- |
 | `twin-kle` | `twin-` `kle` | A `-` at the end of a syllable: the word goes on at the next note. |
 | `dón-de_es-tás` | `dón-` `de_es-` `tás` | A `_` joins two words that one note sings. |
-| `la -` | `la` `-` | A `-` alone: the note holds the vowel of the note before. |
+| `la -` | `la` `-` | A `-` alone: the note holds the vowel of the note before. A `+` is the same as a `-`, so a lyric never holds `+`. |
 | `read[r iy d]` | `read[r iy d]` | Text in `[` `]` goes to the singer as it is, spaces too, for example its phonemes. |
-| `さくら` | `さ` `く` `ら` | Kana and other syllabic scripts give one character to each note. A small kana and `ー` stay with the character before. |
+| `さくら、` | `さ` `く` `ら、` | Kana and other syllabic scripts give one character to each note. A small kana, `ー` and a mark such as `、` or `!` stay with the character before. |
 
 The syllables go on the notes in time order, and at one start the highest note comes first. `\w`, `:lyrics` and the lyric sheet use the same rules, and so does `paw.lyrics.split` in Lua.
 
 `:lyrics` opens the lyric sheet of the clip, `paw://clip/12/lyrics`, as a text buffer (see [Lists edited as text](lists-edited-as-text.md)). It has a line for each phrase, with `-` between the syllables of a word, and `paw.opt.phrase_rest` decides where a phrase ends. A note with no lyric shows as `-`. When a word goes on across a phrase break, its line ends with `-`, as in `my dar-` and then `ling` on the next line.
 
-`:w` in the sheet shows the plan, for example `Song: 14 syllables on 12 notes: 2 wait for a note`, and `y` puts the syllables on the notes as one undo step. A note keeps its lyric when the sheet shows it the same.
+`:w` in the sheet puts the syllables on the notes as one undo step, and the message says what it did, for example `Song: 14 syllables on 12 notes: 2 wait for a note`. A note keeps its lyric when the sheet shows it the same. When the clip changed after paw read the sheet, `:w` refuses, and `:w!` writes the sheet over the change.
 
 - When the sheet has fewer syllables than the clip has notes, each note after the last syllable gets `-`.
 - When the sheet has more syllables than notes, the other syllables wait. The clip keeps them in `meta.lyrics`, and the sheet shows them on its last line. A new note that starts after the last note with a lyric takes the first syllable that waits, and the message says so, for example `took "ling": 1 waits`. A new note between notes with lyrics takes none.

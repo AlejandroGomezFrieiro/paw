@@ -16,7 +16,7 @@ local record M
     syllables: integer
     notes: integer
   end
-  split: function(text: string): {string}
+  split: function(text: string): {string}, string
   join: function(syllables: {string}): string
   shown: function(note: types.Note): string
   ordered: function(clip: objects.Clip): {types.Note}, {integer}

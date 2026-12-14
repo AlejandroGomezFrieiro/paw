@@ -60,12 +60,24 @@ test("paw.lyrics.split gives the syllables of a text, which join writes back", f
     { "きゃく ラーメン", { "きゃ", "く", "ラー", "メ", "ン" } },
     { "my dar-\nling", { "my", "dar-", "ling" } },
     { "  ", {} },
+    { "", {} },
+    { "a + b", { "a", "-", "b" } },
+    { "twin+kle", { "twin-", "kle" } },
+    { "a--b", { "a-", "-", "b" } },
+    { "[a b", { "[a b" } },
+    { "don't hello,", { "don't", "hello," } },
+    { "cafe\204\129", { "cafe\204\129" } },
+    { "さくら、うた", { "さ", "く", "ら、", "う", "た" } },
+    { "はい!", { "は", "い!" } },
+    { "うた。そう…", { "う", "た。", "そ", "う…" } },
+    { "ア・イ", { "ア・", "イ" } },
   }) do
     local got = paw.lyrics.split(row[1])
     eq(got, row[2], row[1])
     eq(paw.lyrics.split(paw.lyrics.join(got)), got, "join of " .. row[1] .. " reads back")
   end
   eq(paw.lyrics.join({ "twin-", "kle", "さ", "く", "-", "la" }), "twin-kle さく - la", "join glues a word and kana")
+  eq({ paw.lyrics.split("la \255") }, { nil, "the lyrics are not UTF-8 text: byte 4" }, "a text that is not UTF-8")
 end)
 
 test(":lyrics puts the syllables on the notes in time order, the rest wait or the notes hold", function()
@@ -73,11 +85,14 @@ test(":lyrics puts the syllables on the notes in time order, the rest wait or th
     { "twin-kle lit-tle", "twin- kle lit- tle", "4 syllables on 4 notes" },
     { "my dar-ling", "my dar- ling -", "3 syllables on 4 notes: 1 note holds the vowel" },
     { "a b c d e-f", "a b c d | e- f", "6 syllables on 4 notes: 2 wait for a note" },
+    { "a + b c", "a . b c", "4 syllables on 4 notes" },
   }) do
     local clip = song()
     T.keys(":lyrics " .. row[1] .. "<CR>")
     eq(lyrics_of(clip), row[2], row[1])
     eq(paw.ui.message.text, "Song: " .. row[3], "the message of " .. row[1])
+    T.keys("u")
+    eq(lyrics_of(clip), ". . . .", "one u takes back " .. row[1])
   end
 end)
 
@@ -89,16 +104,13 @@ test("the lyric sheet has a line for each phrase, a word across a phrase break e
   eq(sheet_lines(), "my dar-\nling -\na b-", "the phrases, then the syllables that wait")
 end)
 
-test("the lyric sheet's :w puts the syllables on the notes after its plan, as one undo step", function()
+test("the lyric sheet's :w puts the syllables on the notes as one undo step", function()
   local clip = song({ "la", "la", "la", "la" })
   T.keys("\\L")
   T.keys("ccTwin-kle<Esc>jccstar - wait<Esc>")
   T.keys(":w<CR>")
-  eq(lyrics_of(clip), "la la la la", ":w changes nothing before y")
-  eq(T.screen():find("Song: 5 syllables on 4 notes: 1 waits for a note", 1, true) ~= nil, true, "the plan")
-  T.keys("y")
   eq(lyrics_of(clip), "Twin- kle star - | wait", "the syllables on the notes, the last one waits")
-  eq(paw.ui.message.text, "paw://clip/" .. clip.id .. "/lyrics written: 1 change, one undo step", "it says so")
+  eq(paw.ui.message.text, "Song: 5 syllables on 4 notes: 1 waits for a note", "it says what it did")
   T.keys(":q<CR>u")
   eq(lyrics_of(clip), "la la la la", "one u takes the lyrics and the waiting syllable back")
 end)
@@ -125,4 +137,14 @@ test("\\w puts each syllable of the text on a note, the syllables after the last
   T.keys("\\wtwin-kle<Tab>lit-tle star<CR>")
   eq(lyrics_of(clip), "twin- kle lit- tle | star", "two syllables a word")
   eq(paw.ui.message.text, "4 lyrics: 1 waits for a note", "it says what waits")
+end)
+
+test("\\w that has a note for each syllable leaves no syllable of the clip waiting", function()
+  local clip = song()
+  paw.lyrics.set_waiting(clip.id, { "old" })
+  api.undo_checkpoint()
+  T.keys("\\wla<CR>")
+  eq(lyrics_of(clip), "la . . .", "the syllable that waited is gone")
+  T.keys("u")
+  eq(lyrics_of(clip), ". . . . | old", "one u gives it back")
 end)

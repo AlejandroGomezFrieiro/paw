@@ -378,9 +378,9 @@ end
 --- replaces the lyric, `Tab` keeps it and goes on to the next note,
 --- `Enter` keeps it and stops, `Esc` drops the one being typed. The
 --- syllables of the text (`paw.lyrics.split`: `twin-kle` is two) fill the
---- notes in order, and the syllables after the last note wait for new
---- notes. All of
---- it is one undo step. The prompt keeps the id of its note, so an edit
+--- notes in order. The syllables after the last note wait for new
+--- notes, and when all fit, no syllable of the clip waits. All of it is
+--- one undo step. The prompt keeps the id of its note, so an edit
 --- of the clip while it is open does not move it to another note.
 local function type_lyrics()
   local first, _, portion = note_here()
@@ -389,7 +389,7 @@ local function type_lyrics()
   end
   local id = first.id
   local group: integer
-  local count, waiting = 0, 0
+  local count, left = 0, 0
   local function join()
     if group then
       api.undo_group_join(group)
@@ -403,7 +403,11 @@ local function type_lyrics()
     end
   end
   local function put(text: string): boolean
-    local words = lyrics.split(text)
+    local words, bad = lyrics.split(text)
+    if not words then
+      paw.notify(bad, "warn")
+      return false
+    end
     local note, place = find(portion, id)
     if #words == 0 or not note then
       return note ~= nil
@@ -418,7 +422,7 @@ local function type_lyrics()
         if not after then
           local rest = {table.unpack(words, k + 1)}
           lyrics.set_waiting(portion.clip.id, rest)
-          waiting = #rest
+          left = #rest
           return false
         end
         id = after.id
@@ -450,12 +454,16 @@ local function type_lyrics()
       return
     end
     done = true
+    if group and left == 0 and #lyrics.waiting(portion.clip:get()) > 0 then
+      join()
+      lyrics.set_waiting(portion.clip.id, {})
+    end
     if group then
       api.undo_group_close(group)
     end
     local lyrics_typed = string.format("%d lyric%s", count, count == 1 and "" or "s")
-    if waiting > 0 then
-      return paw.notify(string.format("%s: %d wait%s for a note", lyrics_typed, waiting, waiting == 1 and "s" or ""))
+    if left > 0 then
+      return paw.notify(string.format("%s: %d wait%s for a note", lyrics_typed, left, left == 1 and "s" or ""))
     end
     paw.notify(lyrics_typed .. " typed")
   end

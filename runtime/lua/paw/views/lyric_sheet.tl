@@ -11,9 +11,9 @@ local tb = paw.textbuf
 --- `paw://clip/<id>/lyrics`. Each line is one phrase
 --- (`paw.opt.phrase_rest`), the words with `-` between their syllables
 --- (`paw.lyrics`). A word across a phrase break ends its line with `-`.
---- The syllables that wait for a note are on the last line. `:w` shows
---- the plan, then puts the syllables on the notes in time order as one
---- undo step. `:lyrics <text>` does the same with no sheet.
+--- The syllables that wait for a note are on the last line. `:w` puts
+--- the syllables on the notes in time order as one undo step, and says
+--- what it did. `:lyrics <text>` does the same with no sheet.
 local record M
   --- The pattern of the name of a lyric sheet.
   PATTERN: string
@@ -77,9 +77,14 @@ local function text_of(changes: contracts.TextChanges<Fields>): string
 end
 
 --- What the syllables of `text` change on the notes of `clip`, or nil
---- and why when they change nothing.
-local function placed_of(clip: objects.Clip, text: string): lyrics.Placed, string
-  local placed = lyrics.place(clip, lyrics.split(text))
+--- and why when they change nothing. The third value is true when the
+--- text does not read.
+local function placed_of(clip: objects.Clip, text: string): lyrics.Placed, string, boolean
+  local syllables, bad = lyrics.split(text)
+  if not syllables then
+    return nil, bad, true
+  end
+  local placed = lyrics.place(clip, syllables)
   if #placed.changes == 0 and not placed.waiting_changed then
     return nil, clip:get().name .. ": the lyrics are the same"
   end
@@ -96,6 +101,7 @@ tb.kind(
   {
     pattern = M.PATTERN,
     gutter = false,
+    direct = true,
     title = function(ctx: contracts.TextContext): string
       local clip = clip_of(ctx.args[1])
       return clip and "Lyrics of " .. clip:get().name or "Lyrics"
@@ -119,9 +125,11 @@ tb.kind(
       if not clip then
         return nil, err
       end
-      local placed, same = placed_of(clip, text_of(changes))
-      if not placed then
-        return {}, same
+      local placed, why, wrong = placed_of(clip, text_of(changes))
+      if wrong then
+        return nil, why
+      elseif not placed then
+        return {}, why
       end
       return {
         {
@@ -158,9 +166,9 @@ paw.command(
       tb.open(M.address(clip.id))
       return
     end
-    local placed, same = placed_of(clip, text)
+    local placed, same, wrong = placed_of(clip, text)
     if not placed then
-      return paw.notify(same)
+      return paw.notify(same, wrong and "warn" or nil)
     end
     api.undo_label("Lyrics of " .. clip:get().name)
     lyrics.apply(clip, placed)
