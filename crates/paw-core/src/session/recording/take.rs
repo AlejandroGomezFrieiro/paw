@@ -188,7 +188,7 @@ pub(super) struct Take {
     /// The armed MIDI lane of each part that records notes.
     midi_lanes: HashMap<Id, LaneId>,
     /// Notes still held, by part and key.
-    held: HashMap<(Id, u8), Held>,
+    held: BTreeMap<(Id, u8), Held>,
     /// Finished notes by part and time round the loop, with `start` in
     /// project beats.
     notes: BTreeMap<(Id, u32), Vec<Note>>,
@@ -274,7 +274,7 @@ impl Take {
             audio,
             midi,
             midi_lanes,
-            held: HashMap::new(),
+            held: BTreeMap::new(),
             notes: BTreeMap::new(),
             controls: BTreeMap::new(),
             looped,
@@ -502,7 +502,7 @@ mod tests {
             audio: Vec::new(),
             midi: midi_rx,
             midi_lanes: HashMap::new(),
-            held: HashMap::new(),
+            held: BTreeMap::new(),
             notes: BTreeMap::new(),
             controls: BTreeMap::new(),
             looped,
@@ -583,6 +583,30 @@ mod tests {
         let (passes, over) = captured.take.passes(2.0, 3.0, &TempoMap::default(), RATE);
         assert_eq!(passes, [pass(0, 2.0, 4.0, 0.0), pass(2, 2.0, 3.0, 1.0)]);
         assert_eq!(over, Some((2.0, 4.0)), "two rounds are takes of one clip over the range");
+    }
+
+    #[test]
+    fn notes_held_at_the_end_are_ended_in_the_order_of_their_keys() {
+        let mut captured = take(None, None);
+        for key in (60..72).rev() {
+            captured.press(key, 1.0, 0);
+        }
+        captured.collect();
+        captured.take.end_held(2.0);
+        let pitches: Vec<u8> = captured.take.notes[&(PART, 0)].iter().map(|n| n.pitch).collect();
+        assert_eq!(pitches, (60..72).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn all_notes_off_ends_the_held_notes_in_the_order_of_their_keys() {
+        let mut captured = take(None, None);
+        for key in (60..72).rev() {
+            captured.press(key, 1.0, 0);
+        }
+        captured.play(2.0, 0, EventKind::AllNotesOff);
+        captured.collect();
+        let pitches: Vec<u8> = captured.take.notes[&(PART, 0)].iter().map(|n| n.pitch).collect();
+        assert_eq!(pitches, (60..72).collect::<Vec<u8>>());
     }
 
     #[test]
