@@ -320,7 +320,7 @@ test(
       true,
       "the name, as a label: " .. table.concat(names, " ")
     )
-    eq(knobs >= 2 and mics == 2 and speakers == 2, true, "a pan knob, an input button and a monitor switch a part")
+    eq({ knobs, mics, speakers }, { 1, 1, 1 }, "a pan knob, an input button and a monitor switch on the cursor row only")
   end
 )
 

@@ -1,4 +1,4 @@
  Song 1.1           │
- 1 ▾▌ Drums      mS │
+ 1 ▾▌ Drums      m  │
    │▌sum            │
    │▌               │
