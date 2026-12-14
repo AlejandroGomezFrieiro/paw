@@ -3,6 +3,7 @@
 local api = paw.api
 local utau = require("utau")
 local notes = require("utau.notes")
+local shapes = require("utau.shapes")
 local lyrics = require("utau.lyrics")
 local batch = require("utau.batch")
 local ui = require("utau.editor")
@@ -54,11 +55,7 @@ paw.kinds.define("part", "vocal", {
     utau.sync()
     if args.ask ~= false then set_singer(part.id, args.words or {}) end
   end,
-  editor = function(clip)
-    if clip:get().kind ~= "midi" then return false end
-    editor:edit(clip.id)
-    return true
-  end,
+  singer = require("utau.singer"),
   describe = function(id)
     local config = utau.config(id)
     local singer = config.singer and utau.find_singer(config.singer)
@@ -207,7 +204,7 @@ command("utau.vibrato", function()
   local _, index = editor:note()
   if not index then return paw.notify("no note under the editor's cursor", "warn") end
   notes.change_props(editor.clip_id, function(p)
-    p.vb = not p.vb and { 75, 175, 25, 10, 10, 0, 0, 0 } or nil
+    shapes.set_vb(p, not shapes.vb_of(p) and shapes.copy(shapes.DEFAULT_VB) or nil)
     return true
   end, { [index] = true })
 end, { desc = "Turn vibrato on or off for the note under the editor's cursor" })
@@ -650,22 +647,18 @@ end, { desc = "Show what the singing engine is doing" })
 
 -- Keys ------------------------------------------------------------------------------------
 
--- Enter on a clip of a vocal part opens the vocal editor; elsewhere it does
--- what it always did.
-map("<CR>", function()
-  local clip = paw.cursor.clip()
-  if clip and utau.device_of(api.clip_get(clip.id).part) and clip.kind == "midi" then return editor:edit(clip.id) end
-  paw.cmd("clip.edit")
-end, { view = "arrange", desc = "Edit the clip's notes" })
 -- In the arrange view's insert mode, `u` inserts a vocal clip on a vocal
--- part, and Enter after it opens the vocal editor (paw.insert).
+-- part, and Enter after it opens it in the piano roll (paw.insert).
 paw.insert.add("u", {
   kind = "midi",
-  desc = "A vocal clip, to sing; Enter opens the vocal editor",
+  desc = "A vocal clip, to sing; Enter opens it in the piano roll",
   order = 15,
   parts = { "vocal" },
   name = "Vocal %d",
-  open = function(_, item) editor:edit(item.id) end,
+  open = function(_, item)
+    paw.cursor.set_beat(item.start)
+    paw.cmd("clip.insert")
+  end,
 })
 -- From every view, on the leader.
 paw.keymap.group("<leader>u", "utau")

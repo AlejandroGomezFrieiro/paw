@@ -548,7 +548,7 @@ test("musicops: operators and text objects in the vocal editor", function()
   paw.cursor.set_part(part)
   paw.cursor.set_beat(0)
   api.undo_checkpoint()
-  paw.keymap.feed("<CR>")
+  T.keys(":utau.edit<CR>")
   eq(paw.ui.focused, "utau", "the vocal editor is open")
   local function lyrics()
     local out = {}

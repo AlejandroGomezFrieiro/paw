@@ -12,6 +12,7 @@ local proto = require("utau.proto")
 local payload = require("utau.payload")
 local engine = require("utau.engine")
 local voices = require("utau.voices")
+local sung = require("utau.sung")
 
 local M = {
   engine = engine,
@@ -24,6 +25,9 @@ local M = {
   layouts = {}, -- part id -> { seq, phrases = { { hash, start, stop, state } } }
   received = {}, -- part id -> hash -> quality of the audio the device has
   phonemes = {}, -- clip id -> { seq, notes = { [note index] = { phonemes } } }
+  -- clip id -> note key -> the phonemes that the phonemizer sings with no
+  -- override, as `{ phoneme, tick }` with ticks of paw from the note start
+  own = {},
   pitch = {}, -- clip id -> { step, ticks = { [tick] = cents } }
   progress = nil, -- the engine's last Progress
   log = {}, -- the engine's log lines, newest last
@@ -230,6 +234,34 @@ function M.tempo_map()
   return tempos, sigs, table.concat(key, " ")
 end
 
+--- The key of a note in the clip as the engine has it: its start in
+--- ticks of OpenUtau and its pitch.
+function M.note_key(pos, tone) return pos .. ":" .. tone end
+
+--- The mode of the phonemizer that sings a note of the part with `config`
+--- and the note's properties `props` (see utau.sung).
+local function mode_of(config, props)
+  local id = type(props.po) == "string" and props.po ~= "" and props.po or config.phonemizer
+  if not id then
+    local singer = config.singer and M.find_singer(config.singer)
+    id = singer and singer.phonemizer or ""
+  end
+  return sung.mode(id, M.phonemizers)
+end
+
+--- The properties that the engine reads for a note: `ph` comes from the
+--- phonemes that the piano roll keeps (`phonemes`), when there are some.
+local function sung_props(props, own)
+  if type(props.phonemes) ~= "table" then return props end
+  local out = {}
+  for k, v in pairs(props) do
+    out[k] = v
+  end
+  out.phonemes = nil
+  out.ph = sung.overrides(props.phonemes, own or {})
+  return out
+end
+
 --- The whole project as the engine sees it.
 function M.snapshot()
   local tempos, sigs, key = M.tempo_map()
@@ -278,18 +310,35 @@ function M.snapshot()
           dur = math.max(1, round(clip.length * TICKS)),
           notes = {},
           curves = {},
+          ids = {},
         }
-        for index, note in ipairs(api.clip_notes(clip.id)) do
-          local lyric = payload.lyric(note, default_lyric)
+        local list = api.clip_notes(clip.id)
+        local read = {}
+        for index, note in ipairs(list) do
+          read[index] = {
+            start = note.start,
+            length = note.length,
+            lyric = note.lyric,
+            mode = mode_of(config, payload.props(note)),
+          }
+        end
+        local lyrics = sung.lyrics(read, paw.opt.phrase_rest, default_lyric)
+        local own = M.own[clip.id] or {}
+        for index, note in ipairs(list) do
+          local lyric = lyrics[index]
           if note.start >= 0 and note.start < clip.length and lyric ~= "R" and lyric ~= "r" then
             local pos = round(note.start * TICKS)
             local stop = math.min(round((note.start + note.length) * TICKS), vpart.dur)
+            local key = M.note_key(pos, note.pitch)
+            local props = sung_props(payload.props(note), own[key])
+            vpart.ids[key] = index
             vpart.notes[#vpart.notes + 1] = {
               id = index,
               pos = pos,
               dur = math.max(1, stop - pos),
               tone = note.pitch,
-              payload = payload.encode(index, lyric, payload.props(note)),
+              offsets = props.ph,
+              payload = payload.encode(index, lyric, props),
             }
           end
         end
@@ -491,7 +540,7 @@ end
 
 --- Empty the voices of every vocal part, for a project that was just loaded.
 function M.clear_voices()
-  M.layouts, M.received, M.phonemes, M.pitch = {}, {}, {}, {}
+  M.layouts, M.received, M.phonemes, M.pitch, M.own = {}, {}, {}, {}, {}
   M.assign_voices()
   for _, vocal in ipairs(M.vocal_parts()) do
     voices.clear(vocal.device)
@@ -577,6 +626,8 @@ engine.handlers.PhraseLayout = function(m)
   arrivals = arrivals + 1
   m.arrival = arrivals
   M.layouts[m.part] = m
+  local part_id = tonumber(m.part)
+  if part_id then paw.editor.controls.changed(part_id) end
   local device = vocal_device(m.part)
   local have = M.received[m.part] or {}
   local keep = retained(m, have)
@@ -603,6 +654,43 @@ engine.handlers.PhraseAudio = function(m, frame)
   api.ui_redraw()
 end
 
+--- Whether the engine works on the phonemes of `clip`: it received notes
+--- of the clip and has not sent their phonemes back.
+function M.phonemizing(clip) return resent[clip] ~= nil end
+
+--- The vpart of `clip` that the engine last received, or nil.
+function M.sent_vpart(clip)
+  for _, vpart in ipairs(sent and sent.vparts or {}) do
+    if vpart.clip == clip then return vpart end
+  end
+end
+
+--- Keep the phonemes that the phonemizer sings with no override, from the
+--- phonemes `notes` of `clip` that the engine sang with the overrides of
+--- the vpart it last received.
+local function keep_own(clip, notes)
+  local vpart = M.sent_vpart(clip)
+  if not vpart then return end
+  local own = M.own[clip] or {}
+  local fresh = {}
+  for _, n in ipairs(vpart.notes) do
+    local key = M.note_key(n.pos, n.tone)
+    local offsets = {}
+    for _, o in ipairs(n.offsets or {}) do
+      offsets[o.index + 1] = o
+    end
+    local list = {}
+    for k, p in ipairs(notes[n.id] or {}) do
+      local o = offsets[k] or {}
+      local was = own[key] and own[key][k]
+      local name = o.phoneme and was and was.phoneme or (p.phoneme ~= "" and p.phoneme or p.alias)
+      list[k] = { phoneme = name, tick = sung.ticks(p.start - n.pos - (o.offset or 0)) }
+    end
+    fresh[key] = list
+  end
+  M.own[clip] = fresh
+end
+
 engine.handlers.Phonemes = function(m)
   local clip = tonumber(m.vpart)
   if not clip then return end
@@ -612,6 +700,7 @@ engine.handlers.Phonemes = function(m)
   end
   M.phonemes[clip] = { seq = m.seq, notes = notes }
   local waiting = resent[clip]
+  if not (waiting and m.seq < waiting.seq) then keep_own(clip, notes) end
   if waiting and m.seq >= waiting.seq then
     -- The phrases made from these come in a layout after this.
     arrivals = arrivals + 1

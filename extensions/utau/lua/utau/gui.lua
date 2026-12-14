@@ -21,6 +21,7 @@ local util = paw.util
 local music = paw.music
 local utau = require("utau")
 local notes = require("utau.notes")
+local shapes = require("utau.shapes")
 local proto = require("utau.proto")
 local audition = require("utau.audition")
 local view = require("utau.editor").editor
@@ -327,7 +328,7 @@ function view:paint(g, ctx)
       })
       if typing then lyric = self:entry_text() .. "▏" end
       local props = note.meta and note.meta.utau
-      labels[#labels + 1] = { nx, ny, nw, lyric, notes.is_rest(lyric), props and props.vb }
+      labels[#labels + 1] = { nx, ny, nw, lyric, notes.is_rest(lyric), props and shapes.vb_of(props) }
     end
   end
   -- A note being drawn.
