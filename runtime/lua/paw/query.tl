@@ -1510,10 +1510,7 @@ function M.run(q: Query, opts?: RunOptions): {Node}
   local only = opts and opts.clips
   local cache: Cache = {clips = only, splits = {}, notes = {}}
   if only then
-    cache.clip_list = {}
-    for id in pairs(only) do
-      cache.clip_list[#cache.clip_list + 1] = id
-    end
+    cache.clip_list = util.sorted_ids(only)
   end
   local root: Node = {kind = "project", data = {}}
   local out: {Node} = {}

@@ -114,7 +114,7 @@ end
 local function cut_at(parts: {integer: boolean}, from: number, to: number): {integer}, {integer}
   local inside: {integer} = {}
   local outside: {integer} = {}
-  for part in pairs(parts) do
+  for _, part in ipairs(util.sorted_ids(parts)) do
     edit.arrange.clear(part, from, from)
     edit.arrange.clear(part, to, to)
     for _, clip in ipairs(api.clip_list(part)) do

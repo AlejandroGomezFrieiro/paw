@@ -4,7 +4,7 @@ title: Value keys and clip deletes say what changed, in the words of their undo
 status: To Do
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-13T19:02:00Z'
+updated_date: '2026-12-14T13:40:00Z'
 labels:
   - agent:worker
   - ux

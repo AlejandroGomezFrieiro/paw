@@ -95,7 +95,7 @@ test("paw.fs reads a file and a JSON file, and gives nil and a message for a mis
   eq(type(cannot), "string", "and a message")
 end)
 
-test("paw.util: dirname, basename, shell_quote, sorted_keys, shallow_copy, exists and fail", function()
+test("paw.util: dirname, basename, shell_quote, sorted_keys, sorted_ids, shallow_copy, exists and fail", function()
   local cases = {
     { "/a/b.wav", "/a", "b.wav" },
     { "b.wav", ".", "b.wav" },
@@ -108,6 +108,16 @@ test("paw.util: dirname, basename, shell_quote, sorted_keys, shallow_copy, exist
   eq(paw.util.shell_quote("it's"), "'it'\\''s'", "a quote in the text")
   eq(paw.util.sorted_keys({ [10] = 1, [2] = 1, [1] = 1 }), { 1, 2, 10 }, "numbers by value")
   eq(paw.util.sorted_keys({ b = 1, a = 1 }), { "a", "b" }, "texts in order")
+  local ids = {}
+  for id = 40, 1, -3 do
+    ids[id] = true
+  end
+  eq(
+    paw.util.sorted_ids(ids),
+    { 1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40 },
+    "ids in ascending order, whatever the order of the table"
+  )
+  eq(paw.util.sorted_ids({}), {}, "no ids")
   local inner = { 1 }
   local copy = paw.util.shallow_copy({ inner = inner, n = 2 })
   eq(copy.inner == inner and copy.n == 2, true, "a shallow copy shares the tables in it")

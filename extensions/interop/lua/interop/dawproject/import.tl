@@ -13,6 +13,7 @@ local vst3 = require("interop.dawproject.vst3")
 local interop = require("interop")
 local reports = require("interop.report")
 local type types = require("paw.types")
+local util = require("paw.util")
 local type pawxml = require("paw.xml")
 
 local api = paw.api
@@ -1049,7 +1050,7 @@ local function import_points(p: Element, ctx: Ctx, unit: string)
   end
   local stored = api.lane_points(id)
   local shapes: {types.LaneSegment} = {}
-  for i in pairs(holds) do
+  for _, i in ipairs(util.sorted_ids(holds)) do
     if stored[i] and i < #stored then
       shapes[#shapes + 1] = {beat = stored[i][1], shape = "hold", tension = 0}
     end

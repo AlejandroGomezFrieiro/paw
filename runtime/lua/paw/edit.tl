@@ -211,10 +211,7 @@ end
 function A.clear(part: integer, from: number, to: number, only?: {integer: boolean})
   local ids: {integer}
   if only then
-    ids = {}
-    for id in pairs(only) do
-      ids[#ids + 1] = id
-    end
+    ids = util.sorted_ids(only)
   end
   api.arrange_clear(part, from, to, ids, paw.time.window())
 end
@@ -605,10 +602,11 @@ local function chosen(only?: Only): {types.ChosenNotes}
     return nil
   end
   local out: {types.ChosenNotes} = {}
-  for clip, ids in pairs(only) do
+  for _, clip in ipairs(util.sorted_ids(only)) do
+    local ids = only[clip]
     local notes: {integer} = {}
-    for id, on in pairs(ids) do
-      if on then
+    for _, id in ipairs(util.sorted_ids(ids)) do
+      if ids[id] then
         notes[#notes + 1] = id
       end
     end

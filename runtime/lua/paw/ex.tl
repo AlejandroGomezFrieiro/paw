@@ -1776,7 +1776,8 @@ local function copy_or_move(ctx: Context, move: boolean)
       end
       e.finish = math.max(e.finish, start + n.length)
     end
-    for id, e in pairs(per) do
+    for _, id in ipairs(util.sorted_ids(per)) do
+      local e = per[id]
       if e.finish > e.clip.length + EPS then
         api.clip_set(id, {length = e.finish})
       end
@@ -1876,11 +1877,7 @@ local function note_selection(r: Range): types.NoteSelection
     end
   end
   if r.clip_ids then
-    local only: {integer} = {}
-    for id in pairs(r.clip_ids) do
-      only[#only + 1] = id
-    end
-    chosen.only = only
+    chosen.only = util.sorted_ids(r.clip_ids)
   end
   if r.pitches then
     chosen.low, chosen.high = r.pitches[1], r.pitches[2]
