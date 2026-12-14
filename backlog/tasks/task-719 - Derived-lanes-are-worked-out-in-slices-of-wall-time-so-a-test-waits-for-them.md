@@ -1,10 +1,10 @@
 ---
 id: TASK-719
 title: Derived lanes are worked out in slices of wall time, so a test waits for them
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08T13:11:00Z'
-updated_date: '2026-12-14T07:37:00Z'
+updated_date: '2026-12-14T08:39:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -44,4 +44,6 @@ From the review of the kernel's clip lanes. The slices of paw.derived (slices.ru
 12-14: merged (merge check all passed).
 
 12-14: regression found by 677's run: derived.lua share test fails under seeds 41 and 6 (test.stepped node outlives its test). Fix on task-719-derived-share-order.
+
+12-14: order-dependency fix merged.
 <!-- SECTION:NOTES:END -->

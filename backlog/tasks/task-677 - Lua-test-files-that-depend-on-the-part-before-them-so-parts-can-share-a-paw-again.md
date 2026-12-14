@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-06T17:30:00Z'
-updated_date: '2026-12-14T07:25:00Z'
+updated_date: '2026-12-14T08:39:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -44,4 +44,6 @@ TASK-665 found these when it grouped parts into one paw (PAW_TEST_GROUPS=1, shuf
 
 <!-- SECTION:NOTES:BEGIN -->
 12-14 review: order fixes kept; grouping NOT made default (measured slower: grouped 326 s vs ungrouped 217 s, seed 22, load 25). AC2 waits for an idle-machine measurement that shows a gain.
+
+12-14: order fixes merged (roll_scene, guides_record, files timer, engine part-meter rest; alone.txt trimmed; grouped pass in extended CI). AC2 (grouping default) waits for an idle-machine measurement: plan in the report.
 <!-- SECTION:NOTES:END -->
