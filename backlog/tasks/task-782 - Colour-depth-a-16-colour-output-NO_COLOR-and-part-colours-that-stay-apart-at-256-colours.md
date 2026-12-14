@@ -3,10 +3,10 @@ id: TASK-782
 title: >-
   Colour depth: a 16-colour output, NO_COLOR, and part colours that stay apart
   at 256 colours
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-14T15:49:00Z'
+updated_date: '2026-12-14T18:13:00Z'
 labels:
   - agent:builder
   - ux
@@ -25,9 +25,9 @@ From the UI review of 12-13 (.orchestrator/reports/UI-REVIEW.md). paw writes onl
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 termcolors takes 16; a golden frame at 16 colours shows focus, cursor, selection, switches and record state each with a different look
-- [ ] #2 NO_COLOR gives attributes only (bold, underline, reverse); a golden frame shows the same five states apart
-- [ ] #3 The 12 part colours give 12 different colours at 256 colours (nearest colour by perception)
+- [x] #1 termcolors takes 16; a golden frame at 16 colours shows focus, cursor, selection, switches and record state each with a different look
+- [x] #2 NO_COLOR gives attributes only (bold, underline, reverse); a golden frame shows the same five states apart
+- [x] #3 The 12 part colours give 12 different colours at 256 colours (nearest colour by perception)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -46,4 +46,6 @@ From the UI review of 12-13 (.orchestrator/reports/UI-REVIEW.md). paw writes onl
 
 <!-- SECTION:NOTES:BEGIN -->
 12-14 review: send back one round (16-colour fg==bg on off switches and rails; memo for nearest at 256; grid_image depth; Linux console bright bg; ADR notes).
+
+12-14 merged after a review round: kernel owns colour depth (colour_depth.rs; 24bit, 256, 16, none); NO_COLOR gives none in auto; Oklab nearest, cached (palette toggle 41k searches to 119); text never on its own colour; part colours apart at 256; cues on state groups; TERM=linux backgrounds 0-7. ADR 0173 accepted. termcolors no longer takes 24bit/truecolor.
 <!-- SECTION:NOTES:END -->

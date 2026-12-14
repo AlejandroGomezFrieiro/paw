@@ -1,10 +1,10 @@
 ---
 id: TASK-557
 title: 'extensions/drums: the reload test passes alone'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T16:02:00Z'
-updated_date: '2026-12-14T18:03:00Z'
+updated_date: '2026-12-14T18:24:00Z'
 labels:
   - agent:worker
   - tests
@@ -22,7 +22,7 @@ The test 'the keys of a set stay after the extension unloads and loads again' fa
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 suite.sh only load passes; the test makes the state it reads
+- [x] #1 suite.sh only load passes; the test makes the state it reads
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,4 +43,6 @@ The test 'the keys of a set stay after the extension unloads and loads again' fa
 2026-12-01 PO: TASK-540 is the same test and is archived as a duplicate.
 
 12-06 triage: moved to m-24 (no flaky or order-dependent tests before the release).
+
+12-14: already fixed on main. The test calls load() first and passes alone; the drums part passes in a shuffled order (--shuffle 7). Every drums test makes its own state. No change.
 <!-- SECTION:NOTES:END -->
