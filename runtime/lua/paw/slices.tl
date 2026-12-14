@@ -91,12 +91,16 @@ local function next_slice(r: Running, ms: number): integer
   return paw.defer(function() fire(r) end, ms)
 end
 
+local function now(): number
+  return api.clock() == "manual" and 0 or api.real_ms()
+end
+
 slice = function(r: Running)
   r.timer = nil
   local job = r.job
-  local t0 = api.real_ms()
+  local t0 = now()
   local ok, done = paw.try(named, "the job " .. job.name, r.step, r.ms)
-  local took = api.real_ms() - t0
+  local took = now() - t0
   job.slices = job.slices + 1
   job.ms = job.ms + took
   if took > job.longest then

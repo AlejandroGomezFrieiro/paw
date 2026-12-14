@@ -98,3 +98,43 @@ test("derived: the status component shows a job after one second of the clock of
   T.advance(1)
   eq(text(), "derived 66%", "1000 ms of the clock: the label and the share")
 end)
+
+local stepped_value = 0
+
+--- An entry for each of 40 keys that reads a source that only the test marks.
+local stepped = derived.node({
+  name = "test.stepped",
+  kind = "family",
+  make = function(ctx, key)
+    ctx:source("test.stepped")
+    return stepped_value + key
+  end,
+})
+
+test("derived: on the manual clock the job steps to its end and reads no wall time", function()
+  fresh()
+  T.after(function()
+    derived.reset()
+    stepped_value = 0
+  end)
+  eq(api.clock(), "manual", "the suite runs on the manual clock")
+  for key = 1, 40 do
+    stepped:want(key)
+  end
+  T.advance_until(function() return not derived.busy() end, "the first values are made", 60000)
+  local real_ms = api.real_ms
+  local reads = 0
+  api.real_ms = function()
+    reads = reads + 1
+    return real_ms()
+  end
+  T.after(function() api.real_ms = real_ms end)
+  stepped_value = 100
+  derived.source_changed("test.stepped")
+  eq(derived.busy(), true, "the job has work")
+  T.advance_until(function() return not derived.busy() end, "the derived work is made", 60000)
+  eq(reads, 0, "no read of the wall clock")
+  for key = 1, 40 do
+    eq(stepped:get(key), 100 + key, "the value of key " .. key)
+  end
+end)
