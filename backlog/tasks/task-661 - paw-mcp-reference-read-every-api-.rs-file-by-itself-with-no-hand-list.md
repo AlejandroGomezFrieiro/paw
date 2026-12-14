@@ -1,10 +1,10 @@
 ---
 id: TASK-661
 title: 'paw-mcp reference: read every api/*.rs file by itself, with no hand list'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T12:37:00Z'
-updated_date: '2026-12-14T22:10:00Z'
+updated_date: '2026-12-14T22:56:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -20,7 +20,7 @@ Twice on 12-06 a merge failed because a new crates/paw-core/src/api/*.rs file (f
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Adding an api/*.rs area needs no edit in paw-mcp and no array length edit; the reference test still proves every file is read
+- [x] #1 Adding an api/*.rs area needs no edit in paw-mcp and no array length edit; the reference test still proves every file is read
 <!-- AC:END -->
 
 ## Definition of Done
@@ -34,3 +34,9 @@ Twice on 12-06 a merge failed because a new crates/paw-core/src/api/*.rs file (f
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 merged: crates/paw-mcp/build.rs embeds every file of the api folder (rerun-if-changed); the hand list is gone; a scratch api file needed no other edit. api::signatures was already a slice with no hand length. WAVE-COMMON line about the hand list removed.
+<!-- SECTION:NOTES:END -->
