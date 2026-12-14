@@ -1,10 +1,10 @@
 ---
 id: TASK-558
 title: A measurement waits for the threads of its plugins as a render does
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T16:02:00Z'
-updated_date: '2026-12-14T03:45:00Z'
+updated_date: '2026-12-14T05:35:00Z'
 labels:
   - agent:builder
 milestone: m-25
@@ -43,4 +43,6 @@ offline.rs: a measurement plays the silent blocks only and does not wait for the
 2026-12-01 PO: TASK-541 is the same fault and is archived as a duplicate.
 
 12-13 owner: moved into m-25 by the stability audit.
+
+12-14: merged (review MERGE + round: README, 4 tests, ADR priority line; merge check all passed). ADR 0171 accepted; 06/08/09 updated.
 <!-- SECTION:NOTES:END -->
