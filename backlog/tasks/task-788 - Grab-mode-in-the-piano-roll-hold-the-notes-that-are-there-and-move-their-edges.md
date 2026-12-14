@@ -3,10 +3,10 @@ id: TASK-788
 title: >-
   Grab mode in the piano roll: hold the notes that are there and move their
   edges
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T18:07:00Z'
-updated_date: '2026-12-13T20:06:00Z'
+updated_date: '2026-12-14T05:50:00Z'
 labels:
   - agent:builder
   - ux

@@ -270,6 +270,8 @@ local pass: thread -- the pass under way
 -- users (`SpanIndex`) can be wrong, and are made again.
 local users_epoch = 0
 local until_ms: number -- when the slice under way ends (nil: never)
+local looks = 0 -- on the manual clock: the budget looks of the run under way
+local MANUAL_LOOKS = 8 -- looks at the budget that one run does on the manual clock
 local edits_seen: integer
 local tempo_seen: integer
 local started: number -- when the job started
@@ -876,8 +878,19 @@ function ctx:option(name: string)
   events.hear(options_read, name)
 end
 
+--- Whether the budget of the run under way is spent. On the wall clock it is
+--- a time. On the manual clock it is a count of looks (`MANUAL_LOOKS`), so
+--- the slices of a test do not depend on the machine and read no wall time.
+local function out_of_budget(): boolean
+  if api.clock() == "manual" then
+    looks = looks + 1
+    return looks >= MANUAL_LOOKS
+  end
+  return api.real_ms() >= until_ms
+end
+
 function ctx:pause()
-  if until_ms and pass and coroutine.running() == pass and api.real_ms() >= until_ms then
+  if until_ms and pass and coroutine.running() == pass and out_of_budget() then
     local e = current
     current = nil
     coroutine.yield()
@@ -965,7 +978,8 @@ end
 --- it when nil). True when nothing waits.
 function M.run(budget?: number): boolean
   local outer = until_ms
-  until_ms = budget and api.real_ms() + budget or nil
+  looks = 0
+  until_ms = budget and (api.clock() == "manual" and 0 or api.real_ms() + budget) or nil
   while true do
     if not pass then
       apply_pending()
@@ -986,7 +1000,7 @@ function M.run(budget?: number): boolean
       return false
     end
     pass = nil
-    if until_ms and api.real_ms() >= until_ms then
+    if until_ms and out_of_budget() then
       apply_pending()
       until_ms = outer
       return next(queue) == nil
