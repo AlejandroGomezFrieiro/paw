@@ -9,7 +9,7 @@
 //! hover and its selection. The view state makes no undo step, and the
 //! project does not save it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use paw_scene::cells::Cells;
@@ -19,7 +19,7 @@ use crate::grid::{Highlights, Rect, Style};
 use crate::view_state::{SeatId, WindowId};
 
 /// A window of a seat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct SurfaceKey {
     pub seat: SeatId,
     pub window: WindowId,
@@ -147,12 +147,12 @@ pub(crate) struct Surfaces {
     /// The windows of the last whole frame of each seat.
     shown: HashMap<SeatId, Vec<Shown>>,
     /// The windows whose view state changed since their last frame.
-    moved: HashSet<SurfaceKey>,
+    moved: BTreeSet<SurfaceKey>,
     revision: u64,
     pointers: pointer::Pointers,
     animations: animate::Animations,
     /// The windows whose cursor went to another box since the last look.
-    cursors: HashSet<SurfaceKey>,
+    cursors: BTreeSet<SurfaceKey>,
     /// A maker runs now. A second make before it ends is refused.
     making_now: bool,
 }
@@ -408,7 +408,7 @@ impl Surfaces {
     /// The windows whose cursor went to another box since the last call,
     /// each with the box of its cursor now.
     pub(crate) fn take_cursors(&mut self) -> Vec<(SurfaceKey, u64)> {
-        let keys: Vec<SurfaceKey> = self.cursors.drain().collect();
+        let keys: Vec<SurfaceKey> = std::mem::take(&mut self.cursors).into_iter().collect();
         keys.into_iter().filter_map(|key| Some((key, self.windows.get(&key)?.cursor?))).collect()
     }
 

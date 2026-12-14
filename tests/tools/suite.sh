@@ -31,6 +31,8 @@
 # paw costs about 1.6 s), and the parts of tests/harness/alone.txt run
 # alone; the parts of a group run in the order of --shuffle too. Groups are
 # off by default until a measure on an idle machine shows a gain.
+# A second run in the same scratch folder refuses at once (a lock on
+# $SCRATCH/suite.lock), and names the running one.
 # Each part also takes one of the slots of the machine ($PAW_SUITE_SLOTS
 # lock files in $PAW_SUITE_LOCKS, else 4 in /tmp/paw-suite-locks), so all
 # runs together start at most 4 paw processes. On a machine of 12 cores or
@@ -130,6 +132,15 @@ while :; do
     *) break ;;
   esac
 done
+# One run at a time in a checkout: parts write to $SCRATCH/parts, and two
+# runs would corrupt each other. The lock is on fd 9, so it ends with the
+# run, also after a crash. $SCRATCH/suite.running names the holder.
+exec 9> "$SCRATCH/suite.lock"
+if ! flock -n 9; then
+  echo "suite.sh: another run holds $SCRATCH ($(cat "$SCRATCH/suite.running" 2> /dev/null)); wait for it, or use another checkout or PAW_TEST_SCRATCH" >&2
+  exit 2
+fi
+echo "pid $$, started $(date '+%F %T')" > "$SCRATCH/suite.running"
 paw_ready || exit 1
 out=$SCRATCH/suite.out
 
@@ -223,7 +234,7 @@ if [ "$1" = plugins ]; then
       exit 2
     fi
     export PAW_SUITE_REEXEC=1
-    exec nix develop -c "$0" ${jobs:+-j "$jobs"} "$@"
+    exec nix develop -c "$0" ${jobs:+-j "$jobs"} "$@" 9>&-
   fi
   # Plugins that are not in nixpkgs come in by their package's store
   # path (PAW_TEST_TONE3000, PAW_TEST_SOUNDSHED, PAW_TEST_MUSIO, and the

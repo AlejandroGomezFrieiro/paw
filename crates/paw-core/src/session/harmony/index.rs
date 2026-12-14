@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use paw_types::TempoMap;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::read::{Chord, Key, Tone};
@@ -313,7 +314,7 @@ impl Harmony {
         if self.is_fresh(song) {
             return;
         }
-        let mut old: FxHashMap<Id, Kept> = self.parts.drain(..).map(|k| (k.part.id(), k)).collect();
+        let mut old: BTreeMap<Id, Kept> = self.parts.drain(..).map(|k| (k.part.id(), k)).collect();
         let mut parts = Vec::with_capacity(old.len());
         let mut changes = Changes::default();
         for part in song.parts.clone() {

@@ -1,12 +1,12 @@
 //! The events that say which clips and lanes an edit added, changed or
 //! removed.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::domains::{Domain, Turn};
 use crate::events::{Item, KernelEvent as E};
-use crate::model::{Id, Part};
+use crate::model::{Clip, Id, Part};
 
 /// The domain of the events of clips and lanes. It keeps no record: the
 /// old snapshot is what the listeners know.
@@ -32,13 +32,7 @@ impl Domain for Items {
                 [E::ClipAdded, E::ClipChanged, E::ClipRemoved],
                 (old_parts, &new_parts),
                 &touched,
-                |was, t| match was {
-                    Some(w) => {
-                        let (old, new) = t.clips.changed(&w.clips);
-                        (w.clips.range(old).collect(), t.clips.range(new).collect())
-                    }
-                    None => (Vec::new(), t.clips.iter().collect()),
-                },
+                clip_span,
                 |c| (c.id, c.stamp()),
                 &mut emit,
             );
@@ -56,7 +50,19 @@ impl Domain for Items {
     }
 }
 
-pub(super) type PartIndex<'a> = HashMap<Id, &'a Arc<Part>>;
+pub(super) type PartIndex<'a> = BTreeMap<Id, &'a Arc<Part>>;
+
+/// The clips of `t` that differ from those of `was`, and the same stretch
+/// of `was`.
+fn clip_span<'a>(was: Option<&'a Part>, t: &'a Part) -> Span<'a, Clip> {
+    match was {
+        Some(w) => {
+            let (old, new) = t.clips.changed(&w.clips);
+            (w.clips.range(old).collect(), t.clips.range(new).collect())
+        }
+        None => (Vec::new(), t.clips.iter().collect()),
+    }
+}
 
 /// Where two states of a part's list of clips or lanes may differ: the
 /// items of the state before and of the state after in that stretch.
@@ -111,12 +117,53 @@ fn item_events<T>(
             (item, (*id, stamp))
         }));
     }
-    let mut removed: HashMap<Id, (Id, Option<u64>)> = removed.into_iter().collect();
+    let mut removed: BTreeMap<Id, (Id, Option<u64>)> = removed.into_iter().collect();
     for (id, part, stamp) in added {
         let event = if removed.remove(&id).is_some() { changed_event } else { added_event };
         emit(event(Item { id, part: Some(part), stamp }));
     }
     for (id, (part, stamp)) in removed {
         emit(removed_event(Item { id, part: Some(part), stamp }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn part_with_clip(id: u64) -> Arc<Part> {
+        let clip = json!({ "id": 1000 + id, "name": "", "start": 0.0, "length": 1.0, "muted": false,
+            "content": { "kind": "midi", "notes": [] } });
+        let mut part = Part::new(id);
+        part.clips.push(Arc::new(serde_json::from_value(clip).unwrap()));
+        Arc::new(part)
+    }
+
+    fn told_ids(old: &PartIndex, new: &PartIndex) -> Vec<(&'static str, u64)> {
+        let mut told = Vec::new();
+        item_events(
+            [E::ClipAdded, E::ClipChanged, E::ClipRemoved],
+            (old, new),
+            &|_| true,
+            clip_span,
+            |clip| (clip.id, clip.stamp()),
+            &mut |event| match event {
+                E::ClipAdded(item) => told.push(("added", item.id)),
+                E::ClipRemoved(item) => told.push(("removed", item.id)),
+                other => panic!("not an addition or a removal: {other:?}"),
+            },
+        );
+        told
+    }
+
+    #[test]
+    fn the_clips_of_parts_that_come_and_go_are_told_in_the_order_of_their_part_ids() {
+        let parts: Vec<Arc<Part>> = (1..=12).rev().map(part_with_clip).collect();
+        let index: PartIndex = parts.iter().map(|part| (part.id(), part)).collect();
+        for (what, told) in [("added", told_ids(&PartIndex::new(), &index)), ("removed", told_ids(&index, &PartIndex::new()))] {
+            let want: Vec<(&str, u64)> = (1..=12).map(|id| (what, 1000 + id)).collect();
+            assert_eq!(told, want, "{what}");
+        }
     }
 }

@@ -5,7 +5,7 @@ use super::*;
 use crate::clock::Agenda;
 use crate::model::owner::OwnerRef;
 use paw_engine::QueueFull;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// The running engine: the handle that talks to it, the ids it knows the
 /// project's things by, the audio stream it plays on, and what it was
@@ -233,7 +233,7 @@ impl Session {
 
     fn meter_watches_end(&mut self, gone: impl Fn(&str, Id) -> bool) {
         let gone: Vec<String> = self.engine.watches.iter().filter(|(w, p)| gone(w, **p)).map(|(w, _)| w.clone()).collect();
-        let mut parts = HashSet::new();
+        let mut parts = BTreeSet::new();
         for who in gone {
             if let Some(part) = self.engine.watches.remove(&who) {
                 parts.insert(part);

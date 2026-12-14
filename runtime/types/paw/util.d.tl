@@ -11,6 +11,7 @@ local record M
   FADER_MIN: number
   FADER_MAX: number
   sorted_keys: function(t: {Data: Data}): {Data}
+  sorted_ids: function<V>(t: {integer: V}): {integer}
   inspect: function<T>(value: T, indent?: string, seen?: {Data: boolean}): string
   clamp: function(v: number, lo: number, hi: number): number
   expand_path: function(path: string): string
