@@ -2,8 +2,8 @@
 -- engine reads (`NotePayload` in engine/PawUtau.Protocol).
 --
 -- A note's lyric is `note.lyric`. Everything else the engine reads per note
--- is in `note.meta.utau`, in the shape `paw-utau-engine --convert` writes, so
--- an imported project is stored as it comes:
+-- is in `note.meta.utau`, in the shape `paw-utau-engine --convert` writes
+-- (utau.import keeps the vibrato by name):
 --
 --   tu = 20                                      tuning, cents
 --   po = "OpenUtau.Core.DiffSinger..."           phonemizer for this note
@@ -18,13 +18,6 @@ local mp = require("utau.msgpack")
 local shapes = require("utau.shapes")
 
 local M = {}
-
---- The lyric a note sings, falling back to `default`.
-function M.lyric(note, default)
-  local lyric = note.lyric
-  if type(lyric) ~= "string" or lyric == "" then return default end
-  return lyric
-end
 
 --- The utau properties of a note, or an empty table.
 function M.props(note) return note.meta and type(note.meta.utau) == "table" and note.meta.utau or {} end
