@@ -1,9 +1,10 @@
 ---
 id: TASK-797
 title: A new project starts with no peak or clip light from the old one
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T22:44:00Z'
+updated_date: '2026-12-14T02:01:00Z'
 labels:
   - agent:worker
   - bug

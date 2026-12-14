@@ -1,10 +1,10 @@
 ---
 id: TASK-756
 title: Dot repeats an operator of visual mode, as in Vim
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-10T09:23:00Z'
-updated_date: '2026-12-11T21:42:00Z'
+updated_date: '2026-12-14T02:01:00Z'
 labels:
   - agent:worker
   - terminal-first
