@@ -121,19 +121,17 @@ T.test("each row of grab mode holds notes, moves them, and writes one undo step 
   end
 end)
 
---- Rows of the keys of pitch and bend in the variants of the pencil
---- (INSERT and GRAB), each from an empty clip or one note: the keys, the
---- notes after, and whether the note bends.
+--- Rows of the keys of pitch and bend in the variants of the pencil, each
+--- from an empty clip or one note: the keys, the notes after, and the bend
+--- at the end of the note. tests/drawinsert.lua guards the bend of a new
+--- note, and tests/step_input.lua the keys in step input.
 local PITCH = {
   { keys = "ik<Esc>", want = "61 0+0.25" },
   { keys = "i2j<Esc>", want = "58 0+0.25" },
-  { keys = "i<A-k><Esc>", want = "60 0+0.25", bends = 1 },
-  { keys = "i<A-j><Esc>", want = "60 0+0.25", bends = -1 },
-  { notes = ONE, keys = "ak<Esc>", want = "61 0+1" },
   { notes = ONE, keys = "a<A-k><Esc>", want = "60 0+1", bends = 1 },
 }
 
-T.test("k j move the pitch and Alt-k Alt-j bend in insert and grab mode", function()
+T.test("the keys of pitch move a note, and the keys of bend bend it, in each variant of the pencil", function()
   for i, row in ipairs(PITCH) do
     local what = "row " .. i .. ": " .. row.keys
     local clip = clip_with(row.notes)
@@ -147,7 +145,7 @@ T.test("k j move the pitch and Alt-k Alt-j bend in insert and grab mode", functi
   end
 end)
 
-T.test("the title and the key bar of grab mode name the held notes and their keys", function()
+T.test("grab mode shows the held notes in the title, with their keys in the key bar", function()
   clip_with(FOUR)
   T.keys("3a")
   eq(paw.roll_draw.label(), "GRAB C4 and 2 more end  4 steps · 1 beat  3 notes  vel 100", "the title")
