@@ -141,6 +141,9 @@ if ! flock -n 9; then
   exit 2
 fi
 echo "pid $$, started $(date '+%F %T')" > "$SCRATCH/suite.running"
+# A build can start a daemon (the sccache server) that outlives the run:
+# cargo and all it starts get no fd 9, so only this shell holds the lock.
+cargo() { command cargo "$@" 9>&-; }
 paw_ready || exit 1
 out=$SCRATCH/suite.out
 
@@ -288,7 +291,7 @@ if [ -n "$pin" ] && ! command -v taskset > /dev/null; then
   pin=
 fi
 cargo nextest run --cargo-quiet --no-run -p paw-lua-suite || exit 1
-HEAVY_HELD=cargo $pin cargo nextest run --cargo-quiet --no-tests warn -p paw-lua-suite --profile "$profile" ${jobs:+--test-threads "$jobs"}
+HEAVY_HELD=cargo $pin cargo nextest run --cargo-quiet --no-tests warn -p paw-lua-suite --profile "$profile" ${jobs:+--test-threads "$jobs"} 9>&-
 code=$?
 cat "$SCRATCH"/parts/*/suite.out > "$out" 2> /dev/null
 finish "$code"
