@@ -1,10 +1,10 @@
 ---
 id: TASK-719
 title: Derived lanes are worked out in slices of wall time, so a test waits for them
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T13:11:00Z'
-updated_date: '2026-12-08T17:47:00Z'
+updated_date: '2026-12-14T05:50:00Z'
 labels:
   - agent:worker
 milestone: m-24
