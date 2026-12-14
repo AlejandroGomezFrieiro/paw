@@ -376,6 +376,29 @@ test("files: a sound file is heard with gh, and as the cursor rests on it when a
   paw.opt.files_hear = false
 end)
 
+local function timer_count()
+  for _, reg in ipairs(paw.registry.all()) do
+    if reg.kind == "timers" then
+      local n = 0
+      for _ in pairs(reg:entries()) do
+        n = n + 1
+      end
+      return n
+    end
+  end
+end
+
+test("files: a files buffer keeps no timer unless files_hear is on, and the timer goes when it is off", function()
+  start()
+  local none = timer_count()
+  open(root)
+  eq(timer_count(), none, "a files buffer starts no timer")
+  paw.opt.files_hear = true
+  eq(timer_count(), none + 1, "files_hear on starts the watch of the cursor")
+  paw.opt.files_hear = false
+  eq(timer_count(), none, "files_hear off stops it")
+end)
+
 -- The project's media folder ---------------------------------------------------------------
 
 test(

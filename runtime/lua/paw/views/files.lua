@@ -541,11 +541,20 @@ local function follow()
   end
 end
 
---- Start to watch the cursor, when a files buffer exists.
+--- Start to watch the cursor, when `files_hear` is on. With it off, no
+--- timer runs.
 function M.watch()
-  if watching then return end
+  if watching or not paw.opt.files_hear then return end
   watching = paw.every(100, follow)
 end
+
+require("paw.events").on(options.changed, function()
+  if paw.opt.files_hear then return M.watch() end
+  if heard.playing then paw.audition.stop() end
+  heard.path, heard.playing = nil, nil
+  paw.cancel(watching)
+  watching = nil
+end, { names = { "files_hear" } })
 
 -- The kinds ----------------------------------------------------------------------------
 

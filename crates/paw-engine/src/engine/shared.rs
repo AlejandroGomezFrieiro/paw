@@ -171,6 +171,15 @@ impl Shared {
         }
     }
 
+    /// Put the meter of `slot` at rest, for a part that leaves it. The next
+    /// part in the slot shows no level of the old one before its first block.
+    pub(super) fn rest_part_readings(&self, slot: PartSlot) {
+        if let Some(meter) = self.meters.get(slot.index()) {
+            meter[0].store(0.0, Relaxed);
+            meter[1].store(0.0, Relaxed);
+        }
+    }
+
     /// The loudness of the output of the device in `slot` in LUFS: the
     /// short-term loudness of EBU R 128, over about the last 3 s.
     pub fn device_loudness(&self, slot: DeviceSlot) -> f32 {

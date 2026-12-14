@@ -1,13 +1,8 @@
 # The parts that run in a paw of their own when tests/tools/suite.sh runs
-# every test (PAW_TEST_GROUPS=1). Each took 3 s or more in a run of the
-# suite. The other parts run in groups that share one paw: the start of a
-# paw costs about 1.6 s. A part also runs alone when it changes the start
-# state of the paw as its file loads (tests/guides_record.lua starts the
-# engine with a test input), or when it leaves a state that the leak check
-# does not see (tests/roll_scene.lua leaves the row of tools of the roll
-# shown, and tests/kernel_calls.lua counts the frames that a key draws,
-# which depend on the frame before). tests/harness/src/lib.rs reads this
-# file.
+# every test. Each took 3 s or more in a run of the suite. The other parts
+# run in groups that share one paw: the start of a paw costs about 1.6 s. A
+# part that depends on the part before it is a defect: fix it, and do not
+# list it here. tests/harness/src/lib.rs reads this file.
 extensions/articulations/
 extensions/chainlsp/
 extensions/columnplus/
@@ -36,7 +31,6 @@ tests/clip_overrides.lua
 tests/cmdline_rules.lua
 tests/core.lua
 tests/derived.lua
-tests/derived_lanes.lua
 tests/device_graph_keys.lua
 tests/export.lua
 tests/export_sound.lua
@@ -48,18 +42,15 @@ tests/flow.lua
 tests/folds.lua
 tests/fx.lua
 tests/graph_text.lua
-tests/graph_view.lua
 tests/guides.lua
 tests/guides_howto.lua
 tests/guides_projects.lua
-tests/guides_record.lua
 tests/guides_render.lua
 tests/guides_screen.lua
 tests/guides_trouble.lua
 tests/heads.lua
 tests/help.lua
 tests/help_owners.lua
-tests/kernel_calls.lua
 tests/keys_constitution.lua
 tests/lane_rows.lua
 tests/leader_hints.lua
@@ -83,8 +74,6 @@ tests/plugins.lua
 tests/project_folder.lua
 tests/record_mix.lua
 tests/robust.lua
-tests/roll_paint.lua
-tests/roll_scene.lua
 tests/roll_takes.lua
 tests/roll_ux.lua
 tests/roughedges.lua

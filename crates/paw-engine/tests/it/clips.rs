@@ -134,6 +134,22 @@ fn replacing_a_parts_clips_stops_its_own_notes() {
     assert!(handle.shared.meter(PartSlot(1)).0 > 0.01, "part 1 plays on");
 }
 
+#[test]
+fn a_part_that_is_removed_leaves_no_level_in_its_slot() {
+    let (mut edited, mut handle) = engine(true);
+    run(&mut edited, 50);
+    assert!(handle.shared.meter(PartSlot(2)).0 > 0.01, "part 2 sounds at first");
+    let entry = |slot| SchedEntry::new(slot, PartSlot::MASTER);
+    let entries = vec![entry(PartSlot(1)), SchedEntry::new(PartSlot::MASTER, PartSlot::NONE)];
+    send(&mut handle, Msg::SetSchedule(Box::new(Schedule::new(entries, 0))));
+    send(&mut handle, Msg::RemovePart { slot: PartSlot(2) });
+    assert_eq!(
+        handle.shared.meter(PartSlot(2)),
+        (0.0, 0.0),
+        "the slot of the removed part, before the engine takes the message"
+    );
+}
+
 /// A part whose clips were just replaced must not stop and restart its
 /// notes a block into playback: the note-on at the very start arrives once.
 #[test]

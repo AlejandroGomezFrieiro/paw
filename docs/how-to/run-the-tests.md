@@ -27,14 +27,15 @@ bundled extensions or the manual. GitHub release builds use Nix instead.
 **Extended tests** runs every night, and you can start it with **Run
 workflow**. It runs these jobs:
 
-- The Lua suite on a release build, with the tests of every tier, one
-  part at a time, and 2 parts at a time in the order of a seed. If the
-  shuffled run fails, read `shuffle-seed.txt` in the artifact for that
-  job, check out the run's commit and run
+- The Lua suite on a release build, with the tests of every tier, in
+  three runs. The first gives each part a paw of its own and runs one
+  part at a time. The second runs 2 parts at a time in the order of a
+  seed, with the small parts in groups that share a paw. The third runs
+  in the order of the seed with a paw for each part. If a shuffled run
+  fails, read `shuffle-seed.txt` in the artifact for that job, check out
+  the run's commit and run
   `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release --tier all -j 2 --shuffle <seed>`.
-- The same suite with the small parts in groups (`PAW_TEST_GROUPS=1`). A
-  failure there names a test file that depends on the part before it, and
-  the workflow still passes.
+  For the third run, set `PAW_TEST_GROUPS=0` too.
 - Every Rust test except those of the paused window, with the ignored
   tests of the release and hardware tiers
   (`cargo nextest run --run-ignored all`). The quarantined tests and the
@@ -174,11 +175,10 @@ words: `tests/tools/suite.sh -j 1` runs the parts one after the other.
 The `plugins` run works the same way. Each part also gets the plugin
 folders of the dev shell, and paw scans them when it starts.
 
-Each part runs in a paw of its own by default. To make a run of all the
-tests faster, set `PAW_TEST_GROUPS=1`, and the small parts share a paw,
+A run of all the tests puts the small parts in groups that share a paw,
 because the start of a paw takes about 1.6 seconds and the tests of a
-small part take less than a second. Groups are opt-in until the test files
-that depend on the part before them are fixed.
+small part take less than a second. To give each part a paw of its own,
+set `PAW_TEST_GROUPS=0`.
 
 In a run with groups, the parts in `tests/harness/alone.txt` run in a paw of
 their own, and the other parts run in groups of up to 8, in the order of
@@ -188,7 +188,9 @@ tests changed and checks for leaks, as it does at the end of a part, and
 group. The name of a group in the report of nextest lists its parts. When
 a part of a group takes 3 seconds or more, the suite says
 `SLOW IN A GROUP` at the end: add that part to `tests/harness/alone.txt`.
-A run with `only` runs each part alone.
+A run with `only` runs each part alone. A part that fails only in a group
+depends on a part before it: fix the cause, and do not add it to
+`tests/harness/alone.txt`, which lists slow parts only.
 
 The profiles `lua` and `lua-one` of `.config/nextest.toml` hold these
 numbers, and the test group `lua` lets no more than four parts run at a
@@ -406,9 +408,9 @@ below keep a test independent of the tests that ran before it:
   test itself, and not in a test before it.
 - Put back with `T.after` what the test changes outside the project, for
   example the MIDI test ports or the audio engine.
-- A file that changes the start state of the paw as it loads, for example
-  with an engine restart, puts the state back, or it is listed in
-  `tests/harness/alone.txt`. To check a test file for order, run the
+- A file does not change the start state of the paw as it loads, for
+  example with an engine restart. Start the engine in the tests that need
+  it, and put the state back. To check a test file for order, run the
   suite shuffled on 4 cores: `PAW_SUITE_CPUS=0-3 tests/tools/suite.sh -j 2 --shuffle`.
 
 ## Make the suite smaller without hiding tests

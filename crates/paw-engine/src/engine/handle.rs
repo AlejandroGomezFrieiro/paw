@@ -95,8 +95,10 @@ impl EngineHandle {
     }
 
     fn rest_readings_of_removal(&self, msg: &Msg) {
-        if let Msg::RemoveDevice { slot } = msg {
-            self.shared.rest_device_readings(*slot);
+        match msg {
+            Msg::RemoveDevice { slot } => self.shared.rest_device_readings(*slot),
+            Msg::RemovePart { slot } => self.shared.rest_part_readings(*slot),
+            _ => {}
         }
     }
 
