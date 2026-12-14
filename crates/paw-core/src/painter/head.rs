@@ -179,6 +179,9 @@ impl Class {
 }
 
 /// A volume in dB as few cells as it can: `-4.0`, `-inf`, `+2.5`.
+/// The volume of a part that nothing moved, as [`db_text`] writes it.
+const DEFAULT_VOLUME: &str = "0.0";
+
 fn db_text(db: f64) -> String {
     if db <= -100.0 {
         "-inf".to_string()
@@ -365,6 +368,13 @@ impl Head<'_> {
         if self.class == Class::Narrow { 1 } else { 2 }
     }
 
+    /// Whether the head draws a piece whose value is `set`: a switch that
+    /// is off and a value at its default show only on the row of the
+    /// cursor, so that the other rows show only what is set.
+    fn shows(&self, set: bool) -> bool {
+        set || self.selected
+    }
+
     fn chip_gap(&self) -> i32 {
         i32::from(self.class == Class::Wide)
     }
@@ -514,7 +524,9 @@ impl Head<'_> {
             }
             Piece::Volume => {
                 let volume = db_text(facts.volume);
-                canvas.text(area, x, y, &volume, "PartInfo");
+                if self.shows(volume != DEFAULT_VOLUME) {
+                    canvas.text(area, x, y, &volume, "PartInfo");
+                }
                 len(&volume)
             }
             Piece::Automation => self.automation(canvas, x, y),
@@ -530,15 +542,19 @@ impl Head<'_> {
                     let style = if on { flag.style() } else { "FlagOff" };
                     let cx = x + len_of(i) * (1 + gap);
                     let letter = if some { flag.letter().to_lowercase() } else { flag.letter().to_owned() };
-                    canvas.text(area.sub(cx, y, 1, 1), 0, 0, &letter, style);
+                    if self.shows(on) {
+                        canvas.text(area.sub(cx, y, 1, 1), 0, 0, &letter, style);
+                    }
                     self.hit(cx, y, 1, (*flag).into());
                 }
                 let n = len_of(list.len());
                 if n > 0 { n + gap * (n - 1) } else { 0 }
             }
             Piece::InputButton => {
-                let style = if facts.input == Inputs::Audio { "Input" } else { "PartIndex" };
-                canvas.text(area.sub(x, y, 2, 1), 0, 0, &fit("in", 2, &look.ellipsis), style);
+                let lit = facts.input == Inputs::Audio;
+                if self.shows(lit) {
+                    canvas.text(area.sub(x, y, 2, 1), 0, 0, &fit("in", 2, &look.ellipsis), if lit { "Input" } else { "PartIndex" });
+                }
                 self.hit(x, y, 2, Gesture::Input);
                 2
             }
@@ -609,7 +625,9 @@ impl Head<'_> {
             self.meter = Some(Rect { x, y, w: at - 1 - x, h: 1 });
             self.hit(x, y, at - x, Gesture::Volume);
         }
-        canvas.text(self.area, at, y, &volume, if self.selected { "Bright" } else { "PartInfo" });
+        if self.shows(volume != DEFAULT_VOLUME) {
+            canvas.text(self.area, at, y, &volume, if self.selected { "Bright" } else { "PartInfo" });
+        }
         self.hit(at, y, len(&volume), Gesture::Peak);
         w
     }
@@ -629,7 +647,9 @@ impl Head<'_> {
         let mut at = x;
         if !(narrow && pan == "C") {
             let knob = area.sub(at, y, len(&pan).max(3), 1);
-            canvas.text(knob, 0, 0, &fit(&pan, knob.w, &look.ellipsis), if pan == "C" { "PartIndex" } else { "PartInfo" });
+            if self.shows(pan != "C") {
+                canvas.text(knob, 0, 0, &fit(&pan, knob.w, &look.ellipsis), if pan == "C" { "PartIndex" } else { "PartInfo" });
+            }
             self.hit(at, y, 4, Gesture::Pan);
             at += if narrow { len(&pan) + 1 } else { (len(&pan) + 1).max(4) };
         }

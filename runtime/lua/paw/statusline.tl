@@ -414,7 +414,14 @@ M.status = {components = components, component = define}
 -- (`n`, `i`, `x`, `o`, `c`); a section's group is what a component that
 -- gives only text is drawn in.
 M.themes.default = {
-  mode = {n = "StatusMode", i = "StatusInsert", x = "StatusVisual", o = "StatusPending", c = "StatusCommand"},
+  mode = {
+    n = "StatusMode",
+    i = "StatusInsert",
+    x = "StatusVisual",
+    o = "StatusPending",
+    c = "StatusCommand",
+    REC = "StatusModeRec",
+  },
   a = "StatusLine",
   b = "StatusLine",
   c = "StatusLine",
@@ -481,15 +488,22 @@ local function insert_variant(): string, string
   end
 end
 
+--- The modes whose pill reads `REC` while paw records: the others last
+--- for a few keys, and their pill says what the next key does.
+local records_over: {string: boolean} = {n = true, i = true}
+
 --- The name of `mode` (the mode of the seat with the keys when nil) as
 --- the mode pill and the frontend state (`Modal.name`) show it, and its
---- short name for a screen under 80 columns. In insert mode it is the
---- name of the variant that the view with the keys gives, else `INSERT`.
+--- short name for a screen under 80 columns. While paw records, normal
+--- and insert mode are `REC`. In insert mode it is the name of the
+--- variant that the view with the keys gives, else `INSERT`.
 function M.mode_name(mode?: string): string, string
   mode = mode or paw.keymap.shown_mode()
   local name: string
   local brief: string
-  if mode == "i" then
+  if records_over[mode] and paw.ui.transport().recording then
+    return "REC", "REC"
+  elseif mode == "i" then
     name, brief = insert_variant()
   elseif mode == "x" then
     name = visual[paw.selection.shape() or ""]
@@ -591,7 +605,7 @@ spec(
       if (t.count_in or 0) > 0 then
         on[#on + 1] = {"count " .. t.count_in, "StatusOn"}
       end
-      if t.recording then
+      if t.recording and M.mode_name() ~= "REC" then
         on[#on + 1] = {"rec", "StatusRec"}
       end
       if t.write then

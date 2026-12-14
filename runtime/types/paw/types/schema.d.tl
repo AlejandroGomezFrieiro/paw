@@ -614,6 +614,7 @@ local record schema
     input: boolean
     master: boolean
     part: integer
+    silent: boolean
     stamp: integer
   end
 

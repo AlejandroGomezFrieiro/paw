@@ -314,6 +314,9 @@ local function build(): Groups
     TitleBarFocus = {fg = c.bg, bg = c.accent, cue = {fg = c.accent, reverse = true}},
     TitleBarNameFocus = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     TitleBarMark = {fg = c.line_hi, bg = alt},
+    -- The bar of a view inside the focused panel (the inspector under
+    -- the devices view): the panel's title is amber, this bar is lit.
+    TitleBarSel = {fg = c.bright, bg = c.sel, cue = {bold = true, underline = true}},
     TitleBarMarkFocus = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     TitleBarFaint = {fg = c.faint, bg = alt},
     FloatFooter = {fg = c.dim, bg = c.bg},
@@ -342,7 +345,12 @@ local function build(): Groups
     RulerCornerLabel = {fg = c.faint, bg = alt},
     -- The window bar in the ruler's left cells: where the window is.
     RulerWhere = {fg = c.bright, bg = alt, bold = true},
+    -- Where the window is, while the arrange view has the keys and shares
+    -- the tab: the amber title of the focused window.
+    RulerWhereFocus = {fg = c.accent, bg = alt, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     RulerPlayhead = {fg = c.accent, bg = alt, bold = true},
+    -- The playhead while paw records: red, as the mode pill.
+    RulerPlayheadRec = {fg = c.red, bg = alt, bold = true, cue = {fg = c.red, bold = true, reverse = true}},
     Ruler2 = {fg = c.faint, bg = c.bg},
     -- Marks and regions, under the ruler's bar numbers: a row for each
     -- level of regions (paw/regions.tl), the marks (paw/marks.tl) on the
@@ -406,12 +414,18 @@ local function build(): Groups
     Playhead = {fg = c.accent},
     PlayheadClip = {fg = c.accent},
     PlayheadShade = {bg = c.playhead_clip}, -- a column that keeps its cells (a clip's body, the drum grid)
+    PlayheadRec = {fg = c.red},
+    PlayheadRecClip = {fg = c.red},
+    PlayheadRecShade = {bg = c.punch_ruler},
     Cursor = {bg = c.normal, fg = c.bg, cue = {fg = c.normal, bold = true, underline = true, reverse = true}},
     CursorVisual = {bg = c.visual, fg = c.bg, cue = {fg = c.visual, bold = true, underline = true, reverse = true}},
     -- The cursor off the grid (after `w` to the end of a take that ends
     -- between two lines): one column, amber; `h` or `l` put it on a line.
     CursorOff = {bg = c.accent, fg = c.bg, cue = {fg = c.accent, bold = true, underline = true, reverse = true}},
     CursorTail = {bg = c.cursor_tail, cue = {underline = true}},
+    -- The cursor of a window that does not have the keys: a line under
+    -- its cells, with no fill.
+    CursorHollow = {underline = true, cue = {underline = true}},
     Visual = {bg = c.visual_bg, fg = c.bright, cue = {fg = c.visual, reverse = true}},
     VisualPrimary = {
       bg = c.visual_primary, fg = c.bright, bold = true, cue = {fg = c.visual, bold = true, reverse = true}
@@ -458,6 +472,7 @@ local function build(): Groups
     StatusInsert = {fg = c.bg, bg = c.insert, bold = true, cue = {fg = c.insert, bold = true, reverse = true}},
     StatusPending = {fg = c.bg, bg = c.solo, bold = true, cue = {fg = c.solo, bold = true, reverse = true}},
     StatusCommand = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
+    StatusModeRec = {fg = c.bg, bg = c.red, bold = true, cue = {fg = c.red, bold = true, reverse = true}},
     StatusMacro = {fg = c.red, bg = alt, bold = true},
     StatusPlay = {fg = c.insert, bg = alt, bold = true},
     StatusStop = {fg = c.dim, bg = alt},

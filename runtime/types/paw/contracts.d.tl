@@ -212,6 +212,7 @@ local record contracts
     spans_at: function(x: integer): {PlayheadSpan}
     jumps: {{number, number, number}}
     cap: boolean
+    recording: boolean
   end
 
 

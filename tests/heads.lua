@@ -1628,3 +1628,92 @@ test(
     eq({ declined_now(), shown("two") }, { nil, 0 }, "the heads of paw come back")
   end
 )
+
+--- A dense song at 1 column a beat: ten parts with clips of notes over 64
+--- beats, two of them set off their defaults, one muted, one with a solo,
+--- one armed, and the cursor on Bass.
+local function dense_song()
+  fresh()
+  paw.cmd("view.only")
+  paw.ui.views:get("arrange").scroll = 0
+  paw.opt.part_height, paw.opt.zoom = 2, 1
+  local parts = {}
+  for _, name in ipairs({ "Kick", "Snare", "Hats", "Bass", "Keys", "Pad", "Lead", "Vox", "Gtr", "FX" }) do
+    local part = paw.add_part({ name = name })
+    parts[name] = part
+    for start = 0, 48, 16 do
+      part:add_clip({
+        name = name:lower(),
+        start = start,
+        length = 16,
+        notes = { { pitch = 60, start = 0, length = 2 } },
+      })
+    end
+  end
+  parts.Keys.volume, parts.Gtr.pan = -6, 0.4
+  parts.Pad.mute, parts.Lead.solo, parts.Vox.armed = true, true, true
+  paw.cursor.set_part(parts.Bass)
+  paw.flush()
+  return parts
+end
+
+test("on a dense song, a head shows off switches and default values only on the cursor row", function()
+  dense_song()
+  expect_screen("dense_187", 187, 56)
+end)
+
+--- The background of the first letter of the clip named `name` on a
+--- screen of 120 by 20, or nil where no clip has the name.
+local function clip_ground(name)
+  local frame = paw.api.ui_frame_snapshot(120, 20)
+  for _, line in ipairs(frame.cells) do
+    local text, grounds = {}, {}
+    for ch, bg in line:gmatch("Cell { ch: '(.-)', fg: .-, bg: (.-), attrs: %d+ }") do
+      text[#text + 1], grounds[#grounds + 1] = ch, bg
+    end
+    local at = table.concat(text):find(name, 1, true)
+    if at then return grounds[at] end
+  end
+end
+
+test("the clips of a part that the mix silences are faint as M, s and u change it", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.part_height, paw.opt.zoom = 2, 2
+  local parts = {}
+  for _, name in ipairs({ "Keys", "Bass", "Pad" }) do
+    parts[name] = paw.add_part({ name = name })
+    parts[name]:add_clip({
+      name = "q" .. name,
+      start = 0,
+      length = 16,
+      notes = { { pitch = 60, start = 0, length = 1 } },
+    })
+  end
+  paw.cursor.set_beat(30)
+  paw.flush()
+  T.keys("<Esc><Esc>")
+  local plain = {}
+  for name in pairs(parts) do
+    plain[name] = clip_ground("q" .. name)
+  end
+  local function faint()
+    local out = {}
+    for _, name in ipairs({ "Keys", "Bass", "Pad" }) do
+      out[#out + 1] = clip_ground("q" .. name) ~= plain[name] and name or nil
+    end
+    return table.concat(out, " ")
+  end
+  local rows = {
+    { "Keys", "M", "Keys" },
+    { "Bass", "s", "Keys Pad" },
+    { "Bass", "u", "Keys" },
+    { "Keys", "u", "" },
+  }
+  for _, row in ipairs(rows) do
+    paw.cursor.set_part(parts[row[1]])
+    paw.cursor.set_beat(30)
+    T.keys(row[2])
+    eq(faint(), row[3], row[2] .. " on " .. row[1] .. ": the parts whose clips are faint")
+  end
+end)

@@ -721,6 +721,9 @@ local record schema
     input: boolean
     master: boolean
     part: integer
+    --- True when the part is silent in the mix: muted, or left quiet by a
+    --- solo elsewhere.
+    silent: boolean
     --- A number that changes when a clip comes into the stretch or goes
     --- out of it, or when a clip there changes in a field that
     --- `clip_list` gives.

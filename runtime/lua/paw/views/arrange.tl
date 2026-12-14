@@ -157,6 +157,9 @@ local record Arrange is contracts.ArrangeView
   --- Why the painter of the kernel did not draw the rows of the window
   --- last drawn, nil when it drew them.
   kernel_declined: string
+  --- The window drawn last has the keys: its cursor is filled. The cursor
+  --- of a window without the keys is hollow.
+  focused: boolean
   --- The frame of the window drawn last, when a move of the cursor alone
   --- can draw on it (`view:moved`).
   moves: Frame
@@ -591,13 +594,29 @@ local function shows_beats(ax: Axis): boolean
   return ax:cells(1) >= 4
 end
 
+--- The style of the cursor of the window drawn now: in the color of the
+--- mode where the window has the keys, else hollow.
+local function cursor_style(): string
+  if not view.focused then
+    return "CursorHollow"
+  end
+  local mode = paw.keymap.mode
+  return mode == "x" and "CursorVisual" or mode == "i" and "InsertCursor" or "Cursor"
+end
+
+--- The style of the cursor on a fold: visual or hollow as the cursor,
+--- else `Cursor` in each mode.
+local function fold_cursor_style(): string
+  local style = cursor_style()
+  return (style == "CursorVisual" or style == "CursorHollow") and style or "Cursor"
+end
+
 --- The cursor's cells at `beat`: its first column, how many, and its
 --- style. On the grid, the cells of its grid cell, up to the next line.
 --- Off the grid, the one column that holds it, in `CursorOff`, so that it
 --- never covers two cells of the ruler.
 local function cursor_cells(ax: Axis, beat: number): integer, integer, string, number
-  local mode = paw.keymap.mode
-  local style = mode == "x" and "CursorVisual" or mode == "i" and "InsertCursor" or "Cursor"
+  local style = cursor_style()
   local t = timegrid.tick(beat)
   if motion.off(t) then
     return ax:x_of(beat), 1, style == "Cursor" and "CursorOff" or style, nil
@@ -787,6 +806,7 @@ end
 local record KeptRow
   ground: RowGround
   stamp: integer
+  silent: boolean
   spans: {Span}
   pieces: {KeptPiece}
 end
@@ -1153,7 +1173,13 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
     keep_key = "arrange:row:" .. r.part .. ":" .. buf.x .. ":" .. buf.y
     ground = row_ground(self, buf, row, o.hue, o.marks, o.loop, colour, scope_from, scope_to)
     local was = kept_rows[keep_key]
-    if was and was.stamp == r.stamp and same_ground(was.ground, ground) and buf:put_kept(keep_key, 0, y, w, height) then
+    if
+      was
+      and was.stamp == r.stamp
+      and was.silent == r.silent
+      and same_ground(was.ground, ground)
+      and buf:put_kept(keep_key, 0, y, w, height)
+    then
       if painted then
         paint_layers(was.pieces)
       end
@@ -1186,7 +1212,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
   end
   for _, s in ipairs(shown) do
     local clip = s.clip
-    local kind = clip.muted and "_off" or clip.id == o.cursor_clip and "_cur" or ""
+    local kind = clip.muted and "_off" or clip.id == o.cursor_clip and "_cur" or r.silent and "_off" or ""
     local props = view.clip_props(clip, colour, o.hue, kind, ax, s.v, o.chosen[clip.id], s.from, s.to)
     if s.k > 1 then
       props.key = props.key .. ":" .. s.k
@@ -1248,7 +1274,7 @@ local function part_lane(self: Arrange, buf: Buf, row: Row, r: types.ArrangeRow,
   end
   if keep_key then
     buf:keep(keep_key, 0, y, w, height)
-    kept_rows[keep_key] = {ground = ground, stamp = r.stamp, spans = spans, pieces = pieces}
+    kept_rows[keep_key] = {ground = ground, stamp = r.stamp, silent = r.silent, spans = spans, pieces = pieces}
     if painted then
       paint_layers(pieces)
     end
@@ -1479,8 +1505,8 @@ function view:draw_tempo_row(headers: Buf, timeline: Buf, y: integer, lines: {Gr
       color = require("paw.theme").palette.accent,
     }
   )
-  local x, cw, cursor_style = cursor_cells(ax, beat)
-  timeline:fill(x, y, cw, 1, nil, cursor_style)
+  local x, cw, style = cursor_cells(ax, beat)
+  timeline:fill(x, y, cw, 1, nil, style)
 end
 
 -- The tempo lane is the ruler's row `tempo`: two lines while it is shown,
@@ -1936,10 +1962,12 @@ end
 --- none) and where the cursor is in it, at `beat` of the window's time
 --- (`cur 1.2 @9.2`, nothing when the cursor is outside that time). With
 --- one row of ruler, both on it: `Verse 1.2 @9.2`, as the status line.
+--- The place is amber while the window has the keys and shares the tab.
 local function window_bar(buf: Buf, hw: integer, two_rows: boolean, beat: number)
   if hw < 12 then
     return
   end
+  local where = view.focused and #paw.layout.windows(paw.ui.layout) > 1 and "RulerWhereFocus" or "RulerWhere"
   local room = hw - 2
   local path = paw.scope.where()
   -- Off the grid, the hundredths too: `Song 2.2.31`.
@@ -1947,13 +1975,13 @@ local function window_bar(buf: Buf, hw: integer, two_rows: boolean, beat: number
   if not two_rows then
     local after = place and (" " .. place) or ""
     local fitted = fit_path(path, math.max(1, room - api.str_width(after)))
-    local x = 1 + buf:text(1, 0, fitted, "RulerWhere")
+    local x = 1 + buf:text(1, 0, fitted, where)
     if api.str_width(fitted .. after) <= room then
       buf:text(x, 0, after, "RulerCorner")
     end
     return
   end
-  buf:text(1, 0, fit_path(path, room), "RulerWhere")
+  buf:text(1, 0, fit_path(path, room), where)
   if not place then
     return
   end
@@ -2079,7 +2107,7 @@ local function cursor_cell(self: Arrange, F: Frame, y: integer, h: integer)
   local x, cw, style = cursor_cells(F.ax, F.cursor_beat)
   self.caret = {x = F.lanes.x + math.max(0, x), y = F.lanes.y + y, w = cw, h = 1}
   F.lanes:fill(x, y, cw, 1, nil, style)
-  if h > 1 then
+  if h > 1 and style ~= "CursorHollow" then
     F.lanes:fill(x, y + 1, cw, h - 1, nil, "CursorTail")
   end
 end
@@ -2509,7 +2537,7 @@ local function draw_rows(self: Arrange, F: Frame)
   end
   recording(self, t)
   self.caret = nil
-  local cursor_clip = paw.cursor.clip()
+  local cursor_clip = self.focused and paw.cursor.clip() or nil
   local set = paw.ui.focused == "arrange" and selections.get()
   local chosen: {integer: string} = {}
   if set and set.kind == "clip" then
@@ -2742,7 +2770,7 @@ local function draw_time_folds(F: Frame)
       if cursor.beat >= s.from - 1e-9 and cursor.beat < s.to - 1e-9 and not songmaster.is(F.cursor_part) then
         for _, row in ipairs(L.rows) do
           if row.kind == "part" and row.id == F.cursor_part then
-            F.lanes:fill(x0, row.y, s.cells, 1, nil, paw.keymap.mode == "x" and "CursorVisual" or "Cursor")
+            F.lanes:fill(x0, row.y, s.cells, 1, nil, fold_cursor_style())
           end
         end
       end
@@ -2840,7 +2868,7 @@ local function draw_block_folds(F: Frame)
         local beat = F.cursor_beat
         local here = beat and beat >= f.from - 1e-9 and beat < f.to - 1e-9
         if here and member[F.cursor_part] then
-          F.lanes:fill(x0, top, x1 - x0, 1, nil, paw.keymap.mode == "x" and "CursorVisual" or "Cursor")
+          F.lanes:fill(x0, top, x1 - x0, 1, nil, fold_cursor_style())
         end
       end
     end
@@ -3049,6 +3077,7 @@ local function draw_playhead(self: Arrange, F: Frame)
     spans = spans_at(ax:x_of(F.here(t.position))),
     spans_at = spans_at,
     cap = false,
+    recording = t.recording or nil,
     bind = "position",
   }
   F.buf:mark("playhead", L.hw, 0, L.tw, L.master.y, playhead)
@@ -3097,6 +3126,7 @@ local function rows_stay(self: Arrange, F: Frame): boolean
 end
 
 function view:render(buf: Buf, ctx: contracts.RenderContext)
+  self.focused = ctx.focused ~= false
   local w, h = buf.width, buf.height
   local zoom = paw.opt.zoom
   local L = self:layout(w, h, ctx)
@@ -3229,6 +3259,7 @@ end
 function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
   local F = self.moves
   self.moves = nil
+  self.focused = ctx.focused ~= false
   local win = ctx.win and ctx.win.id
   if not F or F.buf ~= buf or F.window ~= win or self.comp or not moves_alone(self, F) then
     return false

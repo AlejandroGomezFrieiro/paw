@@ -132,7 +132,8 @@ end
 --- drawn `width` beats wide), `from` is a place in the view's beats, and
 --- the playhead waits on a fold's column while the song plays through it.
 --- `cap` false places the cap with the spans, for a view whose ruler has
---- a label at the playhead's column (paw/views/arrange.tl).
+--- a label at the playhead's column (paw/views/arrange.tl). `recording`
+--- draws each piece in its red form (`paw.draw.playhead_style`).
 role("playhead", {
   props = {
     at = "beat",
@@ -143,6 +144,7 @@ role("playhead", {
     spans = "list",
     jumps = "list",
     cap = "boolean",
+    recording = "boolean",
   },
   bound = { "at" },
   cells = function(buf, p)
@@ -150,15 +152,16 @@ role("playhead", {
     local x = playhead_column(buf, p)
     if not x then return end
     local spans = p.spans_at and p.spans_at(x) or p.spans
+    local style_of = paw.draw.playhead_style
     if spans then
       for _, s in ipairs(spans) do
-        buf:fill(x, s[1], 1, s[2], s[4] ~= false and (s[4] or g.playhead) or nil, s[3])
+        buf:fill(x, s[1], 1, s[2], s[4] ~= false and (s[4] or g.playhead) or nil, style_of(s[3], p.recording))
       end
     else
-      buf:fill(x, 1, 1, buf.height - 1, g.playhead, "Playhead")
+      buf:fill(x, 1, 1, buf.height - 1, g.playhead, style_of("Playhead", p.recording))
     end
     if p.cap ~= false then
-      local cap, style = paw.draw.playhead_cap()
+      local cap, style = paw.draw.playhead_cap(p.recording)
       buf:text(x, 0, cap, style)
     end
   end,
