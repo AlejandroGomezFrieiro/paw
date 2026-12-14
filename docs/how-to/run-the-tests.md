@@ -27,15 +27,14 @@ bundled extensions or the manual. GitHub release builds use Nix instead.
 **Extended tests** runs every night, and you can start it with **Run
 workflow**. It runs these jobs:
 
-- The Lua suite on a release build, with the tests of every tier, in
-  three runs. The first gives each part a paw of its own and runs one
-  part at a time. The second runs 2 parts at a time in the order of a
-  seed, with the small parts in groups that share a paw. The third runs
-  in the order of the seed with a paw for each part. If a shuffled run
-  fails, read `shuffle-seed.txt` in the artifact for that job, check out
-  the run's commit and run
+- The Lua suite on a release build, with the tests of every tier, one
+  part at a time, and 2 parts at a time in the order of a seed. If the
+  shuffled run fails, read `shuffle-seed.txt` in the artifact for that
+  job, check out the run's commit and run
   `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release --tier all -j 2 --shuffle <seed>`.
-  For the third run, set `PAW_TEST_GROUPS=0` too.
+- The same suite in the order of a seed, with the small parts in groups
+  (`PAW_TEST_GROUPS=1`). A failure there names a test file that depends on
+  the part before it. The job fails like the others.
 - Every Rust test except those of the paused window, with the ignored
   tests of the release and hardware tiers
   (`cargo nextest run --run-ignored all`). The quarantined tests and the
@@ -175,10 +174,11 @@ words: `tests/tools/suite.sh -j 1` runs the parts one after the other.
 The `plugins` run works the same way. Each part also gets the plugin
 folders of the dev shell, and paw scans them when it starts.
 
-A run of all the tests puts the small parts in groups that share a paw,
-because the start of a paw takes about 1.6 seconds and the tests of a
-small part take less than a second. To give each part a paw of its own,
-set `PAW_TEST_GROUPS=0`.
+Each part runs in a paw of its own by default. Set `PAW_TEST_GROUPS=1`,
+and the small parts share a paw, because the start of a paw takes about
+1.6 seconds and the tests of a small part take less than a second. Groups
+are off by default until a measure on an idle machine shows that they make
+the run faster.
 
 In a run with groups, the parts in `tests/harness/alone.txt` run in a paw of
 their own, and the other parts run in groups of up to 8, in the order of

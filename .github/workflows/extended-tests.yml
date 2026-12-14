@@ -17,10 +17,10 @@ env:
 jobs:
   # The release build, with the tests of every tier (window and release).
   # CI runs the dev build on each push (ci.yml), with no tier. The pass
-  # `shuffle` runs 2 parts at a time in a new order, and the small parts
-  # share a paw in groups (the default). The pass `serial` gives each part a
-  # paw of its own and runs one part at a time. The pass `ungrouped` runs
-  # in the new order with a paw for each part.
+  # `serial` runs one part at a time, and the pass `shuffle` runs 2 parts at
+  # a time in a new order. The pass `grouped` also shuffles, and puts the
+  # small parts in groups that share a paw (PAW_TEST_GROUPS=1): it guards
+  # that no test file depends on the part before it.
   lua:
     name: Lua suite (release, ${{ matrix.order }})
     runs-on: ubuntu-24.04
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: [serial, shuffle, ungrouped]
+        order: [serial, shuffle, grouped]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -54,8 +54,8 @@ jobs:
             printf '%s\n' "$SEED" > shuffle-seed.txt
             args=(--tier all -j 2 --shuffle "$SEED")
           fi
-          if [[ "$ORDER" != shuffle ]]; then
-            export PAW_TEST_GROUPS=0
+          if [[ "$ORDER" == grouped ]]; then
+            export PAW_TEST_GROUPS=1
           fi
           nix develop -c sh tools/ci-lua.sh release "${args[@]}"
       # upload-artifact v6
