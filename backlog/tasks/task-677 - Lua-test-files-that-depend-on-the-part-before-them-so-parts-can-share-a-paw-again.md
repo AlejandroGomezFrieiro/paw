@@ -3,9 +3,10 @@ id: TASK-677
 title: >-
   Lua test files that depend on the part before them, so parts can share a paw
   again
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T17:30:00Z'
+updated_date: '2026-12-14T05:00:00Z'
 labels:
   - agent:worker
 milestone: m-24
