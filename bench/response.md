@@ -91,15 +91,18 @@ program draws.
 ## How to run it
 
 1. Build the release paw: `bench/build.sh`.
-2. Run the whole baseline: `bench/response.sh <name>`. It runs three runs
-   of each part, on the cores and under the lock of `profile/run.sh`.
+2. Run the whole baseline: `bench/response.sh <name>`. It runs `keys` and
+   `cost` three times on three setups: the large song and the small song
+   with a fast terminal, and the large song with a slow terminal. It runs
+   on the cores and under the lock of `profile/run.sh`.
    The raw results go to `bench/results/<name>.jsonl`, and the tables go
    to `bench/results/<name>.md`.
 
 To run one part, use the script directly:
 
 ```sh
-bench/profile/run.sh ../profile/response.py keys --song small --samples 50
+flock /tmp/claude-1000/paw-measure.lock taskset -c 16-23 \
+  python3 bench/profile/response.py keys --song small --samples 50
 ```
 
 | Option | Effect |
