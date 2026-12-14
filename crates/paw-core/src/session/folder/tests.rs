@@ -399,6 +399,20 @@ fn chains() -> Project {
     doc.project
 }
 
+/// The node ids of the linked rack instance in part 2, in the chain order.
+fn instance_ids(project: &Project) -> Vec<u64> {
+    let chain = project.parts[1].chain().expect("part 2 has a chain");
+    chain.root.ids().into_iter().map(|id| id.get()).collect()
+}
+
+#[test]
+fn the_ids_of_a_linked_rack_instance_are_the_same_in_each_run() {
+    let first = instance_ids(&chains());
+    for run in 1..64 {
+        assert_eq!(instance_ids(&chains()), first, "run {run}");
+    }
+}
+
 /// A chain file in the home folder that the session gives is named
 /// `~/...` in `part.json`, and comes back as the same absolute path.
 /// With no home folder, the project names it by its absolute path.
