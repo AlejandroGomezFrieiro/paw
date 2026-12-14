@@ -34,6 +34,17 @@ local function clip_with(notes, at)
   return parts.P:clips()[1]
 end
 
+--- The velocities of the notes of the clip, by start, as "100, 110".
+local function velocities_of(clip)
+  local list = clip:notes()
+  table.sort(list, function(a, b) return a.start < b.start end)
+  local out = {}
+  for i, n in ipairs(list) do
+    out[i] = tostring(n.velocity)
+  end
+  return table.concat(out, ", ")
+end
+
 local function said() return paw.ui.message and paw.ui.message.text or "" end
 
 local ONE = "60 0+1"
@@ -44,7 +55,8 @@ local CHORD = "60 0+1, 64 0+1, 64 1.5+1"
 --- Rows of grab mode: the notes of the clip, the cursor, keys typed before
 --- (`before`), the keys of the row, the pill after them, the message after
 --- them, and the notes after `<Esc>` (nil: no note changed, and no undo
---- step). A row that changes notes is one undo step that `u` takes back.
+--- step), and the velocities after it (`vel`). A row that changes notes is
+--- one undo step that `u` takes back and `<C-r>` gives again.
 local ROWS = {
   { notes = ONE, keys = "i", pill = "GRAB", said = "holding the start of C4" },
   { notes = ONE, keys = "il<Esc>", said = "changed 1 note: start +1 step", want = "60 0.25+0.75" },
@@ -78,7 +90,7 @@ local ROWS = {
   { notes = ONE, keys = "a2k<Esc>", said = "changed 1 note: pitch +2", want = "62 0+1" },
   { notes = "60 0+1, 62 0.5+1", keys = "a2k", said = "D4 has a note there: nothing moved" },
   { notes = ONE, keys = "a><Esc>", said = "changed 1 note: moved +1 step", want = "60 0.25+1" },
-  { notes = ONE, keys = "a]<Esc>", said = "changed 1 note: velocity +10", want = ONE },
+  { notes = ONE, keys = "a]<Esc>", said = "changed 1 note: velocity +10", want = ONE, vel = "110" },
   { notes = ONE, keys = "alh<BS><Esc>", said = "changed 1 note: end +1 step", want = "60 0+1.25" },
   { notes = ONE, keys = "a3lk<C-u>", pill = "GRAB", said = "put back: the held notes are as they were" },
   { notes = ONE, keys = "a3lk<C-u>l<Esc>", said = "changed 1 note: end +1 step", want = "60 0+1.25" },
@@ -103,7 +115,7 @@ T.test("each row of grab mode holds notes, moves them, and writes one undo step 
     local what = "row " .. i .. ": " .. (row.before or "") .. row.keys
     local clip = clip_with(row.notes, row.at)
     if row.before then T.keys(row.before) end
-    local was, step = notes_of(clip), api.undo_current()
+    local was, step, loud = notes_of(clip), api.undo_current(), velocities_of(clip)
     T.keys(row.keys)
     if row.pill then eq(paw.statusline.mode_name(), row.pill, what .. ": the pill") end
     if row.said then eq(said():find(row.said, 1, true) ~= nil, true, what .. ": the message is " .. said()) end
@@ -112,8 +124,13 @@ T.test("each row of grab mode holds notes, moves them, and writes one undo step 
     eq(paw.opt.velocity, 100, what .. ": the velocity of new notes")
     if row.want then
       eq(notes_of(clip), row.want, what)
+      if row.vel then eq(velocities_of(clip), row.vel, what .. ": the velocities") end
       T.keys("u")
       eq(notes_of(clip), was, what .. ": one u takes it back")
+      eq(velocities_of(clip), loud, what .. ": u takes the velocities back")
+      T.keys("<C-r>")
+      eq(notes_of(clip), row.want, what .. ": Ctrl-r gives the grab again")
+      if row.vel then eq(velocities_of(clip), row.vel, what .. ": Ctrl-r gives the velocities again") end
     else
       eq(notes_of(clip), was, what .. ": no note changed")
       eq(api.undo_current(), step, what .. ": no undo step")
