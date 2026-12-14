@@ -1,9 +1,10 @@
 ---
 id: TASK-812
 title: A daemon that a suite run starts does not keep the suite lock
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14T16:39:00Z'
+updated_date: '2026-12-14T17:29:00Z'
 labels:
   - agent:worker
   - tests
@@ -22,7 +23,7 @@ Found 12-14: the suite lock (flock on fd 9 of tests/tools/suite.sh) was held for
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 After a suite run whose build starts a daemon, the next run in the same checkout takes the lock; a devtools test shows it
+- [x] #1 After a suite run whose build starts a daemon, the next run in the same checkout takes the lock; a devtools test shows it
 <!-- AC:END -->
 
 ## Definition of Done
@@ -36,3 +37,9 @@ Found 12-14: the suite lock (flock on fd 9 of tests/tools/suite.sh) was held for
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged (orchestrator fix): suite.sh runs cargo and nextest with fd 9 closed; devtools test with a fake cargo that leaves a daemon (fails without the fix).
+<!-- SECTION:NOTES:END -->
