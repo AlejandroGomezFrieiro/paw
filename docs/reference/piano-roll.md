@@ -117,18 +117,21 @@ Under the notes, the piano roll shows lanes on the same time as the notes. A lan
 | Channel pressure | `pres` | the moves of the pressure |
 | Program | `prog` | each program change, with its number |
 | Takes | `take` | a row for each take of the clip: `━` where the take plays, `─` where it doesn't, `┈` for a derived take, and at the right `source` or `derived` with its seed |
+| A parameter of a device of the part | the key of the parameter, for example `cutoff` | the value of the parameter over time, faint while no automation lane of the part moves it |
 
-A new window shows the velocity lane and a lane for each controller, the pitch wheel, the pressure and the program changes that the clip has. A window of 30 rows or more shows up to four lanes, a smaller window one lane, and a window under 16 rows none. A lane is 5 rows high in a window of 30 rows or more, and 3 rows in a smaller one. The lane with the keys always shows. The name of the lane is in the key column, with `▸` on the lane that has the keys, and the value at the cursor is at the right of the first row of the lane, for example `v80` or `cc1 64`.
+A new window shows the velocity lane and a lane for each controller, the pitch wheel, the pressure and the program changes that the clip has. It also shows a lane for each parameter that the singer of the clip names, and for each parameter that an automation lane of the part moves. A window of 30 rows or more shows up to four lanes, a smaller window one lane, and a window under 16 rows none. A lane is 5 rows high in a window of 30 rows or more, and 3 rows in a smaller one. The lane with the keys always shows. The name of the lane is in the key column, with `▸` on the lane that has the keys, and the value at the cursor is at the right of the first row of the lane, for example `v80` or `cc1 64`.
 
 The lanes, their order and their heights belong to the window, as the folds do. A change of them isn't an undo step, and the project keeps them in its `screen.json`. A split copies the lanes of the window.
 
-`\l` opens the picker of lanes, which lists every lane by name and number (`CC 74 Cutoff`). A lane that shows is ticked. Choose a lane to add it, with the keys, or choose a ticked lane to hide it.
+`\l` opens the picker of lanes, which lists every lane by name and number (`CC 74 Cutoff`), and each parameter of each device of the part by the device and the parameter (`Synth › Cutoff`). A lane that shows is ticked. Choose a lane to add it, with the keys, or choose a ticked lane to hide it.
+
+The lane of a parameter edits the automation lane of the part for that parameter, on the time of the song, so the curve stays where it is when the clip moves. The first point that you add makes the automation lane. Each edit is one undo step.
 
 ### Keys in a lane
 
 `Ctrl-w j` gives the keys to the first lane, and again to the next one. `Ctrl-w k` gives them to the lane above, and from the first lane back to the notes. The cursor keeps its time.
 
-| Keys | Velocity lane | Lane of a controller, the pitch wheel or the pressure |
+| Keys | Velocity lane | Lane of a controller, the pitch wheel, the pressure or a parameter |
 | --- | --- | --- |
 | `j` `k` | The lane below or above. `k` on the first lane goes back to the notes. | The same. |
 | `h` `l` | The note before or after. The notes of a chord come one by one, from the lowest. | A step of the grid. |
@@ -136,9 +139,10 @@ The lanes, their order and their heights belong to the window, as the folds do. 
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The note louder or softer by 1, or by the count. In visual mode, each chosen note. | The value of the point. |
 | `[` `]`, `<` `>`, `~`, `g~` | | The keys of the [curve editor](curve-editor.md): the bend of the curve, the point later or earlier, its shape, a wave over a motion. |
 | `c` | Types the velocity. | Types the value of the point. |
-| `o` `i` `x` | | Adds a point, draws, removes the point. |
+| `o` `A` `i` `x` | | Adds a point at the value of the cursor, adds a point on the curve, draws, removes the point. |
 | `K` | The note and its velocity, and each note of its chord. | The value at the cursor, the point there, and how many moves the clip has. |
 | `z+` `z-` | The lane taller or shorter, from 1 to 12 rows. | The same. |
+| `)e` `(e` | | The lane shows the next or the previous curve of its kind that the window doesn't show yet: the next controller, or the next parameter of the devices of the part. With a count, that many on. |
 | `Ctrl-w f` | | Opens the curve of the lane in a window of its own. |
 
 The velocity lane draws the tallest bar in each column, and the bar of the note under the cursor in front of the others, so each note of a chord shows its own velocity when the cursor is on it. The program and takes lanes only show their data.
@@ -244,7 +248,7 @@ The controls that the singer gives (`controls` of `paw.producers.define`, or of 
 | A value | A field of the note line. `+` `-` step it, and `c` types it. |
 | A record, for example a vibrato | A field of the note line with its values. `~` switches it on or off, and `c` types `on`, `off` or `depth=25`. |
 | A choice, for example the language of a note | A field of the note line with one of the names that the singer gives, or `none` for the part's own. `+` `-` go through the names, and `c` types one. |
-| A parameter of a device of the part | A field of the note line with the value of the parameter where the note starts. Its lane changes it, and the note line doesn't. |
+| A parameter of a device of the part | A field of the note line with the value of the parameter where the note starts, and a lane of the parameter under the notes (see [Lanes](#lanes)). Its lane changes it, and the note line doesn't. |
 | The phonemes | The phoneme row, a lane of the clip with the name `phon`, and a field `ph` of the note line. |
 
 A new window on a sung clip shows the phoneme row, the velocity lane, the note line and the curves, as many as the window has room for.

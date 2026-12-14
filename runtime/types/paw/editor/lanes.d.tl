@@ -37,7 +37,7 @@ local record Kind
   name: string
   label: function(lane: Lane): string
   short: function(lane: Lane): string
-  choices: function(): {Lane}
+  choices: function(clip: objects.Clip): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
   picture: function(ctx: Context): boolean
@@ -74,10 +74,12 @@ local record M
   kind: function(name: string): Kind
   label: function(lane: Lane): string
   short: function(lane: Lane): string
-  choices: function(): {Lane}
+  id: function(lane: Lane): string
+  choices: function(clip: objects.Clip): {Lane}
   defaults: function(clip: objects.Clip): {Lane}
   of: function(win: Window, clip: objects.Clip): Lanes
   find: function(state: Lanes, lane: Lane): integer
+  next_of: function(state: Lanes, index: integer, clip: objects.Clip, by: integer): Lane
   focused: function(state: Lanes): Lane, integer
   focus: function(state: Lanes, index: integer)
   step: function(state: Lanes, by: integer): boolean

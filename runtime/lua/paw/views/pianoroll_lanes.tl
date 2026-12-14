@@ -144,7 +144,7 @@ view.curve_window = function(_: contracts.View): contracts.CurveWindow
   if not win then
     return nil
   end
-  local id = "pianoroll:" .. win.id .. ":" .. lanes.short(lane)
+  local id = "pianoroll:" .. win.id .. ":" .. lanes.id(lane)
   kept[id] = kept[id] or {}
   return {id = id, uri = uri, state = curve_state(clip, kept[id])}
 end
@@ -438,20 +438,19 @@ view.lane_host = {draw = draw, kernel = kernel_lanes, scopes = scopes, describe 
 --- the pitch wheel, the pressure, the program, the takes. A lane that
 --- shows is ticked; choosing it hides it.
 function M.open_picker()
-  local state = M.state()
+  local state, clip = M.state()
   if not state then
     return paw.notify("no clip open in the piano roll", "warn")
   end
-  local items = lanes.choices()
   paw.pick.open(
     {
       title = "Lanes of the piano roll",
-      items = items,
+      items = lanes.choices(clip),
       format = function(lane: Lane): string
         local mark = lanes.find(state, lane) and "[x] " or "[ ] "
         local kind = lanes.kind(lane.kind)
         local over = kind and kind.over == "note" and "  of the note at the cursor" or ""
-        return mark .. lanes.label(lane) .. (lane.number and "  cc" .. lane.number or "") .. over
+        return mark .. lanes.label(lane) .. ((lane.number and not lane.param) and "  cc" .. lane.number or "") .. over
       end,
       on_choose = function(lane: Lane)
         local at = lanes.find(state, lane)
@@ -554,6 +553,26 @@ lmap(
   end,
   "Open the lane's curve in a window of its own"
 )
+
+--- `)e` (`dir` 1) and `(e`: the lane with the keys shows the next or the
+--- previous curve of its kind, which the window does not show yet.
+local function next_curve(dir: integer): contracts.KeyFn
+  return function(ctx: contracts.KeyContext)
+    local state, clip = M.state()
+    local lane, at = lanes.focused(state)
+    if not lane then
+      return
+    end
+    local to = lanes.next_of(state, at, clip, dir * (ctx.count or 1))
+    if not to then
+      return paw.notify("no other curve of this kind: `\\l` lists the lanes", "warn")
+    end
+    lanes.replace(state, at, to)
+    paw.notify("lane " .. lanes.label(to))
+  end
+end
+lmap(")e", next_curve(1), "The next curve of the lane's kind in this lane")
+lmap("(e", next_curve(-1), "The previous curve of the lane's kind in this lane")
 
 --- The notes of the clips edited, in order, and the place among them of
 --- the note under the cursor. With `range` (the roll's beats), only the

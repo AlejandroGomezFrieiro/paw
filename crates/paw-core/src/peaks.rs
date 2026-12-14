@@ -37,10 +37,18 @@ pub(crate) struct Summary {
 const MAGIC: &[u8; 8] = b"PAWPKS01";
 
 impl Summary {
+    /// The overview of all of `data`. It gives back the pages of sound on
+    /// the disk as it reads them ([`AudioData::release_past`]).
     pub(crate) fn new(data: &AudioData) -> Self {
-        let blocks = (0..data.frames().div_ceil(FRAMES))
-            .map(|b| scan(data, b * FRAMES, ((b + 1) * FRAMES).min(data.frames())))
+        let frames = data.frames();
+        let blocks = (0..frames.div_ceil(FRAMES))
+            .map(|b| {
+                let (start, end) = (b * FRAMES, ((b + 1) * FRAMES).min(frames));
+                data.release_past(start, end);
+                scan(data, start, end)
+            })
             .collect();
+        data.release();
         Self {
             blocks,
             frames: data.frames(),

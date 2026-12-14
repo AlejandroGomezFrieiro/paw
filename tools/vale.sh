@@ -45,6 +45,7 @@ for a in "$@"; do
   case "$a" in
     .claude/skills/rust-skills/README.md | .claude/skills/rust-skills/SKILL.md | .claude/skills/rust-skills/rules/*.md) continue ;;
     .claude/skills/plain-writing/SKILL.md | .claude/skills/prune-tests/SKILL.md) continue ;;
+    bench/RESULTS.md) continue ;;
   esac
   files+=("$a")
 done

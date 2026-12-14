@@ -256,7 +256,7 @@ lanes.define(
     over = "note",
     label = function(lane: Lane): string return "CC " .. lane.number .. " of the note" end,
     short = function(lane: Lane): string return "n" .. lane.number end,
-    choices = function(): {Lane}
+    choices = function(_: objects.Clip): {Lane}
       local out: {Lane} = {}
       for n = 0, 127 do
         out[#out + 1] = {kind = "note_cc", number = n}
@@ -294,7 +294,7 @@ lanes.define(
       local c = producer_curve(lane)
       return c and (c.label or c.key):sub(1, 4) or "prod"
     end,
-    choices = function(): {Lane} local clip = view:clip(); return curves_of(clip and controls.singer(clip:get())) end,
+    choices = function(clip: objects.Clip): {Lane} return curves_of(clip and controls.singer(clip:get())) end,
     used = function(clip: objects.Clip): {Lane} return curves_of(controls.singer(clip:get())) end,
     draw = function(ctx: Context): string
       if not move_of(ctx.lane) then

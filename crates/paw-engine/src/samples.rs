@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::{Context, Result};
-use memmap2::{Advice, Mmap, MmapOptions, MmapRaw};
+use memmap2::{Advice, Mmap, MmapOptions, MmapRaw, UncheckedAdvice};
 
 use crate::clip::AudioData;
 
@@ -142,6 +142,18 @@ impl Samples {
             // A hint: the samples read the same if it is not taken.
             let _ = map.advise_range(Advice::WillNeed, start, end - start);
         }
+    }
+
+    /// Give back the pages of samples on the disk that this process has
+    /// read: they count in its resident memory until then. The system
+    /// keeps them in its file cache, and a later read maps them again.
+    /// Nothing for samples in memory or a growing sink's samples.
+    pub fn release(&self) {
+        let Kind::Disk(map) = &self.0 else {
+            return;
+        };
+        // SAFETY: no page of a private read-only mapping was written, and its file never changes (`map_file`), so a page given back reads the same bytes again.
+        let _ = unsafe { map.unchecked_advise(UncheckedAdvice::DontNeed) };
     }
 }
 
@@ -653,6 +665,37 @@ mod tests {
         copy[0] = 9.0;
         assert!(!copy.on_disk());
         assert_eq!(store.open("a-src").unwrap().channels[0][0], 0.0);
+        let _ = std::fs::remove_dir_all(&store.dir);
+    }
+
+    /// The process's resident pages of mapped files, in MB.
+    #[cfg(target_os = "linux")]
+    fn resident_file_mb() -> usize {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|l| l.starts_with("RssFile:")).expect("RssFile in the status");
+        line.split_whitespace().nth(1).unwrap().parse::<usize>().unwrap() / 1024
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_release_gives_back_the_pages_of_sound_on_the_disk_that_were_read() {
+        let store = store("release", 1 << 20);
+        let frames = 4 << 20;
+        let left: Vec<f32> = (0..frames).map(|i| (i % 1000) as f32 * 0.001).collect();
+        let right: Vec<f32> = left.iter().map(|s| -s).collect();
+        let mut sink = Sink::new(Some((&store, "c-src".into())));
+        sink.push(&left, Some(&right)).unwrap();
+        let data = sink.finish(48_000).unwrap();
+        assert!(data.on_disk(), "32 MB of sound against a limit of 1 MB");
+        let before = resident_file_mb();
+        let sum: f32 = data.channels.iter().map(|c| c.iter().sum::<f32>()).sum();
+        let read = resident_file_mb();
+        assert!(read >= before + 24, "a read of all 32 MB maps them: {before} MB, then {read} MB");
+        data.release();
+        let released = resident_file_mb();
+        assert!(released + 24 <= read, "given back: {read} MB, then {released} MB");
+        assert_eq!(data.channels.iter().map(|c| c.iter().sum::<f32>()).sum::<f32>(), sum, "and reads the same");
+        assert_eq!(data.channels[1][frames - 1], right[frames - 1]);
         let _ = std::fs::remove_dir_all(&store.dir);
     }
 

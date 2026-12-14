@@ -483,9 +483,9 @@ local function choice_field(s: Singer, c: Control): Field
   }
 end
 
---- The device of the part of `s` that has the parameter `name`, or nil.
-local function device_with(s: Singer, name: string): integer
-  local ok, part = pcall(api.part_get, s.part) as (boolean, types.Part)
+--- The first device of part `part` that has the parameter `name`, or nil.
+function M.param_device(part_id: integer, name: string): integer
+  local ok, part = pcall(api.part_get, part_id) as (boolean, types.Part)
   for _, id in ipairs(ok and part.devices or {}) do
     local found, info = pcall(api.device_param, id, name) as (boolean, types.ParamInfo)
     if found and info then
@@ -517,7 +517,7 @@ local function param_field(s: Singer, c: Control): Field
     label = string.format("%s: the parameter %s of a device of the part", label_of(c), name),
     readonly = string.format("%s is a parameter of a device: its lane changes it", label_of(c)),
     text = function(note: types.Note): string
-      local device = device_with(s, name)
+      local device = M.param_device(s.part, name)
       if not device then
         return label_of(c) .. " none"
       end

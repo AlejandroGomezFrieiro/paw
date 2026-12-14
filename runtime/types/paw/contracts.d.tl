@@ -722,6 +722,7 @@ local record contracts
   record EditorLane
     kind: string
     number: integer
+    param: string
     height: integer
     field: integer
   end

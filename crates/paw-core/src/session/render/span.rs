@@ -18,7 +18,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use paw_engine::{Engine, EngineHandle, Msg, backend};
+use paw_engine::{AudioData, Engine, EngineHandle, Msg, backend};
 use paw_measure::Analyzer;
 use serde_json::Value;
 
@@ -109,6 +109,10 @@ pub(crate) struct Span {
     pub(crate) progress: Arc<Progress>,
     /// The engine's slot of each device of the span.
     pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
+    /// The sounds on the disk that the span can play. The span gives back
+    /// their pages each [`paw_engine::RELEASE_FRAMES`] and at its end, so
+    /// that a long clip is never resident whole.
+    sounds: Vec<Arc<AudioData>>,
 }
 
 /// What a span is made of, besides the channels between its two sides.
@@ -123,12 +127,13 @@ pub(super) struct SpanParts {
     pub(super) live: LiveDevices,
     pub(super) settle: Duration,
     pub(super) bell: paw_engine::Bell,
+    pub(super) sounds: Vec<Arc<AudioData>>,
 }
 
 /// The two sides of a new span: the thread side, and the main side with
 /// the devices of the span.
 pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
-    let SpanParts { sample_rate, frames, latency, channels, start, stops, devices, live, settle, bell } = parts;
+    let SpanParts { sample_rate, frames, latency, channels, start, stops, devices, live, settle, bell, sounds } = parts;
     let (ask, asks) = std::sync::mpsc::channel();
     let (answers, answered) = std::sync::mpsc::channel();
     let span = Span {
@@ -144,6 +149,7 @@ pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
         bell,
         progress: Arc::new(Progress::default()),
         devices,
+        sounds,
     };
     let waits = Waits { live: Some(live), stops, asks, answers, settling: None, settle, ran_out: false, end: None };
     (span, waits)
@@ -212,6 +218,13 @@ impl Span {
         }
     }
 
+    /// Give back the pages of the span's sounds on the disk that were read.
+    fn release_sounds(&self) {
+        for sound in &self.sounds {
+            sound.release();
+        }
+    }
+
     /// Play the engine through from its first frame, and give each block
     /// of its output (mono or stereo as the span says) to `sink`. Progress
     /// goes from `span.0` to `span.1`. With `loudness`, the pass measures
@@ -273,10 +286,14 @@ impl Span {
             if let Some(analyzer) = &mut analyzer {
                 analyzer.push(left, right);
             }
+            if paw_engine::passes_release(done, done + n - skipped) {
+                self.release_sounds();
+            }
             done += n - skipped;
             self.progress.set(span.0 + (span.1 - span.0) * done as f64 / frames.max(1) as f64);
         }
         drop(denormals);
+        self.release_sounds();
         Ok(Pass {
             peak,
             nonfinite,

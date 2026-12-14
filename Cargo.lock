@@ -534,7 +534,6 @@ dependencies = [
  "cfg-if",
  "constant_time_eq",
  "cpufeatures",
- "memmap2",
  "rayon-core",
 ]
 
@@ -3331,6 +3330,7 @@ dependencies = [
  "insta",
  "jiff",
  "libc",
+ "memmap2",
  "mio",
  "mlua",
  "paw-engine",
