@@ -28,7 +28,7 @@ use crate::event::{Ctl, EventKind, NoteCtl};
 use crate::ump;
 
 /// The MIDI 1.0 form a route sends in where the port takes no packets.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Form {
     /// MIDI 2.0 where the port takes it, else plain MIDI 1.0.
     #[default]
