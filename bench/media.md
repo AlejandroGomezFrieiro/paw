@@ -114,7 +114,9 @@ What this means:
   Only a big file gains much. The gain at 53 MB is inside the spread, and
   warm, 8 threads were slower than one at that size. So
   `media::hash::PARALLEL_MIN` is 64 MiB: below it, one thread; from it,
-  a memory map and rayon.
+  a memory map and rayon. Since 2026-12-14 the map is hashed 64 MiB at a
+  time, and the pages of each part return to the system after it, so a long recording
+  is never resident whole.
 - A project of 40 GB hashes in 11 s on this disk, with rayon, and in
   about 45 s with one thread. A spinning disk is the slow case (the
   design counts 5 minutes). There the disk limits the speed, not the

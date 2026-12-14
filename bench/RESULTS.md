@@ -9,6 +9,36 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-14: the resident memory of a render of a 25-minute clip
+
+Base: main at 79a6d99. New: the branch that gives back the pages of long
+sound as it reads them. One dev build for each side, `--audio null`, one
+stereo clip of 1500 s at 48 kHz in the media store (576 MB of decoded
+sound). The numbers are the resident memory (`VmRSS`) and its peak
+(`VmHWM`, reset with `/proc/self/clear_refs` before each stage), in MB,
+from the steps of `memory.lua longclip 1500`, with the file pages
+(`RssFile`) read at each stage too. Resident memory does not change with
+the load of the machine.
+
+| Stage | Main: resident (file pages) | Main: peak | New: resident (file pages) | New: peak |
+| --- | ---: | ---: | ---: | ---: |
+| Idle | 63 (38) | 63 | 66 (41) | 66 |
+| Clip added, hashed and decoded | 683 (590) | 952 | 72 (43) | 179 |
+| Render of the whole clip | 619 (590) | 680 | 72 (43) | 73 |
+| After the render | 619 (590) | 680 | 72 (43) | 73 |
+
+The cost was in the file pages, not in the heap: the anonymous memory
+was 24 to 29 MB on both sides, and `mi_collect` after the render gave back
+1 MB. Three readers read all of the decoded sound through its map and
+left each page that they read in the resident memory: the overview of the
+decode, the render, and the hash of the source file (one map of 288 MB).
+The overview, a rate conversion and the span of a render or a measurement
+now give the pages back each 2^19 frames (`paw_engine::RELEASE_FRAMES`,
+11 s at 48 kHz), and the hash maps 64 MB at a time. The peak of the decode
+that is left (113 MB over idle) is one window of the hash, the sound that
+the decode holds in memory before it goes to the disk (`media_stream`, 64
+MB), and the overview.
+
 ## 2026-12-08: the interpreter share of the Lua that stays on the hot keys
 
 Base: main at 50d592f. New: the branch with three closures taken out of

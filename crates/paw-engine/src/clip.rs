@@ -99,6 +99,25 @@ impl AudioData {
             channel.release();
         }
     }
+
+    /// Give back the read pages when a reader that goes through the sound
+    /// moves from frame `from` to frame `to` past a multiple of
+    /// [`RELEASE_FRAMES`]: a whole read keeps only that much resident.
+    pub fn release_past(&self, from: usize, to: usize) {
+        if passes_release(from, to) {
+            self.release();
+        }
+    }
+}
+
+/// Frames that a reader of sound on the disk reads between two returns of
+/// its pages: about 11 seconds at 48 kHz, 4 MB of stereo.
+pub const RELEASE_FRAMES: usize = 1 << 19;
+
+/// Whether a reader that moves from frame `from` to frame `to` passes a
+/// multiple of [`RELEASE_FRAMES`].
+pub fn passes_release(from: usize, to: usize) -> bool {
+    from / RELEASE_FRAMES != to / RELEASE_FRAMES
 }
 
 const READABLE: &str = "WAV, AIFF, FLAC, MP3 or Ogg Vorbis";

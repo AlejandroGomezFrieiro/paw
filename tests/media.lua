@@ -778,6 +778,41 @@ test(
   end
 )
 
+--- The resident pages of mapped files of this paw, and the most resident
+--- memory since the last reset of the peak, in MB.
+local function resident()
+  local status = T.read_file("/proc/self/status")
+  local function mb(field) return tonumber(status:match(field .. ":%s*(%d+)")) / 1024 end
+  return mb("RssFile"), mb("VmHWM")
+end
+
+test("a long file played from the disk is resident a few seconds at a time", function()
+  fresh()
+  T.after(function() api.media_store(tonumber(paw.opt.media_stream) or 0) end)
+  api.media_store(1)
+  local path = T.steady_wav(T.scratch .. "/resident.wav", 120, 0.5)
+  paw.project.tempo = 120
+  collectgarbage()
+  local file_before = resident()
+  T.write_file("/proc/self/clear_refs", "5")
+  local _, peak_before = resident()
+  paw.add_part({ name = "Long" }):add_clip({ file = path, start = 0 })
+  T.settle()
+  local info = T.render({ tail = 0, bits = 16, ["end"] = 240 })
+  local file_after, peak = resident()
+  T.near(info.seconds, 120, 0.01, "two minutes, 46 MB of decoded sound on the disk")
+  eq(
+    peak - peak_before < 24,
+    true,
+    "the peak of the decode and the render: " .. peak_before .. " MB, then " .. peak .. " MB"
+  )
+  eq(
+    file_after - file_before < 8,
+    true,
+    "the file pages after them: " .. file_before .. " MB, then " .. file_after .. " MB"
+  )
+end)
+
 --- The MP3 fixture without the frame that tells its length, at `path`:
 --- a file whose header gives no length.
 local function mp3_with_no_length(path)

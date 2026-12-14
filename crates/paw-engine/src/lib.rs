@@ -38,7 +38,7 @@ mod zeroed;
 pub use automation::{AutoLane, AutoTarget, Automation, StateChange, StateLane};
 pub use backend::no_denormals;
 pub use bell::Bell;
-pub use clip::{AudioData, AudioRegion, ClipSet, Direction, MidiEv, Piece, PieceEdit, Switch};
+pub use clip::{AudioData, AudioRegion, ClipSet, Direction, MidiEv, Piece, PieceEdit, RELEASE_FRAMES, Switch, passes_release};
 pub use device::{
     Category, Controller, Device, DeviceFactory, DeviceFormat, DeviceInfo, Instance, Io, MAX_PAIRS,
     ParamInfo, ParamKind, Ports, ProcessCtx, Quality, Registry, Rest,

@@ -71,7 +71,10 @@ does then.
 A recording of one hour takes gigabytes of memory when it is decoded, so
 paw writes the decoded sound of such a file into a cache on the disk and
 maps the cache into memory. The system reads the pages when the engine needs them,
-and it releases them when memory is low. The kernel asks for the next
+and it releases them when memory is low. Work that reads all of a file, such
+as a render or the decode that makes its waveform, gives the pages back
+every few seconds, so a long file never counts whole in the memory of paw.
+The kernel asks for the next
 seconds before the playhead, so the audio thread never waits for the disk.
 The decoded sound stays in the cache between runs, so the second time you
 open the file it is ready at once.

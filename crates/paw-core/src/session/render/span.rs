@@ -110,14 +110,10 @@ pub(crate) struct Span {
     /// The engine's slot of each device of the span.
     pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
     /// The sounds on the disk that the span can play. The span gives back
-    /// their pages each [`RELEASE_EVERY`] seconds and at its end, so that
-    /// a long clip is never resident whole.
+    /// their pages each [`paw_engine::RELEASE_FRAMES`] and at its end, so
+    /// that a long clip is never resident whole.
     sounds: Vec<Arc<AudioData>>,
 }
-
-/// Seconds of a span between two returns of the pages of its sounds on
-/// the disk: about 3 MB of each stereo clip at 48 kHz.
-const RELEASE_EVERY: usize = 8;
 
 /// What a span is made of, besides the channels between its two sides.
 pub(super) struct SpanParts {
@@ -251,8 +247,6 @@ impl Span {
         let mut skip = self.latency;
         let mut played = 0u64;
         let mut stop = 0;
-        let release_every = self.sample_rate as usize * RELEASE_EVERY;
-        let mut since_release = 0;
         while done < frames {
             if self.progress.cancelled() {
                 bail!("the render was cancelled");
@@ -292,12 +286,10 @@ impl Span {
             if let Some(analyzer) = &mut analyzer {
                 analyzer.push(left, right);
             }
-            done += n - skipped;
-            since_release += n;
-            if since_release >= release_every {
+            if paw_engine::passes_release(done, done + n - skipped) {
                 self.release_sounds();
-                since_release = 0;
             }
+            done += n - skipped;
             self.progress.set(span.0 + (span.1 - span.0) * done as f64 / frames.max(1) as f64);
         }
         drop(denormals);

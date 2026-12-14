@@ -28,7 +28,8 @@ pub(crate) fn convert(data: &AudioData, rate: u32) -> anyhow::Result<AudioData> 
 }
 
 /// `data` at `rate`, kept where `sink` keeps it: on the disk when it is
-/// large. The same length in seconds, give or take a frame.
+/// large. The same length in seconds, give or take a frame. The pages of
+/// `data` on the disk go back as they are read ([`AudioData::release_past`]).
 pub(crate) fn convert_into(data: &AudioData, rate: u32, sink: Sink) -> anyhow::Result<AudioData> {
     if data.sample_rate == rate {
         return Ok(AudioData {
@@ -44,8 +45,10 @@ pub(crate) fn convert_into(data: &AudioData, rate: u32, sink: Sink) -> anyhow::R
     while at < frames {
         let to = (at + CHUNK).min(frames);
         stream.push(&data.channels[0][at..to], &data.channels[1][at..to])?;
+        data.release_past(at, to);
         at = to;
     }
+    data.release();
     stream.finish()
 }
 

@@ -89,6 +89,7 @@ A file whose decoded sound is larger than `paw.opt.media_stream` megabytes (64, 
 - `paw.media.list()` tells for each file if it is `on_disk`.
 - `paw.opt.media_stream = 0` keeps all files in memory.
 - Renders read the same files, and are the same to the bit.
+- A render, and the decode that makes a waveform, give the pages that they read back to the system every few seconds, so a long file never counts whole in the memory of paw.
 
 ## Fades
 
