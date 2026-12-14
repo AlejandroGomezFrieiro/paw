@@ -99,7 +99,7 @@ role("meter", {
   cells = function(buf, p)
     for i, level in ipairs(p.levels or {}) do
       if i > buf.width then break end
-      draw.vmeter(buf, i - 1, 0, buf.height, level, p.hold)
+      draw.vmeter(buf, i - 1, 0, buf.height, level, p.hold, draw.meter_position)
     end
     if p.clipped then buf:text(0, 0, string.rep(draw.g.upper, math.min(buf.width, #(p.levels or {}))), "MeterClip") end
   end,
@@ -113,7 +113,7 @@ role("peak", {
   bound = { "hold", "clipped" },
   cells = function(buf, p)
     local db = 20 * math.log10(math.max(p.hold or 0, 1e-6))
-    local text = db < -60 and "-inf" or string.format("%.1f", db)
+    local text = db < -60 and "" or string.format("%.1f", db)
     local style = p.clipped and "MeterClip" or db > -0.1 and "MeterHigh" or "PartIndex"
     buf:text(buf.width - #text, 0, text, style)
   end,

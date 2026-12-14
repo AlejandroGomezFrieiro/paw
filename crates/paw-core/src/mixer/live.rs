@@ -6,9 +6,9 @@
 
 use paw_scene::cells::{Rect, Style};
 
-use super::{Look, Surface, whole};
+use super::{Look, Surface, meter_position, whole};
 use crate::model::Id;
-use crate::painter::{level, meter_style};
+use crate::painter::meter_style;
 
 /// A piece of a strip that moves with the levels.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,14 +58,14 @@ impl StripLive {
             StripPiece::Meter { v, full, peak, upper, eighths } => {
                 let sides = [levels.left, levels.right];
                 for (column, peak_level) in (0..w).zip(sides) {
-                    let filled = level(f64::from(peak_level)) * f64::from(h);
+                    let filled = meter_position(f64::from(peak_level)) * f64::from(h);
                     let lit = f64::from(h).min((filled - 0.06).ceil());
                     let off = h - whole(lit.max(0.0));
                     if off > 0 {
                         surface.fill(self.clip, Rect { x: x + column, y, w: 1, h: off }, Some(*v), styles("MeterOff"));
                     }
                     let held = f64::from(levels.hold);
-                    let hold_row = (held > 1e-5).then(|| (h - 1).min(whole((level(held) * f64::from(h)).floor())));
+                    let hold_row = (held > 1e-5).then(|| (h - 1).min(whole((meter_position(held) * f64::from(h)).floor())));
                     for row in 0..h {
                         let from_bottom = h - 1 - row;
                         let amount = filled - f64::from(from_bottom);
@@ -90,7 +90,10 @@ impl StripLive {
             }
             StripPiece::Peak => {
                 let db = 20.0 * f64::from(levels.hold).max(1e-6).log10();
-                let text = if db < -60.0 { "-inf".to_owned() } else { format!("{db:.1}") };
+                if db < -60.0 {
+                    return;
+                }
+                let text = format!("{db:.1}");
                 let style = if levels.clipped {
                     "MeterClip"
                 } else if db > -0.1 {

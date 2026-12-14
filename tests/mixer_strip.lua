@@ -155,6 +155,32 @@ test(
   end
 )
 
+test("a meter reads on the scale of the fader's marks, and an idle strip shows no -inf", function()
+  fresh()
+  local a = paw.add_part({ name = "Alto" })
+  local peak = 10 ^ (-19.5 / 20)
+  local at = paw.draw.meter_position
+  eq(at(peak) < paw.draw.fader_position(-12), true, "a peak of -19.5 dB stays under the -12 mark")
+  eq(math.abs(at(10 ^ (-6 / 20)) - paw.draw.fader_position(-6)) < 1e-9, true, "a peak of -6 dB reaches the -6 mark")
+  eq(at(1e-9), 0, "silence is the bottom")
+  local text
+  metered(0, 0, function()
+    paw.draw.part_peak(a.id)
+    local _, _, shown_text = shown(a, 30)
+    text = shown_text
+  end)
+  eq(text:find("-inf", 1, true), nil, "no -inf under an idle strip")
+  T.expect_screen("meter_idle", W, H, { rows = { 1, 40 }, styles = false })
+  metered(peak, peak, function()
+    paw.draw.part_peak(a.id)
+    local _, _, shown_text = shown(a, 30)
+    text = shown_text
+  end)
+  eq(text:find("-19.5", 1, true) ~= nil, true, "a level shows its dB")
+  T.expect_screen("meter_level", W, H, { rows = { 1, 40 }, styles = false })
+  done()
+end)
+
 test("a mixer that plays sends its meters, peaks and clip lights as live values and no new scene", function()
   fresh()
   local a = paw.add_part({ name = "Alto" })

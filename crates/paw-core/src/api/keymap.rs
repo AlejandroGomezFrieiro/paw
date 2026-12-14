@@ -311,7 +311,7 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
     match operator.operator() {
         Some(_) if region.kind == RegionKind::Line && region.r0 <= len && !on_master && let Some(text) = off => refused(text),
         Some(builtin) if region.r0 <= len && !on_master => {
-            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), change: Change::Keys { keys: typing.keys_typed(key) } };
+            let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), change: Change::Keys { keys: typing.keys_typed(key) }, names_clip: false };
             let on_parts_whole = region.kind == RegionKind::Line && builtin != Operator::Change;
             Operation::Done(if on_parts_whole { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
         }
@@ -367,7 +367,7 @@ fn operate_visual(sh: &Shared, operator: &Binding, typing: &Typing) -> Operation
         register: typing.register.clone(),
         set: region.as_set(&shape.native.view),
     };
-    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), change };
+    let acting = Acting { builtin, binding: operator, register: typing.register.as_deref(), change, names_clip: false };
     Operation::Done(if region.kind == RegionKind::Line { on_parts(sh, &acting, region, map, cursor) } else { on_time(sh, &acting, region, &shape, cursor) })
 }
 

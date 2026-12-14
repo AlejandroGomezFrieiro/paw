@@ -267,7 +267,7 @@ test("an undo step is named by the key, the command or the choice that made it, 
   paw.cursor.set_beat(0)
   api.undo_checkpoint()
   local cases = {
-    { "x", "Delete the clip", "the key's description" },
+    { "x", "delete the clip c", "the clip that the key deletes" },
     { "dw", "Delete", "an operator names the step, not its motion" },
     { "grv-1<CR>", "Set Lead volume", "a value typed at a prompt" },
     { "asynth<CR>", "add Synth to Lead", "a device chosen in the picker names the device and the part" },
@@ -286,7 +286,7 @@ test("an undo step is named by the key, the command or the choice that made it, 
   end
   paw.cmd("part.volume", { -3 })
   api.undo_checkpoint()
-  eq(current_label(), "Set the volume in dB", "a command's description, without examples")
+  eq(current_label(), "Lead volume -3.0 dB", "a command that sets a value names the part and the new value")
 end)
 
 -- After an error ----------------------------------------------------------------
@@ -944,3 +944,26 @@ test("a timer that a full Lua heap refuses waits, and the scene ticks again unde
   local next = scene_ticks()
   eq(#next == 1 and next[1] ~= first[1], true, "the scene ticks at once, and waits for its next tick")
 end)
+
+for _, case in ipairs({
+  { keys = "+", said = "Bass volume +1.0 dB", what = "+ says the new volume" },
+  { keys = "3+", said = "Bass volume +3.0 dB", what = "a count adds that many dB" },
+  { keys = "-", said = "Bass volume -1.0 dB", what = "- says the new volume" },
+  { keys = "<C-a>", said = "Bass volume +1.0 dB", what = "Ctrl-a says the new volume" },
+  { keys = "<C-x>", said = "Bass volume -1.0 dB", what = "Ctrl-x says the new volume" },
+  { keys = "]", said = "Bass pan +0.10", what = "] says the new pan" },
+  { keys = "2[", said = "Bass pan -0.20", what = "[ with a count says the new pan" },
+  { keys = "Vj+", said = "2 parts volume up 1 dB", what = "+ on two parts says the change" },
+  { keys = "Vj]", said = "2 parts pan right 0.1", what = "] on two parts says the change" },
+}) do
+  test("the value key says what it set, and u says the same words: " .. case.what, function()
+    T.start({ parts = { { name = "Bass" }, { name = "Keys" } }, cursor = { part = 1, beat = 0 } })
+    api.undo_checkpoint()
+    T.input(case.keys)
+    eq(paw.ui.message.text, case.said, case.what)
+    if case.keys:find("V", 1, true) then T.input("<Esc>") end
+    api.undo_checkpoint()
+    T.input("u")
+    eq(paw.ui.message.text, "undid " .. case.said, case.what .. ": u uses the same words")
+  end)
+end

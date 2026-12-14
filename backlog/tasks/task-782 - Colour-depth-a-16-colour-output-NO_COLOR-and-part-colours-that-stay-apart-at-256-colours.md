@@ -3,10 +3,10 @@ id: TASK-782
 title: >-
   Colour depth: a 16-colour output, NO_COLOR, and part colours that stay apart
   at 256 colours
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-14T13:40:00Z'
+updated_date: '2026-12-14T15:49:00Z'
 labels:
   - agent:builder
   - ux
@@ -41,3 +41,9 @@ From the UI review of 12-13 (.orchestrator/reports/UI-REVIEW.md). paw writes onl
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 review: send back one round (16-colour fg==bg on off switches and rails; memo for nearest at 256; grid_image depth; Linux console bright bg; ADR notes).
+<!-- SECTION:NOTES:END -->

@@ -851,10 +851,7 @@ local function main_value(sign)
   return function(region, ctx, only)
     local n = sign * (ctx.count or 1)
     if region.kind ~= "line" or only then return edit.arrange.transpose(region, n, only) end
-    for _, id in ipairs(paw.groups.sounding(edit.arrange.parts(region))) do
-      local part = paw.part(id)
-      part.volume = util.fader_db(part.volume, part.volume + n)
-    end
+    common.change_parts(paw.groups.sounding(edit.arrange.parts(region)), "volume", n)
   end
 end
 --- The parts of a region, or of the clips `only`.
@@ -872,10 +869,7 @@ local function parts_of(region, only)
 end
 local function pan_value(sign)
   return function(region, ctx, only)
-    for _, id in ipairs(paw.groups.sounding(parts_of(region, only))) do
-      local part = paw.part(id)
-      part.pan = util.clamp(util.round(part.pan + 0.1 * sign * (ctx.count or 1), 0.01), -1, 1)
-    end
+    common.change_parts(paw.groups.sounding(parts_of(region, only)), "pan", 0.1 * sign * (ctx.count or 1))
   end
 end
 ax("<C-a>", main_value(1), "Parts louder, or the notes in the selection up")

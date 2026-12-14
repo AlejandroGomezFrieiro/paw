@@ -36,7 +36,23 @@ function M.bindings()
   return type(list) == "table" and list or {}
 end
 
+local bound_params
+
+--- The parameters that a controller moves, as a set: the key is the device
+--- id, a colon and the parameter key. The set is read once and kept until
+--- the project changes, so a view can look up each row of a frame.
+function M.bound_params()
+  if not bound_params then
+    bound_params = {}
+    for _, b in ipairs(M.bindings()) do
+      if b.target == "param" then bound_params[b.device .. ":" .. b.param] = true end
+    end
+  end
+  return bound_params
+end
+
 local function save(list)
+  bound_params = nil
   local meta = api.project_get().meta
   meta.learn = #list > 0 and list or nil
   api.project_set("meta", meta)
@@ -369,7 +385,9 @@ end)
 paw.on("part.added", function(e)
   if e.id then look(e.id) end
 end)
+paw.on("project.changed", function() bound_params = nil end)
 paw.on("project.loaded", function()
+  bound_params = nil
   M.learning, M.last, hold = nil, nil, {}
   look_all()
 end)

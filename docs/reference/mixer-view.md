@@ -14,7 +14,7 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 - A strip has a name plate, meters with the peak held, a fader with 0 dB marked, the pan and the chips. If there is room, it also shows its first devices and sends.
 - The row under the cursor has a mark on the left edge of the strip (a switch is lit) and a color of its own across the strip, and the title bar shows its name and value at the right.
 - The scale to the left of the first strip is the scale of the fader for every strip, from `+6` to `-48`, and the fader uses most of its travel for the top twenty decibels.
-- The meters next to the fader are linear from -60 to 0 dB. The highest recent level shows in numbers under them.
+- The meters next to the fader follow the scale on the left, so a level stands at the mark of its decibels, for example a peak of -6 dB reaches the mark `-6`. The highest recent level shows in numbers under them, and nothing shows there until a level of -60 dB or more has come.
 - The top row of the meters is the clip light, which goes red when a level reaches full scale and stays red until you click it (or the peak) or until the transport starts again.
 - If there is room, the row under the name of a strip gives the part that it plays into (`→ Master`, `→ Drum bus`). A click there, or `:part.output`, chooses it. Four rows name its first devices, and the last row counts the others (`+2 more`). With less room, one row counts the devices and the sends.
 - The Master strip comes last, after a heavier rule, and the cursor goes to it with `$` or `l`. Its rows are its devices, the fader and the pan, and `a` adds a device to it, e.g., a limiter.

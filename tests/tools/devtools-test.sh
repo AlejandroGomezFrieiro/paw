@@ -125,4 +125,13 @@ echo "pid 4242, started then" > "$lock_scratch/suite.running"
 refusal=$(flock "$lock_scratch/suite.lock" env PAW_TEST_SCRATCH=$lock_scratch ROOT=$here sh "$here/tests/tools/suite.sh" only nothing 2>&1)
 check "a second suite run in the same scratch folder is refused with status 2" "$?" 2
 check "the refusal names the running one" "$(echo "$refusal" | grep -c 'pid 4242, started then')" 1
+daemon=$work/daemon
+mkdir -p "$daemon/root/tools/bin" "$daemon/scratch"
+printf '#!/bin/sh\necho "rust daemon-test"\n' > "$daemon/root/tools/stamp.sh"
+printf '#!/bin/sh\nsleep 300 > /dev/null 2>&1 &\necho $! > %s/pid\nexit 1\n' "$daemon" > "$daemon/root/tools/bin/cargo"
+chmod +x "$daemon/root/tools/stamp.sh" "$daemon/root/tools/bin/cargo"
+PAW_TEST_SCRATCH=$daemon/scratch ROOT=$daemon/root sh "$here/tests/tools/suite.sh" only nothing > /dev/null 2>&1
+flock -n "$daemon/scratch/suite.lock" true
+check "a daemon that the build of a suite run starts does not keep the lock" "$?" 0
+kill "$(cat "$daemon/pid" 2> /dev/null)" 2> /dev/null
 exit "$failed"

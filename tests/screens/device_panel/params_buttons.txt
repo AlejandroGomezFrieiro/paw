@@ -1,0 +1,20 @@
+ Song 1.1               │1 ▏ ▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4 ▏ ▏ ▏▕5 ▏ ▏ ▏ 6 ▏ ▏ ▏ 7 ▏ ▏ ▏ 8 ▏ ▏ ▏ 9 ▏ ▏ ▏ 10 │▌ Devices  Keys         1 dev · 0.0 ms
+ 1 █ Keys          MSRI │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏  │ Keys
+   █in ──────────── 0.0 │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏  │ Synth                   wave square ▁
+   █   C   Synth        │▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏  │▌ Inspector  Synth
+       o new part       │                                                                           │ ▾ Synth ▾                  ↑ ↓ ×  on
+                        │                                                                           │  wave         ━━━━━━●───   square
+                        │                                                                           │▌ attack       ━━●───────     5 ms A L
+                        │                                                                           │  decay        ━━━━━━●───   150 ms
+                        │                                                                           │  sustain      ━━━━━●────    0.600
+                        │                                                                           │  release      ━━━━━━●───   200 ms
+                        │                                                                           │  cutoff       ━━━━━━━●──    4 kHz
+                        │                                                                           │  resonance    ━━●───────    0.200
+                        │                                                                           │  gain         ━━━━━━●─── -12.0 dB
+                        │                                                                           │  Wet          ━━━━━━━━━●    100 %
+                        │                                                                           │  Output       ━━━━━●────   0.0 dB
+                        │                                                                           │
+                        │                                                                           │ + add a device
+                        │                                                                           │ → Master ▾                    + send
+                        │                                                                           │
+                        │                                                                           │
