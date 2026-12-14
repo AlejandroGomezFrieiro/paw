@@ -60,7 +60,6 @@ import fcntl
 import json
 import os
 import platform
-import re
 import shutil
 import socket
 import struct
@@ -77,7 +76,6 @@ REPO = drive.REPO
 
 SYNC_START = drive.SYNC_START
 SYNC_END = drive.SYNC_END
-CURSOR = re.compile(rb"\x1b\[(\d+);(\d+)H\x1b\[\?25h")
 
 SONGS = {"large": ("64", "2000", "50000"), "small": ("8", "32", "800")}
 
@@ -105,16 +103,15 @@ class Opts:
 
 class Frame:
     """One frame that the terminal got: the time of its first and last
-    byte in ms, its bytes, and the cell where it put the cursor."""
+    byte in ms, the offset of its first byte in the stream, and its bytes."""
 
-    __slots__ = ("start", "offset", "end", "bytes", "cursor")
+    __slots__ = ("start", "offset", "end", "bytes")
 
     def __init__(self, start, offset):
         self.start = start
         self.offset = offset
         self.end = None
         self.bytes = 0
-        self.cursor = None
 
 
 class FrameLog:
@@ -185,10 +182,6 @@ class FrameLog:
         frame = self.current
         frame.end = t
         frame.bytes = len(self.body)
-        found = CURSOR.findall(bytes(self.body[-32:]))
-        if found:
-            row, col = found[-1]
-            frame.cursor = (int(row), int(col))
         self.frames.append(frame)
         self.current = None
         self.body = bytearray()
@@ -405,15 +398,16 @@ def gap_of(i):
 
 
 def presented(paw):
-    counts = paw.eval("return paw.api.ui_frames()")
-    return counts["full"] + counts["live"] + counts["moved"]
+    """The frames that the kernel gave the terminal: whole frames, frames
+    of the live parts that changed a cell, and frames of the cursor."""
+    return engine_counts(paw)["presented"]
 
 
 def load1():
     return float(open("/proc/loadavg").read().split()[0])
 
 
-def run_group(paw, probe, inputs, opts, group, mapped, playing):
+def run_group(paw, probe, inputs, group, mapped, playing, samples):
     """The samples of each class of one group, in turns: {class: [sample]},
     and the frames that the kernel drew and the terminal got."""
     spec = GROUPS[group]
@@ -425,7 +419,7 @@ def run_group(paw, probe, inputs, opts, group, mapped, playing):
     drawn0, written0, load0 = presented(paw), paw.screen.count(), load1()
     out = {}
     steps = spec["steps"]
-    for i in range(opts.samples * len(steps)):
+    for i in range(samples * len(steps)):
         cls, key = steps[i % len(steps)]
         gap = gap_of(i) if playing else QUIET_MS
         out.setdefault(cls, []).append(sample(paw, probe, inputs, table[key], playing, gap))
@@ -553,11 +547,8 @@ def scenario_keys(opts):
                 if opts.only and group not in opts.only:
                     continue
                 for mapped in (False, True):
-                    warm = opts.samples
-                    opts.samples = WARM_UP
-                    run_group(paw, probe, inputs, opts, group, mapped, playing)
-                    opts.samples = warm
-                    out, frames = run_group(paw, probe, inputs, opts, group, mapped, playing)
+                    run_group(paw, probe, inputs, group, mapped, playing, WARM_UP)
+                    out, frames = run_group(paw, probe, inputs, group, mapped, playing, opts.samples)
                     for cls, samples in out.items():
                         emit(opts, {"bench": "keys", "state": state, "keys": "lua" if mapped else "paw",
                                     "class": cls, "n": len(samples),
