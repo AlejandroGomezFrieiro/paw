@@ -69,6 +69,8 @@ pub(crate) struct Registers {
     /// The register that `@@` plays.
     last_macro: Option<String>,
     change: Option<Change>,
+    /// The change that an operator of Lua named for the command that runs.
+    offered: Option<Change>,
     /// How many runs of `.` that the kernel started are not over: the
     /// commands of a run do not replace the change that it does again.
     repeating: u32,
@@ -215,6 +217,19 @@ impl Registers {
     pub(crate) fn set_change(&mut self, change: Change) {
         if self.repeating == 0 {
             self.change = Some(change);
+        }
+    }
+
+    /// Name `change` as the change to keep when the command that runs
+    /// changes the project.
+    pub(crate) fn offer_change(&mut self, change: Change) {
+        self.offered = Some(change);
+    }
+
+    /// The offered change is the change that `.` does again.
+    pub(crate) fn keep_offered_change(&mut self) {
+        if let Some(change) = self.offered.take() {
+            self.set_change(change);
         }
     }
 

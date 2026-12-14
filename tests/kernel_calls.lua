@@ -2958,9 +2958,7 @@ end
 --- Each row: the keys, and the key calls of the kernel (0 when it runs the
 --- operator, 1 when Lua does more and takes the operator key). Lua types
 --- the keys before a dot and the dot in two calls, as the kernel's turns
---- do: one call would join both changes in one undo step. A lenient row
---- leaves out the change that `.` repeats: a range that reaches the last
---- row is one row longer where the kernel moved the cursor.
+--- do: one call would join both changes in one undo step.
 local function derived_clip_on_b()
   local parts = paw.parts()
   local source = parts[1]:clips()[1]
@@ -3029,12 +3027,12 @@ local visual_rows = {
   { "jjVd", 0 },
   { "jjVy", 0 },
   { "jjvd", 0 },
-  { "vjjjd", 1, lenient = true },
-  { "Vjjjd", 1, lenient = true },
+  { "vjjjd", 0 },
+  { "Vjjjd", 0 },
   { "vjjd", 0, name = "over a derived take", setup = derived_clip_on_b },
   { "Vjd", 0, name = "over a derived take", setup = derived_clip_on_b },
-  { "Vjjd", 1, name = "over a folded group", setup = folded_group, lenient = true },
-  { "vjjd", 1, name = "over a folded group", setup = folded_group },
+  { "Vjjd", 0, name = "over a folded group", setup = folded_group },
+  { "vjjd", 0, name = "over a folded group", setup = folded_group },
   { "vd", 0, name = "in a clip", setup = function() paw.cursor.set_beat(5) end },
   { "vjd", 0, name = "at the end of a clip", setup = function() paw.cursor.set_beat(7.9) end },
   { "vzid", 1, grid = "auto" },
@@ -3067,9 +3065,6 @@ for _, row in ipairs(visual_rows) do
       if row.setup then row.setup() end
       local calls = T.input(keys)
       local kernel = visual_operated()
-      if row.lenient then
-        lua.change, kernel.change = nil, nil
-      end
       eq({ kernel, calls.key }, { lua, calls_want }, keys .. ": the kernel does what Lua does, with its key calls")
       if row.undo ~= false and without_cursor(kernel.project) ~= before and not keys:find(".", 1, true) then
         T.input("u")

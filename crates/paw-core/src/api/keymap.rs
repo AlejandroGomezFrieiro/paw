@@ -49,9 +49,10 @@ impl Shape {
 
     /// The rows that a motion moves over: the lane rows count for a move
     /// of its own in normal mode, and a closed block is one row for a
-    /// move of its own.
+    /// move of its own. The master is a row only for a move of its own in
+    /// normal mode: in visual mode and after an operator only parts count.
     fn over(&self, lanes: bool, stops: bool) -> Over<'_> {
-        Over { map: &self.map, lanes, stops, master: self.master }
+        Over { map: &self.map, lanes, stops, master: self.master.filter(|_| lanes) }
     }
 }
 

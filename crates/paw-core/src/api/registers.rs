@@ -162,6 +162,20 @@ functions! {
         });
         Ok(())
     }
+    /// A visual operator of Lua names `change` as the change that `.`
+    /// does again, if the command that runs changes the project. The
+    /// kernel holds it until `change_keep_offer` or the next offer.
+    fn change_offer(_, sh, change: Data<Change>) -> () {
+        with_registers(&sh, |registers| registers.offer_change(change.0));
+        Ok(())
+    }
+    /// Make the change that `change_offer` named the change that `.` does
+    /// again. A command that a run of `.` of the kernel types does not
+    /// change it.
+    fn change_keep_offer(_, sh) -> () {
+        with_registers(&sh, Registers::keep_offered_change);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
