@@ -99,7 +99,7 @@ program draws.
    with a fast terminal, and the large song with a slow terminal. It runs
    on the cores and under the lock of `profile/run.sh`.
    The raw results go to `bench/results/<name>.jsonl`, and the tables go
-   to `bench/results/<name>.md`.
+   to `$BENCH_TMP/response-<name>/summary.md`.
 
 To run one part, use the script directly:
 
@@ -127,11 +127,10 @@ is smaller than the spread of the runs is no measurable difference.
 
 ## The baseline of 2026-12-14
 
-The raw samples are in
-[results/response-2026-12-14.jsonl](results/response-2026-12-14.jsonl),
-and all the tables are in
-[results/response-2026-12-14.md](results/response-2026-12-14.md).
-`bench/response.sh response-2026-12-14` made both files.
+`bench/response.sh response-2026-12-14` made the raw samples in
+[results/response-2026-12-14.jsonl](results/response-2026-12-14.jsonl).
+To get all the tables, run
+`python3 bench/profile/response.py summary bench/results/response-2026-12-14.jsonl`.
 
 The setup of the runs:
 
