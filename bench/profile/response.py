@@ -736,6 +736,28 @@ def summary_keys(records):
         ]) + " |")
 
 
+def summary_superseded(records):
+    """The frames that the kernel drew and the terminal got over all the
+    classes of one state of a run. A slow terminal moves frames across the
+    edges of the classes, so only this sum is exact."""
+    sums = {}
+    for r in records:
+        row = sums.setdefault((r["song"], r["reader"], r["state"]), {}).setdefault(r["run"], [0, 0, set()])
+        group = (r["keys"], r["frames"]["presented"], r["frames"]["written"])
+        if group not in row[2]:
+            row[2].add(group)
+            row[0] += r["frames"]["presented"]
+            row[1] += r["frames"]["written"]
+    print("| Song | Reader | State | Drawn | Written | Superseded of each run |")
+    print("| --- | --- | --- | ---: | ---: | --- |")
+    for key in sorted(sums):
+        runs = sums[key]
+        drawn = sum(v[0] for v in runs.values())
+        written = sum(v[1] for v in runs.values())
+        each = ", ".join(str(runs[run][0] - runs[run][1]) for run in sorted(runs))
+        print("| " + " | ".join([*key, str(drawn), str(written), each]) + " |")
+
+
 def median(values):
     return percentile(values, 50)
 
@@ -790,6 +812,8 @@ def summary(paths):
               f"{pin['cores'][-1]}, audio {pin['audio']}, load {pin['load1']}")
     print()
     summary_keys([r for r in records if r["bench"] == "keys"])
+    print()
+    summary_superseded([r for r in records if r["bench"] == "keys"])
     print()
     summary_cost([r for r in records if r["bench"] == "cost"])
 

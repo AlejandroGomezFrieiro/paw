@@ -9,6 +9,15 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-14: key response and the cost of the terminal
+
+The baseline of `bench/response.sh` on main at 473cd9c: the latency of
+motion, selection, paste and undo in stages, while the song stops and
+plays, with the keys of paw and with Lua mappings, and the cost of the
+view against the same engine headless. The numbers and how to run it
+again: [response.md](response.md). Raw samples:
+`results/response-2026-12-14.jsonl`.
+
 ## 2026-12-08: the interpreter share of the Lua that stays on the hot keys
 
 Base: main at 50d592f. New: the branch with three closures taken out of
