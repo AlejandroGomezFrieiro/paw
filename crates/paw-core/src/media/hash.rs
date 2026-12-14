@@ -2,7 +2,7 @@
 //! `bench/media.md` for why this hash and the numbers behind the limits).
 //!
 //! Two ways to make the same hash: [`file`] for a file on disk (a big file
-//! is memory-mapped and hashed on all cores), and [`Incremental`] for bytes
+//! is memory-mapped and hashed on all cores, a window at a time), and [`Incremental`] for bytes
 //! that pass by while something else reads or writes them (an import that
 //! decodes, a recording that writes). The tests have `bytes` for bytes in
 //! memory.
@@ -19,6 +19,10 @@ pub(crate) use blake3::Hash;
 /// (a 53 MB file was no faster on 8 threads: bench/media.md).
 pub(crate) const PARALLEL_MIN: u64 = 64 << 20;
 
+/// The bytes of a mapped file that are hashed before their pages are
+/// given back: the map of a long recording is never resident whole.
+const WINDOW: usize = 64 << 20;
+
 /// The hash of the bytes of the file at `path`.
 pub fn file(path: &Path) -> io::Result<Hash> {
     file_from(path, PARALLEL_MIN)
@@ -29,12 +33,26 @@ fn file_from(path: &Path, parallel_min: u64) -> io::Result<Hash> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
     let mut hasher = blake3::Hasher::new();
-    if size >= parallel_min {
-        hasher.update_mmap_rayon(path)?;
+    if size >= parallel_min && size > 0 {
+        hash_mapped(&mut hasher, &file, WINDOW)?;
     } else {
         hasher.update_reader(file)?;
     }
     Ok(hasher.finalize())
+}
+
+/// Hash `file` through a memory map on the rayon pool, `window` bytes at a
+/// time, and give back the pages of each window once it is hashed.
+fn hash_mapped(hasher: &mut blake3::Hasher, file: &File, window: usize) -> io::Result<()> {
+    // SAFETY: the map is read-only, and a file that changes while it is hashed gives a wrong hash, as a read does.
+    let map = unsafe { memmap2::Mmap::map(file)? };
+    for start in (0..map.len()).step_by(window) {
+        let end = (start + window).min(map.len());
+        hasher.update_rayon(&map[start..end]);
+        // SAFETY: nothing of the map is borrowed past this window, and a page given back reads the file again.
+        let _ = unsafe { map.unchecked_advise_range(memmap2::UncheckedAdvice::DontNeed, start, end - start) };
+    }
+    Ok(())
 }
 
 /// The hash of `data`.
@@ -113,5 +131,29 @@ mod tests {
         // Both ways of reading a file: one thread, and mmap on the rayon pool.
         assert_eq!(hash.finish(), file(&path).unwrap());
         assert_eq!(hash.finish(), file_from(&path, 0).unwrap());
+    }
+
+    /// The most resident memory of the process since the last reset, in MB.
+    fn resident_peak_mb() -> usize {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmHWM:")).expect("VmHWM in the status");
+        line.split_whitespace().nth(1).unwrap().parse::<usize>().unwrap() / 1024
+    }
+
+    #[test]
+    fn a_big_file_is_hashed_with_one_window_of_it_resident() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("big.bin");
+        let data: Vec<u8> = (0..32usize << 20).map(|i| (i * 31 % 251) as u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let whole = bytes(&data);
+        drop(data);
+        std::fs::write("/proc/self/clear_refs", "5").unwrap();
+        let before = resident_peak_mb();
+        let mut hasher = blake3::Hasher::new();
+        hash_mapped(&mut hasher, &File::open(&path).unwrap(), 1 << 20).unwrap();
+        let peak = resident_peak_mb();
+        assert_eq!(hasher.finalize(), whole);
+        assert!(peak < before + 16, "a 32 MB file in windows of 1 MB: {before} MB, then a peak of {peak} MB");
     }
 }

@@ -74,6 +74,8 @@ impl Decode {
             Arc::new(convert(&self.file, &file, self.rate, self.store.as_ref())?)
         };
         let summary = Arc::new(Summary::new(&file));
+        file.release();
+        playing.release();
         Ok(Made::Decoded(Decoded { file, playing, summary }))
     }
 }

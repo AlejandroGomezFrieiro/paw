@@ -512,6 +512,7 @@ impl Session {
             live,
             settle: Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0)),
             bell: self.clock.bell.bell(bell),
+            sounds: self.sounds.audio.sounds_on_disk(),
         });
         Ok(SpanStart { engine, handle, span, waits, slots, unchanged })
     }

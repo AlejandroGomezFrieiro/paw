@@ -205,6 +205,18 @@ impl AudioCache {
         loaded
     }
 
+    /// The sounds held that are read from the disk as they are played:
+    /// decoded files, and files converted to another rate.
+    pub(crate) fn sounds_on_disk(&self) -> Vec<Arc<AudioData>> {
+        self.files
+            .values()
+            .flatten()
+            .chain(self.converted.values())
+            .filter(|data| data.on_disk())
+            .cloned()
+            .collect()
+    }
+
     /// The decoded sound of a file, when it is held: never decodes.
     pub(crate) fn loaded(&self, path: &Path) -> Option<Arc<AudioData>> {
         self.files.get(path)?.clone()

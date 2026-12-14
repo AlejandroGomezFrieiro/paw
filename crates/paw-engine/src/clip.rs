@@ -91,6 +91,14 @@ impl AudioData {
             channel.advise(from, to);
         }
     }
+
+    /// Give back the pages of sound on the disk that this process has read
+    /// ([`Samples::release`]).
+    pub fn release(&self) {
+        for channel in &self.channels {
+            channel.release();
+        }
+    }
 }
 
 const READABLE: &str = "WAV, AIFF, FLAC, MP3 or Ogg Vorbis";
