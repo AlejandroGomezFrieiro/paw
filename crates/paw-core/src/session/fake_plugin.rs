@@ -86,13 +86,23 @@ pub(super) struct Setup {
     pub values: Values,
 }
 
-pub(super) fn setup() -> Setup {
-    let values = Values::default();
+/// The built-in devices and the fake plugin, which reads and writes `values`.
+pub(super) fn registry(values: &Values) -> Registry {
     let mut registry = Registry::with_builtins();
     let info = DeviceInfo { kind: "late".into(), name: "Late".into(), ..Default::default() };
     registry.register(Rc::new(Late(values.clone(), info)));
+    registry
+}
+
+/// A session on the stepped backend that has the fake plugin registered.
+pub(super) fn session_with(values: &Values) -> Session {
     let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-    let mut session = Session::new(&backend, registry).unwrap();
+    Session::new(&backend, registry(values)).unwrap()
+}
+
+pub(super) fn setup() -> Setup {
+    let values = Values::default();
+    let mut session = session_with(&values);
     let part = session.doc.part_add(PartOpts::default()).unwrap();
     let id = session.device_add(part, "late", Default::default()).unwrap();
     session.flush();

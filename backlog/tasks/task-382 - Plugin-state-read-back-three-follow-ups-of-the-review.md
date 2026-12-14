@@ -1,10 +1,10 @@
 ---
 id: TASK-382
 title: 'Plugin state read back: three follow-ups of the review'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T16:31:00Z'
-updated_date: '2026-12-13T22:26:00Z'
+updated_date: '2026-12-14T00:20:00Z'
 labels:
   - engine
   - test
@@ -42,4 +42,6 @@ From the Opus review of the stepped-plugins branch (ADR 0040).
 Milestone moved from m-6 to m-18: these are follow-ups of a review and they do not gate the release.
 
 12-13 owner: moved into m-25 by the stability audit.
+
+12-14: merged (merge check all passed). Unread-step gap: TASK-800.
 <!-- SECTION:NOTES:END -->

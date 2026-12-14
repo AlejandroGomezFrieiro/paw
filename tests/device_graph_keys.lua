@@ -143,7 +143,7 @@ local GRAMMAR = {
   { with_layer, "", "ggdie", "" },
   { with_layer, "", "gcc", "eq~ layer( | saturation compressor) limiter" },
   { with_layer, "gcc", "~", "eq layer( | saturation compressor) limiter" },
-  { with_layer, "zRlll", "gcab", "eq layer( | !saturation~ compressor~) limiter" },
+  { with_layer, "zRlll", "gcab", "eq layer( | !saturation compressor) limiter" },
   { { "eq", "compressor", "limiter" }, "", "lgsinl", "eq layer(compressor | ) limiter" },
   { { "eq", "compressor", "limiter" }, "lgsinl", "csb", "eq band(compressor | ) limiter" },
   { { "eq", "compressor", "limiter" }, "lgsinlcsbzoll", "ds", "eq compressor limiter" },
@@ -284,6 +284,42 @@ test("the value keys change the wet mix of a device and the gain of a branch", f
   keys("zRllj+")
   local branch = paw.chain.get({ part = t.id }).root.branches[1].nodes[2].split.branches[2]
   eq(branch.gain, 1, "+ on a branch raises its gain 1 dB")
+end)
+
+test("gcab mutes a branch and leaves the bypass of each device in it as it was, one u undoes each", function()
+  T.start()
+  local t = with_layer()
+  open(t)
+  api.device_set(api.part_get(t.id).devices[2], { bypass = true })
+  eq(shape(t), "eq layer( | saturation~ compressor) limiter", "a device in the branch is bypassed")
+  keys("zRlll")
+  keys("gcab")
+  eq(shape(t), "eq layer( | !saturation~ compressor) limiter", "the branch is muted, the bypass stays")
+  keys("gcab")
+  eq(shape(t), "eq layer( | saturation~ compressor) limiter", "the branch plays again, the bypass stays")
+  keys("u")
+  eq(shape(t), "eq layer( | !saturation~ compressor) limiter", "one u undoes the second gcab")
+  keys("u")
+  eq(shape(t), "eq layer( | saturation~ compressor) limiter", "one u undoes the first gcab")
+end)
+
+test("gc over a muted and a playing branch mutes both, again lets both play, one u undoes each", function()
+  T.start()
+  local t = with_two_branches()
+  local function mutes()
+    local split = paw.chain.get({ part = t.id }).root.branches[1].nodes[2].split
+    return { split.branches[1].mute or false, split.branches[2].mute or false }
+  end
+  keys("gcab")
+  eq(mutes(), { true, false }, "gcab mutes the branch of the cursor")
+  keys("Vjgc")
+  eq(mutes(), { true, true }, "gc over both mutes the one that played")
+  keys("Vjgc")
+  eq(mutes(), { false, false }, "again: both play")
+  keys("u")
+  eq(mutes(), { true, true }, "one u undoes the second gc")
+  keys("u")
+  eq(mutes(), { true, false }, "one u undoes the first gc")
 end)
 
 test("\\s solos a branch alone, \\b bypasses the chain and brings each device back, \\a flips variants", function()
