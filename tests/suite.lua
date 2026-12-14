@@ -563,7 +563,8 @@ local function advance_until(cond, what, ms)
     local value = cond()
     if value then return value end
     local left = limit - api.now()
-    if left <= 0 then error(string.format("%s is false after %g ms", what, ms), 2) end
+    -- The clock has a resolution of 1 us: a rest of less cannot move it.
+    if left < 0.001 then error(string.format("%s is false after %g ms", what, ms), 2) end
     if p.plugins_busy > 0 or (p.helpers_busy > 0 and not engine_plays()) then
       -- A helper process that owes an answer, or works until it ends, and
       -- a plugin's own thread work on the wall clock: the clock waits for

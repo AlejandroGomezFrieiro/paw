@@ -69,6 +69,21 @@ test("T.advance_until moves the clock to the timer that makes the state, and fai
   eq(later, true, "150 ms after the first timer")
 end)
 
+test("T.advance_until fails at its limit when the clock is not on a whole millisecond", function()
+  local skip = manual()
+  if skip then return skip end
+  for _, offset in ipairs({ 1 / 3, 2 / 3, 0.1, 2.6666666 }) do
+    local later = false
+    timer(function() later = true end, 150)
+    T.advance(offset)
+    fails(function()
+      T.advance_until(function() return later end, "the timer", 100)
+    end, "the timer is false after 100 ms", "the limit at offset " .. offset)
+    T.advance(60)
+    eq(later, true, "the timer fires after the limit at offset " .. offset)
+  end
+end)
+
 test("a job that looks again at no delay does not stop the clock before a later timer", function()
   local skip = manual()
   if skip then return skip end
