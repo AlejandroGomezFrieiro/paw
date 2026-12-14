@@ -2094,14 +2094,20 @@ M.notify = messages.notify
 -- a terminal that shows fewer of them (`paw.opt.termcolors`).
 local defined: {string:Style} = {}
 local set_raw = api.hl_set
-local truecolor: boolean = nil
+local depth_sent = false
+
+--- Tell the kernel how many colors the terminal shows: it makes the colors
+--- of each group for it.
+local function send_depth()
+  depth_sent = true
+  api.hl_depth(paw.draw.depth())
+end
 
 local function set(name: string, def: Style)
-  if truecolor == nil then truecolor = paw.draw.truecolor() end
+  if not depth_sent then send_depth() end
   -- A window draws the group as defined, whatever the terminal shows.
   local own = def is types.CellStyle and theme.terminal_form(def) or def
-  local shown = paw.draw.term_def(own, truecolor)
-  set_raw(name, shown, shown ~= def and def or nil)
+  set_raw(name, own, own ~= def and def or nil)
   -- Kept only once the kernel took it: a group that it refused would fail
   -- again at each change of `paw.opt.termcolors`.
   defined[name] = def
@@ -2110,10 +2116,14 @@ end
 api.hl_set = set
 
 --- Define a highlight group: a table of `fg`, `bg`, `bold`, `dim`, `italic`,
---- `underline`, `reverse`, `strike`, or the name of a group to follow.
---- Colors are `#rrggbb`, or a number for one of the 256 colors of the
---- terminal. On a terminal without 24-bit color, each `#rrggbb` shows as
---- the nearest of the 256.
+--- `underline`, `reverse`, `strike` and `cue`, or the name of a group to
+--- follow. Colors are `#rrggbb`, or a number for one of the 256 colors of
+--- the terminal. On a terminal with fewer colors (`paw.opt.termcolors`),
+--- each `#rrggbb` shows as the nearest color that it has. `cue` is a table
+--- of the same keys: how the group looks on a terminal of 16 colors, and
+--- its attributes alone with no color, so that it stays apart from the
+--- text around it.
+---   paw.ui.hl("Visual", { bg = "#3a3352", cue = { reverse = true } })
 function M.hl(name: string, def: string | types.CellStyle)
   set(name, def)
 end
@@ -2123,9 +2133,10 @@ function M.theme(groups: {string:string | types.CellStyle})
   for name, def in pairs(groups) do set(name, def) end
 end
 
---- Set each group again. Call it after `paw.opt.termcolors` changes.
+--- Set each group again, with the depth of the terminal of now. Call it
+--- after the palette changes.
 function M.recolour()
-  truecolor = paw.draw.truecolor()
+  send_depth()
   for name, def in pairs(defined) do set(name, def) end
   paw.draw.send_palette()
   api.ui_redraw()
@@ -2145,7 +2156,10 @@ local function use_palette()
 end
 
 events.on(options.changed, function(event: options.Changed)
-  if event.name == "termcolors" then M.recolour() end
+  if event.name == "termcolors" then
+    send_depth()
+    api.ui_redraw()
+  end
   if event.name == "termpalette" then use_palette() end
   if event.name == "ascii" then paw.draw.use_glyphs() end
 end, {names = {"termcolors", "termpalette", "ascii"}})

@@ -72,7 +72,15 @@ and the shades of parts from them. When the terminal does not answer, paw
 uses its own palette for them. `paw.opt.termpalette = false` gives paw's
 own palette for each cell.
 
-paw uses 24-bit color or the nearest of 256 colors (`paw.opt.termcolors`).
+paw uses 24-bit color, 256 colors, 16 colors or no color
+(`paw.opt.termcolors`, and `NO_COLOR` in the environment). With fewer
+colors, each color shows as the nearest color by how it looks to the eye.
+The twelve colors of parts stay twelve different colors at 256 colors, and
+so do the name rows of their clips. At 16 colors and with no color, the
+cursor, a selection, the focused title bar, a switch that is on, the mode
+and recording also show by their attributes: reverse, bold and underline.
+A highlight group gives that form in its `cue` (`paw.ui.hl`).
+
 `paw.opt.ascii` draws with ASCII characters only. `paw.opt.curve_glyphs`
 sets the characters of curves. See [Options](options.md#screen).
 

@@ -1175,6 +1175,7 @@ local record types is base.Types, schema.Types
     underline: boolean
     reverse: boolean
     strike: boolean
+    cue: CellStyle
   end
 
   record Size

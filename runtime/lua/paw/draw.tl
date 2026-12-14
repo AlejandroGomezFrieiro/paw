@@ -66,9 +66,6 @@ local type Glyphs = contracts.Glyphs
 --- Glyphs as a table of names, to copy.
 local type GlyphTable = {string: string | {string}}
 
---- A highlight definition: a group's name, or colours and attributes.
-local type Def = string | types.CellStyle
-
 --- A bar line (`bar`, from 1) or a beat inside a bar, at its beat.
 local record BarLine
   beat: number
@@ -134,6 +131,8 @@ local record M
   --- The characters views draw with now.
   g: Glyphs
   glyphs: GlyphSets
+  --- Reads a variable of the environment for `depth`: a test gives its own.
+  getenv: function(name: string): string
 end
 
 local function rgb(hex: string): integer, integer, integer
@@ -150,105 +149,40 @@ function M.mix(a: string, b: string, t: number): string
   return string.format("#%02x%02x%02x", ch(r1, r2), ch(g1, g2), ch(b1, b2))
 end
 
--- Colours on terminals without 24-bit colour ----------------------------------
+-- How many colours the terminal shows -----------------------------------------
 
-local cube: {integer} = {0, 95, 135, 175, 215, 255}
+M.getenv = os.getenv
 
-local function nearest_level(v: integer): integer
-  local best, at = math.huge, 1
-  for i, level in ipairs(cube) do
-    if math.abs(level - v) < best then
-      best, at = math.abs(level - v), i
-    end
-  end
-  return at - 1
-end
-
---- The nearest of the 256 colors to `#rrggbb`, from the 6x6x6 cube (16 to
---- 231) or the grays (232 to 255). A color with little hue gets a gray.
---- Returns its index and the color that the index shows.
-function M.nearest256(hex: string): integer, string
-  local r, g, b = rgb(hex)
-  local ri, gi, bi = nearest_level(r), nearest_level(g), nearest_level(b)
-  local spread = math.max(r, g, b) - math.min(r, g, b)
-  if spread > 28 and ri == gi and gi == bi then
-    -- The nearest point is a grey, but the colour has a hue: take the
-    -- nearest of the points around it that keeps one.
-    local function around(v: integer): {integer}
-      local lo = 1
-      for i, level in ipairs(cube) do
-        if level <= v then
-          lo = i
-        end
-      end
-      return {lo - 1, math.min(5, lo)}
-    end
-    local best: {number}
-    for _, a in ipairs(around(r)) do
-      for _, b2 in ipairs(around(g)) do
-        for _, c3 in ipairs(around(b)) do
-          if not (a == b2 and b2 == c3) then
-            local d = (cube[a + 1] - r) ^ 2 + (cube[b2 + 1] - g) ^ 2 + (cube[c3 + 1] - b) ^ 2
-            if not best or d < best[1] then
-              best = {d, a, b2, c3}
-            end
-          end
-        end
-      end
-    end
-    if best then
-      ri, gi, bi = best[2] as integer, best[3] as integer, best[4] as integer
-    end
-  end
-  local cr, cg, cb = cube[ri + 1], cube[gi + 1], cube[bi + 1]
-  local index = 16 + 36 * ri + 6 * gi + bi
-  local dist = (cr - r) ^ 2 + (cg - g) ^ 2 + (cb - b) ^ 2
-  -- The greys run from 8 to 238 in steps of 10.
-  local grey = math.floor(((r + g + b) / 3 - 8) / 10 + 0.5)
-  grey = math.max(0, math.min(23, grey))
-  local level = 8 + grey * 10
-  local gdist = (level - r) ^ 2 + (level - g) ^ 2 + (level - b) ^ 2
-  -- A colour with little hue in it is a grey: the cube's nearest point would
-  -- give it a tint it does not have.
-  if spread <= 28 or (gdist < dist and ri == gi and gi == bi) then
-    return 232 + grey, string.format("#%02x%02x%02x", level, level, level)
-  end
-  return index, string.format("#%02x%02x%02x", cr, cg, cb)
-end
-
---- True if the terminal shows 24-bit color. `paw.opt.termcolors` is "true"
---- or "256". With "auto" (the default), the environment tells: COLORTERM of
---- truecolor or 24bit, or a TERM that ends in -direct.
-function M.truecolor(): boolean
+--- How many colors the terminal shows: "24bit", "256", "16" or "none".
+--- `paw.opt.termcolors` says it: "true" for 24-bit color, 256, 16 or
+--- "none". With "auto" (the default), the environment tells: a `NO_COLOR`
+--- that is not empty gives "none", `COLORTERM` of truecolor or 24bit, or a
+--- `TERM` that ends in -direct, gives "24bit", `TERM=linux` gives "16",
+--- and any other terminal "256". The kernel makes the colors of each
+--- highlight group for it (`paw.api.hl_depth`).
+function M.depth(): string
   local want = tostring(opt.termcolors or "auto")
-  if want == "true" or want == "truecolor" or want == "24bit" then
-    return true
+  if want == "true" then
+    return "24bit"
   end
-  if want == "256" then
-    return false
+  if want == "256" or want == "16" or want == "none" then
+    return want
   end
-  local colorterm = (os.getenv("COLORTERM") or ""):lower()
-  if colorterm == "truecolor" or colorterm == "24bit" then
-    return true
+  if (M.getenv("NO_COLOR") or "") ~= "" then
+    return "none"
   end
-  return (os.getenv("TERM") or ""):match("%-direct$") ~= nil
+  local colorterm = (M.getenv("COLORTERM") or ""):lower()
+  local term = M.getenv("TERM") or ""
+  if colorterm == "truecolor" or colorterm == "24bit" or term:match("%-direct$") then
+    return "24bit"
+  end
+  return term == "linux" and "16" or "256"
 end
 
---- A highlight definition as this terminal can show it. On a terminal
---- without 24-bit color, each `#rrggbb` becomes the nearest of the 256.
-function M.term_def(def: Def, truecolor: boolean): Def
-  if truecolor or not (def is types.CellStyle) then
-    return def
+options.checks.termcolors = function(value: options.Value): string
+  if value is number and value ~= 16 and value ~= 256 then
+    return '"auto", "true", 256, 16 or "none"'
   end
-  local out: {string: types.Colour | boolean} = {}
-  for k, v in pairs(def as {string: types.Colour | boolean}) do
-    if (k == "fg" or k == "bg") and v is string and v:match("^#%x%x%x%x%x%x$") then
-      out[k] = M.nearest256(v)
-    else
-      out[k] = v
-    end
-  end
-  return out as types.CellStyle
 end
 
 -- Characters ------------------------------------------------------------------
@@ -451,7 +385,6 @@ function M.send_palette()
       bg = c.bg,
       dim = c.dim,
       line_hi = c.line_hi,
-      truecolor = M.truecolor(),
       shown_fg = fg,
       shown_bg = bg,
       meter = {c.bg_hl, c.meter_low, c.meter_mid, c.meter_high},

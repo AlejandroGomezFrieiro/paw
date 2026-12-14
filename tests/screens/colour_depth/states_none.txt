@@ -1,0 +1,38 @@
+ {1:Song} 1.1           │{1:1} {2:▏ }▏ ▏ 2 ▏ ▏ ▏ 3 ▏ ▏ ▏ 4 ▏ ▏ ▏▕{1:5} ▏ ▏ ▏ {1:6} ▏ ▏ ▏ {1:7} ▏ ▏ ▏ {1:8} ▏ ▏ ▏ {1:9} ▏
+{1: 1} █ {3:Drums    } MSRI │{4:▏m}{5:idi   }▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+   █in ──────── {1:0.0} │{6:  }{2:      }▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+   █   C            │{6:  }{2:      }▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+ 2 ▌ Bass      {5:M}SRI │{1:▏m}{5:id}{1:i   }▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+   ▌in ──────── 0.0 │  {2:  }    ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+   ▌   C            │  {2:  }    ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+ 3 ▌ Keys      MS{5:R}I │{1:▏midi   }▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+   ▌in ──────── 0.0 │        ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+   ▌   C            │        ▏       ▏       ▏       ▏       ▏       ▏       ▏       ▏
+       {1:o} new part   │
+                    │
+   ▌ Master         │
+   ▌   ▀▀▀▀▀▀▀▀ 0.0 │
+{5:▌}{2: }{5:Mixer}{2:  3 strips                                                      Drums volume 0.0 }
+    {5: Drums   } {5: Bass    } {1: Keys    } ┃{1: Master  }
+                                  ┃
+                                  ┃
+                                  ┃
+     ││  │     ││  │     ││  │    ┃ ││  │
+     ││ {1:━━━}    ││ {1:━━━}    ││ {1:━━━}   ┃ ││ {1:━━━}
+     ││  │     ││  │     ││  │    ┃ ││  │
+     ││  │     ││  │     ││  │    ┃ ││  │
+     ││  │     ││  │     ││  │    ┃ ││  │
+         -inf      -inf      -inf ┃     -inf
+    ▌{3:     0.0} ▌{3:     0.0}       0.0 ┃      0.0
+     ───┃───   ───┃───   ───┃───  ┃ ───┃───
+     M S R I   {5:M} S R I   M S {5:R} I  ┃ master
+{5: VISUAL·mixer } ■{1: 1.1.00} │ 120 bpm 4/4 │ {5:rec}                                  ● {1:untitled}
+armed Keys/Notes (MIDI from every port)
+--
+0: fg=default bg=default
+1: fg=default bg=default bold
+2: fg=default bg=default reverse
+3: fg=default bg=default bold underline
+4: fg=default bg=default bold underline reverse
+5: fg=default bg=default bold reverse
+6: fg=default bg=default underline reverse

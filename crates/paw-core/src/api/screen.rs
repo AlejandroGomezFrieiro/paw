@@ -13,6 +13,7 @@ use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
 use serde_json::{Value, json};
 
+use crate::colour_depth::Depth;
 use crate::compose::KeptWindows;
 use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
@@ -206,6 +207,15 @@ fn parse_style(table: &Table) -> mlua::Result<Style> {
     Ok(style)
 }
 
+/// Forget the cells that keep their colors, so that they are drawn again
+/// with the groups of now.
+fn forget_drawn_colours(sh: &Shared) {
+    sh.screen.kept_cells.borrow_mut().clear();
+    sh.screen.painter.borrow_mut().forget();
+    sh.screen.roll.borrow_mut().forget();
+    sh.screen.kept_windows.borrow_mut().clear();
+}
+
 /// A style given as the number of a highlight group (`hl_id`), its name, a
 /// table of attributes, or nil. The number is what a frame passes: it costs
 /// no look-up of a name.
@@ -222,7 +232,11 @@ fn style_of(shared: &Shared, value: &LuaValue) -> mlua::Result<Style> {
         LuaValue::Integer(id) => by_id(*id as f64),
         LuaValue::Number(id) => by_id(*id),
         LuaValue::String(name) => Ok(shared.screen.highlights.borrow().get(&name.to_str()?)),
-        LuaValue::Table(table) => parse_style(table),
+        LuaValue::Table(table) => {
+            let style = parse_style(table)?;
+            let highlights = shared.screen.highlights.borrow();
+            Ok(if highlights.full_colour { style } else { highlights.depth().style(style, None) })
+        }
         _ => Err(mlua::Error::runtime(
             "a style must be a highlight group's number or name, or a table",
         )),
@@ -670,16 +684,30 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 _ => return Err(mlua::Error::runtime("a highlight is a table of attributes or the name of another group")),
             });
             let highlight = parse(&def)?;
-            // Kept cells have their colours: they are drawn again.
-            sh.screen.kept_cells.borrow_mut().clear();
-            sh.screen.painter.borrow_mut().forget();
-            sh.screen.roll.borrow_mut().forget();
-            sh.screen.kept_windows.borrow_mut().clear();
+            let cue = match &def {
+                LuaValue::Table(table) => table.get::<Option<Table>>("cue")?.map(|cue| parse_style(&cue)).transpose()?,
+                _ => None,
+            };
+            forget_drawn_colours(&sh);
             let mut highlights = sh.screen.highlights.borrow_mut();
-            highlights.set(&name, highlight);
+            highlights.set_with_cue(&name, highlight, cue);
             if !full.is_nil() {
                 highlights.set_full(&name, parse(&full)?);
             }
+            sh.screen.dirty.set(true);
+            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            Ok(())
+        }
+        // Show the terminal the colors of `depth`: "24bit", "256", "16" or
+        // "none" (`paw.draw.depth`). At 16 colors the 16 are those that the
+        // terminal said, else those of xterm.
+        // @param depth string
+        // @return nil
+        fn hl_depth(_, sh, depth => String) {
+            let depth: Depth = depth.parse().map_err(mlua::Error::runtime)?;
+            let sixteen = sh.screen.caps.borrow().get(&sh.screen.seat.get()).and_then(|caps| caps.palette);
+            sh.screen.highlights.borrow_mut().set_depth(depth, sixteen);
+            forget_drawn_colours(&sh);
             sh.screen.dirty.set(true);
             sh.screen.redraws.set(sh.screen.redraws.get() + 1);
             Ok(())

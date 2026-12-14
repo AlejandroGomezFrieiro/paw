@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::grid::{BOLD, Color, Highlight, Highlights, ITALIC, Style};
+use crate::grid::{BOLD, Color, DIM, Highlight, Highlights, ITALIC, REVERSE, Style};
 
 /// A color as `#rrggbb`, by its channels.
 pub(crate) type Rgb = (u8, u8, u8);
@@ -36,9 +36,6 @@ pub(crate) struct HuePalette {
     dim: String,
     /// The lines that are lit.
     line_hi: String,
-    /// The terminal shows 24-bit color: else each `#rrggbb` shows as the
-    /// nearest of the 256 colors.
-    truecolor: bool,
     /// The colors of the palette that the terminal shows as its own, as a
     /// foreground and as a background (`paw.opt.termpalette`).
     #[serde(default)]
@@ -68,12 +65,16 @@ const MADE_MAX: usize = 4096;
 const NAMES: [&str; 13] =
     ["fg", "title", "body", "title_cur", "body_cur", "title_off", "body_off", "lane_sel", "note", "note_soft", "note_faint", "pill", "plate"];
 
-/// One shade: its 24-bit colors and its attributes.
+/// One shade: its 24-bit colors and its attributes, and the attributes of
+/// its cue where colors are few: the color itself with them, on no
+/// background (`crate::colour_depth`). None for a shade that needs no mark
+/// without color.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Shade {
     fg: Rgb,
     bg: Option<Rgb>,
     on: u8,
+    cue: Option<u8>,
 }
 
 impl Hues {
@@ -87,6 +88,7 @@ impl Hues {
     /// again with it. True when a group changed.
     pub(crate) fn set_palette(&mut self, palette: HuePalette, highlights: &mut Highlights) -> bool {
         define_meters(&palette, highlights);
+        highlights.keep_apart(&palette.apart());
         self.palette = Some(palette);
         let made: Vec<Rgb> = self.made.iter().copied().collect();
         for colour in &made {
@@ -117,7 +119,8 @@ impl Hues {
             let group = group(name, colour);
             let full = Style { fg: Some(rgb_colour(shade.fg)), bg: shade.bg.map(rgb_colour), on: shade.on, off: 0 };
             let shown = Style { fg: Some(palette.shown(shade.fg, &palette.shown_fg)), bg: shade.bg.map(|bg| palette.shown(bg, &palette.shown_bg)), ..full };
-            highlights.set(&group, Highlight::Style(shown));
+            let cue = shade.cue.map(|on| Style { fg: Some(palette.shown(colour, &palette.shown_fg)), bg: None, on, off: 0 });
+            highlights.set_with_cue(&group, Highlight::Style(shown), cue);
             if shown != full {
                 highlights.set_full(&group, Highlight::Style(full));
             }
@@ -163,14 +166,22 @@ fn define_meters(palette: &HuePalette, highlights: &mut Highlights) {
 
 impl HuePalette {
     /// The color that the terminal is shown for `colour`: its own form of
-    /// a color of the palette, else the color, or its nearest of the 256.
+    /// a color of the palette, else the color. The highlights give it the
+    /// colors of the terminal's depth.
     fn shown(&self, colour: Rgb, own: &HashMap<String, Shown>) -> Color {
         match own.get(&hex(colour)) {
             Some(Shown::Index(index)) => Color::Indexed(*index),
             Some(Shown::Named(name)) => Color::parse(name).unwrap_or_default(),
-            None if self.truecolor => rgb_colour(colour),
-            None => Color::Indexed(nearest256(colour)),
+            None => rgb_colour(colour),
         }
+    }
+
+    /// The colors that stay apart where the terminal shows 256 colors: the
+    /// colors that the parts take in turn, and the name rows of their clips.
+    fn apart(&self) -> Vec<Vec<Rgb>> {
+        let colours: Vec<Rgb> = self.hues.iter().filter_map(|hue| parse(hue)).collect();
+        let name_rows = colours.iter().map(|&colour| shades(colour, self)[1].bg.unwrap_or(colour)).collect();
+        vec![colours, name_rows]
     }
 }
 
@@ -182,21 +193,21 @@ fn shades(colour: Rgb, palette: &HuePalette) -> [Shade; 13] {
     let line_hi = parse(&palette.line_hi).unwrap_or(bg);
     let dark = mix(colour, (0, 0, 0), 0.78);
     let ink = if is_dark(bg) { (255, 255, 255) } else { (0, 0, 0) };
-    let shade = |fg, bg, on| Shade { fg, bg, on };
+    let shade = |fg, bg, on, cue| Shade { fg, bg, on, cue };
     [
-        shade(colour, None, 0),
-        shade(mix(colour, ink, 0.85), Some(mix(bg, colour, 0.55)), BOLD),
-        shade(mix(bg, colour, 0.75), Some(mix(bg, colour, 0.20)), 0),
-        shade(dark, Some(colour), BOLD),
-        shade(mix(colour, ink, 0.25), Some(mix(bg, colour, 0.34)), 0),
-        shade(dim, Some(mix(bg, colour, 0.10)), ITALIC),
-        shade(mix(bg, colour, 0.30), Some(mix(bg, colour, 0.06)), 0),
-        shade(line_hi, Some(mix(bg, colour, 0.06)), 0),
-        shade(dark, Some(colour), 0),
-        shade(dark, Some(mix(bg, colour, 0.82)), 0),
-        shade(dark, Some(mix(bg, colour, 0.6)), 0),
-        shade(dark, Some(colour), BOLD),
-        shade(mix(colour, ink, 0.85), Some(mix(bg, colour, 0.55)), BOLD),
+        shade(colour, None, 0, None),
+        shade(mix(colour, ink, 0.85), Some(mix(bg, colour, 0.55)), BOLD, Some(BOLD)),
+        shade(mix(bg, colour, 0.75), Some(mix(bg, colour, 0.20)), 0, None),
+        shade(dark, Some(colour), BOLD, Some(BOLD | REVERSE)),
+        shade(mix(colour, ink, 0.25), Some(mix(bg, colour, 0.34)), 0, Some(REVERSE)),
+        shade(dim, Some(mix(bg, colour, 0.10)), ITALIC, None),
+        shade(mix(bg, colour, 0.30), Some(mix(bg, colour, 0.06)), 0, None),
+        shade(line_hi, Some(mix(bg, colour, 0.06)), 0, None),
+        shade(dark, Some(colour), 0, Some(REVERSE)),
+        shade(dark, Some(mix(bg, colour, 0.82)), 0, Some(REVERSE)),
+        shade(dark, Some(mix(bg, colour, 0.6)), 0, Some(REVERSE | DIM)),
+        shade(dark, Some(colour), BOLD, Some(BOLD | REVERSE)),
+        shade(mix(colour, ink, 0.85), Some(mix(bg, colour, 0.55)), BOLD, Some(BOLD)),
     ]
 }
 
@@ -227,82 +238,16 @@ fn is_dark((r, g, b): Rgb) -> bool {
     0.2126 * f64::from(r) + 0.7152 * f64::from(g) + 0.0722 * f64::from(b) < 128.0
 }
 
-/// The levels of the 6x6x6 cube of the 256 colors.
-const CUBE: [i32; 6] = [0, 95, 135, 175, 215, 255];
-
-/// The index of the level of the cube nearest to `v`, the first of two.
-fn nearest_level(v: i32) -> usize {
-    (0..CUBE.len()).min_by_key(|&i| (CUBE[i] - v).abs()).unwrap_or(0)
-}
-
-/// The nearest of the 256 colors to `colour`, from the cube (16 to 231)
-/// or the grays (232 to 255), as `paw.draw.nearest256` gives it. A color
-/// with little hue gets a gray.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the gray is clamped to 0..=23 and the levels are under 6")]
-fn nearest256((r, g, b): Rgb) -> u8 {
-    let (r, g, b) = (i32::from(r), i32::from(g), i32::from(b));
-    let (mut ri, mut gi, mut bi) = (nearest_level(r), nearest_level(g), nearest_level(b));
-    let spread = r.max(g).max(b) - r.min(g).min(b);
-    let grey_point = |ri: usize, gi: usize, bi: usize| ri == gi && gi == bi;
-    if spread > 28 && grey_point(ri, gi, bi) {
-        let around = |v: i32| {
-            let low = CUBE.iter().rposition(|&level| level <= v).unwrap_or(0);
-            [low, (low + 1).min(5)]
-        };
-        let mut best: Option<(i32, usize, usize, usize)> = None;
-        for a in around(r) {
-            for b2 in around(g) {
-                for c3 in around(b) {
-                    if grey_point(a, b2, c3) {
-                        continue;
-                    }
-                    let d = (CUBE[a] - r).pow(2) + (CUBE[b2] - g).pow(2) + (CUBE[c3] - b).pow(2);
-                    if best.is_none_or(|(least, ..)| d < least) {
-                        best = Some((d, a, b2, c3));
-                    }
-                }
-            }
-        }
-        if let Some((_, a, b2, c3)) = best {
-            (ri, gi, bi) = (a, b2, c3);
-        }
-    }
-    let dist = (CUBE[ri] - r).pow(2) + (CUBE[gi] - g).pow(2) + (CUBE[bi] - b).pow(2);
-    let grey = ((f64::from(r + g + b) / 3.0 - 8.0) / 10.0 + 0.5).floor().clamp(0.0, 23.0) as i32;
-    let level = 8 + grey * 10;
-    let grey_dist = (level - r).pow(2) + (level - g).pow(2) + (level - b).pow(2);
-    if spread <= 28 || (grey_dist < dist && grey_point(ri, gi, bi)) {
-        return 232 + grey as u8;
-    }
-    16 + 36 * ri as u8 + 6 * gi as u8 + bi as u8
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_nearest_of_the_256_colors_is_the_one_that_paw_draw_gives() {
-        let cases = [
-            ((0x6f, 0xbf, 0x73), 71),
-            ((0x20, 0x24, 0x2d), 235),
-            ((0xff, 0xff, 0xff), 255),
-            ((0x80, 0x20, 0x20), 88),
-            ((0x70, 0x60, 0x60), 241),
-            ((0x90, 0x70, 0x60), 95),
-            ((0x50, 0x5f, 0x70), 60),
-        ];
-        for (colour, index) in cases {
-            assert_eq!(nearest256(colour), index, "the nearest of {}", hex(colour));
-        }
-    }
+    use crate::colour_depth::{Depth, nearest256};
 
     fn palette(bg: &str) -> HuePalette {
         HuePalette {
             bg: bg.into(),
             dim: "#808080".into(),
             line_hi: "#909090".into(),
-            truecolor: true,
             shown_fg: HashMap::new(),
             shown_bg: HashMap::new(),
             meter: ["#202020".into(), "#00ff00".into(), "#ffff00".into(), "#ff0000".into()],
@@ -344,17 +289,54 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_is_shown_its_own_form_of_a_color_of_the_palette_and_the_nearest_of_the_256_for_others() {
+    fn the_terminal_is_shown_its_own_form_of_a_color_of_the_palette_and_the_nearest_of_its_depth_for_others() {
         let mut highlights = Highlights::default();
+        highlights.set_depth(Depth::Ansi256, None);
         let mut hues = Hues::default();
         assert!(!hues.make("#e0605a", &mut highlights), "no palette yet");
         let own = HashMap::from([("#e0605a".to_string(), Shown::Index(1))]);
-        hues.set_palette(HuePalette { truecolor: false, shown_fg: own, ..palette("#1e1e2e") }, &mut highlights);
+        hues.set_palette(HuePalette { shown_fg: own, ..palette("#1e1e2e") }, &mut highlights);
         assert!(hues.make("#e0605a", &mut highlights), "made");
         assert_eq!(highlights.get("Hue_fg_e0605a").fg, Some(Color::Indexed(1)), "the terminal's own red");
         assert_eq!(highlights.get("Hue_body_e0605a").bg, Some(Color::Indexed(nearest256(mix((0x1e, 0x1e, 0x2e), (0xe0, 0x60, 0x5a), 0.2)))), "the nearest of the 256");
         highlights.full_colour = true;
         assert_eq!(highlights.get("Hue_fg_e0605a").fg, Some(Color::Rgb(0xe0, 0x60, 0x5a)), "the 24-bit form for a window");
+    }
+
+    #[test]
+    fn the_colors_of_the_parts_and_the_names_of_their_clips_stay_apart_at_256_colors() {
+        let theme = ["#e0605a", "#e58a45", "#d9ab3a", "#a9c04a", "#5fb56a", "#45b3a3", "#4aa3df", "#6d8ff0", "#9a7ff0", "#c773d6", "#e06b9a", "#b39c7d"];
+        for bg in ["#101216", "#1e1e2e", "#fafafa", "#000000"] {
+            let mut highlights = Highlights::default();
+            highlights.set_depth(Depth::Ansi256, None);
+            let mut hues = Hues::default();
+            hues.set_palette(HuePalette { hues: theme.map(String::from).to_vec(), ..palette(bg) }, &mut highlights);
+            for (shade, field) in [("fg", "the color"), ("title", "the name row")] {
+                let shown: BTreeSet<String> = theme
+                    .iter()
+                    .map(|colour| {
+                        hues.make(colour, &mut highlights);
+                        let style = highlights.get(&group(shade, parse(colour).unwrap_or_default()));
+                        format!("{:?}", if shade == "fg" { style.fg } else { style.bg })
+                    })
+                    .collect();
+                assert_eq!(shown.len(), theme.len(), "{field} of each part on {bg}: {shown:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_shades_of_the_cursor_and_of_notes_are_reversed_where_the_terminal_shows_no_color() {
+        let mut highlights = Highlights::default();
+        highlights.set_depth(Depth::Mono, None);
+        let mut hues = Hues::default();
+        hues.set_palette(palette("#1e1e2e"), &mut highlights);
+        hues.make("#e0605a", &mut highlights);
+        let cases = [("title_cur", BOLD | REVERSE), ("body_cur", REVERSE), ("note", REVERSE), ("title", BOLD), ("body", 0)];
+        for (shade, on) in cases {
+            let style = highlights.get(&format!("Hue_{shade}_e0605a"));
+            assert_eq!((style.on, style.bg.unwrap_or_default()), (on, Color::Default), "the shade {shade}");
+        }
     }
 
     #[test]

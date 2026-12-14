@@ -303,18 +303,18 @@ local function build(): Groups
     Warn = {fg = c.mute},
     Info = {fg = c.fg},
     Border = {fg = c.line_hi},
-    BorderFocus = {fg = c.accent},
+    BorderFocus = {fg = c.accent, cue = {fg = c.accent, bold = true}},
     Rule = {fg = c.line_hi},
     Panel = {fg = c.fg, bg = alt},
     PanelTitle = {fg = c.dim, bg = alt, bold = true},
-    PanelTitleFocus = {fg = c.bright, bg = alt, bold = true},
+    PanelTitleFocus = {fg = c.bright, bg = alt, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     -- A docked panel's title bar (`paw.ui.titlebar`).
     TitleBar = {fg = c.dim, bg = alt},
     TitleBarName = {fg = c.dim, bg = alt, bold = true},
-    TitleBarFocus = {fg = c.bg, bg = c.accent},
-    TitleBarNameFocus = {fg = c.bg, bg = c.accent, bold = true},
+    TitleBarFocus = {fg = c.bg, bg = c.accent, cue = {fg = c.accent, reverse = true}},
+    TitleBarNameFocus = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     TitleBarMark = {fg = c.line_hi, bg = alt},
-    TitleBarMarkFocus = {fg = c.bg, bg = c.accent, bold = true},
+    TitleBarMarkFocus = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     TitleBarFaint = {fg = c.faint, bg = alt},
     FloatFooter = {fg = c.dim, bg = c.bg},
 
@@ -348,7 +348,7 @@ local function build(): Groups
     -- level of regions (paw/regions.tl), the marks (paw/marks.tl) on the
     -- first, a mark's letter in its own style.
     Mark = {fg = c.accent, bg = c.bg, bold = true},
-    MarkLetter = {fg = c.bg, bg = c.accent, bold = true},
+    MarkLetter = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     -- The key changes over the bar numbers, and a key that paw cannot read.
     RulerKey = {fg = c.monitor, bg = alt, bold = true},
     RulerKeyError = {fg = c.red, bg = alt, bold = true},
@@ -361,7 +361,7 @@ local function build(): Groups
     PartHeader = {fg = c.fg, bg = alt},
     PartHeaderSel = {fg = c.bright, bg = c.sel},
     PartName = {fg = c.fg, bg = alt},
-    PartNameSel = {fg = c.bright, bg = c.sel, bold = true},
+    PartNameSel = {fg = c.bright, bg = c.sel, bold = true, cue = {fg = c.bright, bold = true, underline = true}},
     PartIndex = {fg = c.faint},
     -- The part column (paw/partcolumn.tl), as Neovim's LineNr,
     -- CursorLineNr, FoldColumn and SignColumn.
@@ -374,10 +374,10 @@ local function build(): Groups
     PartInfo = {fg = c.dim},
     PartRoute = {fg = c.faint},
     FlagOff = {fg = c.faint, bg = c.bg_hl},
-    Mute = {fg = c.bg, bg = c.mute, bold = true},
-    Solo = {fg = c.bg, bg = c.solo, bold = true},
-    Armed = {fg = c.bg, bg = c.red, bold = true},
-    Monitor = {fg = c.bg, bg = c.monitor, bold = true},
+    Mute = {fg = c.bg, bg = c.mute, bold = true, cue = {fg = c.mute, bold = true, reverse = true}},
+    Solo = {fg = c.bg, bg = c.solo, bold = true, cue = {fg = c.solo, bold = true, reverse = true}},
+    Armed = {fg = c.bg, bg = c.red, bold = true, cue = {fg = c.red, bold = true, reverse = true}},
+    Monitor = {fg = c.bg, bg = c.monitor, bold = true, cue = {fg = c.monitor, bold = true, reverse = true}},
     Input = {fg = c.monitor},
 
     Lane = {fg = c.line_hi, bg = c.bg},
@@ -394,7 +394,7 @@ local function build(): Groups
     ClipMidi = {fg = c.bg, bg = c.blue},
     ClipAudio = {fg = c.bg, bg = c.green},
     ClipMuted = {fg = c.dim, bg = c.bg_hl},
-    ClipCursor = {bg = c.clip_cursor},
+    ClipCursor = {bg = c.clip_cursor, cue = {reverse = true}},
     ClipNotes = {fg = c.clip_ink},
     Automation = {fg = c.automation},
     ClipWave = {fg = c.clip_ink},
@@ -406,14 +406,16 @@ local function build(): Groups
     Playhead = {fg = c.accent},
     PlayheadClip = {fg = c.accent},
     PlayheadShade = {bg = c.playhead_clip}, -- a column that keeps its cells (a clip's body, the drum grid)
-    Cursor = {bg = c.normal, fg = c.bg},
-    CursorVisual = {bg = c.visual, fg = c.bg},
+    Cursor = {bg = c.normal, fg = c.bg, cue = {fg = c.normal, bold = true, underline = true, reverse = true}},
+    CursorVisual = {bg = c.visual, fg = c.bg, cue = {fg = c.visual, bold = true, underline = true, reverse = true}},
     -- The cursor off the grid (after `w` to the end of a take that ends
     -- between two lines): one column, amber; `h` or `l` put it on a line.
-    CursorOff = {bg = c.accent, fg = c.bg},
-    CursorTail = {bg = c.cursor_tail},
-    Visual = {bg = c.visual_bg, fg = c.bright},
-    VisualPrimary = {bg = c.visual_primary, fg = c.bright, bold = true},
+    CursorOff = {bg = c.accent, fg = c.bg, cue = {fg = c.accent, bold = true, underline = true, reverse = true}},
+    CursorTail = {bg = c.cursor_tail, cue = {underline = true}},
+    Visual = {bg = c.visual_bg, fg = c.bright, cue = {fg = c.visual, reverse = true}},
+    VisualPrimary = {
+      bg = c.visual_primary, fg = c.bright, bold = true, cue = {fg = c.visual, bold = true, reverse = true}
+    },
     ScopeOutside = {fg = c.faint, bg = c.bg},
     -- The end of a scope's time (`┃`), and what the ruler says after it.
     ScopeEnd = {fg = c.dim, bg = c.bg, bold = true},
@@ -424,8 +426,8 @@ local function build(): Groups
     -- A time fold (paw/folds.tl): its column, its name on the ruler and on each part.
     TimeFold = {fg = c.bright, bg = c.sel, bold = true},
     TimeFoldBody = {fg = c.faint, bg = c.sel},
-    InsertCursor = {bg = c.insert, fg = c.bg},
-    RulerInsert = {fg = c.bg, bg = c.insert, bold = true},
+    InsertCursor = {bg = c.insert, fg = c.bg, cue = {fg = c.insert, bold = true, underline = true, reverse = true}},
+    RulerInsert = {fg = c.bg, bg = c.insert, bold = true, cue = {fg = c.insert, bold = true, reverse = true}},
     HintKey = {fg = c.accent, bold = true},
     Welcome = {fg = c.fg},
     WelcomeTitle = {fg = c.bright, bold = true},
@@ -451,16 +453,16 @@ local function build(): Groups
     StatusSep = {fg = c.line_hi, bg = alt},
     StatusTime = {fg = c.bright, bg = alt, bold = true},
     StatusOn = {fg = c.accent, bg = alt},
-    StatusMode = {fg = c.bg, bg = c.normal, bold = true},
-    StatusVisual = {fg = c.bg, bg = c.visual, bold = true},
-    StatusInsert = {fg = c.bg, bg = c.insert, bold = true},
-    StatusPending = {fg = c.bg, bg = c.solo, bold = true},
-    StatusCommand = {fg = c.bg, bg = c.accent, bold = true},
+    StatusMode = {fg = c.bg, bg = c.normal, bold = true, cue = {fg = c.normal, bold = true, reverse = true}},
+    StatusVisual = {fg = c.bg, bg = c.visual, bold = true, cue = {fg = c.visual, bold = true, reverse = true}},
+    StatusInsert = {fg = c.bg, bg = c.insert, bold = true, cue = {fg = c.insert, bold = true, reverse = true}},
+    StatusPending = {fg = c.bg, bg = c.solo, bold = true, cue = {fg = c.solo, bold = true, reverse = true}},
+    StatusCommand = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     StatusMacro = {fg = c.red, bg = alt, bold = true},
     StatusPlay = {fg = c.insert, bg = alt, bold = true},
     StatusStop = {fg = c.dim, bg = alt},
-    StatusRec = {fg = c.red, bg = alt, bold = true},
-    StatusRecOn = {fg = c.red, bg = alt, bold = true},
+    StatusRec = {fg = c.red, bg = alt, bold = true, cue = {fg = c.red, bold = true, reverse = true}},
+    StatusRecOn = {fg = c.red, bg = alt, bold = true, cue = {fg = c.red, bold = true, reverse = true}},
     StatusModified = {fg = c.accent, bg = alt},
     StatusName = {fg = c.fg, bg = alt, bold = true},
     StatusWarn = {fg = c.mute, bg = alt},
@@ -478,7 +480,7 @@ local function build(): Groups
     PianoWhite = {fg = c.piano_label, bg = c.piano_white},
     PianoBlack = {fg = c.dim, bg = c.piano_black},
     PianoC = {fg = c.piano_black, bg = c.piano_white, bold = true},
-    PianoCursor = {fg = c.bg, bg = c.accent, bold = true},
+    PianoCursor = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     RollRow = {fg = c.line, bg = c.bg},
     RollRowBlack = {fg = c.line, bg = c.bg_dark},
     RollBar = {fg = c.line_hi},
@@ -488,9 +490,11 @@ local function build(): Groups
     RollOutside = {fg = c.bg_alt, bg = c.roll_outside},
     RollOutsideBlack = {fg = c.bg_alt, bg = c.roll_outside_black},
     ScrollThumb = {fg = c.dim},
-    Note = {fg = c.bg, bg = c.green},
-    NoteCursor = {fg = c.bg, bg = c.bright, bold = true},
-    RollCursor = {bg = c.cursor_tail},
+    Note = {fg = c.bg, bg = c.green, cue = {fg = c.green, reverse = true}},
+    NoteCursor = {
+      fg = c.bg, bg = c.bright, bold = true, cue = {fg = c.bright, bold = true, underline = true, reverse = true}
+    },
+    RollCursor = {bg = c.cursor_tail, cue = {underline = true}},
     RollBend = {fg = c.accent},
     Velocity = {fg = c.dim},
     VelocityLane = {fg = c.faint, bg = c.bg_dark},
@@ -504,8 +508,8 @@ local function build(): Groups
     -- What an Ex line being typed acts on (paw.ex): its stretch of time,
     -- the things that match, the one asked about, what a change would make.
     ExRange = {bg = c.visual_bg},
-    ExMatch = {fg = c.bg, bg = c.solo},
-    ExCurrent = {fg = c.bg, bg = c.accent, bold = true},
+    ExMatch = {fg = c.bg, bg = c.solo, cue = {fg = c.solo, reverse = true}},
+    ExCurrent = {fg = c.bg, bg = c.accent, bold = true, cue = {fg = c.accent, bold = true, reverse = true}},
     ExGhost = {fg = c.visual, bg = c.bg_hl},
     -- Diagnostics (paw.diagnostic): the mark, a note underlined, the message
     -- after it.
@@ -532,13 +536,13 @@ local function build(): Groups
     ParamBar = {fg = c.accent},
     ParamBarDim = {fg = c.dim},
     ParamBarOff = {fg = c.bg_hl},
-    Selected = {bg = c.sel},
+    Selected = {bg = c.sel, cue = {reverse = true}},
     SurfaceNote = {fg = c.red},
-    SurfaceCursor = {bg = c.visual_bg, fg = c.bright},
+    SurfaceCursor = {bg = c.visual_bg, fg = c.bright, cue = {fg = c.visual, reverse = true}},
     SurfaceHover = {underline = true},
     SurfaceSelected = {bg = c.sel},
     SelectedMark = {fg = c.accent, bg = c.sel},
-    CursorLine = {fg = c.bright, bg = c.cursor_line},
+    CursorLine = {fg = c.bright, bg = c.cursor_line, cue = {fg = c.bright, bold = true, underline = true}},
     CursorLineMark = {fg = c.accent, bg = c.cursor_line},
 
     HelpKey = {fg = c.accent, bold = true},
@@ -561,7 +565,7 @@ local function build(): Groups
 
     -- The completion list above the command line.
     Pmenu = {fg = c.fg, bg = c.raise},
-    PmenuSel = {fg = c.bright, bg = c.sel, bold = true},
+    PmenuSel = {fg = c.bright, bg = c.sel, bold = true, cue = {fg = c.bright, bold = true, reverse = true}},
     PmenuDesc = {fg = c.dim, bg = c.raise},
     PmenuSelDesc = {fg = c.fg, bg = c.sel},
     PmenuThumb = {fg = c.accent, bg = c.raise},
@@ -595,20 +599,23 @@ end
 
 --- A group as the terminal is shown it: with the terminal's colors, the
 --- palette's foreground and background become the terminal's own, and its
---- accents the terminal's 16 colors. Any other color stays.
+--- accents the terminal's 16 colors, in the group and in its cue. Any
+--- other color stays.
 local function terminal_form(def: types.CellStyle): types.CellStyle
   local own_fg, own_bg = def.fg, def.bg
   local fg = own_fg is string and shown_fg[own_fg]
   local bg = own_bg is string and shown_bg[own_bg]
-  if not fg and not bg then
+  local cue = def.cue and terminal_form(def.cue)
+  if not fg and not bg and cue == def.cue then
     return def
   end
   local out: types.CellStyle = {}
-  for key, value in pairs(def as {string: types.Colour | boolean}) do
-    (out as {string: types.Colour | boolean})[key] = value
+  for key, value in pairs(def as {string: types.Colour | boolean | types.CellStyle}) do
+    (out as {string: types.Colour | boolean | types.CellStyle})[key] = value
   end
   out.fg = fg or def.fg
   out.bg = bg or def.bg
+  out.cue = cue
   return out
 end
 

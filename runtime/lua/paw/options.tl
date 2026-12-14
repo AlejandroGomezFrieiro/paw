@@ -170,7 +170,7 @@ local defaults: {string: Value} = {
   -- bypassed chain or the other variant is as loud as the chain was over
   -- the last 3 s (paw/views/devices_ab.tl).
   ab_match = true,
-  termcolors = "auto", -- "true" for 24-bit colour, "256", or "auto" to ask the environment
+  termcolors = "auto", -- "true" for 24-bit colour, "256", "16", "none", or "auto" to ask the environment
   -- The terminal's own colours and background, transparent or not; false
   -- for paw's own palette (paw/theme.tl).
   termpalette = true,
@@ -242,7 +242,7 @@ local specs: {string: Spec} = {
   zoom = {min = columns_min, max = columns_max},
   part_height = {type = {"number", "string"}, min = 1, max = 12, integer = true, values = {"auto"}},
   header_width = {type = {"number", "string"}, min = 8, max = 60, integer = true, values = {"auto"}},
-  termcolors = {type = {"string", "number"}},
+  termcolors = {type = {"string", "number"}, values = {"auto", "true", "256", "16", "none"}},
   curve_glyphs = {values = {"sextant", "braille", "line"}},
   wave_scale = {values = {"linear", "db"}},
   quality = {values = {"full", "edit"}},

@@ -21,7 +21,6 @@ local record Hue
   plate: string
 end
 local type Glyphs = contracts.Glyphs
-local type Def = string | types.CellStyle
 local record BarLine
   beat: number
   bar: integer
@@ -62,10 +61,9 @@ local record M
   type KeyHint = KeyHint
   g: Glyphs
   glyphs: GlyphSets
+  getenv: function(name: string): string
   mix: function(a: string, b: string, t: number): string
-  nearest256: function(hex: string): integer, string
-  truecolor: function(): boolean
-  term_def: function(def: Def, truecolor: boolean): Def
+  depth: function(): string
   use_glyphs: function()
   playhead_cap: function(): (string, string)
   send_palette: function()

@@ -5462,17 +5462,12 @@
         },
         "description": "The colors of the palette that the terminal shows as its own, as a\nforeground and as a background (`paw.opt.termpalette`).",
         "type": "object"
-      },
-      "truecolor": {
-        "description": "The terminal shows 24-bit color: else each `#rrggbb` shows as the\nnearest of the 256 colors.",
-        "type": "boolean"
       }
     },
     "required": [
       "bg",
       "dim",
       "line_hi",
-      "truecolor",
       "meter"
     ],
     "type": "object"

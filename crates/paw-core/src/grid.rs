@@ -12,6 +12,8 @@ pub use paw_scene::cells::{BOLD, Cell, Color, DIM, ITALIC, REVERSE, Rect, STRIKE
 pub(crate) use paw_scene::cells::Run;
 use paw_scene::color::Rgba;
 
+use crate::colour_depth::{self, ColourDepth, Depth};
+
 /// What a terminal can show besides cells, as its frontend found out when
 /// it started (or a remote one said with `ui.attach`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -821,6 +823,11 @@ pub(crate) struct Highlights {
     full: HashMap<String, Highlight>,
     /// Read the 24-bit forms while set: while a view is drawn for a window.
     pub full_colour: bool,
+    /// The form of each group where colors are few (`paw.ui.hl` `cue`).
+    cues: HashMap<String, Style>,
+    /// How many colors the terminal shows: the terminal's form of a group
+    /// has the colors of this depth.
+    depth: ColourDepth,
     /// The number of each group that a view drew with (`id`), so that a
     /// frame passes numbers and not names.
     ids: HashMap<String, StyleId>,
@@ -847,8 +854,38 @@ pub(crate) enum Highlight {
 
 impl Highlights {
     pub(crate) fn set(&mut self, name: &str, highlight: Highlight) {
+        self.set_with_cue(name, highlight, None);
+    }
+
+    /// Set a group and its form where colors are few (`cue`).
+    pub(crate) fn set_with_cue(&mut self, name: &str, highlight: Highlight, cue: Option<Style>) {
         self.groups.insert(name.to_string(), highlight);
         self.full.remove(name);
+        match cue {
+            Some(cue) => self.cues.insert(name.to_string(), cue),
+            None => self.cues.remove(name),
+        };
+        self.resolve();
+        self.revision += 1;
+    }
+
+    /// Show the terminal the groups with the colors of `depth`, on a
+    /// terminal whose 16 colors are `sixteen` when it said them.
+    pub(crate) fn set_depth(&mut self, depth: Depth, sixteen: Option<[colour_depth::Rgb; 16]>) {
+        self.depth.set(depth, sixteen);
+        self.resolve();
+        self.revision += 1;
+    }
+
+    /// The depth that the terminal's forms of the groups have.
+    pub(crate) fn depth(&self) -> &ColourDepth {
+        &self.depth
+    }
+
+    /// Give each member of each of `sets` a color of the 256 that no other
+    /// member of its set has (`ColourDepth::keep_apart`).
+    pub(crate) fn keep_apart(&mut self, sets: &[Vec<colour_depth::Rgb>]) {
+        self.depth.keep_apart(sets);
         self.resolve();
         self.revision += 1;
     }
@@ -869,9 +906,11 @@ impl Highlights {
         let id = StyleId(self.names.len() as u32);
         self.ids.insert(name.to_string(), id);
         self.names.push(name.to_string());
-        let [term, full] = &mut self.resolved;
-        term.push(Self::lookup(&self.groups, &self.full, false, name));
-        full.push(Self::lookup(&self.groups, &self.full, true, name));
+        let term = self.shown(false, name);
+        let full = self.shown(true, name);
+        let [terms, fulls] = &mut self.resolved;
+        terms.push(term);
+        fulls.push(full);
         id
     }
 
@@ -884,9 +923,9 @@ impl Highlights {
 
     /// Make the style of each number again, after a change of a group.
     fn resolve(&mut self) {
-        for (full, styles) in self.resolved.iter_mut().enumerate() {
-            styles.clear();
-            styles.extend(self.names.iter().map(|name| Self::lookup(&self.groups, &self.full, full == 1, name)));
+        for full in [false, true] {
+            let styles: Vec<Style> = self.names.iter().map(|name| self.shown(full, name)).collect();
+            self.resolved[usize::from(full)] = styles;
         }
     }
 
@@ -904,25 +943,32 @@ impl Highlights {
 
     /// The style of a group, following links. Unknown groups have no effect.
     pub(crate) fn get(&self, name: &str) -> Style {
-        Self::lookup(&self.groups, &self.full, self.full_colour, name)
+        self.shown(self.full_colour, name)
     }
 
-    fn lookup(
-        groups: &HashMap<String, Highlight>,
-        full_groups: &HashMap<String, Highlight>,
-        full_colour: bool,
-        name: &str,
-    ) -> Style {
+    /// The style of a group for a window (`full`) or for the terminal,
+    /// links followed: the terminal's has the colors of its depth.
+    fn shown(&self, full: bool, name: &str) -> Style {
+        let (style, found) = self.lookup(full, name);
+        if full {
+            return style;
+        }
+        self.depth.style(style, found.and_then(|name| self.cues.get(name)).copied())
+    }
+
+    /// The style of a group, links followed, and the name of the group
+    /// that gave it. Unknown groups have no effect.
+    fn lookup<'a>(&'a self, full_colour: bool, name: &'a str) -> (Style, Option<&'a str>) {
         let mut name = name;
         for _ in 0..8 {
-            let full = full_colour.then(|| full_groups.get(name)).flatten();
-            match full.or_else(|| groups.get(name)) {
-                Some(Highlight::Style(style)) => return *style,
+            let full = full_colour.then(|| self.full.get(name)).flatten();
+            match full.or_else(|| self.groups.get(name)) {
+                Some(Highlight::Style(style)) => return (*style, Some(name)),
                 Some(Highlight::Link(target)) => name = target,
                 None => break,
             }
         }
-        Style::default()
+        (Style::default(), None)
     }
 }
 
