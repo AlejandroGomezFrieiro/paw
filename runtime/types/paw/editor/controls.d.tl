@@ -8,29 +8,37 @@ local type Phoneme = contracts.Phoneme
 local type Field = note_data.Field
 local record Singer
   part: integer
+  clip: types.Clip
+  name: string
+  meta: string
   lane: integer
   node: integer
   producer: string
   store: integer
   spec: contracts.ProducerKind
-  meta: string
+  kind: contracts.SingerKind
 end
 local record M
   type Singer = Singer
   reads: function(): integer
   singer: function(c: types.Clip): Singer
+  absent: function(s: Singer): boolean
   absent_text: function(s: Singer): string
+  voices: function(c: types.Clip): integer
   controls: function(s: Singer, kind?: contracts.ProducerControlKind): {Control}
   data: function(s: Singer, note: types.Note): types.Meta
-  with: function(s: Singer, note: types.Note, key: string, value: number | boolean | types.Meta): types.Meta
-  split: function(s: Singer, note: types.Note): {Phoneme}
-  phonemes: function(s: Singer, note: types.Note): {Phoneme}
-  phonemes_text: function(list: {Phoneme}): string
+  with: function(s: Singer, note: types.Note, key: string, value: number | boolean | string | types.Meta): types.Meta
+  split: function(s: Singer, note: types.Note): {Phoneme}, boolean
+  phonemes: function(s: Singer, note: types.Note): {Phoneme}, boolean
+  phoneme_ms: function(s: Singer, note: types.Note, p: Phoneme): integer
+  phonemes_text: function(s: Singer, note: types.Note, list: {Phoneme}): string
   keep_phonemes: function(s: Singer, note: types.Note, list: {Phoneme}): types.Meta
   fields: function(s: Singer): {Field}
   curve: function(s: Singer, n: integer): Control
   has_phonemes: function(s: Singer): boolean
   title: function(s: Singer): string
+  phrases: function(s: Singer): {contracts.SungPhrase}
+  changed: function(_part: integer)
 end
 
 return M

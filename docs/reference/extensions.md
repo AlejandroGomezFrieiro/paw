@@ -403,10 +403,52 @@ The core has parts that let an extension own a full feature, and the utau extens
 | `is(part)` | true for a part of the kind that does not say so |
 | `clip_kind` | the kind of clip that `m` in insert mode and `:clip.add` make on a part of the kind, so its clips and its clip lanes are of that kind |
 | `strip` | `false` for a part with no strip: a folder that does not sum. It holds parts and no clips, and its parts play where it would play |
+| `singer` | a singer that sings the clips of its parts in the piano roll (see [A singer of a kind of part](#a-singer-of-a-kind-of-part)) |
 
 After that, `:part.add <name> [words]`, `:part.new` (a list of every kind), the buttons and menus of the graphical window that make a part, the header, `K` and `:clip.edit` know the kind.
 
 The kind is in the field `kind` of the part, and the project saves it. `:part.kind <name>` sets it and `:part.kind` alone clears it, and each is one undo step. Without the extension, the part is an ordinary part that keeps its kind, its clips, its lanes and its devices, and `K` gives the kind that it was. Vocal parts (utau) and drum parts (drums) are kinds. `paw.part_kinds.add(name, opts)`, `set(part, name, args)`, `clear(part)`, `of(part)` and `describe(part)` are for scripts.
+
+#### A singer of a kind of part
+
+A kind of part with a `singer` gives the piano roll a singer for the clips of its parts, unless a producer in the part graph reads the lane of the clip (see [Lyrics and a singer](piano-roll.md#lyrics-and-a-singer)). The roll knows the singer only by these fields:
+
+| Field | Value |
+| --- | --- |
+| `meta` | the key of the `meta` of a note that keeps the values of the controls, the name of the kind when not given |
+| `controls` | the controls of the singer, as for a producer (see [Derived takes](takes.md#derived-takes)) |
+| `switch` | the key of the `record` control whose switch `~` switches |
+| `voices` | `1` for a voice that sings one note at a time. Then `c` and `C` in insert mode refuse a chord, and step input takes the highest key |
+| `name(part)` | the voice, for the header and `K` |
+| `phrases(clip)` | the phrases of the clip, each `{ from = 4, to = 8, state = "sung" }` in beats of the clip, with a `message` for a phrase that failed. The state is `waiting`, `rendering`, `draft`, `sung` or `failed`. Call `paw.editor.controls.changed(part)` when a state changes, and the ruler row `sung` shows it |
+| `sing_again(clip)` | sings the clip again for `gR`. It returns true, or false and the reason |
+| `audition(clip, note)` | sings one note for `gh` |
+| `choose(part)` | chooses the voice for `\S` |
+| `pitch_line(clip, from, to)` | the pitch that the voice sang from and to beats of the clip, as points `{ beat, pitch }`. The roll draws it over the notes |
+
+```lua
+paw.kinds.define("part", "choir", {
+  title = "Choir part",
+  singer = {
+    meta = "choir",
+    switch = "vb",
+    voices = 1,
+    controls = {
+      { key = "vb", kind = "record", fields = { depth = "c" }, toggle = "on" },
+      { key = "po", kind = "choice", choices = function(part) return { "en", "es" } end },
+      { key = "ph", kind = "phonemes", split = split },
+    },
+    name = function(part) return "Alto" end,
+    phrases = function(clip) return {} end,
+  },
+})
+```
+
+While the clip is on a part of the kind, the keys of the scope `pianoroll.kind.<name>` hold in the roll. Map a key of the kind there, on `<localleader>`:
+
+```lua
+paw.keymap.set("<localleader>v", fn, { view = "pianoroll.kind.choir", desc = "Sing the clip with vibrato" })
+```
 
 ### Heads of parts
 

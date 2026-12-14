@@ -4,6 +4,8 @@ local util = require("paw.util")
 local lanes = require("paw.lanes")
 local producers = require("paw.producers")
 local note_data = require("paw.note_data")
+local timegrid = require("paw.timegrid")
+local api = require("paw.api")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -12,29 +14,40 @@ local type Control = contracts.ProducerControl
 local type Phoneme = contracts.Phoneme
 local type Field = note_data.Field
 
---- The producer that sings a clip: the producer node of its part that
---- reads the lane of the clip (`node`, `producer`), the lane that its
---- store wire feeds (`store`, nil when none), the kind (`spec`, nil when
---- the producer is not defined: it is absent) and the key of the `meta`
---- of a note that keeps its controls (`meta`).
+local type partial = require("paw.partial")
+local paw = (_G as {string: partial.Paw}).paw
+
+--- The singer of a clip (`clip`, on the part `part`), by the name that
+--- the editors show (`name`), with the key of the `meta` of a note that
+--- keeps its controls (`meta`). It is one of these:
+--- - A producer node of the part that reads the lane of the clip
+---   (`node`, `producer`), with the lane that its store wire feeds
+---   (`store`, nil when none) and its kind (`spec`, nil when the producer
+---   is not defined: it is absent).
+--- - The singer of the kind of the part (`kind`).
 local record Singer
   part: integer
+  clip: types.Clip
+  name: string
+  meta: string
   lane: integer
   node: integer
   producer: string
   store: integer
   spec: contracts.ProducerKind
-  meta: string
+  kind: contracts.SingerKind
 end
 
---- `paw.editor.controls`: the reader of the controls of a producer
---- (`controls` of `paw.producers.define`) for the editors of notes. A clip
---- that a producer node of its part reads is sung by that producer. Its
---- notes keep the values of the controls in their `meta`, under the key of
---- the producer. A curve is a lane of the note, a value or a record a field
---- of the note line, and the phonemes are the phoneme row. The editors
---- know no producer: they read the schema here. While the producer is not
---- defined (absent), its data shows and does not change.
+--- `paw.editor.controls`: the reader of the controls of a singer for the
+--- editors of notes. A clip that a producer node of its part reads is
+--- sung by that producer (`controls` of `paw.producers.define`). Else the
+--- kind of its part can sing it (`singer` of a kind of part). The notes
+--- keep the values of the controls in their `meta`, under the key of the
+--- singer. A curve is a lane of the note, a value, a record, a choice or
+--- a parameter a field of the note line, and the phonemes are the phoneme
+--- row. The editors know no singer by its name: they read the schema
+--- here. While a producer is not defined (absent), its data shows and
+--- does not change.
 ---   local singer = paw.editor.controls.singer(clip)
 ---   paw.editor.controls.fields(singer)          -- the fields of the note line
 ---   paw.editor.controls.phonemes(singer, note)  -- the phonemes of a note
@@ -116,19 +129,37 @@ function M.reads(): integer
   return reads
 end
 
---- The producer that sings clip `c`, or nil: the first producer node of
---- its part that reads its lane.
+--- The singer that the kind of the part of clip `c` gives, or nil. A
+--- kind that is not loaded gives none.
+local function kind_singer(c: types.Clip): Singer
+  local spec = paw.part_kinds.spec(c.part)
+  local kind = spec and spec.singer
+  if not kind then
+    return nil
+  end
+  local name = spec.title
+  if kind.name then
+    local ok, voice = pcall(kind.name, c.part) as (boolean, string)
+    name = ok and voice or name
+  end
+  return {part = c.part, clip = c, name = name, meta = kind.meta or spec.name, kind = kind}
+end
+
+--- The singer of clip `c`, or nil: the first producer node of its part
+--- that reads its lane, else the singer of the kind of its part.
 function M.singer(c: types.Clip): Singer
   if not (c and c.take) then
     return nil
   end
   local w = wiring(c)
   if not w then
-    return nil
+    return kind_singer(c)
   end
   local spec = producers.get(w.producer)
   return {
     part = w.part,
+    clip = c,
+    name = w.producer,
     lane = w.lane,
     node = w.node,
     producer = w.producer,
@@ -138,15 +169,29 @@ function M.singer(c: types.Clip): Singer
   }
 end
 
+--- Whether `s` is a producer that is not defined: its data shows, and
+--- does not change.
+function M.absent(s: Singer): boolean
+  return s.spec == nil and s.kind == nil
+end
+
 --- What `K` and a refused key say of a producer that is not defined.
 function M.absent_text(s: Singer): string
   return string.format("absent: the producer %s is not loaded, and its data on the notes does not change", s.producer)
 end
 
+--- How many notes the singer of clip `c` sings at a time, or nil for no
+--- limit.
+function M.voices(c: types.Clip): integer
+  local s = M.singer(c)
+  return s and s.kind and s.kind.voices
+end
+
 --- The controls of the singer of kind `kind` (each kind when nil).
 function M.controls(s: Singer, kind?: contracts.ProducerControlKind): {Control}
   local out: {Control} = {}
-  for _, c in ipairs(s and s.spec and s.spec.controls or {}) do
+  local all = s and (s.spec and s.spec.controls or s.kind and s.kind.controls)
+  for _, c in ipairs(all or {}) do
     if kind == nil or c.kind == kind then
       out[#out + 1] = c
     end
@@ -183,51 +228,69 @@ end
 
 --- The `meta` of `note` with the control `key` of the singer set to
 --- `value` (nil takes it away), for a change of the note.
-function M.with(s: Singer, note: types.Note, key: string, value: number | boolean | types.Meta): types.Meta
+function M.with(s: Singer, note: types.Note, key: string, value: number | boolean | string | types.Meta): types.Meta
   local meta, mine = copies(s, note)
   mine[key] = value
   return meta_with(s, meta, mine)
 end
 
---- The phonemes that the producer sings for the lyric of `note`.
-function M.split(s: Singer, note: types.Note): {Phoneme}
+--- The phonemes that the singer sings for the lyric of `note`, and true
+--- while they are not ready: in the context of its phrase (`of`), else
+--- for the lyric alone (`split`).
+function M.split(s: Singer, note: types.Note): {Phoneme}, boolean
   local control = M.controls(s, "phonemes")[1]
   if not (control and note.lyric and note.lyric ~= "") then
     return {}
+  end
+  if control.of then
+    local ok, list, waits = pcall(control.of, note, s.clip) as (boolean, {Phoneme}, boolean)
+    return ok and list or {}, ok and waits or nil
   end
   local ok, list = pcall(control.split, note.lyric) as (boolean, {Phoneme})
   return ok and list or {}
 end
 
---- The phonemes of `note`: the ones the note keeps (after an edit), else
---- the ones that the producer sings for its lyric.
-function M.phonemes(s: Singer, note: types.Note): {Phoneme}
+--- The phonemes of `note`, and true while they are not ready: the ones
+--- the note keeps (after an edit), else the ones that the singer sings
+--- for its lyric.
+function M.phonemes(s: Singer, note: types.Note): {Phoneme}, boolean
   local kept = M.data(s, note).phonemes
   if type(kept) == "table" then
     local out: {Phoneme} = {}
     for i, p in ipairs(kept as {types.Meta}) do
-      out[i] = {phoneme = tostring(p.phoneme), ms = tonumber(p.ms) or 0}
+      out[i] = {phoneme = tostring(p.phoneme), tick = math.tointeger(tonumber(p.tick)) or 0}
     end
     return out
   end
   return M.split(s, note)
 end
 
-local function ms_text(ms: number): string
-  return string.format("%g ms %s", math.abs(ms), ms < 0 and "early" or "late")
+--- How far phoneme `p` of `note` starts from the note, in milliseconds
+--- at the tempo of the song there, rounded.
+function M.phoneme_ms(s: Singer, note: types.Note, p: Phoneme): integer
+  if p.tick == 0 then
+    return 0
+  end
+  local at = (s.clip and s.clip.start or 0) + note.start
+  local seconds = api.tempo_seconds(at + timegrid.beat(p.tick)) - api.tempo_seconds(at)
+  return math.floor(seconds * 1000 + 0.5)
 end
 
---- The phonemes of a note as the note line shows them: `ph k u (k 40 ms
+local function ms_text(ms: integer): string
+  return string.format("%d ms %s", math.abs(ms), ms < 0 and "early" or "late")
+end
+
+--- The phonemes of `note` as the note line shows them: `ph k u (k 42 ms
 --- early)`. Empty when it has none.
-function M.phonemes_text(list: {Phoneme}): string
+function M.phonemes_text(s: Singer, note: types.Note, list: {Phoneme}): string
   if #list == 0 then
     return ""
   end
   local names, moved: {string}, {string} = {}, {}
   for i, p in ipairs(list) do
     names[i] = p.phoneme
-    if p.ms ~= 0 then
-      moved[#moved + 1] = p.phoneme .. " " .. ms_text(p.ms)
+    if p.tick ~= 0 then
+      moved[#moved + 1] = p.phoneme .. " " .. ms_text(M.phoneme_ms(s, note, p))
     end
   end
   local text = "ph " .. table.concat(names, " ")
@@ -244,14 +307,14 @@ function M.keep_phonemes(s: Singer, note: types.Note, list: {Phoneme}): types.Me
   local own = M.split(s, note)
   local same = #own == #list
   for i, p in ipairs(list) do
-    same = same and own[i].phoneme == p.phoneme and own[i].ms == p.ms
+    same = same and own[i].phoneme == p.phoneme and own[i].tick == p.tick
   end
   if same then
     mine.phonemes = nil
   else
     local kept: {types.Meta} = {}
     for i, p in ipairs(list) do
-      kept[i] = {phoneme = p.phoneme, ms = p.ms}
+      kept[i] = {phoneme = p.phoneme, tick = p.tick}
     end
     mine.phonemes = kept
   end
@@ -364,17 +427,102 @@ local function phonemes_field(s: Singer): Field
   return {
     key = "phonemes",
     label = "the phonemes of the lyric, apart by spaces: k u",
-    text = function(note: types.Note): string return M.phonemes_text(M.phonemes(s, note)) end,
+    text = function(note: types.Note): string return M.phonemes_text(s, note, (M.phonemes(s, note))) end,
     parse = function(text: string, note: types.Note): objects.NoteChangeInput, string
       local list: {Phoneme} = {}
       local was = M.phonemes(s, note)
       for word in (text:gsub("^ph%s+", "")):gmatch("%S+") do
-        list[#list + 1] = {phoneme = word, ms = was[#list + 1] and was[#list + 1].ms or 0}
+        list[#list + 1] = {phoneme = word, tick = was[#list + 1] and was[#list + 1].tick or 0}
       end
       if #list == 0 then
-        return {meta = M.keep_phonemes(s, note, M.split(s, note))}
+        return {meta = M.keep_phonemes(s, note, (M.split(s, note)))}
       end
       return {meta = M.keep_phonemes(s, note, list)}
+    end,
+  }
+end
+
+--- A field of the note line for a control of kind `choice`: one of the
+--- names that `choices(part)` gives, or none (the part's own).
+local function choice_field(s: Singer, c: Control): Field
+  local function names(): {string}
+    local ok, list = pcall(c.choices, s.part) as (boolean, {string})
+    return ok and list or {}
+  end
+  local function get(note: types.Note): string
+    local v = M.data(s, note)[c.key]
+    return v is string and v or nil
+  end
+  return {
+    key = c.key,
+    label = string.format("%s: a name of %s, or none", label_of(c), table.concat(names(), ", ")),
+    text = function(note: types.Note): string return label_of(c) .. " " .. (get(note) or "none") end,
+    parse = function(text: string, note: types.Note): objects.NoteChangeInput, string
+      text = text:match("^%s*(.-)%s*$")
+      if text == "" or text == "none" then
+        return {meta = M.with(s, note, c.key, nil)}
+      end
+      for _, name in ipairs(names()) do
+        if name == text then
+          return {meta = M.with(s, note, c.key, name)}
+        end
+      end
+      return nil, string.format("%s is one of %s, or none", label_of(c), table.concat(names(), ", "))
+    end,
+    step = function(note: types.Note, by: integer): objects.NoteChangeInput
+      local list = names()
+      local at = 0
+      for i, name in ipairs(list) do
+        if name == get(note) then
+          at = i
+        end
+      end
+      local next_at = (at + by) % (#list + 1)
+      return {meta = M.with(s, note, c.key, list[next_at])}
+    end,
+  }
+end
+
+--- The device of the part of `s` that has the parameter `name`, or nil.
+local function device_with(s: Singer, name: string): integer
+  local ok, part = pcall(api.part_get, s.part) as (boolean, types.Part)
+  for _, id in ipairs(ok and part.devices or {}) do
+    local found, info = pcall(api.device_param, id, name) as (boolean, types.ParamInfo)
+    if found and info then
+      return id
+    end
+  end
+  return nil
+end
+
+--- The value of the parameter `name` of device `device` at beat `beat` of
+--- the song: the lane that moves it, else the value of the device.
+local function param_at(s: Singer, device: integer, name: string, beat: number): number
+  local ok, list = pcall(api.lane_list, s.part) as (boolean, {types.Lane})
+  for _, l in ipairs(ok and list or {}) do
+    if l.target == "param" and l.device == device and l.param == name then
+      return api.lane_value_at(l.id, beat)
+    end
+  end
+  return api.device_param(device, name).value
+end
+
+--- A field of the note line for a control of kind `param`: the value of
+--- the parameter of a device of the part at the start of the note. Its
+--- lane changes it, not the note line.
+local function param_field(s: Singer, c: Control): Field
+  local name = c.param or c.key
+  return {
+    key = c.key,
+    label = string.format("%s: the parameter %s of a device of the part", label_of(c), name),
+    readonly = string.format("%s is a parameter of a device: its lane changes it", label_of(c)),
+    text = function(note: types.Note): string
+      local device = device_with(s, name)
+      if not device then
+        return label_of(c) .. " none"
+      end
+      local value = param_at(s, device, name, s.clip.start + note.start)
+      return label_of(c) .. " " .. api.device_param_text(device, name, value)
     end,
   }
 end
@@ -406,6 +554,15 @@ local function absent_fields(s: Singer): {Field}
   }
 end
 
+--- How each kind of control that has a field of the note line makes it.
+local field_makers: {contracts.ProducerControlKind: function(Singer, Control): Field} = {
+  phonemes = function(s: Singer): Field return phonemes_field(s) end,
+  value = value_field,
+  record = record_field,
+  choice = choice_field,
+  param = param_field,
+}
+
 --- The fields of the note line that the singer's controls add: a field
 --- for each value and record, and the phonemes. An absent producer shows
 --- what the notes keep, and nothing changes it.
@@ -413,17 +570,14 @@ function M.fields(s: Singer): {Field}
   if not s then
     return {}
   end
-  if not s.spec then
+  if M.absent(s) then
     return absent_fields(s)
   end
   local out: {Field} = {}
   for _, c in ipairs(M.controls(s)) do
-    if c.kind == "phonemes" then
-      out[#out + 1] = phonemes_field(s)
-    elseif c.kind == "value" then
-      out[#out + 1] = value_field(s, c)
-    elseif c.kind == "record" then
-      out[#out + 1] = record_field(s, c)
+    local make = field_makers[c.kind]
+    if make then
+      out[#out + 1] = make(s, c)
     end
   end
   return out
@@ -437,13 +591,29 @@ end
 --- Whether the singer has a phoneme row: a producer with `phonemes`, or
 --- an absent one.
 function M.has_phonemes(s: Singer): boolean
-  return s ~= nil and (s.spec == nil or #M.controls(s, "phonemes") > 0)
+  return s ~= nil and (M.absent(s) or #M.controls(s, "phonemes") > 0)
 end
 
 --- The title of the singer for the header of an editor:
 --- `singer: voice`, with `, absent` when it is not defined.
 function M.title(s: Singer): string
-  return "singer: " .. s.producer .. (s.spec and "" or ", absent")
+  return "singer: " .. s.name .. (M.absent(s) and ", absent" or "")
+end
+
+--- The phrases of the clip of the singer of a kind of part and their
+--- states. Empty for a producer, and for a singer that fails.
+function M.phrases(s: Singer): {contracts.SungPhrase}
+  if not (s and s.kind and s.kind.phrases) then
+    return {}
+  end
+  local ok, list = pcall(s.kind.phrases, s.clip) as (boolean, {contracts.SungPhrase})
+  return ok and list or {}
+end
+
+--- The singer of the kind of part `part` says that the states of its
+--- phrases changed: the roll draws its ruler row `sung` again.
+function M.changed(_part: integer)
+  api.ui_redraw()
 end
 
 return M

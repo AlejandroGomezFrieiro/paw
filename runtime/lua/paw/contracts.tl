@@ -2383,20 +2383,24 @@ local record contracts
     progress: function(self: ProducerRun, share: number)
   end
 
-  --- The kind of a control of a producer: a curve over the note, a value,
-  --- a record of values with a switch, or the phonemes of the lyric.
+  --- The kind of a control of a singer: a curve over the note, a value,
+  --- a record of values with a switch, a choice among names, a parameter
+  --- of a device of the part, or the phonemes of the lyric.
   enum ProducerControlKind
     "curve"
     "value"
     "record"
+    "choice"
+    "param"
     "phonemes"
   end
 
-  --- A phoneme of a note: its text, and where it starts, in milliseconds
-  --- from the start of the note (below 0 before it).
+  --- A phoneme of a note: its text, and where it starts, in ticks of
+  --- `paw.timegrid` from the start of the note (below 0 before it). A
+  --- start in ticks keeps its place in the beat when the tempo changes.
   record Phoneme
     phoneme: string
-    ms: number
+    tick: integer
   end
 
   --- A value that a producer reads on each note (`controls` of a
@@ -2413,8 +2417,14 @@ local record contracts
   --- - A `record` is a field of the note line with values by name
   ---   (`fields`: name to unit) and a switch (`toggle`: the name of the
   ---   switch, which `~` switches).
+  --- - A `choice` is a field of the note line with one of the names that
+  ---   `choices(part)` gives, or none (the part's own).
+  --- - A `param` is the parameter `param` of a device of the part: the
+  ---   note line shows its value at the start of the note.
   --- - The `phonemes` are the phoneme row: `split(lyric)` gives the
-  ---   phonemes that the producer sings for a lyric.
+  ---   phonemes that the producer sings for a lyric. `of(note, clip)`,
+  ---   when given, gives them in the context of the phrase of the note,
+  ---   and true while they are not ready.
   record ProducerControl
     key: string
     kind: ProducerControlKind
@@ -2428,7 +2438,10 @@ local record contracts
     number: integer
     fields: {string: string}
     toggle: string
+    choices: function(part: integer): {string}
+    param: string
     split: function(lyric: string): {Phoneme}
+    of: function(note: types.Note, clip: types.Clip): {Phoneme}, boolean
   end
 
   --- A kind of producer (`paw.producers.define`): what makes a derived
@@ -2451,6 +2464,59 @@ local record contracts
     controls: {ProducerControl}
     meta: string
     head: string
+  end
+
+  -- Singers of a kind of part ---------------------------------------------------
+
+  --- The state of a phrase that a singer sings: it waits for its turn,
+  --- renders now, has a draft, is sung, or failed.
+  enum SungState
+    "waiting"
+    "rendering"
+    "draft"
+    "sung"
+    "failed"
+  end
+
+  --- A phrase of a clip as its singer has it: from and to beats of the
+  --- clip, its state, and a message (the error of a failed phrase).
+  record SungPhrase
+    from: number
+    to: number
+    state: SungState
+    message: string
+  end
+
+  --- The singer that a kind of part gives the clips of its parts
+  --- (`PartKind.singer`). The piano roll reads it when no producer node
+  --- sings the clip.
+  --- - `meta`, `controls`: as in `ProducerKind`. `switch` is the key of
+  ---   the `record` control whose switch `~` switches.
+  --- - `voices`: 1 for a voice that sings one note at a time. Step input
+  ---   then takes the highest key of a chord, and `c` `C` of insert mode
+  ---   refuse a chord. Nil for no limit.
+  --- - `name(part)`: the voice, for the header and `K`.
+  --- - `phrases(clip)`: the phrases of the clip and their states, for the
+  ---   ruler row `sung`. Call `paw.editor.controls.changed(part)` when a
+  ---   state changes.
+  --- - `sing_again(clip)`: sing the clip again (`gR`). Gives false and
+  ---   why when it cannot.
+  --- - `audition(clip, note)`: sing one note (`gh`).
+  --- - `choose(part)`: choose the voice (`\S`).
+  --- - `pitch_line(clip, from, to)`: the pitch that the voice sang from
+  ---   and to beats of the clip, as points `{beat, pitch}`, with a pitch
+  ---   in semitones that can have a fraction.
+  record SingerKind
+    meta: string
+    controls: {ProducerControl}
+    switch: string
+    voices: integer
+    name: function(part: integer): string
+    phrases: function(clip: types.Clip): {SungPhrase}
+    sing_again: function(clip: integer): boolean, string
+    audition: function(clip: integer, note: types.Note)
+    choose: function(part: integer)
+    pitch_line: function(clip: types.Clip, from: number, to: number): {{number}}
   end
 
   -- Kinds of part ---------------------------------------------------------------
@@ -2476,12 +2542,14 @@ local record contracts
   --- `clip_kind` names the kind of clip that `m` in insert mode and
   --- `:clip.add` make on a part of the kind, so its clips and lanes are
   --- of that kind. With `strip` false, the part has no strip: it is a
-  --- folder that does not sum, which holds parts and no clips.
+  --- folder that does not sum, which holds parts and no clips. `singer`
+  --- sings the clips of its parts in the piano roll (`SingerKind`).
   record PartKind is Kind
     letter: string
     head: string
     clip_kind: string
     strip: boolean
+    singer: SingerKind
     create: function(part: PartHandle, args: PartKindArgs)
     editor: function(clip: integer): boolean
     describe: function(part: integer): string

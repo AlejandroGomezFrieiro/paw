@@ -50,7 +50,7 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | Devices view, a split | its mix, 5 % | its gain, 1 dB |
 | Inspector, a parameter | 1/100 of its range. On the row of a device, its wet mix. On a link, its depth, 1 % | the depth of a link, 5 % |
 | Piano roll | the pitch of the note, a semitone | its velocity, by 10 |
-| Piano roll, the phoneme row | the start of the phoneme, 5 ms | |
+| Piano roll, the phoneme row | the start of the phoneme, 5/480 of a beat | |
 | Score (notation) | the pitch of the note: sharpen, flatten | |
 | Drum grid | the velocity of the hit, by 16 | the same: a hit has no pitch |
 | Curve editor | the value of the point | the bend of the smooth part after it |

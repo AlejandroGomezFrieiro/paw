@@ -3,18 +3,18 @@
 --- and has the controls of a singer: a pitch curve and a breath curve over
 --- the note, a vibrato with a switch, a gender value and the phonemes. A
 --- lyric splits into its consonants and its vowel: the consonants start
---- 40 ms before the note. `dofile` gives the function that defines it, and
+--- a 12th of a beat before the note. `dofile` gives the function that defines it, and
 --- that function gives the one that removes it.
 
 local VOWELS = { a = true, e = true, i = true, o = true, u = true }
 
 --- The phonemes of a lyric: each letter, the consonants before the first
---- vowel 40 ms early.
+--- vowel a 12th of a beat early.
 local function split(lyric)
   local out, vowel = {}, false
   for ch in lyric:lower():gmatch("%a") do
     vowel = vowel or VOWELS[ch] == true
-    out[#out + 1] = { phoneme = ch, ms = vowel and 0 or -40 }
+    out[#out + 1] = { phoneme = ch, tick = vowel and 0 or -paw.timegrid.TPQ / 12 }
   end
   return out
 end
