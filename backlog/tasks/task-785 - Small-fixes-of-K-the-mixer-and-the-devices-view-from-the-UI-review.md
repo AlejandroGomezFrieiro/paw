@@ -1,10 +1,10 @@
 ---
 id: TASK-785
 title: Small fixes of K, the mixer and the devices view from the UI review
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-14T14:29:00Z'
+updated_date: '2026-12-14T17:39:00Z'
 labels:
   - agent:worker
   - ux
@@ -22,7 +22,7 @@ From the UI review of 12-13 (.orchestrator/reports/UI-REVIEW.md, the K, mixer an
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 One golden frame per view shows each fix
+- [x] #1 One golden frame per view shows each fix
 - [ ] #2 The mixer meter follows a meter law of its own, separate from the fader
 <!-- AC:END -->
 
@@ -37,3 +37,9 @@ From the UI review of 12-13 (.orchestrator/reports/UI-REVIEW.md, the K, mixer an
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged: K devices label, file name, recorded take; meter law apart from the fader on the same dB marks; blank peak below -60 dB; A and L only on the cursor row, L also on each bound row (cached set); key C label at 120 cols. Focus colour moved to TASK-766. Orchestrator fixed a leak of :roll.rulerrows in the new test.
+<!-- SECTION:NOTES:END -->
