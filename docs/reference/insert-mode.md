@@ -35,6 +35,7 @@ The other keys of insert mode are in the table below.
 - A key with no item says so, and `K` tells the keys.
 - After a moment, a box shows each key and what it inserts, and in the graphical window the box is the same.
 - `i` then `Enter` enters notes at the cursor in two keys, in the clip under the cursor or in a new clip.
+- The piano roll has three kinds of insert mode, and the status line names the kind: `INSERT` draws new notes, `GRAB` holds notes that are there, and `STEP` enters notes from a MIDI keyboard. See [Insert mode: draw notes](piano-roll.md#insert-mode-draw-notes) and [Grab mode](piano-roll.md#grab-mode-hold-the-notes-that-are-there).
 
 `paw.opt.insertkeys` is the list of the keys that work, in the order of the box, so `:set insertkeys=m,r` keeps only `m` and `r`.
 

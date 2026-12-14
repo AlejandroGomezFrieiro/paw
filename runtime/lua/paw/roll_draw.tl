@@ -1,15 +1,18 @@
 -- `paw.roll_draw`: the piano roll's insert mode, a pencil that draws notes
 -- with the cursor and knows the note under it.
 --
--- `i` on an empty place starts a note there, nothing long yet; `i` on a
--- note takes that note, at its start, and `a` at its end. The pencil has
--- an edge, the start or the end of its note, where the cursor is: `l` and
--- `h` move that edge a grid step right and left, so at the end `l`
--- lengthens and at the start `l` shortens. `o` goes to the other edge.
--- `+` `-` move the pitch, `j` `k` bend the note (its own MIDI 2.0 pitch
--- bend), `<` `>` move it in time, `c` makes it a chord. `<CR>` keeps it
--- and starts the next where it ends, and takes up a note that starts
--- there. `<Esc>` writes them all and leaves.
+-- Insert mode in the roll has three variants. INSERT: `i` on an empty
+-- place starts a new note there, one note length long. GRAB: `i` on a
+-- note holds that note at its start, and `a` at its end (`3a` the note
+-- and the next two of its voice, visual `I` `A` the notes that start in
+-- the selection). STEP: step input (`I`). The pencil has an edge, the
+-- start or the end of its notes, where the cursor is: `l` and `h` move
+-- that edge a grid step right and left, so at the end `l` lengthens and
+-- at the start `l` shortens. `o` goes to the other edge. `k` `j` and `+`
+-- `-` move the pitch, `<A-k>` `<A-j>` bend the note (its own MIDI 2.0
+-- pitch bend), `<` `>` move it in time, `c` makes it a chord. `<CR>`
+-- keeps it and starts the next where it ends, and takes up a note that
+-- starts there. `<Esc>` writes them all and leaves.
 --
 -- Nothing reaches the project until insert mode ends: then every note
 -- drawn is written at once, which makes the whole of it one undo step and
@@ -28,6 +31,7 @@ local music = require("paw.music")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local note_data = require("paw.note_data")
+local note_objects = require("paw.note_objects")
 local clip_moves = require("paw.clip_moves")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -61,6 +65,7 @@ local record Source
   --- Project beats.
   start: number
   length: number
+  velocity: integer
 end
 
 --- What an articulation sets on a note: its MIDI 2.0 attribute, or its
@@ -113,6 +118,20 @@ local record Drawn
   fields: ArtFields
 end
 
+--- The pen and its edge before one key of grab mode, for `<BS>`.
+local record Before
+  pen: {Drawn}
+  edge: Edge
+end
+
+--- What grab mode holds besides the pen: the held notes as they were when
+--- the grab began, in the order of the pen, and the state before each key
+--- that changed them, the last key last.
+local record Grab
+  held: {Drawn}
+  keys: {Before}
+end
+
 --- What insert mode holds: the notes kept so far, the notes being drawn
 --- (`pen[1]` the one the cursor is on; more for a chord), the edge, the
 --- digits typed for the next key, the notes taken up and erased, the
@@ -137,6 +156,8 @@ local record Session
   suggest: Suggest
   --- Step input is on (`I`): the keys of a MIDI controller enter notes.
   step: boolean
+  --- Grab mode: the pencil holds notes of the clips. Nil when it draws.
+  grab: Grab
 end
 
 -- The piano roll (paw/views/pianoroll.tl) and the clips it edits
@@ -145,6 +166,7 @@ local type PianoRoll = Roll.PianoRoll
 local type Layer = Roll.Layer
 local type NoteMark = Roll.NoteMark
 local type Portion = RollClipsModule.Portion
+local type RollNote = RollClipsModule.Note
 
 local record Frontend
   refresh: function()
@@ -230,6 +252,10 @@ local RAMP_STEP, RAMP_STEPS = 1 / 32, 32
 local session: Session
 local count_next: integer
 local how_next: string -- how the next insert mode takes up a note: "a" at its end
+--- The notes that the next insert mode holds, at the edge `held_edge`
+--- (visual `I` `A`): nil for the note under the cursor.
+local held_next: {RollNote}
+local held_edge: Edge
 local record Seat
   session: Session
 end
@@ -405,7 +431,7 @@ local function took(n: types.Note, portion: Portion): Drawn
     start = start,
     length = n.length,
     velocity = n.velocity,
-    source = {clip = portion.id, id = n.id, pitch = n.pitch, start = start, length = n.length},
+    source = {clip = portion.id, id = n.id, pitch = n.pitch, start = start, length = n.length, velocity = n.velocity},
     bend = bend_in(moves_of(portion.clip), n),
   }
 end
@@ -443,6 +469,79 @@ local function take(beat: number, pitch: integer, how: string, steps?: integer)
   session.pen, session.edge = {fresh(pitch, beat, steps)}, "end"
 end
 
+--- A note as the pencil holds it, apart from the note: the same values.
+local function clone(d: Drawn): Drawn
+  return {
+    pitch = d.pitch,
+    start = d.start,
+    length = d.length,
+    velocity = d.velocity,
+    source = d.source,
+    bend = d.bend and {semis = d.bend.semis, ramp = d.bend.ramp},
+    bent = d.bent,
+    fields = d.fields,
+  }
+end
+
+--- A note of the roll (`paw.roll_clips.notes`) as the pencil holds it, or
+--- nil when its clip is not edited.
+local function took_roll(n: RollNote): Drawn
+  for _, portion in ipairs(clips().portions()) do
+    if portion.id == n.clip then
+      local note: types.Note = {
+        id = n.id, pitch = n.pitch, start = n.start - n.offset, length = n.length, velocity = n.velocity
+      }
+      return took(note, portion)
+    end
+  end
+end
+
+--- The held note `d` and the notes after it in its voice, `count` in all
+--- (`3a`), as `3x` takes them.
+local function voice_from(d: Drawn, count: integer): {Drawn}
+  local out: {Drawn} = {d}
+  local notes = clips().notes()
+  local of: RollNote
+  for _, n in ipairs(notes) do
+    if n.clip == d.source.clip and n.id == d.source.id then
+      of = n
+    end
+  end
+  if not of then
+    return out
+  end
+  local after = false
+  for _, n in ipairs(note_objects.voice(notes as {note_objects.Note}, of as note_objects.Note)) do
+    if after and #out < count then
+      out[#out + 1] = took_roll(n as RollNote)
+    end
+    after = after or n == of as note_objects.Note
+  end
+  return out
+end
+
+--- Grab mode holds the notes of the pen as they are now.
+local function hold()
+  local held: {Drawn} = {}
+  for i, d in ipairs(session.pen) do
+    held[i] = clone(d)
+  end
+  session.grab = {held = held, keys = {}}
+end
+
+--- Grab mode keeps the pen as it is before a key changes it, for `<BS>`.
+local function remember()
+  local grab = session.grab
+  if not grab then
+    return
+  end
+  local pen: {Drawn} = {}
+  for i, d in ipairs(session.pen) do
+    pen[i] = clone(d)
+  end
+  grab.keys[#grab.keys + 1] = {pen = pen, edge = session.edge}
+end
+
 --- Where the cursor goes: the edge of the note being drawn.
 local function edge_beat(): number
   local d = session.pen[1]
@@ -469,7 +568,13 @@ local function sync()
     return
   end
   local r = roll()
-  if r.pitch ~= session.pen[1].pitch or r.tick ~= timegrid.tick(edge_beat()) then
+  if r.pitch == session.pen[1].pitch and r.tick == timegrid.tick(edge_beat()) then
+    return
+  end
+  if session.grab then
+    r.pitch, r.tick = session.pen[1].pitch, timegrid.tick(edge_beat())
+    r.want = r.tick
+  else
     take(timegrid.beat(r.tick), r.pitch, "i")
   end
 end
@@ -477,6 +582,8 @@ end
 --- Start drawing at the cursor. `how` as `take` has it: "i" or "a"; or
 --- "step", step input with a caret (a pen with no length) at the cursor.
 --- `count` is the length of a new note in steps; nil gives it no length.
+--- On a note, grab mode holds it and the next `count - 1` notes of its
+--- voice. The notes of `M.grab_next` come first.
 function M.start(how?: string, count?: integer)
   if not origin() then
     return
@@ -484,10 +591,32 @@ function M.start(how?: string, count?: integer)
   local r = roll()
   local at = timegrid.beat(r.tick)
   session = {notes = {}, pen = {}, edge = "end", removed = {}, undo = api.undo_current()}
+  local held = held_next
+  held_next = nil
   if how == "step" then
     session.pen, session.step = {fresh(r.pitch, at)}, true
+  elseif held then
+    for _, n in ipairs(held) do
+      session.pen[#session.pen + 1] = took_roll(n)
+    end
+    session.edge = held_edge
   else
     take(at, r.pitch, how or "i", count)
+    if session.pen[1].source and (count or 1) > 1 then
+      session.pen = voice_from(session.pen[1], count)
+    end
+  end
+  if #session.pen == 0 then
+    session = nil
+    return
+  end
+  if session.pen[1].source then
+    hold()
+    local n = #session.pen
+    paw.notify(
+      n == 1 and ("holding the " .. session.edge .. " of " .. music.name(session.pen[1].pitch))
+        or string.format("holding the %ss of %d notes", session.edge, n)
+    )
   end
   local d = session.pen[1]
   session.first = {pitch = d.pitch, start = d.start, length = 0, velocity = d.velocity}
@@ -503,6 +632,17 @@ end
 --- The next insert mode draws a new note of `count` steps (`i` is 1, `4i` is 4).
 function M.length_next(count?: integer)
   count_next = count
+end
+
+--- The next insert mode is grab mode on `notes` (as `paw.roll_clips.notes`
+--- gives them, the first one under the cursor) at `edge`: visual `I` `A`.
+function M.grab_next(notes: {RollNote}, edge: Edge)
+  held_next, held_edge = notes, edge
+end
+
+--- True in grab mode: the pencil holds notes of the clips.
+function M.grabbing(): boolean
+  return M.active() and session.grab ~= nil
 end
 
 --- The count typed so far, taken: 1 when there is none.
@@ -593,37 +733,61 @@ local function lowest(): number
   return (origin() or 0) + (lo or 0)
 end
 
---- Say that a note stops at a neighbour of the same pitch.
+--- Say that a note stops at a neighbour of the same pitch. In grab mode
+--- the other held notes stop with it.
 local function blocked(d: Drawn)
+  local others = session.grab and #session.pen > 1 and ", and the held notes stop with it" or ""
   paw.notify(
-    music.name(d.pitch) .. " stops at the next " .. music.name(d.pitch) .. ": notes of one pitch do not overlap", "warn"
+    music.name(d.pitch)
+      .. " stops at the next "
+      .. music.name(d.pitch)
+      .. ": notes of one pitch do not overlap"
+      .. others,
+    "warn"
   )
+end
+
+--- The least length of a note of the pen: in grab mode a held note keeps
+--- one grid step, or its own length when that is shorter. Else none.
+local function least(d: Drawn): number
+  if not session.grab or not d.source then
+    return 0
+  end
+  return math.min(roll():grid_step(), d.source.length)
 end
 
 --- Move the edge under the cursor `steps` lines of the grid right, or
 --- left with a negative count: at the end, the note grows; at its start,
---- it shrinks. No note grows over the next note of its pitch.
+--- it shrinks. No note grows over the next note of its pitch, and all the
+--- notes of the pen move by the same amount.
 function M.grow(steps: integer)
   if not begin() then
     return
   end
+  remember()
   local first, n = session.pen[1], steps * take_count()
   local edge = session.edge == "end" and finish_of(first) or first.start
   local to = motion.edge(timegrid.tick(edge), n > 0 and 1 or -1, math.abs(n), roll():time_grid())
   local delta = timegrid.beat(to) - edge
-  local hit = false
+  local hit: Drawn
+  local short: Drawn
   for _, d in ipairs(session.pen) do
     local before, after = room(d)
     if session.edge == "end" then
       if delta > after - finish_of(d) then
-        delta, hit = math.max(0, after - finish_of(d)), true
+        delta, hit = math.max(0, after - finish_of(d)), d
       end
-      delta = math.max(delta, -d.length)
+      if delta < least(d) - d.length then
+        delta, short = math.min(0, least(d) - d.length), d
+      end
     else
-      delta = math.min(delta, d.length)
+      if delta > d.length - least(d) then
+        delta, short = math.max(0, d.length - least(d)), d
+      end
       local floor = math.max(before, lowest())
       if delta < floor - d.start then
-        delta, hit = math.min(0, floor - d.start), before > lowest()
+        delta = math.min(0, floor - d.start)
+        hit = before > lowest() and d or nil
       end
     end
   end
@@ -637,7 +801,9 @@ function M.grow(steps: integer)
     align()
   end
   if hit then
-    blocked(session.pen[1])
+    blocked(hit)
+  elseif short and session.grab then
+    paw.notify(music.name(short.pitch) .. " is as short as the grid lets it be", "warn")
   end
   place()
 end
@@ -648,24 +814,26 @@ function M.nudge(steps: integer)
   if not begin() then
     return
   end
+  remember()
   local start = timegrid.tick(session.pen[1].start)
   local delta = timegrid.beat(motion.relative(start, steps * take_count(), roll():time_grid()) - start)
-  local hit = false
+  local hit: Drawn
   for _, d in ipairs(session.pen) do
     local before, after = room(d)
     if delta > after - finish_of(d) then
-      delta, hit = math.max(0, after - finish_of(d)), true
+      delta, hit = math.max(0, after - finish_of(d)), d
     end
     local floor = math.max(before, lowest())
     if delta < floor - d.start then
-      delta, hit = math.min(0, floor - d.start), before > lowest()
+      delta = math.min(0, floor - d.start)
+      hit = before > lowest() and d or nil
     end
   end
   for _, d in ipairs(session.pen) do
     d.start = d.start + delta
   end
   if hit then
-    blocked(session.pen[1])
+    blocked(hit)
   end
   place()
 end
@@ -688,6 +856,30 @@ local function audition()
   end
 end
 
+--- Move the notes being drawn to the pitches `to`, in the order of the
+--- pen, and hear the first. A note drawn is cut at a note of its new pitch.
+--- In grab mode a held note keeps its length: when one would meet a note
+--- at its new pitch, no note moves, and paw names that pitch.
+local function repitch(to: {integer})
+  if session.grab then
+    for i, d in ipairs(session.pen) do
+      local start, finish = d.start, finish_of(d)
+      if find(to[i], function(s: number, f: number): boolean return s < finish - EPS and f > start + EPS end) then
+        return paw.notify(music.name(to[i]) .. " has a note there: nothing moved", "warn")
+      end
+    end
+    remember()
+  end
+  for i, d in ipairs(session.pen) do
+    d.pitch = to[i]
+    if not session.grab then
+      fit(d)
+    end
+  end
+  place()
+  audition()
+end
+
 --- Move the notes being drawn by `semitones` (times the count), and hear
 --- the new pitch. `step(pitch, n)`, if given, says where `n` such moves go
 --- instead: by steps of a scale, say.
@@ -697,13 +889,11 @@ function M.pitch(semitones: integer, step?: function(pitch: integer, n: integer)
   end
   local n = take_count()
   session.chord = nil
-  for _, d in ipairs(session.pen) do
-    local to = step and step(d.pitch, n) or d.pitch + semitones * n
-    d.pitch = util.clamp(to, 0, 127) as integer
-    fit(d)
+  local to: {integer} = {}
+  for i, d in ipairs(session.pen) do
+    to[i] = util.clamp(step and step(d.pitch, n) or d.pitch + semitones * n, 0, 127) as integer
   end
-  place()
-  audition()
+  repitch(to)
 end
 
 --- Set the pitch by its name (`r` then a letter): the nearest of that
@@ -722,12 +912,11 @@ function M.name(letter: string)
   if delta > 6 then
     delta = delta - 12
   end
-  for _, d in ipairs(session.pen) do
-    d.pitch = util.clamp(d.pitch + delta, 0, 127) as integer
-    fit(d)
+  local to: {integer} = {}
+  for i, d in ipairs(session.pen) do
+    to[i] = util.clamp(d.pitch + delta, 0, 127) as integer
   end
-  place()
-  audition()
+  repitch(to)
   session.named = true
 end
 
@@ -747,6 +936,7 @@ function M.bend(dir: integer)
   if not begin() then
     return
   end
+  remember()
   local n = take_count()
   for _, d in ipairs(session.pen) do
     local b = d.bend or {semis = 0}
@@ -763,17 +953,22 @@ function M.edge(edge?: Edge)
     return
   end
   session.count = nil
+  remember()
   session.edge = edge or (session.edge == "start" and "end" or "start")
   place()
 end
 
 --- The velocity of the notes being drawn and of the next, by `dir` tens.
+--- Grab mode leaves the velocity of the next notes as it is.
 function M.velocity(dir: integer)
   if not begin() then
     return
   end
+  remember()
   local n = take_count()
-  opt.velocity = util.clamp(opt.velocity + 10 * dir * n, 1, 127) as integer
+  if not session.grab then
+    opt.velocity = util.clamp(opt.velocity + 10 * dir * n, 1, 127) as integer
+  end
   for _, d in ipairs(session.pen) do
     d.velocity = util.clamp(d.velocity + 10 * dir * n, 1, 127) as integer
   end
@@ -813,6 +1008,31 @@ local function copy(d: Drawn): Drawn
   }
 end
 
+--- A key that draws, in grab mode: the held notes are kept, and the pencil
+--- draws on after the held note that ends last, in INSERT. `how` "note"
+--- starts a new note there, "caret" a caret (step input), and "keep"
+--- leaves the held notes in the pen for the key to keep.
+local function draw_on(how: string)
+  if not session.grab then
+    return
+  end
+  session.grab = nil
+  local last = 1
+  for i, d in ipairs(session.pen) do
+    if finish_of(d) > finish_of(session.pen[last]) + EPS then
+      last = i
+    end
+  end
+  local lead = table.remove(session.pen, last)
+  table.insert(session.pen, 1, lead)
+  session.edge = "end"
+  if how ~= "keep" then
+    put()
+    session.last = session.pen
+    session.pen = {fresh(lead.pitch, finish_of(lead), how == "note" and 1 or nil)}
+  end
+end
+
 --- Keep the notes and go on. "legato" starts the next note at the end,
 --- "rest" a step (the note length, or count steps) after it. A note of
 --- the clip that starts there is taken up, and a new note has one note
@@ -827,6 +1047,7 @@ function M.next(how: string)
   if not begin() then
     return
   end
+  draw_on("keep")
   local n = take_count()
   local d = session.pen[1]
   put()
@@ -846,6 +1067,7 @@ function M.again()
   if not begin() then
     return
   end
+  draw_on("keep")
   local n = take_count()
   local shape = session.pen
   if shape[1].length <= EPS and session.last then
@@ -874,6 +1096,7 @@ function M.chord(pitches: {integer}, name?: string)
   if not begin() then
     return
   end
+  draw_on("note")
   session.count = nil
   session.chord = name
   session.strum = nil
@@ -1166,6 +1389,7 @@ function M.pick_chord(strum?: boolean)
   if not begin() then
     return
   end
+  draw_on("note")
   local given = counted()
   local n = take_count()
   -- `C` takes a count as the 64ths between the notes of its strum.
@@ -1270,6 +1494,7 @@ function M.tie()
   if not begin() then
     return
   end
+  remember()
   session.count = nil
   local finish = finish_of(session.pen[1])
   for _, d in ipairs(session.pen) do
@@ -1310,6 +1535,7 @@ function M.put_register(name: string)
   if not begin() then
     return
   end
+  draw_on("keep")
   local value = paw.keymap.getreg(name) as {string: any}
   local notes = value and value.kind == "notes" and value.notes as {types.Note}
   if not notes then
@@ -1366,6 +1592,7 @@ function M.snippet()
   if not begin() then
     return
   end
+  draw_on("note")
   paw.snippet.pick({count = take_count()})
 end
 
@@ -1511,6 +1738,7 @@ function M.suggest(dir: integer)
     return
   end
   sync()
+  draw_on("note")
   local s = session.suggest
   if not s then
     local list, names = candidates()
@@ -1560,12 +1788,12 @@ function M.shown()
 end
 
 --- Erase the notes being drawn (`x`): a clip's note goes when insert mode
---- writes; the pencil stays, with nothing long.
+--- writes; the pencil stays, with nothing long, and draws (INSERT).
 function M.erase()
   if not begin() then
     return
   end
-  session.count = nil
+  session.count, session.grab = nil, nil
   local d = session.pen[1]
   for _, p in ipairs(session.pen) do
     if p.source then
@@ -1612,12 +1840,26 @@ local function step_back()
   place()
 end
 
---- Take back the last note kept: it is the one being drawn again.
+--- Grab mode: the pen as it was before the last key that changed it.
+local function grab_back()
+  local before = table.remove(session.grab.keys)
+  if not before then
+    return paw.notify("nothing to take back: the held notes are as they were")
+  end
+  session.pen, session.edge = before.pen, before.edge
+  place()
+end
+
+--- Take back the last note kept: it is the one being drawn again. In grab
+--- mode, take back the last key.
 function M.back()
   if not begin() then
     return
   end
   session.count = nil
+  if session.grab then
+    return grab_back()
+  end
   if session.step then
     return step_back()
   end
@@ -1630,12 +1872,21 @@ function M.back()
   place()
 end
 
---- Take back all that this insert drew (`Ctrl-u`): the pencil is where it began.
+--- Take back all that this insert drew (`Ctrl-u`): the pencil is where it
+--- began. In grab mode, the held notes are as they were, and stay held.
 function M.back_all()
   if not begin() then
     return
   end
   session.count = nil
+  if session.grab then
+    remember()
+    for i, d in ipairs(session.grab.held) do
+      session.pen[i] = clone(d)
+    end
+    paw.notify("put back: the held notes are as they were")
+    return place()
+  end
   local f = session.first
   session.notes, session.removed = {}, {}
   session.pen, session.edge = {fresh(f.pitch, f.start)}, "end"
@@ -1672,6 +1923,7 @@ local function set_length(beats: number)
     changed()
     return
   end
+  remember()
   for _, d in ipairs(session.pen) do
     d.length = beats
     fit(d)
@@ -1778,6 +2030,19 @@ local function ramp(d: Drawn, start: number): {types.Control}
   return out
 end
 
+--- True when a note of the pen or kept is new, or differs from the note of
+--- the clip that it holds.
+local function differs(d: Drawn): boolean
+  local s = d.source
+  return not s
+    or d.bent
+    or d.fields ~= nil
+    or d.pitch ~= s.pitch
+    or d.velocity ~= s.velocity
+    or math.abs(d.start - s.start) > EPS
+    or math.abs(d.length - s.length) > EPS
+end
+
 --- What one clip gets: the changes of its notes, the notes it gains and
 --- loses, and its own controllers to change.
 local record Edit
@@ -1800,7 +2065,12 @@ local function write(): string
   if not at then
     return nil
   end
-  local list = drawn()
+  local list: {Drawn} = {}
+  for _, d in ipairs(drawn()) do
+    if differs(d) then
+      list[#list + 1] = d
+    end
+  end
   if #list == 0 and #session.removed == 0 then
     return nil
   end
@@ -1942,13 +2212,64 @@ local function write(): string
   return #said > 0 and table.concat(said, ", ") or nil
 end
 
+--- A change of grab mode in steps of the grid: "+2 steps".
+local function steps_text(beats: number): string
+  local steps = beats / roll():grid_step()
+  return string.format("%+g step%s", steps, math.abs(steps) == 1 and "" or "s")
+end
+
+--- What grab mode changed, in words, from the first held note: "changed 3
+--- notes: end +2 steps", or "grab: nothing changed".
+local function grab_said(): string
+  local held = session.grab.held
+  local count = 0
+  for _, d in ipairs(session.pen) do
+    if differs(d) then
+      count = count + 1
+    end
+  end
+  if count == 0 then
+    return "grab: nothing changed"
+  end
+  local d, was = session.pen[1], held[1]
+  local parts: {string} = {}
+  local moved_start, moved_end = d.start - was.start, finish_of(d) - finish_of(was)
+  if math.abs(moved_start) > EPS and math.abs(moved_start - moved_end) < EPS then
+    parts[#parts + 1] = "moved " .. steps_text(moved_start)
+  else
+    if math.abs(moved_start) > EPS then
+      parts[#parts + 1] = "start " .. steps_text(moved_start)
+    end
+    if math.abs(moved_end) > EPS then
+      parts[#parts + 1] = "end " .. steps_text(moved_end)
+    end
+  end
+  if d.pitch ~= was.pitch then
+    parts[#parts + 1] = string.format("pitch %+d", d.pitch - was.pitch)
+  end
+  if d.velocity ~= was.velocity then
+    parts[#parts + 1] = string.format("velocity %+d", d.velocity - was.velocity)
+  end
+  if d.bent then
+    parts[#parts + 1] = string.format("bend %+g", d.bend and d.bend.semis or 0)
+  end
+  local words = #parts > 0 and (": " .. table.concat(parts, ", ")) or ""
+  return string.format("changed %d note%s%s", count, count == 1 and "" or "s", words)
+end
+
 --- End the drawing: write it, and forget it. Returns what it did, in words.
 function M.finish(): string
   if not session then
     return nil
   end
   sync()
-  local said = write()
+  local said: string
+  if session.grab then
+    said = grab_said()
+    write()
+  else
+    said = write()
+  end
   session = nil
   stepin.refresh()
   changed()
@@ -1974,6 +2295,7 @@ function M.toggle_step()
   if not begin() then
     return
   end
+  draw_on("caret")
   session.count = nil
   session.step = not session.step or nil
   stepin.refresh()
@@ -2279,11 +2601,20 @@ local function pitches_text(): string
   if session.chord and #session.pen > 1 then
     return session.chord .. (session.strum and " strum" or "")
   end
+  if session.grab and #session.pen > 1 then
+    return music.name(session.pen[1].pitch) .. " and " .. (#session.pen - 1) .. " more"
+  end
   local names: {string} = {}
   for i, d in ipairs(session.pen) do
     names[i] = music.name(d.pitch)
   end
   return table.concat(names, " ")
+end
+
+--- How many notes grab mode holds: "1 note", "3 notes".
+local function held_text(): string
+  local n = #session.pen
+  return string.format("%d note%s", n, n == 1 and "" or "s")
 end
 
 --- The note being drawn, in words: `C4 · end · 2 steps · 0.5 beats`, or nil.
@@ -2308,6 +2639,18 @@ function M.label(): string
   sync()
   local d = session.pen[1]
   local what = session.reading and ("=" .. session.reading .. " ") or session.count and (session.count .. " ") or ""
+  if session.grab then
+    return string.format(
+      "GRAB %s%s %s  %s%s  %s  vel %d",
+      what,
+      pitches_text(),
+      session.edge,
+      length_text(d.length),
+      bend_text(d),
+      held_text(),
+      d.velocity
+    )
+  end
   return string.format(
     "DRAW %s%s %s  %s%s  vel %d", what, pitches_text(), session.edge, length_text(d.length), bend_text(d), d.velocity
   )
@@ -2321,6 +2664,14 @@ function M.status(): string
   end
   if not M.active() then
     return string.format("insert mode · step %g · Esc to stop", roll():step_length())
+  end
+  if session.grab then
+    sync()
+    return "holding "
+      .. held_text()
+      .. " · l h move the "
+      .. session.edge
+      .. " · o the other edge · <C-u> puts back · <Esc> writes"
   end
   return "drawing "
     .. M.describe()
