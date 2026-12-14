@@ -635,6 +635,8 @@ end
 -- lights of full scale go out when the transport starts.
 events.on(kernel.transport_play, function() api.meter_clear(nil) end)
 
+events.on(kernel.project_loaded, function() api.meter_clear(nil) end)
+
 --- The meter of a part as the mixer shows it, in a terminal and in a
 --- window (`scene.live`). It gives the two sides and the loudest peak of
 --- the last two seconds. It also tells if the part reached full scale
