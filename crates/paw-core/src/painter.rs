@@ -49,7 +49,7 @@ pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use marks::MarksPlace;
 pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
 pub(crate) use lua_heads::{LuaDrawn, LuaHeadAsk, LuaHeads, LuaRow};
-pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, level, meter_style, stereo_group};
+pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, meter_style, stereo_group};
 pub(crate) use names::shown_names;
 pub(crate) use nest::Places;
 pub(crate) use head::{Curves, Flags, HeadRole, Share, Gesture, Frozen, HeadCells, HeadFacts, HeadKind, HeadPaint, Inputs};

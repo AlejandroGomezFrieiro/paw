@@ -138,8 +138,8 @@ fn a_meter_lights_its_cells_from_the_bottom_on_the_scale_of_the_fader_marks() {
 #[test]
 fn a_peak_of_19_db_below_full_scale_stays_under_the_mark_of_minus_12() {
     let cells = draw(meter(), 1, 40, levels(0.105_925, 0.0, 0.0, false));
-    let lit = columns(&cells).chars().filter(|&ch| ch != '.').count();
-    let mark_12 = (crate::mixer::fader_position(-12.0) * 40.0).ceil() as usize;
+    let lit = f64::from(u16::try_from(columns(&cells).chars().filter(|&ch| ch != '.').count()).expect("small"));
+    let mark_12 = crate::mixer::fader_position(-12.0) * 40.0;
     assert!(lit < mark_12, "{lit} cells are lit and the mark of -12 dB is at {mark_12}");
 }
 
