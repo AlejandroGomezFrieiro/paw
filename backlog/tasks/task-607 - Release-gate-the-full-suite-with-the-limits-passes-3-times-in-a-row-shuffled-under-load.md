@@ -3,10 +3,10 @@ id: TASK-607
 title: >-
   Release gate: the full suite with the limits passes 3 times in a row,
   shuffled, under load
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T10:05:00Z'
-updated_date: '2026-12-14T10:04:00Z'
+updated_date: '2026-12-14T10:44:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -24,7 +24,7 @@ The owner, 12-02: a release cannot happen while testing is not robust. This tick
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 tests/tools/suite.sh --shuffle passes 3 runs in a row with the memory cap and the time limit, beside a build;The Rust gate profile passes 3 runs in a row;No test is in quarantine without an open ticket
+- [x] #1 tests/tools/suite.sh --shuffle passes 3 runs in a row with the memory cap and the time limit, beside a build;The Rust gate profile passes 3 runs in a row;No test is in quarantine without an open ticket
 <!-- AC:END -->
 
 ## Definition of Done
@@ -45,4 +45,6 @@ The owner, 12-02: a release cannot happen while testing is not robust. This tick
 12-02: the release check runs after TASK-629 (lower suite limits), on the bounded Lua memory and time of TASK-615.
 
 12-13 PO pass: no agent runs it; back to To Do until 629 lands.
+
+12-14 at 14780ef: suite --shuffle 6071/6072/6073 beside a workspace build: 225/225 each (188-194 s), no FAIL/TIMEOUT/LEAK/HEAVY. nextest --profile gate x3: 1606 passed, 5 skipped (release-tier/hardware ignores). Quarantine empty. Evidence in the 607 report.
 <!-- SECTION:NOTES:END -->
