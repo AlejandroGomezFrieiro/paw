@@ -572,7 +572,7 @@
     devtools = pkgs:
       pkgs.runCommand "paw-devtools" {
         src = ./.;
-        nativeBuildInputs = [(pkgs.callPackage ./nix/heavy.nix {}) pkgs.git pkgs.python3 pkgs.ast-grep];
+        nativeBuildInputs = [(pkgs.callPackage ./nix/heavy.nix {}) pkgs.git pkgs.python3 pkgs.ast-grep pkgs.util-linux];
       } ''
         export HOME=$TMPDIR
         cd $src && sh tests/tools/devtools-test.sh
@@ -831,7 +831,7 @@
 
           # tools/mcpscore.sh uses uvx to fetch its pinned version.
           packages = with pkgs;
-            [xvfb openbox xdotool imagemagick tesseract vale curl luajitPackages.tl mdbook luajit uv git gh alejandra python3]
+            [xvfb openbox xdotool imagemagick tesseract vale curl luajitPackages.tl mdbook luajit uv git gh alejandra python3 util-linux]
             ++ (with luaTools pkgs; [teal-language-server cerulean])
             ++ [pkgs.lua-language-server pkgs.stylua pkgs.luajitPackages.luacheck];
 
