@@ -1767,16 +1767,17 @@ local function stamps_kept(fn)
   return skipped
 end
 
--- Whether a test drew at a size of its own (`api.ui_snapshot`). The windows
--- keep that size, so the next draw at the size of the terminal makes
--- `win.resized`, which costs a Lua turn in a test that counts them.
+-- Whether a test drew at a size of its own (`api.ui_snapshot`,
+-- `api.ui_frame_snapshot`, `api.ui_move_snapshot`). The windows keep that
+-- size, so the next draw at the size of the terminal makes `win.resized`,
+-- which costs a Lua turn in a test that counts them.
 local snapshot_size
-do
-  local snapshot = api.ui_snapshot
-  api.ui_snapshot = function(width, height)
+for _, name in ipairs({ "ui_snapshot", "ui_frame_snapshot", "ui_move_snapshot" }) do
+  local draw = api[name]
+  api[name] = function(width, height, ...)
     local w, h = api.ui_size()
     if width ~= nil and (width ~= w or (height ~= nil and height ~= h)) then snapshot_size = true end
-    return snapshot(width, height)
+    return draw(width, height, ...)
   end
 end
 
