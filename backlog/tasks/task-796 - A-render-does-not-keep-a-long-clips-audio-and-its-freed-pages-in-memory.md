@@ -1,10 +1,10 @@
 ---
 id: TASK-796
 title: A render does not keep a long clip's audio and its freed pages in memory
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T21:42:00Z'
-updated_date: '2026-12-14T18:03:00Z'
+updated_date: '2026-12-14T20:30:00Z'
 labels:
   - agent:builder
   - perf
@@ -24,8 +24,8 @@ Found 12-13 by the export test's measurement: a render of a 1500 s stereo clip h
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Resident memory after a render of a long clip returns to within 50 MB of before (measured, numbers in the notes)
-- [ ] #2 A render of a 25-minute stereo clip peaks under 200 MB above the idle paw, or the notes show why it cannot and a ticket for the rest
+- [x] #1 Resident memory after a render of a long clip returns to within 50 MB of before (measured, numbers in the notes)
+- [x] #2 A render of a 25-minute stereo clip peaks under 200 MB above the idle paw, or the notes show why it cannot and a ticket for the rest
 <!-- AC:END -->
 
 ## Definition of Done
@@ -39,3 +39,9 @@ Found 12-13 by the export test's measurement: a render of a 1500 s stereo clip h
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14 merged after a review round. Memory of a 25-min stereo clip (main to branch, MB): decode peak 929 to 188, render peak 624 to 72, after the render 624 to 69 (idle 63-69). A render gives back only the pages of its span's files (test: a file outside the span keeps its pages). Follow-ups TASK-815 (playback), TASK-816 (stretched sounds). The cost was file pages of the decoded map, not the heap (mi_collect gave 1 MB).
+<!-- SECTION:NOTES:END -->
