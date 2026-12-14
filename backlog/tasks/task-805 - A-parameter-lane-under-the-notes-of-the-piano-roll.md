@@ -1,9 +1,10 @@
 ---
 id: TASK-805
 title: A parameter lane under the notes of the piano roll
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
+updated_date: '2026-12-14T19:42:00Z'
 labels:
   - agent:builder
   - roll

@@ -1,9 +1,10 @@
 ---
 id: TASK-804
 title: Lyrics are syllables with the marks of their word
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
+updated_date: '2026-12-14T19:42:00Z'
 labels:
   - agent:builder
   - utau
