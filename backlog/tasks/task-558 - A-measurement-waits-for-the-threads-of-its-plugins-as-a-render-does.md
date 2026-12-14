@@ -1,10 +1,10 @@
 ---
 id: TASK-558
 title: A measurement waits for the threads of its plugins as a render does
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T16:02:00Z'
-updated_date: '2026-12-13T13:30:00Z'
+updated_date: '2026-12-14T03:45:00Z'
 labels:
   - agent:builder
 milestone: m-25
