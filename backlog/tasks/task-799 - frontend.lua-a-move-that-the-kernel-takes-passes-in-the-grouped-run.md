@@ -1,10 +1,10 @@
 ---
 id: TASK-799
 title: frontend.lua 'a move that the kernel takes' passes in the grouped run
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T22:44:00Z'
-updated_date: '2026-12-14T00:42:00Z'
+updated_date: '2026-12-14T03:56:00Z'
 labels:
   - agent:worker
   - bug
@@ -39,3 +39,9 @@ Found 12-14 by the CI work: in the grouped release run (PAW_TEST_GROUPS=1) tests
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-14: merged (runner leaks: size guard, advance_until hang; engine meters snap to 0 under METER_FLOOR; merge check all passed).
+<!-- SECTION:NOTES:END -->
