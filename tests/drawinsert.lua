@@ -187,9 +187,9 @@ local function bends(clip, key)
   return table.concat(out, " ")
 end
 
-test("pencil: j and k bend the note at its end: its own pitch bend, shown and described", function()
+test("pencil: Alt-j and Alt-k bend the note at its end: its own pitch bend, shown and described", function()
   local clip = empty()
-  typed("i3lkk")
+  typed("i3l<A-k><A-k>")
   eq(draw.describe(), "C4 · end · 4 steps · 1 beat · bend +2", "two semitones up at its end")
   typed("<Esc>")
   eq(melody(clip), "60@0+1", "the note")
@@ -210,7 +210,7 @@ test("pencil: j and k bend the note at its end: its own pitch bend, shown and de
     if n.props.bend then mark = n end
   end
   eq(mark and mark.props.bend .. " " .. mark.props.bend_at, "2 0.5", "the roll shows it")
-  typed("ij<Esc>")
+  typed("i<A-j><Esc>")
   eq(select(2, bends(clip, 60):gsub("%S+", "")), 16, "taken up, the note bends again from its bend")
   eq(bends(clip, 60):match("%S+$"), "0.96875:1", "a semitone less")
   typed("i+<Esc>")

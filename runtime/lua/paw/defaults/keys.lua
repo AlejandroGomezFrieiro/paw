@@ -1303,14 +1303,52 @@ pmap("<CR>", function() roll:toggle_note() end, "Add or remove a note")
 pmap("i", function(ctx)
   paw.roll_draw.length_next(ctx.count or 1)
   keymap.set_mode("i")
-end, "Draw: the note under the cursor at its start, or a new one (a count is its steps)")
+end, "Grab the start of the note under the cursor (3i: and the next two), or draw a new one (a count is its steps)")
 pmap("a", function(ctx)
   paw.roll_draw.length_next(ctx.count or 1)
   -- The pencil takes the note at its end, or starts a step on: past the
   -- end of the clip if need be, which grows to hold what is drawn.
   paw.roll_draw.append()
   keymap.set_mode("i")
-end, "Draw: the note under the cursor at its end, or a new one a step on")
+end, "Grab the end of the note under the cursor (3a: and the next two), or draw a new one a step on")
+--- The notes of the roll that start in the visual selection `sel`, as `+`
+--- takes them, the first in time first and the highest of a chord first.
+local function notes_in(sel)
+  local only = selection.notes(sel)
+  local by_clip = {}
+  for _, n in ipairs(paw.roll_clips.notes()) do
+    by_clip[n.clip] = by_clip[n.clip] or {}
+    table.insert(by_clip[n.clip], n)
+  end
+  local out, seen = {}, {}
+  selection.each(sel, function(region)
+    for clip, notes in pairs(by_clip) do
+      for i, inside in ipairs(edit.roll.inside_each(notes, region, clip, only)) do
+        if inside and not seen[notes[i]] then
+          seen[notes[i]] = true
+          out[#out + 1] = notes[i]
+        end
+      end
+    end
+  end)
+  table.sort(out, function(a, b)
+    if a.start ~= b.start then return a.start < b.start end
+    return a.pitch > b.pitch
+  end)
+  return out
+end
+for lhs, edge in pairs({ I = "start", A = "end" }) do
+  map(lhs, function()
+    local held = notes_in(selection.get())
+    if #held == 0 then return paw.notify("no note starts in the selection", "warn") end
+    paw.roll_draw.grab_next(held, edge)
+    keymap.set_mode("i")
+  end, {
+    view = "pianoroll",
+    mode = "x",
+    desc = "Grab the " .. edge .. " of each note that starts in the selection",
+  })
+end
 pmap("I", function()
   paw.roll_draw.step_next()
   keymap.set_mode("i")
@@ -1684,11 +1722,15 @@ for _, lhs in ipairs({ "h", "<Left>" }) do
   drawmap(lhs, function() drawing.grow(-1) end, "The edge a step left: shorter at the end, longer at the start")
 end
 for _, lhs in ipairs({ "k", "<Up>" }) do
-  drawmap(lhs, function() drawing.bend(1) end, "Bend the note up at its end")
+  drawmap(lhs, function() drawing.pitch(1) end, "The note up a semitone")
 end
 for _, lhs in ipairs({ "j", "<Down>" }) do
-  drawmap(lhs, function() drawing.bend(-1) end, "Bend the note down at its end")
+  drawmap(lhs, function() drawing.pitch(-1) end, "The note down a semitone")
 end
+drawmap("<A-k>", function() drawing.bend(1) end, "Bend the note up at its end")
+drawmap("<A-j>", function() drawing.bend(-1) end, "Bend the note down at its end")
+drawmap("z[", "grid by=0.5", "Finer grid: the step of h l < >")
+drawmap("z]", "grid by=2", "Coarser grid: the step of h l < >")
 drawmap("o", function() drawing.edge() end, "The other edge of the note")
 drawmap("^", function() drawing.edge("start") end, "The start of the note")
 drawmap("$", function() drawing.edge("end") end, "The end of the note")
@@ -1743,9 +1785,13 @@ drawmap("<C-n>", function() drawing.suggest(1) end, "Suggest what comes next her
 drawmap("<C-p>", function() drawing.suggest(-1) end, "Suggest what comes next here: the suggestion before")
 drawmap("<C-e>", function() drawing.unsuggest() end, "Put back what was there before the suggestions")
 drawmap("x", function() drawing.erase() end, "Erase the note: a note of the clip goes when insert mode ends")
-drawmap("<BS>", function() drawing.back() end, "Take back the note kept last, to draw it again")
-drawmap("<C-w>", function() drawing.back() end, "Take back the note kept last, to draw it again")
-drawmap("<C-u>", function() drawing.back_all() end, "Take back all that this insert drew")
+drawmap("<BS>", function() drawing.back() end, "Take back the note kept last, to draw it again (grab: the last key)")
+drawmap("<C-w>", function() drawing.back() end, "Take back the note kept last, to draw it again (grab: the last key)")
+drawmap(
+  "<C-u>",
+  function() drawing.back_all() end,
+  "Take back all that this insert drew (grab: put the held notes back)"
+)
 drawmap("]", function() drawing.velocity(1) end, "Louder notes")
 drawmap("[", function() drawing.velocity(-1) end, "Softer notes")
 drawmap("I", function() drawing.toggle_step() end, "Step input on or off: notes played on a MIDI keyboard go in")

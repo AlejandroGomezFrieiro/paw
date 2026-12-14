@@ -217,14 +217,14 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 
 | Keys | |
 | --- | --- |
-| `i` | draw from the cursor: on a note, take it at its start; else a new note of one note length of the roll, a grid step until you set one; a count first is its steps: `4i` (in A: `i` `<CR>`, in the clip under the cursor, or a new one) |
-| `a` | take the note under the cursor, or the note that ends there (after `e`), at its end; else a new note a step on, as long as `i` makes it; a count first is its steps: `3a` |
+| `i` | draw from the cursor: on a note, grab it at its start ([grab mode](#grab-notes-grab-mode-r)); else a new note of one note length of the roll, a grid step until you set one; a count first is its steps: `4i` (in A: `i` `<CR>`, in the clip under the cursor, or a new one) |
+| `a` | grab the note under the cursor, or the note that ends there (after `e`), at its end; else a new note a step on, as long as `i` makes it; a count first is its steps: `3a` |
 | `l` `h` | the edge under the cursor a step right, left: at the end, longer, shorter; at the start, shorter, longer; a count first: `4l` |
 | `o` `^` `$` `0` | the other edge; the start; the end; the start |
-| `+` `-` `<C-a>` `<C-x>` | the note up, down a semitone; a count first: `3+` |
+| `k` `j` `+` `-` `<C-a>` `<C-x>` | the note up, down a semitone; a count first: `3+` |
 | `K` `J` | the note up, down an octave |
 | `r` and a name | the nearest pitch of that name: `ra`, `rf#`, `rbb` |
-| `k` `j` | bend the note up, down at its end (its own pitch bend), `bend_step` semitones each |
+| `<A-k>` `<A-j>` | bend the note up, down at its end (its own pitch bend), `bend_step` semitones each |
 | `>` `<` | the note a step later, earlier |
 | `=` and a value | the length as a note value: `=4` a beat, `=8.` dotted, `=8t` a triplet |
 | `c` | a chord at the note: choose it, or type its symbol (`V7`, `ii`, `V7/V`, `Cmaj7`, `F#m9/C#`) |
@@ -243,6 +243,25 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `I` | step input on or off (notes from a MIDI keyboard) |
 | `<C-o>` | one command of normal mode, then draw again (the insert stays open: [One command from insert mode](grammar.md#one-command-from-insert-mode)) |
 | `<Esc>` | write what was drawn (one undo step; `.` draws it again) and return to normal mode |
+
+## Grab notes (grab mode, R)
+
+`i` or `a` on a note, or `I` or `A` in visual mode, holds notes that are there. The mode pill says `GRAB`. Grab mode has the keys of [Draw notes](#draw-notes-insert-mode-r), with these differences. See [Grab mode](piano-roll.md#grab-mode-hold-the-notes-that-are-there).
+
+| Keys | |
+| --- | --- |
+| `i` `a` on a note | hold its start, its end; a count holds the next notes of its voice too: `3a` |
+| `I` `A` in visual mode | hold the start, the end of each note that starts in the selection |
+| `l` `h` | the held edge of every held note a step right, left; a held note keeps one grid step |
+| `z[` `z]` | a finer, a coarser grid: the step of `l` `h` `>` `<` |
+| `k` `j` `+` `-` | the held notes up, down a semitone; nothing moves when one meets a note |
+| `[` `]` | softer, louder (the velocity of new notes stays) |
+| `x` | remove the held notes (at `<Esc>`) |
+| `<BS>` `<C-w>` | take back the last key |
+| `<C-u>` | put every held note back, and hold them still |
+| `<CR>` `<Space>` `.` `c` `C` `<C-r>` `<Tab>` `<C-n>` `<C-p>` | keep the held notes and draw on (`INSERT`) |
+| `I` | keep the held notes and start step input |
+| `<Esc>` | write the change as one undo step: `changed 3 notes: end +2 steps`; with no change, no undo step |
 
 ## Enter notes from a MIDI keyboard (step input, R)
 

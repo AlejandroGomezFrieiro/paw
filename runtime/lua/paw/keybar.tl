@@ -43,6 +43,7 @@ local record Insert
 end
 local record RollDraw
   stepping: function(): boolean
+  grabbing: function(): boolean
   describe: function(): string
   edge_now: function(): string
   list: function(): {InsertKind}
@@ -302,12 +303,19 @@ set_all(
         {"l", at_start and "shorter" or "longer"},
         {"h", at_start and "longer" or "shorter"},
         {"o", "other edge"},
-        {"+", "up"},
-        {"k", "bend"},
-        {"c", "chord"},
-        {"<CR>", "next"},
-        {"<Space>", "rest"},
+        {"k", "up"},
+        {"<A-k>", "bend"},
       }
+      if paw.roll_draw and paw.roll_draw.grabbing() then
+        out[#out + 1] = {">", "later"}
+        out[#out + 1] = {"<BS>", "undo key"}
+        out[#out + 1] = {"<C-u>", "put back"}
+        out[#out + 1] = {"<CR>", "draw on"}
+      else
+        out[#out + 1] = {"c", "chord"}
+        out[#out + 1] = {"<CR>", "next"}
+        out[#out + 1] = {"<Space>", "rest"}
+      end
       -- The keys that extensions added (`paw.roll_draw.key`), in their order.
       for _, spec in ipairs(paw.roll_draw and paw.roll_draw.list() or {}) do
         out[#out + 1] = {spec.key, short_desc(spec.desc)}

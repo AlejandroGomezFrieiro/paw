@@ -125,7 +125,7 @@ test(
   function()
     local _, riff, copy = linked()
     roll_on(copy, "G4", 2)
-    keys("ikk<Esc>")
+    keys("i<A-k><A-k><Esc>")
     eq(pitches(copy), "60 62 64 65", "the note keeps its stored pitch, E4")
     local keyed = {}
     for _, c in ipairs(api.clip_controls(copy.id)) do
