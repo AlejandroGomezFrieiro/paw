@@ -1,10 +1,10 @@
 ---
 id: TASK-783
 title: Value keys and clip deletes say what changed, in the words of their undo
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-14T14:29:00Z'
+updated_date: '2026-12-14T16:07:00Z'
 labels:
   - agent:worker
   - ux
@@ -22,8 +22,8 @@ From the UI review of 12-13. + on a part gives no message; x on a clip says 'del
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 + - [ ] on a part say the new value (Bass volume +1.0 dB)
-- [ ] #2 x names the clip, and u says undid with the same words; real keys prove it
+- [x] #1 + - [ ] on a part say the new value (Bass volume +1.0 dB)
+- [x] #2 x names the clip, and u says undid with the same words; real keys prove it
 <!-- AC:END -->
 
 ## Definition of Done
@@ -42,4 +42,6 @@ From the UI review of 12-13. + on a part gives no message; x on a clip says 'del
 
 <!-- SECTION:NOTES:BEGIN -->
 12-13 owner tried the browser prototype of the arrange view polish and approved it. Reference: .orchestrator/prototypes/arrange-polish.html (press \ to compare with main): quiet headers, dimmed silent clips, red REC pill and playhead, ▼ in the ruler, one focus rule, grouped ? sheet with search, messages that name the part, clip and value in Vim notation, 3d shown once with motions in the key bar, 'no audio'. Match its behaviour; paw's own palette and exact layout win where they differ.
+
+12-14 merged: part volume/pan keys and kernel x on a named clip say the change in the words of the undo step (common.change_parts, Acting.names_clip); 9-row real-keys table. Rest (mixer, roll, takes, bar range) in TASK-811.
 <!-- SECTION:NOTES:END -->

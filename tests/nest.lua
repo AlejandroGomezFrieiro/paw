@@ -284,7 +284,7 @@ end
 -- message, no edit, the cursor still at its beat, and the register of
 -- `before`; `register` is the length of the register after the keys.
 for _, case in ipairs({
-  { keys = "x", clips = "", said = "deleted 4 beats", what = "x deletes the clip that the block shows" },
+  { keys = "x", clips = "", said = "deleted the clip midi", what = "x deletes the clip that the block shows" },
   {
     before = "yic",
     keys = "p",
@@ -324,7 +324,7 @@ for _, case in ipairs({
     at = 33,
     keys = "x",
     clips = "0+2",
-    said = "deleted 2 beats, as far as the block goes",
+    said = "deleted the clip midi, as far as the block goes",
     register = 2,
     what = "x on a clip that starts before a block with an offset deletes what the block shows",
   },

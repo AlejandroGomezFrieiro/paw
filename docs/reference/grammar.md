@@ -247,7 +247,7 @@ What the prompt changes is part of the insert. One `u` takes back the whole inse
 
 | Keys | Effect |
 | --- | --- |
-| `u` | Undoes the last step, and shows its name: `undid Delete the clip`. |
+| `u` | Undoes the last step, and shows its name: `undid delete the clip bassline`. A value key and a clip delete say the same words when they act, for example `Bass volume +1.0 dB` and `deleted the clip bassline`. |
 | `Ctrl-r` | Redoes the step. |
 
 The key or the command that changed something names a step, and a motion before it does not. A line typed after `:` names its step, and a value set to the value that it has makes no step. The undotree extension adds `g-`, `g+`, `:earlier 2m` and `:later 5`, to return in time across branches. [Options](options.md#undo-and-safety) gives the size of the history.

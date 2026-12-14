@@ -257,6 +257,9 @@ pub(super) struct Acting<'a> {
     pub binding: &'a Binding,
     pub register: Option<&'a str>,
     pub change: Change,
+    /// True when the operator deletes the clip under the cursor: its undo
+    /// step and its message then name that clip.
+    pub names_clip: bool,
 }
 
 impl Acting<'_> {
@@ -395,7 +398,7 @@ pub(super) fn said(text: String, level: Level) -> Done {
 /// place waits for notes in insert mode. A delete or a change becomes the
 /// change that `.` does again.
 pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shape, cursor: Cursor) -> Done {
-    let Acting { builtin, binding, register, .. } = *acting;
+    let Acting { builtin, binding, register, names_clip, .. } = *acting;
     let before = sh.session.borrow().doc.changes();
     let map = &shape.map;
     let parts = region.parts(&map.parts).to_vec();
@@ -431,17 +434,20 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shap
     }
     let taken = {
         let mut session = sh.session.borrow_mut();
+        let result = take_time(&mut session, &plan, builtin.removes(), shape.native.ripple);
         if builtin.removes() {
+            let clip = names_clip.then(|| result.as_ref().ok().and_then(|taken| taken.first.clone())).flatten().filter(|name| !name.is_empty());
             session.doc.undo_label(None);
-            session.doc.undo_label(binding.desc.clone());
+            session.doc.undo_label(clip.map(|name| format!("delete the clip {name}")).or_else(|| binding.desc.clone()));
         }
-        take_time(&mut session, &plan, builtin.removes(), shape.native.ripple).map(|taken| (taken, plan.skipped(&session.doc.project).collect::<Vec<_>>()))
+        result.map(|taken| (taken, plan.skipped(&session.doc.project).collect::<Vec<_>>()))
     };
     let (taken, skipped) = match taken {
         Ok(taken) => taken,
         Err(err) => return said(format!("{err:#}"), Level::Warn),
     };
-    let message = taken_words(builtin.verb(), &taken.value).map(|text| {
+    let clip_words = names_clip.then(|| taken.first.as_ref().filter(|name| !name.is_empty()).map(|name| format!("{} the clip {name}", builtin.verb()))).flatten();
+    let message = clip_words.or_else(|| taken_words(builtin.verb(), &taken.value)).map(|text| {
         let text = if plan.clamped { format!("{text}, as far as the block goes") } else { text };
         let level = if skipped.is_empty() { Level::Info } else { Level::Warn };
         Said { text: std::iter::once(text).chain(skipped).collect::<Vec<_>>().join("; "), level }
@@ -499,7 +505,7 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
                 let project = &session.doc.project;
                 (object_region(Object::Clip, cursor, row, project, map), off_block(project, map, cursor))
             };
-            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), change: Change::Keys { keys } };
+            let acting = Acting { builtin: Operator::Delete, binding, register: typing.register.as_deref(), change: Change::Keys { keys }, names_clip: true };
             match (region, off) {
                 (Some(region), _) => Some(vec![on_time(sh, &acting, region, &shape, cursor)]),
                 (None, off) => Some(off.map(|text| said(text, Level::Warn)).into_iter().collect()),
