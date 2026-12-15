@@ -72,8 +72,7 @@ fn sources<'a>(look: &'a Look, routes: &'a Routes, places: &'a Places) -> Source
 }
 
 fn session() -> Session {
-    let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-    let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+    let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
     session.project_new();
     session
 }

@@ -253,7 +253,7 @@ impl Session {
 #[cfg(test)]
 pub(crate) mod tests {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use serde_json::{Value, json};
 
     use super::*;
@@ -274,8 +274,7 @@ pub(crate) mod tests {
     /// A synced session on the null backend with one clip `riff` of
     /// `notes`, with `modifiers`, and the extension kind `octaver`.
     pub(crate) fn with_notes(notes: Value, modifiers: Value) -> (Session, Id) {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.doc.kinds.put("modifier", "octaver", Some(json!({ "title": "Octaver" })), Some("octaves".into())).unwrap();
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         let opts: ClipOpts = serde_json::from_value(json!({

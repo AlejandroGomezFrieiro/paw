@@ -456,7 +456,7 @@ mod tests {
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::time::Duration;
 
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use paw_engine::device::{Device, DeviceFactory, DeviceInfo, Instance, Io, StartTest, Starting};
     use paw_engine::{ProcessCtx, Registry};
 
@@ -518,8 +518,7 @@ mod tests {
         let mut registry = Registry::with_builtins();
         let info = DeviceInfo { kind: "gate".into(), ..Default::default() };
         registry.register(Rc::new(Gates(info, RefCell::new(Some((entered, go))))));
-        let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-        let mut session = Session::new(&backend, registry).unwrap();
+        let mut session = Session::for_test(BackendChoice::Step, registry);
         session.set_load_apart(true);
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         let id = session.device_add(part, "gate", Default::default()).unwrap();

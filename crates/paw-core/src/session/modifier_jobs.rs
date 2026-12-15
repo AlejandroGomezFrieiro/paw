@@ -151,7 +151,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use serde_json::json;
 
     use super::*;
@@ -161,8 +161,7 @@ mod tests {
     /// A session on the null backend with the extension kind `octaver` and
     /// a clip (C4) whose stack holds it, synced: one job waits.
     fn waiting() -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.doc.kinds.put("modifier", "octaver", Some(json!({ "title": "Octaver" })), Some("octaves".into())).unwrap();
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         let opts: ClipOpts = serde_json::from_value(json!({

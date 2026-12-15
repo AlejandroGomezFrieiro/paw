@@ -1,5 +1,5 @@
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::BackendChoice;
 use serde_json::{Value, json};
 
 use super::*;
@@ -26,8 +26,7 @@ fn short(pitch: u8, start: f64) -> Value {
 }
 
 fn song() -> Song {
-    let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-    let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+    let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
     let part = session.doc.part_add(PartOpts { name: Some("Keys".into()), ..PartOpts::default() }).expect("a part");
     let mut clip = |start: f64, notes: Value| {
         let opts: ClipOpts = serde_json::from_value(json!({ "start": start, "length": 4.0, "notes": notes })).expect("clip options");

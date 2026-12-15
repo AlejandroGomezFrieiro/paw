@@ -972,7 +972,7 @@ fn build_frozen_again(synced: &mut Project, frozen: impl Fn(&crate::model::Part)
 #[cfg(test)]
 mod tests {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
 
     use super::*;
     use crate::doorbell::Waiter;
@@ -981,8 +981,7 @@ mod tests {
     /// A session on the null backend whose bakes ring `waiter`, and that
     /// decodes apart each sound file, however short.
     fn decoding_apart(waiter: &Waiter) -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
         session.sounds.audio.decode_apart_past(0.0);
         session

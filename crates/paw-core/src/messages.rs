@@ -197,10 +197,7 @@ impl Messages {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn at(ms: u64) -> ScheduleTime {
-        ScheduleTime::from_start(Duration::from_millis(ms))
-    }
+    use crate::clock::at;
 
     #[test]
     fn a_message_shows_until_its_time_passes_and_stays_in_the_list() {

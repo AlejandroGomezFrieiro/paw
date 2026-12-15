@@ -1,9 +1,10 @@
 ---
 id: TASK-829
 title: The kernel thread runs 50 % more instructions while the song plays since 12-14
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-15T02:26:00Z'
+updated_date: '2026-12-15T04:14:00Z'
 labels:
   - agent:builder
   - performance

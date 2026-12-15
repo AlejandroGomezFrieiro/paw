@@ -1,6 +1,6 @@
 ---
 source: crates/paw-core/src/session/folder/chain_file/tests.rs
-assertion_line: 104
+assertion_line: 154
 expression: chain_texts(&files)
 ---
 === master/devices.chain
@@ -10,6 +10,11 @@ master #0
 chain 2 "Drums"
 bus #5
 @"Lead" -> #5
+=== parts/Duo/devices.chain
+chain 2 "Duo"
+strip #9
+strip #l1 gain=-3dB mute=on
+"Room" -> #l1
 === parts/Hall/devices.chain
 chain 2 "Hall"
 bus #4
@@ -41,6 +46,14 @@ io midi-out #midi port="Out 1" channel=3 form=mpe members=7
 #2 -> #s2
 #2.midi -> #midi.notes
 @"Rhythm" -> #2.gain
+=== parts/Pad/devices.chain
+chain 2 "Pad"
+strip #8 chain.root=51 chain.branch=52
+  synth #50 param.branches=2 param.drive.json=0.5
+  band #53 branches.json="2" xover=120,2000 branches=0
+producer drop2 #p1 spread=2 seed=7
+"Notes" -> #p1
+#p1 => "Voicing"
 === parts/Rhythm/devices.chain
 chain 2 "Rhythm"
 vca #6 gain=-4dB

@@ -60,17 +60,18 @@ fn names(events: &[KernelEvent]) -> Vec<String> {
             ),
             KernelEvent::OptionChanged(changed) => format!("option.changed {} {} from {}", changed.name, changed.value, changed.old),
             KernelEvent::ModeChanged(changed) => format!("mode.changed seat {} {:?} from {:?}", changed.seat, changed.mode, changed.old),
+            KernelEvent::ScopeChanged(changed) => format!("seat {} window {} levels {}", changed.seat, changed.window, changed.levels.len()),
             other => format!("{other:?}"),
         })
         .collect()
 }
 
 /// The work of one turn.
-type Turn = fn(&mut ViewStates);
+pub(super) type Turn = fn(&mut ViewStates);
 
 /// Each row is the work of one turn, and the events that the turn gives.
 /// A second take after a row gives nothing: an event is told once.
-fn check_turns(rows: &[(&str, Turn, &[&str])]) {
+pub(super) fn check_turns(rows: &[(&str, Turn, &[&str])]) {
     for &(what, turn, want) in rows {
         let mut states = ViewStates::default();
         turn(&mut states);

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::BackendChoice;
 use serde_json::{Value, json};
 
 use super::*;
@@ -39,8 +39,7 @@ fn note(pitch: u8, start: f64) -> Value {
 /// a bus with no clip that holds Keys and Bass. Pad is moved to the second
 /// place, so the order of the parts is not the order of their ids.
 fn song() -> Song {
-    let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-    let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+    let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
     let keys_part = part(&mut session, "Keys");
     let keys = clip(&mut session, keys_part, 0.0, 4.0, json!([note(60, 0.0)]));
     let other_keys = clip(&mut session, keys_part, 2.0, 4.0, json!([note(62, 0.0)]));

@@ -465,11 +465,12 @@ pub(crate) fn read_tree(dir: &Path) -> Result<Option<TreeFile>> {
 #[cfg(test)]
 mod props;
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use paw_test_support::scratch;
 
-    fn entry(id: StateId, parent: Option<StateId>, children: Vec<StateId>, files: BlobId) -> StateEntry {
+    /// A state with no label, made at `id` seconds, that redoes to its last child.
+    pub(crate) fn entry(id: StateId, parent: Option<StateId>, children: Vec<StateId>, files: BlobId) -> StateEntry {
         StateEntry {
             id,
             parent,

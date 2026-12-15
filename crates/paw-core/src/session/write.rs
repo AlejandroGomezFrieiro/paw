@@ -355,7 +355,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use serde_json::json;
 
     use super::*;
@@ -368,8 +368,7 @@ mod tests {
 
     /// A session on the null backend, playing, with one part in touch mode.
     fn touching() -> (Session, Id) {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         set(&mut session, part, json!({ "automation": "touch" }));
         session.play.playing = true;

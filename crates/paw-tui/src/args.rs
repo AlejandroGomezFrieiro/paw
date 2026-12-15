@@ -360,3 +360,13 @@ pub(crate) enum ClockChoice {
     /// Schedule time moves only when a script waits (`paw.wait`): for tests.
     Manual,
 }
+
+impl ClockChoice {
+    /// The clock of the kernel.
+    pub(crate) fn clock(self) -> paw_core::clock::Clock {
+        match self {
+            Self::Wall => paw_core::clock::Clock::wall(),
+            Self::Manual => paw_core::clock::Clock::manual(),
+        }
+    }
+}

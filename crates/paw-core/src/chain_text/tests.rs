@@ -1,5 +1,5 @@
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::BackendChoice;
 
 use super::*;
 use crate::model::Id;
@@ -14,8 +14,7 @@ struct Rack {
 
 /// A part with an EQ in a rack, and one undo step before any edit.
 fn rack() -> Rack {
-    let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-    let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+    let mut session = Session::for_test(BackendChoice::Step, Registry::with_builtins());
     let part = session.doc.part_add(Default::default()).expect("a part");
     let eq = session.device_add(part, "eq", Default::default()).expect("an EQ");
     let owner = OwnerRef::Part(PartId::new(part));

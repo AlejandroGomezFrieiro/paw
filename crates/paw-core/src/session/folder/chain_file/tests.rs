@@ -34,6 +34,52 @@ fn chain_texts(files: &BTreeMap<PathBuf, Arc<[u8]>>) -> String {
         .collect()
 }
 
+/// A part `name` with a lane of `kind` for each of `lanes`, by id and name.
+fn with_lanes(id: u64, name: &str, kind: &str, lanes: [(u64, &str); 2]) -> Part {
+    use crate::model::{ClipLane, LaneId, TakeId};
+    let mut part = part(id, name);
+    for (id, name) in lanes {
+        let mut lane = ClipLane::new(LaneId::new(id), TakeId::new(id + 1), kind.parse().expect("a kind"));
+        lane.name = name.into();
+        part.lanes.push(lane.into());
+    }
+    part
+}
+
+/// Pad: a synth with a parameter whose key ends in `.json`, a split with
+/// no branches, and a producer that reads the lane Notes and stores into
+/// Voicing.
+fn pad() -> Part {
+    use crate::model::graph::{LaneName, ProducerRecord};
+    let synth = device(json!({ "id": 50, "kind": "synth", "bypass": false, "params": { "drive.json": 0.5, "branches": 2.0 } }));
+    let chain = serde_json::from_value(json!({ "root": { "id": 51, "kind": "chain", "branches": [{ "id": 52, "nodes": [
+        { "device": 50 },
+        { "split": { "id": 53, "kind": "band", "values": { "xover": [120.0, 2000.0], "branches": 2 }, "branches": [] } }
+    ] }] } }))
+    .expect("a chain");
+    let mut pad = with_lanes(8, "Pad", "midi", [(40, "Notes"), (42, "Voicing")]).with_devices(vec![synth]).with_chain(Some(Arc::new(chain)));
+    let lane = |name: &str| LaneName { lane: name.into(), port: None };
+    let producer = ProducerRecord {
+        place: 0,
+        kind: "drop2".parse().expect("a kind"),
+        params: json!({ "spread": 2 }).as_object().cloned().expect("an object"),
+        seed: Some(7),
+        reads: vec![lane("Notes")],
+        store: Some(lane("Voicing")),
+    };
+    assert_eq!(pad.set_producers(vec![producer]), Vec::<String>::new(), "each lane is found");
+    pad
+}
+
+/// Duo: two audio lanes, Room with a lane strip of its own.
+fn duo() -> Part {
+    use crate::model::graph::LaneStripRecord;
+    let mut duo = with_lanes(9, "Duo", "audio", [(44, "Gtr"), (46, "Room")]);
+    let strip = LaneStripRecord { place: 0, lanes: vec!["Room".into()], gain: -3.0, pan: 0.0, mute: true, solo: false };
+    assert_eq!(duo.set_lane_strips(vec![strip]), Vec::<String>::new(), "the lane is found");
+    duo
+}
+
 /// A song with each field that a `devices.chain` keeps.
 fn song() -> Project {
     let synth = device(json!({
@@ -88,6 +134,8 @@ fn song() -> Project {
             part(5, "Drums").with_role(Role::Bus),
             part(6, "Rhythm").with_role(Role::Vca).with_volume(-4.0),
             part(7, "Kick"),
+            pad(),
+            duo(),
         ]
         .into_iter()
         .map(Arc::new),
@@ -101,6 +149,8 @@ fn a_part_graph_with_each_field_is_saved_as_the_text_of_the_snapshot_and_read_ba
     let dir = Path::new("/song");
     let files = saved(&song(), dir);
     assert!(!files.keys().any(|path| path.ends_with("devices.json")), "no devices.json");
+    let pad = String::from_utf8_lossy(&files[Path::new("parts/Pad/part.json")]).into_owned();
+    assert!(!pad.contains("drop2"), "devices.chain keeps the producer, not part.json:\n{pad}");
     insta::assert_snapshot!(chain_texts(&files));
     let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
     assert_eq!(read.problems, Vec::<String>::new());
@@ -202,34 +252,6 @@ fn a_wire_whose_path_names_no_part_or_two_stays_in_the_file_plays_nothing_and_is
 }
 
 #[test]
-fn a_split_with_no_branches_and_a_parameter_whose_key_ends_in_json_come_back_as_they_were() {
-    let dir = Path::new("/song");
-    let synth = device(json!({ "id": 20, "kind": "synth", "bypass": false, "params": { "drive.json": 0.5, "branches": 2.0 } }));
-    let chain = serde_json::from_value(json!({
-        "root": {
-            "id": 30, "kind": "chain",
-            "branches": [{ "id": 31, "nodes": [
-                { "device": 20 },
-                { "split": { "id": 32, "kind": "band", "values": { "xover": [120.0, 2000.0], "branches": 2 }, "branches": [] } }
-            ] }]
-        }
-    }))
-    .expect("a chain");
-    let mut project = Project::default();
-    project.parts.push(Arc::new(part(2, "Lead").with_devices(vec![synth]).with_chain(Some(Arc::new(chain)))));
-    let files = saved(&project, dir);
-    let text = String::from_utf8_lossy(&files[Path::new("parts/Lead/devices.chain")]).into_owned();
-    assert!(text.contains("  band #32 branches.json=\"2\" xover=120,2000 branches=0\n"), "{text}");
-    assert!(text.contains("param.drive.json=0.5"), "{text}");
-    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
-    assert_eq!(read.problems, Vec::<String>::new());
-    let lead = read.project.part(2).expect("Lead");
-    assert_eq!(lead.devices().len(), 1, "no device in place of the split");
-    assert_eq!(lead.devices()[0].params.get("drive.json"), Some(&0.5));
-    same_files(&saved(&read.project, dir), &files, "the song");
-}
-
-#[test]
 fn an_id_or_a_count_that_is_not_a_whole_number_is_left_out_and_said() {
     let text = "chain 2 \"Lead\"\nstrip #2 chain.root=-1 chain.branch=1.5\nio midi-out #midi channel=2.5\n#2.midi -> #midi.notes\n";
     let read = super::read(text, Path::new("devices.chain")).expect("the text parses");
@@ -271,64 +293,6 @@ fn a_rename_writes_the_new_path_in_the_files_that_name_the_part_at_the_next_save
     assert!(reverb(&project, &mut cache).contains("@\"Bass#s1\" -> #3\n"), "the path before the rename");
     Arc::make_mut(&mut project.parts[0]).name = "Low".into();
     assert!(reverb(&project, &mut cache).contains("@\"Low#s1\" -> #3\n"), "the path after the rename");
-}
-
-#[test]
-fn a_producer_and_its_lane_wires_are_saved_in_devices_chain_and_read_back_as_they_were() {
-    use crate::model::graph::{LaneName, ProducerRecord};
-    use crate::model::{ClipLane, LaneId, TakeId};
-    let dir = Path::new("/song");
-    let mut lead = part(2, "Lead");
-    for (id, name) in [(40, "Notes"), (42, "Voicing")] {
-        let mut lane = ClipLane::new(LaneId::new(id), TakeId::new(id + 1), "midi".parse().expect("a kind"));
-        lane.name = name.into();
-        lead.lanes.push(lane.into());
-    }
-    let lane = |name: &str| LaneName { lane: name.into(), port: None };
-    let record = ProducerRecord {
-        place: 0,
-        kind: "drop2".parse().expect("a kind"),
-        params: json!({ "spread": 2 }).as_object().cloned().expect("an object"),
-        seed: Some(7),
-        reads: vec![lane("Notes")],
-        store: Some(lane("Voicing")),
-    };
-    assert_eq!(lead.set_producers(vec![record.clone()]), Vec::<String>::new(), "each lane is found");
-    let mut project = Project::default();
-    project.parts.push(Arc::new(lead));
-    let files = saved(&project, dir);
-    let text = String::from_utf8_lossy(&files[Path::new("parts/Lead/devices.chain")]).into_owned();
-    assert!(text.contains("producer drop2 #p1 spread=2 seed=7\n\"Notes\" -> #p1\n#p1 => \"Voicing\"\n"), "{text}");
-    let part_json = String::from_utf8_lossy(&files[Path::new("parts/Lead/part.json")]).into_owned();
-    assert!(!part_json.contains("drop2"), "devices.chain keeps the producer, not part.json:\n{part_json}");
-    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
-    assert_eq!(read.problems, Vec::<String>::new());
-    assert_eq!(read.project.part(2).expect("Lead").producer_records(), [record]);
-    same_files(&saved(&read.project, dir), &files, "the song");
-}
-
-#[test]
-fn a_lane_strip_and_its_lane_wire_are_saved_in_devices_chain_and_read_back_as_they_were() {
-    use crate::model::graph::LaneStripRecord;
-    use crate::model::{ClipLane, LaneId, TakeId};
-    let dir = Path::new("/song");
-    let mut duo = part(2, "Duo");
-    for (id, name) in [(40, "Gtr"), (42, "Room")] {
-        let mut lane = ClipLane::new(LaneId::new(id), TakeId::new(id + 1), "audio".parse().expect("a kind"));
-        lane.name = name.into();
-        duo.lanes.push(lane.into());
-    }
-    let record = LaneStripRecord { place: 0, lanes: vec!["Room".into()], gain: -3.0, pan: 0.0, mute: true, solo: false };
-    assert_eq!(duo.set_lane_strips(vec![record.clone()]), Vec::<String>::new(), "the lane is found");
-    let mut project = Project::default();
-    project.parts.push(Arc::new(duo));
-    let files = saved(&project, dir);
-    let text = String::from_utf8_lossy(&files[Path::new("parts/Duo/devices.chain")]).into_owned();
-    assert!(text.contains("strip #l1 gain=-3dB mute=on\n") && text.contains("\"Room\" -> #l1\n"), "{text}");
-    let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the song reads");
-    assert_eq!(read.problems, Vec::<String>::new());
-    assert_eq!(read.project.part(2).expect("Duo").lane_strip_records(), [record]);
-    same_files(&saved(&read.project, dir), &files, "the song");
 }
 
 #[test]

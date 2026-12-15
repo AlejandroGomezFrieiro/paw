@@ -773,7 +773,7 @@ fn fmt(x: f64) -> String {
 }
 
 #[cfg(test)]
-mod props;
+pub(crate) mod props;
 #[cfg(test)]
 mod tests {
     use super::*;

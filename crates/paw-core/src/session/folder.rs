@@ -74,7 +74,14 @@ mod nests;
 mod read;
 mod renumber;
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;
+
+/// The threads that read, check or flush the files of a project at once:
+/// a fixed count, as the work waits on the disk more than on a core, so
+/// that a save and an open run the same way on each machine.
+pub(crate) const FILE_THREADS: usize = 8;
 
 pub(crate) use commit::{Committed, commit, files_to_save, is_on_disk, unused_place};
 pub(crate) use kinds::*;

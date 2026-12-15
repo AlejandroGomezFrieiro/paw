@@ -378,25 +378,6 @@ mod tests {
     }
 
     #[test]
-    fn a_project_with_a_nest_saves_loads_and_saves_again_to_the_same_bytes() {
-        let dir = scratch("round");
-        let first = save(&ballad(), &dir);
-        for file in [
-            "nests/Bridge/nest.toml",
-            "nests/Bridge/master/part.json",
-            "nests/Bridge/parts/Keys/part.json",
-            "nests/Bridge/parts/Keys/lanes/Notes/takes/1/riff.midi2",
-            "nests/Bridge/parts/Strings/part.json",
-        ] {
-            assert!(dir.join(file).is_file(), "{file} is written");
-        }
-        let read = read(&Home::default(), &dir).expect("read back");
-        read.project.validate().expect("valid when read back");
-        let again = layout(&read.project, &Value::Null, None, &SaveFolder::on_disk(&dir, &Home::default())).expect("a layout");
-        assert_eq!(first.files, again.files);
-    }
-
-    #[test]
     fn a_nest_no_clip_places_goes_to_unused_and_is_never_deleted() {
         let dir = scratch("unused");
         let mut p = ballad();

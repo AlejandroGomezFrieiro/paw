@@ -285,13 +285,12 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
 
     use super::*;
 
     fn session() -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        Session::new(&backend, Registry::with_builtins()).unwrap()
+        Session::for_test(BackendChoice::Null, Registry::with_builtins())
     }
 
     #[test]

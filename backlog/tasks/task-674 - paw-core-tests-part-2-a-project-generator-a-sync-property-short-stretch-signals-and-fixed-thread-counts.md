@@ -6,9 +6,10 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
-updated_date: '2026-12-15T01:53:00Z'
+updated_date: '2026-12-15T04:26:00Z'
 labels:
   - agent:builder
+  - needs-owner
 milestone: m-24
 dependencies:
   - TASK-666
@@ -25,7 +26,7 @@ Follow-up of TASK-666. R1: arb_project() for the folder round trip, which replac
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Lines of paw-core test code fall by at least 15 % with no rule left unguarded
-- [ ] #2 No paw-core test depends on the core count
+- [x] #2 No paw-core test depends on the core count
 <!-- AC:END -->
 
 ## Definition of Done
@@ -39,3 +40,9 @@ Follow-up of TASK-666. R1: arb_project() for the folder round trip, which replac
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 merged after a review round. AC2 met: Threads through KernelOpts and Session::new, tests give fixed counts, FILE_THREADS 8, Scheduler has no Default (fixed a decode-bake regression of round 1). New: sync property, folder round-trip property, nest folder layout property, a piece-edit cost test, a bake progress ring test. AC1 NOT met: test lines -0.2 % (30186 to 30124); the builder found only about 200 honest lines more. Owner question: accept the shortfall, or judge this work by time and rules covered. ADR 0175 accepted. The 2 rows for the rust-testing skill property table are for the owner (skills are write-denied to agents).
+<!-- SECTION:NOTES:END -->

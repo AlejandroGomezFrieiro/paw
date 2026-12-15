@@ -383,7 +383,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use paw_engine::record::TakeFile;
 
     use super::*;
@@ -391,8 +391,7 @@ mod tests {
 
     /// A session on the null backend whose workers ring `waiter`.
     fn session(waiter: &Waiter) -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
         session
     }

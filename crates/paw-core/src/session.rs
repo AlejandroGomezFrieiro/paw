@@ -458,7 +458,7 @@ pub(crate) struct AudioChoice {
 }
 
 impl Session {
-    pub(crate) fn new(opts: &BackendOptions, registry: Registry) -> Result<Self> {
+    pub(crate) fn new(opts: &BackendOptions, registry: Registry, threads: Threads) -> Result<Self> {
         let (handle, stream) = start_engine(opts)?;
         let doc = Document::new(history::now());
         let mirror = Mirror::starting_at(doc.project.clone());
@@ -471,13 +471,14 @@ impl Session {
                 mirror,
                 stream,
                 threads: 0,
+                machine: threads,
                 sleep: true,
                 quality: Quality::Full,
                 backend: opts.clone(),
                 watches: HashMap::new(),
             },
             host: device_host::DeviceHost::new(registry),
-            sounds: Default::default(),
+            sounds: sounds::Sounds::new(threads.bakes),
             clock: Default::default(),
             transport: Default::default(),
             play: Default::default(),
@@ -504,6 +505,14 @@ impl Session {
         session.send_transport();
         session.connect_midi();
         Ok(session)
+    }
+
+    /// A session of a test on `backend`, with the fixed threads of the
+    /// tests ([`Threads::FIXED`]).
+    #[cfg(test)]
+    pub(crate) fn for_test(backend: paw_engine::backend::BackendChoice, registry: Registry) -> Self {
+        let opts = BackendOptions { backend, ..BackendOptions::default() };
+        Self::new(&opts, registry, Threads::FIXED).expect("a session of a test")
     }
 
     // Rendering to a file: session/render.rs.
@@ -578,14 +587,34 @@ fn file_safe(name: &str) -> String {
 /// More threads than this are not started, whatever is asked for.
 const MAX_THREADS: usize = 64;
 
-/// Threads to process on when no number is asked for: one per core, counting
-/// cores and not the hardware threads on them, and no more than 16.
-fn default_threads() -> usize {
-    static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *THREADS.get_or_init(|| {
+/// How many threads the session works on. The program counts them on the
+/// machine once at its start ([`Threads::of_the_machine`]). A test gives
+/// fixed counts, so that what it checks does not change with the machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Threads {
+    /// The threads of an engine when no number is asked for
+    /// (`paw.opt.threads` is 0). 1 processes on the audio thread alone.
+    pub engine: usize,
+    /// The bakes of stretched and shifted clips that run on threads at once.
+    pub bakes: usize,
+}
+
+impl Threads {
+    /// One engine thread per core, counting cores and not the hardware
+    /// threads on them, and no more than 16. One bake for each four
+    /// hardware threads, and from 1 to 4.
+    pub fn of_the_machine() -> Self {
         let usable = std::thread::available_parallelism().map_or(1, |n| n.get());
-        physical_cores().unwrap_or(usable).min(usable).clamp(1, 16)
-    })
+        Self {
+            engine: physical_cores().unwrap_or(usable).min(usable).clamp(1, 16),
+            bakes: (usable / 4).clamp(1, 4),
+        }
+    }
+
+    /// The counts of the tests: more than one of each, so that the pool of
+    /// the engine and two bakes at once are in what a test runs.
+    #[cfg(test)]
+    pub(crate) const FIXED: Self = Self { engine: 2, bakes: 2 };
 }
 
 /// How many cores the machine has, where the system says.

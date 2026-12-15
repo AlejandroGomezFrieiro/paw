@@ -315,7 +315,7 @@ fn a_link_in_a_section_folder_stays_where_it_is_on_a_save() {
 
 /// The project as canonical text, its notes named as an open names them,
 /// and its clips on lanes as a save puts them.
-fn canonical(project: &Project) -> String {
+pub(super) fn canonical(project: &Project) -> String {
     let mut named = project.with_lanes_fitted().into_owned();
     named.name_notes(&Project::default());
     serde_json::to_string(&named).unwrap()
@@ -483,10 +483,7 @@ fn a_file_in_the_home_folder_is_named_from_it() {
 
 /// A session on the null backend with the project that it starts with.
 pub(super) fn a_session() -> crate::session::Session {
-    use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
-    let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-    crate::session::Session::new(&backend, Registry::with_builtins()).unwrap()
+    crate::session::Session::for_test(paw_engine::backend::BackendChoice::Null, paw_engine::Registry::with_builtins())
 }
 
 /// The song `chains()` written in a new folder: its parts T1 and T2 link a rack.
@@ -807,10 +804,10 @@ fn each_field_of_a_part_and_of_its_lanes_comes_back_from_the_folder_and_from_one
 }
 
 
-type Files = BTreeMap<PathBuf, Arc<[u8]>>;
+pub(super) type Files = BTreeMap<PathBuf, Arc<[u8]>>;
 
 /// The files that `layout` gives for `project` in the folder `dir`, in memory.
-fn files_of(project: &Project, dir: &Path) -> Files {
+pub(super) fn files_of(project: &Project, dir: &Path) -> Files {
     let layout = layout(project, &json!({ "tempo": 1 }), Some(&json!({ "tabs": [] })), &SaveFolder::on_disk(dir, &Home::default())).unwrap();
     layout.files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))).collect()
 }
@@ -913,11 +910,10 @@ fn each_project_comes_back_from_its_folder_and_saves_the_same_bytes() {
     use crate::model::provenance::Freshness;
     type Check = fn(&Project, &Files);
     let none: Check = |_, _| {};
-    let cases: [(&str, Project, Check); 11] = [
+    let cases: [(&str, Project, Check); 10] = [
         ("the demo song with a lane of automation", demo(), |back, _| {
             assert_eq!(back.part(28).unwrap().lane_target(31), Some(crate::model::Target::Volume), "the wire of the lane");
         }),
-        ("three parts of four MIDI clips", project(3, 4), none),
         ("custom clips", show(), none),
         ("chains with a linked rack", chains(), none),
         ("clips of two kinds that take turns", interleaved(), none),

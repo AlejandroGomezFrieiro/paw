@@ -175,10 +175,7 @@ impl Ticker {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn at(ms: u64) -> ScheduleTime {
-        ScheduleTime::from_start(Duration::from_millis(ms))
-    }
+    use crate::clock::at;
 
     const PLAYING: Moves = Moves { shown: true, playing: true, busy: Busy { counting: false, animating: false } };
     const STOPPED: Moves = Moves { shown: true, playing: false, busy: Busy { counting: false, animating: false } };

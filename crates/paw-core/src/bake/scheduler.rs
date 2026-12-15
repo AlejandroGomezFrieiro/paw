@@ -248,10 +248,13 @@ impl Task {
         }
     }
 
-    /// How far the bake is, from 0 to 1.
+    /// How far the bake is, from 0 to 1. A change rings the main loop,
+    /// so that what shows the progress shows the new value.
     pub(crate) fn progress(&self, fraction: f64) {
         let millionths = (fraction.clamp(0.0, 1.0) * 1e6) as u32;
-        self.shared.progress.store(millionths, Ordering::Relaxed);
+        if self.shared.progress.swap(millionths, Ordering::Relaxed) != millionths {
+            self.bell.ring();
+        }
     }
 
     /// The helper's process id, while it runs.
@@ -413,13 +416,6 @@ pub(crate) struct Scheduler<K> {
     pub finished: Vec<K>,
     /// Bakes started, ever: for tests and `:checkhealth`.
     pub started: usize,
-}
-
-impl<K> Default for Scheduler<K> {
-    fn default() -> Self {
-        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-        Self::new((cores / 4).clamp(1, 4), 2)
-    }
 }
 
 impl<K> Scheduler<K> {
@@ -982,21 +978,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_wait_for_an_end_on_the_stepped_adapter_runs_the_queued_bake() {
-        let waiter = crate::doorbell::Waiter::new().unwrap();
-        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
-        let jobs = Jobs::new(waiter.doorbell().clone(), crate::jobs::Mode::Stepped);
-        bakes.set_workers(waiter.doorbell().bell(crate::doorbell::Woken::BAKES), jobs);
-        bakes.ask(&1, ScheduleTime::ZERO, || Some(Arc::new(Quick) as Arc<dyn Bake>));
-        let wants = HashMap::from([(1, Priority::Export)]);
-        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
-        assert_eq!(bakes.status(&1), Status::Running, "its job waits in the queue");
-        assert!(bakes.wait_for_an_end(None));
-        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
-        assert_eq!(bakes.status(&1), Status::Ready);
-    }
-
     /// How a bake loses its task: it drops it, or its job panics.
     #[derive(Clone, Copy)]
     enum Loses {
@@ -1049,6 +1030,7 @@ mod tests {
             bakes.ask(&2, ScheduleTime::ZERO, || Some(Arc::new(Quick) as Arc<dyn Bake>));
             let wants = HashMap::from([(1, Priority::Export), (2, Priority::Export)]);
             bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+            assert_eq!(bakes.status(&2), Status::Running, "its job waits in the queue of the stepped adapter");
             assert!(bakes.wait_for_an_end(None));
             bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
             assert_eq!(bakes.status(&2), Status::Ready, "the next bake works");

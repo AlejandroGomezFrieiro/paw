@@ -1,5 +1,5 @@
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::BackendChoice;
 use serde_json::{Value, json};
 
 use crate::model::{Id, Send};
@@ -17,8 +17,7 @@ struct Song {
 }
 
 fn song() -> Song {
-    let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-    let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+    let mut session = Session::for_test(BackendChoice::Step, Registry::with_builtins());
     let mut add = |name: &str| session.doc.part_add(PartOpts { name: Some(name.into()), ..PartOpts::default() }).expect("a part");
     let (bass, reverb, drums, beat) = (add("Bass"), add("Reverb"), add("Drums"), add("Beat"));
     let role = |role: &str| serde_json::from_value::<NodePatch>(json!({ "role": role })).expect("a patch");

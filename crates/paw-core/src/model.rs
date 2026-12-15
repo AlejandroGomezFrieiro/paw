@@ -51,7 +51,7 @@ pub mod sections;
 pub mod serde_util;
 
 #[cfg(test)]
-mod props;
+pub(crate) mod props;
 pub(crate) use clips::Clips;
 pub(crate) use serde_util::is_default;
 pub use serde_util::{Factor, Velocity};

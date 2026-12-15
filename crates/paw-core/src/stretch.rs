@@ -1667,7 +1667,7 @@ mod tests {
     #[test]
     fn a_sine_keeps_its_pitch_and_level_and_has_the_length_asked_for() {
         let freq = 440.0;
-        let src = sine(freq, 2.0, 0.5);
+        let src = sine(freq, 1.0, 0.5);
         let source_step = largest_step(&src);
         for mode in [Mode::Tonal, Mode::Percussive] {
             for ratio in [0.5, 0.8, 1.25, 2.0] {
@@ -1916,13 +1916,13 @@ mod tests {
         let mut cases: Vec<Case> = Vec::new();
         for mode in [Mode::Tonal, Mode::Percussive] {
             for ratio in [0.5, 0.8, 1.25, 1.5, 2.0, 3.0] {
-                cases.push((format!("{mode:?} x{ratio}"), 8, Some(ratio), Params::even(ratio, 0.0, mode), WHOLE));
+                cases.push((format!("{mode:?} x{ratio}"), 4, Some(ratio), Params::even(ratio, 0.0, mode), WHOLE));
             }
         }
         for (ratio, semitones) in [(1.5, 3.0), (0.8, -5.0)] {
             for formants in [false, true] {
                 let params = Params { formants, ..Params::even(ratio, semitones, Mode::Tonal) };
-                cases.push((format!("x{ratio} {semitones:+} st, formants {formants}"), 8, Some(ratio), params, (0.4, -30.0)));
+                cases.push((format!("x{ratio} {semitones:+} st, formants {formants}"), 4, Some(ratio), params, (0.4, -30.0)));
             }
         }
         let warp = Warp::new(vec![(0.0, 0.0), (1.0, 0.5)], 0.5, 2.5);
@@ -2311,7 +2311,7 @@ mod tests {
 
     #[test]
     fn a_pitch_shift_moves_a_sine_by_the_ratio_and_keeps_its_length() {
-        let src = sine(440.0, 2.0, 0.5);
+        let src = sine(440.0, 1.0, 0.5);
         for (semitones, ratio) in [(3.0, 1.0), (-0.5, 1.0), (7.0, 1.5), (-12.0, 0.8)] {
             for mode in [Mode::Tonal, Mode::Percussive] {
                 let out = stretched(
