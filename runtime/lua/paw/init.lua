@@ -442,8 +442,14 @@ end
 
 --- Tell the kernel whether the keys of the seat that is left go to the
 --- command line: a prompt that closed in it in the turn of another seat
---- does not leave its keys in the reserve of a full heap.
-local function leave_seat() api.keys_to_cmdline(cmdline().grabbing()) end
+--- does not leave its keys in the reserve of a full heap. Take what the
+--- commands that the kernel ran for the seat left (`paw.keymap.take_done`):
+--- the end of the turn is in the instance's seat, and the frame of the
+--- seat that is left shows its message.
+local function leave_seat()
+  api.keys_to_cmdline(cmdline().grabbing())
+  paw.keymap.take_done()
+end
 paw.seats.on_leave(leave_seat)
 
 --- Give `<Esc>` to each grabber that is not the command line's, while

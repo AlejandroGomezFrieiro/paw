@@ -660,6 +660,52 @@ fn type_keys(c: &mut Connection, keys: &[&str]) {
     }
 }
 
+/// The text of `grid`, one line for each row.
+fn grid_text(grid: &Grid) -> String {
+    grid.cells
+        .chunks(grid.width.max(1) as usize)
+        .map(|row| row.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect::<String>() + "\n")
+        .collect()
+}
+
+/// A command that the kernel runs for a terminal attached in a seat of its
+/// own sends that terminal one frame, and its message is in that frame.
+/// The terminal's own connection moves the manual clock, as a frontend
+/// that asks the kernel between its keys does: the turns of that wait end
+/// in its seat, and the kernel takes its next keys itself.
+#[test]
+fn a_command_that_the_kernel_runs_for_an_attached_terminal_sends_it_one_frame_with_its_message() {
+    let instance = start_with("said", None, &["--clock", "manual", "--audio", "step"]);
+    let mut a = instance.tcp().unwrap();
+    a.call("eval", json!(["paw.add_part({ name = 'Lead' }):add_clip({ start = 0, length = 4 })"])).unwrap();
+    a.call("ui.attach", json!([100, 30])).unwrap();
+    let mut grid = Grid::new(1, 1);
+    screen(&a, &mut grid, |t| t.contains("Lead") && t.contains("NORMAL"));
+    wait_in_steps(&mut a, 200, 10);
+    let lua_keys = |a: &mut Connection| a.call("eval", json!(["return paw.api.kernel_calls().key"])).unwrap().as_u64().unwrap();
+    let mut frames_of = |a: &mut Connection, key: &str| {
+        sync(a);
+        let before = lua_keys(a);
+        type_keys(a, &[key]);
+        wait_in_steps(a, 200, 10);
+        let (_, pushed) = sync(a);
+        let frames: Vec<&Value> = pushed.iter().filter(|(name, _)| name == "ui.grid").map(|(_, payload)| payload).collect();
+        for frame in &frames {
+            paw_core::remote::apply(&mut grid, frame).unwrap();
+        }
+        (lua_keys(a) - before, frames.len(), grid_text(&grid))
+    };
+    for (before, key, said) in [("y", "y", "yanked part Lead"), ("", "p", "pasted"), ("", "u", "undid")] {
+        if !before.is_empty() {
+            frames_of(&mut a, before);
+        }
+        let (in_lua, frames, text) = frames_of(&mut a, key);
+        assert_eq!(in_lua, 0, "{before}{key}: the kernel ran the key");
+        assert_eq!(frames, 1, "{before}{key}: one frame\n{text}");
+        assert!(text.contains(said), "{before}{key}: the frame says `{said}`\n{text}");
+    }
+}
+
 #[test]
 fn while_the_song_plays_terminals_are_sent_only_what_moves() {
     /// The frames of 60 a second that take the song at 120 beats a minute
