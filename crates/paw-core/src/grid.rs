@@ -186,6 +186,13 @@ pub struct Live {
     over: Vec<(usize, Cell)>,
     /// Kept as it was ([`Grid::live_keep`]): what is over it is known.
     kept: bool,
+    /// The smallest rectangle that holds each cell that the part wrote,
+    /// inside `rect`, or an empty one. Out of it, `drawn` is `under`.
+    wrote: Rect,
+    /// `under` and `drawn` came from the part at the same place in the frame
+    /// before ([`Grid::live_begin`]): only the cells of its `wrote` and of
+    /// this part's `wrote` can differ from what it drew.
+    carried: bool,
     /// What the kernel draws in this part, or none for a part that Lua
     /// draws.
     pub(crate) kernel: Option<KernelPart>,
@@ -222,6 +229,13 @@ impl Rows {
         if let Some(row) = usize::try_from(y).ok().and_then(|y| self.0.get_mut(y)) {
             *row = true;
         }
+    }
+
+    /// Whether a row of `y..y + height` is marked.
+    fn any(&self, y: i32, height: i32) -> bool {
+        let start = usize::try_from(y.max(0)).unwrap_or_default().min(self.0.len());
+        let end = usize::try_from(y.saturating_add(height).max(0)).unwrap_or_default().min(self.0.len());
+        self.0[start..end].iter().any(|row| *row)
     }
 
     fn mark_span(&mut self, y: i32, height: i32) {
@@ -295,6 +309,11 @@ pub struct Grid {
     live_changed: bool,
     /// The buffers of live parts done with, to fill again.
     spare: Spare,
+    /// The rows that something not live wrote since [`Grid::live_restore`]:
+    /// a live part over them keeps their cells afresh.
+    touched: Rows,
+    /// What the live parts did with their cells since [`Grid::live_restore`].
+    live_work: LiveWork,
     /// The number of the whole frame drawn in the grid last.
     pub whole: WholeFrame,
     /// The form that a terminal gives text on its own color.
@@ -311,6 +330,41 @@ pub struct WholeFrame(pub u64);
 impl PartialEq for WholeFrame {
     fn eq(&self, _: &Self) -> bool {
         true
+    }
+}
+
+/// The cells that the live parts of a frame copied and compared: the cost
+/// of a frame that draws only its live parts. Two grids are equal whatever
+/// they count.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct LiveWork {
+    pub copied: usize,
+    pub compared: usize,
+}
+
+impl PartialEq for LiveWork {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// How many cells `rect` holds.
+fn cell_count(rect: Rect) -> usize {
+    (rect.w.max(0) * rect.h.max(0)) as usize
+}
+
+/// The smallest rectangle that holds `a` and `b`. An empty rectangle holds
+/// nothing.
+fn span(a: Rect, b: Rect) -> Rect {
+    let empty = |r: Rect| r.w <= 0 || r.h <= 0;
+    match (empty(a), empty(b)) {
+        (true, _) => b,
+        (_, true) => a,
+        _ => {
+            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+            let (right, bottom) = ((a.x + a.w).max(b.x + b.w), (a.y + a.h).max(b.y + b.h));
+            Rect { x, y, w: right - x, h: bottom - y }
+        }
     }
 }
 
@@ -375,6 +429,8 @@ impl Grid {
             live_before: Vec::new(),
             live_changed: false,
             spare: Spare::default(),
+            touched: Rows::all(height),
+            live_work: LiveWork::default(),
             whole: WholeFrame::default(),
             twins: Twins::default(),
         }
@@ -501,7 +557,7 @@ impl Grid {
             let at = (rect.y as usize + row) * width + rect.x as usize;
             self.cells[at..at + w].copy_from_slice(cells);
         }
-        self.written.mark_span(rect.y, rect.h);
+        self.note_write(rect);
         true
     }
 
@@ -532,7 +588,7 @@ impl Grid {
             };
             self.cells[at..at + w].copy_from_slice(&cells.cells[source..source + w]);
         }
-        self.written.mark_span(area.y, area.h);
+        self.note_write(area);
     }
 
     /// The live part `index` of this frame as two kept areas: the cells
@@ -553,12 +609,41 @@ impl Grid {
         if rect.w <= 0 || rect.h <= 0 {
             return None;
         }
-        let mut under = self.spare.take_cells();
-        self.cells_into(rect, &mut under);
-        let (drawn, over) = (self.spare.take_cells(), self.spare.over.pop().unwrap_or_default());
-        self.live.push(Live { rect, under, drawn, over, kept: false, kernel: None });
+        let index = self.live.len();
+        let over = self.spare.over.pop().unwrap_or_default();
+        let part = match self.carry(index, rect) {
+            Some((under, drawn)) => Live { rect, under, drawn, over, kept: false, wrote: Rect::default(), carried: true, kernel: None },
+            None => {
+                let mut under = self.spare.take_cells();
+                self.cells_into(rect, &mut under);
+                self.live_work.copied += under.len();
+                Live { rect, under, drawn: self.spare.take_cells(), over, kept: false, wrote: Rect::default(), carried: false, kernel: None }
+            }
+        };
+        self.live.push(part);
         self.drawing = Some(rect);
-        Some(self.live.len() - 1)
+        Some(index)
+    }
+
+    /// The cells under the part `index` of the frame before and the cells
+    /// that it drew, taken from it for the part `index` of this frame over
+    /// `rect`: nothing is copied. None when the cells under `rect` can
+    /// differ from what that part kept: it had another rectangle, something
+    /// not live wrote its rows since [`Grid::live_restore`], or a part
+    /// before it, in this frame or in the frame before, overlaps it.
+    fn carry(&mut self, index: usize, rect: Rect) -> Option<(Vec<Cell>, Vec<Cell>)> {
+        let before = self.live_before.get(index)?;
+        let size = cell_count(rect);
+        let overlaps = |other: &Live| {
+            let overlap = other.rect.intersect(&rect);
+            overlap.w > 0 && overlap.h > 0
+        };
+        let unchanged = before.rect == rect && before.under.len() == size && before.drawn.len() == size;
+        if !unchanged || self.touched.any(rect.y, rect.h) || self.under_may_have_changed(rect) || self.live_before[..index].iter().any(overlaps) {
+            return None;
+        }
+        let before = &mut self.live_before[index];
+        Some((std::mem::take(&mut before.under), std::mem::take(&mut before.drawn)))
     }
 
     /// [`Grid::live_begin`] for a part that the kernel draws itself.
@@ -596,29 +681,62 @@ impl Grid {
     /// The live part `index` is drawn. When it is drawn again by itself, what
     /// the frame before drew over it goes back on top.
     pub fn live_end(&mut self, index: usize) {
-        let Some(rect) = self.live.get(index).map(|l| l.rect) else { return };
-        let mut drawn = std::mem::take(&mut self.live[index].drawn);
-        self.cells_into(rect, &mut drawn);
+        let Some(part) = self.live.get_mut(index) else { return };
+        let (rect, wrote, carried) = (part.rect, part.wrote, part.carried);
+        let mut drawn = std::mem::take(&mut part.drawn);
         self.drawing = None;
-        match self.live_before.get(index) {
-            Some(before) if before.rect == rect => {
-                let width = rect.w as usize;
-                for (row, (now, was)) in drawn.chunks(width).zip(before.drawn.chunks(width)).enumerate() {
-                    if now != was {
-                        self.live_changed = true;
-                        self.written.mark(rect.y + row as i32);
-                    }
-                }
-                for &(at, cell) in &before.over {
-                    self.cells[at] = cell;
-                }
-            }
-            _ => {
-                self.live_changed = true;
-                self.written.mark_span(rect.y, rect.h);
+        if carried {
+            let wrote_before = self.live_before[index].wrote;
+            self.refresh_drawn(rect, wrote_before, &mut drawn);
+            self.refresh_drawn(rect, wrote, &mut drawn);
+        } else {
+            self.cells_into(rect, &mut drawn);
+            self.live_work.copied += drawn.len();
+            self.compare_drawn(index, rect, &drawn);
+        }
+        if let Some(before) = self.live_before.get(index).filter(|before| before.rect == rect) {
+            for &(at, cell) in &before.over {
+                self.cells[at] = cell;
             }
         }
         self.live[index].drawn = drawn;
+    }
+
+    /// Copy the cells of `area`, inside the live part over `rect`, into
+    /// `drawn`, and mark each row where they differ from what `drawn` held.
+    fn refresh_drawn(&mut self, rect: Rect, area: Rect, drawn: &mut [Cell]) {
+        let (width, w) = (self.width as usize, area.w.max(0) as usize);
+        for y in area.y..area.y + area.h {
+            let at = y as usize * width + area.x as usize;
+            let from = ((y - rect.y) * rect.w + area.x - rect.x) as usize;
+            let (now, was) = (&self.cells[at..at + w], &mut drawn[from..from + w]);
+            self.live_work.compared += w;
+            if now != was {
+                was.copy_from_slice(now);
+                self.live_changed = true;
+                self.written.mark(y);
+            }
+        }
+    }
+
+    /// Mark each row where `drawn`, the cells that the live part `index`
+    /// drew over `rect`, differ from what the part at its place in the frame
+    /// before drew, or each row of `rect` when that part had another
+    /// rectangle.
+    fn compare_drawn(&mut self, index: usize, rect: Rect, drawn: &[Cell]) {
+        let Some(before) = self.live_before.get(index).filter(|before| before.rect == rect) else {
+            self.live_changed = true;
+            self.written.mark_span(rect.y, rect.h);
+            return;
+        };
+        let width = rect.w as usize;
+        self.live_work.compared += drawn.len();
+        for (row, (now, was)) in drawn.chunks(width).zip(before.drawn.chunks(width)).enumerate() {
+            if now != was {
+                self.live_changed = true;
+                self.written.mark(rect.y + row as i32);
+            }
+        }
     }
 
     /// The live part `index` of the frame drawn last did not change: put
@@ -645,8 +763,11 @@ impl Grid {
             drawn: std::mem::take(&mut before.drawn),
             over: std::mem::take(&mut before.over),
             kept: true,
+            wrote: before.wrote,
+            carried: false,
             kernel: std::mem::take(&mut before.kernel),
         };
+        self.live_work.copied += part.drawn.len();
         let (width, w) = (self.width as usize, rect.w as usize);
         for (row, cells) in part.drawn.chunks(w).enumerate() {
             let at = (rect.y as usize + row) * width + rect.x as usize;
@@ -730,18 +851,32 @@ impl Grid {
         // they leave, emptied, takes the new ones.
         self.spare.give(&mut self.live_before);
         std::mem::swap(&mut self.live, &mut self.live_before);
+        self.live_work = LiveWork::default();
         let width = self.width as usize;
         for part in self.live_before.iter().rev() {
-            let r = part.rect;
-            for row in 0..r.h {
-                let at = (r.y + row) as usize * width + r.x as usize;
-                let from = (row * r.w) as usize;
-                self.cells[at..at + r.w as usize].copy_from_slice(&part.under[from..from + r.w as usize]);
+            let (r, wrote) = (part.rect, part.wrote);
+            let w = wrote.w.max(0) as usize;
+            for y in wrote.y..wrote.y + wrote.h {
+                let at = y as usize * width + wrote.x as usize;
+                let from = ((y - r.y) * r.w + wrote.x - r.x) as usize;
+                self.cells[at..at + w].copy_from_slice(&part.under[from..from + w]);
+                self.live_work.copied += w;
+            }
+            for &(at, _) in &part.over {
+                let (x, y) = ((at % width) as i32, (at / width) as i32);
+                self.cells[at] = part.under[((y - r.y) * r.w + x - r.x) as usize];
             }
         }
+        self.touched.0.fill(false);
         let count = self.live_before.len();
         self.live_changed = false;
         count
+    }
+
+    /// The cells that the live parts copied and compared since
+    /// [`Grid::live_restore`].
+    pub(crate) fn live_work(&self) -> LiveWork {
+        self.live_work
     }
 
     /// Whether the live parts drawn again since [`Grid::live_restore`]
@@ -819,24 +954,31 @@ impl Grid {
     /// changed. A live part draws through a buffer that clips to its
     /// rectangle, so a write outside the rows of the part is one that the
     /// part does not own, and it is marked.
-    fn mark_drawn(&mut self, y: i32, height: i32) {
-        match self.drawing {
-            Some(rect) if y >= rect.y && y + height <= rect.y + rect.h => {}
-            _ => self.written.mark_span(y, height),
+    fn note_write(&mut self, area: Rect) {
+        if let Some(rect) = self.drawing
+            && let Some(part) = self.live.last_mut()
+        {
+            part.wrote = span(part.wrote, area.intersect(&rect));
+            if area.y >= rect.y && area.y + area.h <= rect.y + rect.h {
+                return;
+            }
         }
+        self.written.mark_span(area.y, area.h);
+        self.touched.mark_span(area.y, area.h);
     }
 
     /// Draw text starting at `(x, y)`, keeping inside `clip`. Returns how many
     /// columns the text takes, whether or not all of it was visible.
     pub fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) -> i32 {
-        self.mark_drawn(y, 1);
         let strips = &mut self.strips;
-        paw_scene::cells::write_text(&mut self.cells, self.width, clip, x, y, text, style, |x, y| cover(strips, x, y))
+        let columns = paw_scene::cells::write_text(&mut self.cells, self.width, clip, x, y, text, style, |x, y| cover(strips, x, y));
+        self.note_write(Rect { x, y, w: columns, h: 1 }.intersect(&clip));
+        columns
     }
 
     /// Restyle an area and, when `ch` is given, overwrite its characters.
     pub fn fill(&mut self, clip: Rect, area: Rect, ch: Option<char>, style: Style) {
-        self.mark_drawn(area.y, area.h);
+        self.note_write(area.intersect(&clip));
         let strips = &mut self.strips;
         paw_scene::cells::write_fill(&mut self.cells, self.width, clip, area, ch, style, |x, y| cover(strips, x, y))
     }

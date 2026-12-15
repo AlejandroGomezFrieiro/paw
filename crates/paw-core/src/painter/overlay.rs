@@ -456,6 +456,39 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_of_the_playhead_compares_only_the_columns_that_it_leaves_and_takes() {
+        let playhead = playhead();
+        let area = playhead.area;
+        let styles = |_: &str| Style::default();
+        let view = |at: Option<f64>| {
+            let mut grid = Grid::new(32, 8);
+            for y in 0..8 {
+                grid.text(grid.rect(), 0, y, &"abcdefghijklmnopqrstuvwxyz012345"[..32], Style::default());
+            }
+            if let Some(at) = at {
+                playhead.draw(&mut grid, at, &styles);
+            }
+            grid
+        };
+        let mut grid = view(None);
+        let part = grid.live_begin(area).expect("on the screen");
+        playhead.draw(&mut grid, 0.0, &styles);
+        grid.live_end(part);
+        grid.live_seal();
+        let columns = 2 * usize::try_from(area.h).expect("a height");
+        for at in [0.5, 0.5, 9.0, 12.0, 1.0] {
+            grid.live_restore();
+            let part = grid.live_begin(area).expect("on the screen");
+            playhead.draw(&mut grid, at, &styles);
+            grid.live_end(part);
+            grid.live_seal();
+            assert_eq!(grid.cells, view(Some(at)).cells, "the screen with the playhead at beat {at}");
+            let work = grid.live_work();
+            assert!(work.compared <= columns && work.copied <= columns, "the cells of a frame at beat {at}: {work:?}, two columns are {columns}");
+        }
+    }
+
+    #[test]
     fn the_playhead_of_a_roll_goes_under_its_notes() {
         let area = Rect { x: 0, y: 0, w: 3, h: 5 };
         let rows = vec![Crossed { y: 1, h: 4, covered: Vec::new(), names: Vec::new(), curve: false }];
