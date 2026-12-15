@@ -56,14 +56,16 @@ test(
   end
 )
 
-test("teal: an extension in Teal compiles once, then comes from the cache", function()
-  local entry = paw.ext.load("config/extensions/scale.tl")
+test("teal: a user's extension in Teal compiles once, then comes from the cache", function()
+  local file = T.scratch .. "/teal/user/scale.tl"
+  write(file, T.read_file("config/extensions/scale.tl") .. "-- the user's copy\n")
+  local entry = paw.ext.load(file)
   T.after(function() paw.ext.unload("scale") end)
   eq(entry.ok, true, "it loads: " .. tostring(entry.error))
   eq(paw.ext.provides("scale")[1].items[1], ":scale.notes", "the extension owns its command")
   local compiled, cached = paw.lang.stats.compiled, paw.lang.stats.cached
   paw.ext.unload("scale")
-  paw.ext.load("config/extensions/scale.tl")
+  paw.ext.load(file)
   eq(paw.lang.stats.compiled, compiled, "not compiled again")
   eq(paw.lang.stats.cached, cached + 1, "taken from the cache")
 end)

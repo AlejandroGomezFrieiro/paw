@@ -44,8 +44,15 @@ so paw does not compile it when it starts.
 
 ### Extensions and the configuration
 
-paw compiles an `init.tl`, a one-file `name.tl` or a module in `.tl` when
-it loads the file. paw keeps the Lua in `~/.cache/paw/lang`, by the
+The build of paw compiles the Teal files of the extensions and of the
+example configuration that come with paw, and the package keeps their Lua
+in `share/paw/lang`. paw finds that Lua by the contents of each file, so
+paw doesn't load the Teal compiler for a file that it ships, and doesn't
+use the time and memory that the compiler needs. The variable
+`PAW_LANG_BUILT` names the folder, and the package sets it.
+
+paw compiles any other `init.tl`, one-file `name.tl` or module in `.tl`
+when it loads the file. paw keeps the Lua in `~/.cache/paw/lang`, by the
 contents of the file, so a file compiles one time, and paw loads the
 compiler only when a file is not in the cache.
 
@@ -350,6 +357,11 @@ which is the version in `runtime/lua/tl.lua`, and LuaJIT, as paw does.
 the two agree: each error and each warning fails,
 for example a local that is not used or a name declared again. For the
 source tree, it takes 4 seconds.
+
+`tools/lang-build.lua` compiles the Teal files of `extensions` and `config`
+for the package, and `tests/tools/env.sh` runs it for the tests of a
+checkout when one of those files changes. It stops at a file that a load
+would compile with the types.
 
 `tools/dev-runtime.sh` makes the Lua of a checkout for the tests with the
 same compiler, `runtime/lua/tl.lua`, run by LuaJIT, with the options that

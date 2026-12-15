@@ -4,7 +4,7 @@ title: paw lang is a tool process for user Teal
 status: To Do
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-15T01:02:00Z'
+updated_date: '2026-12-15T09:36:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -43,4 +43,6 @@ ADR 0125 points 2 and 4 (TASK-615): paw lang compile|check, a bare LuaJIT state,
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15: the language question of TASK-617 is settled by accepted ADR 0128 (the shell stays on LuaJIT and Teal; Luau is not adopted now). This ticket can start.
+
+From TASK-621 (merged): the seam is paw.lang.compile: built folders, then the user cache, then spec.compile. This ticket replaces the tl spec's compile, paw.lang.check and paw.lang.build with the tool process. The kernel still loads tl for user .tl files, for paw.lang.check (:checkhealth teal, tests/teal.lua, tools/tlcheck.lua), and in the paw process that runs tools/lang-build.lua at build time.
 <!-- SECTION:NOTES:END -->

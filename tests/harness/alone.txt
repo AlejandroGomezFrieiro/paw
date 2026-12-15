@@ -1,5 +1,6 @@
 # The parts that run in a paw of their own when tests/tools/suite.sh runs
-# every test. Each took 3 s or more in a run of the suite. The other parts
+# every test. Each took 3 s or more in a run of the suite, or, as
+# tests/teal_shipped.lua, checks what a new paw has not loaded. The other parts
 # run in groups that share one paw: the start of a paw costs about 1.6 s. A
 # part that depends on the part before it is a defect: fix it, and do not
 # list it here. tests/harness/src/lib.rs reads this file.
@@ -89,6 +90,7 @@ tests/stack_readers.lua
 tests/startuptime.lua
 tests/stretch.lua
 tests/teal.lua
+tests/teal_shipped.lua
 tests/time_axis.lua
 tests/uifix.lua
 tests/undofile.lua
