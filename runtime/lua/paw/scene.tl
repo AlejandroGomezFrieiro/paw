@@ -424,8 +424,9 @@ function M.set_pace(ms: number)
   retime()
 end
 
---- Call it after a turn of the kernel. paw pushes now, not at the next
---- tick, the windows whose drawing can be different.
+--- Call it after a turn of the kernel. It starts the ticks when the turn
+--- started a move, and pushes now, not at the next tick, the windows whose
+--- drawing can be different.
 function M.turn()
   if not next(watchers) then
     return

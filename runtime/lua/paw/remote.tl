@@ -261,13 +261,14 @@ local function push_pending()
   push_all()
 end
 
---- After each turn of the kernel: push now what its input or its edits
---- changed, at most once in 8 ms.
+--- After each turn of the kernel: start the pushes when the turn started
+--- a move, and push now what its input or its edits changed, at most once
+--- in 8 ms.
 function M.turn()
+  M.wake()
   if not next(watchers) or pending then
     return
   end
-  M.wake()
   local revision, redraws = paw.frontend.revision, api.ui_redraws()
   if not touched and revision == seen_revision and redraws == seen_redraws then
     return
