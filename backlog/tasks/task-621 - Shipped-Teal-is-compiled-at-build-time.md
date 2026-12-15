@@ -1,10 +1,10 @@
 ---
 id: TASK-621
 title: Shipped Teal is compiled at build time
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-15T01:02:00Z'
+updated_date: '2026-12-15T08:44:00Z'
 labels:
   - agent:builder
 milestone: m-24

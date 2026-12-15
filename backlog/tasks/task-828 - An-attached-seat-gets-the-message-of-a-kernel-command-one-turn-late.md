@@ -1,10 +1,10 @@
 ---
 id: TASK-828
 title: An attached seat gets the message of a kernel command one turn late
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-15T00:26:00Z'
-updated_date: '2026-12-15T01:01:00Z'
+updated_date: '2026-12-15T08:57:00Z'
 labels:
   - agent:builder
   - performance
