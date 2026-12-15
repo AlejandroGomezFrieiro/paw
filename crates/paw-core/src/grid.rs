@@ -845,7 +845,8 @@ impl Grid {
 
     /// Take the live parts off the frame, the last drawn first, to draw
     /// them again ([`Grid::live_begin`] in the same order). Returns how
-    /// many there were.
+    /// many there were. Each part puts back only the cells that it wrote
+    /// and the cells drawn over it: its other cells are what was under it.
     pub fn live_restore(&mut self) -> usize {
         // The parts of the frame before become the ones before; the list
         // they leave, emptied, takes the new ones.
@@ -875,6 +876,7 @@ impl Grid {
 
     /// The cells that the live parts copied and compared since
     /// [`Grid::live_restore`].
+    #[cfg(test)]
     pub(crate) fn live_work(&self) -> LiveWork {
         self.live_work
     }
@@ -949,11 +951,13 @@ impl Grid {
         }
     }
 
-    /// Mark the rows `y..y + height` as written, except those inside the
-    /// live part that is drawn now: [`Grid::live_end`] marks its rows that
-    /// changed. A live part draws through a buffer that clips to its
-    /// rectangle, so a write outside the rows of the part is one that the
-    /// part does not own, and it is marked.
+    /// Note a write of the cells of `area`. The live part that is drawn now
+    /// adds the cells of `area` inside its rectangle to the cells that it
+    /// wrote. Mark the rows of `area` as written and as touched, except when
+    /// they are inside the rows of that part: [`Grid::live_end`] marks its
+    /// rows that changed. A live part draws through a buffer that clips to
+    /// its rectangle, so a write outside the rows of the part is one that
+    /// the part does not own, and it is marked.
     fn note_write(&mut self, area: Rect) {
         if let Some(rect) = self.drawing
             && let Some(part) = self.live.last_mut()
