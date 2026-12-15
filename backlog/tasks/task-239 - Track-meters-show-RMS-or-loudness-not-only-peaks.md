@@ -4,13 +4,13 @@ title: Track meters show RMS or loudness, not only peaks
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-12-15T17:33:00Z'
 labels:
   - parity
   - size-S
   - mix
   - engine
-milestone: m-14
+milestone: m-27
 dependencies: []
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
@@ -57,4 +57,6 @@ ordinal: 660000
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): After MX the meters belong to strips and buses (nodes). Build it on the meter values of today; MX moves them. Write strip, not track, in new text.
+
+Owner 2026-12-15: before the API lock (m-27).
 <!-- SECTION:NOTES:END -->

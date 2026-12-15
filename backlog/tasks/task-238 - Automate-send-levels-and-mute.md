@@ -4,13 +4,13 @@ title: Automate send levels and mute
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-15T17:33:00Z'
 labels:
   - parity
   - size-M
   - automation
   - blocked-by-plan
-milestone: m-14
+milestone: m-27
 dependencies:
   - TASK-315
 documentation:
@@ -63,4 +63,6 @@ ordinal: 563000
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Automation becomes lanes of kind curve that feed a node parameter (ADR 0027); a send is a node. Rewrite the criteria for curve lanes on a send node when CV starts. architecture-plan.md V2.14. Unblocked by: CV.
+
+Owner 2026-12-15: before the API lock (m-27).
 <!-- SECTION:NOTES:END -->
