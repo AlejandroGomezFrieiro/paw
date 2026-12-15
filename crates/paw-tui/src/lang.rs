@@ -37,7 +37,7 @@ fn again_bounded() -> Result<i32> {
     if let Some(code) = status.code() {
         return Ok(code);
     }
-    eprintln!("paw: {}", lang_tool::failure(status, &[]));
+    crate::say(&lang_tool::failure(status, &[]));
     Ok(1)
 }
 
@@ -93,7 +93,7 @@ fn compile_file(file: &Path, config_dir: &Path) -> Result<i32> {
             Ok(0)
         }
         LangAnswer { error, .. } => {
-            eprintln!("{}: {}", file.display(), error.unwrap_or_else(|| "does not compile".to_string()));
+            crate::say(&format!("{}: {}", file.display(), error.unwrap_or_else(|| "does not compile".to_string())));
             Ok(1)
         }
     }

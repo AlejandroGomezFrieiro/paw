@@ -33,5 +33,5 @@ fn paw_lang_names_the_file_and_the_line_of_each_error_of_a_teal_file() {
     assert_eq!((code, out.trim()), (0, "local n = 1\nreturn n"));
     let (code, _, err) = lang(&dir, &["compile", "broken.tl"]);
     assert_eq!(code, 1);
-    assert!(err.starts_with("broken.tl: 2:"), "{err}");
+    assert!(err.starts_with("paw: broken.tl: 2:"), "{err}");
 }
