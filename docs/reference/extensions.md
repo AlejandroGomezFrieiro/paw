@@ -57,7 +57,7 @@ extensions/clock.lua            an extension in one file
 extensions/scale.tl             an extension in one file, in Teal
 ```
 
-Each Lua file can also be a file of Teal (`init.tl`, `lua/euclid/rhythm.tl`, `scale.tl`) or of another language that `paw.lang.add` registers. paw compiles the file when it loads it and keeps the Lua in `~/.cache/paw/lang`. A load of a file of Teal does not check the types, so a file with type errors still loads, and `:checkhealth teal` lists the errors. `manifest.lua` stays Lua. [How to write an extension in Teal](../how-to/write-an-extension-in-teal.md) has the steps.
+Each Lua file can also be a file of Teal (`init.tl`, `lua/euclid/rhythm.tl`, `scale.tl`) or of another language that `paw.lang.add` registers. paw compiles the file when it loads it and keeps the Lua in `~/.cache/paw/lang`. The Teal files of the bundled extensions were compiled when paw was built, and paw loads their Lua from the folder that `PAW_LANG_BUILT` names. A load of a file of Teal does not check the types, so a file with type errors still loads, and `:checkhealth teal` lists the errors. `manifest.lua` stays Lua. [How to write an extension in Teal](../how-to/write-an-extension-in-teal.md) has the steps.
 
 | Name | Effect |
 | --- | --- |

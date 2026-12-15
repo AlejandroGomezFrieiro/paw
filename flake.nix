@@ -284,6 +284,9 @@
           # (tools/help-index.lua), so that the first `:help` scans none.
           ${pawScratch}
           (cd $out/share/paw && PAW_HOME=$out/share/paw ${programs}/bin/paw --clean --no-plugins -l ${./tools/help-index.lua} runtime/help-index.json)
+          # The Lua of the shipped Teal files (tools/lang-build.lua), so
+          # that paw loads no Teal compiler for them (`PAW_LANG_BUILT`).
+          (cd $out/share/paw && ${programs}/bin/paw --clean --no-plugins -l ${./tools/lang-build.lua} lang)
           # `PAW_HOME` is where `paw doctor` finds its script. ffmpeg is
           # there for MP3, Ogg and Opus export (no codec is linked into the
           # program); it goes last on the PATH, so that the user's own wins.
@@ -295,6 +298,7 @@
             [ -e ${programs}/bin/$bin ] || continue
             makeWrapper ${programs}/bin/$bin $out/bin/$bin \
               --set-default PAW_HOME $out/share/paw \
+              --set-default PAW_LANG_BUILT $out/share/paw/lang \
               --suffix PATH : ${pkgs.lib.makeBinPath [pkgs.ffmpeg-headless pkgs.fontconfig.bin pkgs.curl]}
           done
           # The language server of the chain language (crates/chain-lsp)

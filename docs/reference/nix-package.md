@@ -32,6 +32,7 @@ The package loads each extension of `withExtensions` at the start, before the co
 - The Lua runtime and the fonts of the graphical window are in the binaries.
 - The extensions, `examples` and `config` are in `share/paw`. Each program starts with `PAW_HOME` set to that directory, unless you set it, and `paw doctor` finds its script there. To load a packaged extension, use
   `paw.ext.load(os.getenv("PAW_HOME") .. "/extensions/sections")`.
+- `share/paw/lang` holds the Lua of the Teal files of the extensions and of `config`, which the build compiles. Each program starts with `PAW_LANG_BUILT` set to that directory, unless you set it, so paw doesn't load the Teal compiler for them.
 - `ffmpeg` and `fc-list` are on the `PATH` of the programs, after your own
   `PATH`. paw uses `ffmpeg` only to render MP3, Ogg Vorbis and Opus.
   `paw.opt.ffmpeg` names a different program.

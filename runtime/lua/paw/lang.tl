@@ -8,7 +8,10 @@
 --
 -- Teal (`.tl`, https://teal-language.org) is one entry of the registry, the
 -- one that comes with paw: its compiler (runtime/lua/tl.lua) is in the
--- program. A load does not check the types: it checks the file alone,
+-- program. The build compiles the Teal files that paw ships (`M.build`), and
+-- a load takes their Lua from the folders of `built_dirs`, so the kernel
+-- loads the compiler only for a file that paw does not ship. A load does
+-- not check the types: it checks the file alone,
 -- without the declarations of the runtime, so the type environment of a
 -- check is not made and not kept. A file with type errors loads, and
 -- `paw.lang.check` and `:checkhealth teal` give its errors. The Lua of an
@@ -26,19 +29,24 @@ local registry = require("paw.registry")
 --- A language: `compile(source, path)` gives the Lua of a file's text, or
 --- nil and an error. Or `command` is a shell command that writes the Lua,
 --- with `%s` for the file. `name` names it in errors, and `version` goes
---- into the cache's key.
+--- into the cache's key. `built_version` goes into the key of the Lua that
+--- the build made (`M.build`): without it, a load does not look in
+--- `built_dirs`.
 local record Spec
   name: string
   version: string
+  built_version: string
   compile: function(string, string): string, string
   command: string
 end
 
---- Files compiled in this run, files taken from the cache, and the files
---- of `compiled` that a load compiled with the types of the runtime.
+--- Files compiled in this run, files taken from the cache, files taken
+--- from the Lua that the build made, and the files of `compiled` that a
+--- load compiled with the types of the runtime.
 local record Stats
   compiled: integer
   cached: integer
+  built: integer
   typed: integer
 end
 
@@ -87,6 +95,7 @@ local record M
   compilers: registry.Registry<Spec>
   stats: Stats
   loaded: {string: boolean}
+  built_dirs: {string}
 end
 
 --- The languages by the extension of their files, without the dot: each
@@ -144,19 +153,49 @@ local function key(text: string): string
   return string.format("%08x%08x-%x", api.crc32(text), api.crc32(text:reverse()), #text)
 end
 
+--- The folders of Lua that the build of paw made from the files that it
+--- ships, read only: `$PAW_LANG_BUILT`, a list with `:` between folders.
+--- A folder holds `<ext>/<key>.lua`, by the contents of each file, as
+--- `M.build` writes it.
+M.built_dirs = {}
+for dir in (os.getenv("PAW_LANG_BUILT") or ""):gmatch("[^:]+") do
+  M.built_dirs[#M.built_dirs + 1] = dir
+end
+
+--- The name of the file of `source` in a folder of `built_dirs`.
+local function built_name(spec: Spec, source: string): string
+  return key(spec.name .. " " .. spec.built_version .. "\0" .. source) .. ".lua"
+end
+
+--- The Lua that the build made of `source`, or nil.
+local function built_lua(ext: string, spec: Spec, source: string): string
+  if not spec.built_version then
+    return nil
+  end
+  local name = built_name(spec, source)
+  for _, dir in ipairs(M.built_dirs) do
+    local code = fs.read(dir .. "/" .. ext .. "/" .. name)
+    if code then
+      return code
+    end
+  end
+end
+
 local made: {string: boolean} = {} -- cache directories made in this run
 
---- Statistics of this run: files compiled, files taken from the cache, and
---- files compiled with the types.
-M.stats = {compiled = 0, cached = 0, typed = 0}
+--- Statistics of this run: files compiled, files taken from the cache,
+--- files taken from the Lua that the build made, and files compiled with the
+--- types.
+M.stats = {compiled = 0, cached = 0, built = 0, typed = 0}
 
 --- The files in a registered language that paw loaded in this run, by
 --- path. `:checkhealth teal` checks the types of the files in Teal.
 M.loaded = {}
 
---- The Lua of a file in a registered language, compiled or from the cache.
---- `source` is the file's text when it is read already. Returns the Lua,
---- or nil and an error that names the file.
+--- The Lua of a file in a registered language: from the Lua that the build
+--- made, from the cache, or compiled. `source` is the file's text when it
+--- is read already. Returns the Lua, or nil and an error that names the
+--- file.
 function M.compile(path: string, source?: string): string, string
   local ext = M.of(path)
   if not ext then
@@ -167,11 +206,16 @@ function M.compile(path: string, source?: string): string, string
   if not source then
     return nil, "cannot open " .. path
   end
+  M.loaded[path] = true
+  local code = built_lua(ext, spec, source)
+  if code then
+    M.stats.built = M.stats.built + 1
+    return code
+  end
   local dir = M.cache_dir() .. "/" .. ext
   local tag = (spec.name or ext) .. " " .. tostring(spec.version or spec.command or "")
   local cached = dir .. "/" .. key(tag .. "\0" .. source) .. ".lua"
-  M.loaded[path] = true
-  local code = fs.read(cached)
+  code = fs.read(cached)
   if code then
     M.stats.cached = M.stats.cached + 1
     return code
@@ -350,6 +394,12 @@ end
 -- Lua 5.1 as LuaJIT runs it, without the compatibility code for 5.3.
 local GEN_TARGET = "5.1"
 
+--- The version of runtime/lua/tl.lua and of what this file asks of it: a
+--- change of the Lua that a compile of a file alone makes changes it. The
+--- key of the cache adds the hash of the types of the runtime, which a
+--- compile with the types reads.
+local TEAL_VERSION = "0.24.8/3"
+
 --- A new environment. `lax` is "on" for a file checked alone, whose modules
 --- are not found.
 local function new_env(compiler: TL, lax: string, predefined?: {string}): TealEnv
@@ -488,9 +538,8 @@ M.add(
   "tl",
   {
     name = "teal",
-    -- The version of runtime/lua/tl.lua, of what this file asks of it, and
-    -- of the types of the runtime that a compile with the types reads.
-    version = "0.24.8/3/" .. tostring(api.env().teal_types),
+    version = TEAL_VERSION .. "/" .. tostring(api.env().teal_types),
+    built_version = TEAL_VERSION,
     compile = function(source: string, path: string): string, string
       local compiler = teal()
       return limit.unhurried(
@@ -506,6 +555,53 @@ M.add(
     end,
   }
 )
+
+--- Compile the Teal file `file` alone, as a load compiles it, into the
+--- folder `out`. Gives nil, or the error as "line:col: message".
+local function build_file(compiler: TL, spec: Spec, file: string, out: string): string
+  local source = fs.read(file)
+  if not source then
+    return "1:1: cannot open the file"
+  end
+  local lua = alone(compiler, source, file)
+  if lua.err then
+    return lua.err
+  end
+  if lua.foreign then
+    return lua.foreign .. ":1: this `is` names a type of another module, so a load compiles the file with the types"
+  end
+  local ok, why = util.write_file(out .. "/" .. built_name(spec, source), lua.code)
+  if not ok then
+    return "1:1: " .. tostring(why)
+  end
+end
+
+--- Compile the Teal `files` that paw ships into the folder `dir`, for
+--- `built_dirs`: each file alone, as a load compiles it, to
+--- `<dir>/tl/<key>.lua`. A syntax error is a problem, and so is a file that
+--- a load compiles with the types (an `is` that names a type of another
+--- module). Returns the count of files written and the problems.
+function M.build(files: {string}, dir: string): integer, {Problem}
+  local compiler = teal()
+  local spec = M.compilers:get("tl")
+  local out = dir .. "/tl"
+  os.execute("mkdir -p " .. util.shell_quote(out))
+  local problems: {Problem} = {}
+  for _, file in ipairs(files) do
+    local err = build_file(compiler, spec, file, out)
+    if err then
+      local line, col, msg = err:match("^(%d+):(%d+): (.*)$")
+      problems[#problems + 1] = {
+        file = file,
+        line = math.tointeger(tonumber(line)) or 1,
+        col = math.tointeger(tonumber(col)) or 1,
+        msg = msg or err,
+        kind = "error",
+      }
+    end
+  end
+  return #files - #problems, problems
+end
 
 --- Whether `file` is in `runtime/lua/<dir>`: a module of the runtime,
 --- which the build compiles with the types.

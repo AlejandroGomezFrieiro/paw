@@ -107,6 +107,10 @@ checkout with `tools/dev-runtime.sh` and runs the binary with it. If the
 Rust code differs, it builds your checkout first, so a test never runs
 a binary of other sources.
 
+When a Teal file of an extension changes, the suite compiles those files
+again into `target/lang-built` with `tools/lang-build.lua`, so the tests
+load your change with no step of yours.
+
 In a git worktree, the suite also tries the
 binary of the main checkout, so a branch that changes only Lua or Teal
 needs no build.

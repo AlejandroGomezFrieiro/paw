@@ -126,6 +126,33 @@ paw_ready() {
   fi
   api_products "$want" || return 1
   help_index "$want" || return 1
+  lang_built || return 1
+}
+
+# The Lua of the Teal files that paw ships (tools/lang-build.lua). A paw of
+# the tests loads it from PAW_LANG_BUILT, so no test loads the Teal compiler
+# for a shipped file. paw makes it again when the contents of a shipped
+# `.tl` file, of the compiler or of paw/lang.tl change: the Lua depends on
+# nothing more. The Lua is found by the contents of each file, so a file that
+# moves needs nothing new.
+lang_built() {
+  teal=$(cd "$ROOT" && git ls-files -co --exclude-standard -- 'extensions/*.tl' 'config/*.tl' runtime/lua/tl.lua runtime/lua/paw/lang.tl |
+    while read -r file; do [ -f "$file" ] && echo "$file"; done | git hash-object --stdin-paths | sha256sum | cut -c1-16)
+  built=$ROOT/target/lang-built
+  key="teal $teal"
+  if [ "$(cat "$built/stamp" 2> /dev/null)" != "$key" ]; then
+    part=$ROOT/target/lang-built.$$
+    if ! (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/lang-build.lua "$part" > "$ROOT/target/lang-build.out" 2>&1); then
+      cat "$ROOT/target/lang-build.out" >&2
+      rm -rf "$part"
+      echo "env.sh: tools/lang-build.lua failed" >&2
+      return 1
+    fi
+    echo "$key" > "$part/stamp"
+    rm -rf "$built"
+    mv "$part" "$built"
+  fi
+  export PAW_LANG_BUILT=$built
 }
 
 # The outlines of the help pages that the dev build ships, which git does not

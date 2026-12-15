@@ -4,12 +4,14 @@ local type registry = require("paw.registry")
 local record Spec
   name: string
   version: string
+  built_version: string
   compile: function(string, string): string, string
   command: string
 end
 local record Stats
   compiled: integer
   cached: integer
+  built: integer
   typed: integer
 end
 local record Problem
@@ -39,6 +41,7 @@ local record M
   compilers: registry.Registry<Spec>
   stats: Stats
   loaded: {string: boolean}
+  built_dirs: {string}
   add: function(ext: string, spec: Spec)
   of: function(path: string): string
   extensions: function(): {string}
@@ -47,6 +50,7 @@ local record M
   find: function(base: string): string
   loadfile: function(path: string): function, string
   searchpath: function(name: string, path?: string): string, string
+  build: function(files: {string}, dir: string): integer, {Problem}
   tlconfig: function(root?: string): Config
   check: function(files: {string}, opts?: CheckOptions): {Problem}
 end
