@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T01:01:00Z'
+updated_date: '2026-12-15T06:53:00Z'
 labels:
   - agent:builder
   - ui
@@ -44,4 +44,6 @@ Rest of AC2 of the visual hierarchy ticket. At 16 colours a faint gray on a gray
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: TASK-388 (Done) fixed wide and emoji cells in the terminal writer and the Café case of TASK-766 AC10. This ticket is only what is left: a grapheme per cell in paw-scene and the gray rule at 16 colours. No duplicate.
+
+12-15 PO: start after TASK-821 is on main (colour and text width code, many test strings).
 <!-- SECTION:NOTES:END -->
