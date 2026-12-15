@@ -208,8 +208,9 @@ by itself, such as `j` in the arrange view, sends one at once.
 
 While the song plays, and for a moment after it stops, paw sends what
 moves at most once in each `interval` milliseconds (16 or more). At rest,
-paw looks once a second for what changes slowly, such as the load of the
-engine.
+paw sends nothing and looks for nothing until a turn changes what to draw
+or starts something that moves. The load of the engine that a state
+carries is the load of the last state that paw sent.
 
 `frontend.pace` changes the interval of a connection that watches. It also
 sets how often `scene.live` comes. The graphical window sends it with the

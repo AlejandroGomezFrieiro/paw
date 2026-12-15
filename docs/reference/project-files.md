@@ -531,10 +531,12 @@ place of the open one, as one undo step, and the merge uses it.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `paw.opt.autosave` | `60` (`0` with `--clean`) | Seconds between safety copies. 0: no copies. |
+| `paw.opt.autosave` | `60` (`0` with `--clean`) | Seconds from a change to its safety copy. 0: no copies. |
 
-- Every `paw.opt.autosave` seconds, paw copies a project with changes that
-  are not saved to `~/.local/state/paw/recovery`. Each session of paw writes
+- `paw.opt.autosave` seconds after a change that no copy holds yet, paw
+  copies the project to `~/.local/state/paw/recovery`. While you go on
+  changing the project, a copy follows each `paw.opt.autosave` seconds. A
+  project with no new change gets no copy, and paw waits for nothing. Each session of paw writes
   its own files. Their names end in a mark of the session: the number of
   its process and random characters. So two sessions that have the same
   project open never share a copy, and a session never writes over the

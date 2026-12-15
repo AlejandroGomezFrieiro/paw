@@ -1,10 +1,10 @@
 ---
 id: TASK-687
 title: 'Typing a folder of many files on the : line still waits for every entry'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07T04:30:00Z'
-updated_date: '2026-12-15T01:28:00Z'
+updated_date: '2026-12-15T01:53:00Z'
 labels:
   - agent:worker
   - terminal-first

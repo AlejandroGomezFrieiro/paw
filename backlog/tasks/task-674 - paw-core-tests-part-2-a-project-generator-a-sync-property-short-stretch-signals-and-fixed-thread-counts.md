@@ -3,9 +3,10 @@ id: TASK-674
 title: >-
   paw-core tests part 2: a project generator, a sync property, short stretch
   signals and fixed thread counts
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
+updated_date: '2026-12-15T01:53:00Z'
 labels:
   - agent:builder
 milestone: m-24

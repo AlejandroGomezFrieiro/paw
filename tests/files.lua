@@ -396,6 +396,23 @@ test("files: a files buffer keeps no timer unless files_hear is on, and the time
   eq(timer_count(), none, "files_hear off stops it")
 end)
 
+test("files: with files_hear on, the watch of the cursor runs only while a files buffer has it", function()
+  start()
+  advance(1000)
+  local none = timer_count()
+  paw.opt.files_hear = true
+  advance(200)
+  eq(timer_count(), none, "outside a files buffer no timer runs")
+  open(root)
+  keys(":e arrange<CR>")
+  advance(1000)
+  eq(timer_count(), none, "the watch stops when the cursor leaves the files buffer")
+  keys("<C-^>")
+  local _, buf = tb.here()
+  eq(buf and buf.state.kind.files ~= nil, true, "back in the files buffer")
+  eq(timer_count(), none + 1, "entering it again starts the watch")
+end)
+
 -- The project's media folder ---------------------------------------------------------------
 
 test(

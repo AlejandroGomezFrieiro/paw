@@ -124,7 +124,7 @@ local defaults: {string: Value} = {
   keys = "default",
   keybar = true, -- show the keys worth knowing first on the bottom line
   ripple = false, -- deleting time closes the gap, pasting makes room
-  -- Seconds between safety copies of unsaved work; 0 for none. Off when
+  -- Seconds from a change to its safety copy; 0 for none. Off when
   -- started with --clean, which is how tests and experiments run.
   autosave = api.env().clean and 0 or 60,
   reopen_last = false, -- start with the project that was open last, when none is named
