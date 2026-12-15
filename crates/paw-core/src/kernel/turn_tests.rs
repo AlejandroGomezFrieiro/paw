@@ -466,3 +466,24 @@ fn an_edit_that_no_lua_made_calls_the_end_of_its_turn_in_lua() {
     let _ = kernel.reactor().turn(kernel.shared.clock.now());
     assert_eq!((quiet, log.take()), (Vec::<String>::new(), vec!["close the turn".to_owned()]), "no work, then the change events of the edit");
 }
+
+/// An xrun while nothing else happens: the audio thread only counts it,
+/// and the next turn asks for a frame, so the status line and a
+/// connection that watches the state get the count with no timer.
+#[test]
+fn an_xrun_asks_for_a_frame_and_the_end_of_its_turn_in_lua_for_a_connection_that_watches() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    kernel.lua.load("paw.api.turn_heap(0, 2 ^ 52); paw.api.turn_on_redraw('frontend.state', true)").exec().unwrap();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    log.take();
+    let redraws = kernel.shared.screen.redraws.get();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    let quiet = (log.take(), kernel.shared.screen.redraws.get() - redraws);
+    kernel.shared.session.borrow().count_xrun();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    assert_eq!(quiet, (Vec::<String>::new(), 0), "no work and no frame before the xrun");
+    assert_eq!(kernel.shared.screen.redraws.get() - redraws, 1, "the xrun asks for one frame");
+    assert_eq!(log.take(), ["close the turn"], "and the state goes to the connection in the same turn");
+}

@@ -323,6 +323,12 @@ impl Session {
         ]
     }
 
+    /// Count an xrun, as the backend of a sound card does.
+    #[cfg(test)]
+    pub(crate) fn count_xrun(&self) {
+        self.engine.handle.shared.add_xrun();
+    }
+
     /// The backend that runs: what opened, not what was asked (`auto`
     /// opens a sound system or falls back to `null`).
     pub(crate) fn backend(&self) -> &BackendChoice {

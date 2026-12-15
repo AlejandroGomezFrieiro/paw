@@ -55,7 +55,7 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 | `paw.opt.shada` | `true` | paw keeps the prompt histories, the last search, the registers and, for each project, the marks and the last cursor across restarts. See [Files that paw keeps](state-files.md#editing-history). |
 | `paw.opt.history` | `200` | The number of lines that each prompt history keeps, 1 to 100000. |
 | `paw.opt.templates_dir` | `""` | The folder of your own templates, with a folder for each kind (`export/`, `part/`, `rack/`). An empty value gives `templates` in paw's data folder (`~/.local/share/paw/templates`). See [Templates](templates.md). |
-| `paw.opt.autosave` | `60` | The seconds between safety copies of unsaved work. `0` gives no copies. It is `0` under `--clean`. |
+| `paw.opt.autosave` | `60` | The seconds from a change to its safety copy. `0` gives no copies. It is `0` under `--clean`. |
 | `paw.opt.reopen_last` | `false` | A start with no project opens the newest recent project. |
 | `paw.opt.lua_limit` | `2000` | The processor time in ms after which paw stops Lua code that does not return. `0` gives no limit. |
 | `paw.opt.stall_ms` | `10000` | The time in ms that Lua code can wait for paw without using the processor, for example for a plugin that doesn't answer, before paw names it. paw writes one line to the log, with the function of `paw.api` that it waits in, and shows a warning when the code returns. paw doesn't stop the code. A key that waits for a long render or a measure of the mix gets the warning too. `0` turns the check off. |

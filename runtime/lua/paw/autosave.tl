@@ -17,7 +17,7 @@
 --- (`<name>.1.json`, `<name>.2.json`), and a list of the copies reads only
 --- the note at the start of each file.
 ---
----   paw.opt.autosave = 60     -- seconds between copies; 0 turns them off
+---   paw.opt.autosave = 60     -- seconds from a change to its copy; 0 turns them off
 ---   :recover                  -- list what was left behind, and open one
 local api = require("paw.api")
 local events = require("paw.events")

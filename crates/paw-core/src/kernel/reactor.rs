@@ -12,7 +12,8 @@
 //! 2. Upkeep: the session looks after the engine, the plugins, the bakes,
 //!    the renders and the watched files (`Session::idle`, the parts of
 //!    `session/upkeep.rs`). The stepped engine first plays its blocks up
-//!    to the time of the turn.
+//!    to the time of the turn. Then a counter of the audio thread that
+//!    went up (an xrun) is logged and asks for a frame.
 //! 3. Timers: the Lua timers due at the time of the turn, in due order.
 //! 4. Close: push the edits to the engine (the sync), run the jobs of
 //!    extensions (none yet), and close the undo step. Between the two,
@@ -167,9 +168,9 @@ impl<'a> Reactor<'a> {
         self.take_messages(nested);
         let news = self.shared.session.borrow_mut().idle();
         self.note_missed_wakes(woken, news);
+        self.watch_audio(now);
         self.fire_timers(now);
         self.end_turn();
-        self.watch_audio(now);
         self.tick(now);
         // What is played goes to the connections that listen.
         let mut session = self.shared.session.borrow_mut();
@@ -356,10 +357,16 @@ impl<'a> Reactor<'a> {
     }
 
     /// The counters of the audio thread that went up: a warning each, at
-    /// most one a second for each counter (audio_watch.rs).
+    /// most one a second for each counter (audio_watch.rs), and a redraw,
+    /// so that the status line and a frontend that watches show the new
+    /// count in this turn and no timer looks for it.
     fn watch_audio(&self, now: ScheduleTime) {
         let values = self.shared.session.borrow().audio_counters();
-        for rise in self.shared.audio_watch.borrow_mut().check(now, values) {
+        let rises = self.shared.audio_watch.borrow_mut().check(now, values);
+        if !rises.is_empty() {
+            api::ask_redraw(self.shared);
+        }
+        for rise in rises {
             tracing::warn!(target: "audio", "{}: {} (+{})", rise.name, rise.value, rise.added);
         }
     }
