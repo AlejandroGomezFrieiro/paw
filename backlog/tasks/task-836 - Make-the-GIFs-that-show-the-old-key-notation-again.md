@@ -1,10 +1,10 @@
 ---
 id: TASK-836
 title: Make every terminal GIF again; the tour shows grab mode in the piano roll
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-15T08:24:00Z'
-updated_date: '2026-12-15T19:22:00Z'
+updated_date: '2026-12-15T21:07:00Z'
 labels:
   - agent:worker
   - docs
@@ -22,10 +22,10 @@ Seven scene scripts in docs/images/make/ and docs/images/cast-basics.cast show k
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each GIF and the cast show the key bar and hints in Vim notation
-- [ ] #2 The tour GIF (README top) shows the piano roll's grab mode: a note grabbed, moved in time and pitch, and dropped
-- [ ] #3 Each tui-* scene and the cast are made again from main; the arrange scenes show the current ruler, and one frame puts the playhead on a bar number
-- [ ] #4 Each alt text in README.md and the docs says what its GIF shows now
+- [x] #1 Each GIF and the cast show the key bar and hints in Vim notation
+- [x] #2 The tour GIF (README top) shows the piano roll's grab mode: a note grabbed, moved in time and pitch, and dropped
+- [x] #3 Each tui-* scene and the cast are made again from main; the arrange scenes show the current ruler, and one frame puts the playhead on a bar number
+- [x] #4 Each alt text in README.md and the docs says what its GIF shows now
 <!-- AC:END -->
 
 ## Definition of Done
@@ -46,4 +46,6 @@ Seven scene scripts in docs/images/make/ and docs/images/cast-basics.cast show k
 Owner 2026-12-15: regenerate the GIFs now, and the main GIF shows the new piano roll grab. 404 is merged into this ticket. The gui-* scenes stay as they are (the window is paused). Load the skill paw-gifs.
 
 Report in: 27 tui GIFs (14 core, 13 extension) and the cast made again from main; the tour shows grab (b i, >>>>, kk, Esc). Captions in Vim notation. Skipped: tui-sampler (needs the plugin build), tui-utau (826, owner), gui-* (paused). Stills checked by the worker and by the orchestrator (tour sheet). Skill line (paw-gifs Captions, line 177) goes to the owner. In the merge queue.
+
+Merged. Skipped and still open: tui-sampler (needs the plugin build), tui-utau (826). Skill line paw-gifs Captions (line 177) goes to the owner.
 <!-- SECTION:NOTES:END -->
