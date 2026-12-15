@@ -9,6 +9,7 @@ created_date: '2026-12-06T17:08:00Z'
 updated_date: '2026-12-15T04:26:00Z'
 labels:
   - agent:builder
+  - needs-owner
 milestone: m-24
 dependencies:
   - TASK-666
