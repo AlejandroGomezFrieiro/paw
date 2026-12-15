@@ -313,6 +313,11 @@ fn write_cells(
             let shown = grid::visible(cell.ch);
             let mut utf8 = [0; 4];
             out.extend_from_slice(shown.encode_utf8(&mut utf8).as_bytes());
+            if !cell.combining.is_none() {
+                let mut marks = String::new();
+                cell.combining.push_to(&mut marks);
+                out.extend_from_slice(marks.as_bytes());
+            }
             let wide = grid.cells.get(index + 1).is_some_and(|next| next.ch == '\0');
             at = if shown.is_ascii() { Some((x + if wide { 2 } else { 1 }, y)) } else { None };
         }

@@ -65,7 +65,7 @@ The Teal files of the bundled extensions were compiled when paw was built, and p
 | --- | --- |
 | `paw.lang.add(ext, spec)` | registers a language whose files end in `.ext`: `spec.compile(source, path)` or `spec.command` (`"fennel --compile %s"`) makes the Lua |
 | `paw.lang.loadfile(path)` | loads a file of Lua or of a registered language |
-| `paw.lang.check(files, opts)` | checks the types of `.tl` files, with `tlconfig.lua`, in a process of the Teal compiler, and returns the errors. With `opts.loader`, it finds the modules as a load does, in place of `tlconfig.lua` |
+| `paw.lang.check(files, opts)` | checks the types of `.tl` files, with `tlconfig.lua`, in processes of the Teal compiler (one for each 64 files, or `opts.batch` files), and returns the errors, sorted by file and line. With `opts.loader`, it finds the modules as a load does, in place of `tlconfig.lua` |
 | `paw.lang.loaded` | the files in a registered language that paw loaded, by path |
 
 Files in `~/.config/paw/lua/` replace the built-in modules with the same name, so you can replace any part of the runtime.

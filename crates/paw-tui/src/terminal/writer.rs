@@ -110,13 +110,16 @@ impl<T: Tty> Painter<T> {
     /// of a frame that it did not write. Without flags for each row, it
     /// compares each row. A frame of the old size after a resize is not
     /// written. The painter keeps what it wrote as what the screen shows.
-    /// Returns how many cells it compared with the screen.
+    /// After a write that fails, what the screen shows is not known, and the
+    /// buffer can still hold a part of the frame: the next frame clears the
+    /// screen and writes each cell. Returns how many cells it compared with
+    /// the screen.
     pub(crate) fn paint(&mut self, frame: &Grid, rows: &[bool], cursor_at: Option<(u16, u16)>) -> io::Result<usize> {
         self.owed.add(rows, frame.height as usize);
         if self.behind_a_resize(frame) {
             return Ok(0);
         }
-        let (backed, compared) = self.write(frame, cursor_at)?;
+        let (backed, compared) = self.write(frame, cursor_at).inspect_err(|_| self.forget())?;
         match backed {
             Some(backed) => self.shown = Some(backed),
             None => self.keep_shown(frame),
@@ -654,7 +657,8 @@ mod props {
     }
 
     /// Text with what a terminal and paw can count in another way: wide
-    /// characters, marks of no width, control characters.
+    /// characters, marks of no width, stacked marks, a mark over a wide
+    /// character, control characters.
     fn text() -> impl Strategy<Value = String> {
         let pieces = prop_oneof![
             4 => "[a-z ]{1,6}",
@@ -662,6 +666,8 @@ mod props {
             1 => Just("─▆".to_string()),
             1 => Just("\u{2764}\u{fe0f}".to_string()),
             1 => Just("e\u{301}".to_string()),
+            1 => Just("ที่".to_string()),
+            1 => Just("漢\u{301}".to_string()),
             1 => Just("\t\x1b[2J\x7f\u{85}".to_string()),
         ];
         prop::collection::vec(pieces, 1..4).prop_map(|parts| parts.concat())

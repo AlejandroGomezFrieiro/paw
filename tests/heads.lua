@@ -1662,6 +1662,71 @@ test("on a dense song, a head shows off switches and default values only on the 
   expect_screen("dense_187", 187, 56)
 end)
 
+--- The colours of each cell of a frame of `width` by `height`, as the
+--- `Debug` text of their foreground and background.
+local function cell_colours(width, height)
+  local out = {}
+  for y, cells in ipairs(paw.api.ui_frame_snapshot(width, height).cells) do
+    for ch, fg, bg in cells:gmatch("Cell { ch: '(.-)', fg: (.-), bg: (.-), attrs: %d+ }") do
+      out[#out + 1] = { y = y, ch = ch, fg = fg, bg = bg }
+    end
+  end
+  return out
+end
+
+--- Whether the `Debug` text of a 24-bit colour is a gray of the theme: its
+--- channels differ by 24 or less.
+local function is_gray(colour)
+  local r, g, b = colour:match("^Rgb%((%d+), (%d+), (%d+)%)$")
+  if not r then return false end
+  r, g, b = tonumber(r), tonumber(g), tonumber(b)
+  return math.max(r, g, b) - math.min(r, g, b) <= 24
+end
+
+local sixteen_blues = { ["Indexed(4)"] = true, ["Indexed(12)"] = true }
+
+test("at 16 colours the dense song shows no gray of the theme as blue", function()
+  dense_song()
+  local depth = paw.opt.termcolors
+  T.after(function() paw.opt.termcolors = depth end)
+  paw.opt.termcolors = "true"
+  local full = cell_colours(187, 56)
+  paw.opt.termcolors = 16
+  local sixteen, wrong = cell_colours(187, 56), {}
+  for i, cell in ipairs(full) do
+    for _, side in ipairs({ "fg", "bg" }) do
+      local shown = sixteen[i][side]
+      if is_gray(cell[side]) and sixteen_blues[shown] and cell.ch ~= " " then
+        wrong[#wrong + 1] = string.format("row %d %s: %s %s as %s", cell.y, cell.ch, side, cell[side], shown)
+      end
+    end
+  end
+  eq(#full, 187 * 56, "a cell of 24-bit colour for each cell")
+  eq(wrong, {}, "the cells whose gray shows as blue")
+  expect_screen("dense_187_16", 187, 56)
+end)
+
+test("names of wide characters and stacked marks keep the columns after them in place", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.ui.views:get("arrange").scroll = 0
+  paw.opt.part_height, paw.opt.zoom = 1, 1
+  local names = {
+    "ที่นี่ดี",
+    "हिन्दी",
+    "Tie\u{302}\u{301}ng Vie\u{323}\u{302}t",
+    "合\u{301}唱パート",
+    "q\u{323}\u{301}x\u{20dd}",
+  }
+  for _, name in ipairs(names) do
+    local part = paw.add_part({ name = name })
+    part:add_clip({ name = name, start = 0, length = 16 })
+    part:add_clip({ name = "next", start = 16, length = 8 })
+  end
+  paw.flush()
+  expect_screen("stacked_marks", 80, 16, { rows = { 1, 7 }, cols = { 1, 80 } })
+end)
+
 --- The background of the first letter of the clip named `name` on a
 --- screen of 120 by 20, or nil where no clip has the name.
 local function clip_ground(name)

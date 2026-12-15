@@ -1,10 +1,10 @@
 ---
 id: TASK-775
 title: Enter on a clip opens the piano roll in under 20 M instructions
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-12T21:46:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T19:22:00Z'
 labels:
   - agent:builder
   - terminal-first

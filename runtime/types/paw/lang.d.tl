@@ -18,6 +18,7 @@ local record Stats
 end
 local type Problem = types.LangProblem
 local record CheckOptions
+  batch: integer
   root: string
   include: {string}
   loader: boolean

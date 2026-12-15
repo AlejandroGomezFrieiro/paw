@@ -3,10 +3,10 @@ id: TASK-823
 title: >-
   Grays stay gray at 16 colours; text aligned around wide and combining
   characters
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T20:05:00Z'
 labels:
   - agent:builder
   - ui
@@ -24,8 +24,8 @@ Rest of AC2 of the visual hierarchy ticket. At 16 colours a faint gray on a gray
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A 16-colour golden of the dense song has no blue on gray
-- [ ] #2 Labels with wide characters and stacked marks stay aligned, proved by a golden
+- [x] #1 A 16-colour golden of the dense song has no blue on gray
+- [x] #2 Labels with wide characters and stacked marks stay aligned, proved by a golden
 <!-- AC:END -->
 
 ## Definition of Done
@@ -46,4 +46,8 @@ Rest of AC2 of the visual hierarchy ticket. At 16 colours a faint gray on a gray
 12-15 PO: TASK-388 (Done) fixed wide and emoji cells in the terminal writer and the Café case of TASK-766 AC10. This ticket is only what is left: a grapheme per cell in paw-scene and the gray rule at 16 colours. No duplicate.
 
 12-15 PO: start after TASK-821 is on main (colour and text width code, many test strings).
+
+12-15 builder: AC1 golden tests/screens/heads/dense_187_16.txt plus a check that no cell whose 24-bit color is a gray shows as blue 4 or 12 (fails with the rule taken out). AC2 golden tests/screens/heads/stacked_marks.txt (Thai, Hindi, decomposed Vietnamese, a mark after a wide character, an enclosing mark). Found and fixed: the terminal writer showed a part of an old frame after a failed write. Proposed ADRs 0180 (a cell holds a grapheme) and 0181 (a gray takes a gray at 16 colors). Reviewed: paw-gui makes no paw-scene Cell. Queued after 836.
+
+Merged. ADR 0180 and 0181 accepted; ADR 0173 point 3 and 08-concepts updated.
 <!-- SECTION:NOTES:END -->

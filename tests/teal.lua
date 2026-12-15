@@ -21,6 +21,35 @@ test("teal: the checker finds a type error", function()
   eq({ found[1].file, found[1].line, found[1].kind }, { file, 1, "error" }, "in its file, on its line")
 end)
 
+test("teal: a long check goes in batches, one tool process each, with the problems of one process", function()
+  local dir = T.scratch .. "/teal/batch"
+  local files = {}
+  write(dir .. "/lua/tb_base.tl", "local record Base\n  n: integer\nend\nreturn Base\n")
+  for i = 1, 5 do
+    local file = string.format("%s/tb_user%d.tl", dir, i)
+    local body = 'local type Base = require("tb_base")\nlocal b: Base = { n = 1 }\n'
+    if i % 2 == 1 then
+      body = body .. "local s: string = b.n\nreturn s\n"
+    else
+      body = body .. "return b\n"
+    end
+    write(file, body)
+    files[#files + 1] = file
+  end
+  local include = { dir .. "/lua" }
+  local function run(batch)
+    local before = paw.lang.stats.processes
+    local found = paw.lang.check(files, { include = include, batch = batch })
+    return found, paw.lang.stats.processes - before
+  end
+  local whole, whole_processes = run(100)
+  local split, split_processes = run(2)
+  eq(whole_processes, 1, "one process for the whole list")
+  eq(split_processes, 3, "five files in batches of two make three processes")
+  eq(#whole, 3, "the three files that have an error")
+  eq(split, whole, "the same problems, in the same order")
+end)
+
 test("teal: the Lua state of paw never holds the Teal compiler", function()
   local file = T.scratch .. "/teal/refused.tl"
   write(file, "local n: integer = 1\nreturn n\n")

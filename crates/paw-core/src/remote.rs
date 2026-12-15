@@ -121,7 +121,7 @@ pub(crate) fn runs(grid: &Grid, shown: Option<&Grid>) -> Vec<Value> {
             run = Some(Run { x, y, cell, text: String::new(), next: x });
         }
         if let Some(run) = &mut run {
-            run.text.push(cell.ch);
+            cell.push_text(&mut run.text);
             run.next = x + 1;
         }
     }

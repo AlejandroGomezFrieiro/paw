@@ -71,14 +71,19 @@ local function style_words(fg, bg, attrs)
   return table.concat(words, " ")
 end
 
--- The cells of one row: { char, style } for each character of the text.
+-- The cells of one row: { grapheme, style } for each cell of the text.
 -- `ui_frame_snapshot` gives each row as text and as the `Debug` text of its
 -- cells. The second half of a double-width character is a cell with `'\0'`
--- and no character in the text, so it is skipped.
+-- and no character in the text, so it is skipped. A combining mark in the
+-- text is of the cell of the character before it.
 local function row_cells(text, cells_debug)
   local chars = {}
   for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    chars[#chars + 1] = char
+    if #chars > 0 and #char > 1 and api.str_width(char) == 0 then
+      chars[#chars] = chars[#chars] .. char
+    else
+      chars[#chars + 1] = char
+    end
   end
   local out = {}
   for ch, fg, bg, attrs in cells_debug:gmatch("Cell { ch: '(.-)', fg: (.-), bg: (.-), attrs: (%d+) }") do
