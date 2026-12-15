@@ -4,7 +4,7 @@ title: Enter on a clip opens the piano roll in under 20 M instructions
 status: In Progress
 assignee: []
 created_date: '2026-12-12T21:46:00Z'
-updated_date: '2026-12-15T19:22:00Z'
+updated_date: '2026-12-15T22:21:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -45,4 +45,6 @@ From TASK-650 AC2 (12-12). Release keys bench: main 53.9 M, after TASK-650 38.9 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: start after TASK-762 is on main (both change the piano roll open and motion code).
+
+Report in: Enter 21.4 M (21.7/21.4/21.2) on the branch, main 31.2 M median; j 11.4 M, l 12.6 M; 0 render, clip_played, clip_list. AC1 (under 20 M) not met. Sent back: revert the global LuaJIT threshold change (843), measure again. Follow-ups 844 (Highlights hash), 845 (paw.limit.named calls).
 <!-- SECTION:NOTES:END -->
