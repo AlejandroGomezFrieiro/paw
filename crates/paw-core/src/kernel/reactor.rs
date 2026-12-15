@@ -614,12 +614,18 @@ impl<'a> Reactor<'a> {
     }
 
     /// Make it `client`'s turn: what happens next happens in its seat (the
-    /// instance's when it has none of its own).
+    /// instance's when it has none of its own). Lua takes what the commands
+    /// of the kernel left in the seat that it leaves, in that seat, so the
+    /// end of the turn in another seat has work in Lua.
     pub(crate) fn enter(&self, client: ClientId) {
         self.shared.screen.seat.set(client);
         let entered = &self.shared.seats.entered;
         if entered.get() == Some(client) {
             return;
+        }
+        let left = self.shared.view_state.borrow().seat();
+        if self.shared.keymap.borrow().seats.has_done(left) {
+            self.shared.turn_end.lua_ran();
         }
         match self.call::<()>(Entry::Seat, client) {
             Ok(()) => entered.set(Some(client)),

@@ -478,3 +478,24 @@ fn an_xrun_asks_for_a_frame_and_the_end_of_its_turn_in_lua_for_a_connection_that
     assert_eq!(kernel.shared.screen.redraws.get() - redraws, 1, "the xrun asks for one frame");
     assert_eq!(log.take(), ["close the turn"], "and the state goes to the connection in the same turn");
 }
+
+/// Lua takes what the commands of the kernel left in a seat when the
+/// kernel leaves that seat (`paw.seats.on_leave`): the end of the turn in
+/// the next seat has work in Lua, as it has for what is left in its own.
+#[test]
+fn what_the_kernel_left_in_the_seat_that_it_leaves_is_work_for_the_end_of_the_turn() {
+    let (_home, log, kernel) = fresh();
+    kernel
+        .lua
+        .load("paw.api.turn_heap(0, 2 ^ 52); paw._kernel.seat = function(s) paw.api.keymap_done_take(); paw.api.ui_seat(s) end")
+        .exec()
+        .unwrap();
+    let reactor = kernel.reactor();
+    reactor.enter(1);
+    reactor.end_turn();
+    log.take();
+    kernel.shared.keymap.borrow_mut().seats.done(1, crate::keymap::Done::default());
+    reactor.enter(0);
+    reactor.end_turn();
+    assert_eq!(log.take(), ["close the turn"], "the seat that was left had a command of the kernel to take");
+}
