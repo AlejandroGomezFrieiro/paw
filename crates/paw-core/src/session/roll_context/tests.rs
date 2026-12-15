@@ -124,6 +124,20 @@ fn a_context_with_its_known_key_is_not_given_again_until_a_context_clip_changes(
 }
 
 #[test]
+fn a_context_clip_shows_what_its_stack_plays() {
+    let mut song = song();
+    let asked = ask(&song);
+    let first = song.session.roll_context(&asked, None).expect("a context").expect("a new context");
+    let bass_clip = song.session.doc.project.part(song.bass).expect("the bass").clips[0].id;
+    let patch: crate::session::ClipPatch =
+        serde_json::from_value(json!({ "modifiers": [{ "kind": "transpose", "params": { "semitones": 2 } }] })).expect("a patch");
+    song.session.clip_patch(bass_clip, patch).expect("an edit");
+    song.session.flush();
+    let played = song.session.roll_context(&asked, Some(first.key)).expect("a context").expect("a new key");
+    assert_eq!(shown(&played).1, "62@2 72@2 38@1", "the bass plays C2 two semitones up");
+}
+
+#[test]
 fn a_part_takes_its_own_colour_else_the_colour_of_its_group_else_the_hue_of_its_place() {
     /// A part: its id, its group, its own colour and its role.
     type Made = (Id, Option<Id>, Option<&'static str>, Option<Role>);
