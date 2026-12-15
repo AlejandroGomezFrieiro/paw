@@ -104,6 +104,8 @@ mlua = { version = "0.12", features = ["luajit", "vendored"] }
 
 [dev-dependencies]
 insta.workspace = true
+# The clock of a test of the connections, which moves when every task waits.
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
 paw-test-support.workspace = true
 proptest.workspace = true

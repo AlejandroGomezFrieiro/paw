@@ -129,6 +129,15 @@ impl KernelSender {
     }
 }
 
+#[cfg(test)]
+impl KernelSender {
+    /// A sender to no kernel: for a test of a connection that asks the
+    /// kernel nothing.
+    pub(crate) fn to_nowhere() -> Self {
+        Self { tx: channel().0, bell: paw_engine::Bell::none() }
+    }
+}
+
 /// Something that shows the grid to a person.
 pub trait Frontend {
     fn present(&mut self, grid: &Grid, cursor: Option<(u16, u16)>) -> Result<()>;

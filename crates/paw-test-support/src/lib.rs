@@ -80,3 +80,17 @@ pub fn proptest_config() -> proptest::test_runner::Config {
     }
     config
 }
+
+/// Ask a running paw `code` through `eval` until `done` holds of the
+/// answer, and give that answer. Between two questions paw takes a turn of
+/// its loop (`paw.api.wait(20)`), on its own clock: the manual clock moves
+/// 20 ms. The stall guard of the test runner ends a wait that never ends.
+pub fn ask_until<T>(mut eval: impl FnMut(&str) -> T, code: &str, done: impl Fn(&T) -> bool) -> T {
+    loop {
+        let answer = eval(code);
+        if done(&answer) {
+            return answer;
+        }
+        eval("paw.api.wait(20)");
+    }
+}
