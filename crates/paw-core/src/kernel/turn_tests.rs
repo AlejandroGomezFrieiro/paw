@@ -71,8 +71,6 @@ pub(super) fn scratch_opts(home: &tempfile::TempDir) -> KernelOpts {
     }
 }
 
-/// A kernel of [`scratch_opts`], with the hooks of [`HOOKS`] and a
-/// [`Recording`] frontend.
 /// A kernel with the hooks of the tests, its home folder and its log.
 fn fresh() -> (tempfile::TempDir, Log, Kernel) {
     let home = tempfile::tempdir().unwrap();
@@ -81,6 +79,8 @@ fn fresh() -> (tempfile::TempDir, Log, Kernel) {
     (home, log, kernel)
 }
 
+/// A kernel of [`scratch_opts`], with the hooks of [`HOOKS`] and a
+/// [`Recording`] frontend.
 fn kernel(home: &tempfile::TempDir, log: &Log) -> Kernel {
     let mut kernel = Kernel::new(scratch_opts(home)).unwrap();
     let lua = Lua::new();

@@ -19,7 +19,6 @@ use crate::media::SourceHash;
 use crate::peaks::{self, Span, Summary};
 
 /// Decoded audio files, loaded once and shared between clips.
-#[derive(Default)]
 pub struct AudioCache {
     files: HashMap<PathBuf, Option<Arc<AudioData>>>,
     /// Overviews, and whether each is in the bake cache too.
@@ -174,7 +173,36 @@ pub(crate) struct PlayedKey {
     pub beats: (u64, u64),
 }
 
+#[cfg(test)]
+impl Default for AudioCache {
+    fn default() -> Self {
+        Self::new(1)
+    }
+}
+
 impl AudioCache {
+    /// An empty cache whose renders and decodes run `bakes` bakes on
+    /// threads at once (`Threads::bakes`), and two helpers.
+    pub(crate) fn new(bakes: usize) -> Self {
+        Self {
+            files: HashMap::new(),
+            summaries: HashMap::new(),
+            peaks: Recent::default(),
+            played: Recent::default(),
+            converted: HashMap::new(),
+            bakes: None,
+            store: None,
+            renders: crate::bake::scheduler::Scheduler::new(bakes, 2),
+            upkeep: crate::stretched::Upkeep::default(),
+            decodes: crate::bake::scheduler::Scheduler::new(bakes, 2),
+            long: HashMap::new(),
+            told: HashMap::new(),
+            corrections: Vec::new(),
+            apart: Apart::default(),
+            on_kernel: KernelWork::default(),
+        }
+    }
+
 
     /// A cache that keeps waveform overviews in `store` between runs.
     #[cfg(test)]

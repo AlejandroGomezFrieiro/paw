@@ -62,6 +62,31 @@ fn compiled(map: &Mapper) -> HashMap<*const MidiEv, usize> {
     pieces.map(|p| (p.as_ptr(), p.len())).collect()
 }
 
+/// A note edit in a clip of more pieces than one goes as an edit of the
+/// clips, and compiles only the piece of the note: two events a note, at
+/// most 511 notes a piece, and the controllers. The clip has 2000 events.
+#[test]
+fn a_note_edit_in_a_long_clip_compiles_only_its_piece() {
+    let before = project(0);
+    let mut after = before.clone();
+    let long = after.part_mut(1).unwrap().clips.iter_mut().find(|c| c.id == 99).unwrap();
+    let ClipContent::Midi { notes, .. } = &mut Arc::make_mut(long).content else { panic!("a MIDI clip") };
+    notes[500].pitch = 40;
+    let (mut old, mut fresh, mut kinds) = (HashMap::new(), 0, Vec::new());
+    Syncs::default().through(&[&before, &after], |map, sent| {
+        let now = compiled(map);
+        fresh = now.iter().filter(|(at, _)| !old.contains_key(*at)).map(|(_, len)| len).sum();
+        kinds = sent.iter().filter_map(|m| match m {
+            Msg::SetClips { .. } => Some("set"),
+            Msg::EditClips { .. } => Some("edit"),
+            _ => None,
+        }).collect();
+        old = now;
+    });
+    assert_eq!(kinds, ["edit"], "the note goes as an edit of the clips");
+    assert!(fresh <= 2 * 511 + 20, "{fresh} events compiled again");
+}
+
 /// An engine brought through each of `states` in turn, as a session
 /// syncs it, and the kinds of the messages of clips it was sent for the
 /// last.

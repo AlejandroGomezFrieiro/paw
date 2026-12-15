@@ -109,4 +109,21 @@ proptest! {
         };
         prop_assert_eq!(text(&files_of(&read.project, dir)), text(&files), "the same project gives the same bytes");
     }
+
+    /// Each part of the song has a folder in `parts/`, and a subproject has
+    /// `nests/Verse/` with its `nest.toml`, its master in `master/` and
+    /// each other part in a folder of `parts/`.
+    #[test]
+    fn each_part_has_a_folder_in_the_folder_of_its_place(project in project()) {
+        let files = files_of(&project, std::path::Path::new("/song"));
+        let heads = |under: &str| files.keys().filter(|path| {
+            path.strip_prefix(under).is_ok_and(|rest| rest.components().count() == 2 && rest.ends_with("part.json"))
+        }).count();
+        let in_nest = |nest: bool| project.parts.iter().filter(|part| part.nest.is_some() == nest).count();
+        prop_assert_eq!(heads("parts"), in_nest(false), "the parts of the song");
+        let nested = in_nest(true);
+        prop_assert_eq!(files.contains_key(std::path::Path::new("nests/Verse/nest.toml")), nested > 0);
+        prop_assert_eq!(files.contains_key(std::path::Path::new("nests/Verse/master/part.json")), nested > 0);
+        prop_assert_eq!(heads("nests/Verse/parts"), nested.saturating_sub(1), "the parts of the subproject");
+    }
 }

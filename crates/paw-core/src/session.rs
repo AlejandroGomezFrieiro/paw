@@ -478,7 +478,7 @@ impl Session {
                 watches: HashMap::new(),
             },
             host: device_host::DeviceHost::new(registry),
-            sounds: Default::default(),
+            sounds: sounds::Sounds::new(threads.bakes),
             clock: Default::default(),
             transport: Default::default(),
             play: Default::default(),
@@ -500,7 +500,6 @@ impl Session {
             audition: Default::default(),
             harmony: Default::default(),
         };
-        session.sounds.audio.renders = crate::bake::scheduler::Scheduler::new(threads.bakes, 2);
         session.doc.warnings.extend(session.engine.stream.info.warning.clone());
         session.send_settings();
         session.send_transport();

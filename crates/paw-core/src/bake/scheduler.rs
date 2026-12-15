@@ -418,14 +418,6 @@ pub(crate) struct Scheduler<K> {
     pub started: usize,
 }
 
-/// One bake on a thread and two helpers at once. The session gives the
-/// count of the machine (`Threads::bakes`).
-impl<K> Default for Scheduler<K> {
-    fn default() -> Self {
-        Self::new(1, 2)
-    }
-}
-
 impl<K> Scheduler<K> {
     /// At most `native` bakes on threads and `helpers` helper processes at once.
     pub(crate) fn new(native: usize, helpers: usize) -> Self {
