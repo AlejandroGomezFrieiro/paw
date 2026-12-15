@@ -17,5 +17,8 @@ thiserror.workspace = true
 # Shared memory objects for kitty's images.
 rustix = { version = "1", default-features = false, features = ["std", "shm"] }
 
+[dev-dependencies]
+insta.workspace = true
+
 [lints]
 workspace = true

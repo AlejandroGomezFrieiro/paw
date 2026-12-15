@@ -3557,6 +3557,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "flate2",
+ "insta",
  "paw-scene",
  "rustix 1.1.6",
  "serde_json",
@@ -3583,6 +3584,7 @@ name = "paw-test-support"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "proptest",
  "tempfile",
 ]
 

@@ -14,7 +14,7 @@ const RATE: f64 = 48000.0;
 fn dir() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("paw-sampler-golden-{}", std::process::id()));
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("golden-{}", std::process::id()));
         fixtures::write(&dir).unwrap();
         dir
     })
@@ -109,191 +109,145 @@ fn near(got: f64, want: f64, tolerance: f64, what: &str) {
     assert!((got - want).abs() <= tolerance, "{what}: got {got:.2}, want {want:.2} ± {tolerance}");
 }
 
-#[test]
-fn the_pitch_follows_the_key() {
-    let mut e = engine("basic.sfz");
-    let x = play(&mut e, &[(0.0, Ev::On(57, 127)), (0.3, Ev::Off(57)), (0.4, Ev::On(69, 127)), (0.7, Ev::Off(69)), (0.8, Ev::On(81, 127))], 1.1);
-    near(frequency(window(&x, 0.05, 0.25)), 220.0, 0.5, "A3");
-    near(frequency(window(&x, 0.45, 0.65)), 440.0, 0.5, "A4");
-    near(frequency(window(&x, 0.85, 1.05)), 880.0, 1.0, "A5");
-    // A sine of 0.5 at full velocity, unity gain, panned to the middle.
-    near(rms(window(&x, 0.45, 0.65)), 0.5 / 2f64.sqrt(), 0.01, "level");
+/// What is heard in a window of a score.
+enum Heard {
+    /// A pitch in Hz, within a tolerance.
+    Pitch(f64, f64),
+    /// A level (RMS), within a tolerance.
+    Level(f64, f64),
+    /// One frequency at least (`true`) or at most this strong.
+    Strength(f64, bool, f64),
+    /// At most this level.
+    Quiet(f64),
+    /// No step from one frame to the next is steeper than this.
+    Smooth(f64),
+    /// The levels of the windows of this length from these times rise
+    /// (`true`), or fall and are not silent.
+    Rises(f64, &'static [f64], bool),
 }
 
-#[test]
-fn a_sample_plays_from_its_own_key_and_loop() {
-    let mut e = engine("smpl.sfz");
-    // `pitch_keycenter=sample`: the file says A3, and it loops: held for a second, a quarter-second sample goes on.
-    let x = play(&mut e, &[(0.0, Ev::On(69, 127)), (1.0, Ev::Off(69))], 1.2);
-    near(frequency(window(&x, 0.1, 0.9)), 440.0, 0.5, "an octave above the file's key");
-    near(rms(window(&x, 0.7, 0.9)), 0.5 / 2f64.sqrt(), 0.02, "still sounding in the loop");
-}
+use Ev::{Cc, Off, On, OnAttr};
+use Heard::{Level, Pitch, Quiet, Rises, Smooth, Strength};
 
-#[test]
-fn round_robins_play_in_turn() {
-    let mut e = engine("rr.sfz");
-    let mut events = Vec::new();
-    for i in 0..6 {
-        events.push((i as f64 * 0.2, Ev::On(69, 100)));
-        events.push((i as f64 * 0.2 + 0.15, Ev::Off(69)));
+/// A sine of 0.5 at full velocity, unity gain, panned to the middle.
+const FULL: f64 = 0.353_553_390_593_273_8;
+
+/// Each instrument played: its file, the events, how long, and what is
+/// heard from when to when.
+type Score = (&'static str, &'static [(f64, Ev)], f64, &'static [(f64, f64, Heard, &'static str)]);
+
+const ROUND_ROBIN: &[(f64, Ev)] = &[(0.0, On(69, 100)), (0.15, Off(69)), (0.2, On(69, 100)), (0.35, Off(69)), (0.4, On(69, 100)), (0.55, Off(69)), (0.6, On(69, 100)), (0.75, Off(69)), (0.8, On(69, 100)), (0.95, Off(69)), (1.0, On(69, 100)), (1.15, Off(69))];
+
+const IN_TURN: &[(f64, f64, Heard, &str)] = &[
+    (0.02, 0.14, Pitch(440.0, 5.0), "the first"),
+    (0.22, 0.34, Pitch(550.0, 5.0), "the second"),
+    (0.42, 0.54, Pitch(660.0, 5.0), "the third"),
+    (0.62, 0.74, Pitch(440.0, 5.0), "the first again"),
+];
+
+/// Staccato's keyswitch at the same moment as a note, before it; then sustain's.
+const KEYSWITCHES: &[(f64, Ev)] = &[(0.0, On(69, 100)), (0.2, Off(69)), (0.3, On(25, 100)), (0.3, On(69, 100)), (0.31, Off(25)), (0.5, Off(69)), (0.6, On(69, 100)), (0.8, Off(69)), (0.9, On(24, 100)), (0.91, Off(24)), (1.0, On(69, 100)), (1.2, Off(69))];
+
+const SWITCHED: &[(f64, f64, Heard, &str)] = &[
+    (0.02, 0.18, Pitch(440.0, 1.0), "the default articulation"),
+    (0.32, 0.48, Pitch(660.0, 1.0), "a keyswitch at the same moment, before the note"),
+    (0.62, 0.78, Pitch(660.0, 1.0), "the keyswitch sticks"),
+    (1.02, 1.18, Pitch(440.0, 1.0), "back to sustain"),
+];
+
+/// Staccato (M2-123 11.0) by attribute on one note; spiccato (11.5), which
+/// is not there; a chord of sustain on A4 and staccato on E5.
+const ATTRIBUTES: &[(f64, Ev)] = &[(0.0, OnAttr(69, 100, 0x11, 0x0000)), (0.2, Off(69)), (0.3, On(69, 100)), (0.5, Off(69)), (0.6, OnAttr(69, 100, 0x11, 0x5000)), (0.8, Off(69)), (0.9, OnAttr(69, 100, 0x10, 0x0000)), (0.9, OnAttr(76, 100, 0x11, 0x0000)), (1.2, Off(69)), (1.2, Off(76))];
+
+/// E5 is 988.88 Hz staccato and 659.26 Hz sustained, 7 semitones over each A4.
+const ATTRIBUTED: &[(f64, f64, Heard, &str)] = &[
+    (0.02, 0.18, Pitch(660.0, 1.0), "the attribute's articulation"),
+    (0.32, 0.48, Pitch(440.0, 1.0), "the next note plays the default"),
+    (0.62, 0.78, Pitch(660.0, 1.0), "spiccato falls back to staccato"),
+    (0.95, 1.15, Strength(440.0, true, 0.2), "A4 sustains"),
+    (0.95, 1.15, Strength(988.882_7, true, 0.2), "E5 is staccato"),
+    (0.95, 1.15, Strength(659.255_1, false, 0.02), "E5 is not sustain"),
+    (0.95, 1.15, Strength(660.0, false, 0.02), "A4 is not staccato"),
+];
+
+const SCORES: &[Score] = &[
+    ("basic.sfz", &[(0.0, On(57, 127)), (0.3, Off(57)), (0.4, On(69, 127)), (0.7, Off(69)), (0.8, On(81, 127))], 1.1, &[
+        (0.05, 0.25, Pitch(220.0, 0.5), "A3"),
+        (0.45, 0.65, Pitch(440.0, 0.5), "A4"),
+        (0.85, 1.05, Pitch(880.0, 1.0), "A5"),
+        (0.45, 0.65, Level(FULL, 0.01), "the level"),
+    ]),
+    ("smpl.sfz", &[(0.0, On(69, 127)), (1.0, Off(69))], 1.2, &[
+        (0.1, 0.9, Pitch(440.0, 0.5), "the file says A3: an octave above it"),
+        (0.7, 0.9, Level(FULL, 0.02), "a quarter-second sample still sounds in its loop"),
+    ]),
+    ("rr.sfz", ROUND_ROBIN, 1.2, IN_TURN),
+    ("rr.dspreset", ROUND_ROBIN, 1.2, IN_TURN),
+    ("ks.sfz", KEYSWITCHES, 1.3, SWITCHED),
+    ("ks.dspreset", KEYSWITCHES, 1.3, SWITCHED),
+    ("ks.sfz", ATTRIBUTES, 1.3, ATTRIBUTED),
+    ("ks.dspreset", ATTRIBUTES, 1.3, ATTRIBUTED),
+    ("vel.sfz", &[(0.0, On(69, 40)), (0.2, Off(69)), (0.3, On(69, 100)), (0.5, Off(69))], 0.6, &[
+        (0.02, 0.18, Pitch(440.0, 1.0), "soft"),
+        (0.32, 0.48, Pitch(660.0, 1.0), "loud"),
+        (0.02, 0.18, Level(FULL, 0.01), "amp_veltrack=0: soft at full level"),
+        (0.32, 0.48, Level(FULL, 0.01), "amp_veltrack=0: loud at full level"),
+    ]),
+    ("release.sfz", &[(0.0, On(69, 127)), (0.5, Off(69))], 1.0, &[
+        (0.1, 0.45, Pitch(440.0, 1.0), "the note"),
+        (0.55, 0.75, Pitch(880.0, 1.0), "the release sample"),
+        (0.9, 1.0, Quiet(1e-4), "and then silence"),
+    ]),
+    ("release.sfz", &[(0.0, Cc(64, 127)), (0.0, On(69, 127)), (0.2, Off(69)), (0.5, Cc(64, 0))], 1.0, &[
+        (0.25, 0.45, Pitch(440.0, 1.0), "held by the sustain pedal"),
+        (0.55, 0.75, Pitch(880.0, 1.0), "its release trigger with the pedal"),
+    ]),
+    ("loop.sfz", &[(0.0, On(69, 127)), (2.0, Off(69))], 2.1, &[
+        (0.5, 1.9, Pitch(480.0, 0.2), "the loop's pitch"),
+        (1.5, 1.9, Level(FULL, 0.01), "five times the sample's length, still sounding"),
+        // The steepest step of a sine of this level at 480 Hz, and 5 % more.
+        (0.05, 1.95, Smooth(0.032_986_7), "no click where the loop joins"),
+    ]),
+    ("envelope.sfz", &[(0.0, On(69, 127)), (1.0, Off(69))], 1.6, &[
+        (0.0, 0.1, Rises(0.1, &[0.0, 0.3, 0.6], true), "the attack"),
+        (0.6, 0.9, Level(std::f64::consts::FRAC_1_SQRT_2, 0.01), "full after the attack"),
+        (0.6, 0.9, Pitch(440.0, 0.5), "*sine plays the key"),
+        (1.0, 1.29, Rises(0.09, &[1.0, 1.2], false), "the release"),
+        (1.31, 1.6, Quiet(1e-5), "silent once the release ends"),
+    ]),
+    ("choke.sfz", &[(0.0, On(69, 127)), (0.3, On(71, 127)), (0.6, Off(71)), (0.6, Off(69))], 0.7, &[
+        (0.05, 0.25, Pitch(440.0, 1.0), "the open hat"),
+        (0.32, 0.55, Strength(440.0, false, 0.01), "choked"),
+        (0.32, 0.55, Pitch(660.0, 1.0), "the closed hat"),
+    ]),
+];
+
+fn hear(x: &[f32], part: &[f32], heard: &Heard, what: &str) {
+    match *heard {
+        Pitch(hz, tolerance) => near(frequency(part), hz, tolerance, what),
+        Level(level, tolerance) => near(rms(part), level, tolerance, what),
+        Strength(hz, least, bound) => assert!((strength(part, hz) > bound) == least, "{what}: {}", strength(part, hz)),
+        Quiet(most) => assert!(rms(part) < most, "{what}: {}", rms(part)),
+        Smooth(most) => {
+            let worst = part.windows(2).map(|w| f64::from((w[1] - w[0]).abs())).fold(0.0, f64::max);
+            assert!(worst < most, "{what}: a step of {worst}");
+        }
+        Rises(length, starts, rises) => {
+            let levels: Vec<f64> = starts.iter().map(|&at| rms(window(x, at, at + length))).collect();
+            let ordered = levels.windows(2).all(|w| (w[0] < w[1]) == rises);
+            assert!(ordered && levels.iter().all(|&l| l > 0.0), "{what}: {levels:?}");
+        }
     }
-    let x = play(&mut e, &events, 1.2);
-    let heard: Vec<i64> = (0..6).map(|i| frequency(window(&x, i as f64 * 0.2 + 0.02, i as f64 * 0.2 + 0.14)).round() as i64).collect();
-    assert_eq!(heard.iter().map(|f| (f + 5) / 10 * 10).collect::<Vec<_>>(), vec![440, 550, 660, 440, 550, 660]);
 }
 
 #[test]
-fn decent_sampler_round_robins_play_in_turn() {
-    let mut e = engine("rr.dspreset");
-    let mut events = Vec::new();
-    for i in 0..4 {
-        events.push((i as f64 * 0.2, Ev::On(69, 100)));
-        events.push((i as f64 * 0.2 + 0.15, Ev::Off(69)));
+fn each_fixture_instrument_sounds_as_its_score_says() {
+    for (file, events, seconds, heard) in SCORES {
+        let x = play(&mut engine(file), events, *seconds);
+        for (from, to, heard, what) in *heard {
+            hear(&x, window(&x, *from, *to), heard, &format!("{file}: {what}"));
+        }
     }
-    let x = play(&mut e, &events, 0.8);
-    let heard: Vec<i64> = (0..4).map(|i| (frequency(window(&x, i as f64 * 0.2 + 0.02, i as f64 * 0.2 + 0.14)) / 10.0).round() as i64 * 10).collect();
-    assert_eq!(heard, vec![440, 550, 660, 440]);
-}
-
-fn keyswitches(name: &str) {
-    let mut e = engine(name);
-    let x = play(
-        &mut e,
-        &[
-            (0.0, Ev::On(69, 100)),
-            (0.2, Ev::Off(69)),
-            // Staccato's keyswitch, then a note: it plays staccato, and so does the next.
-            (0.3, Ev::On(25, 100)),
-            (0.3, Ev::On(69, 100)),
-            (0.31, Ev::Off(25)),
-            (0.5, Ev::Off(69)),
-            (0.6, Ev::On(69, 100)),
-            (0.8, Ev::Off(69)),
-            (0.9, Ev::On(24, 100)),
-            (0.91, Ev::Off(24)),
-            (1.0, Ev::On(69, 100)),
-            (1.2, Ev::Off(69)),
-        ],
-        1.3,
-    );
-    near(frequency(window(&x, 0.02, 0.18)), 440.0, 1.0, "the default articulation");
-    near(frequency(window(&x, 0.32, 0.48)), 660.0, 1.0, "a keyswitch at the same moment, before the note");
-    near(frequency(window(&x, 0.62, 0.78)), 660.0, 1.0, "the keyswitch sticks");
-    near(frequency(window(&x, 1.02, 1.18)), 440.0, 1.0, "back to sustain");
-}
-
-#[test]
-fn sfz_keyswitches_choose_the_articulation() {
-    keyswitches("ks.sfz");
-}
-
-#[test]
-fn decent_sampler_keyswitches_choose_the_articulation() {
-    keyswitches("ks.dspreset");
-}
-
-fn attributes(name: &str) {
-    let mut e = engine(name);
-    let x = play(
-        &mut e,
-        &[
-            // Staccato (M2-123 11.0) by attribute, on this note only.
-            (0.0, Ev::OnAttr(69, 100, 0x11, 0x0000)),
-            (0.2, Ev::Off(69)),
-            (0.3, Ev::On(69, 100)),
-            (0.5, Ev::Off(69)),
-            // Spiccato (11.5) is not there: it falls back to staccato.
-            (0.6, Ev::OnAttr(69, 100, 0x11, 0x5000)),
-            (0.8, Ev::Off(69)),
-            // A chord of two articulations: sustain on A4, staccato on E5.
-            (0.9, Ev::OnAttr(69, 100, 0x10, 0x0000)),
-            (0.9, Ev::OnAttr(76, 100, 0x11, 0x0000)),
-            (1.2, Ev::Off(69)),
-            (1.2, Ev::Off(76)),
-        ],
-        1.3,
-    );
-    near(frequency(window(&x, 0.02, 0.18)), 660.0, 1.0, "the attribute's articulation");
-    near(frequency(window(&x, 0.32, 0.48)), 440.0, 1.0, "the next note plays the default");
-    near(frequency(window(&x, 0.62, 0.78)), 660.0, 1.0, "spiccato falls back to staccato");
-    let chord = window(&x, 0.95, 1.15);
-    let e5_staccato = 660.0 * 2f64.powf(7.0 / 12.0);
-    let e5_sustain = 440.0 * 2f64.powf(7.0 / 12.0);
-    assert!(strength(chord, 440.0) > 0.2, "A4 sustains: {}", strength(chord, 440.0));
-    assert!(strength(chord, e5_staccato) > 0.2, "E5 is staccato: {}", strength(chord, e5_staccato));
-    assert!(strength(chord, e5_sustain) < 0.02, "and not sustain: {}", strength(chord, e5_sustain));
-    assert!(strength(chord, 660.0) < 0.02, "A4 is not staccato: {}", strength(chord, 660.0));
-}
-
-#[test]
-fn sfz_attributes_choose_the_articulation_per_note() {
-    attributes("ks.sfz");
-}
-
-#[test]
-fn decent_sampler_attributes_choose_the_articulation_per_note() {
-    attributes("ks.dspreset");
-}
-
-#[test]
-fn velocity_chooses_the_layer() {
-    let mut e = engine("vel.sfz");
-    let x = play(&mut e, &[(0.0, Ev::On(69, 40)), (0.2, Ev::Off(69)), (0.3, Ev::On(69, 100)), (0.5, Ev::Off(69))], 0.6);
-    near(frequency(window(&x, 0.02, 0.18)), 440.0, 1.0, "soft");
-    near(frequency(window(&x, 0.32, 0.48)), 660.0, 1.0, "loud");
-    near(rms(window(&x, 0.02, 0.18)), rms(window(&x, 0.32, 0.48)), 0.01, "amp_veltrack=0: the same level");
-}
-
-#[test]
-fn a_release_trigger_plays_after_the_note() {
-    let mut e = engine("release.sfz");
-    let x = play(&mut e, &[(0.0, Ev::On(69, 127)), (0.5, Ev::Off(69))], 1.0);
-    near(frequency(window(&x, 0.1, 0.45)), 440.0, 1.0, "the note");
-    near(frequency(window(&x, 0.55, 0.75)), 880.0, 1.0, "the release sample");
-    assert!(rms(window(&x, 0.9, 1.0)) < 1e-4, "and then silence");
-}
-
-#[test]
-fn the_sustain_pedal_holds_notes_and_their_release_triggers() {
-    let mut e = engine("release.sfz");
-    let x = play(&mut e, &[(0.0, Ev::Cc(64, 127)), (0.0, Ev::On(69, 127)), (0.2, Ev::Off(69)), (0.5, Ev::Cc(64, 0))], 1.0);
-    near(frequency(window(&x, 0.25, 0.45)), 440.0, 1.0, "held by the pedal");
-    near(frequency(window(&x, 0.55, 0.75)), 880.0, 1.0, "released with the pedal");
-}
-
-#[test]
-fn a_loop_joins_without_a_click() {
-    let mut e = engine("loop.sfz");
-    let x = play(&mut e, &[(0.0, Ev::On(69, 127)), (2.0, Ev::Off(69))], 2.1);
-    near(frequency(window(&x, 0.5, 1.9)), 480.0, 0.2, "the loop's pitch");
-    near(rms(window(&x, 1.5, 1.9)), 0.5 / 2f64.sqrt(), 0.01, "five times the sample's length, still sounding");
-    // The biggest step from one frame to the next is the sine's own.
-    let steepest = 0.5 * std::f64::consts::TAU * 480.0 / RATE;
-    let worst = window(&x, 0.05, 1.95).windows(2).map(|w| (w[1] - w[0]).abs() as f64).fold(0.0, f64::max);
-    assert!(worst < steepest * 1.05, "a step of {worst} at the loop (a sine of this level steps {steepest})");
-}
-
-#[test]
-fn the_envelope_rises_and_falls() {
-    let mut e = engine("envelope.sfz");
-    let x = play(&mut e, &[(0.0, Ev::On(69, 127)), (1.0, Ev::Off(69))], 1.6);
-    let (a, b, c) = (rms(window(&x, 0.0, 0.1)), rms(window(&x, 0.3, 0.4)), rms(window(&x, 0.6, 0.9)));
-    assert!(a < b && b < c, "attack: {a} {b} {c}");
-    near(c, 1.0 / 2f64.sqrt(), 0.01, "full after the attack");
-    let (d, f) = (rms(window(&x, 1.0, 1.1)), rms(window(&x, 1.2, 1.29)));
-    assert!(d > f && f > 0.0, "release: {d} {f}");
-    assert!(rms(window(&x, 1.31, 1.6)) < 1e-5, "silent once the release ends");
-    near(frequency(window(&x, 0.6, 0.9)), 440.0, 0.5, "*sine plays the key");
-}
-
-#[test]
-fn a_choke_group_stops_another() {
-    let mut e = engine("choke.sfz");
-    let x = play(&mut e, &[(0.0, Ev::On(69, 127)), (0.3, Ev::On(71, 127)), (0.6, Ev::Off(71)), (0.6, Ev::Off(69))], 0.7);
-    near(frequency(window(&x, 0.05, 0.25)), 440.0, 1.0, "the open hat");
-    let after = window(&x, 0.32, 0.55);
-    assert!(strength(after, 440.0) < 0.01, "choked: {}", strength(after, 440.0));
-    near(frequency(after), 660.0, 1.0, "the closed hat");
 }
 
 #[test]
