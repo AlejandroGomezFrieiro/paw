@@ -1,10 +1,10 @@
 ---
 id: TASK-829
 title: The kernel thread runs 50 % more instructions while the song plays since 12-14
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-15T02:26:00Z'
-updated_date: '2026-12-15T04:14:00Z'
+updated_date: '2026-12-15T06:03:00Z'
 labels:
   - agent:builder
   - performance
@@ -22,7 +22,7 @@ Found by the idle work (12-15): on the large song in the terminal, the kernel th
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The kernel thread on the large song while playing is back within 10 % of 28 M instructions/s, or the report names a cost that is worth it and the owner agrees
+- [x] #1 The kernel thread on the large song while playing is back within 10 % of 28 M instructions/s, or the report names a cost that is worth it and the owner agrees
 <!-- AC:END -->
 
 ## Definition of Done
@@ -36,3 +36,9 @@ Found by the idle work (12-15): on the large song in the terminal, the kernel th
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged. Kernel thread on the large song while it plays: 28.05-28.20 M instructions/s (main before 41.7-42.5, 473cd9c 28.6-28.8; 3 runs each). Cause: Highlights::get made the depth form on each call, and a per-frame pass over all cells. ADR 0176 accepted. Follow-up TASK-832.
+<!-- SECTION:NOTES:END -->
