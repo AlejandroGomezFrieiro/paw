@@ -15,7 +15,7 @@
 {3:    }{28:▌}{3: Master   }{4:│}
 {3:    }{28:▌}{3: }{29:▀▀▀▀}{3:     }{4:│}
 {16: NOR }{3: }{28:■}{2: 1.1.00}{22: │ }{3:120 bpm 4/4                                 }{30:● }{31:untitled}{3: }
-{1: }{30:Space Space}{28: play}{22: · }{30:o}{28: part}{22: · }{30:a}{28: device}{22: · }{30:?}{28: keys}{1:       }{28::help arrange-view}{1: }
+{1: }{30:<Space><Space>}{28: play}{22: · }{30:o}{28: part}{22: · }{30:a}{28: device}{22: · }{30:?}{28: keys}{1:    }{28::help arrange-view}{1: }
 --
 0: fg=default bg=default
 1: fg=#565d6d bg=#16191f
