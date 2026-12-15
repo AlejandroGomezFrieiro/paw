@@ -599,6 +599,7 @@ local record api
    roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
    roll_delete: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
    roll_inside_each: function(region: types.NoteRegion, notes: {types.NoteAt}, clip?: integer, only?: {types.ChosenNotes}): {boolean}
+   roll_move: function(window: integer, ask: types.RollMove): boolean
    roll_moved: function(window: integer, moved: types.RollMoved): types.RollPainted
    roll_notes: function(clip: types.RollClip, region: types.NoteRegion, only?: {types.ChosenNotes}): {types.Note}, {integer}
    roll_paint: function(window: types.RollPaint, live: boolean): types.RollPainted

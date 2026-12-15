@@ -1,11 +1,13 @@
-//! The motions of the piano roll that the kernel runs for a key with no
-//! call into Lua: `j` `k` over the rows of the pitch map, `h` `l` over
-//! the lines of the note grid, and an octave down or up. Each does what
-//! its command in runtime/lua/paw/defaults/keys.lua does
-//! (`view:move_row`, `view:move_time`, `view:move_pitch` of the roll).
-//! The region of the notes that an operator of the roll acts on, after its
-//! own key again or one of these motions, is here too ([`aim`]): the
-//! region and the cursor that `paw.keymap` gives an operator of Lua.
+//! The one rule of the moves of the cursor of the piano roll
+//! ([`RollStep`]): rows of the pitch map, lines of the note grid,
+//! semitones and ticks. The kernel runs it for `j` `k` `h` `l` and an
+//! octave with no call into Lua, and the commands of Lua (`view:move_row`,
+//! `view:move_time`, `view:move_pitch`, `view:to_pitch` and
+//! `view:set_tick` of the roll) run it through `paw.api.roll_move`. Lua
+//! walks a grid of seconds or frames itself, then moves by ticks. The region of the notes that an operator of the roll
+//! acts on, after its own key again or one of these motions, is here too
+//! ([`aim`]): the kernel gives it to a built-in operator and to an
+//! operator of Lua.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -68,11 +70,34 @@ pub(crate) struct RollMoved {
     pub sounds: Option<i64>,
 }
 
+/// What a move of the roll counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RollUnit {
+    /// The rows of the pitch map: a gap row of folded pitches is one row.
+    Rows,
+    /// The lines of the note grid.
+    Lines,
+    /// Semitones.
+    Pitches,
+    /// Ticks of the song: a move to an exact place in time.
+    Ticks,
+}
+
+/// A move of the cursor of the roll: `by` units up or later, or down or
+/// earlier when `by` is below 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct RollStep {
+    pub over: RollUnit,
+    pub by: i64,
+}
+
 /// The ticks of the song that the cursor can reach: the stretch of the
-/// clips edited. None with no clip open.
-fn bounds(map: &PitchMap) -> Option<(i64, i64)> {
+/// clips edited, or `span` (in beats from the start of the active clip)
+/// when it is given. None with no clip open.
+pub(crate) fn roll_bounds(map: &PitchMap, span: Option<(f64, f64)>) -> Option<(i64, i64)> {
     let origin = tick_of(map.clips.first()?.start);
-    let (lo, hi) = map.span()?;
+    let (lo, hi) = span.or_else(|| map.span())?;
     Some((origin + tick_of(lo), origin + tick_of(hi)))
 }
 
@@ -91,25 +116,50 @@ fn walk(grid: &NoteGrid, from: i64, later: bool, count: u32) -> i64 {
 }
 
 impl RollMotion {
-    /// Run the motion `count` times (once with no count) from the state
-    /// `roll` of a window with the pitch map `map`. None when the kernel
-    /// cannot run it: no clip is open, or Lua walks the grid.
-    pub(crate) fn run(self, count: Option<u32>, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> Option<RollMoved> {
-        let (lo, hi) = bounds(map)?;
+    /// The move of the motion `count` times (once with no count).
+    pub(crate) fn step(self, count: Option<u32>) -> RollStep {
         let n = i64::from(count.unwrap_or(1));
-        let pitch = match self {
-            Self::Lines { later } => {
-                let grid = native.grid.as_ref().filter(|grid| grid.is_valid())?;
-                let at = walk(grid, roll.tick, later, count.unwrap_or(1));
-                let cursor = RollCursor { pitch: roll.pitch, tick: at.clamp(lo, hi), want: at };
-                return Some(RollMoved { cursor, sounds: None });
+        let (over, by) = match self {
+            Self::Rows { up } => (RollUnit::Rows, if up { n } else { -n }),
+            Self::Lines { later } => (RollUnit::Lines, if later { n } else { -n }),
+            Self::Octave { up } => (RollUnit::Pitches, if up { 12 * n } else { -12 * n }),
+        };
+        RollStep { over, by }
+    }
+
+    /// Run the motion `count` times from the state `roll` of a window with
+    /// the pitch map `map`. None when the kernel cannot run it: no clip is
+    /// open, or Lua walks the grid.
+    pub(crate) fn run(self, count: Option<u32>, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> Option<RollMoved> {
+        self.step(count).run(roll, map, native.grid.as_ref(), roll_bounds(map, None)?)
+    }
+}
+
+impl RollStep {
+    /// Move the cursor of `roll` in a window with the pitch map `map` and
+    /// the note grid `grid`, kept in the ticks `lo` to `hi`. None when
+    /// the move goes over lines and the kernel cannot walk `grid` (none,
+    /// or a grid of seconds or frames): then Lua walks it.
+    pub(crate) fn run(self, roll: &RollWindow, map: &PitchMap, grid: Option<&NoteGrid>, (lo, hi): (i64, i64)) -> Option<RollMoved> {
+        let pitch = match self.over {
+            RollUnit::Lines => {
+                let grid = grid.filter(|grid| grid.is_valid())?;
+                let lines = u32::try_from(self.by.unsigned_abs()).unwrap_or(u32::MAX);
+                return Some(to_tick(roll, (lo, hi), walk(grid, roll.tick, self.by > 0, lines)));
             }
-            Self::Rows { up } if map.folded() => map.moved(roll.pitch, if up { -n } else { n }),
-            Self::Rows { up } => roll.pitch + if up { n } else { -n },
-            Self::Octave { up } => roll.pitch + if up { 12 * n } else { -12 * n },
+            RollUnit::Ticks => return Some(to_tick(roll, (lo, hi), roll.tick.saturating_add(self.by))),
+            RollUnit::Rows if map.folded() => map.moved(roll.pitch, self.by.saturating_neg()),
+            RollUnit::Rows | RollUnit::Pitches => roll.pitch.saturating_add(self.by),
         };
         Some(to_pitch(roll, (lo, hi), pitch))
     }
+}
+
+/// The cursor of `roll` at the tick `at`, kept in the ticks `lo` to `hi`.
+/// It wants `at`, also when the bounds stop it before (paw/motion.tl,
+/// rule 3).
+fn to_tick(roll: &RollWindow, (lo, hi): (i64, i64), at: i64) -> RollMoved {
+    RollMoved { cursor: RollCursor { pitch: roll.pitch, tick: at.clamp(lo, hi), want: at }, sounds: None }
 }
 
 /// The cursor of `roll` on `pitch`, kept in the MIDI range, at the tick
@@ -125,7 +175,7 @@ fn to_pitch(roll: &RollWindow, (lo, hi): (i64, i64), pitch: i64) -> RollMoved {
 /// the roll moves it after a transpose of the note under it. None with no
 /// clip open.
 pub(crate) fn pitch_moved(roll: &RollWindow, map: &PitchMap, by: i64) -> Option<RollMoved> {
-    Some(to_pitch(roll, bounds(map)?, roll.pitch.saturating_add(by)))
+    RollStep { over: RollUnit::Pitches, by }.run(roll, map, None, roll_bounds(map, None)?)
 }
 
 /// What gives the region of an operator of the roll.
@@ -166,7 +216,7 @@ pub(crate) enum Aimed {
 /// cursor. After a motion the cursor goes to the highest pitch of whole
 /// pitches at its beat, else to the start of the stretch of time.
 pub(crate) fn aim(target: RollTarget, count: Option<u32>, roll: &RollWindow, map: &PitchMap, native: &RollNative) -> Aimed {
-    let (Some(active), Some((lo, hi))) = (map.clips.first(), bounds(map)) else { return Aimed::Lua };
+    let (Some(active), Some((lo, hi))) = (map.clips.first(), roll_bounds(map, None)) else { return Aimed::Lua };
     let origin = tick_of(active.start);
     let col = beat_of(roll.tick - origin);
     let (motion, linewise) = match target {
@@ -203,7 +253,7 @@ fn place(origin: i64, (lo, hi): (i64, i64), pitch: i64, beat: f64) -> RollCursor
 /// open.
 pub(crate) fn roll_cursor_at(map: &PitchMap, pitch: i64, beat: f64) -> Option<RollCursor> {
     let origin = tick_of(map.clips.first()?.start);
-    Some(place(origin, bounds(map)?, pitch, beat))
+    Some(place(origin, roll_bounds(map, None)?, pitch, beat))
 }
 
 /// The region of the shape `kind` from pitch `r0` up to pitch `r1`, over

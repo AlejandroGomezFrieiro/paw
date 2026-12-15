@@ -145,7 +145,7 @@ A key that you map to the name of one of these commands, as in `paw.keymap.set("
 
 In the mixer, the built-in actions are `mixer.down` and `mixer.up` (`j` and `k`, a row down or up the strip of the cursor) and `mixer.right` and `mixer.left` (`l` and `h`, the next or the previous strip). They run in the kernel in normal mode while no strip of a lane shows, and each other key of the mixer runs in Lua.
 
-In the piano roll, only its own built-in actions run in the kernel, and `h` or `l` runs in Lua when the note grid is a grid of frames or of seconds. Else the key runs in Lua, as before. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
+In the piano roll, only its own built-in actions run in the kernel, and `h` or `l` runs in Lua when the note grid is a grid of frames or of seconds. Else the key runs in Lua, as before. When Lua runs one of these commands, in visual mode or in a window with a scope, the cursor moves by the same rule as in the kernel, and only a grid of frames or of seconds has its own walk in Lua. A key that you map to a function always runs in Lua, also when the function calls `paw.action.run`.
 
 ### Operators and text objects
 
@@ -157,7 +157,7 @@ With `action = "operator.delete"`, `action = "operator.yank"` or `action = "oper
 
 A key that you map to the command `undo` or `redo` runs in the kernel in the arrange view and in the piano roll, with its count, and says what it undid or redid. It runs in Lua while a handler listens for `undo` or `redo`. As with the other keys that run in the kernel, no `command.pre` or `command.post` event comes for it.
 
-In the piano roll, an operator with `action = "operator.delete"` or `action = "operator.yank"` does the work of `d` or `y` on notes in the kernel, when its own key follows it (`dd`, `3dd`) or a move of the roll does (`dj`, `yl`, `d<C-d>`). The notes go to the register, and a delete is one undo step that `.` does again.
+In the piano roll, an operator with `action = "operator.delete"` or `action = "operator.yank"` does the work of `d` or `y` on notes in the kernel, when its own key follows it (`dd`, `3dd`) or a move of the roll does (`dj`, `yl`, `d<C-d>`). The notes go to the register, and a delete is one undo step that `.` does again. Another operator, `c` too, gets its region from the kernel after its own key or a move of the roll (`cl`, `c2j`), and runs one time in Lua with it, as in the arrange view.
 
 With `action = "object.note"` or `action = "object.note_around"`, a text object is the note object `in` or `an` of the roll, and `din`, `yan` and `2din` run in the kernel too. A key with `action = "edit.delete_note"` (`x`), `action = "edit.paste"` (`p`) or `action = "edit.paste_before"` (`P`) does its work in the kernel, with a count and a register.
 

@@ -3,10 +3,10 @@ id: TASK-791
 title: >-
   The exit bounds its wait for a safety copy in flight, and the panic copy turns
   the generations
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T18:09:00Z'
-updated_date: '2026-12-15T01:02:00Z'
+updated_date: '2026-12-15T07:51:00Z'
 labels:
   - agent:worker
   - safety

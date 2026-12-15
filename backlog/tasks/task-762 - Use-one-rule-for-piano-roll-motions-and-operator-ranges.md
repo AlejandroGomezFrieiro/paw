@@ -1,10 +1,10 @@
 ---
 id: TASK-762
 title: Use one rule for piano roll motions and operator ranges
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-15T06:14:00Z'
+updated_date: '2026-12-15T08:05:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -31,9 +31,9 @@ Start with the duplicated row, pitch and time motions. Make the kernel calculate
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Inventory the duplicate decisions. Remove the second calculation for built in beat grids. A Lua command and a direct key call the same calculation. Keep the documented fallback for seconds and frames.
-- [ ] #2 Compare h j k l, counts, folded pitches, visual ranges, a remapped operator and Esc at both edges. Check cursor, sound preview, events, registers, dot and one undo per edit.
-- [ ] #3 Keep native movement free of Lua calls. Report both paths against the key baseline and list the next duplicate by measured cost or demonstrated divergence.
+- [x] #1 Inventory the duplicate decisions. Remove the second calculation for built in beat grids. A Lua command and a direct key call the same calculation. Keep the documented fallback for seconds and frames.
+- [x] #2 Compare h j k l, counts, folded pitches, visual ranges, a remapped operator and Esc at both edges. Check cursor, sound preview, events, registers, dot and one undo per edit.
+- [x] #3 Keep native movement free of Lua calls. Report both paths against the key baseline and list the next duplicate by measured cost or demonstrated divergence.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -47,3 +47,9 @@ Start with the duplicated row, pitch and time motions. Make the kernel calculate
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged (a2fd147). One move rule in the kernel (RollStep); keys and Lua commands call it through paw.api.roll_move; Lua walks only seconds and frames. Lua operators in the roll get the region of keymap::aim. Fix: paw.roll_clips.add wrote the list of edited clips in place. tests/kernel_calls.lua runs 18 motion rows and 10 operator rows through both paths. Native j and l make no Lua call; gsj takes one turn (22.6 M against 24.0 M, dev build). ADR 0177 accepted.
+<!-- SECTION:NOTES:END -->

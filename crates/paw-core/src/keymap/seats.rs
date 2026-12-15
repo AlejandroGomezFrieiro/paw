@@ -521,11 +521,12 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
 }
 
 /// True when the kernel takes `binding` in the piano roll in the mode
-/// `mode` as it does in the arrange view: an operator on notes and a
-/// built-in edit (`x`, `p`, `P`) in normal mode, and a command of the
-/// registers (`q`, `@`, `.`).
+/// `mode` as it does in the arrange view: an operator and a built-in edit
+/// (`x`, `p`, `P`) in normal mode, and a command of the registers (`q`,
+/// `@`, `.`). The kernel runs `d` and `y` on notes, and gives each other
+/// operator its region in Lua.
 fn takes_in_roll(binding: &Binding, mode: Mode) -> bool {
-    let normal = mode == Mode::Normal && (binding.operator().is_some_and(Operator::edits_notes) || binding.edit().is_some());
+    let normal = mode == Mode::Normal && (binding.grammar == Grammar::Operator || binding.edit().is_some());
     normal || binding.register_command().is_some()
 }
 

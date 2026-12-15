@@ -2477,6 +2477,117 @@ test("a second motion before the end of the first pitch stops both pitches", fun
   T.until_(function() return T.level(keys) < 0.005 end, "both pitches to stop")
 end)
 
+--- The motions of the roll from the cursor on `pitch` at `beat` of the
+--- clip (wanting `want`): the pitch, the beat and the wanted beat after
+--- the keys, whether a pitch sounds, and the calls of `key` on the
+--- kernel's path. Each row also runs through Lua (`T.keys`), which must
+--- give the same cursor and sound.
+for _, row in ipairs({
+  { "l", { 60, 1, 1, false } },
+  { "h", beat = 2, { 60, 1, 1, false } },
+  { "j", { 59, 0, 0, true } },
+  { "k", { 61, 0, 0, true } },
+  { "3j", { 57, 0, 0, true } },
+  { "3l", { 60, 3, 3, false } },
+  { "9l", { 60, 4, 9, false }, what = "9l stops at the end of the clips and wants the ninth line" },
+  { "h", { 60, 0, -1, false }, what = "h at the start of the clip stays and wants the line before" },
+  { "l", beat = 4, { 60, 4, 5, false }, what = "l at the end of the clips stays and wants the next line" },
+  { "k", pitch = 127, { 127, 0, 0, false }, what = "k on the top pitch stays and sounds nothing" },
+  { "j", pitch = 0, { 0, 0, 0, false }, what = "j on the lowest pitch stays and sounds nothing" },
+  { "j", want = 9, beat = 1, { 59, 4, 9, true }, what = "j goes back to the tick that the cursor wants" },
+  { "j", folded = 72, { 48, 0, 0, true }, what = "j over the folds goes to the next row that shows" },
+  { "2k", folded = 48, { 72, 0, 0, true }, what = "2k over the folds stops at the top row that shows" },
+  { "<C-d>", { 48, 0, 0, true } },
+  { "2<C-u>", { 84, 0, 0, true } },
+  { "3<Esc>j", { 59, 0, 0, true }, what = "Esc drops the count" },
+  { "l", grid = "500ms", { 60, 1, 1, false }, calls = 1, what = "l on a grid of seconds, which Lua walks" },
+}) do
+  local what = row.what or row[1]
+  test("a motion of the piano roll moves and sounds the same through Lua and the kernel: " .. what, function()
+    local TPQ = paw.timegrid.TPQ
+    local function ready()
+      local roll = roll_on_riff()
+      if row.grid then paw.opt.note_grid = row.grid end
+      if row.folded then
+        local RW = require("paw.roll_window")
+        RW.set_folds(RW.window(), require("paw.roll_rows").close_all({ [72] = true, [48] = true }))
+      end
+      roll.pitch = row.folded or row.pitch or 60
+      roll.tick = (4 + (row.beat or 0)) * TPQ
+      roll.want = (4 + (row.want or row.beat or 0)) * TPQ
+      T.advance(2000)
+      return roll
+    end
+    local function after(roll) return { roll.pitch, roll.tick / TPQ - 4, roll.want / TPQ - 4, api.ui_active() } end
+    local roll = ready()
+    T.keys(row[1])
+    eq(after(roll), row[2], what .. ": through Lua")
+    roll = ready()
+    local calls = T.input(row[1])
+    eq(after(roll), row[2], what .. ": through the kernel")
+    eq(calls.key, row.calls or 0, what .. ": the calls of key")
+  end)
+end
+
+--- An operator of Lua in the piano roll: it gives its region, its counts
+--- and the cursor when it runs, and adds a note at the top pitch, so that
+--- `.` does it again.
+local function lua_operator(got)
+  paw.keymap.operator("gs", function(sel, ctx)
+    local region = sel.members[1].region
+    local roll = paw.ui.views:get("pianoroll")
+    paw.parts()[1]:clips()[1]:add_note({ pitch = 127, start = 0, length = 1 })
+    got[#got + 1] = {
+      region.kind,
+      region.r0,
+      region.r1,
+      region.c0,
+      region.c1,
+      ctx.count,
+      roll.pitch,
+      roll.tick / paw.timegrid.TPQ - 4,
+    }
+  end, { view = "pianoroll", desc = "Show the region" })
+  T.after(function()
+    paw.keymap.del("gs", { view = "pianoroll" })
+    paw.keymap.del("gs", { mode = "x", view = "pianoroll" })
+  end)
+end
+
+for _, row in ipairs({
+  { "gsj", { { "line", 59, 60, 1, 1, nil, 60, 1 } } },
+  { "gs2k", { { "line", 60, 62, 1, 1, 2, 62, 1 } } },
+  { "2gsk", { { "line", 60, 62, 1, 1, 2, 62, 1 } } },
+  { "gss", { { "line", 60, 60, 1, 1, 1, 60, 1 } } },
+  { "gsl", { { "char", 60, 60, 1, 2, nil, 60, 1 } } },
+  { "gs2h", { { "char", 60, 60, 0, 1, 2, 60, 0 } } },
+  { "gs<C-d>", { { "line", 48, 60, 1, 1, nil, 60, 1 } } },
+  { "gsj.", { { "line", 59, 60, 1, 1, nil, 60, 1 }, { "line", 59, 60, 1, 1, nil, 60, 1 } } },
+  { "2gss", { { "line", 59, 60, 1, 1, 2, 60, 1 } } },
+  { "gsh", {}, beat = 0, what = "gsh at the start of the clip runs nothing" },
+}) do
+  local what = row.what or row[1]
+  test("an operator of Lua in the piano roll gets the region of the kernel: " .. what, function()
+    local TPQ = paw.timegrid.TPQ
+    local got
+    local function ready()
+      local roll = roll_on_riff()
+      got = {}
+      lua_operator(got)
+      roll.tick = (4 + (row.beat or 1)) * TPQ
+      roll.want = roll.tick
+      return roll
+    end
+    ready()
+    T.keys(row[1])
+    eq(got, row[2], what .. ": through Lua")
+    ready()
+    local calls = T.input(row[1])
+    eq(got, row[2], what .. ": through the kernel")
+    eq({ calls.key, calls.operator or 0, calls.replay or 0 }, row.calls or { 0, #row[2], 0 }, what .. ": the calls")
+  end)
+end
+
 test("Enter on a clip opens the piano roll with its context and no call of clip_played or clip_list", function()
   T.start({
     parts = {
@@ -2597,6 +2708,12 @@ for _, row in ipairs({
   { "3dl" },
   { "dh", beat = 1 },
   { "dh", what = "at the start of the clip, on nothing", undo = false },
+  { "dl", what = "at the end of the clips, on nothing", beat = 4, undo = false },
+  { "d<Esc>", what = "Esc after d at the start of the clip", undo = false },
+  { "d<Esc>", what = "Esc after d at the end of the clips", beat = 4, undo = false },
+  { "2d<Esc>j", what = "Esc drops the operator and its count", undo = false },
+  { "cl<Esc>", what = "c, an operator of Lua, on the region of the kernel", undo = true, calls = { 1, 1, 0 } },
+  { "c2j<Esc>", undo = true, calls = { 1, 1, 0 } },
   { "d<C-d>" },
   { "yy" },
   { "2yy", pitch = 62, beat = 1 },
@@ -2661,7 +2778,7 @@ for _, row in ipairs({
     T.keys(keys)
     local lua = roll_after(roll, row.register)
     local lua_undo
-    if row.undo ~= false and keys:find("[dxpP]") then
+    if row.undo or (row.undo ~= false and keys:find("[dxpP]")) then
       T.keys("u")
       lua_undo = paw.messages.last_text.info
     end
@@ -2675,7 +2792,7 @@ for _, row in ipairs({
       row.calls or { 0, 0, 0 },
       what .. ": the calls of key, operator and replay into Lua"
     )
-    if row.undo ~= false and keys:find("[dxpP]") then
+    if row.undo or (row.undo ~= false and keys:find("[dxpP]")) then
       T.input("u")
       eq(
         { roll_after(roll).notes, paw.messages.last_text.info },

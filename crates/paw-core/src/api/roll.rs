@@ -10,20 +10,20 @@ use std::rc::Rc;
 
 use mlua::{Lua, LuaSerdeExt};
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Native, Object, Operator, Repeat, RollMotion, RollNative, RollTarget, Said, Target, Typing};
+use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Native, NoteGrid, Object, Operator, Region, RegionKind, Repeat, RollMotion, RollNative, RollStep, RollTarget, Said, Target, Typing};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
 use crate::model::Note;
-use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteSpot, NoteValue, RollClip, RollContext, RollPasteSpot, VoiceNote};
+use crate::session::{Chosen, ChosenNotes, ContextAsk, Edited, Held, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollContext, RollPasteSpot, VoiceNote};
 use crate::view_state::{AutoName, AutoPlace, Look, RollCursor, RollWindow, WindowId, beat_of, tick_of};
 
 use super::Shared;
 use super::{LuaResult, to_lua};
 use super::arrange::{NoticeOut, said};
-use super::keymap::Operation;
+use super::keymap::{Operate, Operation};
 use super::typed::{Data, Many, Raw};
 
 /// The pitch map of the window `window` of the roll in the seat whose turn
@@ -47,31 +47,71 @@ pub(super) fn read(sh: &Shared, window: WindowId) -> PitchRead {
 /// How long a pitch that a motion of the roll reaches sounds.
 const AUDITION_MS: f64 = 180.0;
 
+/// The stretch of a window of the roll that its scope cuts, in beats from
+/// the start of the active clip (`paw.roll_clips.span`).
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[schemars(rename = "RollSpan")]
+pub(crate) struct RollSpan {
+    pub from: f64,
+    pub to: f64,
+}
+
+/// A move of the cursor of a window of the roll that a command of Lua
+/// asks for (`paw.api.roll_move`): what the key of a motion gives the
+/// kernel at the end of a turn, and the stretch that a scope cuts.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[schemars(rename = "RollMove")]
+pub(crate) struct MoveAsk {
+    pub step: RollStep,
+    /// The note grid of the window, or none when it is of seconds or frames.
+    #[serde(default)]
+    pub grid: Option<NoteGrid>,
+    /// The stretch that the cursor can reach when the scope of the window
+    /// cuts the clips edited, else none.
+    #[serde(default)]
+    pub span: Option<RollSpan>,
+    /// The velocity of a new pitch that sounds, or none for no sound.
+    #[serde(default)]
+    pub velocity: Option<f64>,
+}
+
+/// Move the cursor of the window `window` of the roll as `ask` says: the
+/// one rule of [`RollStep::run`] for a key of the kernel and for a command
+/// of Lua. A new pitch sounds on the part of the clip under the cursor
+/// when `ask` gives a velocity. Gives false when the kernel cannot move
+/// it: no clip is open, or the move goes over lines of a grid that only
+/// Lua walks.
+fn move_cursor(sh: &Shared, window: WindowId, ask: &MoveAsk) -> bool {
+    let map: Rc<PitchMap> = read(sh, window).map;
+    let span = ask.span.map(|span| (span.from, span.to));
+    let Some(bounds) = crate::keymap::roll_bounds(&map, span) else { return false };
+    let Some(moved) = ask.step.run(sh.view_state.borrow().roll(window), &map, ask.grid.as_ref(), bounds) else { return false };
+    if let (Some(pitch), Some(velocity)) = (moved.sounds, ask.velocity) {
+        let origin = map.clips.first().map_or(0.0, |clip| clip.start);
+        let beat = beat_of(moved.cursor.tick) - origin;
+        if let Some(clip) = map.target(beat) {
+            audition(sh, clip.part, pitch, velocity);
+        }
+    }
+    sh.view_state.borrow_mut().set_roll_cursor(window, moved.cursor);
+    true
+}
+
 /// Run the motion of the roll `motion` `count` times in the window of the
-/// roll that `native` describes. A new pitch sounds on the part of the
-/// clip under the cursor, and Lua moves the other windows on the clip at
-/// the end of the turn. Gives false when the kernel cannot run it:
-/// `native` is no roll, visual mode is on, no clip is open, or Lua walks
-/// the note grid.
+/// roll that `native` describes ([`move_cursor`]). Lua moves the other
+/// windows on the clip at the end of the turn. Gives false when the kernel
+/// cannot run it: `native` is no roll, visual mode is on, no clip is open,
+/// or Lua walks the note grid.
 pub(crate) fn run(sh: &Shared, motion: RollMotion, count: Option<u32>, native: &Native) -> bool {
     let Some(roll) = native.roll.as_ref() else { return false };
     if sh.view_state.borrow().mode() != Mode::Normal {
         return false;
     }
-    let map: Rc<PitchMap> = read(sh, native.window).map;
-    let Some(moved) = motion.run(count, sh.view_state.borrow().roll(native.window), &map, roll) else { return false };
-    if let Some(pitch) = moved.sounds {
-        let origin = map.clips.first().map_or(0.0, |clip| clip.start);
-        let beat = beat_of(moved.cursor.tick) - origin;
-        if let Some(clip) = map.target(beat) {
-            audition(sh, clip.part, pitch, roll.velocity);
-        }
+    let ask = MoveAsk { step: motion.step(count), grid: roll.grid.clone(), span: None, velocity: Some(roll.velocity) };
+    if !move_cursor(sh, native.window, &ask) {
+        return false;
     }
-    let seat = {
-        let mut states = sh.view_state.borrow_mut();
-        states.set_roll_cursor(native.window, moved.cursor);
-        states.seat()
-    };
+    let seat = sh.view_state.borrow().seat();
     sh.keymap.borrow_mut().seats.done(seat, Done { moved: true, ..Done::default() });
     super::ask_move(sh);
     true
@@ -188,10 +228,12 @@ fn aim_of(sh: &Shared, target: &Target, typing: &Typing, roll: &RollWindow, map:
 /// that a clip refuses, because Lua gives the words of the refusal.
 pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     let Some(roll_native) = native.roll.as_ref() else { return Operation::Key };
-    let Some(builtin) = operator.operator().filter(|builtin| builtin.edits_notes()) else { return Operation::Key };
     if sh.view_state.borrow().mode() != Mode::Normal {
         return Operation::Key;
     }
+    let Some(builtin) = operator.operator().filter(|builtin| builtin.edits_notes()) else {
+        return operate_in_lua(sh, native, operator, target, typing, key);
+    };
     let map: Rc<PitchMap> = read(sh, native.window).map;
     let roll = sh.view_state.borrow().roll(native.window).clone();
     if builtin == Operator::Delete && refuses_edits(sh, &roll, &map, roll_native) {
@@ -216,6 +258,53 @@ pub(crate) fn operate(sh: &Shared, native: &Native, operator: &Binding, target: 
         keys: typing.keys_typed(key),
     };
     Operation::Done(act(sh, native.window, &take, &map, &roll, &aim))
+}
+
+/// An operator of Lua, or `c`, in the roll: it runs one time in Lua
+/// (`paw.keymap.operate`) with the region that [`crate::keymap::aim`]
+/// gives a built-in operator, and Lua puts the cursor where the region
+/// starts. Lua takes the key when the kernel cannot find the region, and
+/// for a text object, whose notes a region does not name.
+fn operate_in_lua(sh: &Shared, native: &Native, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
+    let Some(roll_native) = native.roll.as_ref() else { return Operation::Key };
+    let target = match target {
+        Target::Rows => RollTarget::Rows,
+        Target::Motion(Action::Roll(motion), binding) if !binding.inclusive => RollTarget::Motion { motion: *motion, linewise: binding.linewise },
+        _ => return Operation::Key,
+    };
+    let motion_count = if target == RollTarget::Rows { Some(typing.count.unwrap_or(1)) } else { typing.count };
+    let map: Rc<PitchMap> = read(sh, native.window).map;
+    let roll = sh.view_state.borrow().roll(native.window).clone();
+    let aim = match crate::keymap::aim(target, typing.times(), &roll, &map, roll_native) {
+        Aimed::Lua => return Operation::Key,
+        Aimed::Nothing(cursor) => {
+            sh.view_state.borrow_mut().set_roll_cursor(native.window, cursor);
+            return Operation::Nothing;
+        }
+        Aimed::At(aim) => aim,
+    };
+    let Some(region) = operator_region(aim.region) else { return Operation::Key };
+    Operation::Lua(Operate {
+        operator: operator.id,
+        count: typing.operator.as_ref().and_then(|waiting| waiting.count),
+        motion_count,
+        register: typing.register.clone(),
+        keys: typing.keys_typed(key),
+        region,
+    })
+}
+
+/// The region of notes `region` as an operator of Lua takes it: rows are
+/// pitches. None for a block, which [`crate::keymap::aim`] does not give.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the pitch is a whole number from 0 to 127 here")]
+fn operator_region(region: NoteRegion) -> Option<Region> {
+    let kind = match region.kind {
+        NoteShape::Char => RegionKind::Char,
+        NoteShape::Line => RegionKind::Line,
+        NoteShape::Block => return None,
+    };
+    let pitch = |at: Option<f64>| at.filter(|at| (0.0..=127.0).contains(at)).map(|at| at as u32);
+    Some(Region { kind, r0: pitch(region.r0)?, r1: pitch(region.r1)?, c0: region.c0, c1: region.c1 })
 }
 
 /// Run `take` on the notes of `aim` in the window `window` whose state is
@@ -535,6 +624,17 @@ functions! {
     fn note_voice(_, _sh, notes: Data<Vec<VoiceNote>>, of: usize) -> Vec<usize> {
         let voice = of.checked_sub(1).map(|of| crate::session::voice(&notes.0, of)).unwrap_or_default();
         Ok(voice.into_iter().map(|place| place + 1).collect())
+    }
+    /// Move the cursor of the window `window` of the piano roll by
+    /// `ask.step`: rows of its pitch map, lines of its note grid,
+    /// semitones or ticks, as the keys `j`, `k`, `h`, `l` and an octave
+    /// move it.
+    /// The cursor stays in the clips edited, or in `ask.span`, and goes back
+    /// to the tick that the last move of time asked for. A new pitch sounds
+    /// with `ask.velocity`. False when it cannot move: no clip is open, or
+    /// the grid is of seconds or frames (`ask.grid` is nil).
+    fn roll_move(_, sh, window: WindowId, ask: Data<MoveAsk>) -> bool {
+        Ok(move_cursor(&sh, window, &ask.0))
     }
     /// The view state of the window `window` of the piano roll in the
     /// seat: `clip` (the active clip), `edited` (the clips edited with
