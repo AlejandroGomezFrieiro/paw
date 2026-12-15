@@ -14,12 +14,13 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::Value;
 
 use crate::doorbell::Woken;
-use crate::jobs::{Handle, Jobs};
+use crate::jobs::{Handle, Jobs, Waited};
 use crate::model::Project;
 use crate::session::Transport;
 use crate::session::project::{Generations, RecoveryNote, safety_copy_bytes};
@@ -61,7 +62,13 @@ enum Outcome {
     Forgotten,
     /// The copy could not be written. The copies before it are as they were.
     Failed(Failure),
+    /// The job still ran when the wait of the exit ended. The copy may be
+    /// missing, and its job goes on alone.
+    Unfinished(Failure),
 }
+
+/// How long the exit waits for a copy in flight.
+pub(crate) const EXIT_WAIT: Duration = Duration::from_secs(10);
 
 /// A failed copy, to tell the user once.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,10 +94,16 @@ impl InFlight {
         }
     }
 
-    /// Wait for the end of the copy.
-    fn wait(self) -> Outcome {
+    /// Wait for the end of the copy, at most `bound`.
+    fn wait(self, bound: Duration) -> Outcome {
         match self {
-            Self::Job { file, handle } => handle.wait().map_or(Outcome::Forgotten, |ended| outcome_of(&file, ended)),
+            Self::Job { file, handle } => match handle.wait_for(bound) {
+                Waited::Ended(ended) => ended.map_or(Outcome::Forgotten, |ended| outcome_of(&file, ended)),
+                Waited::Late => Outcome::Unfinished(Failure {
+                    error: format!("it did not end in {} s, so the copy may be missing", bound.as_secs_f64()),
+                    file,
+                }),
+            },
             Self::NotStarted(failure) => Outcome::Failed(failure),
         }
     }
@@ -104,6 +117,8 @@ fn outcome_of(file: &Path, ended: std::thread::Result<Outcome>) -> Outcome {
 /// The safety copies of the session.
 pub(crate) struct SafetyCopies {
     stage: Arc<dyn Stage>,
+    /// The longest [`SafetyCopies::wait`] waits for one copy.
+    exit_wait: Duration,
     /// The count of forgets. A job holds the lock while it publishes.
     forgets: Arc<Mutex<u64>>,
     in_flight: Option<InFlight>,
@@ -111,6 +126,8 @@ pub(crate) struct SafetyCopies {
     waiting: Option<Box<Capture>>,
     /// The newest generation of each copy that this session wrote.
     own: BTreeSet<PathBuf>,
+    /// The newest generation of the copy that was queued last.
+    latest: Option<PathBuf>,
     /// Whether the last copy failed: the user was told, and is told again
     /// only after a copy that succeeds.
     failing: bool,
@@ -124,7 +141,27 @@ impl Default for SafetyCopies {
 
 impl SafetyCopies {
     pub(crate) fn with_stage(stage: Arc<dyn Stage>) -> Self {
-        Self { stage, forgets: Arc::default(), in_flight: None, waiting: None, own: BTreeSet::new(), failing: false }
+        Self {
+            stage,
+            exit_wait: EXIT_WAIT,
+            forgets: Arc::default(),
+            in_flight: None,
+            waiting: None,
+            own: BTreeSet::new(),
+            latest: None,
+            failing: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_exit_wait(mut self, exit_wait: Duration) -> Self {
+        self.exit_wait = exit_wait;
+        self
+    }
+
+    /// The newest generation of the copy that this session queued last.
+    pub(crate) fn latest(&self) -> Option<&Path> {
+        self.latest.as_deref()
     }
 
     /// Whether a file of the generations of `file` is on the disk and this
@@ -137,6 +174,7 @@ impl SafetyCopies {
     /// Write `capture` in a job: now, or after the copy in flight.
     pub(crate) fn queue(&mut self, capture: Capture, jobs: &Jobs) {
         self.own.insert(capture.file.clone());
+        self.latest = Some(capture.file.clone());
         if self.in_flight.is_some() {
             self.waiting = Some(Box::new(capture));
         } else {
@@ -163,14 +201,16 @@ impl SafetyCopies {
         (true, self.finish(outcome, jobs))
     }
 
-    /// Wait until the copy in flight and the one that waits are written.
-    /// Gives the failure to tell, if any. `jobs` starts the copy that waits:
+    /// Wait until the copy in flight and the one that waits are written,
+    /// at most the exit wait for each copy. A copy that is still in flight
+    /// then is left to its job, the one that waits is not started, and the
+    /// failure names the file. `jobs` starts the copy that waits:
     /// [`Drop`] gives a `Jobs::default()` on purpose, because the jobs of
     /// the session are gone then.
     pub(crate) fn wait(&mut self, jobs: &Jobs) -> Option<Failure> {
         let mut failure = None;
         while let Some(in_flight) = self.in_flight.take() {
-            let told = self.finish(in_flight.wait(), jobs);
+            let told = self.finish(in_flight.wait(self.exit_wait), jobs);
             failure = failure.or(told);
         }
         failure
@@ -186,6 +226,11 @@ impl SafetyCopies {
             }
             Outcome::Forgotten => None,
             Outcome::Failed(failure) => (!std::mem::replace(&mut self.failing, true)).then_some(failure),
+            Outcome::Unfinished(failure) => {
+                self.waiting = None;
+                self.failing = true;
+                Some(failure)
+            }
         };
         if let Some(capture) = self.waiting.take() {
             self.start(*capture, jobs);
@@ -419,5 +464,34 @@ mod tests {
         assert_eq!(copies.wait(&folder.jobs), None);
         assert_eq!(folder.generations(), ["waits", "in flight"]);
         assert_eq!(copies.in_flight(), 0);
+    }
+
+    /// A disk whose write never ends until the test drops its sender.
+    struct Hung(Mutex<std::sync::mpsc::Receiver<()>>);
+
+    impl Stage for Hung {
+        fn stage(&self, _: &Path, _: &[u8]) -> Result<PathBuf> {
+            lock(&self.0).recv()?;
+            anyhow::bail!("released")
+        }
+    }
+
+    #[test]
+    fn an_exit_does_not_wait_for_a_writer_that_never_ends_and_names_its_copy() {
+        let waiter = Waiter::new().unwrap();
+        let jobs = Jobs::new(waiter.doorbell().clone(), Mode::Threads);
+        let folder = Folder::new();
+        let (held, never) = std::sync::mpsc::channel();
+        let mut copies = SafetyCopies::with_stage(Arc::new(Hung(Mutex::new(never)))).with_exit_wait(Duration::ZERO);
+        copies.queue(folder.capture("in flight"), &jobs);
+        copies.queue(folder.capture("waits"), &jobs);
+
+        let failure = copies.wait(&jobs).expect("the exit tells the copy that may be missing");
+
+        assert_eq!(failure.file, folder.file());
+        assert_eq!(failure.error, "it did not end in 0 s, so the copy may be missing");
+        assert_eq!(copies.in_flight(), 0, "the copy that waited does not start behind the hung one");
+        assert!(copies.failing());
+        drop(held);
     }
 }

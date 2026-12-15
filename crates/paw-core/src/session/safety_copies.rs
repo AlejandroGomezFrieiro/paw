@@ -53,6 +53,7 @@ impl Session {
         };
         let whole = started.elapsed();
         self.safety_copies.queue(capture, &self.clock.jobs);
+        self.remember_for_panic();
         BackupQueued { queued: true, plugins_ms: millis(plugins), capture_ms: millis(whole) }
     }
 

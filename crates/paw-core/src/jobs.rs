@@ -289,6 +289,33 @@ impl<T> Handle<T> {
             }
         }
     }
+
+    /// Like [`Handle::wait`], but gives up after `bound`. A bound of zero
+    /// only looks. A job that waits in the stepped queue runs here, with
+    /// no bound: only the tests use that adapter.
+    pub(crate) fn wait_for(&self, bound: std::time::Duration) -> Waited<T> {
+        if let Some(queued) = &self.queued {
+            run_here(queued);
+        }
+        let state = lock(&self.slot.state);
+        let (mut state, _) = self
+            .slot
+            .ended
+            .wait_timeout_while(state, bound, |state| matches!(state, State::Running))
+            .unwrap_or_else(PoisonError::into_inner);
+        match &mut *state {
+            State::Running => Waited::Late,
+            State::Ended(value) => Waited::Ended(value.take()),
+        }
+    }
+}
+
+/// How a bounded wait for a job ended.
+pub(crate) enum Waited<T> {
+    /// The job ended: its value, or None when it was taken before.
+    Ended(Option<std::thread::Result<T>>),
+    /// The job still ran when the bound passed.
+    Late,
 }
 
 /// A lock of the jobs: no work runs while it is held, so a panic cannot
