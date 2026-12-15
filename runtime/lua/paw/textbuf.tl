@@ -1817,7 +1817,7 @@ paw.seats.fields(
   {scroll = 0, steps = {}, shown = {}} as {string: Data}
 )
 
-local FOOTER = "y or Enter: apply, as one undo step · n or Esc: back"
+local FOOTER = "y or <CR>: apply, as one undo step · n or <Esc>: back"
 local verbs: {string: string} = {delete = "Error", remove = "Error", add = "Info", copy = "Info", new = "Info"}
 
 function confirm:render(canvas: Buf, _: contracts.RenderContext)
@@ -2128,12 +2128,12 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     text, style =
       "the project changed since this was read: `:e!` reads it again, `:w!` applies your changes over it", "Warn"
   elseif mode == "i" then
-    text, style = "Esc leaves insert mode · fields are two spaces apart", "Dim"
+    text, style = "<Esc> leaves insert mode · fields are two spaces apart", "Dim"
   elseif modified and not st.kind.scratch then
     text, style = "`:w` shows what will change and applies it · `:e!` throws the changes away · `u` undoes", "Dim"
   else
     text, style =
-      st.kind.hint or "edit the lines and `:w` · `dd` deletes, `yyp` copies, `cw` renames, Ctrl-a adds 1", "Dim"
+      st.kind.hint or "edit the lines and `:w` · `dd` deletes, `yyp` copies, `cw` renames, <C-a> adds 1", "Dim"
   end
   canvas:text(1, H - 1, util.fit(text, W - 2), style)
 end

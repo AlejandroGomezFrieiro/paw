@@ -1066,7 +1066,7 @@ local function paint(l: Layer)
     kind = "act",
     act = "complete_badge",
     arg = cur.index,
-    tip = "accept the suggestion (Tab; Ctrl-l its next notes) · Esc dismisses",
+    tip = "accept the suggestion (<Tab>; <C-l> its next notes) · <Esc> dismisses",
   }
   l.roll:hit(x, row, w, 1, hit)
 end
@@ -1079,7 +1079,7 @@ local keyline: {{string}} = {
   {"<Tab>", "accept"},
   {"<C-l>", "next notes"},
   {"<C-n>", "other"},
-  {"<A-1>", "pick", "Alt-1…9"},
+  {"<A-1>", "pick", "<A-1>…<A-9>"},
   {"<Esc>", "dismiss"},
 }
 local normal_keyline: {{string}} = {}
@@ -1124,7 +1124,7 @@ function M.tool(): Tool
     label = "Suggest",
     on = opt.complete_auto,
     act = "toggle_complete_auto",
-    tip = "suggestions: ask the completion sources by themselves after a pause (Ctrl-Space asks now) · Tab accepts, Esc dismisses",
+    tip = "suggestions: ask the completion sources by themselves after a pause (<C-Space> asks now) · <Tab> accepts, <Esc> dismisses",
   }
 end
 

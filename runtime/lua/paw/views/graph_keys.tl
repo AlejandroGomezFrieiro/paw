@@ -302,7 +302,7 @@ map(
     end
     if item.part then
       paw.cursor.set_part(item.part)
-      paw.notify(item.name .. ": its inserts are in the devices view, <Space>dd")
+      paw.notify(item.name .. ": its inserts are in the devices view, " .. paw.keymap.hint_key("<leader>dd"))
     end
   end,
   "Join the wire; on an end in another part, its part graph"

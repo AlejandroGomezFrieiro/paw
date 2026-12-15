@@ -90,7 +90,7 @@ test("drums: drums.part makes a part ready for drums in one step", function()
     "Drum grid",
     "docked, under its title in a window's pane"
   )
-  eq(paw.ui.message.text:find("Ctrl-w p goes back", 1, true) ~= nil, true, "the message names the key that goes back")
+  eq(paw.ui.message.text:find("<C-w>p goes back", 1, true) ~= nil, true, "the message names the key that goes back")
   paw.ui.focus("arrange")
   local screen = table.concat(api.ui_snapshot(120, 30), "\n")
   eq(

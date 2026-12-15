@@ -394,8 +394,13 @@ paw._kernel = {
   close_turn = function() end,
   timer = function(fn) fn() end,
   render = function()
-    paw.api.cmdrow_set({ keybar = true, keys = { { "k", "bar" } }, messages = ":messages", dot = ".", ellipsis = "~" })
-    paw.api.ui_draw_bar("command", 0, 23, 80)
+    paw.api.status_set({
+      left = { { rank = 1, section = "a", bind = { value = "keys" } } },
+      right = {},
+      separators = { section = " ", component = " ", style = "StatusLine" },
+      glyphs = { rec = "r", play = "p", stop = "s", eighths = { "1", "2", "3", "4", "5", "6", "7", "8" }, ellipsis = "~" },
+    })
+    paw.api.ui_draw_bar("status", 0, 23, 80)
     paw.api.ui_live_lua(false)
   end,
   exit = function() end,
@@ -420,10 +425,10 @@ fn each_terminal_shows_the_keys_that_wait_in_its_own_seat() {
     kernel.shared.keymap.borrow_mut().seats.set_typing(0, counting(3));
     kernel.shared.keymap.borrow_mut().seats.set_typing(1, counting(2));
     kernel.lua.load("paw.api.ui_poke(1000); paw.api.ui_ticks(1)").exec().unwrap();
-    assert_eq!(log.take(), ["0: 3", "1: 2"], "the keys of each seat, and no key bar beside them");
+    assert_eq!(log.take(), ["0: 3", "1: 2"], "the status row of each seat shows its own keys");
     kernel.shared.keymap.borrow_mut().seats.set_typing(1, crate::keymap::Typing::default());
     kernel.lua.load("paw.api.ui_poke(1000); paw.api.ui_ticks(1)").exec().unwrap();
-    assert_eq!(log.take(), ["0: 3", "1: k bar"], "a seat that waits on nothing shows the key bar");
+    assert_eq!(log.take(), ["0: 3", "1: "], "a seat that waits on nothing shows no keys");
 }
 
 #[test]

@@ -1,4 +1,4 @@
-▌ Graph  project  WIRE from Reverb                    Enter joins · Esc cancels
+▌ Graph  project  WIRE from Reverb                   <CR> joins · <Esc> cancels
  to Bass: × makes a loop: it feeds Reverb
   strips                            buses                    master
 ╭┄▌Kick       ×  0.0 ───────────┐
@@ -21,4 +21,4 @@ VCAs ─────────────────────────
 
 
  NORMAL·graph  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
- Tab next panel · Space f: commands · ? keys                   :help graph-view
+ <Tab> next panel · <Space>f: commands · ? keys                :help graph-view

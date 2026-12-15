@@ -103,7 +103,7 @@ textbuf.kind(
     pattern = "^paw://history/(.+)$",
     gutter = false,
     static = true,
-    scratch = "the history is not written: Enter runs the line under the cursor, `:q` closes the window",
+    scratch = "the history is not written: <CR> runs the line under the cursor, `:q` closes the window",
     read = function(ctx?: contracts.TextContext): {HistoryLine}, string
       local items: {HistoryLine} = {}
       for i, line in ipairs(history.lines(ctx.args[1])) do
@@ -119,7 +119,7 @@ textbuf.kind(
       local prompt = session and session.prompt.prompt or ctx.args[1]
       return "History of " .. prompt
     end,
-    hint = "Enter runs the line · :q or Ctrl-c closes",
+    hint = "<CR> runs the line · :q or <C-c> closes",
     open = function(_?: contracts.TextContext, _?: contracts.TextLine<{string: string}>, text?: string) run(text) end,
     keymaps = {["<C-c>"] = {function() close() end, desc = "Close the window without running a line"}},
   }

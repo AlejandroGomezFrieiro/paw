@@ -1210,7 +1210,7 @@ end
 M.source = {
   desc = "Enter a subproject: each block, and the subprojects that no block plays",
   title = "Subprojects",
-  empty = "No subproject: `<Space>za` adds one.",
+  empty = "No subproject: `:nest.new` adds one.",
   items = items,
   format = function(item: Item): string return item.label end,
   primary = function(item: Item): string return item.label end,
@@ -2045,7 +2045,7 @@ function M.save(name?: string, own_row?: boolean, stems?: boolean): string
     error("the window shows the whole song: enter a view first, for example `znar` on a region", 0)
   end
   if s.kind == "nest" then
-    error("this is a subproject already: `<Space>zp` makes it a view", 0)
+    error("this is a subproject already: `:nest.promote` makes it a view", 0)
   end
   local parts = paw.scope.parts()
   local from, to = paw.scope.span()

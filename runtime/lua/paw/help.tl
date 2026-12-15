@@ -705,7 +705,7 @@ local function keys_known(): {string: boolean}
   known_keys = {}
   for _, map in ipairs(keymap.every()) do
     known_keys[map.lhs] = true
-    known_keys[keymap.human(map.lhs)] = true
+    known_keys[keymap.spoken(map.lhs)] = true
   end
   return known_keys
 end
@@ -798,13 +798,13 @@ function M.tags_of_code(text: string, first?: boolean): {string}
   out[#out + 1] = command_of(text)
   -- Keys after the leader are named as they are typed (`<leader>SL` is `Space SL`).
   if text:match("^<leader>") or text:match("^<localleader>") then
-    text = keymap.human(text)
+    text = keymap.spoken(text)
   end
   -- Keys written as mappings write them (`<C-w>o`) are named as people
   -- write them (`Ctrl-w o`), as the docs do.
   -- The default leader too: `<Space>ma` is `Space ma`.
   if text:match("^<%a%-.->") or text:match("^<%u%a+>$") or text:match("^<Space>%S") then
-    text = keymap.human(text)
+    text = keymap.spoken(text)
   end
   local short = #text <= 16 and not text:find("  ") and not text:find("^%s")
   local keyish = short
@@ -842,8 +842,8 @@ local function index_text(sources: {Source}): string
     "This page is the contents of the help. Each line below is a link to a page or to a section.",
     "",
     "The keys of a text move the cursor in this page: `j` and `k` move it, `/` searches, "
-      .. "`v` selects and `y` copies. `Ctrl-]` follows the link or the word under the cursor. "
-      .. "`Enter` and a double click do the same. `Ctrl-o` and `Ctrl-t` return to the previous place. "
+      .. "`v` selects and `y` copies. `<C-]>` follows the link or the word under the cursor. "
+      .. "`<CR>` and a double click do the same. `<C-o>` and `<C-t>` return to the previous place. "
       .. "`K` finds the word under the cursor in the help. `-` shows this page again.",
     "",
     "`:help` with a topic shows that topic, and `Tab` completes the topic. A topic is a key "
@@ -1472,7 +1472,7 @@ function M.find(given?: string, limit?: integer): {Tag}
   end
   local exact = index.tags[topic]
   if not exact and topic:match("^<.+>") then
-    exact = index.tags[keymap.human(topic)]
+    exact = index.tags[keymap.spoken(topic)]
   end
   exact = M.owned(index, topic, exact)
   local q = topic:lower()
@@ -1522,7 +1522,7 @@ function M.owners(topic: string): {string}
   local out: {string} = {}
   local seen: {string: boolean} = {}
   for _, map in ipairs(keymap.every()) do
-    if map.lhs == topic or keymap.human(map.lhs) == topic then
+    if map.lhs == topic or keymap.human(map.lhs) == topic or keymap.spoken(map.lhs) == topic then
       if not map.ext then
         return {}
       end
@@ -1547,12 +1547,12 @@ function M.owned(index: Index, topic: string, exact: Tag): Tag
       return exact
     end
   end
-  local human = topic:match("^<.+>") and keymap.human(topic)
+  local spoken = topic:match("^<.+>") and keymap.spoken(topic)
   -- `:name!` is described with `:name`.
   local plain = topic:match("^(:.+)!$")
   for _, name in ipairs(owners) do
     local own = index.ext_tags[name]
-    local tag = own and (own[topic] or (human and own[human]) or (plain and own[plain]))
+    local tag = own and (own[topic] or (spoken and own[spoken]) or (plain and own[plain]))
     if tag then
       return tag
     end
@@ -1799,7 +1799,7 @@ end
 function M.follow()
   local here = under_cursor()
   if not here then
-    return paw.notify("Ctrl-] follows links in help: `:help` opens it", "warn")
+    return paw.notify("<C-]> follows links in help: `:help` opens it", "warn")
   end
   if here.link then
     local tag, other = link_target(here.source, here.link)
@@ -1982,7 +1982,7 @@ paw.textbuf.kind(
       local source = build_now().by_name[ctx.args[1]]
       return "Help · " .. (source and source.title or tostring(ctx.args[1]))
     end,
-    hint = "Ctrl-] follows a link or looks up the word · Ctrl-o back · K looks up · :helpgrep searches · - contents",
+    hint = "<C-]> follows a link or looks up the word · <C-o> back · K looks up · :helpgrep searches · - contents",
     paint = function(
       canvas: contracts.Buf,
       x: integer,
@@ -2184,7 +2184,7 @@ end
 
 local function names_of(map: Map): {string}, string
   local human = keymap.human(map.lhs)
-  local names = {human, map.lhs}
+  local names = {keymap.spoken(map.lhs), human, map.lhs}
   local rhs = map.rhs
   if rhs is string then
     names[#names + 1] = ":" .. rhs:match("^%S+")

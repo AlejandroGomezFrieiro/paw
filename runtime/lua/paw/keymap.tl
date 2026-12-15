@@ -143,6 +143,12 @@ local record Map
   action: string
 end
 
+--- Where `hint_key` finds the mapping of a key: its mode and its view.
+local record HintOptions
+  mode: Mode
+  view: string
+end
+
 --- A test of a mapping (`first`).
 local type MapTest = function(map: Map): boolean
 --- What `each` calls for each mapping, with its mode, its scope and its joined keys.
@@ -324,6 +330,7 @@ local record M
   type Rhs = Rhs
   type KeyAll = KeyAll
   type Hint = Hint
+  type HintOptions = HintOptions
   type ModeChanged = ModeChanged
   type InsertEdge = InsertEdge
   type UserState = UserState
@@ -527,7 +534,8 @@ function M.parse(lhs: string): {string}
   return split(M.expand(lhs))
 end
 
-local key_names: {string: string} = {
+--- The names of special keys as the docs write them in prose (`spoken`).
+local spoken_names: {string: string} = {
   CR = "Enter",
   Enter = "Enter",
   Return = "Enter",
@@ -548,31 +556,33 @@ local key_names: {string: string} = {
   PageUp = "PageUp",
   PageDown = "PageDown",
 }
-local modifier_names: {string: string} = {C = "Ctrl", A = "Alt", M = "Alt", S = "Shift", D = "Super"}
+local spoken_modifiers: {string: string} = {C = "Ctrl", A = "Alt", M = "Alt", S = "Shift", D = "Super"}
 
---- Keys as a person writes them: `<A-h>` is `Alt-h`, `<leader>at` is `Space at`,
---- `<localleader>d` is `\d`, `<C-w>o` is `Ctrl-w o`, `<CR>` is `Enter`. Takes an `lhs` or a list of keys.
-function M.human(keys: string | {string}): string
-  local list: {string}
+--- The keys of `keys`: an `lhs` is parsed, a list is taken as it is.
+local function key_list(keys: string | {string}): {string}
   if keys is string then
-    list = M.parse(keys)
-  else
-    list = keys
+    return M.parse(keys)
   end
+  return keys
+end
+
+--- Keys as the pages of the docs write them in prose: `<A-h>` is `Alt-h`,
+--- `<C-w>o` is `Ctrl-w o`, `<CR>` is `Enter`. `:help` finds a tag by it.
+--- The screen shows keys with `human`.
+function M.spoken(keys: string | {string}): string
   local out: {string} = {}
   local prev_word = false
-  for i, key in ipairs(list) do
+  for i, key in ipairs(key_list(keys)) do
     local inner = key:match("^<(.+)>$")
     local text, word = key, false
     if inner then
       local mods = ""
       while inner:match("^%a%-.") do
         local m = inner:sub(1, 1):upper()
-        mods = mods .. (modifier_names[m] or m) .. "-"
+        mods = mods .. (spoken_modifiers[m] or m) .. "-"
         inner = inner:sub(3)
       end
-      text = mods .. (key_names[inner] or inner)
-      -- `<lt>` alone is a plain character; anything else is a word of its own.
+      text = mods .. (spoken_names[inner] or inner)
       word = mods ~= "" or #text > 1
     end
     if i > 1 and (word or prev_word) then
@@ -580,6 +590,63 @@ function M.human(keys: string | {string}): string
     end
     out[#out + 1] = text
     prev_word = word
+  end
+  return table.concat(out)
+end
+
+--- The one name of each special key in Vim notation, by its name in lower case.
+local vim_names: {string: string} = {
+  cr = "CR",
+  enter = "CR",
+  ["return"] = "CR",
+  space = "Space",
+  esc = "Esc",
+  bs = "BS",
+  backspace = "BS",
+  del = "Del",
+  delete = "Del",
+  tab = "Tab",
+  up = "Up",
+  down = "Down",
+  left = "Left",
+  right = "Right",
+  home = "Home",
+  ["end"] = "End",
+  pageup = "PageUp",
+  pagedown = "PageDown",
+  insert = "Insert",
+}
+--- The keys in angle brackets that are one plain character on the screen.
+local plain_names: {string: string} = {lt = "<", bar = "|", bslash = "\\"}
+
+--- One key in Vim notation: `<c-W>` is `<C-W>`, `<M-k>` is `<A-k>`, `<Enter>` is `<CR>`.
+local function vim_key(key: string): string
+  local inner = key:match("^<(.+)>$")
+  if not inner then
+    return key
+  end
+  local mods = ""
+  while inner:match("^%a%-.") do
+    local m = inner:sub(1, 1):upper()
+    mods = mods .. (m == "M" and "A" or m) .. "-"
+    inner = inner:sub(3)
+  end
+  local lower = inner:lower()
+  if mods == "" and plain_names[lower] then
+    return plain_names[lower]
+  end
+  local name = vim_names[lower] or (lower:match("^f%d+$") and inner:upper()) or inner
+  return "<" .. mods .. name .. ">"
+end
+
+--- Keys as the screen shows them, in Vim notation: `<leader>mm` is
+--- `<Space>mm` (the key that `paw.opt.leader` names), `<c-w>o` is `<C-w>o`,
+--- `<Enter>` is `<CR>`, `<M-k>` is `<A-k>`, `<lt>` is `<`. Takes an `lhs`
+--- or a list of keys. `hint_key` gives the keys that run an action now.
+function M.human(keys: string | {string}): string
+  local out: {string} = {}
+  for i, key in ipairs(key_list(keys)) do
+    out[i] = vim_key(key)
   end
   return table.concat(out)
 end
@@ -830,6 +897,11 @@ local function modes_of(opts: MapOptions, default: {Mode}): {Mode}
   return out
 end
 
+--- The last mapping that paw or an extension made at each key of
+--- `M.mappings`. It stays when the user maps the keys again or removes
+--- them, so that `hint_key` finds the keys that the user gave its action.
+local made_by_paw: {string: Map} = {}
+
 --- Make the mapping of `lhs` in each of `modes`, with the options of `opts`.
 local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, operator: Operator, object: TextObject)
   local scope = opts.view or "global"
@@ -838,37 +910,39 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
   local origin: Origin = forced_origin or (ext and "extension") or origin_now
   for _, mode in ipairs(modes) do
     last_id = last_id + 1
-    M.mappings:put(
-      (mode as string) .. " " .. scope .. " " .. lhs,
-      {
-        id = last_id,
-        origin = origin,
-        lhs = lhs,
-        keys = keys,
-        rhs = rhs,
-        mode = mode,
-        scope = scope,
-        desc = opts.desc,
-        motion = opts.motion,
-        linewise = opts.linewise,
-        inclusive = opts.inclusive,
-        jump = opts.jump,
-        repeatable = opts.repeatable,
-        norepeat = opts.repeatable == false,
-        nowait = opts.nowait,
-        role = opts.role,
-        char = opts.char,
-        prompt = opts.prompt,
-        hint = opts.hint,
-        order = opts.order,
-        count = opts.count,
-        each = opts.each,
-        ext = ext,
-        operator = operator,
-        object = object,
-        action = opts.action,
-      }
-    )
+    local key = (mode as string) .. " " .. scope .. " " .. lhs
+    local map: Map = {
+      id = last_id,
+      origin = origin,
+      lhs = lhs,
+      keys = keys,
+      rhs = rhs,
+      mode = mode,
+      scope = scope,
+      desc = opts.desc,
+      motion = opts.motion,
+      linewise = opts.linewise,
+      inclusive = opts.inclusive,
+      jump = opts.jump,
+      repeatable = opts.repeatable,
+      norepeat = opts.repeatable == false,
+      nowait = opts.nowait,
+      role = opts.role,
+      char = opts.char,
+      prompt = opts.prompt,
+      hint = opts.hint,
+      order = opts.order,
+      count = opts.count,
+      each = opts.each,
+      ext = ext,
+      operator = operator,
+      object = object,
+      action = opts.action,
+    }
+    if origin ~= "user" then
+      made_by_paw[key] = map
+    end
+    M.mappings:put(key, map)
   end
 end
 
@@ -1129,6 +1203,51 @@ end
 --- True if a mapping with the same keys and scope is also made in `mode`.
 function M.has(mode: Mode, map: Map): boolean
   return mapped(mode, map.scope, table.concat(map.keys)) ~= nil
+end
+
+--- True when `a` and `b` run the same thing: one command, one function,
+--- one operator or one text object.
+local function same_action(a: Map, b: Map): boolean
+  if a.operator or b.operator then
+    return a.operator == b.operator
+  elseif a.object or b.object then
+    return a.object == b.object
+  end
+  return a.rhs ~= nil and a.rhs == b.rhs
+end
+
+--- The keys that run now what `lhs` runs as paw or an extension mapped it,
+--- in `mode` ("n" when not given) of `view` (the focused view, then all
+--- views, when not given). It asks no view for its parts at the cursor
+--- (`subscope`): a view can make a hint while it finds them. It is `lhs` until the user maps
+--- that action to other keys, or maps other work to `lhs`.
+local function key_now(lhs: string, mode: Mode, view: string): string
+  local scopes = view and {view, "global"} or M.view_scopes()
+  for _, scope in ipairs(scopes) do
+    local made = made_by_paw[(mode as string) .. " " .. scope .. " " .. lhs]
+    if made then
+      local now = mapped(mode, scope, table.concat(M.parse(lhs)))
+      if now and same_action(now, made) then
+        return lhs
+      end
+      for _, map in ipairs(maps_of(mode, scope)) do
+        if map.origin == "user" and same_action(map, made) then
+          return map.lhs
+        end
+      end
+      return lhs
+    end
+  end
+  return lhs
+end
+
+--- A key as a hint on the screen shows it (`human`): the keys that run
+--- now what `lhs` runs by default. When the user maps the action of
+--- `<leader>mm` to `<leader>x`, `hint_key("<leader>mm")` is `<Space>x`.
+--- `opts.mode` is the mode ("n" when not given), `opts.view` the scope of
+--- the mapping (else the focused view, then all views).
+function M.hint_key(lhs: string, opts?: HintOptions): string
+  return M.human(key_now(lhs, opts and opts.mode or "n", opts and opts.view))
 end
 
 --- Where paw finds mappings, first to last. First comes the part of the

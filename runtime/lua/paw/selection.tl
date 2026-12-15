@@ -1547,7 +1547,7 @@ function M.describe(sel: Selection): {string}
   return {
     M.count_words(sel) .. " in the " .. tostring(sel.view),
     "primary " .. sel.primary .. "/" .. #sel.members .. "  " .. M.member_name(member),
-    "m add · )m next · (m previous · , primary · Backspace take out · Esc end",
+    "m add · )m next · (m previous · , primary · <BS> take out · <Esc> end",
   }
 end
 

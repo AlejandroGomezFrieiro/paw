@@ -4,4 +4,4 @@
 │ …xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/Snare.wav  Snare  song  master  stereo   │
 │ …xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/Bass.wav  Bass   song  master  stereo   │
 │ left out: Keys, muted                                                                                                │
-│ y or Enter: export · n or Esc: back · j k: scroll                                                                    │
+│ y or <CR>: export · n or <Esc>: back · j k: scroll                                                                   │

@@ -16,5 +16,5 @@
   │                                            │                             │
   │                                            │                             │
   │                                            │                             │
-  │Enter choose  Esc cancel  C-n/C-p move  Tab mark  C-q quickfix  C-r mode  │
-  ╰─ Enter choose · Esc close ───────────────────────────────────────────────╯
+  │<CR> choose  <Esc> cancel  <C-n>/<C-p> move  <Tab> mark  <C-q> quickfix  …│
+  ╰─ <CR> choose · <Esc> close ──────────────────────────────────────────────╯

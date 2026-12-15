@@ -189,7 +189,7 @@ function view:render(buf, ctx)
   if not clip then
     paw.ui.titlebar(buf, { name = "Drum grid", focused = ctx.focused })
     buf:text(2, 2, "No clip open. Put the cursor on a clip of a drum part and press", "Empty")
-    buf:text(67, 2, "Enter", "EmptyKey")
+    buf:text(67, 2, "<CR>", "EmptyKey")
     buf:text(2, 4, ":drums.part", "EmptyKey")
     buf:text(15, 4, "makes a drum part;", "Empty")
     buf:text(35, 4, ":drums.map", "EmptyKey")

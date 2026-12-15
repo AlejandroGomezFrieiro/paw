@@ -183,7 +183,7 @@ local function preview_rack(e: Entry, width: integer): {string | contracts.PageL
   local linked = templates.definition("rack", e.name) ~= nil
   local lines: {string | contracts.PageLine} = {
     {text = string.format("▣ %s    rack · %s", e.name, e.origin), style = "Title"},
-    "Loads    " .. (linked and "a copy; Ctrl-l links it to the song's definition" or "a copy; Ctrl-l adds it linked"),
+    "Loads    " .. (linked and "a copy; <C-l> links it to the song's definition" or "a copy; <C-l> adds it linked"),
     string.format("Adds     %d device%s", count, count == 1 and "" or "s"),
     "Macros   " .. (#macros > 0 and table.concat(macros, ", ") or "none"),
     "Keys     " .. keys_words(body),
@@ -200,7 +200,7 @@ local function preview_rack(e: Entry, width: integer): {string | contracts.PageL
   return lines
 end
 
-local FOOTER = "Enter keeps them · Tab next · Ctrl-n Ctrl-p other parts · Esc: no keys"
+local FOOTER = "<CR> keeps them · <Tab> next · <C-n> <C-p> other parts · <Esc>: no keys"
 
 --- The float that shows the keys of a template before it loads.
 local record Form is contracts.View

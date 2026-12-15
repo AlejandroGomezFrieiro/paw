@@ -625,7 +625,7 @@ local function make(pick: Pick): Sources
         end
       end
       lines[#lines + 1] = ""
-      lines[#lines + 1] = {text = "C-e types it on the command line, for arguments", style = "Dim"}
+      lines[#lines + 1] = {text = "<C-e> types it on the command line, for arguments", style = "Dim"}
       return lines
     end,
   }
@@ -984,7 +984,7 @@ local function make(pick: Pick): Sources
         "format   " .. info.format .. (info.category and info.category ~= "" and ", " .. info.category or ""),
       }
       if info.favourite then
-        lines[#lines + 1] = "a favourite (Ctrl-f)"
+        lines[#lines + 1] = "a favourite (<C-f>)"
       end
       if info.vendor and info.vendor ~= "" then
         lines[#lines + 1] = "vendor   " .. info.vendor
@@ -1171,14 +1171,14 @@ local function make(pick: Pick): Sources
     audition = function(f: FileLine): string return pick.hear_file(f.path) end,
     preview = function(f: FileLine): {string | contracts.PageLine}
       if f.kind == "project" then
-        return {{text = f.path, style = "Title"}, "", "A project.", "Enter opens it in place of this one."}
+        return {{text = f.path, style = "Title"}, "", "A project.", "<CR> opens it in place of this one."}
       end
       if f.kind == "midi" then
         return {
           {text = f.path, style = "Title"},
           "",
           "A MIDI file.",
-          "Enter brings its parts in at " .. paw.time.format(paw.cursor.beat) .. "; `:open` opens it as a project.",
+          "<CR> brings its parts in at " .. paw.time.format(paw.cursor.beat) .. "; `:open` opens it as a project.",
         }
       end
       local part = paw.cursor.part()
@@ -1186,7 +1186,7 @@ local function make(pick: Pick): Sources
         {text = f.path, style = "Title"},
         "",
         "Audio.",
-        "Enter adds it at " .. paw.time.format(paw.cursor.beat) .. (part and " on " .. part.name or ""),
+        "<CR> adds it at " .. paw.time.format(paw.cursor.beat) .. (part and " on " .. part.name or ""),
       }
     end,
   }
@@ -1228,7 +1228,7 @@ local function make(pick: Pick): Sources
         "now       " .. tostring(opt[o.name]),
         "default   " .. tostring(o.default),
         "",
-        {text = type(o.default) == "boolean" and "Enter switches it" or "Enter asks for a new value", style = "Dim"},
+        {text = type(o.default) == "boolean" and "<CR> switches it" or "<CR> asks for a new value", style = "Dim"},
       }
     end,
   }

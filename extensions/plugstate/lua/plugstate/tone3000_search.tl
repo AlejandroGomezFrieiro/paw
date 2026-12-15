@@ -401,7 +401,7 @@ local function pick_tones(job: Job)
     },
     preview = function(t: Item): {string | contracts.PageLine}
       if t.more then
-        return {"Enter asks TONE3000 for that page"}
+        return {"<CR> asks TONE3000 for that page"}
       end
       return tone_preview(t.tone)
     end,

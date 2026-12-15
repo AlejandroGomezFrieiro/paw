@@ -661,7 +661,11 @@ function M.describe_at(beat: number): contracts.Description
     string.format("  %-9s %s", "note", m.note and m.note:gsub("\n", " ") as string or "none"),
     string.format("  %-9s %s", "color", m.color or "none"),
     {
-      text = "  m Enter renames   <Space>re edits all   :delmarks " .. (m.letter or m.name or "") .. " removes",
+      text = "  m<CR> renames   "
+        .. paw.keymap.hint_key("<leader>re")
+        .. " edits all   :delmarks "
+        .. (m.letter or m.name or "")
+        .. " removes",
       style = "Dim",
     },
   }

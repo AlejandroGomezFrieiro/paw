@@ -46,7 +46,7 @@ local ORDER: {Look} = {"notes+played", "played", "notes"}
 
 --- What an edit key says in the look `played`.
 local function played_refusal(): string
-  return "the roll shows what plays: " .. paw.keymap.human("<localleader>m") .. " to edit the notes"
+  return "the roll shows what plays: " .. paw.keymap.hint_key("<localleader>m") .. " to edit the notes"
 end
 
 --- The times that the roll showed ghosts at an open, in the project that
@@ -218,7 +218,7 @@ local function describe(self: PianoRoll, beat: number): contracts.Description
   local c, n = ghost.clip, ghost.note
   local changed = ghost.made or ghost.moved
   local how = changed and modifiers.ghost(c, n, ghost.made) or "plays where its note is"
-  local m = paw.keymap.human("<localleader>m")
+  local m = paw.keymap.hint_key("<localleader>m")
   return {
     {text = "Plays  " .. music.name(n.pitch), style = "Title"},
     "  " .. how,
@@ -226,7 +226,9 @@ local function describe(self: PianoRoll, beat: number): contracts.Description
       "  at %s, %s long, velocity %d", paw.time.format(c.start + n.start), note_data.beats(n.length), n.velocity
     ),
     look == "played" and ("  the roll shows what plays: " .. m .. " shows the notes to edit")
-      or ("  what plays is not edited: <Space>cs shows the stack, " .. m .. " the look"),
+      or (
+        "  what plays is not edited: " .. paw.keymap.hint_key("<leader>cs") .. " shows the stack, " .. m .. " the look"
+      ),
     "",
   }
 end
@@ -281,7 +283,7 @@ local function legend_entries(self: PianoRoll, width: integer): {types.RollLegen
   local hue = paw.draw.part_hue(api.part_get(c and c.part or 0))
   local ascii = paw.opt.ascii
   local wide = width >= 110
-  local m = paw.keymap.human("<localleader>m")
+  local m = paw.keymap.hint_key("<localleader>m")
   return {
     {
       sample = (ascii and "|" or "▏") .. "C4", style = hue.note, text = wide and "notes (you edit them)" or "you edit"
@@ -290,7 +292,7 @@ local function legend_entries(self: PianoRoll, width: integer): {types.RollLegen
     {sample = ascii and "x" or "✕", style = "Normal", text = "dropped"},
     {sample = ascii and "-" or "▔", style = "Bright", text = wide and "played velocity" or "velocity"},
     {sample = m, style = "Bright", text = wide and "notes · played · both" or "look"},
-    {sample = "<Space>cs", style = "Bright", text = wide and "the stack" or "stack"},
+    {sample = paw.keymap.hint_key("<leader>cs"), style = "Bright", text = wide and "the stack" or "stack"},
   }
 end
 
@@ -346,7 +348,9 @@ local function step_look()
     return paw.notify("the piano roll has no clip open", "warn")
   end
   if not has_stack(c) then
-    return paw.notify("the clip plays its notes as they are: <Space>ca adds a modifier", "warn")
+    return paw.notify(
+      "the clip plays its notes as they are: " .. paw.keymap.hint_key("<leader>ca") .. " adds a modifier", "warn"
+    )
   end
   local now = M.look(view)
   local next_look = ORDER[1]
@@ -360,7 +364,7 @@ local function step_look()
   api.ui_redraw()
   local said: {string: string} = {
     ["notes+played"] = "look: the notes, and what plays as ░",
-    played = "look: what plays, not edited: " .. paw.keymap.human("<localleader>m") .. " to edit the notes",
+    played = "look: what plays, not edited: " .. paw.keymap.hint_key("<localleader>m") .. " to edit the notes",
     notes = "look: the notes",
   }
   paw.notify(said[next_look])

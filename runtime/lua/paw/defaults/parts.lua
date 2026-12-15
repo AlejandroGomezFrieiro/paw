@@ -680,7 +680,7 @@ command("lane.strip", function(ctx)
   local lane = lane_row()
   if not lane then
     return paw.notify(
-      "the cursor is not on a clip lane: `" .. paw.keymap.human("<leader>aa") .. "` shows the lanes",
+      "the cursor is not on a clip lane: `" .. paw.keymap.hint_key("<leader>aa") .. "` shows the lanes",
       "warn"
     )
   end

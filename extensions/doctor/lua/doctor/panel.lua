@@ -136,7 +136,7 @@ function view:render(buf, ctx)
     end
   elseif model.running then
     buf:text(1, bottom + 1, util.fit(model.say or "working", w - 2), "Bright")
-    buf:text(1, bottom + 3, "s skip this check   Esc stop and write the report", "Faint")
+    buf:text(1, bottom + 3, "s skip this check   <Esc> stop and write the report", "Faint")
   else
     if model.report then buf:text(1, bottom + 1, util.fit("report: " .. model.report, w - 2), "Bright") end
     if model.problem then buf:text(1, bottom + 2, util.fit(model.problem, w - 2), "Error") end

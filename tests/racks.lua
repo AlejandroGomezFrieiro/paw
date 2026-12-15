@@ -217,7 +217,7 @@ test(
       "Adds     3 devices",
       "Latency  at most 6ms, by its checks",
       "CPU      shown once it plays",
-      "Loads    a copy; Ctrl-l adds it linked",
+      "Loads    a copy; <C-l> adds it linked",
     }) do
       eq(screen:find(want, 1, true) ~= nil, true, "the preview shows " .. want .. "\n" .. screen)
     end

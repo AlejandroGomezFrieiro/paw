@@ -1615,7 +1615,7 @@ function M.run(plan: Plan)
     local n = #plan.renders
     paw.notify(
       (n == 1 and ("exporting " .. shown(plan.renders[1].file)) or string.format("exporting %d files", n))
-        .. " · Esc cancels"
+        .. " · <Esc> cancels"
     )
     return start_next()
   end
@@ -1660,7 +1660,7 @@ end
 
 -- The plan float -------------------------------------------------------------------------
 
-local FOOTER = "y or Enter: export · n or Esc: back · j k: scroll"
+local FOOTER = "y or <CR>: export · n or <Esc>: back · j k: scroll"
 
 --- The float that shows a plan before paw writes it.
 local record Confirm is contracts.View

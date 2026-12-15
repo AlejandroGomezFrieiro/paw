@@ -28,7 +28,7 @@ command("drums.part", function(ctx)
   paw.cursor.set_part(part)
   paw.cursor.set_beat(start)
   if ctx.args.open ~= false then open(clip) end
-  paw.notify("drum part " .. part.name .. ": program the beat in the grid (Enter on a cell), Ctrl-w p goes back")
+  paw.notify("drum part " .. part.name .. ": program the beat in the grid (<CR> on a cell), <C-w>p goes back")
 end, {
   desc = "Add a drum part with the built-in kit and a clip to program: `drums.part`, `drums.part Beat map=gm-full kit=~/samples/808`",
 })
@@ -408,7 +408,7 @@ end, "Repeat this bar to the end of the clip (N: N times)")
 gmap("gh", function() grid:hear() end, "Hear the piece")
 gmap("gb", "drums.beat", "Fill the clip with a beat to start from")
 -- Escape stays, as in every view; `<C-w>p` goes back to the window before.
-gmap("<Esc>", function() keymap.escape_hint() end, "Stay in the grid (Ctrl-w p leaves)", { repeatable = false })
+gmap("<Esc>", function() keymap.escape_hint() end, "Stay in the grid (<C-w>p leaves)", { repeatable = false })
 -- Escape ends a take first, as in every view. The next one leaves.
 keymap.classic("<Esc>", function()
   if not keymap.escape_ends() then paw.layout.back() end

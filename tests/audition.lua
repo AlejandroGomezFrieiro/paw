@@ -77,7 +77,7 @@ test(
     eq(heard().label, "hearing three", "the label the pane shows")
     local screen = table.concat(api.ui_snapshot(120, 30), "\n")
     eq(screen:find("♪ hearing three", 1, true) ~= nil, true, "the pane says what plays")
-    eq(screen:find("C-Space hear", 1, true) ~= nil, true, "the footer names the key")
+    eq(screen:find("<C-Space> hear", 1, true) ~= nil, true, "the footer names the key")
     keys("<Esc>")
     local calls = 0
     local spec = {
@@ -93,7 +93,7 @@ test(
     advance(paw.opt.audition_delay + 100)
     eq(calls, 0, "nothing is heard while it is off")
     eq(
-      table.concat(api.ui_snapshot(120, 30), "\n"):find("off · Ctrl-Space hears", 1, true) ~= nil,
+      table.concat(api.ui_snapshot(120, 30), "\n"):find("off · <C-Space> hears", 1, true) ~= nil,
       true,
       "the pane says it is off"
     )

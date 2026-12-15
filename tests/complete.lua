@@ -142,7 +142,7 @@ test("a suggestion shows as ghost notes with its badge and changes nothing in th
     eq(text:find("1/2 fixed: rise", 1, true) ~= nil, true, "the badge says which of how many, from where")
     eq(text:find("G4", 1, true) ~= nil, true, "the ghost notes are drawn with their names")
     local line = paw.ui.keybar.entries()
-    eq(line[1] and line[1][1] .. " " .. line[1][2], "Tab accept", "the key line says how to take it")
+    eq(line[1] and line[1][1] .. " " .. line[1][2], "<Tab> accept", "the key line says how to take it")
     eq(#paw.ui.keybar.check(), 0, "and every key it shows is mapped")
     eq(T.melody(clip), before, "the clip is as it was")
     eq(api.project_get().edits, edits, "and nothing was edited")

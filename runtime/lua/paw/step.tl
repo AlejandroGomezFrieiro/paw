@@ -830,18 +830,18 @@ local function waiting(key: string)
   if key == "<Esc>" or key == "<C-c>" then
     return M.learn_cancel()
   end
-  paw.notify("step.learn: press a key, pad or pedal of the controller for " .. M.learning .. " (Esc stops)")
+  paw.notify("step.learn: press a key, pad or pedal of the controller for " .. M.learning .. " (<Esc> stops)")
 end
 
 --- Wait for the next key, pad or pedal of the controller, and bind it to
 --- `action` by its port, channel and note or cc, in the file of the controls.
 function M.learn(action: string)
   if not known(action) then
-    return paw.notify("step.learn: no action " .. tostring(action) .. " (Tab lists them)", "error")
+    return paw.notify("step.learn: no action " .. tostring(action) .. " (<Tab> lists them)", "error")
   end
   M.learning = action
   paw.ui.grabber = waiting
-  paw.notify("step.learn: press a key, pad or pedal of the controller for " .. action .. " (Esc stops)")
+  paw.notify("step.learn: press a key, pad or pedal of the controller for " .. action .. " (<Esc> stops)")
   api.ui_redraw()
 end
 
@@ -902,7 +902,7 @@ paw.pick.sources:put("step.controls", controls)
 commands.define(
   "step.controls",
   function(_: Context): Result paw.pick("step.controls") end,
-  {desc = "List the controls of step input; Alt-d removes one"}
+  {desc = "List the controls of step input; <A-d> removes one"}
 )
 
 M.load()

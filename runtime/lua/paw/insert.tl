@@ -817,10 +817,10 @@ local function name_mark(_: Context, item: Item)
   commands.run("mark.name")
 end
 
-M.add("m", {kind = "midi", desc = "A MIDI clip; Enter opens it in the piano roll", order = 10, open = open_midi})
+M.add("m", {kind = "midi", desc = "A MIDI clip; <CR> opens it in the piano roll", order = 10, open = open_midi})
 M.add("a", {kind = "automation", desc = "An automation point: the lane's, else the volume's", order = 20})
-M.add("r", {kind = "region", desc = "A region; Enter names it", order = 30, open = rename_region})
-M.add("'", {kind = "mark", desc = "A mark; Enter names it", order = 40, open = name_mark})
+M.add("r", {kind = "region", desc = "A region; <CR> names it", order = 30, open = rename_region})
+M.add("'", {kind = "mark", desc = "A mark; <CR> names it", order = 40, open = name_mark})
 M.add("f", {kind = "audio", desc = "A sound or MIDI file: type its name", order = 50})
 
 -- The keys of insert mode that are not kinds: a count, Enter, Backspace,

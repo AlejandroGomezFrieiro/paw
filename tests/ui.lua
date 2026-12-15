@@ -28,19 +28,49 @@ test("the bottom line shows the keys for the focused view, and gives way to mess
     local lines = api.ui_snapshot(120, 30)
     return lines[#lines]
   end
-  eq(last():find("Space Space play", 1, true) ~= nil, true, "the arrange view's keys: " .. last())
-  eq(last():find("Space mm mixer", 1, true) ~= nil, true, "with the leader shown as it is typed")
+  eq(last():find("<Space><Space> play", 1, true) ~= nil, true, "the arrange view's keys: " .. last())
+  eq(last():find("<Space>mm mixer", 1, true) ~= nil, true, "with the leader shown as it is typed")
   paw.notify("hello")
   eq(last():find("hello", 1, true) ~= nil, true, "a message takes the line")
-  eq(last():find("Space play", 1, true), nil, "instead of the keys")
+  eq(last():find("<Space><Space> play", 1, true), nil, "instead of the keys")
   paw.ui.message = nil
   paw.ui.focus("mixer")
   eq(last():find("j row", 1, true) ~= nil, true, "another view has its own")
   paw.ui.hide("mixer")
   paw.ui.focus("arrange")
   paw.opt.keybar = false
-  eq(last():find("Space play", 1, true), nil, "and the option turns it off")
+  eq(last():find("<Space><Space> play", 1, true), nil, "and the option turns it off")
   paw.opt.keybar = true
+end)
+
+test("the bottom rows write keys in Vim notation, also while an operator such as 3d waits for its motion", function()
+  T.start({ parts = { { name = "Bass" } } })
+  paw.ui.message = nil
+  expect_screen("keybar_arrange", 80, 20, { rows = { 20, 20 }, styles = false })
+  T.input("3d")
+  expect_screen("keybar_pending_3d", 80, 20, { rows = { 19, 20 }, styles = false })
+  T.input("<Esc><Esc>")
+end)
+
+test("a hint shows the keys that the user gave the action of a key", function()
+  T.start({ parts = { { name = "Bass" } } })
+  local mixer = paw.keymap.first("n", function(m) return m.lhs == "<leader>mm" end)
+  T.after(function()
+    paw.keymap.del("<leader>x")
+    paw.keymap.put("n", mixer.scope, table.concat(mixer.keys), mixer)
+  end)
+  local shown = function()
+    for _, entry in ipairs(paw.ui.keybar.entries()) do
+      if entry[2] == "mixer" then return entry[1] end
+    end
+  end
+  eq(shown(), "<Space>mm", "the default keys")
+  paw.keymap.set("<leader>x", mixer.rhs)
+  eq(shown(), "<Space>mm", "the old keys still run the action")
+  paw.keymap.del("<leader>mm")
+  eq(shown(), "<Space>x", "the old keys are gone: the new keys show")
+  T.keys("<Space>x")
+  eq(paw.ui.focused, "mixer", "and they open the mixer")
 end)
 
 test("a new project says how to begin", function()
@@ -65,7 +95,7 @@ test("the welcome page keeps each key apart from what it does, at any width and 
   -- A leader of the user's makes the widest key of the page.
   T.keys(":set leader=<lt>C-A-S-Space><CR>")
   paw.ui.message = nil
-  local keys = { "o", "a", "i Enter", "Ctrl-Alt-Shift-Space Space", "Ctrl-Alt-Shift-Space f:", ":help" }
+  local keys = { "o", "a", "i<CR>", "<C-A-S-Space><Space>", "<C-A-S-Space>f:", ":help" }
   for _, width in ipairs({ 60, 80, 120 }) do
     local rows = api.ui_snapshot(width, 24)
     for _, key in ipairs(keys) do

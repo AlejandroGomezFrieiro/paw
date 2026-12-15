@@ -87,7 +87,7 @@ end, { desc = "A wider side panel, or part header in the arrange view: `view.wid
 command("view.equal", function() paw.layout.equalize() end, { desc = "Windows of equal size" })
 command("view.maximize", function()
   if paw.layout.maximize() then
-    paw.notify(paw.ui.focused .. " fills the screen; `Ctrl-w _` again puts the others back")
+    paw.notify(paw.ui.focused .. " fills the screen; `<C-w>_` again puts the others back")
   end
 end, { desc = "Give the focused window the whole tab, or put the others back" })
 

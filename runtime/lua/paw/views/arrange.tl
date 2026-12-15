@@ -1732,10 +1732,10 @@ local function welcome(buf: Buf)
   local lines: {{string, string}} = {
     {"o", "add a part"},
     {"a", "put an instrument on it"},
-    {"i Enter", "enter notes: a clip opens to draw them (i alone: insert mode)"},
+    {"i<CR>", "enter notes: a clip opens to draw them (i alone: insert mode)"},
     {"then I", "play them on a MIDI keyboard (step input)"},
-    {paw.keymap.human("<leader><Space>"), "play, and stop"},
-    {paw.keymap.human("<leader>f:"), "find any command"},
+    {paw.keymap.hint_key("<leader><Space>"), "play, and stop"},
+    {paw.keymap.hint_key("<leader>f:"), "find any command"},
     {"?", "every key that works where you are"},
     {":", "run a command by name"},
     {":help", "the manual, inside the program"},

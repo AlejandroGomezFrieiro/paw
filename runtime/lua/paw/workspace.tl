@@ -28,12 +28,14 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
+local type KeymapModule = require("paw.keymap")
 
 local type SpecNode = layout.SpecNode
 local type Saved = types.SavedLayout
 
 local record Paw is partial.Paw
   ui: UiModule
+  keymap: KeymapModule
 end
 local paw = (_G as {string: Paw}).paw
 local opt = options.opt
@@ -115,7 +117,7 @@ local function spec_of(name: string): SpecNode, string
   end
   local spec = layout.layout_spec(name)
   if not spec then
-    return nil, "no workspace `" .. name .. "`: `<Space>ww` lists them"
+    return nil, "no workspace `" .. name .. "`: `" .. paw.keymap.hint_key("<leader>ww") .. "` lists them"
   end
   return spec
 end
@@ -201,7 +203,7 @@ end
 M.source = {
   desc = "Go to a workspace: a screen for a task",
   title = "Workspaces",
-  empty = "No workspace: `<Space>ws` keeps the screen as one.",
+  empty = "No workspace: `" .. paw.keymap.hint_key("<leader>ws") .. "` keeps the screen as one.",
   items = function(): {Item}
     local out: {Item} = {}
     for i, name in ipairs(M.names()) do

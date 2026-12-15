@@ -478,7 +478,7 @@ function M.under_cursor(note)
     if lane then return paw.address.lane(lane) end
     if paw.tempolane.shown() then return paw.address.tempo() end
     return nil,
-      "not on a lane row: `" .. paw.keymap.human("<leader>aa") .. "` shows the lanes, `" .. paw.keymap.human(
+      "not on a lane row: `" .. paw.keymap.hint_key("<leader>aa") .. "` shows the lanes, `" .. paw.keymap.hint_key(
         "<leader>al"
       ) .. "` chooses one"
   end
@@ -909,7 +909,7 @@ function M.gen_text()
       or curves.depths[gen.depth][2]
     parts[#parts + 1] = (i == gen.choice and "[" .. value .. "]" or value)
   end
-  return table.concat(parts, " · ") .. "   Tab next choice · Ctrl-n Ctrl-p change it · Ctrl-y keep"
+  return table.concat(parts, " · ") .. "   <Tab> next choice · <C-n> <C-p> change it · <C-y> keep"
 end
 
 local function gen_write(first)

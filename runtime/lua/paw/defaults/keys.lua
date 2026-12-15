@@ -314,7 +314,9 @@ map("<leader>ep", function()
   paw.export.pick(from_visual and "'<,'>" or nil)
 end, { mode = nx, desc = "Pick an export preset: its plan shows, Enter exports" })
 map("<leader>ee", function()
-  if not paw.export.again() then paw.notify("no export yet: <Space>em exports the mix", "warn") end
+  if not paw.export.again() then
+    paw.notify("no export yet: " .. keymap.hint_key("<leader>em") .. " exports the mix", "warn")
+  end
 end, { desc = "Export again, with the words of the last export" })
 -- `.` repeats the last change; `<leader>.` adjusts it: a panel shows its parameters (paw/views/adjust.tl).
 -- With no command to adjust, the command line says why.
@@ -1383,7 +1385,7 @@ command("notes.list", function()
   end
   if not ok then return paw.notify(why, "warn") end
 end, {
-  desc = "Show the piano roll's notes and controller moves as a list in its window, each cell changed in place (Enter); Ctrl-^ goes back",
+  desc = "Show the piano roll's notes and controller moves as a list in its window, each cell changed in place (<CR>); <C-^> goes back",
 })
 command("controls.line", function(ctx)
   local clip = roll:clip()

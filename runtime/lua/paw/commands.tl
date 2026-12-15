@@ -214,7 +214,7 @@ function M.unknown(name: string): string
     .. "`"
     .. (
       #near > 0 and ": did you mean " .. table.concat(near, ", ") .. "?"
-      or ": `" .. (paw.keymap.human("<leader>f:") as string) .. "` or `:` and Tab find one"
+      or ": `" .. (paw.keymap.hint_key("<leader>f:") as string) .. "` or `:` and <Tab> find one"
     )
 end
 

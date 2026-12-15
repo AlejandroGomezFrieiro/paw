@@ -144,7 +144,7 @@ impl Shared {
             }
             KernelPart::Bar(Bar::Command) => {
                 let command = self.screen.bars.command.borrow();
-                bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now(), &self.keys_shown());
+                bars::paint_command(&mut grid, &highlights, area, &command, &self.messages.borrow(), self.clock.now());
             }
             KernelPart::Overlay(overlay) => self.draw_overlay(&mut grid, &highlights, &overlay),
         }

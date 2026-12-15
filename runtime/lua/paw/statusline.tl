@@ -653,8 +653,8 @@ spec(
         file = batch.label or file
         count = batch.total > 1 and (batch.index .. "/" .. batch.total .. " ") or ""
       end
-      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · Esc cancels")
-        or width >= 80 and (verb:sub(1, 6) .. " " .. count .. pct .. " · Esc")
+      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · <Esc> cancels")
+        or width >= 80 and (verb:sub(1, 6) .. " " .. count .. pct .. " · <Esc>")
         or (verb:sub(1, 6) .. " " .. pct)
       return {{text, "StatusRec"}}
     end,
@@ -792,7 +792,9 @@ spec(
 
 -- Keys typed so far, or the register chosen: the kernel shows the keys
 -- that wait in it, in each frame, also after a move that runs no Lua.
-spec("keys", {bind = "keys"})
+-- This row is the one place that shows them, so they stay as long as the
+-- mode (rank 1).
+spec("keys", {bind = "keys", rank = 1})
 
 -- The scope shown, as its path without the song (`Bridge › Strings`); in
 -- a scope with time, the cursor's place in its bars and in the song's

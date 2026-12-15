@@ -148,7 +148,7 @@ test(
     keys("<CR>")
     -- The chord row draws the reading as it stands: the new chord comes when it is read.
     T.advance_until(function() return has("▏G7/D") end, "the chord row reads the new chord", 2000)
-    eq(has("dominant · Tab: voicing"), true, "the snippet's span says what Tab does")
+    eq(has("dominant · <Tab>: voicing"), true, "the snippet's span says what Tab does")
     keys("<Tab>")
     eq(has("dominant · voicing: smooth (1/5)"), true, "Tab: the voicing")
     local before = screen()

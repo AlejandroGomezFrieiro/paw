@@ -782,7 +782,7 @@ local function describe(state: Active): string
       #choice.values
     )
   elseif #state.choices > 0 then
-    parts[#parts + 1] = "Tab: " .. state.choices[1].name
+    parts[#parts + 1] = "<Tab>: " .. state.choices[1].name
   end
   return table.concat(parts, " · ")
 end
