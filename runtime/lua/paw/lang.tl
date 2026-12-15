@@ -59,8 +59,10 @@ local type Problem = types.LangProblem
 --- program, in place of tlconfig.lua. `compare`: also report each file
 --- outside the runtime (which the build compiles with the types) whose Lua
 --- at load differs from its Lua with the types, or that a load compiles
---- with the types.
+--- with the types. `batch`: the most files that one tool process checks
+--- (`CHECK_BATCH` when absent).
 local record CheckOptions
+  batch: integer
   root: string
   include: {string}
   loader: boolean
@@ -376,28 +378,60 @@ function M.build(files: {string}, dir: string): integer, {Problem}
   return written, problems
 end
 
+--- The most files that one tool process checks. A process has a bound of
+--- processor time, and the cost of a check grows with the files, so a long
+--- list goes in batches, each in its own process.
+local CHECK_BATCH = 64
+
 --- Check the types of `.tl` files, as `tl check` does with the source
 --- tree's tlconfig.lua, or as a load finds modules with `opts.loader`.
 --- `opts.include` adds directories to look for modules in. Returns a list
 --- of `{ file, line, col, msg, kind }`, kind "error" or "warning", sorted
---- by file and line: empty when all is well. The check runs in the tool
---- process of the Teal compiler.
+--- by file and line: empty when all is well. The check runs in tool
+--- processes of the Teal compiler, one for each `opts.batch` files. A
+--- batch finds the types of the other files along the search path, so the
+--- result is the same as one check of all the files.
 function M.check(files: {string}, opts?: CheckOptions): {Problem}
   opts = opts or {}
-  local answer, err = teal_tool(
-    {
-      verb = "check",
-      files = files,
-      root = opts.root,
-      include = opts.include or {},
-      loader = opts.loader,
-      compare = opts.compare,
-    }
-  )
-  if not answer then
-    return failed(files, err)
+  local size = opts.batch or CHECK_BATCH
+  local out: {Problem} = {}
+  local seen: {string: boolean} = {}
+  for first = 1, math.max(#files, 1), size do
+    local part: {string} = {}
+    for i = first, math.min(first + size - 1, #files) do
+      part[#part + 1] = files[i]
+    end
+    local answer, err = teal_tool(
+      {
+        verb = "check",
+        files = part,
+        root = opts.root,
+        include = opts.include or {},
+        loader = opts.loader,
+        compare = opts.compare,
+      }
+    )
+    if not answer then
+      return failed(part, err)
+    end
+    for _, item in ipairs(answer.problems) do
+      local id = item.file .. ":" .. item.line .. ":" .. item.col .. ":" .. item.msg
+      if not seen[id] then
+        seen[id] = true
+        out[#out + 1] = item
+      end
+    end
   end
-  return answer.problems
+  table.sort(
+    out,
+    function(a: Problem, b: Problem): boolean
+      if a.file ~= b.file then
+        return a.file < b.file
+      end
+      return a.line < b.line
+    end
+  )
+  return out
 end
 
 return M

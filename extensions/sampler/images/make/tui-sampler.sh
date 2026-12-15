@@ -38,7 +38,7 @@ cap ":part.add sampler adds a sampler part and opens its instrument picker"
 pause 0.5; key colon; TYPE_DELAY=90 typ "part.add sampler"; key Return; pause 1.6
 cap "Each instrument is loaded and plays a phrase as the selection rests on it"
 keys 1.6 ctrl+n ctrl+n ctrl+n
-cap "Typing narrows the list; Enter keeps the instrument, as one undo step"
+cap "Typing narrows the list; <CR> keeps the instrument, as one undo step"
 TYPE_DELAY=180 typ "viol"; pause 1.8; key Return; pause 1.0
 cap ":sampler.info says what it plays: its range and articulations"
 key colon; TYPE_DELAY=90 typ "sampler.info"; key Return; pause 2.0

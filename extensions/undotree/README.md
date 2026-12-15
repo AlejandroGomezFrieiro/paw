@@ -11,7 +11,7 @@ song plays.
 paw.ext.load("extensions/undotree")   -- or put the directory in ~/.config/paw/extensions
 ```
 
-![The melody moved with 3>ic, undone and moved with 2>ic instead. Then ,uu shows both branches, and Enter returns to the first](images/tui-undotree.gif)
+![The melody moved with 3>ic, undone and moved with 2>ic instead. Then ,uu shows both branches, and <CR> returns to the first](images/tui-undotree.gif)
 
 ## Try it
 

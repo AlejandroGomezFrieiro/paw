@@ -6,7 +6,7 @@
 ![Linux](https://img.shields.io/badge/platform-Linux-informational)
 ![Built with Nix](https://img.shields.io/badge/built%20with-Nix-5277C3)
 
-![A tour of paw in the terminal. The cursor moves over parts, clips and regions. The melody is copied, two parts are turned down, and the view narrows to the verse. A clip is found by name, and a picker lists every clip. A part and a synth are added, and a note is drawn and a block of notes is transposed in the piano roll. Two parts become a group, the chorus of the keys and the melody becomes a subproject whose parts show under its row, and the song plays. At the end, u undoes every change](docs/images/tui-tour.gif)
+![A tour of paw in the terminal. The cursor moves over parts, clips and regions. The melody is copied, two parts are turned down, and the view narrows to the verse. A clip is found by name, and a picker lists every clip. A part and a synth are added, and a note is drawn in the piano roll, then held in grab mode, moved later and up a tone, and dropped. Two parts become a group, the chorus of the keys and the melody becomes a subproject whose parts show under its row, and the song plays. At the end, u undoes every change](docs/images/tui-tour.gif)
 
 paw is a digital audio workstation (DAW) for terminal nerds, and for people
 who spend more time in their config files than in the program. You record,
@@ -102,7 +102,7 @@ view, `h` `j` `k` `l` only move and `+` and `-` change the value under the
 cursor, and `Esc` cancels in each view too.
 [All the keys](docs/reference/keys.md) are on one page.
 
-![Notes drawn with i, a note kept with Enter and the next one drawn after it, a note taken up an octave, the end of the last note grabbed with a and made longer, then the bar selected and transposed](docs/images/tui-pianoroll.gif)
+![Notes drawn with i, a note kept with <CR> and the next one drawn after it, a note taken up an octave, the end of the last note grabbed with a and made longer, then the bar selected and transposed](docs/images/tui-pianoroll.gif)
 
 On the command line, a line is a bar, and a range can be a range of parts
 (`:5,8d`, `:t2,t4 mute`, `:%s/c4/d4/gc`). paw shows a preview while you
@@ -141,7 +141,7 @@ mouse.
 
 ![The keys of a view, the leader's list, K on a clip, and :help](docs/images/tui-help.gif)
 
-![init.lua edited beside paw: :reload changes the playhead color and adds a key, Space tn adds a part with it, and u undoes the part](docs/images/tui-config.gif)
+![init.lua edited beside paw: :reload changes the playhead color and adds a key, <Space>tn adds a part with it, and u undoes the part](docs/images/tui-config.gif)
 
 </details>
 

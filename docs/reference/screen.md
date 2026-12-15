@@ -102,7 +102,9 @@ cursor, a selection, the focused title bar, a switch that is on, the mode
 and recording also show by their attributes: reverse, bold and underline.
 A highlight group gives that form in its `cue` (`paw.ui.hl`).
 
-Text never
+At 16 colors a gray
+shows as one of the grays of the terminal: black, gray, white or bright
+white. Text never
 takes the color of its own background: when both would get the same
 color, the text takes the nearest other one. On the Linux console
 (`TERM=linux`), a background at 16 colors uses only the first 8 colors,

@@ -1,10 +1,10 @@
 ---
 id: TASK-824
 title: Hollow cursor in the piano roll and the mixer
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T21:31:00Z'
 labels:
   - agent:worker
   - ui
@@ -41,4 +41,6 @@ The arrange view draws a hollow cursor where it lacks the keys; the piano roll a
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: start after TASK-762 is on main. Both change the piano roll painter.
+
+Roll done on the branch (rule in Lua, runtime/lua/paw/cursor_focus.tl). Sent back: skills, prune-tests, a counted one-filled-cursor assertion. The mixer part goes to 842 (builder).
 <!-- SECTION:NOTES:END -->

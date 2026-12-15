@@ -97,6 +97,16 @@ impl Oklab {
 /// a gray: a color of a part keeps a hue.
 const HUED: f64 = 0.05;
 
+/// The chroma under which a color is a gray. The grays of the theme have a
+/// tint of blue under it, and its browns and the color of the cursor's row
+/// are over it.
+const GRAY: f64 = 0.035;
+
+/// The grays of the terminal's 16: black, gray, white and bright white. At
+/// 16 colors a gray goes to one of these, because the nearest other color
+/// of a dark gray is often blue.
+const SIXTEEN_GRAYS: [u8; 4] = [0, 7, 8, 15];
+
 /// A color that the terminal shows by its index.
 #[derive(Clone, Copy, Debug)]
 struct Choice {
@@ -311,14 +321,20 @@ impl ColourDepth {
     }
 
     /// The nearest of `choices` to `colour` that is not `avoid`, searched
-    /// once for each depth.
+    /// once for each depth. Of the terminal's 16, a gray takes one of its
+    /// grays ([`SIXTEEN_GRAYS`]).
     fn nearest(&self, choices: Choices, colour: Rgb, avoid: Option<u8>) -> u8 {
         *self.found.borrow_mut().entry((choices, colour, avoid)).or_insert_with(|| {
             let list: &[Choice] = match choices {
                 Choices::CubeAndGrays => &CUBE_AND_GRAYS,
                 Choices::Sixteen(count) => &self.sixteen[..usize::from(count)],
             };
-            let open: Vec<Choice> = list.iter().filter(|choice| Some(choice.index) != avoid).copied().collect();
+            let gray_only = matches!(choices, Choices::Sixteen(_)) && Oklab::of(colour).chroma() < GRAY;
+            let open: Vec<Choice> = list
+                .iter()
+                .filter(|choice| Some(choice.index) != avoid && (!gray_only || SIXTEEN_GRAYS.contains(&choice.index)))
+                .copied()
+                .collect();
             nearest(&open, colour)
         })
     }
@@ -394,16 +410,34 @@ mod tests {
                 (style.fg, style.bg)
             })
             .collect();
-        let want = [(4, 8), (8, 0), (4, 8), (234, 233), (234, 233), (241, 60)].map(|(fg, bg)| (Some(Color::Indexed(fg)), Some(Color::Indexed(bg))));
+        let want = [(7, 8), (8, 0), (7, 8), (234, 233), (234, 233), (241, 60)].map(|(fg, bg)| (Some(Color::Indexed(fg)), Some(Color::Indexed(bg))));
         assert_eq!(got, want, "the text and the background of each pair");
     }
 
     #[test]
     fn text_on_its_own_color_takes_the_nearest_other_one() {
         let twins = |depth| [8, 0, 60, 233].map(|index| ColourDepth::new(depth, None).twin(index));
-        assert_eq!(twins(Depth::Ansi16), [Some(4), Some(8), None, None], "at 16 colors, of the 16 only");
+        assert_eq!(twins(Depth::Ansi16), [Some(7), Some(8), None, None], "at 16 colors, of the 16 only");
         assert_eq!(twins(Depth::Ansi256), [Some(241), Some(16), Some(241), Some(234)], "at 256 colors");
         assert_eq!(twins(Depth::Full), [None; 4], "in 24-bit color");
+    }
+
+    #[test]
+    fn at_16_colors_a_gray_takes_a_gray_of_the_16_and_a_hue_keeps_its_hue() {
+        let theme = [(0x10, 0x12, 0x16), (0x20, 0x24, 0x2d), (0x2c, 0x32, 0x40), (0x56, 0x5d, 0x6d), (0x8a, 0x91, 0xa3), (0xc9, 0xce, 0xd8), (0x66, 0x66, 0x66)].map(|(r, g, b)| Color::Rgb(r, g, b));
+        let depth = ColourDepth::new(Depth::Ansi16, None);
+        for colour in theme.into_iter().chain([Color::Indexed(8), Color::Indexed(0)]) {
+            for avoid in [None, Some(0), Some(7), Some(8), Some(15)] {
+                let Color::Indexed(index) = depth.shown(colour, Choices::Sixteen(16), avoid) else { panic!("{colour:?} has no index") };
+                assert!(SIXTEEN_GRAYS.contains(&index) && Some(index) != avoid, "{colour:?} not on {avoid:?} takes {index}");
+            }
+        }
+        let blue = depth.shown(Color::Rgb(0x6a, 0xa9, 0xe9), Choices::Sixteen(16), Some(14));
+        assert!(!matches!(blue, Color::Indexed(index) if SIXTEEN_GRAYS.contains(&index)), "a blue not on its cyan keeps a hue: {blue:?}");
+        let mut console = ColourDepth::new(Depth::Ansi16, None);
+        console.set_bright_backgrounds(false);
+        let well = console.style(Style { fg: None, bg: Some(Color::Rgb(0x56, 0x5d, 0x6d)), on: 0, off: 0 }, None).bg;
+        assert!(matches!(well, Some(Color::Indexed(0 | 7))), "of the first 8, a gray background takes black or white: {well:?}");
     }
 
     #[test]

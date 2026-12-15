@@ -359,7 +359,8 @@ which is the version in `runtime/lua/tl.lua`, and LuaJIT, as paw does.
 
 `tools/tlcheck.sh` checks the types of all of the Teal files with
 `paw.lang.check`, which runs the compiler of the program in its own
-process. It runs paw on
+process, one process for each 64 files so that no process nears its
+limit of processor time. It runs paw on
 `tools/tlcheck.lua`. The `teal` check of the flake runs the same check, so
 the two agree: each error and each warning fails,
 for example a local that is not used or a name declared again. For the

@@ -1,7 +1,7 @@
 #!/bin/sh
 # The tour: the README's first picture. One pass over the core of paw, in
 # chapters: move, select and act, regions, find, add a part and a device,
-# the piano roll, groups and subprojects, play. Each chapter starts with a
+# the piano roll with its grab mode, groups and subprojects, play. Each chapter starts with a
 # caption that names its keys. The last chapter undoes every change and
 # puts the cursor back, so the GIF loops without a jump.
 #
@@ -13,7 +13,7 @@ SETUP="$TUI_DEMO local bar = paw.time.bar_start
 paw.regions.add(bar(1), bar(5) - bar(1), 'Verse')
 paw.regions.add(bar(5), bar(9) - bar(5), 'Chorus')
 paw.cursor.set_part(paw.parts()[1]) paw.flush()"
-CHANGES=7
+CHANGES=8
 rig_start
 term_start
 rec_start tui-tour
@@ -35,34 +35,33 @@ keys 0.3 z n a r; pause 2.0; keys 0.3 z w; pause 1.0
 
 cap "Find: / jumps to a clip by name"
 key slash; TYPE_DELAY=110 typ "phrase"; pause 0.4; key Return; pause 1.1
-cap "Space fc lists every clip and draws the one selected"
+cap "<Space>fc lists every clip and draws the one selected"
 key space f c; pause 0.6; TYPE_DELAY=130 typ "fill"; pause 1.6; key Return; pause 0.6
 
 # Edits 3 and 4: a part and its synth.
 cap "Add: o adds a part, a adds a device from a picker"
 key G; key o; pause 0.8; key a; pause 0.6; TYPE_DELAY=130 typ "synth"; pause 1.1; key Return; pause 1.2
 
-# Edit 5: the note drawn. The block moved up is undone in the chapter.
-cap "Piano roll: Enter opens the clip; i draws a note, 8l makes it longer"
+# Edits 5 and 6: the note drawn, and the same note grabbed and moved.
+cap "Piano roll: <CR> opens the clip; 8i draws a note of eight steps"
 TYPE_DELAY=150 typ "4G5|"; pause 0.3; key Return; pause 1.1
 keys 0.25 W W W; keys 0.25 8 i; pause 0.4; key Escape; pause 0.8
-cap "Ctrl-v selects a block of notes, 3 Ctrl-a transposes it, u undoes"
-keys 0.25 b ctrl+v; keys 0.25 B k k k; pause 0.4; TYPE_DELAY=120 typ "3"; key ctrl+a; pause 1.2
-key u; pause 0.8
-cap "Ctrl-w c closes the piano roll"
+cap "Grab: b i holds the note, > moves it later, k up, <Esc> drops it"
+keys 0.4 b i; pause 0.9; keys 0.4 greater greater greater greater; pause 0.5; keys 0.5 k k; pause 0.7; key Escape; pause 1.3
+cap "<C-w>c closes the piano roll"
 key ctrl+w c; pause 0.9
 
-# Edits 6 and 7: the group, and the subproject.
-cap "Groups: Vj Space tg makes a group, znn enters it, zw comes back"
+# Edits 7 and 8: the group, and the subproject.
+cap "Groups: Vj <Space>tg makes a group, znn enters it, zw comes back"
 keys 0.3 g g V j; key space t g; pause 0.6; TYPE_DELAY=110 typ "Rhythm"; key Return; pause 0.9
 keys 0.3 z n n; pause 1.5; keys 0.3 z w; pause 0.8
-cap "Subprojects: Ctrl-v a block, zn, and :scope.write! makes it a subproject"
+cap "Subprojects: <C-v> a block, zn, and :scope.write! makes it a subproject"
 TYPE_DELAY=150 typ "4G5|"; key ctrl+v; keys 0.3 j dollar; pause 0.5; keys 0.3 z n; pause 0.9
 key colon; TYPE_DELAY=70 typ "scope.write! Hook"; pause 0.5; key Return; pause 1.8
 cap "zw goes back to the song; za on the Hook row shows its parts"
 keys 0.3 z w; pause 0.8; TYPE_DELAY=150 typ "4G"; key z a; pause 2.0; key z a; pause 0.6
 
-cap "Space Space plays the song"
+cap "<Space><Space> plays the song"
 key space space; pause 2.8; key space space; pause 0.4
 cap "${CHANGES}u undoes the tour's ${CHANGES} changes, and the tour starts again"
 TYPE_DELAY=150 typ "$CHANGES"; key u; pause 1.2; keys 0.2 g s g g 0; pause 1.6

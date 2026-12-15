@@ -11,6 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use unicode_width::UnicodeWidthChar;
 
 use crate::color::Rgba;
+pub use crate::combining::Combining;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Color {
@@ -97,23 +98,50 @@ pub const UNDERLINE: u8 = 8;
 pub const REVERSE: u8 = 16;
 pub const STRIKE: u8 = 32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One column of a row: a grapheme, its colors and its attributes.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     /// `'\0'` marks the second half of a double-width character.
     pub ch: char,
+    /// The combining marks over `ch`. A write of `ch` sets them too.
+    pub combining: Combining,
     pub fg: Color,
     pub bg: Color,
     pub attrs: u8,
 }
 
+const _: () = assert!(size_of::<Cell>() == 16, "a frame copies and compares cells: keep them small");
+
 impl Default for Cell {
     fn default() -> Self {
         Self {
             ch: ' ',
+            combining: Combining::NONE,
             fg: Color::Default,
             bg: Color::Default,
             attrs: 0,
         }
+    }
+}
+
+impl Cell {
+    /// Add the grapheme of the cell to `out`: its character and its marks.
+    /// The second half of a double-width character adds nothing.
+    pub fn push_text(&self, out: &mut String) {
+        if self.ch != '\0' {
+            out.push(self.ch);
+            self.combining.push_to(out);
+        }
+    }
+}
+
+/// The form of the tests and of the goldens of the screen: the grapheme in
+/// `ch`, then the colors and the attributes.
+impl std::fmt::Debug for Cell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut marks = String::new();
+        self.combining.push_to(&mut marks);
+        write!(f, "Cell {{ ch: '{}{marks}', fg: {:?}, bg: {:?}, attrs: {} }}", self.ch.escape_debug(), self.fg, self.bg, self.attrs)
     }
 }
 
@@ -216,8 +244,9 @@ pub fn visible(ch: char) -> char {
 }
 
 /// The columns that `text` takes when it is written to cells. A character
-/// of no width (a combining mark, a joiner, a variation selector) takes none
-/// and is not written, so that the count agrees with what a terminal
+/// of no width (a combining mark, a joiner, a variation selector) takes none:
+/// a combining mark goes into the cell of the character before it, and the
+/// others are not written. So the count agrees with what a terminal
 /// advances for each cell.
 pub fn text_width(text: &str) -> i32 {
     text.chars().map(|ch| visible(ch).width().unwrap_or(0) as i32).sum()
@@ -265,10 +294,8 @@ pub fn write_text(
     for ch in text.chars().map(visible) {
         let w = ch.width().unwrap_or(0) as i32;
         if w == 0 {
-            if let Some(at) = base
-                && let Some(joined) = unicode_normalization::char::compose(cells[at].ch, ch)
-            {
-                cells[at].ch = joined;
+            if let Some(at) = base {
+                join(&mut cells[at], ch);
             }
             continue;
         }
@@ -281,16 +308,32 @@ pub fn write_text(
             touched(last, y);
             let at = y as usize * row + col as usize;
             cells[at].ch = ch;
+            cells[at].combining = Combining::NONE;
             base = Some(at);
             style.apply(&mut cells[at]);
             if w == 2 {
                 cells[at + 1].ch = '\0';
+                cells[at + 1].combining = Combining::NONE;
                 style.apply(&mut cells[at + 1]);
             }
         }
         col = col.saturating_add(w);
     }
     col - x
+}
+
+/// Put the mark `mark` of no width over the character of `cell`: the one
+/// character of both where Unicode has it and the cell has no marks yet,
+/// else the cell keeps the mark with its others. A character of no width
+/// that is not a combining mark (a joiner, a variation selector) is left out.
+fn join(cell: &mut Cell, mark: char) {
+    if cell.combining.is_none()
+        && let Some(joined) = unicode_normalization::char::compose(cell.ch, mark)
+    {
+        cell.ch = joined;
+    } else if Combining::keeps(mark) {
+        cell.combining = cell.combining.with(mark);
+    }
 }
 
 /// Restyle an area of cells and, when `ch` is given, overwrite its
@@ -312,6 +355,7 @@ pub fn write_fill(
             let cell = &mut cells[y as usize * row + x as usize];
             if let Some(ch) = ch {
                 cell.ch = visible(ch);
+                cell.combining = Combining::NONE;
             }
             style.apply(cell);
         }
@@ -391,16 +435,18 @@ pub fn runs(cells: &[Cell], width: u16, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> V
                 match runs.last_mut() {
                     Some(run) if run.fg == front && run.bg == back && run.attrs == attrs => {
                         run.w += 1;
-                        if cell.ch != '\0' {
-                            run.text.push(cell.ch);
-                        }
+                        cell.push_text(&mut run.text);
                     }
                     // The second half of a wide character goes with its first.
                     Some(run) if cell.ch == '\0' => run.w += 1,
                     _ => runs.push(Run {
                         x: x as u16,
                         w: 1,
-                        text: if cell.ch == '\0' { String::new() } else { cell.ch.to_string() },
+                        text: {
+                            let mut text = String::new();
+                            cell.push_text(&mut text);
+                            text
+                        },
                         fg: front,
                         bg: back,
                         attrs,
@@ -491,12 +537,39 @@ mod tests {
     }
 
     #[test]
-    fn a_combining_mark_joins_the_character_of_its_cell() {
-        for (text, shown) in [("Cafe\u{301}", "Café  "), ("n\u{303}a\u{308}", "ñä    "), ("x\u{20dd}y", "xy    "), ("\u{301}a", "a     "), ("a\u{323}\u{301}", "ạ     "), ("界\u{301}x", "界\0x   ")] {
+    fn a_combining_mark_goes_into_the_cell_of_its_character() {
+        let cases = [
+            ("Cafe\u{301}", ["C", "a", "f", "é", " ", " "]),
+            ("n\u{303}a\u{308}", ["ñ", "ä", " ", " ", " ", " "]),
+            ("x\u{20dd}y", ["x\u{20dd}", "y", " ", " ", " ", " "]),
+            ("\u{301}a", ["a", " ", " ", " ", " ", " "]),
+            ("a\u{323}\u{301}", ["ạ\u{301}", " ", " ", " ", " ", " "]),
+            ("界\u{301}x", ["界\u{301}", "", "x", " ", " ", " "]),
+            ("ที่นี่", ["ท\u{e35}\u{e48}", "น\u{e35}\u{e48}", " ", " ", " ", " "]),
+            ("क्षि", ["क\u{94d}", "ष", "ि", " ", " ", " "]),
+            ("\u{2764}\u{fe0f}\u{200d}x", ["\u{2764}", "x", " ", " ", " ", " "]),
+        ];
+        for (text, shown) in cases {
             let mut cells = Cells::new(6, 1);
-            cells.text(cells.rect(), 0, 0, text, Style::default());
-            assert_eq!(cells.cells.iter().map(|c| c.ch).collect::<String>(), shown, "{text:?}");
+            let used = cells.text(cells.rect(), 0, 0, text, Style::default());
+            let got: Vec<String> = cells.cells.iter().map(|cell| {
+                let mut grapheme = String::new();
+                cell.push_text(&mut grapheme);
+                grapheme
+            }).collect();
+            assert_eq!(got, shown, "{text:?}");
+            assert_eq!(used, text_width(text), "the columns of {text:?}");
         }
+    }
+
+    #[test]
+    fn a_new_character_or_a_fill_takes_the_marks_off_a_cell() {
+        let mut cells = Cells::new(3, 1);
+        let clip = cells.rect();
+        cells.text(clip, 0, 0, "ที่ที่", Style::default());
+        cells.text(clip, 0, 0, "a", Style::default());
+        cells.fill(clip, Rect { x: 1, y: 0, w: 1, h: 1 }, Some('-'), Style::default());
+        assert_eq!(cells.cells.iter().map(|cell| cell.combining).collect::<Vec<_>>(), [Combining::NONE; 3]);
     }
 
     #[test]
