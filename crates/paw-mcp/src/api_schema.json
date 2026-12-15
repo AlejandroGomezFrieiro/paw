@@ -6518,6 +6518,192 @@
     ],
     "type": "string"
   },
+  "LangAnswer": {
+    "description": "What the tool process answers to a `LangRequest`.",
+    "properties": {
+      "built": {
+        "default": [],
+        "description": "The Lua of each built file.",
+        "items": {
+          "$ref": "#/$defs/LangBuilt"
+        },
+        "type": "array"
+      },
+      "code": {
+        "default": null,
+        "description": "The Lua of the compiled file. Nil when `error` is set.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "error": {
+        "default": null,
+        "description": "Why the file does not compile, as `line:col: message`.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "problems": {
+        "default": [],
+        "description": "The problems of a check or a build, sorted by file and line.",
+        "items": {
+          "$ref": "#/$defs/LangProblem"
+        },
+        "type": "array"
+      },
+      "typed": {
+        "default": false,
+        "description": "The compile read the types of other modules: an `is` of the file\nnames a type of another module.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "LangBuilt": {
+    "description": "The Lua of one file that a build made.",
+    "properties": {
+      "code": {
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "file",
+      "code"
+    ],
+    "type": "object"
+  },
+  "LangProblem": {
+    "description": "A problem that a check or a build found: a place in a file and its\nmessage.",
+    "properties": {
+      "col": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "file": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "#/$defs/LangProblemKind"
+      },
+      "line": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "msg": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "file",
+      "line",
+      "col",
+      "msg",
+      "kind"
+    ],
+    "type": "object"
+  },
+  "LangProblemKind": {
+    "description": "The kind of a `LangProblem`.",
+    "enum": [
+      "error",
+      "warning"
+    ],
+    "type": "string"
+  },
+  "LangRequest": {
+    "description": "What the kernel asks of the tool process (`paw.api.lang_tool`).",
+    "properties": {
+      "compare": {
+        "default": false,
+        "description": "Also report each file outside the runtime whose Lua at load differs\nfrom its Lua with the types.",
+        "type": "boolean"
+      },
+      "file": {
+        "default": null,
+        "description": "The file to compile: its name in errors.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "files": {
+        "default": [],
+        "description": "The files to build or to check.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "include": {
+        "default": [],
+        "description": "More folders where a check finds modules.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "loader": {
+        "default": false,
+        "description": "Check as a load finds modules: along `path` and in the runtime built\ninto the program, not by `tlconfig.lua`.",
+        "type": "boolean"
+      },
+      "path": {
+        "default": "",
+        "description": "The search path of modules (`package.path` of the kernel): a check\nfinds the modules and the declarations of a file along it.",
+        "type": "string"
+      },
+      "root": {
+        "default": null,
+        "description": "The folder of `tlconfig.lua` for a check, else the current folder.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "source": {
+        "default": null,
+        "description": "The text of the file to compile.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "verb": {
+        "$ref": "#/$defs/LangVerb"
+      }
+    },
+    "required": [
+      "verb"
+    ],
+    "type": "object"
+  },
+  "LangVerb": {
+    "description": "The work that a `LangRequest` asks of the tool process.",
+    "oneOf": [
+      {
+        "const": "compile",
+        "description": "The Lua of one file, as a load needs it: `file` and `source`.",
+        "type": "string"
+      },
+      {
+        "const": "build",
+        "description": "The Lua of each of `files`, each compiled alone, for the build.",
+        "type": "string"
+      },
+      {
+        "const": "check",
+        "description": "The type errors and warnings of `files`.",
+        "type": "string"
+      }
+    ]
+  },
   "LayoutBar": {
     "additionalProperties": false,
     "description": "A row along the bottom of each tab: the status line or the command line.",

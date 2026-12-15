@@ -18,7 +18,16 @@ test("teal: the checker finds a type error", function()
   write(file, "local n: integer = paw.music.name(60)\nreturn n\n")
   local found = paw.lang.check({ file })
   eq(#found, 1, "one error")
-  eq(found[1].line, 1, "on its line")
+  eq({ found[1].file, found[1].line, found[1].kind }, { file, 1, "error" }, "in its file, on its line")
+end)
+
+test("teal: the Lua state of paw never holds the Teal compiler", function()
+  local file = T.scratch .. "/teal/refused.tl"
+  write(file, "local n: integer = 1\nreturn n\n")
+  eq(#paw.lang.check({ file }), 0, "a check")
+  eq(type(paw.lang.compilers:get("tl").compile("return 1", file)), "string", "a compile")
+  eq(package.loaded.tl, nil, "the compiler is not loaded")
+  T.fails(function() require("tl") end, "the Teal compiler runs in its tool process", "require refuses it")
 end)
 
 test("teal: a format that an extension in Teal registers is checked", function()
@@ -56,16 +65,19 @@ test(
   end
 )
 
-test("teal: a user's extension in Teal compiles once, then comes from the cache", function()
+test("teal: a user's extension in Teal compiles once in one tool process, then comes from the cache", function()
   local file = T.scratch .. "/teal/user/scale.tl"
   write(file, T.read_file("config/extensions/scale.tl") .. "-- the user's copy\n")
+  local processes = paw.lang.stats.processes
   local entry = paw.ext.load(file)
   T.after(function() paw.ext.unload("scale") end)
   eq(entry.ok, true, "it loads: " .. tostring(entry.error))
   eq(paw.ext.provides("scale")[1].items[1], ":scale.notes", "the extension owns its command")
+  eq(paw.lang.stats.processes, processes + 1, "the first load starts one tool process")
   local compiled, cached = paw.lang.stats.compiled, paw.lang.stats.cached
   paw.ext.unload("scale")
   paw.ext.load(file)
+  eq(paw.lang.stats.processes, processes + 1, "the second load starts none")
   eq(paw.lang.stats.compiled, compiled, "not compiled again")
   eq(paw.lang.stats.cached, cached + 1, "taken from the cache")
 end)
@@ -228,24 +240,6 @@ test("teal: the dev runtime compiler reports each file with an error, and makes 
   compiled, errors = compile(root, "runtime/types")
   eq(#errors, 0, "no errors")
   eq(compiled["paw/util.tl"]:find("local record", 1, true), nil, "the types are gone from the Lua of a module")
-end)
-
-test("teal: a check reads the declarations of the runtime, not its sources", function()
-  local file = T.scratch .. "/teal/small.tl"
-  write(file, "local n: integer = 1\nreturn n\n")
-  local compiler = require("tl")
-  local search = compiler.search_module
-  local sources = {}
-  compiler.search_module = function(name, all)
-    local found, handle, tried = search(name, all)
-    if found and not found:find("%.d%.tl$") then sources[#sources + 1] = found end
-    return found, handle, tried
-  end
-  local ok, found = pcall(paw.lang.check, { file })
-  compiler.search_module = search
-  assert(ok, found)
-  eq(#found, 0, "no error")
-  eq(table.concat(sources, " "), "", "a module of the runtime read from its source")
 end)
 
 test("teal: the shadow of the global paw is not counted in a module of the runtime", function()

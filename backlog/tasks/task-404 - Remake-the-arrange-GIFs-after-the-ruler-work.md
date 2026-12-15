@@ -1,9 +1,10 @@
 ---
 id: TASK-404
 title: Remake the arrange GIFs after the ruler work
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-26T22:29:00Z'
+updated_date: '2026-12-15T17:38:00Z'
 labels:
   - docs
   - gifs
@@ -31,3 +32,9 @@ The paw-gifs skill asks to remake the GIFs of the arrange view when the ruler ch
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged into 836 (owner 2026-12-15: all GIFs made again).
+<!-- SECTION:NOTES:END -->

@@ -1,13 +1,14 @@
 ---
 id: TASK-836
-title: Make the GIFs that show the old key notation again
+title: Make every terminal GIF again; the tour shows grab mode in the piano roll
 status: To Do
 assignee: []
 created_date: '2026-12-15T08:24:00Z'
+updated_date: '2026-12-15T17:38:00Z'
 labels:
   - agent:worker
   - docs
-milestone: m-18
+milestone: m-25
 dependencies: []
 priority: low
 ordinal: 1091000
@@ -22,6 +23,9 @@ Seven scene scripts in docs/images/make/ and docs/images/cast-basics.cast show k
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Each GIF and the cast show the key bar and hints in Vim notation
+- [ ] #2 The tour GIF (README top) shows the piano roll's grab mode: a note grabbed, moved in time and pitch, and dropped
+- [ ] #3 Each tui-* scene and the cast are made again from main; the arrange scenes show the current ruler, and one frame puts the playhead on a bar number
+- [ ] #4 Each alt text in README.md and the docs says what its GIF shows now
 <!-- AC:END -->
 
 ## Definition of Done
@@ -35,3 +39,9 @@ Seven scene scripts in docs/images/make/ and docs/images/cast-basics.cast show k
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner 2026-12-15: regenerate the GIFs now, and the main GIF shows the new piano roll grab. 404 is merged into this ticket. The gui-* scenes stay as they are (the window is paused). Load the skill paw-gifs.
+<!-- SECTION:NOTES:END -->

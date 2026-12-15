@@ -57,13 +57,15 @@ extensions/clock.lua            an extension in one file
 extensions/scale.tl             an extension in one file, in Teal
 ```
 
-Each Lua file can also be a file of Teal (`init.tl`, `lua/euclid/rhythm.tl`, `scale.tl`) or of another language that `paw.lang.add` registers. paw compiles the file when it loads it and keeps the Lua in `~/.cache/paw/lang`. The Teal files of the bundled extensions were compiled when paw was built, and paw loads their Lua from the folder that `PAW_LANG_BUILT` names. A load of a file of Teal does not check the types, so a file with type errors still loads, and `:checkhealth teal` lists the errors. `manifest.lua` stays Lua. [How to write an extension in Teal](../how-to/write-an-extension-in-teal.md) has the steps.
+Each Lua file can also be a file of Teal (`init.tl`, `lua/euclid/rhythm.tl`, `scale.tl`) or of another language that `paw.lang.add` registers. paw compiles the file when it loads it and keeps the Lua in `~/.cache/paw/lang`. The Teal compiler runs in a process of its own (`paw lang`), so the first load of a new or changed Teal file waits for that process.
+
+The Teal files of the bundled extensions were compiled when paw was built, and paw loads their Lua from the folder that `PAW_LANG_BUILT` names. A load of a file of Teal does not check the types, so a file with type errors still loads, and `:checkhealth teal` lists the errors. `manifest.lua` stays Lua. [How to write an extension in Teal](../how-to/write-an-extension-in-teal.md) has the steps.
 
 | Name | Effect |
 | --- | --- |
 | `paw.lang.add(ext, spec)` | registers a language whose files end in `.ext`: `spec.compile(source, path)` or `spec.command` (`"fennel --compile %s"`) makes the Lua |
 | `paw.lang.loadfile(path)` | loads a file of Lua or of a registered language |
-| `paw.lang.check(files, opts)` | checks the types of `.tl` files, with `tlconfig.lua`, and returns the errors. With `opts.loader`, it finds the modules as a load does, in place of `tlconfig.lua` |
+| `paw.lang.check(files, opts)` | checks the types of `.tl` files, with `tlconfig.lua`, in a process of the Teal compiler, and returns the errors. With `opts.loader`, it finds the modules as a load does, in place of `tlconfig.lua` |
 | `paw.lang.loaded` | the files in a registered language that paw loaded, by path |
 
 Files in `~/.config/paw/lua/` replace the built-in modules with the same name, so you can replace any part of the runtime.

@@ -4,14 +4,14 @@ title: Send MIDI clock and song position to a MIDI port
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:11:00Z'
-updated_date: '2026-12-15T06:56:00Z'
+updated_date: '2026-12-15T17:33:00Z'
 labels:
   - parity
   - size-M
   - midi
   - sync
   - agent:builder
-milestone: m-14
+milestone: m-27
 dependencies: []
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
@@ -58,3 +58,9 @@ ordinal: 551000
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner 2026-12-15: before the API lock (m-27).
+<!-- SECTION:NOTES:END -->
