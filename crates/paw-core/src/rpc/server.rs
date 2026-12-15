@@ -476,4 +476,21 @@ mod tests {
         assert!(!same(&a, &a[..63]));
         assert!(!same(&a, &proof("0123456789abcdef", "n2")));
     }
+
+    /// A network connection that says nothing gets the greeting, and is let
+    /// go when the time for its hello is over. The clock of the test moves
+    /// by itself when every task waits.
+    #[tokio::test(start_paused = true)]
+    async fn a_network_connection_that_says_nothing_is_greeted_and_let_go() {
+        use tokio::io::AsyncReadExt as _;
+        let (mut client, server) = tokio::io::duplex(4096);
+        let (reader, writer) = tokio::io::split(server);
+
+        connection(reader, writer, KernelSender::to_nowhere(), Clients::default(), Some(new_token())).await;
+
+        let mut said = String::new();
+        client.read_to_string(&mut said).await.expect("the connection ends");
+        assert!(said.starts_with(r#"{"event":"hello""#) && said.contains("nonce"), "it was greeted: {said}");
+    }
+
 }

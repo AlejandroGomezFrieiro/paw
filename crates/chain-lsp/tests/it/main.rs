@@ -48,17 +48,13 @@ impl Client {
         client
     }
 
-    /// A server with the example schema from a file given on its command line.
-    pub fn with_schema_file(dir: &std::path::Path) -> Self {
+    /// A server with the example schema from a file given on its command
+    /// line, initialized with `initialization_options`.
+    pub fn with_schema_file(dir: &std::path::Path, initialization_options: Value) -> Self {
         let path = dir.join("schema.json");
         std::fs::write(&path, SCHEMA).expect("the schema file is written");
-        Self::start(
-            Options {
-                schema: Some(SchemaSource::File(path)),
-                ..Options::default()
-            },
-            Value::Null,
-        )
+        let options = Options { schema: Some(SchemaSource::File(path)), ..Options::default() };
+        Self::start(options, initialization_options)
     }
 
     pub fn notify(&self, method: &str, params: Value) {

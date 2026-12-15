@@ -4,10 +4,11 @@
 //! of the crate has no docs folder, so Cargo.toml leaves this file out.
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 
-use std::io::BufReader;
-use std::process::{Command, Stdio};
+mod editor;
 
-use lsp_server::{Message, Notification, Request, RequestId};
+use std::process::Command;
+
+use editor::Editor;
 use serde_json::json;
 
 const GUIDE: &str = include_str!("../../../docs/how-to/check-chain-files-in-another-editor.md");
@@ -43,71 +44,17 @@ fn the_neovim_guide_starts_the_server_and_its_example_gets_its_error() {
     );
 
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("schema.json"),
-        include_str!("fixtures/schema.json"),
-    )
-    .unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_chain-lsp"))
-        .args([words[1], "schema.json"])
-        .env_clear()
-        .current_dir(dir.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("chain-lsp starts");
-    let mut input = child.stdin.take().unwrap();
-    let mut output = BufReader::new(child.stdout.take().unwrap());
-    let mut send = |message: Message| message.write(&mut input).expect("chain-lsp reads");
-    let mut read = || {
-        Message::read(&mut output)
-            .expect("chain-lsp writes")
-            .expect("a message")
-    };
-
-    send(
-        Request::new(
-            RequestId::from(1),
-            "initialize".into(),
-            json!({ "capabilities": {} }),
-        )
-        .into(),
-    );
-    read();
-    send(Notification::new("initialized".into(), json!({})).into());
-    let document =
-        json!({ "uri": "file:///bus.chain", "languageId": "chain", "version": 1, "text": example });
-    send(
-        Notification::new(
-            "textDocument/didOpen".into(),
-            json!({ "textDocument": document }),
-        )
-        .into(),
-    );
-    let Message::Notification(published) = read() else {
-        panic!("the diagnostics")
-    };
-    let diagnostic = &published.params["diagnostics"][0];
+    std::fs::write(dir.path().join("schema.json"), include_str!("fixtures/schema.json")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_chain-lsp"));
+    command.args([words[1], "schema.json"]).env_clear().current_dir(dir.path());
+    let mut editor = Editor::start(command);
+    let document = json!({ "uri": "file:///bus.chain", "languageId": "chain", "version": 1, "text": example });
+    editor.send(&json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": document } }));
+    let published = editor.until("method", &json!("textDocument/publishDiagnostics"));
+    let diagnostic = &published["params"]["diagnostics"][0];
     assert_eq!(diagnostic["code"], "E202");
     let start = &diagnostic["range"]["start"];
-    let line = example
-        .lines()
-        .nth(start["line"].as_u64().unwrap() as usize)
-        .unwrap();
-    assert!(
-        line[start["character"].as_u64().unwrap() as usize..].starts_with("thresh="),
-        "on `thresh`"
-    );
-
-    send(
-        Request::new(
-            RequestId::from(2),
-            "shutdown".into(),
-            serde_json::Value::Null,
-        )
-        .into(),
-    );
-    read();
-    send(Notification::new("exit".into(), serde_json::Value::Null).into());
-    assert!(child.wait().unwrap().success());
+    let line = example.lines().nth(start["line"].as_u64().unwrap() as usize).unwrap();
+    assert!(line[start["character"].as_u64().unwrap() as usize..].starts_with("thresh="), "on `thresh`");
+    editor.stop(2);
 }

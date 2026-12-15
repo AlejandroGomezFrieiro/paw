@@ -297,19 +297,14 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn svg_has_a_path_for_each_shape_and_letters_as_outlines() {
+    fn an_svg_has_a_path_for_each_shape_as_the_golden_file_has_it() {
         let drawing = Drawing::parse(&json!([
             ["r", 2, 3, 4, 5, "#ff0000", "", 1, 0],
             ["g", 10, 20, 40, 0xE0A4, "#000000"],
             ["t", 0, 30, "Hi", "#00000080", 14, 0, "left", 100],
             ["p", "M 0 0 L 10 10", "#0000ff", 2, ""],
         ]));
-        let text = svg(&drawing, 100.0, 50.0);
-        assert!(text.starts_with("<svg") && text.trim_end().ends_with("</svg>"));
-        assert!(text.contains(r##"<path d="M2 3L6 3L6 8L2 8Z" fill="#ff0000"/>"##), "{text}");
-        assert_eq!(text.matches("<path").count(), 1 + 1 + 2 + 1, "a rect, a glyph, two letters, a line");
-        assert!(text.contains(r#"fill-opacity="0.5""#));
-        assert!(text.contains(r##"fill="none" stroke="#0000ff" stroke-width="2""##));
+        insta::assert_snapshot!(svg(&drawing, 100.0, 50.0).replace("><", ">\n<"));
     }
 
     #[test]

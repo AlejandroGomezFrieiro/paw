@@ -630,20 +630,9 @@ mod props {
 
     use paw_core::grid::{Color, Grid, Style};
     use proptest::prelude::*;
-    use proptest::test_runner::{Config, RngSeed};
 
     use super::{Newest, Painter, Tty};
     use crate::terminal::emulator::Screen;
-
-    /// The seed of the normal run: the bytes of "paw_prop". `PROPTEST_RNG_SEED`
-    /// gives another, and a failure prints its seed and the shrunk case.
-    fn config() -> Config {
-        let mut config = Config::default();
-        if config.rng_seed == RngSeed::Random {
-            config.rng_seed = RngSeed::Fixed(0x7061_775f_7072_6f70);
-        }
-        config
-    }
 
     /// What the test does to the kernel, the terminal and the writer.
     #[derive(Clone, Debug)]
@@ -817,7 +806,7 @@ mod props {
     }
 
     proptest! {
-        #![proptest_config(config())]
+        #![proptest_config(paw_test_support::proptest_config())]
 
         /// Whatever frames come, skipped, behind a resize or after a write
         /// that failed, the screen shows the last frame that the writer

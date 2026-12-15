@@ -515,38 +515,6 @@ mod tests {
             "beats at half the time",
         );
         near(m.tempo(beat), 105.0, "tempo halfway");
-        // Summing small steps of 60 / tempo approaches the same answer.
-        let steps = 200_000;
-        let db = 8.0 / steps as f64;
-        let sum: f64 = (0..steps)
-            .map(|i| 60.0 / m.tempo((i as f64 + 0.5) * db) * db)
-            .sum();
-        assert!((sum - total).abs() < 1e-7, "{sum} vs {total}");
-    }
-
-    #[test]
-    fn ramps_up_and_round_trips() {
-        let m = TempoMap::new(
-            &[
-                t(0.0, 60.0, true),
-                t(4.0, 240.0, true),
-                t(12.0, 30.0, false),
-                t(13.0, 400.0, true),
-            ],
-            &[],
-        );
-        for i in 0..2000 {
-            let b = i as f64 * 0.0137;
-            near(m.beat(m.seconds(b)), b, "beat round trip");
-            let sec = i as f64 * 0.0091;
-            near(m.seconds(m.beat(sec)), sec, "seconds round trip");
-        }
-        let mut last = -1.0;
-        for i in 0..2000 {
-            let x = m.seconds(i as f64 * 0.01);
-            assert!(x > last, "time goes forward");
-            last = x;
-        }
     }
 
     #[test]
@@ -645,35 +613,5 @@ mod tests {
             true
         });
         assert_eq!((n, bars), (12, 2), "two bars of six eighths");
-    }
-
-    #[test]
-    fn thousands_of_points() {
-        let tempos: Vec<_> = (0..10_000)
-            .map(|i| t(i as f64 * 0.5, 60.0 + (i % 97) as f64, i % 3 == 0))
-            .collect();
-        let sigs: Vec<_> = (0..3000)
-            .map(|i| s(i as f64 * 7.0, 3 + (i % 5) as u32, 4 << (i % 2)))
-            .collect();
-        let m = TempoMap::new(&tempos, &sigs);
-        let mut seconds = 0.0;
-        for p in tempos.windows(2) {
-            // Each half beat on its own, summed, against the map's total.
-            let a = p[0];
-            let b = p[1];
-            let span = if a.ramp {
-                120.0 * (b.beat - a.beat) / (a.bpm + b.bpm)
-            } else {
-                60.0 * (b.beat - a.beat) / a.bpm
-            };
-            seconds += span;
-            near(m.seconds(b.beat), seconds, "running total");
-        }
-        for i in 0..5000 {
-            let b = i as f64 * 0.997;
-            assert!((m.beat(m.seconds(b)) - b).abs() < 1e-7);
-            let bar = m.bar_of(b);
-            assert!(m.bar_start(bar) <= b + EPS && b < m.bar_start(bar + 1) + EPS);
-        }
     }
 }

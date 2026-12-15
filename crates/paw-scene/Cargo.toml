@@ -20,6 +20,8 @@ schemars = { workspace = true, optional = true }
 
 [dev-dependencies]
 insta.workspace = true
+proptest.workspace = true
+paw-test-support.workspace = true
 
 [lints]
 workspace = true

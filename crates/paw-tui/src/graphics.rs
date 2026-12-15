@@ -333,211 +333,227 @@ pub(crate) fn under_pixels(grid: &Grid, x: u16, y: u16) -> bool {
 mod tests {
     use super::*;
     use paw_core::grid::{Rect, Style};
+    use paw_test_support::kitty::Kitty;
+    use proptest::prelude::*;
     use serde_json::json;
 
-    fn grid_with(ops: Value) -> Grid {
-        let mut grid = Grid::new(20, 6);
-        let index = grid.strip("notation#1", Rect { x: 2, y: 1, w: 8, h: 4 }, (10, 20), false).unwrap();
-        grid.strips[index].ops = Arc::new(ops);
-        grid
-    }
+    const CELL: (u16, u16) = (10, 20);
 
-    fn page() -> Value {
+    /// A page of two pieces (a barline at 40 px) and a cursor 2 px wide at `cursor`.
+    fn page(cursor: i64) -> Value {
         json!([
             ["r", 0, 0, 80, 1, "#ffffff", "", 1, 0],
             ["r", 0, 60, 50, 1, "#ffffff", "", 1, 0],
             ["cut", 40, 0, 80],
             ["layer", "cursor"],
-            ["r", 12, 0, 2, 80, "#ff0000", "", 1, 0],
+            ["r", cursor, 0, 2, 80, "#ff0000", "", 1, 0],
         ])
     }
 
-    fn text(out: &[u8]) -> String {
-        String::from_utf8_lossy(out).into_owned()
+    fn with_strips(width: u16, strips: &[(&str, Rect, &Value, bool)]) -> Grid {
+        let mut grid = Grid::new(width, 6);
+        for (key, rect, ops, under) in strips {
+            let index = grid.strip(key, *rect, CELL, *under).unwrap();
+            grid.strips[index].ops = Arc::new((*ops).clone());
+        }
+        grid
     }
 
-    fn placements(out: &str) -> Vec<&str> {
-        out.split("\x1b_G").filter(|c| c.starts_with("a=p")).collect()
+    fn notation(ops: &Value) -> Grid {
+        with_strips(20, &[("notation#1", Rect { x: 2, y: 1, w: 8, h: 4 }, ops, false)])
     }
 
-    #[test]
-    fn a_surface_is_shown_in_pieces_cut_at_its_barline_and_sent_once() {
-        let mut graphics = Graphics::new(Transfer::Zlib, false);
-        let grid = grid_with(page());
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid, |_, _| false);
-        let sent = text(&out);
-        // Two pieces, either side of the barline at 40 px (column 4).
-        assert_eq!(sent.matches("a=t,").count(), 2, "{sent:?}");
-        let placed = placements(&sent);
-        assert_eq!(placed.len(), 2);
-        assert!(sent.contains("\x1b[2;3H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=40,h=80,z=0,C=1,q=2"), "{sent:?}");
-        assert!(sent.contains("\x1b[2;7H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=40,h=80,z=0,C=1,q=2"));
+    /// Where a placement is, how far into its cell, what part of its image, and how deep.
+    type Placed = ((u16, u16), (u16, u16), [u32; 4], i32);
 
-        // The same drawing again: nothing at all.
-        out.clear();
-        graphics.frame(&mut out, &grid_with(page()), |_, _| false);
-        assert!(out.is_empty(), "{:?}", text(&out));
+    /// The graphics of a frontend and the terminal they write to.
+    struct Frontend {
+        graphics: Graphics,
+        terminal: Kitty,
+        out: Vec<u8>,
     }
 
-    #[test]
-    fn a_baked_cursor_moving_sends_only_the_piece_it_is_in() {
-        let mut graphics = Graphics::new(Transfer::Zlib, false);
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid_with(page()), |_, _| false);
-        out.clear();
-        let mut moved = page();
-        moved[4][1] = json!(20);
-        graphics.frame(&mut out, &grid_with(moved), |_, _| false);
-        let sent = text(&out);
-        assert_eq!(sent.matches("a=t,").count(), 1, "one piece sent: {sent:?}");
-        assert!(sent.contains("\x1b_Ga=d,d=i,i=1,p=1,q=2\x1b\\\x1b[2;3H\x1b_Ga=p,i=3,p=1,"), "{sent:?}");
-        assert!(!sent.contains("i=2"), "the other piece untouched");
-    }
+    impl Frontend {
+        fn new(layered: bool) -> Self {
+            Self { graphics: Graphics::new(Transfer::Zlib, layered), terminal: Kitty::new(CELL), out: Vec::new() }
+        }
 
-    #[test]
-    fn where_images_layer_well_the_cursor_is_a_sprite_above_the_page() {
-        let mut graphics = Graphics::new(Transfer::Zlib, true);
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid_with(page()), |_, _| false);
-        let sent = text(&out);
-        // Two pieces of the page and the cursor, 2 px wide at x 12: in
-        // column 1 of the surface, 2 px into it, above the page.
-        assert_eq!(sent.matches("a=t,").count(), 3);
-        assert!(sent.contains("\x1b[2;4H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=2,h=80,X=2,Y=0,z=1,C=1,q=2"), "{sent:?}");
-        out.clear();
-        let mut moved = page();
-        moved[4][1] = json!(25);
-        graphics.frame(&mut out, &grid_with(moved), |_, _| false);
-        // The same pixels moved: placed again, nothing sent.
-        assert_eq!(text(&out), "\x1b[2;5H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=2,h=80,X=5,Y=0,z=1,C=1,q=2\x1b\\");
+        /// Show `grid` after the cells that `written` names were written;
+        /// gives how many images were sent.
+        fn frame(&mut self, grid: &Grid, written: impl Fn(i32, i32) -> bool) -> usize {
+            self.terminal.write_cells(|x, y| written(x.into(), y.into()));
+            let before = self.terminal.transmitted;
+            self.out.clear();
+            self.graphics.frame(&mut self.out, grid, written);
+            self.terminal.read(&self.out);
+            self.terminal.transmitted - before
+        }
+
+        fn places(&self) -> Vec<Placed> {
+            self.terminal.shown().into_iter().map(|s| (s.at, s.offset, s.src, s.z)).collect()
+        }
     }
 
     #[test]
-    fn what_a_menu_covers_is_left_out_and_shown_again_when_it_goes() {
-        let mut graphics = Graphics::new(Transfer::Zlib, true);
-        let mut out = Vec::new();
-        let mut grid = grid_with(page());
-        // A menu over the surface's columns 1 to 2, rows 1 to 2.
+    fn a_frame_places_the_pieces_of_each_strip_where_and_as_deep_as_it_is() {
+        let other = json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]);
+        let (left, right) = (Rect { x: 0, y: 1, w: 8, h: 4 }, Rect { x: 10, y: 1, w: 8, h: 4 });
+        let piece = |at: (u16, u16), z| (at, (0, 0), [0, 0, 40, 80], z);
+        let rows = [
+            ("a strip above the text", notation(&page(12)), false, vec![piece((2, 1), 0), piece((6, 1), 0)]),
+            (
+                "a cursor as a sprite where images layer well",
+                notation(&page(12)),
+                true,
+                vec![piece((2, 1), 0), ((3, 1), (2, 0), [0, 0, 2, 80], 1), piece((6, 1), 0)],
+            ),
+            (
+                "a strip under the text",
+                with_strips(20, &[("curve:3", Rect { x: 2, y: 1, w: 8, h: 4 }, &page(12), true)]),
+                true,
+                vec![piece((2, 1), -2), ((3, 1), (2, 0), [0, 0, 2, 80], -1), piece((6, 1), -2)],
+            ),
+            (
+                "one view in two windows",
+                with_strips(20, &[("notation#1", left, &page(12), false), ("notation#2", right, &page(12), false)]),
+                false,
+                vec![piece((0, 1), 0), piece((4, 1), 0), piece((10, 1), 0), piece((14, 1), 0)],
+            ),
+            (
+                "two strips of one view",
+                with_strips(20, &[("lanes:1/a", left, &page(12), false), ("lanes:1/b", right, &other, false)]),
+                false,
+                vec![piece((0, 1), 0), piece((4, 1), 0), ((10, 1), (0, 0), [0, 0, 80, 80], 0)],
+            ),
+        ];
+        for (what, grid, layered, want) in rows {
+            let mut frontend = Frontend::new(layered);
+            frontend.frame(&grid, |_, _| false);
+            assert_eq!(frontend.places(), want, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_frame_sends_only_the_pieces_that_changed() {
+        let scrolled = |left: i32| {
+            let ops = json!([["r", 0, 0, 2000, 80, "#ffffff", "", 1, 0], ["p", "M 0 0 L 2000 80", "#ff0000", 2, ""]]);
+            let mut grid = Grid::new(30, 6);
+            let clip = Rect { x: 0, y: 0, w: 30, h: 6 };
+            let index = grid.strip_part("wave:7", Rect { x: -left, y: 1, w: 200, h: 4 }, clip, CELL, true).unwrap();
+            grid.strips[index].ops = Arc::new(ops);
+            grid
+        };
+        let two = |b: &Value| {
+            let page = json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]);
+            let (left, right) = (Rect { x: 0, y: 0, w: 4, h: 2 }, Rect { x: 10, y: 0, w: 4, h: 2 });
+            with_strips(20, &[("lanes:1/a", left, &page, false), ("lanes:1/b", right, b, false)])
+        };
+        let (drawn, one, other) = (page(12), Rect { x: 0, y: 1, w: 8, h: 4 }, Rect { x: 10, y: 1, w: 8, h: 4 });
+        let windows = with_strips(20, &[("notation#1", one, &drawn, false), ("notation#2", other, &drawn, false)]);
+        let rows = [
+            ("the same drawing", notation(&drawn), notation(&drawn), false, 0),
+            ("a baked cursor moved: the piece it is in", notation(&drawn), notation(&page(20)), false, 1),
+            ("a sprite moved", notation(&drawn), notation(&page(25)), true, 0),
+            ("a second window of the view", with_strips(20, &[("notation#1", one, &drawn, false)]), windows, false, 0),
+            ("one of two strips changed", two(&json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]])), two(&json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]])), false, 1),
+            ("a strip scrolled by a piece: the piece that comes in", scrolled(0), scrolled(30), false, 1),
+        ];
+        for (what, first, then, layered, want) in rows {
+            let mut frontend = Frontend::new(layered);
+            frontend.frame(&first, |_, _| false);
+            assert_eq!(frontend.frame(&then, |_, _| false), want, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_menu_over_a_strip_leaves_a_hole_in_its_placements() {
+        let mut grid = notation(&page(12));
         let clip = grid.rect();
         grid.text(clip, 3, 2, "ab", Style::default());
         grid.text(clip, 3, 3, "cd", Style::default());
-        graphics.frame(&mut out, &grid, |_, _| false);
-        let sent = text(&out);
-        assert!(!sent.contains("z=1"), "no sprite over a menu: baked");
-        // The left piece around the menu: a row above, one left, one
-        // right, a row below; the right piece whole.
-        assert_eq!(placements(&sent).len(), 5, "{sent:?}");
-        assert!(sent.contains("\x1b[3;3H\x1b_Ga=p,i=1,p=2,x=0,y=20,w=10,h=40,"), "{sent:?}");
-        assert!(sent.contains("\x1b[3;6H\x1b_Ga=p,i=1,p=3,x=30,y=20,w=10,h=40,"));
-        assert!(under_pixels(&grid, 2, 1) && !under_pixels(&grid, 3, 2));
-
-        // The menu closes: its cells are written blank, the whole piece
-        // is placed and the parts are taken away.
-        out.clear();
-        graphics.frame(&mut out, &grid_with(page()), |x, y| (3..5).contains(&x) && (2..4).contains(&y));
-        let sent = text(&out);
-        assert!(sent.contains("w=40,h=80,z=0"), "{sent:?}");
-        assert!(sent.matches("a=d,d=i").count() >= 4);
+        let mut frontend = Frontend::new(true);
+        frontend.frame(&grid, |_, _| false);
+        let menu = |x: u16, y: u16| (3..5).contains(&x) && (2..4).contains(&y);
+        for (at, offset, src, z) in frontend.places() {
+            let (cols, rows) = ((u32::from(offset.0) + src[2]).div_ceil(10), (u32::from(offset.1) + src[3]).div_ceil(20));
+            let covers = (0..rows).any(|r| (0..cols).any(|c| menu(at.0 + c as u16, at.1 + r as u16)));
+            assert!(!covers && z == 0, "a placement at {at:?} of {src:?} at z {z} over the menu");
+        }
+        assert!(under_pixels(&grid, 2, 1) && !under_pixels(&grid, 3, 2), "the terminal's cursor shows on the menu");
     }
 
     #[test]
-    fn cells_written_under_a_placement_have_it_placed_again() {
+    fn a_cell_written_under_a_placement_has_it_placed_anew() {
         let mut graphics = Graphics::new(Transfer::Zlib, false);
         let mut out = Vec::new();
-        graphics.frame(&mut out, &grid_with(page()), |_, _| false);
+        graphics.frame(&mut out, &notation(&page(12)), |_, _| false);
         out.clear();
-        graphics.frame(&mut out, &grid_with(page()), |x, y| (x, y) == (8, 2));
+        graphics.frame(&mut out, &notation(&page(12)), |x, y| (x, y) == (8, 2));
         assert_eq!(
-            text(&out),
+            String::from_utf8_lossy(&out),
             "\x1b_Ga=d,d=i,i=2,p=2,q=2\x1b\\\x1b[2;7H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=40,h=80,z=0,C=1,q=2\x1b\\"
         );
     }
 
-    #[test]
-    fn two_strips_of_one_view_are_kept_apart_by_their_keys() {
-        let mut graphics = Graphics::new(Transfer::Zlib, false);
-        let mut grid = Grid::new(20, 6);
-        let page = json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]);
-        let other = json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]);
-        for (key, x, ops) in [("lanes:1/a", 0, &page), ("lanes:1/b", 10, &other)] {
-            let index = grid.strip(key, Rect { x, y: 0, w: 4, h: 2 }, (10, 20), false).unwrap();
-            grid.strips[index].ops = Arc::new(ops.clone());
+    /// One frame of the property: a strip of the page in one or two
+    /// windows, maybe under the text, maybe gone, maybe with a menu over it,
+    /// and the cells written in it.
+    #[derive(Clone, Debug)]
+    struct Frame {
+        x: i32,
+        cursor: i64,
+        windows: usize,
+        under: bool,
+        menu: Option<(i32, i32)>,
+        written: Vec<(i32, i32)>,
+    }
+
+    impl Frame {
+        fn grid(&self) -> Grid {
+            let page = page(self.cursor);
+            let mut grid = Grid::new(30, 6);
+            for window in 0..self.windows {
+                let key = format!("notation#{window}");
+                let rect = Rect { x: self.x + 12 * window as i32, y: 1, w: 8, h: 4 };
+                let index = grid.strip(&key, rect, CELL, self.under).unwrap();
+                grid.strips[index].ops = Arc::new(page.clone());
+            }
+            grid.seal_strips();
+            if let Some((x, y)) = self.menu {
+                grid.text(grid.rect(), x, y, "ab", Style::default());
+            }
+            grid
         }
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid, |_, _| false);
-        let sent = text(&out);
-        assert_eq!(sent.matches("a=t,").count(), 2, "{sent:?}");
-        assert!(sent.contains("\x1b[1;1H\x1b_Ga=p,i=1,"), "{sent:?}");
-        assert!(sent.contains("\x1b[1;11H\x1b_Ga=p,i=2,"), "{sent:?}");
-        // One of them changes: only it is sent again.
-        out.clear();
-        let mut grid2 = grid.clone();
-        grid2.strips[1].ops = Arc::new(json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]]));
-        graphics.frame(&mut out, &grid2, |_, _| false);
-        let sent = text(&out);
-        assert_eq!(sent.matches("a=t,").count(), 1, "{sent:?}");
-        assert!(sent.contains("\x1b[1;11H"), "{sent:?}");
-        assert!(!sent.contains("\x1b[1;1H"), "the other strip untouched: {sent:?}");
     }
 
-    #[test]
-    fn one_view_in_two_windows_is_placed_in_both_from_one_image() {
-        let mut graphics = Graphics::new(Transfer::Zlib, false);
-        let mut grid = Grid::new(20, 6);
-        for (key, x) in [("notation#1", 0), ("notation#2", 10)] {
-            let index = grid.strip(key, Rect { x, y: 1, w: 8, h: 4 }, (10, 20), false).unwrap();
-            grid.strips[index].ops = Arc::new(page());
+    fn frame() -> impl Strategy<Value = Frame> {
+        let menu = proptest::option::of((0..30, 0..6));
+        let written = proptest::collection::vec((0..30, 0..6), 0..3);
+        (0..4, 0..78i64, 0..3usize, any::<bool>(), menu, written)
+            .prop_map(|(x, cursor, windows, under, menu, written)| Frame { x, cursor, windows, under, menu, written })
+    }
+
+    proptest! {
+        #![proptest_config(paw_test_support::proptest_config())]
+
+        /// After each frame the terminal shows what a new frontend shows of
+        /// that frame alone, and nothing after a clear.
+        #[test]
+        fn the_terminal_shows_each_frame_as_if_it_were_the_first(layered in any::<bool>(), frames in proptest::collection::vec(frame(), 1..6)) {
+            let mut frontend = Frontend::new(layered);
+            for frame in &frames {
+                let grid = frame.grid();
+                frontend.frame(&grid, |x, y| frame.written.contains(&(x, y)));
+                let mut first = Frontend::new(layered);
+                first.frame(&grid, |_, _| false);
+                prop_assert_eq!(frontend.terminal.shown(), first.terminal.shown(), "{:?}", frame);
+            }
+            frontend.out.clear();
+            frontend.graphics.clear(&mut frontend.out);
+            frontend.terminal.read(&frontend.out);
+            prop_assert!(frontend.terminal.shown().is_empty(), "a clear leaves images");
         }
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid, |_, _| false);
-        let sent = text(&out);
-        // The same pixels: sent once, placed in each window.
-        assert_eq!(sent.matches("a=t,").count(), 2, "{sent:?}");
-        assert_eq!(placements(&sent).len(), 4, "{sent:?}");
-        assert!(sent.contains("\x1b[2;1H\x1b_Ga=p,i=1,"), "{sent:?}");
-        assert!(sent.contains("\x1b[2;11H\x1b_Ga=p,i=1,"), "{sent:?}");
-        // Again: nothing, the two windows do not undo each other.
-        out.clear();
-        graphics.frame(&mut out, &grid, |_, _| false);
-        assert!(out.is_empty(), "{:?}", text(&out));
     }
-
-    #[test]
-    fn a_strip_under_the_text_is_placed_below_it_and_keeps_the_cursor() {
-        let mut graphics = Graphics::new(Transfer::Zlib, true);
-        let mut grid = Grid::new(20, 6);
-        let clip = grid.rect();
-        grid.fill(clip, clip, Some('.'), Style::default());
-        let index = grid.strip("curve:3", Rect { x: 2, y: 1, w: 8, h: 4 }, (10, 20), true).unwrap();
-        grid.strips[index].ops = Arc::new(page());
-        grid.text(clip, 4, 2, "+", Style::default());
-        grid.seal_strips();
-        assert_eq!(grid.cells[2 * 20 + 3].ch, '.', "its cells are not blanked");
-        assert_eq!(grid.cells[2 * 20 + 4].ch, '+', "and the view's own are kept");
-        assert!(grid.strips[0].covered.iter().all(|c| !c), "nor are they covers");
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid, |_, _| false);
-        let sent = text(&out);
-        assert!(sent.contains("\x1b[2;3H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=40,h=80,z=-2,C=1,q=2"), "{sent:?}");
-        assert!(sent.contains(",z=-1,C=1"), "the overlay under the text too: {sent:?}");
-        assert!(!sent.contains("z=0") && !sent.contains("z=1,"), "{sent:?}");
-        assert!(!under_pixels(&grid, 4, 2), "the terminal's cursor shows over it");
-    }
-
-    #[test]
-    fn a_surface_that_goes_takes_its_images_with_it() {
-        let mut graphics = Graphics::new(Transfer::Zlib, false);
-        let mut out = Vec::new();
-        graphics.frame(&mut out, &grid_with(page()), |_, _| false);
-        out.clear();
-        graphics.frame(&mut out, &Grid::new(20, 6), |_, _| false);
-        assert_eq!(text(&out).matches("a=d,d=i").count(), 2);
-        out.clear();
-        graphics.clear(&mut out);
-        assert_eq!(text(&out), "\x1b_Ga=d,d=A,q=2\x1b\\");
-    }
-
     #[test]
     fn where_backgrounds_hide_pictures_a_strip_paints_them_and_leaves_a_cursor_out() {
         let lane = Style { bg: Some(Color::Rgb(16, 32, 48)), ..Style::default() };
@@ -551,7 +567,7 @@ mod tests {
             let clip = grid.rect();
             grid.fill(clip, clip, Some(' '), lane);
             let index = grid.strip("curve:3", Rect { x: 2, y: 1, w: 16, h: 4 }, (10, 20), true).unwrap();
-            grid.strips[index].ops = Arc::new(page());
+            grid.strips[index].ops = Arc::new(page(12));
             // Two notes on two rows, a small selection over two rows, the
             // cursor block and a point.
             grid.fill(clip, Rect { x: 4, y: 3, w: 4, h: 1 }, None, if on_note { lit } else { note });
@@ -575,7 +591,7 @@ mod tests {
         let ops = shown.strips[0].ops.as_array().unwrap().clone();
         assert_eq!(ops[0], json!(["r", 0, 0, 130, 20, "#102030", "", 1, 0]));
         assert_eq!(ops[1], json!(["r", 130, 0, 20, 20, "#3c3250", "", 1, 0]));
-        assert_eq!(ops[ops.len() - page().as_array().unwrap().len()], page()[0], "the drawing over them");
+        assert_eq!(ops[ops.len() - page(12).as_array().unwrap().len()], page(12)[0], "the drawing over them");
         let mut graphics = Graphics::new(Transfer::Zlib, false);
         let mut out = Vec::new();
         graphics.frame(&mut out, &shown, |_, _| false);
@@ -585,35 +601,9 @@ mod tests {
             let moved = backing.backed(&screen(cursor, on_note)).unwrap();
             assert_eq!(moved.strips[0].ops, shown.strips[0].ops, "cursor at {cursor}");
             graphics.frame(&mut out, &moved, |_, _| false);
-            assert!(!text(&out).contains("a=t"), "{:?}", text(&out));
+            assert!(!String::from_utf8_lossy(&out).contains("a=t"), "cursor at {cursor}");
         }
         assert!(backing.backed(&Grid::new(4, 4)).is_none());
     }
 
-    #[test]
-    fn a_strip_scrolled_keeps_its_pieces_and_only_places_them_again() {
-        let ops = json!([["r", 0, 0, 2000, 80, "#ffffff", "", 1, 0], ["r", 50, 10, 900, 5, "#ff0000", "", 1, 0]]);
-        let at = |left: i32| {
-            let mut grid = Grid::new(30, 6);
-            let clip = Rect { x: 0, y: 0, w: 30, h: 6 };
-            // A clip 200 cells long, `left` cells of it off the left edge.
-            let index = grid.strip_part("wave:7", Rect { x: -left, y: 1, w: 200, h: 4 }, clip, (10, 20), true).unwrap();
-            grid.strips[index].ops = Arc::new(ops.clone());
-            grid
-        };
-        let mut graphics = Graphics::new(Transfer::Zlib, false);
-        let mut out = Vec::new();
-        let first = at(0);
-        assert_eq!((first.strips[0].offset, first.strips[0].whole), ((0, 0), (200, 4)));
-        graphics.frame(&mut out, &first, |_, _| false);
-        let sent = text(&out).matches("a=t,").count();
-        assert!(sent >= 2, "{sent}");
-        // Scrolled by a piece and a bit: what shows of pieces already made
-        // is placed from them, and only the piece coming in is sent.
-        out.clear();
-        graphics.frame(&mut out, &at(13), |_, _| false);
-        let sent = text(&out);
-        assert!(sent.matches("a=t,").count() <= 1, "{sent:?}");
-        assert!(sent.contains("\x1b[2;1H\x1b_Ga=p,"), "placed from the left edge: {sent:?}");
-    }
 }

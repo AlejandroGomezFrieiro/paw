@@ -41,7 +41,7 @@ fn summary(published: &Value) -> Vec<String> {
 #[test]
 fn a_text_that_opens_or_changes_gets_the_diagnostics_of_the_golden_file() {
     let dir = tempfile::tempdir().unwrap();
-    let mut client = Client::with_schema_file(dir.path());
+    let mut client = Client::with_schema_file(dir.path(), Value::Null);
     insta::assert_json_snapshot!(client.open(BAD));
     let fixed = BAD.replace("thresh=", "threshold=").replace("40dB", "30dB");
     let document = json!({ "uri": URI, "version": 2 });
@@ -57,7 +57,7 @@ fn a_text_that_opens_or_changes_gets_the_diagnostics_of_the_golden_file() {
 #[test]
 fn formatting_gives_the_layout_of_the_schema_and_leaves_a_text_with_an_error() {
     let dir = tempfile::tempdir().unwrap();
-    let mut client = Client::with_schema_file(dir.path());
+    let mut client = Client::with_schema_file(dir.path(), Value::Null);
     client.open("chain 1\n-- the glue\nsaturation   curve=tape drive=6dB  ratio=2\n");
     let edits = client.request("textDocument/formatting", json!({ "textDocument": { "uri": URI }, "options": { "tabSize": 2, "insertSpaces": true } }));
     // The fields in the order of the schema, the default drive left out,
@@ -76,51 +76,31 @@ fn formatting_gives_the_layout_of_the_schema_and_leaves_a_text_with_an_error() {
 }
 
 #[test]
-fn completion_offers_the_parameters_of_the_kind_of_the_line() {
+fn a_question_about_a_place_gets_the_answer_of_its_kind() {
+    let range = |line, from, to| json!({ "start": { "line": line, "character": from }, "end": { "line": line, "character": to } });
+    let rows = [
+        (
+            "textDocument/completion",
+            "chain 1\ncompressor ratio=4 th$",
+            json!([{
+                "label": "threshold",
+                "kind": 10,
+                "detail": "a number in dB from -60 to 0, default -18",
+                "textEdit": { "range": range(1, 19, 21), "newText": "threshold=" }
+            }]),
+        ),
+        (
+            "textDocument/hover",
+            "chain 1\nsaturation dri$ve=12dB",
+            json!({ "contents": { "kind": "markdown", "value": "`drive`  \na number in dB from 0 to 36, default 6" }, "range": range(1, 11, 16) }),
+        ),
+        ("textDocument/definition", "chain 1\nsaturation #grit\ncompressor key=@gr$it\n", json!({ "uri": URI, "range": range(1, 11, 16) })),
+    ];
     let dir = tempfile::tempdir().unwrap();
-    let mut client = Client::with_schema_file(dir.path());
-    let items = client.at("textDocument/completion", "chain 1\ncompressor ratio=4 th$");
-    assert_eq!(
-        items,
-        json!([{
-            "label": "threshold",
-            "kind": 10,
-            "detail": "a number in dB from -60 to 0, default -18",
-            "textEdit": {
-                "range": { "start": { "line": 1, "character": 19 }, "end": { "line": 1, "character": 21 } },
-                "newText": "threshold="
-            }
-        }])
-    );
-}
-
-#[test]
-fn hover_shows_the_range_and_unit_of_a_parameter() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut client = Client::with_schema_file(dir.path());
-    let hover = client.at("textDocument/hover", "chain 1\nsaturation dri$ve=12dB");
-    assert_eq!(
-        hover["contents"]["value"],
-        "`drive`  \na number in dB from 0 to 36, default 6"
-    );
-    assert_eq!(
-        hover["range"],
-        json!({ "start": { "line": 1, "character": 11 }, "end": { "line": 1, "character": 16 } })
-    );
-}
-
-#[test]
-fn definition_goes_from_a_reference_to_its_node() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut client = Client::with_schema_file(dir.path());
-    let location = client.at(
-        "textDocument/definition",
-        "chain 1\nsaturation #grit\ncompressor key=@gr$it\n",
-    );
-    assert_eq!(
-        location,
-        json!({ "uri": URI, "range": { "start": { "line": 1, "character": 11 }, "end": { "line": 1, "character": 16 } } })
-    );
+    let mut client = Client::with_schema_file(dir.path(), Value::Null);
+    for (method, marked, want) in rows {
+        assert_eq!(client.at(method, marked), want, "{method} at {marked:?}");
+    }
 }
 
 #[test]
@@ -174,14 +154,8 @@ fn without_a_schema_the_server_says_so_and_checks_the_grammar_only() {
 #[test]
 fn the_context_of_the_part_gives_the_lanes_and_a_new_context_checks_the_open_text_again() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("schema.json");
-    std::fs::write(&path, SCHEMA).unwrap();
-    let options = Options {
-        schema: Some(SchemaSource::File(path)),
-        ..Options::default()
-    };
     let context = json!({ "chain_context": 2, "lanes": [{ "name": "Notes", "stream": "midi" }] });
-    let mut client = Client::start(options, json!({ "chainContext": context }));
+    let mut client = Client::with_schema_file(dir.path(), json!({ "chainContext": context }));
     let published = client.open("chain 2\nstrip #1\n\"Notes\" -> #1\n#1 => \"Print\"\n");
     assert_eq!(
         summary(&published),
@@ -209,13 +183,7 @@ fn the_context_of_the_part_gives_the_lanes_and_a_new_context_checks_the_open_tex
 #[test]
 fn a_context_for_one_text_takes_the_place_of_the_context_of_each_text_there() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("schema.json");
-    std::fs::write(&path, SCHEMA).unwrap();
-    let options = Options {
-        schema: Some(SchemaSource::File(path)),
-        ..Options::default()
-    };
-    let mut client = Client::start(options, Value::Null);
+    let mut client = Client::with_schema_file(dir.path(), Value::Null);
     let published = client.open("chain 2\nstrip #1\n\"Notes\" -> #1\n");
     assert_eq!(
         summary(&published),
@@ -234,7 +202,7 @@ fn a_context_for_one_text_takes_the_place_of_the_context_of_each_text_there() {
 #[test]
 fn a_lint_with_a_fix_is_a_quick_fix_that_edits_the_text() {
     let dir = tempfile::tempdir().unwrap();
-    let mut client = Client::with_schema_file(dir.path());
+    let mut client = Client::with_schema_file(dir.path(), Value::Null);
     client.open("chain 1\ncompressor ratio=4 threshold=-20dB\n");
     let range = json!({ "start": { "line": 1, "character": 12 }, "end": { "line": 1, "character": 12 } });
     let params = json!({ "textDocument": { "uri": URI }, "range": range, "context": { "diagnostics": [] } });

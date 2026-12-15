@@ -12,11 +12,10 @@
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
-use std::time::Duration;
 
 use paw_core::grid::Grid;
 use paw_core::rpc::{Connection, Wire};
-use paw_test_support::{Scratch, scratch, sealed_command};
+use paw_test_support::{Scratch, ask_until, scratch, sealed_command};
 use serde_json::{Value, json};
 
 /// A kernel without a UI, listening on a socket and on a TCP port of its
@@ -108,13 +107,9 @@ fn event(connection: &Connection, name: &str) -> Value {
     }
 }
 
-/// Ask the kernel `code` until it answers `want`: the kernel waits a turn
-/// of its loop between two questions. The stall guard of nextest ends a
-/// wait that never ends.
+/// Ask the kernel `code` until it answers `want`.
 fn until_kernel(connection: &mut Connection, code: &str, want: &Value) {
-    while connection.call("eval", json!([code])).unwrap() != *want {
-        connection.call("eval", json!(["paw.api.wait(20)"])).unwrap();
-    }
+    ask_until(|code| connection.call("eval", json!([code])).unwrap(), code, |answer| answer == want);
 }
 
 /// Move the manual clock of the kernel by `ms`, in turns of `step` ms.
@@ -312,22 +307,12 @@ fn connections_that_misbehave_are_closed_and_the_kernel_goes_on() {
 
     // One that says more than a greeting may hold before showing the token.
     let mut long = TcpStream::connect(&instance.address).unwrap();
-    long.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
     // (Just past the limit: all of it is taken in, so the answer is not
     // lost to a connection reset.)
     let _ = long.write_all(&vec![b'x'; 4097]);
     let mut said = String::new();
     let _ = long.read_to_string(&mut said);
     assert!(said.contains("too long"), "it is told why and closed: {said}");
-
-    // One that connects and says nothing is not kept.
-    let mut silent = TcpStream::connect(&instance.address).unwrap();
-    silent.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-    let mut said = String::new();
-    // The end of the stream, not the read timeout: the instance closed it.
-    let read = silent.read_to_string(&mut said);
-    assert!(said.contains("nonce"), "it was greeted: {said}");
-    assert!(read.is_ok(), "and then let go: {read:?}");
 
     // One that asks for a great deal and reads none of it.
     let mut deaf = UnixStream::connect(&instance.socket).unwrap();

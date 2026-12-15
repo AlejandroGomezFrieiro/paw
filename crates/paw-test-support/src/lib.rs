@@ -1,7 +1,9 @@
 //! Helpers that the tests of several crates share: scratch folders, the
 //! sealed environment of a paw that a test starts, a pseudo-terminal, and
-//! the helpers of a test that reads a terminal. Only a dev-dependency of other crates.
+//! the helpers of a test that reads a terminal, and a model of a terminal
+//! that shows images. Only a dev-dependency of other crates.
 
+pub mod kitty;
 #[cfg(unix)]
 pub mod pty;
 pub mod sealed;
@@ -65,4 +67,30 @@ pub fn sealed_command(program: &str, dir: &Path) -> Command {
     let mut command = Command::new(program);
     sealed::seal(&mut command, dir);
     command
+}
+
+/// The settings of a property test: the default count of cases, and the
+/// seed of the normal run (the bytes of "paw_prop") unless
+/// `PROPTEST_RNG_SEED` gives one. A failure prints its seed and the shrunk
+/// case.
+pub fn proptest_config() -> proptest::test_runner::Config {
+    let mut config = proptest::test_runner::Config::default();
+    if config.rng_seed == proptest::test_runner::RngSeed::Random {
+        config.rng_seed = proptest::test_runner::RngSeed::Fixed(0x7061_775f_7072_6f70);
+    }
+    config
+}
+
+/// Ask a running paw `code` through `eval` until `done` holds of the
+/// answer, and give that answer. Between two questions paw takes a turn of
+/// its loop (`paw.api.wait(20)`), on its own clock: the manual clock moves
+/// 20 ms. The stall guard of the test runner ends a wait that never ends.
+pub fn ask_until<T>(mut eval: impl FnMut(&str) -> T, code: &str, done: impl Fn(&T) -> bool) -> T {
+    loop {
+        let answer = eval(code);
+        if done(&answer) {
+            return answer;
+        }
+        eval("paw.api.wait(20)");
+    }
 }

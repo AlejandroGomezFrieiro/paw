@@ -807,21 +807,18 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_keeps_each_failed_test_and_its_reason() {
-        let printed = "ok    one\nFAIL  two\n      the reason\nok    three\nok    four\nok    five\nok    six\n\
-                       ok    seven\nok    eight\nok    nine\nok    ten\n\n1 failed";
-        assert_eq!(
-            failures(printed),
-            "FAIL  two\n      the reason\nok    three\nok    four\nok    five\nok    six\nok    seven\nok    eight\nok    nine"
-        );
-    }
-
-    #[test]
-    fn a_paw_that_stopped_shows_the_end_of_its_output() {
-        assert_eq!(
-            failures("ok    one\npanicked at the kernel"),
-            "ok    one\npanicked at the kernel"
-        );
+    fn a_failure_keeps_the_lines_that_tell_why() {
+        let rows = [
+            (
+                "ok    one\nFAIL  two\n      the reason\nok    three\nok    four\nok    five\nok    six\n\
+                 ok    seven\nok    eight\nok    nine\nok    ten\n\n1 failed",
+                "FAIL  two\n      the reason\nok    three\nok    four\nok    five\nok    six\nok    seven\nok    eight\nok    nine",
+            ),
+            ("ok    one\npanicked at the kernel", "ok    one\npanicked at the kernel"),
+        ];
+        for (printed, kept) in rows {
+            assert_eq!(failures(printed), kept, "{printed:?}");
+        }
     }
 
     #[test]

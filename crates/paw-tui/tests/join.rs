@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use paw_core::rpc::Connection;
 use paw_test_support::pty;
 use paw_test_support::terminal::{read_in_background, wait_for as shown};
-use paw_test_support::{scratch, sealed_command};
+use paw_test_support::{ask_until, scratch, sealed_command};
 use serde_json::{Value, json};
 
 /// The processes of a test, ended when it is.
@@ -35,17 +35,9 @@ fn paw(dir: &Path) -> Command {
     command
 }
 
-/// Ask the running paw until `check` holds of the answer to `code`. The
-/// running paw waits a turn of its loop between two questions. The stall
-/// guard of the test runner ends a wait that never ends.
+/// Ask the running paw `code` over `c` until `check` holds of the answer.
 fn wait_for(c: &mut Connection, what: &str, code: &str, check: impl Fn(&Value) -> bool) -> Value {
-    loop {
-        let got = c.call("eval", json!([code])).unwrap_or_else(|err| panic!("{what}: {err}"));
-        if check(&got) {
-            return got;
-        }
-        c.call("eval", json!(["paw.api.wait(20)"])).expect("the running paw waits");
-    }
+    ask_until(|code| c.call("eval", json!([code])).unwrap_or_else(|err| panic!("{what}: {err}")), code, check)
 }
 
 #[test]
@@ -189,16 +181,13 @@ fn a_paste_and_an_undo_each_send_one_frame() {
             c.call("eval", json!(["paw.api.wait(10)"])).unwrap();
         }
     };
-    let parts = |c: &mut Connection| c.call("eval", json!(["return #paw.parts()"])).unwrap().as_u64().unwrap();
     settle(&mut c);
     typed.write_all(b"yy").unwrap();
     settle(&mut c);
     for (keys, parts_after) in [(b"p", 2), (b"u", 1)] {
         let before = sent(&mut c);
         typed.write_all(keys).unwrap();
-        while parts(&mut c) != parts_after {
-            c.call("eval", json!(["paw.api.wait(1)"])).unwrap();
-        }
+        wait_for(&mut c, "the keys acted", "return #paw.parts()", |v| *v == json!(parts_after));
         settle(&mut c);
         assert_eq!(sent(&mut c) - before, 1, "{}: one frame", String::from_utf8_lossy(keys));
     }
