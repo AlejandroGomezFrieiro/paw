@@ -504,6 +504,37 @@ test("two devices windows on two parts each keep the loudness of their part", fu
   T.until_meters_at_rest()
 end)
 
+test("the devices view measures the CPU of its part only while a window shows it and the song plays", function()
+  T.start()
+  local a = T.tone("Alpha", 8)
+  local count = 0
+  local meters = paw.chain.meters
+  paw.chain.meters = function(...)
+    count = count + 1
+    return meters(...)
+  end
+  T.after(function() paw.chain.meters = meters end)
+  T.after(paw.transport.stop)
+  local function samples(what, want)
+    count = 0
+    T.advance(3000)
+    eq(count, want, what .. ": the samples of 3 seconds")
+  end
+  paw.transport.play()
+  samples("the song plays and no window shows the view", 0)
+  open(a)
+  samples("a window shows the view", 3)
+  keys(":vs<CR>")
+  samples("two windows show the part", 3)
+  keys(":close<CR>:e arrange<CR>")
+  samples("the window shows another buffer", 0)
+  keys(":e devices<CR>")
+  samples("the window shows the view again", 3)
+  paw.transport.stop()
+  samples("the song stopped", 0)
+  T.until_meters_at_rest()
+end)
+
 --- Type `typed` in the seat `seat`, one key a turn, as the kernel does.
 local function keys_in(seat, typed)
   local K = paw._kernel

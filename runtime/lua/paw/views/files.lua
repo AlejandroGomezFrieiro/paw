@@ -533,6 +533,10 @@ local function follow()
       heard.playing = nil
       paw.audition.stop()
     end
+    if not (kind and kind.files) then
+      paw.cancel(watching)
+      watching = nil
+    end
     return
   end
   if heard.playing ~= path and api.now() - heard.since >= (tonumber(paw.opt.audition_delay) or 150) then
@@ -542,11 +546,17 @@ local function follow()
 end
 
 --- Start to watch the cursor, when `files_hear` is on. With it off, no
---- timer runs.
+--- timer runs, and none runs after the cursor leaves the files buffers.
 function M.watch()
   if watching or not paw.opt.files_hear then return end
   watching = paw.every(100, follow)
 end
+
+paw.on("buf.enter", function()
+  local _, buf = tb.here()
+  local kind = buf and buf.state.kind
+  if kind and kind.files then M.watch() end
+end)
 
 require("paw.events").on(options.changed, function()
   if paw.opt.files_hear then return M.watch() end

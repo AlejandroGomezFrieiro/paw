@@ -16,6 +16,7 @@ local M = {
 }
 
 local link -- { proc, listener, conn, path, buf = { chunks } }
+local poller -- the timer of `pump` while there is a link: no event tells of data on a socket
 
 local exists = paw.api.fs_exists
 
@@ -59,6 +60,14 @@ local function save()
   paw.state.utau_link = link and { proc = link.proc, listener = link.listener, conn = link.conn, path = link.path }
 end
 
+--- End the link: no timer looks at the engine after it.
+local function unlink()
+  link = nil
+  paw.cancel(poller)
+  poller = nil
+  save()
+end
+
 --- Send an encoded frame. Returns false when there is no connection.
 function M.send(frame)
   if not (link and link.conn and M.state ~= "failed") then return false end
@@ -88,8 +97,7 @@ function M.stop()
     end
     api.proc_kill(link.proc)
   end
-  link = nil
-  save()
+  unlink()
   M.state, M.info = "off", nil
 end
 
@@ -100,8 +108,7 @@ function M.fail(reason)
     if link.listener then api.sock_close(link.listener) end
     if link.proc then api.proc_kill(link.proc) end
   end
-  link = nil
-  save()
+  unlink()
   paw.notify("utau: " .. reason, "error")
 end
 
@@ -138,6 +145,9 @@ function M.start()
   link = { proc = proc, listener = listener, path = path, chunks = {}, started = api.now() }
   M.state, M.reason, M.info = "starting", nil, nil
   save()
+  poller = paw.every(25, function()
+    if M.pump() then api.ui_redraw() end
+  end)
   return true
 end
 

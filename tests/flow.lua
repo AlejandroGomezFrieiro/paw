@@ -930,6 +930,8 @@ end
 test("a timer that a full Lua heap refuses waits, and the scene ticks again under the cap", function()
   start()
   uncap_heap_after()
+  api.ui_listening(true)
+  T.after(function() api.ui_listening(false) end)
   paw.remote.methods["scene.watch"](77, { cell = { 8, 16 } })
   T.after(function() paw.remote.methods["scene.unwatch"](77) end)
   local first = scene_ticks()

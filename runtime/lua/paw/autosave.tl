@@ -17,7 +17,7 @@
 --- (`<name>.1.json`, `<name>.2.json`), and a list of the copies reads only
 --- the note at the start of each file.
 ---
----   paw.opt.autosave = 60     -- seconds between copies; 0 turns them off
+---   paw.opt.autosave = 60     -- seconds from a change to its copy; 0 turns them off
 ---   :recover                  -- list what was left behind, and open one
 local api = require("paw.api")
 local events = require("paw.events")
@@ -152,6 +152,12 @@ local function autosave_on(): boolean
   return (tonumber(options.opt.autosave) or 0) > 0
 end
 
+--- True when the next copy has work: the project has changes that no
+--- copy holds, or the last copy failed.
+local function copy_due(): boolean
+  return paw.project.unsaved() and (project_edits("edits") ~= copied or api.project_backup_failing())
+end
+
 --- The file this session's copy of the project goes in: one per project
 --- file, or per session for a project that has no file yet. The name ends
 --- in the session token, so two sessions never share a file.
@@ -172,15 +178,14 @@ end
 --- last copy failed (or with `force`, as when a take starts). Returns the
 --- file, or nil.
 function M.copy(force?: boolean): string
-  local p = api.project_get()
-  local due = p.edits ~= copied or api.project_backup_failing()
-  if not force and (not paw.project.unsaved() or not due) then
+  if not force and not copy_due() then
     return nil
   end
   -- Something being tried in a picker is not work to keep: the next copy has it if it stays.
   if not force and api.trial_active() then
     return nil
   end
+  local p = api.project_get()
   local file = M.file()
   local queued = api.project_backup_queue(
     file, {path = p.path, name = p.name, time = os.time(), pid = env.pid, session = env.session, started = env.started}
@@ -391,18 +396,28 @@ end
 rawset(paw.project as {string: Load}, "load", guarded(paw.project.load))
 api.project_load = guarded(api.project_load)
 
+--- Wait `paw.opt.autosave` seconds for the next copy, when a copy is due
+--- and none waits. No timer waits while the copies are current, so a
+--- project with no change costs no turn.
+local function arm()
+  if timer or not autosave_on() or not copy_due() then
+    return
+  end
+  timer = timers.defer(
+    function() timer = nil; messages.try(M.copy); arm() end, (tonumber(options.opt.autosave) or 0) * 1000
+  )
+end
+
 local function restart()
   if timer then
     timers.cancel(timer)
   end
   timer = nil
-  local seconds = tonumber(options.opt.autosave) or 0
-  if seconds > 0 then
-    timer = timers.every(seconds * 1000, function() messages.try(M.copy) end)
-  end
+  arm()
 end
 
 events.on(options.changed, function() restart() end, {names = {"autosave"}})
+events.on(kernel.changes, function() arm() end)
 
 --- Recorded takes in the `media` directory of the project that no clip
 --- uses, written after the last save of the project. A session that
@@ -483,6 +498,7 @@ events.on(kernel.project_saved, saved)
 local function loaded()
   forget_own()
   copied, source = nil, nil
+  arm()
   local takes = M.orphan_takes()
   if #takes > 0 then
     paw.notify(
@@ -527,6 +543,7 @@ events.on(kernel.transport_record, recording)
 --- were. The kernel sends the failure once, until a copy is written again.
 local function failed(e: kernel.SafetyCopyFailed)
   paw.notify("the safety copy was not written, and the copy before it is kept: " .. e.error, "error")
+  arm()
 end
 events.on(kernel.safety_copy_failed, failed)
 

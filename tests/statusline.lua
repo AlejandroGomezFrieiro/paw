@@ -347,3 +347,18 @@ test("statusline: a component asked again while the song plays has the width of 
   K.status({ id })
   eq(given, "w60", "and the other seat at its own")
 end)
+
+test("a burst of MIDI input keeps one timer for the light of the status line", function()
+  start()
+  sl.setup({ sections = { z = { "midi" } } })
+  local function lit() return text_of(line().right):find("midi", 1, true) ~= nil end
+  local before = api.pending().timers
+  for value = 1, 5 do
+    paw.midi.inject({ type = "cc", number = 1, value = value / 10 })
+  end
+  T.settle()
+  eq(api.pending().timers - before, 1, "one timer puts the light out")
+  eq(lit(), true, "the light is on")
+  T.advance(400)
+  eq(lit(), false, "the light went out")
+end)

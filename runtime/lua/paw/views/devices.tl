@@ -148,9 +148,12 @@ end
 
 -- The meters --------------------------------------------------------------------------
 
+--- The start of the names of the meter watchers of this view.
+local WATCHERS = "devices:"
+
 --- The start of the names of the meter watchers of the seat `seat`.
 local function watchers_of(seat: integer): string
-  return "devices:" .. seat .. ":"
+  return WATCHERS .. seat .. ":"
 end
 
 --- The name of the meter watcher (`api.meter_watch_set`) of the window
@@ -175,6 +178,9 @@ paw.seats.keep(
 --- cursor calls no Lua for the watches.
 local synced: {integer: integer} = {}
 
+--- Start or stop the timer of the CPU figures (below).
+local sync_cpu: function()
+
 --- Say to the kernel which part each window of this seat measures: the
 --- part that a window of the view in the current tab shows, and end the
 --- watches of the seat's other windows with one call. The loudness of a chain costs work on the audio
@@ -190,6 +196,7 @@ local function sync_watches()
     if declared then
       api.meter_watch_clear(watchers_of(seat))
       declared = false
+      sync_cpu()
     end
     return
   end
@@ -205,6 +212,7 @@ local function sync_watches()
     end
   end
   api.meter_watch_clear(watchers_of(seat), keep)
+  sync_cpu()
 end
 for _, name in ipairs({"win.enter", "buf.enter", "tab.enter", "part.added", "part.removed"}) do
   local event: events.Event<events.Payload> = events.event(name)
@@ -231,7 +239,9 @@ local record WinClosed
   win: integer
 end
 local win_closed: events.Event<WinClosed> = events.event("win.closed")
-events.on(win_closed, function(e: WinClosed) api.meter_watch_set(watcher(paw.seats.current, e.win), nil) end)
+events.on(
+  win_closed, function(e: WinClosed) api.meter_watch_set(watcher(paw.seats.current, e.win), nil); sync_cpu() end
+)
 
 local record SeatEvent
   seat: integer
@@ -243,7 +253,7 @@ local seat_opened: events.Event<SeatEvent> = events.event("seat.opened")
 events.on(seat_opened, function(e: SeatEvent) paw.seats.within(e.seat, sync_watches) end)
 
 local seat_closing: events.Event<SeatEvent> = events.event("seat.closing")
-events.on(seat_closing, function(e: SeatEvent) api.meter_watch_clear(watchers_of(e.seat)) end)
+events.on(seat_closing, function(e: SeatEvent) api.meter_watch_clear(watchers_of(e.seat)); sync_cpu() end)
 
 function view:part(): types.Part
   local id = self:part_id()
@@ -832,7 +842,9 @@ end
 --- The CPU of the chain of each part that a devices window shows, while
 --- the song plays: the share of the time of the clock that its devices
 --- took over the last second, in percent. A timer measures it once a
---- second, so the figure does not depend on how often a window draws.
+--- second, so the figure does not depend on how often a window draws. The
+--- timer runs only while the song plays and a window of a seat shows the
+--- view.
 local cpu_of: {integer: integer} = {}
 --- The time of the devices of each part and the clock at the last measure.
 local cpu_from: {integer: {number}} = {}
@@ -857,10 +869,21 @@ local function shown_cpu_moved(): boolean
   return false
 end
 
+--- The parts that the devices windows of all seats show: the parts of
+--- their meter watches.
+local function shown_parts(): {integer: boolean}
+  local out: {integer: boolean} = {}
+  for who, part in pairs(api.meter_watches()) do
+    if who:sub(1, #WATCHERS) == WATCHERS then
+      out[part] = true
+    end
+  end
+  return out
+end
+
 local function measure_cpu()
   local now = api.now()
-  for key in pairs(kept) do
-    local id = math.tointeger(tonumber(key))
+  for id in pairs(shown_parts()) do
     local ok, meters = pcall(paw.chain.meters, {part = id}) as (boolean, types.ChainMeters)
     if ok then
       local ns = 0
@@ -880,16 +903,20 @@ local function measure_cpu()
   end
 end
 
-paw.on(
-  kernel.transport_play,
-  function()
-    paw.cancel(cpu_timer)
+sync_cpu = function()
+  local wanted = api.transport_get().playing and next(shown_parts()) ~= nil
+  if wanted and not cpu_timer then
     cpu_of, cpu_from = {}, {}
     measure_cpu()
     cpu_timer = paw.every(1000, measure_cpu)
+  elseif not wanted and cpu_timer then
+    paw.cancel(cpu_timer)
+    cpu_timer, cpu_of, cpu_from = nil, {}, {}
   end
-)
-paw.on(kernel.transport_stop, function() paw.cancel(cpu_timer); cpu_timer, cpu_of, cpu_from = nil, {}, {} end)
+end
+
+paw.on(kernel.transport_play, function() sync_cpu() end)
+paw.on(kernel.transport_stop, function() sync_cpu() end)
 
 --- The header: devices, containers, latency, the CPU while the song
 --- plays, and the parts that keys of the chain listen to.

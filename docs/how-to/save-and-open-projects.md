@@ -67,8 +67,8 @@ paw keeps copies of your work for you in the following ways:
 
 - Each `:w` that changes `project.toml` keeps the file as it was before,
   as `project.toml.bak`.
-- Every 60 seconds, paw writes a safety copy of the work that is not
-  saved. To make copies more often, type `:set autosave 30`.
+- 60 seconds after a change, paw writes a safety copy of the work that is
+  not saved. To make copies sooner, type `:set autosave 30`.
 - After a crash, `:recover` opens the safety copies, as
   [How to recover lost work](recover-lost-work.md) shows.
 

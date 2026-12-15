@@ -1,10 +1,10 @@
 ---
 id: TASK-694
 title: The devices view measures the CPU every second while nothing shows it
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-07T05:57:00Z'
-updated_date: '2026-12-15T01:01:00Z'
+updated_date: '2026-12-15T02:26:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -41,4 +41,6 @@ From the kernel bars merge: views/devices.tl runs paw.every(1000, measure_cpu) w
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: TASK-765 (running) says hidden views do not request meter updates. Start this only after 765 merges, and drop it if 765 already stops the sampler of the devices view.
+
+12-15 done in TASK-765: the devices CPU timer runs only while the song plays and a window shows the view, and measures only the shown parts (test counts samples across show, splits, close, other buffer, show again, stop).
 <!-- SECTION:NOTES:END -->
