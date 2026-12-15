@@ -2548,7 +2548,10 @@ local function lua_operator(got)
       roll.tick / paw.timegrid.TPQ - 4,
     }
   end, { view = "pianoroll", desc = "Show the region" })
-  T.after(function() paw.keymap.del("gs", { view = "pianoroll" }) end)
+  T.after(function()
+    paw.keymap.del("gs", { view = "pianoroll" })
+    paw.keymap.del("gs", { mode = "x", view = "pianoroll" })
+  end)
 end
 
 for _, row in ipairs({
