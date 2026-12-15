@@ -243,11 +243,20 @@ fn style_of(shared: &Shared, value: &LuaValue) -> mlua::Result<Style> {
     }
 }
 
+/// The text of a row of cells: the grapheme of each cell.
+fn row_text(row: &[grid::Cell]) -> String {
+    let mut text = String::with_capacity(row.len());
+    for cell in row {
+        cell.push_text(&mut text);
+    }
+    text
+}
+
 /// The rows of `grid` for a test: each as its text, and as its cells with
 /// their styles as a terminal shows them ([`grid::Twins`]).
 pub(super) fn snapshot_rows(grid: &Grid) -> (Vec<String>, Vec<String>) {
     let rows = grid.cells.chunks(usize::from(grid.width).max(1));
-    let text = rows.clone().map(|row| row.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect()).collect();
+    let text = rows.clone().map(row_text).collect();
     let cells = rows.map(|row| row.iter().map(|c| format!("{:?}", grid.twins.shown(*c))).collect()).collect();
     (text, cells)
 }
@@ -754,8 +763,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let lines: Vec<String> = grid
                 .cells
                 .chunks(width.max(1) as usize)
-                .map(|row| row.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect::<String>())
-                .map(|line| line.trim_end().to_string())
+                .map(|row| row_text(row).trim_end().to_string())
                 .collect();
             Ok(lines)
         }

@@ -4,13 +4,16 @@
 //!
 //! A move of the cursor stops at the edges of the screen, and text wraps
 //! at the right edge, as in a terminal. It is stricter than a terminal where paw must not trust one. A control
-//! character outside a sequence, or a character of no width, is a failure:
-//! paw sends a mark in place of the one, and nothing for the other. After a
+//! character outside a sequence is a failure: paw sends a mark in place of
+//! it. A character of no width is a failure too, except a combining mark that
+//! a cell keeps (`Combining::keeps`) right after the character of its cell.
+//! After a
 //! character that is not ASCII the cursor is not known, because a terminal
 //! can count its width in another way: the next character must come after a
 //! move of the cursor.
 
 use paw_core::grid::{self, Color, Grid};
+use paw_scene::cells::Combining;
 
 use super::Pen;
 
@@ -26,7 +29,10 @@ fn zero_width(c: char) -> bool {
 
 pub(super) struct Screen {
     width: usize,
-    pub(super) cells: Vec<(char, Pen)>,
+    pub(super) cells: Vec<(char, Combining, Pen)>,
+    /// The cell of the character written last, while a combining mark can
+    /// still join it.
+    last: Option<usize>,
     /// Where the cursor is, or `None` after a character that a terminal
     /// can count in another way.
     at: Option<(usize, usize)>,
@@ -35,13 +41,13 @@ pub(super) struct Screen {
 
 impl Screen {
     pub(super) fn new(width: usize, height: usize) -> Screen {
-        Screen { width, cells: vec![(' ', PLAIN); width * height], at: Some((0, 0)), pen: PLAIN }
+        Screen { width, cells: vec![(' ', Combining::NONE, PLAIN); width * height], last: None, at: Some((0, 0)), pen: PLAIN }
     }
 
     /// A screen of that size that shows something else than paw's frames,
     /// as a terminal does after it took a new size.
     pub(super) fn left_over(width: usize, height: usize) -> Screen {
-        Screen { cells: vec![('?', PLAIN); width * height], ..Screen::new(width, height) }
+        Screen { cells: vec![('?', Combining::NONE, PLAIN); width * height], ..Screen::new(width, height) }
     }
 
     pub(super) fn feed(&mut self, bytes: &[u8]) {
@@ -49,6 +55,7 @@ impl Screen {
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.next() {
             if c == '\x1b' {
+                self.last = None;
                 if chars.next() != Some('[') {
                     continue;
                 }
@@ -65,12 +72,19 @@ impl Screen {
                 continue;
             }
             assert!(grid::visible(c) == c, "the control character {c:?} reached the terminal");
+            if let Some(last) = self.last
+                && Combining::keeps(c)
+            {
+                self.cells[last].1 = self.cells[last].1.with(c);
+                continue;
+            }
             assert!(!zero_width(c), "the character of no width {c:?} reached the terminal");
             let at = self.at.unwrap_or_else(|| panic!("{c:?} written where the terminal can count the cursor in another way"));
             let (x, y) = self.wrap(at, 1 + usize::from(wide(c)));
-            self.cells[y * self.width + x] = (c, self.pen);
+            self.cells[y * self.width + x] = (c, Combining::NONE, self.pen);
+            self.last = Some(y * self.width + x);
             if wide(c) {
-                self.cells[y * self.width + x + 1] = ('\0', self.pen);
+                self.cells[y * self.width + x + 1] = ('\0', Combining::NONE, self.pen);
             }
             self.at = c.is_ascii().then_some((x + 1, y));
         }
@@ -88,7 +102,7 @@ impl Screen {
             return (0, y + 1);
         }
         self.cells.drain(..self.width);
-        self.cells.extend(std::iter::repeat_n((' ', PLAIN), self.width));
+        self.cells.extend(std::iter::repeat_n((' ', Combining::NONE, PLAIN), self.width));
         (0, y)
     }
 
@@ -100,7 +114,7 @@ impl Screen {
                 let height = self.cells.len() / self.width;
                 self.at = Some((col.clamp(1, self.width) - 1, row.clamp(1, height) - 1));
             }
-            'J' if params == "2" => self.cells.fill((' ', PLAIN)),
+            'J' if params == "2" => self.cells.fill((' ', Combining::NONE, PLAIN)),
             'm' => {
                 let numbers: Vec<u32> = params.split(';').map(|p| p.parse().unwrap_or(0)).collect();
                 let mut it = numbers.into_iter();
@@ -146,9 +160,9 @@ impl Screen {
             if cell.ch == '\0' {
                 continue;
             }
-            let (ch, pen) = self.cells[i];
-            if (ch, pen) != (grid::visible(cell.ch), (cell.fg, cell.bg, cell.attrs)) {
-                return Err(format!("cell {i}: {:?} shown as {:?}", (cell.ch, cell.fg, cell.bg, cell.attrs), (ch, pen)));
+            let shown = self.cells[i];
+            if shown != (grid::visible(cell.ch), cell.combining, (cell.fg, cell.bg, cell.attrs)) {
+                return Err(format!("cell {i}: {cell:?} shown as {shown:?}"));
             }
         }
         Ok(())
