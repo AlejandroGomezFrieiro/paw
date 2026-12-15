@@ -4,6 +4,7 @@ title: Bytes of a move and of playback on the dense song
 status: To Do
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:worker
   - performance
@@ -36,3 +37,9 @@ The visual hierarchy ticket measured changed cells (move j 544 to 552, playback 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: overlaps TASK-764 (redraw only changed rows). Keep this ticket as the measure: take the before row now, and the after row when 764 lands. Do not change the painter here; send a fix of the 544 cells to 764 as a finding.
+<!-- SECTION:NOTES:END -->

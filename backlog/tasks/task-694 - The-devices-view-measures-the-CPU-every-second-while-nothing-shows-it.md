@@ -4,7 +4,7 @@ title: The devices view measures the CPU every second while nothing shows it
 status: To Do
 assignee: []
 created_date: '2026-12-07T05:57:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -36,3 +36,9 @@ From the kernel bars merge: views/devices.tl runs paw.every(1000, measure_cpu) w
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: TASK-765 (running) says hidden views do not request meter updates. Start this only after 765 merges, and drop it if 765 already stops the sampler of the devices view.
+<!-- SECTION:NOTES:END -->

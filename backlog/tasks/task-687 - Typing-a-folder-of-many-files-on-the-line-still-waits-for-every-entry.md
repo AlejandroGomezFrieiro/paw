@@ -4,7 +4,7 @@ title: 'Typing a folder of many files on the : line still waits for every entry'
 status: To Do
 assignee: []
 created_date: '2026-12-07T04:30:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -25,6 +25,7 @@ From the fix of the slow suite parts: with an empty start of a name (just after 
 - [ ] #1 e /tmp/ completion reads no mtime (read_dir option or a cap), with a Rust test
 - [ ] #2 A completion test row with a symlink to a folder
 - [ ] #3 Share the directory source with TASK-705. A stale result cannot replace a newer prefix or reopen the list after Esc.
+- [ ] #4 Typing a path in a folder of 10000 entries allocates under 4 MiB per key (lua_heap counts); completion lists lazily or in Rust (from TASK-705)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -38,3 +39,9 @@ From the fix of the slow suite parts: with an empty start of a name (just after 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: TASK-705 merged into this ticket (same directory source, AC3 already named it). One worker does both.
+<!-- SECTION:NOTES:END -->

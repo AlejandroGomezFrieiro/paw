@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-13T08:48:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - owner
   - terminal-first
@@ -38,3 +39,9 @@ Split out of TASK-767 and TASK-768 on 12-13: agents cannot run sessions with peo
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: the owner runs this ticket, so it has no agent label (by design). It is not a slot for an agent.
+<!-- SECTION:NOTES:END -->

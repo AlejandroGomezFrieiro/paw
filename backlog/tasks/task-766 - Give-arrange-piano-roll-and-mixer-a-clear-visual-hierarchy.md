@@ -4,7 +4,7 @@ title: Give arrange, piano roll and mixer a clear visual hierarchy
 status: Done
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-14T23:34:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -67,4 +67,6 @@ Make the cursor, selection, beat, recording state and active split distinct with
 12-14 from TASK-782 round 2: at 16 colours a faint gray on a gray strip now takes the nearest other colour, which is blue (off switches MSRI, labels, -inf, fader rails). Off must read dim: when the source colour is a gray, take the nearest other gray (0, 8, 7, 15), not a hue; or give those groups a cue.
 
 12-15 merged as a checkpoint after a review round and a stale golden (two_windows: the lower window has the keys after :split). Done: AC 1, 4 (cells), 5, 6, 7, 8 (arrange view), 10. Open in follow-ups: AC9 TASK-821, AC3 TASK-822, AC2 TASK-823 (with stacked combining marks), rest of AC8 TASK-824, bytes of AC4 TASK-825. Owner points decided as the builder recommended: Song amber only when the tab is shared; group head and master hide 0.0 off the cursor row.
+
+12-15 PO: open ACs and their carriers: AC2 TASK-823 (grays, stacked marks) and TASK-824 (hollow cursor in roll and mixer); AC3 TASK-822; AC9 TASK-821. The ticket stays Done as a checkpoint.
 <!-- SECTION:NOTES:END -->
