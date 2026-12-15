@@ -3401,16 +3401,10 @@ function M.setup()
     function(ctx: Ctx): Result return command_registry.run("edit", ctx.args, ctx) end,
     {
       desc = "Show a buffer in this window: `e roll`; or open a file as `open` does: `e song`, `e song.mid`, `e take.wav`",
-      complete = function(text: string, info: command_registry.Info): {string | command_registry.Candidate}
-        if info.index > 1 then
-          return {}
-        end
-        local out = M.buffer_names() as {string | command_registry.Candidate}
-        for _, c in ipairs(command_registry.completers:get("openable")(text)) do
-          out[#out + 1] = c as command_registry.Candidate
-        end
-        return out
+      complete = function(_: string, info: command_registry.Info): {string | command_registry.Candidate}
+        return info.index == 1 and M.buffer_names() as {string | command_registry.Candidate} or {}
       end,
+      paths = "openable",
     }
   )
   -- `:e!` as in Vim: the saved project again, or another, without the unsaved work.

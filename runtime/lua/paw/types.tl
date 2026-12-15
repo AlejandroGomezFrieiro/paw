@@ -1361,7 +1361,8 @@ local record types is base.Types, schema.Types
     tabs: {SavedTab}
   end
 
-  --- An entry of `read_dir`: `mtime` in seconds since 1970.
+  --- An entry of `read_dir`: `mtime` in seconds since 1970, nil when the
+  --- read had `metadata` false.
   record DirEntry
     name: string
     is_dir: boolean

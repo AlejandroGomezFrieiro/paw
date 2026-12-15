@@ -57,6 +57,7 @@ local record M
   range: function(line: string): Range, string
   exec: function(line: string, ctx?: Context): Result...
   complete: function(line: string): {Entry}
+  complete_prompt: function(line: string)
 end
 
 return M

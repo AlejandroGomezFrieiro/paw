@@ -4,7 +4,7 @@
 local api = paw.api
 local M = {}
 
-local active -- { prompt, on_submit, complete, preview, history, history_name, open, popup, on_key, anchor, ghost, ... }
+local active -- { prompt, on_submit, complete, fill, preview, history, history_name, open, popup, on_key, anchor, ghost, ... }
 -- A prompt open in one seat is that seat's; the history is everyone's.
 -- The kernel keeps the text, the cursor, the completions and the note of
 -- the prompt of each seat (crates/paw-core/src/cmdline.rs).
@@ -60,7 +60,10 @@ end
 --- yet. The kernel finds the names of commands itself.
 local function refresh()
   if not active.complete then return end
-  api.cmdline_matches_set(api.cmdline_complete() or candidates())
+  local names = api.cmdline_complete()
+  if names then return api.cmdline_matches_set(names) end
+  if active.fill then return active.fill(text()) end
+  api.cmdline_matches_set(candidates())
 end
 
 --- Move through the candidates, putting the one chosen in the line.
@@ -188,6 +191,7 @@ function M.open(opts, on_submit)
     prompt = opts.prompt or "",
     on_submit = on_submit,
     complete = opts.complete,
+    fill = opts.fill,
     preview = opts.preview or opts.on_change,
     still = opts.still,
     anchor = opts.anchor,

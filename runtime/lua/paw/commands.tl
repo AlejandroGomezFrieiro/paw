@@ -638,99 +638,81 @@ local function starts(text: string, stem: string): boolean
   return text:sub(1, #stem):lower() == stem:lower()
 end
 
---- The entries of the folder that path completion read last: `dir`, the
---- time of its last change, the `stem` that the read kept, and the
---- entries whose names start with it. A path is typed one key at a time,
---- and one read of a folder of many thousand entries costs tens of ms.
---- So a longer stem in the same folder, while the folder does not
---- change, filters these entries again and does not read the folder.
-local record Listed
-  dir: string
-  mtime: number
-  stem: string
-  entries: {types.DirEntry}
-end
-local listed: Listed
-
---- The time of the last change of the folder `dir`, or nil.
-local function changed_at(dir: string): number
-  local stat = api.fs_stat(dir)
-  return stat and stat.mtime
+--- What the path completers give each other: the endings that they keep.
+--- `extensions` gives the endings, or is nil to keep every file. An empty
+--- list keeps folders only.
+local record PathKind
+  extensions: function(): {string}
 end
 
---- Whether `listed` holds every entry of `dir` that starts with `stem`:
---- the same folder, not changed since (`mtime`), and a stem that only grew.
-local function listed_holds(dir: string, mtime: number, stem: string): boolean
-  return listed ~= nil and listed.dir == dir and mtime ~= nil and listed.mtime == mtime and starts(stem, listed.stem)
+local function sound_endings(): {string}
+  local endings = {"wav", "wave", "aif", "aiff", "flac", "mp3", "ogg", "oga"}
+  for _, e in ipairs(paw.formats.extensions("import")) do
+    endings[#endings + 1] = e
+  end
+  return endings
 end
 
---- The entries of `dir` whose names start with `stem`, as `api.read_dir`
---- gives them: from `listed` when it holds them, else read again.
-local function entries_of(dir: string, stem: string): {types.DirEntry}
-  local mtime = changed_at(dir)
-  if listed_holds(dir, mtime, stem) then
-    local kept: {types.DirEntry} = {}
-    for _, entry in ipairs(listed.entries) do
-      if starts(entry.name, stem) then
-        kept[#kept + 1] = entry
+local function project_endings(): {string}
+  local endings = {"json"}
+  for _, f in ipairs(paw.formats.list()) do
+    if f.project then
+      for _, e in ipairs(f.extensions) do
+        endings[#endings + 1] = e
       end
     end
-    listed = {dir = dir, mtime = mtime, stem = stem, entries = kept}
-    return kept
   end
-  local ok, entries = pcall(api.read_dir, dir, stem)
-  listed = ok and {dir = dir, mtime = mtime, stem = stem, entries = entries} or nil
-  return ok and entries or nil
+  return endings
 end
 
---- Files and directories that start with what is typed, directories ending
---- in `/`. `extensions` (a set) keeps only files with those endings.
-local function files(word: string, extensions?: {string: boolean}): {Item}
+local sound_kind: PathKind = {extensions = sound_endings}
+
+local path_kinds: {string: PathKind} = {
+  files = {},
+  audio_files = sound_kind,
+  importable = sound_kind,
+  exportable = {extensions = function(): {string} return paw.formats.extensions("export") end},
+  projects = {extensions = project_endings},
+  dirs = {extensions = function(): {string} return {} end},
+  openable = {
+    extensions = function(): {string}
+      local endings = sound_endings()
+      endings[#endings + 1] = "json"
+      return endings
+    end,
+  },
+}
+
+--- What to ask the kernel (`api.path_candidates`) for the path `word`:
+--- relative names are in the folder that `:cd` set, or beside the project.
+local function path_query(word: string, kind: PathKind): types.PathQuery
   local home = os.getenv("HOME") or ""
   local typed_dir, stem = word:match("^(.*/)([^/]*)$")
   typed_dir, stem = typed_dir or "", stem or word
-  -- `..` and `~` are folders to go to: they take a slash.
-  if typed_dir == "" and (stem == ".." or stem == "~") then
-    return {item(stem .. "/", "directory")}
-  end
-  -- Relative names are in the folder that `:cd` set, or beside the project.
   local here = paw.files and paw.files.here() or "."
   local dir = typed_dir == "" and here or typed_dir:gsub("^~/", home .. "/")
   if dir:sub(1, 1) ~= "/" then
     dir = here .. "/" .. dir
   end
-  local entries = entries_of(dir, stem)
-  if not entries then
-    return {}
-  end
-  local out: {Item} = {}
-  for _, entry in ipairs(entries) do
-    local name = entry.name
-    if stem:sub(1, 1) == "." or name:sub(1, 1) ~= "." then
-      if entry.is_dir then
-        out[#out + 1] = item(typed_dir .. name .. "/", "directory")
-      elseif not extensions or extensions[(name:match("%.([^.]+)$") or ""):lower()] then
-        out[#out + 1] = item(typed_dir .. name)
-      end
-    end
-  end
-  table.sort(
-    out,
-    function(a: Item, b: Item): boolean
-      local da, db = a.desc ~= nil, b.desc ~= nil
-      if da ~= db then
-        return da
-      end
-      return a.text < b.text
-    end
-  )
-  return out
+  return {dir = dir, typed_dir = typed_dir, stem = stem, extensions = kind.extensions and kind.extensions()}
 end
 
-local function set_of(list: {string}): {string: boolean}
-  local out: {string: boolean} = {}
-  for _, v in ipairs(list) do
-    out[v] = true
+--- `..` and `~` are folders to go to: they take a slash.
+local function is_dot_folder(query: types.PathQuery): boolean
+  return query.typed_dir == "" and (query.stem == ".." or query.stem == "~")
+end
+
+--- Files and directories that start with what is typed, directories ending
+--- in `/`, from the kernel: it reads each folder once while a path is
+--- typed.
+local function files(word: string, kind: PathKind): {Item}
+  local query = path_query(word, kind)
+  if is_dot_folder(query) then
+    return {item(query.stem .. "/", "directory")}
+  end
+  local out: {Item} = {}
+  for i, candidate in ipairs(api.path_candidates(query)) do
+    out[i] = item(candidate.text, candidate.ends and "directory" or nil)
   end
   return out
 end
@@ -796,59 +778,62 @@ local builtin: {string: Completer} = {
     end
     return by_text(out)
   end,
-  files = function(word: string): {Item} return files(word) end,
+  files = function(word: string): {Item} return files(word, path_kinds.files) end,
   -- Sound files, and the files of the formats that read (paw/formats.tl).
-  audio_files = function(word: string): {Item}
-    local ext = set_of({"wav", "wave", "aif", "aiff", "flac", "mp3", "ogg", "oga"})
-    for _, e in ipairs(paw.formats.extensions("import")) do
-      ext[e] = true
-    end
-    return files(word, ext)
-  end,
+  audio_files = function(word: string): {Item} return files(word, path_kinds.audio_files) end,
   -- What `import` takes: sound files and the files of the formats that read.
-  importable = function(word: string): {Item} return M.completers:get("audio_files")(word) end,
+  importable = function(word: string): {Item} return files(word, path_kinds.importable) end,
   -- What `export` writes: the files of the formats that write.
-  exportable = function(word: string): {Item} return files(word, set_of(paw.formats.extensions("export"))) end,
+  exportable = function(word: string): {Item} return files(word, path_kinds.exportable) end,
   -- Projects, and the files of formats that hold whole projects.
-  projects = function(word: string): {Item}
-    local ext = set_of({"json"})
-    for _, f in ipairs(paw.formats.list()) do
-      if f.project then
-        for _, e in ipairs(f.extensions) do
-          ext[e] = true
-        end
-      end
-    end
-    return files(word, ext)
-  end,
-  dirs = function(word: string): {Item} return files(word, {}) end,
+  projects = function(word: string): {Item} return files(word, path_kinds.projects) end,
+  dirs = function(word: string): {Item} return files(word, path_kinds.dirs) end,
   -- What `edit` opens: projects, the files of the formats that read (as
   -- projects) and sound files.
-  openable = function(word: string): {Item}
-    local ext = set_of({"json", "wav", "wave", "aif", "aiff", "flac", "mp3", "ogg", "oga"})
-    for _, e in ipairs(paw.formats.extensions("import")) do
-      ext[e] = true
-    end
-    return files(word, ext)
-  end,
+  openable = function(word: string): {Item} return files(word, path_kinds.openable) end,
 }
 for name, fn in pairs(builtin) do
   M.completers:put(name, fn)
 end
 
+--- The words before the one being typed, that word, and the words before as a list.
+local function split_arguments(rest: string): string, string, {string}
+  local before, word = rest:match("^(.-)(%S*)$")
+  local words_before: {string} = {}
+  for w in before:gmatch("%S+") do
+    words_before[#words_before + 1] = w
+  end
+  return before, word, words_before
+end
+
+--- What a completion of a typed path leaves to the kernel: it makes the
+--- candidates of `query`, and the prompt gets `first`, then those, then
+--- `last` (`api.cmdline_matches_path`).
+local record PathWant
+  query: types.PathQuery
+  head: string
+  quote: boolean
+  first: {Entry}
+  last: {Entry}
+end
+
 --- Candidates from one completer (a name, a list of names by position, or
---- a function), as items.
-local function candidates(spec: Spec, rest: string, info: Info): {Item}, boolean, boolean
+--- a function), as items. The last result is the name of the path
+--- completer that completes the word too (`paths`), or nil.
+local function candidates(spec: Spec, rest: string, info: Info): {Item}, boolean, boolean, string
   local how = spec.complete
   if how is {string} then
     how = how[info.index]
   end
   if how is string then
     local fn = M.completers:get(how)
+    if path_kinds[how] and fn == builtin[how] then
+      return {}, true, false, how
+    end
     return fn and fn(info.word, info) or {}, true
   end
   if not how then
-    return {}
+    return {}, false, false, info.index == 1 and spec.paths or nil
   end
   local ok, got = pcall(how as CompleteFn, rest, info)
   if not ok or not (got is {string | Candidate}) then
@@ -860,11 +845,13 @@ local function candidates(spec: Spec, rest: string, info: Info): {Item}, boolean
     out[i] = c is Candidate and item(tostring(c.text or c[1]), c.desc) or item(tostring(c))
   end
   -- A completer that ranks what it gives (`ranked = true`) is taken in its order, all of it.
-  return out, false, list.ranked
+  return out, false, list.ranked, info.index == 1 and spec.paths or nil
 end
 
---- The candidates for `line`, with `range_text` the range typed in front of it.
-local function complete_line(line: string, range_text: string): {Entry}
+--- The candidates for `line`, with `range_text` the range typed in front of
+--- it. With `deferred`, the candidates of a typed path are not made: the
+--- second result says what to ask the kernel for.
+local function complete_line(line: string, range_text: string, deferred?: boolean): {Entry}, PathWant
   local special = paw.ex.complete_range(line) or paw.ex.complete_pattern(line)
   if special then
     return special
@@ -890,19 +877,22 @@ local function complete_line(line: string, range_text: string): {Entry}
     return out
   end
   local spec = specs:get(name)
-  if not spec or not spec.complete then
+  if not spec or not (spec.complete or spec.paths) then
     return out
   end
-  -- The words before the one being typed, and that word.
-  local before, word = rest:match("^(.-)(%S*)$")
-  local words_before: {string} = {}
-  for w in before:gmatch("%S+") do
-    words_before[#words_before + 1] = w
-  end
+  local before, word, words_before = split_arguments(rest)
   local info: Info = {word = word, index = #words_before + 1, words = words_before, line = line, range = range_text}
   local head = name .. sep
   local whole, part, inside: {Entry}, {Entry}, {Entry} = {}, {}, {}
-  local list, by_word, ranked = candidates(spec, rest, info)
+  local list, by_word, ranked, paths = candidates(spec, rest, info)
+  local query: types.PathQuery
+  if paths then
+    query = path_query(word, path_kinds[paths])
+    if is_dot_folder(query) then
+      list[#list + 1] = item(query.stem .. "/", "directory")
+      paths = nil
+    end
+  end
   for _, c in ipairs(list) do
     local text = c.text
     if ranked or (not by_word and starts(text, rest)) then
@@ -920,19 +910,57 @@ local function complete_line(line: string, range_text: string): {Entry}
     end
   end
   -- What starts with the typed text, then what only holds it.
-  for _, entries in ipairs({whole, part, inside}) do
+  local first: {Entry} = {}
+  for _, entries in ipairs({whole, part}) do
     for _, entry in ipairs(entries) do
-      out[#out + 1] = entry
+      first[#first + 1] = entry
     end
   end
-  return out
+  if paths and deferred then
+    local by_name = by_word or before ~= ""
+    return first,
+      {
+        query = query,
+        head = by_name and head .. before or head,
+        quote = by_name and not spec.raw,
+        first = first,
+        last = inside,
+      }
+  end
+  if paths then
+    for _, candidate in ipairs(api.path_candidates(query)) do
+      first[#first + 1] = {
+        text = head .. before .. candidate.text,
+        label = candidate.text,
+        desc = candidate.ends and "directory" or nil,
+      }
+    end
+  end
+  for _, entry in ipairs(inside) do
+    first[#first + 1] = entry
+  end
+  return first
 end
 
 --- What could finish a command line: a list of `{ text, label, desc }` with
 --- `text` the whole line it would become and `label` the part shown.
 ---   paw.commands.complete("part.co")   --> { { text = "part.color", label = "part.color", desc = ... } }
 function M.complete(line: string): {Entry}
-  return complete_line(line, nil)
+  return (complete_line(line, nil))
+end
+
+--- Put the candidates for `line` in the prompt that is open. The kernel
+--- makes the candidates of a typed path, so a folder of many entries makes
+--- no Lua table for each.
+function M.complete_prompt(line: string)
+  local entries, want = complete_line(line, nil, true)
+  if want then
+    api.cmdline_matches_path(
+      want.query, want.head, want.quote, want.first as {types.PromptMatch}, want.last as {types.PromptMatch}
+    )
+  else
+    api.cmdline_matches_set(entries as {types.PromptMatch})
+  end
 end
 
 M.define(

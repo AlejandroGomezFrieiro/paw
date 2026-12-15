@@ -7,6 +7,8 @@ use std::rc::Rc;
 use mlua::{Lua, Table, Value as LuaValue};
 use serde_json::Value;
 
+use crate::dir_listing::{Detail, list_dir};
+
 use super::{Shared, from_lua, to_lua};
 
 // What `paw.api.build()` gives, so that the loader of extensions refuses one
@@ -39,31 +41,6 @@ fn build_features() -> Vec<&'static str> {
 /// A folder as the Lua side sees it.
 fn lua_path(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-/// True when `name` starts with `prefix`, ASCII case ignored. An empty
-/// prefix matches each name.
-fn name_starts_with(name: &std::ffi::OsStr, prefix: &str) -> bool {
-    name.as_encoded_bytes()
-        .get(..prefix.len())
-        .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
-}
-
-/// The name, the folder flag and the time of the last write (in seconds
-/// since 1970) of `entry`, from one read of its metadata. A link is a
-/// folder when its target is a folder.
-fn dir_entry(entry: &std::fs::DirEntry) -> (String, bool, Option<f64>) {
-    let metadata = entry.metadata().ok();
-    let is_dir = match &metadata {
-        Some(m) if m.file_type().is_symlink() => entry.path().is_dir(),
-        Some(m) => m.is_dir(),
-        None => false,
-    };
-    let mtime = metadata
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs_f64());
-    (entry.file_name().to_string_lossy().into_owned(), is_dir, mtime)
 }
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
@@ -205,50 +182,23 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // The entries of the folder `path`, sorted by name. With `prefix`,
         // only the entries whose name starts with it, ASCII case ignored.
         // paw reads the metadata of those entries only, so a completion
-        // in a folder of many files stays fast.
+        // in a folder of many files stays fast. With `metadata` false, paw
+        // skips the metadata: the entries then have no `mtime`, and
+        // `is_dir` comes from the entry type (a link to a folder is a
+        // folder).
         // @return {types.DirEntry}
-        fn read_dir(lua, _sh, (path, prefix) => (String, Option<String>)) {
+        fn read_dir(lua, _sh, (path, prefix, metadata) => (String, Option<String>, Option<bool>)) {
+            let detail = Detail::from_metadata_flag(metadata);
             let list = lua.create_table()?;
-            let Ok(entries) = std::fs::read_dir(&path) else { return Ok(list) };
-            let prefix = prefix.unwrap_or_default();
-            let mut names: Vec<(String, bool, Option<f64>)> = entries
-                .flatten()
-                .filter(|e| name_starts_with(&e.file_name(), &prefix))
-                .map(|e| dir_entry(&e))
-                .collect();
-            names.sort_by(|a, b| a.0.cmp(&b.0));
-            for (name, is_dir, mtime) in names {
+            for listed in list_dir(&path, &prefix.unwrap_or_default(), detail) {
                 let entry = lua.create_table()?;
-                entry.set("name", name)?;
-                entry.set("is_dir", is_dir)?;
-                entry.set("mtime", mtime)?;
+                entry.set("name", listed.name)?;
+                entry.set("is_dir", listed.is_dir)?;
+                entry.set("mtime", listed.mtime)?;
                 list.push(entry)?;
             }
             Ok(list)
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::name_starts_with;
-
-    #[test]
-    fn a_name_matches_a_prefix_with_ascii_case_ignored() {
-        let rows = [
-            ("Song.wav", "", true),
-            ("Song.wav", "so", true),
-            ("Song.wav", "SONG.WAV", true),
-            ("Song.wav", "sp", false),
-            ("Song", "Song.wav", false),
-            (".hidden", ".h", true),
-            (".hidden", "h", false),
-            ("Ñu.wav", "ñ", false),
-            ("Ñu.wav", "Ñ", true),
-        ];
-        for (name, prefix, want) in rows {
-            assert_eq!(name_starts_with(name.as_ref(), prefix), want, "{name:?} starts with {prefix:?}");
-        }
-    }
 }

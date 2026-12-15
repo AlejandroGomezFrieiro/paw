@@ -3067,6 +3067,7 @@ local record contracts
     desc: string
     raw: boolean
     complete: Complete
+    paths: string
     label: string
     range: boolean
     ext: string

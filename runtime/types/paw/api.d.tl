@@ -158,6 +158,7 @@ local record api
    cmdline_complete: function(): {types.PromptMatch}
    cmdline_edit: function(key: string): types.PromptRead
    cmdline_keys_take: function(): {string}
+   cmdline_matches_path: function(query: types.PathQuery, head: string, quote: boolean, first: {types.PromptMatch}, last: {types.PromptMatch})
    cmdline_matches_set: function(matches?: {types.PromptMatch})
    cmdline_note: function(note?: string, level?: string)
    cmdline_open: function(open: types.PromptOpen)
@@ -502,6 +503,7 @@ local record api
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
    part_snapshot: function(id: integer): types.Meta
+   path_candidates: function(query: types.PathQuery): {types.PathCandidate}
    pending: function(): types.Pending
    pick_add: function(lines: {types.PickLine})
    pick_close: function()
@@ -579,7 +581,7 @@ local record api
    rack_set: function(rack: integer, key: string, value: number | boolean | types.Meta)
    rack_text: function(rack: integer): string
    rack_unlink: function(owner: types.ChainOwner, split: integer)
-   read_dir: function(path: string, prefix?: string): {types.DirEntry}
+   read_dir: function(path: string, prefix?: string, metadata?: boolean): {types.DirEntry}
    real_ms: function(): number
    record_faults: function(faults: types.RecordFaults)
    redo: function(): boolean

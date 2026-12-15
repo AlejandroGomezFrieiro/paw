@@ -30,6 +30,12 @@ The completers are `commands`, `parts`, `devices`, `part_devices`,
 files), `projects` and `openable` (projects, MIDI files and sound files).
 You can add more with `paw.commands.completers:put(name, fn)`, and `paw.commands.complete(line)` lists the completions of a line.
 
+The `paths` option names one of the file completers (`files`, `audio_files`, `importable`, `exportable`, `projects`, `dirs` or `openable`). The first argument then completes as a path of that kind, after what the `complete` function gives. The kernel lists the folder, so a folder with many thousand entries completes fast.
+
+```lua
+paw.command("show", fn, { complete = function() return { "mixer", "roll" } end, paths = "openable" })
+```
+
 ### Adjustable parameters
 
 The `adjust` option lists the parameters that the user can change after the command ran. Each entry has a `name`, and may have `min`, `max` and `step` for a number, a `default`, and `values` that the command line suggests.

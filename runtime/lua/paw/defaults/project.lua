@@ -642,6 +642,8 @@ command("cmdline", function(ctx)
     history = "cmdline",
     -- Command names, then what each command says its arguments are.
     complete = function(text) return paw.commands.complete(text) end,
+    -- A typed path: the kernel puts its candidates in the prompt.
+    fill = function(text) return paw.commands.complete_prompt(text) end,
     -- What the line would act on, shown as it is typed: paw/ex.tl.
     preview = function(text) return paw.ex.preview(text) end,
     still = true,

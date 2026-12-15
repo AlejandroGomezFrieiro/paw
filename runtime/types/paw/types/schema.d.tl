@@ -2361,6 +2361,18 @@ local record schema
     said: {EditNotice}
   end
 
+  record PathCandidate
+    ends: boolean
+    text: string
+  end
+
+  record PathQuery
+    dir: string
+    extensions: {string}
+    stem: string
+    typed_dir: string
+  end
+
   record PickArea
     ch: integer
     cw: integer
@@ -3902,6 +3914,8 @@ local record schema
     type PartRows = PartRows
     type PasteSpot = PasteSpot
     type Pasted = Pasted
+    type PathCandidate = PathCandidate
+    type PathQuery = PathQuery
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine

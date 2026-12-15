@@ -162,11 +162,13 @@ test("a file name completes from the start typed, a hidden file only after a dot
   for _, name in ipairs({ "Song.wav", "solo.mid", "Take.wav", ".hidden.wav" }) do
     T.write_file(dir .. "/" .. name, "")
   end
+  os.execute("cd '" .. dir .. "' && ln -s Songs linked && ln -s Take.wav linkfile.wav && ln -s nowhere linkbroken.wav")
   local rows = {
     { typed = "so", want = "Song.wav Songs/ solo.mid" },
-    { typed = "", want = "Song.wav Songs/ Take.wav solo.mid" },
+    { typed = "", want = "Song.wav Songs/ Take.wav linkbroken.wav linked/ linkfile.wav solo.mid" },
     { typed = ".h", want = ".hidden.wav" },
     { typed = "x", want = "" },
+    { typed = "link", want = "linkbroken.wav linked/ linkfile.wav" },
   }
   for _, row in ipairs(rows) do
     local names = {}
@@ -178,34 +180,39 @@ test("a file name completes from the start typed, a hidden file only after a dot
   end
 end)
 
-test("a path typed key by key in the : line reads a folder again only when the folder changed", function()
-  start()
-  local dir = T.scratch .. "/typed-path"
-  os.execute("mkdir -p '" .. dir .. "/Songs'")
-  T.write_file(dir .. "/Songs/solo.mid", "")
-  T.after(function() paw.files.cd(false) end)
-  paw.files.cd(dir)
-  local read_dir, reads = api.read_dir, {}
-  T.after(function() api.read_dir = read_dir end)
-  api.read_dir = function(path, prefix)
-    reads[#reads + 1] = path:sub(#dir + 1)
-    return read_dir(path, prefix)
+local function listed()
+  local names = {}
+  for _, match in ipairs(api.cmdline_state().matches or {}) do
+    names[#names + 1] = match.text
   end
-  local function listed()
-    local names = {}
-    for _, match in ipairs(api.cmdline_state().matches or {}) do
-      names[#names + 1] = match.text
-    end
-    return table.concat(names, " ")
+  return table.concat(names, " ")
+end
+
+test(
+  "a path typed key by key in the : line lists what the typed name starts, also for a file made while the line is open",
+  function()
+    start()
+    local dir = T.scratch .. "/typed-path"
+    os.execute("mkdir -p '" .. dir .. "/Songs'")
+    T.write_file(dir .. "/Songs/solo.mid", "")
+    T.after(function() paw.files.cd(false) end)
+    paw.files.cd(dir)
+    keys(":e Songs/so")
+    eq(listed(), "e Songs/solo.mid", "the list has the file")
+    T.write_file(dir .. "/Songs/solo2.mid", "")
+    keys("l")
+    eq(listed(), "e Songs/solo.mid e Songs/solo2.mid", "a file made while the line is open is listed")
+    keys("o2")
+    eq(listed(), "e Songs/solo2.mid", "a longer name keeps what it starts")
+    keys("<BS><BS>")
+    eq(listed(), "e Songs/solo.mid e Songs/solo2.mid", "a shorter name lists again what it starts")
+    keys("<Esc>")
+    eq(api.cmdline_state(), nil, "Esc closes the prompt")
+    T.settle()
+    T.advance(1000)
+    eq(api.cmdline_state(), nil, "and nothing opens the list again")
   end
-  keys(":e Songs/so")
-  eq(table.concat(reads, " "), " /Songs/", "the project's folder once, then Songs/ once")
-  eq(listed(), "e Songs/solo.mid", "the list has the file")
-  T.write_file(dir .. "/Songs/solo2.mid", "")
-  keys("l")
-  eq(listed(), "e Songs/solo.mid e Songs/solo2.mid", "a file made while the line is open is listed")
-  keys("<Esc>")
-end)
+)
 
 test("a key typed in the : line asks for no whole frame, unless a range is on the views", function()
   start()
@@ -219,5 +226,31 @@ test("a key typed in the : line asks for no whole frame, unless a range is on th
   keys("<BS><BS>1,")
   keys("3")
   eq(whole() > before, true, "a range on the views is a whole frame")
+  keys("<Esc>")
+end)
+
+test("typing a path in a folder of 10000 entries allocates under 4 MiB of Lua heap for each key", function()
+  start()
+  local dir = T.scratch .. "/ten-thousand"
+  os.execute("mkdir -p '" .. dir .. "'")
+  local names = {}
+  for i = 1, 10000 do
+    names[i] = string.format("take-%05d.wav", i)
+  end
+  T.write_file(dir .. "/files.txt", table.concat(names, "\n"))
+  os.execute("cd '" .. dir .. "' && xargs touch < files.txt && rm files.txt")
+  local collector = require("paw.collector")
+  keys(":e " .. dir)
+  for _, key in ipairs({ "/", "t", "a", "k", "e", "-", "0", "0", "9" }) do
+    local kb = collector.measure(function() keys(key) end)
+    eq(kb < 4096, true, string.format("key %s allocated %.0f kB", key, kb))
+  end
+  local first_ten = {}
+  for i = 900, 909 do
+    first_ten[#first_ten + 1] = string.format("e %s/take-%05d.wav", dir, i)
+  end
+  eq(listed(), table.concat(first_ten, " "), "the list starts with the first of the 100 names that start with take-009")
+  keys("<Tab>")
+  eq(api.cmdline_text(), "e " .. dir .. "/take-00900.wav", "Tab reaches the first of them")
   keys("<Esc>")
 end)

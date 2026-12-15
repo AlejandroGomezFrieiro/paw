@@ -37,6 +37,7 @@ local record Spec
   desc: string
   raw: boolean
   complete: contracts.Complete
+  paths: string
   label: string
   range: boolean
   alias_of: string
@@ -138,6 +139,7 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
       desc = opts.desc or "",
       raw = opts.raw,
       complete = opts.complete,
+      paths = opts.paths,
       label = opts.label,
       range = opts.range,
       adjust = opts.adjust,
@@ -157,6 +159,7 @@ function M.alias(alias: string, target: string)
       desc = spec.desc,
       raw = spec.raw,
       complete = spec.complete,
+      paths = spec.paths,
       label = spec.label,
       range = spec.range,
       adjust = spec.adjust,

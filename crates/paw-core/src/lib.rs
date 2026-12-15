@@ -33,6 +33,7 @@ mod chain_text;
 mod codec;
 mod colour_depth;
 mod compose;
+mod dir_listing;
 mod doorbell;
 mod cmdline;
 mod edits;
@@ -70,6 +71,7 @@ mod names;
 mod mixer;
 mod painter;
 mod peaks;
+mod path_complete;
 mod pick;
 #[cfg(test)]
 mod props;
