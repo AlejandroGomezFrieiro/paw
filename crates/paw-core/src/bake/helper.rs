@@ -233,7 +233,7 @@ mod tests {
         let script = format!("echo done=50; read x < '{}'", fifo.display());
         bakes.ask(&1, crate::clock::ScheduleTime::ZERO, || Some(helper(&store, &script)));
         poll_until(&mut bakes, &waiter, &HashMap::from([(1, Priority::Playing)]), |b| b.progress(&1) > 0.0);
-        assert_eq!(bakes.progress(&1), 0.5, "the fraction of the line");
+        assert!((bakes.progress(&1) - 0.5).abs() < 1e-6, "the fraction of the line: {}", bakes.progress(&1));
         poll_until(&mut bakes, &waiter, &HashMap::new(), |b| b.status(&1) == Status::Unknown);
     }
 

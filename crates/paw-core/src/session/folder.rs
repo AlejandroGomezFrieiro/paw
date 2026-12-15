@@ -74,6 +74,8 @@ mod nests;
 mod read;
 mod renumber;
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;
 
 /// The threads that read, check or flush the files of a project at once:

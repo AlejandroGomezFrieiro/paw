@@ -248,35 +248,12 @@ mod tests {
         let out = convert(&sweep, 48_000).unwrap();
         let level = rms_db(&out.channels[0]);
         assert!(level.abs() < 0.05, "level {level:.3} dB");
-        // A click at a known place stays at that place in time.
-        let mut click = AudioData {
-            sample_rate: 44_100,
-            channels: [vec![0.0; 44_100].into(), vec![0.0; 44_100].into()],
-        };
-        click.channels[0][22_050] = 1.0;
-        let out = convert(&click, 48_000).unwrap();
-        let peak = out.channels[0]
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
-            .unwrap()
-            .0;
-        assert!((peak as i64 - 24_000).abs() <= 1, "the click is at {peak}");
-        let mut click = AudioData {
-            sample_rate: 96_000,
-            channels: [vec![0.0; 96_000].into(), vec![0.0; 96_000].into()],
-        };
-        click.channels[0][48_000] = 1.0;
-        let out = convert(&click, 48_000).unwrap();
-        let peak = out.channels[0]
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
-            .unwrap()
-            .0;
-        assert!(
-            (peak as i64 - 24_000).abs() <= 1,
-            "going down, the click is at {peak}"
-        );
+        for rate in [44_100usize, 96_000] {
+            let mut click = AudioData { sample_rate: rate as u32, channels: [vec![0.0; rate].into(), vec![0.0; rate].into()] };
+            click.channels[0][rate / 2] = 1.0;
+            let out = convert(&click, 48_000).unwrap();
+            let peak = out.channels[0].iter().enumerate().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).unwrap().0;
+            assert!((peak as i64 - 24_000).abs() <= 1, "from {rate} Hz, the click half a second in is at {peak}");
+        }
     }
 }

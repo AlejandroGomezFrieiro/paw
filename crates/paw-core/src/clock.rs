@@ -168,13 +168,15 @@ impl std::ops::BitOr for Agenda {
     }
 }
 
+/// The time `ms` milliseconds after the start, for a test that steps the clock.
+#[cfg(test)]
+pub(crate) fn at(ms: u64) -> ScheduleTime {
+    ScheduleTime::from_start(Duration::from_millis(ms))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn at(ms: u64) -> ScheduleTime {
-        ScheduleTime::from_start(Duration::from_millis(ms))
-    }
 
     #[test]
     fn a_manual_clock_moves_only_forward_and_only_when_told() {

@@ -489,18 +489,7 @@ mod tests {
         let section = RelPath::parse("ext/gone/state.bin").unwrap();
         project.sections.set(section, Some(Arc::from(&[0u8, 255, 10][..]))).unwrap();
         let mut book = Book::new(&dir.join("undo"));
-        let entry = StateEntry {
-            id: 0,
-            parent: None,
-            children: Vec::new(),
-            redo: None,
-            time: 0.0,
-            label: None,
-            keys: None,
-            name: None,
-            keep: false,
-            files: BlobId::of(b""),
-        };
+        let entry = crate::undofile::tests::entry(0, None, Vec::new(), BlobId::of(b""));
         let job = Job {
             file: dir.join(PROJECT_FILE),
             transport: json!({}),
@@ -550,17 +539,9 @@ mod tests {
         let states = tops
             .iter()
             .enumerate()
-            .map(|(i, top)| StateEntry {
-                id: i as StateId,
-                parent: i.checked_sub(1).map(|p| p as StateId),
-                children: if i < 100 { vec![i as StateId + 1] } else { Vec::new() },
-                redo: (i < 100).then_some(i as StateId + 1),
-                time: i as f64,
-                label: None,
-                keys: None,
-                name: None,
-                keep: false,
-                files: *top,
+            .map(|(i, top)| {
+                let children = if i < 100 { vec![i as StateId + 1] } else { Vec::new() };
+                crate::undofile::tests::entry(i as StateId, i.checked_sub(1).map(|p| p as StateId), children, *top)
             })
             .collect();
         let mut tree = TreeFile::new(0, 100, states).unwrap();

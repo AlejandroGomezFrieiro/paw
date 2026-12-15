@@ -14,9 +14,8 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
-use args::{Attach, ChainCommand, Cli, ClipCommand, ClockChoice, Command, Connect, Ctl};
+use args::{Attach, ChainCommand, Cli, ClipCommand, Command, Connect, Ctl};
 use clap::Parser;
-use paw_core::clock::Clock;
 use paw_core::{Kernel, KernelOpts, logging, rpc, startuptime};
 use paw_proto::dirs::Dirs;
 use paw_engine::backend::{BackendChoice, BackendOptions};
@@ -872,10 +871,7 @@ fn run() -> Result<i32> {
         scripted,
         terminal,
         argv: script_args.clone(),
-        clock: match args.clock {
-            ClockChoice::Wall => Clock::wall(),
-            ClockChoice::Manual => Clock::manual(),
-        },
+        clock: args.clock.clock(),
         free_pages,
         threads: paw_core::Threads::of_the_machine(),
     })?;

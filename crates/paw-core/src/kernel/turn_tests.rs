@@ -73,6 +73,14 @@ pub(super) fn scratch_opts(home: &tempfile::TempDir) -> KernelOpts {
 
 /// A kernel of [`scratch_opts`], with the hooks of [`HOOKS`] and a
 /// [`Recording`] frontend.
+/// A kernel with the hooks of the tests, its home folder and its log.
+fn fresh() -> (tempfile::TempDir, Log, Kernel) {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let kernel = kernel(&home, &log);
+    (home, log, kernel)
+}
+
 fn kernel(home: &tempfile::TempDir, log: &Log) -> Kernel {
     let mut kernel = Kernel::new(scratch_opts(home)).unwrap();
     let lua = Lua::new();
@@ -101,9 +109,7 @@ const ONE_TURN: [&str; 3] = ["key a", "timer", "close the turn"];
 
 #[test]
 fn a_turn_through_run_and_through_api_step_runs_the_same_steps_in_the_same_order() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let mut run = kernel(&home, &log);
+    let (_home, log, mut run) = fresh();
     // The timer starts one more at the same instant, which quits: the loop
     // takes a second turn and stops.
     key_and_timer(&run, "paw.api.timer_start(0, false, function() paw.api.quit(0) end)");
@@ -115,9 +121,7 @@ fn a_turn_through_run_and_through_api_step_runs_the_same_steps_in_the_same_order
         "the first frame, the turn, the frame it asked for, and the turn that quits"
     );
 
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let step = kernel(&home, &log);
+    let (_home, log, step) = fresh();
     key_and_timer(&step, "");
     step.lua.load("paw.api.step()").exec().unwrap();
     assert_eq!(log.take(), ONE_TURN, "api.step takes the same turn, and draws nothing");
@@ -125,9 +129,7 @@ fn a_turn_through_run_and_through_api_step_runs_the_same_steps_in_the_same_order
 
 #[test]
 fn a_settled_kernel_with_no_work_sleeps_until_a_message_or_a_ring() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, _log, kernel) = fresh();
     let quiet: bool = kernel
         .lua
         .load("local p = paw.api.settle(); return p.quiet and not p.ready and p.next_ms == nil and next(p.in_flight) == nil")
@@ -155,9 +157,7 @@ fn the_wait_is_until_the_next_due_time_a_tick_or_the_safety_tick_whichever_is_fi
 
 #[test]
 fn an_idle_timer_that_is_due_is_not_work_that_settle_waits_for() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, log, kernel) = fresh();
     let (ready, quiet, next_ms): (bool, bool, f64) = kernel
         .lua
         .load("paw.api.timer_start(0, false, function() end, true); local p = paw.api.pending(); return p.ready, p.quiet, p.next_ms")
@@ -170,9 +170,7 @@ fn an_idle_timer_that_is_due_is_not_work_that_settle_waits_for() {
 
 #[test]
 fn a_timer_that_a_full_lua_heap_held_back_is_work_for_the_turn_after_the_heap_is_under_its_cap_and_runs_in_it() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, log, kernel) = fresh();
     let heap = crate::lua_heap::install(&kernel.lua).unwrap();
     heap.set_cap(Some(16 << 20));
     let full = r#"
@@ -191,9 +189,7 @@ paw.api.step()
 
 #[test]
 fn a_full_lua_heap_takes_a_paste_only_into_the_command_line_and_refuses_a_request_with_its_reason() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, log, kernel) = fresh();
     let heap = crate::lua_heap::install(&kernel.lua).unwrap();
     heap.set_cap(Some(16 << 20));
     let paste = |to_cmdline: bool| {
@@ -220,9 +216,7 @@ fn counted(kernel: &Kernel) -> u64 {
 
 #[test]
 fn midi_that_came_in_waits_on_the_channel_until_a_turn_hears_it() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, _log, kernel) = fresh();
     let note = paw_types::EventKind::NoteOn { key: 60, vel: 1.0, ch: 0, attr: Default::default() };
     kernel.sender().send(KernelMsg::Midi(7, note)).unwrap();
     let waiting: u32 = kernel.lua.load("return paw.api.pending().midi").eval().unwrap();
@@ -236,9 +230,7 @@ fn midi_that_came_in_waits_on_the_channel_until_a_turn_hears_it() {
 
 #[test]
 fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the_ring_lags_a_turn() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, _log, kernel) = fresh();
     let reactor = kernel.reactor();
     let (release, wait) = std::sync::mpsc::channel::<()>();
     let jobs = kernel.shared.session.borrow().jobs().clone();
@@ -264,9 +256,7 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
 /// the bit, and no wake was missed.
 #[test]
 fn a_folder_change_that_the_turn_reads_before_a_wait_is_no_missed_wake() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (home, _log, kernel) = fresh();
     let reactor = kernel.reactor();
     let turn = || {
         let _ = reactor.turn(kernel.shared.clock.now());
@@ -285,9 +275,7 @@ fn a_folder_change_that_the_turn_reads_before_a_wait_is_no_missed_wake() {
 
 #[test]
 fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, log, kernel) = fresh();
     kernel.shared.desk.borrow_mut().frontends.clear();
     kernel.shared.screen.dirty.set(true);
     let (keys, frames): (u64, u64) = kernel
@@ -327,9 +315,7 @@ fn each_series_of_turns_counts_its_missed_wakes() {
         ("a ring that comes after the flag and the safety tick", vec![(true, none, Woken::RENDER, Some(0)), (false, Woken::RENDER, none, Some(0))], none),
         ("a ring of another kind does not clear a suspect", vec![(true, none, Woken::RENDER, None), (false, Woken::BAKES, none, Some(1))], Woken::RENDER),
     ];
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, _log, kernel) = fresh();
     let reactor = kernel.reactor();
     for (what, turns, missed) in cases {
         kernel.shared.suspected.set(Woken::empty());
@@ -455,9 +441,7 @@ fn the_keys_that_wait_in_the_kernel_win_over_the_keys_that_lua_holds() {
 /// and a turn with no work calls none.
 #[test]
 fn an_edit_that_no_lua_made_calls_the_end_of_its_turn_in_lua() {
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::default();
-    let kernel = kernel(&home, &log);
+    let (_home, log, kernel) = fresh();
     kernel.lua.load("paw.api.turn_heap(0, 2 ^ 52)").exec().unwrap();
     let _ = kernel.reactor().turn(kernel.shared.clock.now());
     log.take();

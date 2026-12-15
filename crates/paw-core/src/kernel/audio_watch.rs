@@ -61,10 +61,7 @@ impl AudioWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn at(ms: u64) -> ScheduleTime {
-        ScheduleTime::from_start(Duration::from_millis(ms))
-    }
+    use crate::clock::at;
 
     #[test]
     fn a_rise_is_told_once_a_second_with_what_came_in_between() {

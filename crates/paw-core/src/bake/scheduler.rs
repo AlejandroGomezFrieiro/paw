@@ -986,21 +986,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_wait_for_an_end_on_the_stepped_adapter_runs_the_queued_bake() {
-        let waiter = crate::doorbell::Waiter::new().unwrap();
-        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
-        let jobs = Jobs::new(waiter.doorbell().clone(), crate::jobs::Mode::Stepped);
-        bakes.set_workers(waiter.doorbell().bell(crate::doorbell::Woken::BAKES), jobs);
-        bakes.ask(&1, ScheduleTime::ZERO, || Some(Arc::new(Quick) as Arc<dyn Bake>));
-        let wants = HashMap::from([(1, Priority::Export)]);
-        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
-        assert_eq!(bakes.status(&1), Status::Running, "its job waits in the queue");
-        assert!(bakes.wait_for_an_end(None));
-        bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
-        assert_eq!(bakes.status(&1), Status::Ready);
-    }
-
     /// How a bake loses its task: it drops it, or its job panics.
     #[derive(Clone, Copy)]
     enum Loses {
@@ -1053,6 +1038,7 @@ mod tests {
             bakes.ask(&2, ScheduleTime::ZERO, || Some(Arc::new(Quick) as Arc<dyn Bake>));
             let wants = HashMap::from([(1, Priority::Export), (2, Priority::Export)]);
             bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
+            assert_eq!(bakes.status(&2), Status::Running, "its job waits in the queue of the stepped adapter");
             assert!(bakes.wait_for_an_end(None));
             bakes.poll(&wants, Duration::ZERO, ScheduleTime::ZERO);
             assert_eq!(bakes.status(&2), Status::Ready, "the next bake works");
