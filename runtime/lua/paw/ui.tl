@@ -151,6 +151,8 @@ local record InputOptions
   history: string
   label: string
   complete: function(text: string): {string | command.Entry}
+  --- Puts the candidates for the text in the prompt itself, in place of `complete`.
+  fill: function(text: string)
   preview: function(text: string): string, string
   on_change: function(text: string): string, string
   anchor: function(): types.Point

@@ -15,6 +15,7 @@ local record Spec
   desc: string
   raw: boolean
   complete: contracts.Complete
+  paths: contracts.PathCompleter
   label: string
   range: boolean
   alias_of: string

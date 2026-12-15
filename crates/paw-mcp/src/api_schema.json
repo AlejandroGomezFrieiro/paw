@@ -10621,6 +10621,86 @@
     ],
     "type": "object"
   },
+  "PathCandidate": {
+    "description": "A candidate: the text that the user typed so far with the name, and\n`ends` for a folder, whose text ends with `/`.",
+    "properties": {
+      "ends": {
+        "type": "boolean"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "ends"
+    ],
+    "type": "object"
+  },
+  "PathMatches": {
+    "description": "What `cmdline_matches_path` asks for: the paths of `query`, between\nthe matches `first` and `last`, each path after `head`.",
+    "properties": {
+      "first": {
+        "items": {
+          "$ref": "#/$defs/PromptMatch"
+        },
+        "type": "array"
+      },
+      "head": {
+        "type": "string"
+      },
+      "last": {
+        "items": {
+          "$ref": "#/$defs/PromptMatch"
+        },
+        "type": "array"
+      },
+      "query": {
+        "$ref": "#/$defs/PathQuery"
+      },
+      "quote": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "query",
+      "head",
+      "quote",
+      "first",
+      "last"
+    ],
+    "type": "object"
+  },
+  "PathQuery": {
+    "description": "What a completion of a path asks for. `dir` is the folder to read.\n`typed_dir` is the folder as the user typed it (`~/songs/`), which\nstarts each candidate. `stem` is the start of the name. `extensions`\nkeep only the files with those endings (ASCII case ignored), and none\nof them keeps every file.",
+    "properties": {
+      "dir": {
+        "type": "string"
+      },
+      "extensions": {
+        "default": null,
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "stem": {
+        "type": "string"
+      },
+      "typed_dir": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "dir",
+      "typed_dir",
+      "stem"
+    ],
+    "type": "object"
+  },
   "PickArea": {
     "additionalProperties": false,
     "description": "Where a picker draws, as Lua gives it: the area of the float inside its\nbox and the part of the screen that it may draw on.",

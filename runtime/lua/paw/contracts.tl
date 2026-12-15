@@ -3062,11 +3062,23 @@ local record contracts
     values: {string: CommandArg}
   end
 
+  --- The built-in completers of a path (`CommandOptions.paths`).
+  enum PathCompleter
+    "files"
+    "audio_files"
+    "importable"
+    "exportable"
+    "projects"
+    "dirs"
+    "openable"
+  end
+
   --- What `paw.command` takes besides the name and the function.
   record CommandOptions
     desc: string
     raw: boolean
     complete: Complete
+    paths: PathCompleter
     label: string
     range: boolean
     ext: string

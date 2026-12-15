@@ -118,6 +118,8 @@ pub(crate) struct Shared {
     /// The names of the commands, for the reading of a command line
     /// (`paw.api.ex_names_set`).
     pub(crate) ex_names: RefCell<crate::ex::Names>,
+    /// The last folder that path completion read (`paw.api.path_candidates`).
+    pub(crate) path_listing: RefCell<crate::path_complete::PathListing>,
     /// The prompt of the command line of each seat (`paw.ui.input`).
     pub(crate) prompts: RefCell<crate::cmdline::Prompts>,
     /// The text of each text buffer and the cursor of each window on one

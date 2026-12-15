@@ -1,10 +1,10 @@
 ---
 id: TASK-687
 title: 'Typing a folder of many files on the : line still waits for every entry'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07T04:30:00Z'
-updated_date: '2026-12-15T01:53:00Z'
+updated_date: '2026-12-15T03:47:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -22,10 +22,10 @@ From the fix of the slow suite parts: with an empty start of a name (just after 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 e /tmp/ completion reads no mtime (read_dir option or a cap), with a Rust test
-- [ ] #2 A completion test row with a symlink to a folder
-- [ ] #3 Share the directory source with TASK-705. A stale result cannot replace a newer prefix or reopen the list after Esc.
-- [ ] #4 Typing a path in a folder of 10000 entries allocates under 4 MiB per key (lua_heap counts); completion lists lazily or in Rust (from TASK-705)
+- [x] #1 e /tmp/ completion reads no mtime (read_dir option or a cap), with a Rust test
+- [x] #2 A completion test row with a symlink to a folder
+- [x] #3 Share the directory source with TASK-705. A stale result cannot replace a newer prefix or reopen the list after Esc.
+- [x] #4 Typing a path in a folder of 10000 entries allocates under 4 MiB per key (lua_heap counts); completion lists lazily or in Rust (from TASK-705)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -46,4 +46,6 @@ From the fix of the slow suite parts: with an empty start of a name (just after 
 12-15 PO: TASK-705 merged into this ticket (same directory source, AC3 already named it). One worker does both.
 
 12-15 from TASK-676: path completion now keeps the last folder it listed and filters it while the stem grows and the folder mtime is unchanged (commands.tl entries_of), so a typed path reads each folder once. What is left for this ticket: the one read of a huge folder (/tmp with 80951 entries: 0.3 to 0.5 s for that key) is one stat per entry (dir_entry in crates/paw-core/src/api/system.rs) plus all candidates sent to the list. The 676 builder recommends a read_dir option that skips the metadata (a paw.api contract change), not a cap on the list, so Tab can still reach every entry.
+
+12-15 merged after a review round: path completion of the : line is in the kernel (path_complete.rs, dir_listing.rs); read_dir gets metadata = false; paw.command option paths (PathCompleter enum, unknown name refused); cmdline_matches_path takes one PathMatches table. A key in a folder of 10000 entries: 9.7 MB of Lua heap to about 11 kB; nothing capped. Includes the AC of TASK-705.
 <!-- SECTION:NOTES:END -->

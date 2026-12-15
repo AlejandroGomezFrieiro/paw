@@ -3577,6 +3577,35 @@ local record schema
     said: {EditNotice}
   end
 
+  --- A candidate: the text that the user typed so far with the name, and
+  --- `ends` for a folder, whose text ends with `/`.
+  record PathCandidate
+    ends: boolean
+    text: string
+  end
+
+  --- What `cmdline_matches_path` asks for: the paths of `query`, between
+  --- the matches `first` and `last`, each path after `head`.
+  record PathMatches
+    first: {PromptMatch}
+    head: string
+    last: {PromptMatch}
+    query: PathQuery
+    quote: boolean
+  end
+
+  --- What a completion of a path asks for. `dir` is the folder to read.
+  --- `typed_dir` is the folder as the user typed it (`~/songs/`), which
+  --- starts each candidate. `stem` is the start of the name. `extensions`
+  --- keep only the files with those endings (ASCII case ignored), and none
+  --- of them keeps every file.
+  record PathQuery
+    dir: string
+    extensions: {string}
+    stem: string
+    typed_dir: string
+  end
+
   --- Where a picker draws, as Lua gives it: the area of the float inside its
   --- box and the part of the screen that it may draw on.
   record PickArea
@@ -5903,6 +5932,9 @@ local record schema
     type PartRows = PartRows
     type PasteSpot = PasteSpot
     type Pasted = Pasted
+    type PathCandidate = PathCandidate
+    type PathMatches = PathMatches
+    type PathQuery = PathQuery
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine

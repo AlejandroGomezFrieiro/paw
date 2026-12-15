@@ -246,6 +246,7 @@ impl Kernel {
             control_reads: RefCell::default(),
             pickers: RefCell::default(),
             ex_names: RefCell::default(),
+            path_listing: RefCell::default(),
             prompts: RefCell::default(),
             texts: RefCell::default(),
             calls: Default::default(),

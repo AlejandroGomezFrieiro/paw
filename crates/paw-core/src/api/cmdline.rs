@@ -3,6 +3,7 @@
 //! and reads and changes its text through these functions.
 
 use crate::cmdline::{Heard, Match, Prompt, PromptOpen, PromptState, Read};
+use crate::path_complete::{PathCandidate, PathMatches, PathQuery, match_of};
 
 use super::Shared;
 use super::typed::Data;
@@ -77,6 +78,29 @@ functions! {
     /// for none found yet. One candidate that is the text already is none.
     fn cmdline_matches_set(_, sh, matches: Option<Data<Vec<Match>>>) -> () {
         with_prompt(&sh, |prompt| prompt.set_found(matches.map(|m| m.0)))
+    }
+    /// The candidates of a path: the entries of the folder `query.dir`
+    /// whose names start with `query.stem`, folders first. Each has
+    /// `query.typed_dir` before its name, and a folder ends with `/`.
+    /// A hidden entry is there only when the stem starts with a dot.
+    /// With `query.extensions`, only the files with those endings are
+    /// there. The kernel keeps the last folder that it read, so a path
+    /// typed one key at a time reads each folder once.
+    fn path_candidates(_, sh, query: Data<PathQuery>) -> Vec<PathCandidate> {
+        Ok(sh.path_listing.borrow_mut().candidates(&query.0))
+    }
+    /// The candidates of a path (`path_candidates` for `request.query`), as
+    /// the candidates of the prompt of the seat, none chosen yet:
+    /// `request.first`, then the paths, then `request.last`. Each path
+    /// starts with `request.head`, the start of the command line. With
+    /// `request.quote`, a path with a space is in quotes. The paths stay in
+    /// the kernel, so a folder of many entries makes no Lua table for each.
+    fn cmdline_matches_path(_, sh, request: Data<PathMatches>) -> () {
+        let PathMatches { query, head, quote, first, last } = request.0;
+        let candidates = sh.path_listing.borrow_mut().candidates(&query);
+        let paths = candidates.into_iter().map(|candidate| match_of(&head, quote, candidate));
+        let matches = first.into_iter().chain(paths).chain(last).collect();
+        with_prompt(&sh, |prompt| prompt.set_found(Some(matches)))
     }
     /// Put the candidate `step` places on from the one chosen in the text.
     /// Nil when no candidates are found yet.
