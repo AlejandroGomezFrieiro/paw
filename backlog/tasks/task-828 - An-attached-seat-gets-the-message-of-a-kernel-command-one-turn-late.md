@@ -4,6 +4,7 @@ title: An attached seat gets the message of a kernel command one turn late
 status: To Do
 assignee: []
 created_date: '2026-12-15T00:26:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:builder
   - performance
@@ -36,3 +37,9 @@ Found while fixing the empty frame after an edit (12-15). A terminal attached wi
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: not a duplicate of TASK-742 or TASK-813 (both Done): they fixed seat 0 and the empty frame. This one is the turn order of an attached seat. Run it with TASK-765 only after 765 merges: both touch the reactor and frame code.
+<!-- SECTION:NOTES:END -->

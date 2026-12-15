@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:builder
   - ui
@@ -38,3 +39,9 @@ Rest of AC2 of the visual hierarchy ticket. At 16 colours a faint gray on a gray
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: TASK-388 (Done) fixed wide and emoji cells in the terminal writer and the Café case of TASK-766 AC10. This ticket is only what is left: a grapheme per cell in paw-scene and the gray rule at 16 colours. No duplicate.
+<!-- SECTION:NOTES:END -->

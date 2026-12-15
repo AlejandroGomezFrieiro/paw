@@ -4,7 +4,7 @@ title: Path completion of the command line allocates about 68 MiB for a large fo
 status: To Do
 assignee: []
 created_date: '2026-12-07T15:37:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-15T01:01:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -36,3 +36,9 @@ Found 12-07 by the work on the Lua memory cap: one '/' typed in ':w /tmp/' makes
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: merged into TASK-687 as its AC4. Archived.
+<!-- SECTION:NOTES:END -->
