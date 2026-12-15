@@ -716,10 +716,11 @@ function M.draw_lane(buf: Buf, x: integer, c: LaneColumn): Placed
   return out
 end
 
---- Mark the row of the strip the cursor is on (`j` `k` move it): a mark
---- on the strip's left edge beside the row, or the chip itself lit. A row
---- the strip has no room to show is named in the title bar alone.
-function M.mark_row(buf: Buf, p: Placed, row: Row)
+--- Mark the row of the strip the cursor is on (`j` `k` move it), in the
+--- groups of `groups`: a mark on the strip's left edge beside the row, or
+--- the chip itself lit. A row the strip has no room to show is named in
+--- the title bar alone.
+function M.mark_row(buf: Buf, p: Placed, row: Row, groups: types.MixerRowMark)
   local g = paw.draw.g
   local y: integer
   if row.kind == "insert" and p.devices then
@@ -734,14 +735,14 @@ function M.mark_row(buf: Buf, p: Placed, row: Row)
     y = p.pan
   end
   if y then
-    buf:fill(p.x + 1, y, p.w - 1, 1, nil, "CursorLine")
-    buf:text(p.x, y, g.mark, "CursorLineMark")
+    buf:fill(p.x + 1, y, p.w - 1, 1, nil, groups.line)
+    buf:text(p.x, y, g.mark, groups.mark)
     return
   end
   if row.kind == "toggle" then
     for i, flag in ipairs(p.flags or {}) do
       if flag == row.field then
-        buf:fill(p.x + 1 + (i - 1) * (1 + p.chip_gap), p.chips, 1, 1, nil, "Cursor")
+        buf:fill(p.x + 1 + (i - 1) * (1 + p.chip_gap), p.chips, 1, 1, nil, groups.switch)
       end
     end
   end

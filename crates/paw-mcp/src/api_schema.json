@@ -7746,6 +7746,29 @@
     ],
     "type": "string"
   },
+  "MixerRowMark": {
+    "description": "The highlight groups that mark the row of the cursor on a strip. The\nview takes each group from the focus rule of the cursor\n(`paw.cursor_focus`): the filled groups in the window with the keys,\nthe hollow group in another window.",
+    "properties": {
+      "line": {
+        "description": "The group of the row beside the mark.",
+        "type": "string"
+      },
+      "mark": {
+        "description": "The group of the mark at the left edge of the strip.",
+        "type": "string"
+      },
+      "switch": {
+        "description": "The group of the chip of a switch.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "line",
+      "mark",
+      "switch"
+    ],
+    "type": "object"
+  },
   "MixerRowText": {
     "description": "What a row of a strip is called and what it holds: `volume` and\n`-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.",
     "properties": {
@@ -7836,11 +7859,15 @@
           }
         ],
         "default": null,
-        "description": "The row of the strip that the cursor is on, when the window has the\nkeys."
+        "description": "The row of the strip that the cursor is on."
       },
       "master_colour": {
         "description": "The color of the master in the theme (`#rrggbb`).",
         "type": "string"
+      },
+      "row_mark": {
+        "$ref": "#/$defs/MixerRowMark",
+        "description": "The groups that mark the row of the cursor, from the focus rule of\nthe cursor (`paw.cursor_focus`)."
       },
       "rows": {
         "description": "The window of the arrange view whose rows the mixer shows\n(`paw.scope.window`).",
@@ -7871,6 +7898,7 @@
       "rows",
       "body",
       "clip",
+      "row_mark",
       "master_colour"
     ],
     "type": "object"

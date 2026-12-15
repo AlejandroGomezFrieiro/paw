@@ -27,7 +27,7 @@ pub(crate) use frame::{Frame, Kept, Placed, paint, repaint};
 pub(crate) use frame::Entry;
 pub(crate) use live::{StripLevels, StripLive};
 pub(crate) use strip::Facts;
-pub(crate) use rows::Here;
+pub(crate) use rows::{Here, RowMark};
 
 /// Why the painter does not draw a window of the mixer: the view draws it.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]

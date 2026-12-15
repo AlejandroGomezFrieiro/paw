@@ -7,7 +7,7 @@
 use paw_scene::cells::{Rect, fit, text_width};
 use serde::Serialize;
 
-use super::rows::{Here, RowKind};
+use super::rows::{Here, RowKind, RowMark};
 use super::{Area, HitAction, Look, Pen, Surface, db_text, fader_position, round, row_of};
 use crate::model::Id;
 
@@ -350,9 +350,10 @@ pub(super) fn moved(mut p: Placed, top: i32) -> Placed {
     p
 }
 
-/// Mark the row of the strip `p` that the cursor is on: a mark at the
-/// left edge of the strip beside the row, or the switch lit.
-pub(super) fn mark_row<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, p: &Placed, row: &Here) {
+/// Mark the row of the strip `p` that the cursor is on, in the groups of
+/// `groups`: a mark at the left edge of the strip beside the row, or the
+/// switch lit.
+pub(super) fn mark_row<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, p: &Placed, row: &Here, groups: &RowMark) {
     let line = match row.kind {
         RowKind::Insert if p.devices.is_some() => p.devices.zip(p.slots).map(|(at, slots)| at + i32::try_from(row.index).unwrap_or(0).min(slots) - 1),
         RowKind::Send if p.sends.is_some() && row.index <= 2 => p.sends.map(|at| at + i32::try_from(row.index).unwrap_or(0) - 1),
@@ -362,14 +363,14 @@ pub(super) fn mark_row<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area
         RowKind::Toggle => None,
     };
     if let Some(y) = line {
-        pen.fill(body, Rect { x: p.x + 1, y, w: p.w - 1, h: 1 }, None, "CursorLine");
-        pen.text(body, p.x, y, &look.mark, Some("CursorLineMark"));
+        pen.fill(body, Rect { x: p.x + 1, y, w: p.w - 1, h: 1 }, None, &groups.line);
+        pen.text(body, p.x, y, &look.mark, Some(&groups.mark));
         return;
     }
     if row.kind == RowKind::Toggle {
         for (i, flag) in (0..).zip(&p.flags) {
             if Some(*flag) == row.field.as_deref() {
-                pen.fill(body, Rect { x: p.x + 1 + i * (1 + p.chip_gap), y: p.chips, w: 1, h: 1 }, None, "Cursor");
+                pen.fill(body, Rect { x: p.x + 1 + i * (1 + p.chip_gap), y: p.chips, w: 1, h: 1 }, None, &groups.switch);
             }
         }
     }

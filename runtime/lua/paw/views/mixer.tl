@@ -12,6 +12,7 @@ local songmaster = require("paw.songmaster")
 local graph = require("paw.graph")
 local strip = require("paw.views.mixer_strip")
 local selection = require("paw.selection")
+local cursor_focus = require("paw.cursor_focus")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 
@@ -263,6 +264,16 @@ local function lua_draws(self: Mixer, ctx: contracts.RenderContext): string
   end
 end
 
+--- The groups that mark the row of the cursor: filled in the window with
+--- the keys, hollow in another window (paw/cursor_focus.tl).
+local function row_mark(focused: boolean): types.MixerRowMark
+  return {
+    line = cursor_focus.style(focused, "CursorLine"),
+    mark = cursor_focus.style(focused, "CursorLineMark"),
+    switch = cursor_focus.style(focused, "Cursor"),
+  }
+end
+
 --- The row under the cursor, its part, and the text of the title bar.
 local function cursor_row(focused: boolean): Row, integer, string
   local row, row_part: Row, integer
@@ -317,7 +328,7 @@ local function kernel_window(
   table.sort(chosen)
   local win = paw.scope.window()
   local here: types.MixerHere
-  if row and ctx.focused then
+  if row then
     here = {kind = row.kind as types.MixerRowKind, index = row.index, field = row.field}
   end
   return {
@@ -326,6 +337,7 @@ local function kernel_window(
     clip = {x = b.cx, y = b.cy, w = b.cw, h = b.ch},
     cursor_part = paw.cursor.part_id(),
     here = here,
+    row_mark = row_mark(ctx.focused),
     chosen = chosen,
     scroll = self.scroll or 0,
     master_colour = paw.theme.palette.dim,
@@ -410,6 +422,7 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
     end
   end
   local chosen = set_rows(ctx.focused)
+  local row_groups = row_mark(ctx.focused)
   local columns, xs, strips: {integer}, {integer}, {Placed} = {}, {}, {}
   local x, ruled, block = SCALE, false, nil as Placed
   for i = 1, shown do
@@ -421,8 +434,8 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
       local placed = strip.draw_lane(
         body, x, {node = lane_node, part = owner, index = scroll + i, selected = on, width = sw, top = top}
       )
-      if on and row and ctx.focused then
-        strip.mark_row(body, placed, row)
+      if on and row then
+        strip.mark_row(body, placed, row, row_groups)
       end
       strips[#strips + 1] = placed
       x = x + sw
@@ -443,14 +456,14 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
         part = api.part_get(id),
         index = scroll + i,
         selected = selected,
-        here = selected and ctx.focused and row or nil,
+        here = selected and row or nil,
         width = sw,
         mark = folded and g.closed or nil,
         top = top,
       }
     )
-    if selected and row and ctx.focused then
-      strip.mark_row(body, block, row)
+    if selected and row then
+      strip.mark_row(body, block, row, row_groups)
     end
     columns[#columns + 1], xs[#xs + 1], strips[#strips + 1] = id, x, block
     x = x + sw
@@ -469,13 +482,13 @@ function view:render(buf?: Buf, ctx?: contracts.RenderContext)
     {
       part = api.part_get(master_id),
       selected = on_master,
-      here = on_master and ctx.focused and row or nil,
+      here = on_master and row or nil,
       width = sw,
       top = top,
     }
   )
-  if on_master and row and ctx.focused then
-    strip.mark_row(body, master, row)
+  if on_master and row then
+    strip.mark_row(body, master, row, row_groups)
   end
   strips[#strips + 1] = master
   if top > 0 then

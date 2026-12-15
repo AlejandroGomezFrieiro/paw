@@ -12,7 +12,7 @@ use crate::grid::{Grid, KernelPart, Rect};
 use crate::keymap::{MixerMotion, Mode, part_of};
 use crate::mixer::rows::{self, StripRow};
 use crate::mixer::title::{self, RowText};
-use crate::mixer::{Area, Decline, Frame, Here, Hit, Kept, Look, Pen, Placed, StripLive, paint, repaint};
+use crate::mixer::{Area, Decline, Frame, Here, Hit, Kept, Look, Pen, Placed, RowMark, StripLive, paint, repaint};
 use crate::model::graph::{Role, Routes};
 use crate::model::{Id, Part, Project};
 use crate::painter::{LiveOverlay, hue_groups, is_folder, is_group, part_colour};
@@ -35,10 +35,12 @@ pub(crate) struct MixerWindow {
     /// The part that the cursor is on.
     #[serde(default)]
     cursor_part: Option<Id>,
-    /// The row of the strip that the cursor is on, when the window has the
-    /// keys.
+    /// The row of the strip that the cursor is on.
     #[serde(default)]
     here: Option<Here>,
+    /// The groups that mark the row of the cursor, from the focus rule of
+    /// the cursor (`paw.cursor_focus`).
+    row_mark: RowMark,
     /// The places (from 1) of the columns of the set of visual mode.
     #[serde(default)]
     chosen: Vec<usize>,
@@ -252,6 +254,7 @@ fn with_frame<R>(sh: &Shared, window: &MixerWindow, draw: impl FnOnce(&mut Pen<'
         master: project.master.id(),
         cursor_part: window.cursor_part,
         here: window.here.as_ref(),
+        row_mark: &window.row_mark,
         chosen: &window.chosen,
         scroll: window.scroll,
         facts: &fact_of,

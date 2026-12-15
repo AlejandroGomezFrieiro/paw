@@ -5,7 +5,7 @@
 use paw_scene::cells::{Rect, fit, text_width};
 
 use super::live::StripPiece;
-use super::rows::Here;
+use super::rows::{Here, RowMark};
 use super::strip::{self, Column, Facts};
 use super::{Area, Hit, HitAction, Look, Pen, StripLive, Surface, fader_row};
 use crate::model::Id;
@@ -38,8 +38,10 @@ pub(crate) struct Frame<'a> {
     pub columns: &'a [Entry],
     pub master: Id,
     pub cursor_part: Option<Id>,
-    /// The row of the cursor, when the window has the keys.
+    /// The row of the cursor.
     pub here: Option<&'a Here>,
+    /// The groups that mark the row of the cursor.
+    pub row_mark: &'a RowMark,
     /// The places (from 1) of the columns of the set of visual mode.
     pub chosen: &'a [usize],
     /// The first column that showed last, from 0.
@@ -77,15 +79,23 @@ pub(crate) struct Layout {
 }
 
 /// Each input of the cells of one strip: its facts, the cursor on it, the
-/// row of the cursor, and the mark before its name. The place and the
+/// row of the cursor with the groups that mark it, and the mark before
+/// its name. The place and the
 /// width of the strip are in the [`Layout`]. Two strips with the same
 /// stamp in the same layout draw the same cells.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StripStamp {
     facts: Facts,
     selected: bool,
-    here: Option<Here>,
+    here: Option<Marked>,
     mark: Option<String>,
+}
+
+/// The row of the cursor on a strip, and the groups that mark it.
+#[derive(Clone, Debug, PartialEq)]
+struct Marked {
+    row: Here,
+    groups: RowMark,
 }
 
 /// What a frame drew, for a later frame on the same cells: the layout,
@@ -150,18 +160,24 @@ fn layout(frame: &Frame<'_>, w: i32) -> Layout {
 }
 
 impl Frame<'_> {
+    /// The row of the cursor on a strip that the cursor is on.
+    fn marked(&self, selected: bool) -> Option<Marked> {
+        let row = self.here.filter(|_| selected)?;
+        Some(Marked { row: row.clone(), groups: self.row_mark.clone() })
+    }
+
     /// The stamp of the column `i` (from 0) of the frame, with `facts`.
     fn stamp(&self, look: &Look, i: usize, facts: Facts) -> StripStamp {
         let entry = &self.columns[i];
         let selected = self.cursor_part == Some(entry.id) || self.chosen.contains(&(i + 1));
         let mark = entry.folded.then(|| look.closed.clone());
-        StripStamp { here: if selected { self.here.cloned() } else { None }, facts, selected, mark }
+        StripStamp { here: self.marked(selected), facts, selected, mark }
     }
 
     /// The stamp of the strip of the master, with `facts`.
     fn master_stamp(&self, facts: Facts) -> StripStamp {
         let selected = self.cursor_part == Some(self.master);
-        StripStamp { here: if selected { self.here.cloned() } else { None }, facts, selected, mark: None }
+        StripStamp { here: self.marked(selected), facts, selected, mark: None }
     }
 }
 
@@ -236,7 +252,7 @@ impl Place<'_> {
     /// of the cursor. Gives its places in the body.
     fn column<S: Surface>(&self, pen: &mut Pen<'_, S>, x: i32, stamp: &StripStamp, live: &mut Vec<StripLive>) -> Placed {
         let (look, body, facts) = (self.look, self.body, &stamp.facts);
-        let here = stamp.here.as_ref();
+        let here = stamp.here.as_ref().map(|marked| &marked.row);
         let column = Column { facts, selected: stamp.selected, here, width: self.sw, mark: stamp.mark.as_deref(), top: self.top };
         let placed = strip::moved(strip::draw(pen, look, body, x, &column), self.top);
         if placed.rows > 0 {
@@ -251,8 +267,8 @@ impl Place<'_> {
             live.push(StripLive::meter(meter, meter.intersect(&body.clip), facts.id, look));
             live.push(StripLive { rect: peak, clip: peak.intersect(&body.clip), part: facts.id, piece: StripPiece::Peak });
         }
-        if let Some(here) = here {
-            strip::mark_row(pen, look, body, &placed, here);
+        if let Some(Marked { row, groups }) = &stamp.here {
+            strip::mark_row(pen, look, body, &placed, row, groups);
         }
         placed
     }
