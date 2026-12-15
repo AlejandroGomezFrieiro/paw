@@ -11,10 +11,7 @@ local record M
 end
 
 function M.style(focused: boolean, filled: string): string
-  if not focused then
-    return "CursorHollow"
-  end
-  return filled
+  return focused and filled or "CursorHollow"
 end
 
 return M
