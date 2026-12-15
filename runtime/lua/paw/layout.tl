@@ -944,6 +944,13 @@ function M.per_window(name: string): boolean
   return instanced[name] ~= nil
 end
 
+--- The window whose kept fields (`window_kept`) the table of the view
+--- `name` reads and writes now: 0 while no window shows it.
+function M.kept_window(name: string): integer
+  local entry = instanced[name]
+  return entry and window_of[current_state(name, entry)] or 0
+end
+
 --- True if a view is shown in one window at a time: a view without a
 --- state for each window. A buffer type is not.
 function M.one_window(name: string): boolean

@@ -36,7 +36,7 @@ fn paw_plugins(dir: &Path, script: &str, args: &[&Path], plugins: bool) -> Comma
 const RECORD: &str = r#"
 local api = paw.api
 local dir = ...
-api.engine_restart({ backend = "null", test_input = { frequency = 440, level = -12, channels = 2 } })
+api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
 local mic = paw.add_part({ name = "mic" })
 mic.input, mic.armed = "1", true
 paw.project.save(dir .. "/song.json")
@@ -49,11 +49,7 @@ fn a_disk_that_fills_up_stops_the_take_and_keeps_it() {
         r#"{RECORD}
 paw.transport.record()
 -- The take stops by itself, and its clip comes after.
-local turns = 0
-while (paw.transport.playing or paw.api.transport_get().closing > 0) and turns < 300 do
-  paw.wait(100)
-  turns = turns + 1
-end
+while paw.transport.playing or paw.api.transport_get().closing > 0 do paw.wait(100) end
 paw.flush()
 local clips = mic:clips()
 print("playing", tostring(paw.transport.playing))
@@ -62,7 +58,7 @@ print("beats", clips[1] and clips[1].length or 0)
 for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
 "#
     );
-    let mut command = paw(&dir, &script, &[Path::new("--clean")]);
+    let mut command = paw(&dir, &script, &[&[Path::new("--clean")], STEPPED.map(Path::new).as_slice()].concat());
     // Files may grow to 600 kB: about three seconds of a mono take.
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
@@ -127,6 +123,14 @@ fn bad_plugin(dir: &Path, name: &str, body: &str) -> PathBuf {
     out
 }
 
+/// `script` in a program that finds the CLAP plugins of `dir`, and no others.
+fn with_plugins_of(dir: &Path, script: &str) -> Command {
+    let mut command = paw_plugins(dir, script, &[Path::new("--clean")], true);
+    command.env_remove("PAW_TEST_PLUGINS");
+    command.env("CLAP_PATH", dir.join("clap")).env("VST3_PATH", dir.join("none")).env("LV2_PATH", dir.join("none"));
+    command
+}
+
 const MESSAGES: &str = r#"
 paw.flush()
 for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
@@ -143,13 +147,7 @@ fn plugin_files_that_failed_are_skipped_until_rescanned() {
     .unwrap();
     bad_plugin(&dir, "killed", "kill(getpid(), SIGKILL);");
     let run = |script: &str| {
-        let mut command = paw_plugins(&dir, script, &[Path::new("--clean")], true);
-        command.env_remove("PAW_TEST_PLUGINS");
-        command
-            .env("CLAP_PATH", dir.join("clap"))
-            .env("VST3_PATH", dir.join("none"))
-            .env("LV2_PATH", dir.join("none"));
-        let out = command.output().unwrap();
+        let out = with_plugins_of(&dir, script).output().unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
         assert!(
             out.status.success(),
@@ -199,24 +197,12 @@ fn a_plugin_file_being_scanned_when_the_program_is_killed_is_skipped_next_time()
         "stalls",
         &format!("int fd = open(\"{}\", O_WRONLY); write(fd, \"x\", 1); close(fd); sleep(6);", loading.display()),
     );
-    let mut command = paw_plugins(&dir, MESSAGES, &[Path::new("--clean")], true);
-    command.env_remove("PAW_TEST_PLUGINS");
-    command
-        .env("CLAP_PATH", dir.join("clap"))
-        .env("VST3_PATH", dir.join("none"))
-        .env("LV2_PATH", dir.join("none"));
-    let mut child = command.stdout(Stdio::null()).spawn().unwrap();
+    let mut child = with_plugins_of(&dir, MESSAGES).stdout(Stdio::null()).spawn().unwrap();
     assert_eq!(std::fs::read(&loading).unwrap(), b"x", "the plugin file is being looked into");
     child.kill().unwrap();
     child.wait().unwrap();
 
-    let mut command = paw_plugins(&dir, MESSAGES, &[Path::new("--clean")], true);
-    command.env_remove("PAW_TEST_PLUGINS");
-    command
-        .env("CLAP_PATH", dir.join("clap"))
-        .env("VST3_PATH", dir.join("none"))
-        .env("LV2_PATH", dir.join("none"));
-    let out = command.output().unwrap();
+    let out = with_plugins_of(&dir, MESSAGES).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         stdout.contains("skipped 1 plugin file") && stdout.contains("stalls.clap"),
@@ -273,31 +259,20 @@ fn a_take_cut_off_by_a_kill_comes_back_from_the_safety_copy_and_after_the_folder
     std::fs::create_dir_all(dir.join("proj")).unwrap();
     let script = r#"
 local dir = ...
-paw.api.engine_restart({ backend = "null", test_input = { frequency = 440, level = -12, channels = 2 } })
+paw.api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
 local mic = paw.add_part({ name = "mic" })
 mic.input, mic.armed = "1", true
 paw.project.save(dir .. "/proj/song.json")
 paw.opt.autosave = 60
-paw.transport.record()
-while paw.transport.position < 7 do paw.wait(50) end
-print("recorded")
-io.stdout:flush()
-paw.wait(20000)
 "#;
-    let mut command = paw(&dir, script, &[]);
-    command.stdout(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    while lines.next().expect("the script started").unwrap() != "recorded" {}
-    child.kill().unwrap();
-    child.wait().unwrap();
+    crash(&dir, &format!("{script}{TAKE_ON_DISK}"));
     let copied = Command::new("cp").arg("-a").arg(dir.join("proj")).arg(dir.join("moved")).status().unwrap();
     assert!(copied.success());
     let beats = |stdout: &str| -> f64 {
         stdout.lines().find_map(|l| l.strip_prefix("beats\t")).and_then(|b| b.parse().ok()).unwrap()
     };
     let run = |script: &str, song: &Path| {
-        let out = paw(&dir, script, &[song]).output().unwrap();
+        let out = paw(&dir, script, &[STEPPED.map(Path::new).as_slice(), &[song]].concat()).output().unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
         assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
         stdout
@@ -326,7 +301,7 @@ print("beats", clips[1] and clips[1].length or 0)
     assert!(in_place.contains("part\tmic\t1"), "the safety copy puts it back on its part:\n{in_place}");
     assert!(
         (2.0..=7.5).contains(&beats(&in_place)),
-        "3.5 s were recorded, and the header is at most two seconds behind:\n{in_place}"
+        "the header held a second when the program was killed, and is at most two seconds behind:\n{in_place}"
     );
 
     let moved = run(
@@ -372,6 +347,25 @@ fn crash(dir: &Path, script: &str) -> String {
     out
 }
 
+/// Record until the header of the take file counts a second of sound, then
+/// print `ready` and wait for the kill of [`crash`].
+const TAKE_ON_DISK: &str = r#"
+local files
+paw.on("transport.record", function(e) files = e.files end)
+paw.transport.record()
+paw.flush()
+local function counted()
+  local handle = io.open(files[1], "rb")
+  local b1, b2, b3, b4 = handle:read(44):byte(41, 44)
+  handle:close()
+  return b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
+end
+while counted() < 48000 * 4 do paw.wait(100) end
+print("ready")
+io.stdout:flush()
+io.read()
+"#;
+
 /// A script's lines that start with `key` and a tab, without them.
 fn printed<'a>(out: &'a str, key: &str) -> Vec<&'a str> {
     out.lines().filter_map(|l| l.strip_prefix(key)?.strip_prefix('\t')).collect()
@@ -411,22 +405,8 @@ mic.input, mic.armed = "1", true
 paw.project.save(dir .. "/proj/song.json")
 paw.add_part({ name = "Unsaved idea" })
 paw.api.undo_checkpoint()
-local files
-paw.on("transport.record", function(e) files = e.files end)
-paw.transport.record()
-paw.flush()
-local function counted()
-  local handle = io.open(files[1], "rb")
-  local b1, b2, b3, b4 = handle:read(44):byte(41, 44)
-  handle:close()
-  return b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
-end
-while counted() < 48000 * 4 do paw.wait(100) end
-print("ready")
-io.stdout:flush()
-io.read()
 "#;
-    crash(&dir, first);
+    crash(&dir, &format!("{first}{TAKE_ON_DISK}"));
     let second = crash(&dir, &recover("recover 1", "print('ready') io.stdout:flush() io.read()"));
     assert!(
         printed(&second, "message").iter().any(|m| m.starts_with("song, ") && m.contains("was left unsaved")),

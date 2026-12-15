@@ -375,60 +375,16 @@ mod tests {
     }
 
     #[test]
-    fn pixels_sent_once_are_placed_again_for_nothing() {
+    fn a_placement_writes_only_what_changed_of_it() {
         let mut images = Images::new(Transfer::Zlib);
         let mut out = Vec::new();
-        images.begin();
-        let red = [255u8, 0, 0, 255].repeat(4);
-        let id = images.image(&mut out, &red, 2, 2);
-        let sent = text(&out);
-        assert!(sent.starts_with("\x1b_Ga=t,f=32,o=z,i=1,s=2,v=2,q=2,m=0;"), "{sent:?}");
-        assert!(sent.ends_with("\x1b\\"));
-        out.clear();
-        assert_eq!(images.image(&mut out, &red, 2, 2), id);
-        assert!(out.is_empty(), "the same pixels are not sent again");
-        let blue = [0u8, 0, 255, 255].repeat(4);
-        assert_eq!(images.image(&mut out, &blue, 2, 2), 2);
-    }
-
-    #[test]
-    fn a_placement_is_written_once_moved_in_place_and_taken_away_when_not_wanted() {
-        let mut images = Images::new(Transfer::Zlib);
-        let mut out = Vec::new();
-        images.begin();
         let place = Place { image: 7, src: [0, 0, 20, 40], at: (3, 1), offset: (0, 0), z: 0 };
         images.place(&mut out, "notation/0", place, false);
-        assert_eq!(text(&out), "\x1b[2;4H\x1b_Ga=p,i=7,p=1,x=0,y=0,w=20,h=40,z=0,C=1,q=2\x1b\\");
-        images.end(&mut out);
         out.clear();
-
-        // The same again: nothing to say.
-        images.begin();
         images.place(&mut out, "notation/0", place, false);
-        assert!(out.is_empty());
-        // Moved: the same placement placed again.
-        let moved = Place { at: (5, 1), offset: (3, 4), ..place };
-        images.place(&mut out, "notation/0", moved, false);
+        assert!(out.is_empty(), "{:?}", text(&out));
+        images.place(&mut out, "notation/0", Place { at: (5, 1), offset: (3, 4), ..place }, false);
         assert_eq!(text(&out), "\x1b[2;6H\x1b_Ga=p,i=7,p=1,x=0,y=0,w=20,h=40,X=3,Y=4,z=0,C=1,q=2\x1b\\");
-        out.clear();
-        // Another image under the name: the old placement goes first.
-        images.place(&mut out, "notation/0", Place { image: 8, ..moved }, false);
-        assert_eq!(
-            text(&out),
-            "\x1b_Ga=d,d=i,i=7,p=1,q=2\x1b\\\x1b[2;6H\x1b_Ga=p,i=8,p=1,x=0,y=0,w=20,h=40,X=3,Y=4,z=0,C=1,q=2\x1b\\"
-        );
-        out.clear();
-        // Written over in a terminal that drops it: placed anew.
-        images.place(&mut out, "notation/0", Place { image: 8, ..moved }, true);
-        assert!(text(&out).starts_with("\x1b_Ga=d,d=i,i=8,p=1,q=2\x1b\\\x1b[2;6H"));
-        images.end(&mut out);
-        out.clear();
-
-        // A frame without it takes it away.
-        images.begin();
-        images.end(&mut out);
-        assert_eq!(text(&out), "\x1b_Ga=d,d=i,i=8,p=1,q=2\x1b\\");
-        assert!(!images.is_placed("notation/0"));
     }
 
     #[test]

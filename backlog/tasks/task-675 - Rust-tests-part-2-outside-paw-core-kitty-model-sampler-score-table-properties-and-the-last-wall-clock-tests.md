@@ -6,9 +6,10 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
-updated_date: '2026-12-15T05:53:00Z'
+updated_date: '2026-12-15T07:44:00Z'
 labels:
   - agent:builder
+  - needs-owner
 milestone: m-24
 dependencies:
   - TASK-667
@@ -25,7 +26,7 @@ Follow-up of TASK-667: R4 kitty model terminal (paw-tui graphics.rs, paw-raster 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Lines of test code in these crates fall by at least 15 % with no rule left unguarded
-- [ ] #2 No test waits on the wall clock
+- [x] #2 No test waits on the wall clock
 <!-- AC:END -->
 
 ## Definition of Done
@@ -39,3 +40,9 @@ Follow-up of TASK-667: R4 kitty model terminal (paw-tui graphics.rs, paw-raster 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged (e81f039). AC2 met: no test of these crates waits on the wall clock (safety.rs kill and disk-full tests on --clock manual --audio step; the silent-connection test is a paw-core unit test on a paused tokio clock); the three changed tests are 16 s faster in sum. AC1 not met: test lines 10397 -> 10037 (-3.5 %, about -1.5 % net of new helpers); the agent found no rule guarded twice in the large files left. Waits for the owner, as TASK-674 AC1. Not done: sampler parser golden, paw-mcp music tables (no lines saved).
+<!-- SECTION:NOTES:END -->

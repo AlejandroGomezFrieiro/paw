@@ -430,6 +430,13 @@ local record schema
     "played"
   end
 
+  enum RollUnit
+    "rows"
+    "lines"
+    "pitches"
+    "ticks"
+  end
+
   enum SceneNodeT
     "group"
     "run"
@@ -2865,6 +2872,13 @@ local record schema
     text: string
   end
 
+  record RollMove
+    grid: RollGrid
+    span: RollSpan
+    step: RollStep
+    velocity: number
+  end
+
   record RollMoved
     cursor: RollCursorAt
     sounding: {integer}
@@ -2955,6 +2969,16 @@ local record schema
     pasted: integer
     refused: string
     said: EditNotice
+  end
+
+  record RollSpan
+    from: number
+    to: number
+  end
+
+  record RollStep
+    by: integer
+    over: RollUnit
   end
 
   record RollWindow
@@ -3702,6 +3726,7 @@ local record schema
     type Repeat = Repeat
     type Role = Role
     type RollStackLook = RollStackLook
+    type RollUnit = RollUnit
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
@@ -3985,6 +4010,7 @@ local record schema
     type RollLaneCursor = RollLaneCursor
     type RollLegend = RollLegend
     type RollLegendEntry = RollLegendEntry
+    type RollMove = RollMove
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollNotice = RollNotice
@@ -3996,6 +4022,8 @@ local record schema
     type RollPlaysAsk = RollPlaysAsk
     type RollPortion = RollPortion
     type RollPut = RollPut
+    type RollSpan = RollSpan
+    type RollStep = RollStep
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead

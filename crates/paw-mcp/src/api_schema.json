@@ -13478,6 +13478,50 @@
     ],
     "type": "object"
   },
+  "RollMove": {
+    "description": "A move of the cursor of a window of the roll that a command of Lua\nasks for (`paw.api.roll_move`): what the key of a motion gives the\nkernel at the end of a turn, and the stretch that a scope cuts.",
+    "properties": {
+      "grid": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollGrid"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The note grid of the window, or none when it is of seconds or frames."
+      },
+      "span": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RollSpan"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The stretch that the cursor can reach when the scope of the window\ncuts the clips edited, else none."
+      },
+      "step": {
+        "$ref": "#/$defs/RollStep"
+      },
+      "velocity": {
+        "default": null,
+        "description": "The velocity of a new pitch that sounds, or none for no sound.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "step"
+    ],
+    "type": "object"
+  },
   "RollMoved": {
     "description": "Where the cursor is after a move of the cursor alone\n(`paw.api.roll_moved`), as the fields of [`RollPaint`].",
     "properties": {
@@ -13973,6 +14017,24 @@
     ],
     "type": "object"
   },
+  "RollSpan": {
+    "description": "The stretch of a window of the roll that its scope cuts, in beats from\nthe start of the active clip (`paw.roll_clips.span`).",
+    "properties": {
+      "from": {
+        "format": "double",
+        "type": "number"
+      },
+      "to": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "type": "object"
+  },
   "RollStackLook": {
     "description": "How a window of the roll shows the stacks of its clips, when it shows\nwhat plays: the notes and what plays behind them, or only what plays.",
     "enum": [
@@ -13980,6 +14042,48 @@
       "played"
     ],
     "type": "string"
+  },
+  "RollStep": {
+    "description": "A move of the cursor of the roll: `by` units up or later, or down or\nearlier when `by` is below 0.",
+    "properties": {
+      "by": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "over": {
+        "$ref": "#/$defs/RollUnit"
+      }
+    },
+    "required": [
+      "over",
+      "by"
+    ],
+    "type": "object"
+  },
+  "RollUnit": {
+    "description": "What a move of the roll counts.",
+    "oneOf": [
+      {
+        "const": "rows",
+        "description": "The rows of the pitch map: a gap row of folded pitches is one row.",
+        "type": "string"
+      },
+      {
+        "const": "lines",
+        "description": "The lines of the note grid.",
+        "type": "string"
+      },
+      {
+        "const": "pitches",
+        "description": "Semitones.",
+        "type": "string"
+      },
+      {
+        "const": "ticks",
+        "description": "Ticks of the song: a move to an exact place in time.",
+        "type": "string"
+      }
+    ]
   },
   "RollWindow": {
     "description": "The view state of one window of the piano roll. It is no undo step.",
