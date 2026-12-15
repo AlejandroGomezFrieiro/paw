@@ -1,10 +1,10 @@
 ---
 id: TASK-828
 title: An attached seat gets the message of a kernel command one turn late
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-15T00:26:00Z'
-updated_date: '2026-12-15T08:57:00Z'
+updated_date: '2026-12-15T09:53:00Z'
 labels:
   - agent:builder
   - performance
@@ -23,7 +23,7 @@ Found while fixing the empty frame after an edit (12-15). A terminal attached wi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A paste in an attached seat sends that seat one frame with its message, by a test of two seats on the manual clock
+- [x] #1 A paste in an attached seat sends that seat one frame with its message, by a test of two seats on the manual clock
 <!-- AC:END -->
 
 ## Definition of Done
@@ -42,4 +42,6 @@ Found while fixing the empty frame after an edit (12-15). A terminal attached wi
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: not a duplicate of TASK-742 or TASK-813 (both Done): they fixed seat 0 and the empty frame. This one is the turn order of an attached seat. Run it with TASK-765 only after 765 merges: both touch the reactor and frame code.
+
+Merged. Cause confirmed: handle() ends with enter(0), and the Done of an attached seat waited for a later turn in that seat. Fix: paw.seats.on_leave takes the Done of the seat that the kernel leaves; Reactor::enter marks the end of the turn as Lua work then. Test paw-tui remote: yy, p, u in an attached terminal each send one frame with the message (main: 2 frames at yy). Seat 0 unchanged (join test). Docs: the-order-of-a-turn.md step 2.
 <!-- SECTION:NOTES:END -->
