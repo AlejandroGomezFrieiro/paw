@@ -4,12 +4,13 @@ title: 'MIDI learn: a button runs any command (play, record, undo, marker)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:12:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-15T06:56:00Z'
 labels:
   - parity
   - size-S
   - midi
   - ux
+  - agent:builder
 milestone: m-14
 dependencies: []
 documentation:

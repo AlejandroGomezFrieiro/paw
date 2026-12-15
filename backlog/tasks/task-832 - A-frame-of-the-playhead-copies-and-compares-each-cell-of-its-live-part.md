@@ -4,6 +4,7 @@ title: A frame of the playhead copies and compares each cell of its live part
 status: To Do
 assignee: []
 created_date: '2026-12-15T05:47:00Z'
+updated_date: '2026-12-15T06:53:00Z'
 labels:
   - agent:builder
   - performance
@@ -37,3 +38,9 @@ While the song plays, the live part of the playhead covers the whole timeline. E
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: first ticket of the speed part of m-25 after the stability items. Profile first with bench/profile (3 runs). Run before TASK-764.
+<!-- SECTION:NOTES:END -->

@@ -4,6 +4,7 @@ title: Enter on a clip opens the piano roll in under 20 M instructions
 status: To Do
 assignee: []
 created_date: '2026-12-12T21:46:00Z'
+updated_date: '2026-12-15T06:53:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -39,3 +40,9 @@ From TASK-650 AC2 (12-12). Release keys bench: main 53.9 M, after TASK-650 38.9 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 PO: start after TASK-762 is on main (both change the piano roll open and motion code).
+<!-- SECTION:NOTES:END -->
