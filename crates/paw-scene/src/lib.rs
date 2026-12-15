@@ -626,40 +626,6 @@ mod tests {
     }
 
     #[test]
-    fn a_patch_carries_what_changed_and_makes_the_same_scene() {
-        let mut old = Scene::new([10.0, 2.0]);
-        old.push(None, run("a", 0.0, 0.0, "one"));
-        old.push(None, run("b", 0.0, 1.0, "two"));
-        old.push(None, run("c", 5.0, 1.0, "gone"));
-        let mut new = old.clone();
-        new.nodes.get_mut("b").unwrap().kind = Kind::Run { text: "TWO".into() };
-        new.nodes.remove("c");
-        new.root.retain(|k| k != "c");
-        new.push(None, fill("d", [0.0, 0.0, 10.0, 1.0], None, Style { on: BOLD, ..Style::default() }));
-        new.cursor = Some([1.0, 1.0]);
-        let patch = Scene::diff(&old, &new, "3");
-        assert_eq!(patch.set.iter().map(|n| n.key.as_str()).collect::<Vec<_>>(), vec!["b", "d"]);
-        assert_eq!(patch.drop, vec!["c".to_string()]);
-        assert_eq!(patch.root.as_deref(), Some(&["a".to_string(), "b".into(), "d".into()][..]));
-        assert_eq!(patch.size, None, "the size did not change");
-        // Over the wire and back, then applied: the scene the kernel has.
-        let wire = serde_json::to_string(&patch).unwrap();
-        let mut copy = old.clone();
-        copy.apply(&serde_json::from_str(&wire).unwrap());
-        assert_eq!((copy.root.clone(), copy.nodes.clone(), copy.cursor), (new.root.clone(), new.nodes.clone(), new.cursor));
-        assert!(Scene::diff(&new, &new, "3").is_empty(), "nothing changed, nothing to say");
-    }
-
-    #[test]
-    fn each_kind_of_node_comes_back_the_same_from_the_wire() {
-        // The golden file of `each_kind` holds what goes on the wire.
-        for node in each_kind().nodes.values() {
-            let back: Node = serde_json::from_value(serde_json::to_value(node).unwrap()).unwrap();
-            assert_eq!(&back, node, "node {}", node.key);
-        }
-    }
-
-    #[test]
     fn a_patch_with_nothing_but_a_moved_cursor_is_small() {
         let mut old = Scene::new([80.0, 24.0]);
         for y in 0..24 {
@@ -841,5 +807,50 @@ mod tests {
         assert_eq!(lines(&scene.to_cells())[1], "  abc     ");
         assert!(scene.hit([4.5, 1.5]).is_some());
         assert_eq!(scene.hit([6.5, 1.5]), None, "cut to the group");
+    }
+
+    /// A scene of some of the nodes of [`each_kind`] (a node with its
+    /// parent), each maybe moved, and maybe a cursor.
+    fn some_of_each_kind(present: &[(bool, bool)], cursor: Option<[f32; 2]>) -> Scene {
+        let all = each_kind();
+        let mut keys: Vec<&String> = all.nodes.keys().collect();
+        keys.sort();
+        let present = |key: &String| keys.iter().position(|k| *k == key).and_then(|i| present.get(i)).copied().unwrap_or((true, false));
+        let mut scene = Scene { cursor, nodes: HashMap::new(), root: Vec::new(), ..all.clone() };
+        let mut open: Vec<(Option<String>, String)> = all.root.iter().rev().map(|key| (None, key.clone())).collect();
+        while let Some((parent, key)) = open.pop() {
+            let (kept, moved) = present(&key);
+            if kept {
+                let mut node = Node { kids: Vec::new(), ..all.nodes[&key].clone() };
+                node.rect[0] += f32::from(u8::from(moved));
+                scene.push(parent.as_deref(), node);
+                open.extend(all.nodes[&key].kids.iter().rev().map(|kid| (Some(key.clone()), kid.clone())));
+            }
+        }
+        scene
+    }
+
+    proptest::proptest! {
+        #![proptest_config(paw_test_support::proptest_config())]
+
+        /// A patch from one scene to another, over the wire and applied,
+        /// makes the new scene, and holds only the nodes that changed.
+        #[test]
+        fn a_patch_over_the_wire_makes_the_new_scene(
+            old in proptest::collection::vec(proptest::arbitrary::any::<(bool, bool)>(), 16),
+            new in proptest::collection::vec(proptest::arbitrary::any::<(bool, bool)>(), 16),
+            cursor in proptest::option::of((0..24u8, 0..6u8)),
+        ) {
+            let old = some_of_each_kind(&old, None);
+            let new = some_of_each_kind(&new, cursor.map(|(x, y)| [f32::from(x), f32::from(y)]));
+            let patch = Scene::diff(&old, &new, "3");
+            let mut copy = old.clone();
+
+            copy.apply(&serde_json::from_str(&serde_json::to_string(&patch).unwrap()).unwrap());
+
+            proptest::prop_assert_eq!((&copy.root, &copy.nodes, copy.cursor), (&new.root, &new.nodes, new.cursor));
+            proptest::prop_assert!(patch.set.iter().all(|node| old.nodes.get(&node.key) != Some(node)), "a node that did not change");
+            proptest::prop_assert!(Scene::diff(&new, &new, "3").is_empty(), "nothing changed, nothing to say");
+        }
     }
 }

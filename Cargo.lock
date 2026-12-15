@@ -3571,6 +3571,8 @@ name = "paw-scene"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "paw-test-support",
+ "proptest",
  "schemars",
  "serde",
  "serde_json",
