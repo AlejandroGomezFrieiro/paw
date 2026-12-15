@@ -1,10 +1,10 @@
 ---
 id: TASK-621
 title: Shipped Teal is compiled at build time
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-15T08:44:00Z'
+updated_date: '2026-12-15T09:36:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -22,7 +22,7 @@ ADR 0125 point 1 (TASK-615). Waits for TASK-617's language decision (Luau or Lua
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 After the load of each shipped extension, package.loaded.tl is nil
+- [x] #1 After the load of each shipped extension, package.loaded.tl is nil
 <!-- AC:END -->
 
 ## Definition of Done
@@ -41,4 +41,6 @@ ADR 0125 point 1 (TASK-615). Waits for TASK-617's language decision (Luau or Lua
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15: the language question of TASK-617 is settled by accepted ADR 0128 (the shell stays on LuaJIT and Teal; Luau is not adopted now). This ticket can start.
+
+Merged. Shipped Teal (extensions/, config/) is compiled at build time by tools/lang-build.lua (paw.lang.build); paw.lang.compile reads built folders (PAW_LANG_BUILT), then the user cache. Package verified by the orchestrator: 41 files in share/paw/lang/tl, paw and paw-mcp wrappers set PAW_LANG_BUILT. Each test part makes target/lang-built/<key> (merge check failed once without it, fixed in env.sh). Startup with all extensions, empty cache: 9.7-13.5 G instructions and 124-139 MB before, 1.55-1.69 G and 77-79 MB after. Test tests/teal_shipped.lua. Seam for TASK-622 in the report part 1.
 <!-- SECTION:NOTES:END -->
