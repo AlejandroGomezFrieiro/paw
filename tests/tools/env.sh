@@ -11,7 +11,7 @@ ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 SCRATCH=${PAW_TEST_SCRATCH:-$ROOT/target/test-scratch}
 mkdir -p "$SCRATCH/xdg" "$SCRATCH/shots"
 export XDG_CACHE_HOME=$SCRATCH/xdg/cache XDG_STATE_HOME=$SCRATCH/xdg/state
-export XDG_DATA_HOME=$SCRATCH/xdg/data XDG_CONFIG_HOME=$SCRATCH/xdg/config
+export XDG_CONFIG_HOME=$SCRATCH/xdg/config
 # A test never finds the plugins of the machine: the plugin folders are an
 # empty folder, and the home is a scratch one, so neither ~/.clap nor ~/.vst3
 # is searched. A bundle in ~/.vst3 can be a yabridge bridge, which starts wine
@@ -62,6 +62,12 @@ if [ -z "${PAW_TEST_RUNTIME:-}" ] || [ ! -d "$PAW_TEST_RUNTIME" ]; then
   export PAW_TEST_RUNTIME
 fi
 export XDG_RUNTIME_DIR=$PAW_TEST_RUNTIME
+# The data folder holds the trash, which a file reaches by a rename, so it must
+# be on the disk of T.scratch (under TMPDIR). The runtime folder is there, and
+# its path is short, as a socket path of a test must be. Each paw of a run
+# gets a folder of its own, and it goes with the runtime folder.
+export XDG_DATA_HOME=$PAW_TEST_RUNTIME/d$$
+mkdir -p "$XDG_DATA_HOME"
 # tests/suite.lua refuses to run without this: only these scripts (and
 # the sealed::seal helper of the Rust tests) give the environment above.
 export PAW_TEST_ENV=1

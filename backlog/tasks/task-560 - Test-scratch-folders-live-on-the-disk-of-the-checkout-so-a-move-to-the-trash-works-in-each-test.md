@@ -3,10 +3,10 @@ id: TASK-560
 title: >-
   Test scratch folders live on the disk of the checkout, so a move to the trash
   works in each test
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T16:27:00Z'
-updated_date: '2026-12-14T22:10:00Z'
+updated_date: '2026-12-15T00:16:00Z'
 labels:
   - agent:worker
   - tests
@@ -24,8 +24,8 @@ TASK-559: T.scratch is under TMPDIR, and the trash is under the checkout's targe
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A test that trashes a file under T.scratch passes in the main checkout and in a worktree under /tmp
-- [ ] #2 The work-arounds in tests/files.lua and tests/templates.lua are gone
+- [x] #1 A test that trashes a file under T.scratch passes in the main checkout and in a worktree under /tmp
+- [x] #2 The work-arounds in tests/files.lua and tests/templates.lua are gone
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,4 +44,6 @@ TASK-559: T.scratch is under TMPDIR, and the trash is under the checkout's targe
 
 <!-- SECTION:NOTES:BEGIN -->
 12-06 triage: moved to m-24 (no flaky or order-dependent tests before the release).
+
+12-15 merged after a merge-check round: tests/tools/env.sh sets XDG_DATA_HOME (the trash) to PAW_TEST_RUNTIME/d<pid>, under TMPDIR like T.scratch, so both are on one disk and socket paths stay short. The work-arounds in tests/files.lua and tests/templates.lua are gone. The first try (T.scratch under the data folder) made socket paths longer than SUN_LEN.
 <!-- SECTION:NOTES:END -->
