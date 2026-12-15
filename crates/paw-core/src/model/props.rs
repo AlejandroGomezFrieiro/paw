@@ -48,7 +48,7 @@ fn midi_clip(id: u64, start: f64, notes: Vec<Note>) -> Clip {
 
 /// A project of a few parts; a part can have more clips than one run of
 /// `Clips` holds.
-fn project() -> impl Strategy<Value = Project> {
+pub(crate) fn project() -> impl Strategy<Value = Project> {
     let part = vec((0.0..64.0f64, notes()), 0..36);
     vec(part, 1..4).prop_map(|parts| {
         let mut project = Project::default();
@@ -70,7 +70,7 @@ fn project() -> impl Strategy<Value = Project> {
 /// methods of `Notes` and `Clips`. An index picks a part, a clip or a
 /// note among those there are.
 #[derive(Clone, Debug)]
-enum Edit {
+pub(crate) enum Edit {
     AddNote { part: Index, clip: Index, at: Index, note: Note },
     RemoveNote { part: Index, clip: Index, at: Index },
     ChangeNote { part: Index, clip: Index, at: Index, pitch: u8, start: f64 },
@@ -89,7 +89,7 @@ enum Edit {
     SetTempo { bpm: f64 },
 }
 
-fn edit() -> impl Strategy<Value = Edit> {
+pub(crate) fn edit() -> impl Strategy<Value = Edit> {
     let index = any::<Index>;
     prop_oneof![
         (index(), index(), index(), note()).prop_map(|(part, clip, at, note)| Edit::AddNote { part, clip, at, note }),
@@ -132,7 +132,7 @@ fn notes_mut<'a>(project: &'a mut Project, part: &Index, clip: &Index) -> Option
 
 /// Make the change; one that picks a note or a clip where there is none
 /// changes nothing.
-fn apply(project: &mut Project, edit: &Edit) {
+pub(crate) fn apply(project: &mut Project, edit: &Edit) {
     match edit {
         Edit::AddNote { part, clip, at, note } => {
             if let Some(notes) = notes_mut(project, part, clip) {

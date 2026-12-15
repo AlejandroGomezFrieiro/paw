@@ -5,11 +5,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use paw_engine::{Msg, Registry};
+use paw_engine::Msg;
 use serde_json::json;
 
 use super::compose::ComposeStats;
-use super::{AudioCache, LiveDevices, Mapper, SyncCtx, sync};
+use super::Mapper;
+use super::testing::Syncs;
 use crate::model::graph::Role;
 use crate::model::{Part, Project, Send};
 
@@ -49,9 +50,7 @@ fn song() -> Project {
 struct Rig {
     project: Project,
     map: Mapper,
-    registry: Registry,
-    audio: AudioCache,
-    live: LiveDevices,
+    syncs: Syncs,
 }
 
 /// What one sync did: what compose read, and the kinds of message.
@@ -67,9 +66,7 @@ impl Rig {
         let mut rig = Self {
             project: Project::default(),
             map: Mapper::new(),
-            registry: Registry::with_builtins(),
-            audio: AudioCache::default(),
-            live: LiveDevices::new(),
+            syncs: Syncs::default(),
         };
         rig.edit(|p| *p = song());
         rig
@@ -79,28 +76,12 @@ impl Rig {
     fn edit(&mut self, edit: impl FnOnce(&mut Project)) -> Work {
         let mut new = self.project.clone();
         edit(&mut new);
-        let sources = crate::media::Sources::default();
-        let mut warnings = Vec::new();
-        let mut ctx = SyncCtx {
-            registry: &self.registry,
-            sources: &sources,
-            audio: &mut self.audio,
-            live: &mut self.live,
-            sample_rate: 48000.0,
-            warnings: &mut warnings,
-            offline: true,
-            waker: Default::default(),
-            bell: paw_engine::Bell::none(),
-            now: crate::clock::ScheduleTime::ZERO,
-            kinds: &crate::model::chain::SplitKinds::builtin(),
-            modifiers: &crate::model::modifiers::builtin_kinds(),
-        };
         let mut mix = 0;
         let mut others = BTreeMap::new();
-        sync(&self.project, &new, &mut self.map, &mut ctx, &mut |msg| match name(&msg) {
+        self.syncs.sync(&self.project, &new, &mut self.map, &mut |msg| match name(&msg) {
             "mix" => mix += 1,
             other => *others.entry(other).or_default() += 1,
-        }, &mut Vec::new());
+        });
         self.project = new;
         let stats = self.map.ledger.graph.as_ref().map(super::compose::ProjectGraph::stats).unwrap_or_default();
         Work { stats, mix, others }
@@ -206,7 +187,7 @@ fn a_strip_that_becomes_a_vca_gives_back_its_slot_and_the_slots_of_its_devices()
         w.others
     );
     assert_eq!(rig.map.ledger.devices.len(), devices - 1, "the device has no slot");
-    assert!(!rig.live.contains_key(&77), "nor a live instance");
+    assert!(!rig.syncs.live.contains_key(&77), "nor a live instance");
 
     let w = rig.edit(vca(false));
     assert_eq!((w.others.get("insert part"), w.others.get("insert device")), (Some(&1), Some(&1)), "{:?}", w.others);

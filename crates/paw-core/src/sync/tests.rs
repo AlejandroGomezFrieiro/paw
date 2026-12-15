@@ -12,6 +12,7 @@ use paw_engine::{ClipSet,
 use serde_json::{Value, json};
 
 use super::devices::rekey;
+use super::testing::Syncs;
 use super::*;
 use crate::freeze::Played;
 use crate::model::{Clip, ClipContent, Project};
@@ -62,38 +63,12 @@ fn compiled(map: &Mapper) -> HashMap<*const MidiEv, usize> {
 }
 
 /// An engine brought through each of `states` in turn, as a session
-/// syncs it; what it was sent for the last, and how many events were
-/// compiled for it.
-fn engine(states: &[&Project]) -> (Engine, EngineHandle, (Vec<&'static str>, usize)) {
+/// syncs it, and the kinds of the messages of clips it was sent for the
+/// last.
+fn engine(states: &[&Project]) -> (Engine, EngineHandle, Vec<&'static str>) {
     let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
-    let registry = Registry::with_builtins();
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
-    let mut map = Mapper::new();
-    let empty = Project::default();
     let mut last = Vec::new();
-    let mut fresh = 0;
-    let mut old = &empty;
-    for state in states {
-        let mut ctx = SyncCtx {
-            registry: &registry,
-            sources: &sources,
-            audio: &mut audio,
-            live: &mut live,
-            sample_rate: 48000.0,
-            warnings: &mut warnings,
-            offline: true,
-            waker: Default::default(),
-            bell: paw_engine::Bell::none(),
-            now: crate::clock::ScheduleTime::ZERO,
-            kinds: &crate::model::chain::SplitKinds::builtin(),
-            modifiers: &crate::model::modifiers::builtin_kinds(),
-        };
-        let mut sent = Vec::new();
-        let before = compiled(&map);
-        sync(old, state, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
-        let after = compiled(&map);
-        fresh = after.iter().filter(|(p, _)| !before.contains_key(p)).map(|(_, n)| n).sum();
+    Syncs::default().through(states, |_, sent| {
         last = sent
             .iter()
             .map(|m| match m {
@@ -105,9 +80,8 @@ fn engine(states: &[&Project]) -> (Engine, EngineHandle, (Vec<&'static str>, usi
         for msg in sent {
             handle.send_while(msg, &mut engine);
         }
-        old = state;
-    }
-    (engine, handle, (last, fresh))
+    });
+    (engine, handle, last)
 }
 
 fn play(engine: &mut Engine, handle: &mut EngineHandle, from: f64) -> Vec<f32> {
@@ -122,69 +96,6 @@ fn play(engine: &mut Engine, handle: &mut EngineHandle, from: f64) -> Vec<f32> {
     }
     handle.collect_garbage();
     out
-}
-
-type Edit = Box<dyn Fn(&mut Project)>;
-
-fn long(p: &mut Project) -> &mut Clip {
-    let clips = &mut p.part_mut(1).unwrap().clips;
-    let last = clips.len() - 1;
-    Arc::make_mut(&mut clips[last])
-}
-
-/// Edits of a few clips are sent as the parts they changed; what the
-/// engine plays then is what it plays when sent every clip whole.
-#[test]
-fn edits_sent_as_parts_play_as_the_project_sent_whole() {
-    let edits: Vec<Edit> = vec![
-        Box::new(|p| Arc::make_mut(&mut p.part_mut(1).unwrap().clips[150]).start = 2.0),
-        Box::new(|p| {
-            p.part_mut(1).unwrap().clips.remove(10);
-        }),
-        Box::new(|p| {
-            let mut clip = (*p.part(1).unwrap().clips[20]).clone();
-            clip.id = 9000;
-            clip.start = 1.0;
-            p.part_mut(1).unwrap().clips.insert(30, Arc::new(clip));
-        }),
-        Box::new(|p| Arc::make_mut(&mut p.part_mut(1).unwrap().clips[70]).muted = true),
-        // Two notes of the long clip: one run of its notes changes.
-        Box::new(|p| {
-            if let ClipContent::Midi { notes, .. } = &mut long(p).content {
-                notes[500].pitch = 40;
-                notes[501].start += 0.0625;
-            }
-        }),
-        Box::new(|p| long(p).start = 1.0),
-        Box::new(|p| {
-            if let ClipContent::Midi { notes, .. } = &mut long(p).content {
-                notes.remove(3);
-            }
-        }),
-    ];
-    let mut states = vec![project(300)];
-    for edit in &edits {
-        let mut next = states.last().unwrap().clone();
-        edit(&mut next);
-        states.push(next);
-    }
-    for k in 1..states.len() {
-        let path: Vec<&Project> = states[..=k].iter().collect();
-        let (mut a, mut ha, (sent, fresh)) = engine(&path);
-        assert!(sent.contains(&"edit") && !sent.contains(&"clips"), "edit {k} sent {sent:?}");
-        if k == 5 || k == 7 {
-            // Notes of the long clip: only their piece is compiled again
-            // (two events a note, at most 511 notes a piece, and the
-            // controllers), not the clip's 2000 events.
-            assert!(fresh <= 2 * 511 + 20, "edit {k}: {fresh} events compiled");
-        }
-        let (mut b, mut hb, _) = engine(&[&states[k]]);
-        for from in [0.0, 3.4, 60.0] {
-            let (x, y) = (play(&mut a, &mut ha, from), play(&mut b, &mut hb, from));
-            assert!(x.iter().any(|s| *s != 0.0));
-            assert!(x == y, "edit {k}: what plays from {from} differs");
-        }
-    }
 }
 
 fn param(key: &str, id: &str) -> ParamInfo {
@@ -286,29 +197,13 @@ fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
     held.set_id(2);
     crate::freeze::freeze_on(frozen, 90, &file, crate::freeze::Replaces::Part, (0.0, 4.0));
     project.parts.push(Arc::new(held));
-    let registry = Registry::with_builtins();
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
     let mut map = Mapper::new();
     map.held_files.insert(2, other.clone());
     let empty = Project::default();
+    let mut syncs = Syncs::default();
     let mut sends = |map: &mut Mapper, old: &Project| {
-        let mut ctx = SyncCtx {
-            registry: &registry,
-            sources: &sources,
-            audio: &mut audio,
-            live: &mut live,
-            sample_rate: 48000.0,
-            warnings: &mut warnings,
-            offline: true,
-            waker: Default::default(),
-            bell: paw_engine::Bell::none(),
-            now: crate::clock::ScheduleTime::ZERO,
-            kinds: &crate::model::chain::SplitKinds::builtin(),
-            modifiers: &crate::model::modifiers::builtin_kinds(),
-        };
         let mut sent = 0;
-        sync(old, &project, map, &mut ctx, &mut |msg| sent += usize::from(matches!(msg, Msg::SetClips { .. })), &mut Vec::new());
+        syncs.sync(old, &project, map, &mut |msg| sent += usize::from(matches!(msg, Msg::SetClips { .. })));
         sent
     };
     sends(&mut map, &empty);
@@ -361,27 +256,10 @@ fn follows(follow: Follow) -> bool {
     armed.arm_all(true, &mut || ids.next().expect("an id"));
     let mut project = Project::default();
     project.parts = vec![Arc::new(Part::new(1)), Arc::new(armed)];
-    let registry = Registry::with_builtins();
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
-    let mut ctx = SyncCtx {
-        registry: &registry,
-        sources: &sources,
-        audio: &mut audio,
-        live: &mut live,
-        sample_rate: 48000.0,
-        warnings: &mut warnings,
-        offline: true,
-        waker: Default::default(),
-        bell: paw_engine::Bell::none(),
-        now: crate::clock::ScheduleTime::ZERO,
-        kinds: &crate::model::chain::SplitKinds::builtin(),
-        modifiers: &crate::model::modifiers::builtin_kinds(),
-    };
     let mut map = Mapper::new();
     map.follow = follow;
     let mut sent = Vec::new();
-    sync(&Project::default(), &project, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
+    Syncs::default().sync(&Project::default(), &project, &mut map, &mut |msg| sent.push(msg));
     let slot = map.ledger.parts[&1];
     sent.iter().any(|m| matches!(m, Msg::SetMidiInput { part, heard: true, .. } if *part == slot))
 }
@@ -540,33 +418,13 @@ fn bumped(clip: &Clip) -> Clip {
 /// A mapper brought through `states` in turn, and how many times events
 /// were compiled for the last.
 fn compiles(states: &[&Project]) -> (Mapper, usize) {
-    let registry = Registry::with_builtins();
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
-    let mut map = Mapper::new();
-    let empty = Project::default();
-    let (mut old, mut count) = (&empty, 0);
-    for state in states {
-        let mut ctx = SyncCtx {
-            registry: &registry,
-            sources: &sources,
-            audio: &mut audio,
-            live: &mut live,
-            sample_rate: 48000.0,
-            warnings: &mut warnings,
-            offline: true,
-            waker: Default::default(),
-            bell: paw_engine::Bell::none(),
-            now: crate::clock::ScheduleTime::ZERO,
-            kinds: &crate::model::chain::SplitKinds::builtin(),
-            modifiers: &crate::model::modifiers::builtin_kinds(),
-        };
-        let before = clips::COMPILES.with(|c| c.get());
-        sync(old, state, &mut map, &mut ctx, &mut |_| {}, &mut Vec::new());
-        count = clips::COMPILES.with(|c| c.get()) - before;
-        old = state;
-    }
-    (map, count)
+    let count = || clips::COMPILES.with(std::cell::Cell::get);
+    let (mut before, mut last) = (count(), 0);
+    let map = Syncs::default().through(states, |_, _| {
+        last = count() - before;
+        before = count();
+    });
+    (map, last)
 }
 
 /// A copy with a `transpose` and a `velocity` modifier
@@ -918,7 +776,7 @@ fn an_edit_inside_a_subproject_compiles_once() {
     let b = with_nest(vec![row(&starts, 32.0, false)], 32.0, &bumped(&source), instrument(false));
     let (_, count) = compiles(&[&a, &b]);
     assert_eq!(count, 1, "the piece of notes the edit changed, one time");
-    let (_, _, (sent, _)) = engine(&[&a, &b]);
+    let (_, _, sent) = engine(&[&a, &b]);
     assert!(sent.contains(&"edit"), "the engine gets the parts that changed: {sent:?}");
 }
 
@@ -1281,25 +1139,10 @@ fn heard_to_the_first_block(offline: bool) -> Vec<&'static str> {
     .unwrap();
     let (mut engine, mut handle) = Engine::new(48000.0).unwrap();
     engine.set_sleep(false);
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
-    let mut ctx = SyncCtx {
-        registry: &registry,
-        sources: &sources,
-        audio: &mut audio,
-        live: &mut live,
-        sample_rate: 48000.0,
-        warnings: &mut warnings,
-        offline,
-        waker: Default::default(),
-        bell: paw_engine::Bell::none(),
-        now: crate::clock::ScheduleTime::ZERO,
-        kinds: &crate::model::chain::SplitKinds::builtin(),
-        modifiers: &crate::model::modifiers::builtin_kinds(),
-    };
+    let mut syncs = Syncs { registry, offline, ..Syncs::default() };
     let mut sent = Vec::new();
-    sync(&Project::default(), &project, &mut Mapper::new(), &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
-    assert_eq!(warnings, Vec::<String>::new(), "the spy is made");
+    syncs.sync(&Project::default(), &project, &mut Mapper::new(), &mut |msg| sent.push(msg));
+    assert_eq!(syncs.warnings, Vec::<String>::new(), "the spy is made");
     for msg in sent {
         handle.send_while(msg, &mut engine);
     }
@@ -1322,12 +1165,10 @@ fn a_plugin_made_for_a_render_is_set_offline_before_its_first_block() {
 /// before each sync but the first.
 fn synced_with(
     states: &[&Project],
-    kinds: &crate::model::modifiers::ModKinds,
+    kinds: crate::model::modifiers::ModKinds,
     mut between: impl FnMut(&mut Mapper),
 ) -> (Mapper, Vec<usize>) {
-    let registry = Registry::with_builtins();
-    let sources = crate::media::Sources::default();
-    let (mut audio, mut live, mut warnings) = (AudioCache::default(), LiveDevices::new(), Vec::new());
+    let mut syncs = Syncs { modifiers: kinds, ..Syncs::default() };
     let mut map = Mapper::new();
     let empty = Project::default();
     let mut old = &empty;
@@ -1336,23 +1177,9 @@ fn synced_with(
         if at > 0 {
             between(&mut map);
         }
-        let mut ctx = SyncCtx {
-            registry: &registry,
-            sources: &sources,
-            audio: &mut audio,
-            live: &mut live,
-            sample_rate: 48000.0,
-            warnings: &mut warnings,
-            offline: true,
-            waker: Default::default(),
-            bell: paw_engine::Bell::none(),
-            now: crate::clock::ScheduleTime::ZERO,
-            kinds: &crate::model::chain::SplitKinds::builtin(),
-            modifiers: kinds,
-        };
-        let mut sent = Vec::new();
-        sync(old, state, &mut map, &mut ctx, &mut |msg| sent.push(msg), &mut Vec::new());
-        counts.push(sent.iter().filter(|m| matches!(m, Msg::SetClips { .. } | Msg::EditClips { .. })).count());
+        let mut sent = 0;
+        syncs.sync(old, state, &mut map, &mut |m| sent += usize::from(matches!(m, Msg::SetClips { .. } | Msg::EditClips { .. })));
+        counts.push(sent);
         old = state;
     }
     (map, counts)
@@ -1370,11 +1197,11 @@ fn a_clip_that_waits_for_an_extension_plays_again_when_its_result_comes() {
     kinds.define("octaver".parse().unwrap(), spec, crate::model::kinds::Owner::User).unwrap();
     let base = with_clip(json!({ "kind": "midi", "notes": [] }), true);
     let project = with_copies(&base, &stacked(&source_clip(8), json!([{ "kind": "octaver" }])), 2);
-    let (map, counts) = synced_with(&[&project, &project], &kinds, |_| {});
+    let (map, counts) = synced_with(&[&project, &project], kinds.clone(), |_| {});
     assert_eq!(map.stacks().waiting().len(), 1, "one job for both copies");
     assert_eq!(map.stacks().waiting()[0].clips.len(), 2, "both copies wait for it");
     assert_eq!(counts[1], 0, "no result: nothing to send again");
-    let (map, counts) = synced_with(&[&project, &project], &kinds, |map| {
+    let (map, counts) = synced_with(&[&project, &project], kinds.clone(), |map| {
         let job = map.stacks().waiting()[0].job.clone();
         let mut up = job.input.clone();
         up.notes = up.notes.iter().map(|n| crate::model::Note { pitch: n.pitch + 12, ..n.clone() }).collect();
@@ -1383,7 +1210,7 @@ fn a_clip_that_waits_for_an_extension_plays_again_when_its_result_comes() {
     assert!(counts[1] > 0, "the part plays the result: {counts:?}");
     assert!(map.stacks().waiting().is_empty(), "the job ran");
     let octaver = "octaver".parse().unwrap();
-    let (_, counts) = synced_with(&[&project, &project], &kinds, |map| {
+    let (_, counts) = synced_with(&[&project, &project], kinds.clone(), |map| {
         map.stacks_mut().restack(&octaver, [1000, 1001]);
     });
     assert!(counts[1] > 0, "a definition that came or went plays the clips again: {counts:?}");

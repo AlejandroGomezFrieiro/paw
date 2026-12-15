@@ -49,6 +49,10 @@ pub(crate) use nests::passes;
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
+mod props;
+#[cfg(test)]
+mod testing;
+#[cfg(test)]
 mod tests;
 
 use std::collections::HashMap;
