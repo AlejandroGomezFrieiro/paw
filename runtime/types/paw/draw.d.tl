@@ -66,7 +66,8 @@ local record M
   depth: function(): string
   bright_backgrounds: function(): boolean
   use_glyphs: function()
-  playhead_cap: function(): (string, string)
+  playhead_style: function(style: string, recording?: boolean): string
+  playhead_cap: function(recording?: boolean): (string, string)
   send_palette: function()
   hue: function(colour: string): Hue
   reset: function()

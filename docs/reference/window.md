@@ -773,7 +773,7 @@ its view needs.
 | View | How the window draws it |
 | --- | --- |
 | The arrange view, the mixer, the piano roll, the devices view, the drum grid | From the scene. The window paints the roles (clips, curves, faders, meters, switches, buttons, sliders, notes) as widgets. |
-| A view that paints (the notation, the vocal editor, the undo tree) | From the scene, as a picture. |
+| A view that paints (the notation, the undo tree) | From the scene, as a picture. |
 | Any other buffer (a curve `paw://lane/3`, the quickfix list, a text buffer `paw://parts`, an empty window) | From the scene, cell by cell in the monospace font, as the terminal draws it. |
 
 A pane drawn from its scene has the window's own title. Its buttons move

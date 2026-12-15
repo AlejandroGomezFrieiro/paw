@@ -627,7 +627,7 @@ impl FoldsOver<'_> {
     /// Draw the folds on `grid`, with the cursor of the window on them.
     fn draw(&self, grid: &mut crate::grid::Grid, project: &Project, look: &Look, styles: &dyn Fn(&str) -> Style) {
         let paint = self.paint;
-        let style = if paint.cursor.as_ref().is_some_and(|cursor| cursor.style == "CursorVisual") { "CursorVisual" } else { "Cursor" };
+        let style = paint.cursor.as_ref().map(|cursor| cursor.style.as_str()).filter(|style| matches!(*style, "CursorVisual" | "CursorHollow")).unwrap_or("Cursor");
         let folds = FoldPaint {
             rows: self.rows,
             axis: self.axis,
@@ -710,7 +710,7 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place<'_
         if let Some(row) = on_row {
             let (y, h) = row.lines();
             fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });
-            if h > 1 {
+            if h > 1 && cursor.style != "CursorHollow" {
                 fills.push(Fill { rect: lane(cursor.x, (y + 1, h - 1), cursor.w), glyph: None, style: "CursorTail".into() });
             }
             boxes.push(Rect { x: cursor.x, y, w: cursor.w, h });

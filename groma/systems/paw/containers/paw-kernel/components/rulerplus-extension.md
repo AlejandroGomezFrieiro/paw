@@ -22,15 +22,14 @@ An example for configuration authors. Through paw.ruler.add, it adds phrase mark
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [crates/paw-core/src/api/screen.rs](../../../../../../crates/paw-core/src/api/screen.rs) | Invokes supplied callback: paw.api.str_width | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/commands.tl](../../../../../../runtime/lua/paw/commands.tl) | Invokes supplied callback: paw.commands | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/contracts.tl](../../../../../../runtime/lua/paw/contracts.tl) | Invokes supplied callbacks: paw.contracts.ColumnCells, paw.contracts.Piece | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/cursor.tl](../../../../../../runtime/lua/paw/cursor.tl) | Invokes supplied callback: paw.cursor.beat | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/command.tl](../../../../../../runtime/lua/paw/command.tl) | Invokes supplied callback: paw.command | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/draw.tl](../../../../../../runtime/lua/paw/draw.tl) | Invokes supplied callbacks: paw.draw.bar_lines, paw.draw.grid_lines | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/events.tl](../../../../../../runtime/lua/paw/events.tl) | Invokes supplied callback: paw.events.on | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/extmarks.tl](../../../../../../runtime/lua/paw/extmarks.tl) | Invokes supplied callback: paw.extmarks.namespace | teal |
 | [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/harmony.tl](../../../../../../runtime/lua/paw/harmony.tl) | Invokes supplied callbacks: paw.harmony.at, paw.harmony.key, paw.harmony.label, paw.harmony.pc_name | teal |
 | [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/keymap.tl](../../../../../../runtime/lua/paw/keymap.tl) | Invokes supplied callback: paw.keymap.set | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/messages.tl](../../../../../../runtime/lua/paw/messages.tl) | Invokes supplied callback: paw.messages.notify | teal |
 | [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/objects.tl](../../../../../../runtime/lua/paw/objects.tl) | Invokes supplied callback: paw.objects.time | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/options.tl](../../../../../../runtime/lua/paw/options.tl) | Invokes supplied callbacks: paw.options.define, paw.options.opt | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/ruler.tl](../../../../../../runtime/lua/paw/ruler.tl) | Invokes supplied callbacks: paw.ruler.add, paw.ruler.labels, paw.ruler.set | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/ui.tl](../../../../../../runtime/lua/paw/ui.tl) | Invokes supplied callback: paw.ui.notify | teal |
-| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/util.tl](../../../../../../runtime/lua/paw/util.tl) | Invokes supplied callback: paw.util.fit | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/options.tl](../../../../../../runtime/lua/paw/options.tl) | Invokes supplied callbacks: paw.options.changed, paw.options.define, paw.options.opt | teal |
+| [extensions/rulerplus/init.tl](../../../../../../extensions/rulerplus/init.tl) | [runtime/lua/paw/ruler.tl](../../../../../../runtime/lua/paw/ruler.tl) | Invokes supplied callbacks: paw.ruler.row, paw.ruler.set | teal |
 | [extensions/rulerplus/manifest.lua](../../../../../../extensions/rulerplus/manifest.lua) | [runtime/lua/paw/init.lua](../../../../../../runtime/lua/paw/init.lua) | Invokes supplied callback: requires paw ^1.0 | teal |

@@ -11,6 +11,6 @@
               │
               │
    ▌ Master   │
-   ▌ ▀▀▀▀ 0.0 │
+   ▌ ▀▀▀▀     │
  NOR  ■ @1.1.00 │ loop 1–2       ⧉Bridge › ⧉Roll 1.1 @11.1 │ ● untitled
 added the subproject Roll over bars 3-4, on its own row; inside it now…

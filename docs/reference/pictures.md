@@ -134,7 +134,7 @@ The graphical window (`crates/paw-gui`, on egui) does not get the grid. A view t
 - While paw draws the view for a scene, `buf:strip` keeps each strip under the text (`paw.ui.pictures`) and returns true. The `draw(g, px)` of the strip, at the cell size of the window, is a picture of the scene, cut to the part that shows (`px.view`).
 - The window draws the backgrounds of the cells first, then the pictures under the text, and then the text in its own font. A view that paints is one picture.
 - A picture of pixels in a drawing (`i`) comes by its key, and the window asks for its pixels once (`scene.pixels`) and keeps them.
-- The curve editor and the vocal editor therefore show curves in pixels in the window, and nothing in `crates/paw-gui` knows about strips.
+- The curve editor therefore shows curves in pixels in the window, and nothing in `crates/paw-gui` knows about strips.
 - The scene is made from the writes of the view, so a view must draw only through the buffer that it gets. `tests/scene_parity.lua` checks each view, the views of extensions too, and it also checks that the scene, lowered to cells, is the drawing of the view.
 - A view that the window draws natively (the arrange view, the piano roll, the mixer) draws its curves and waveforms with the painter of egui, and it has no strips.
 
@@ -158,7 +158,6 @@ A picture is a strip, which is a rectangle of cells that a view keeps for pixels
 | Curve editor (`gC`) | the plot |
 | Piano roll | the controller strip (the pitch wheel and the controllers) |
 | Arrange view | one strip for each audio clip: the lowest to the highest sample for each pixel, the RMS as a brighter band inside, full scale in red |
-| Vocal editor (utau) | two strips: the pitch lines under its notes, and its curve |
 
 The strip of an audio clip is the strip of the whole clip, so when you scroll, paw moves pieces that it sent before and does not send them again.
 

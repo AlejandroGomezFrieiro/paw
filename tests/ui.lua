@@ -451,3 +451,19 @@ test("a looped clip's repeats and an audio clip's warp markers leave each cell i
   paw.ui.message = nil
   expect_screen("repeats_and_warps", 60, 16, { rows = { 2, 9 }, cols = { 15, 47 } })
 end)
+
+test("the cursor is filled only in the window with the keys", function()
+  fresh()
+  paw.cmd("view.only")
+  paw.opt.part_height, paw.opt.zoom = 2, 2
+  local keys = paw.add_part({ name = "Keys" })
+  keys:add_clip({ name = "chords", start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.add_part({ name = "Bass" })
+  paw.cursor.set_part(keys)
+  paw.cursor.set_beat(2)
+  paw.flush()
+  T.keys("<Esc><Esc><Space>dd")
+  expect_screen("focus_devices", 80, 24)
+  T.keys("<C-w>p")
+  expect_screen("focus_arrange", 80, 24)
+end)

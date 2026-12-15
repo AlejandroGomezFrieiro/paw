@@ -1,10 +1,10 @@
 ---
 id: TASK-807
 title: The utau extension's own vocal editor is removed
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
-updated_date: '2026-12-14T21:41:00Z'
+updated_date: '2026-12-14T23:55:00Z'
 labels:
   - agent:worker
   - utau
@@ -24,7 +24,7 @@ Step 5 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The old editor files and their docs are gone; every vocal key test runs in the roll; :help has no stale page
+- [x] #1 The old editor files and their docs are gone; every vocal key test runs in the roll; :help has no stale page
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,4 +43,6 @@ Step 5 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 <!-- SECTION:NOTES:BEGIN -->
 From 806 (12-14): 806 already took editor off the kind and removed the arrange <CR> override; Enter, double click and insert u open the roll; :utau.edit opens the old editor. \S uses the singer picker in utau/editor.lua (picker:open): keep the picker when the editor goes. Stale: GIFs tui-utau and tui-utau-editor, extensions/utau/README.md lines about the old editor, images/make/tui-utau.sh 'Enter opens the vocal editor', docs/reference/keys.md, key-rule.md, extensions.md 'vocal editor' words. Also: a note that moves in time or pitch gets a new note_key, so its moved phoneme start is not sent until the next project change, with no message (utau/init.lua M.own, keep_own, sung_props): keep the offsets by note identity, or send them again when the phonemes arrive.
+
+12-15 merged after a one-line fix by me (tests/api_internal.lua named the removed editor.lua) and a false option comment. Old editor removed (about 5900 lines). Moved-phoneme fix in with a test. Follow-ups: TASK-826 (remake the utau GIF, needs the engine), TASK-827 (utau commands act on the roll's selection; a placed note sings). Lost by design: utau.bend, utau.flatten, utau.tuning by=, :utau.note (use the pitd lane and :note.set); pitch points and vibrato drag handles were window only.
 <!-- SECTION:NOTES:END -->

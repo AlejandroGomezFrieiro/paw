@@ -39,10 +39,8 @@ paw.every(25, function()
   if utau.engine.pump() then api.ui_redraw() end
 end)
 
-require("utau.editor")
-require("utau.gui")
+require("utau.singer_picker")
 require("utau.commands")
-require("utau.editor_keys")
 
 utau.schedule()
 

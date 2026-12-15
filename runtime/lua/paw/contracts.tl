@@ -315,6 +315,8 @@ local record contracts
     spans_at: function(x: integer): {PlayheadSpan}
     jumps: {{number, number, number}}
     cap: boolean
+    --- paw records: the playhead is red.
+    recording: boolean
   end
 
   -- Painting in pixels ---------------------------------------------------------

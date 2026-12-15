@@ -74,8 +74,8 @@ the graphical window knows about strips. See
 ## How far an extension goes, with a voice that sings as the example
 
 The synthesis of a voice is an extension, including its engine, and the
-core of paw has no code for it. The utau extension brings the vocal editor,
-the kind of part, the device that plays the voice, and the engine that
+core of paw has no code for it. The utau extension brings the kind of part, the singer
+of the piano roll, the device that plays the voice, and the engine that
 sings. A Nix configuration that names the extension gets all of them.
 
 ```

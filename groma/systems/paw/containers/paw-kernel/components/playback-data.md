@@ -13,8 +13,6 @@ groma:
     - scanner: rust
       file: crates/paw-engine/src/automation.rs
     - scanner: rust
-      file: crates/paw-engine/src/tempo.rs
-    - scanner: rust
       file: crates/paw-engine/src/launch.rs
   group: Audio engine
   technology: Rust

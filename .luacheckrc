@@ -30,5 +30,3 @@ files["bench/daws/ardour_init.lua"] = {
   read_globals = { "ardour", "ARDOUR", "Session", "Temporal", "Editor", "Editing", "C" },
   globals = { "factory" },
 }
--- The singer's name comes from the script that runs it.
-files["extensions/utau/images/make/scene.lua"] = { read_globals = { "UTAU_SINGER" } }

@@ -8,7 +8,6 @@ groma:
   code:
     - scanner: rust
       file: crates/paw-core/src/api/automation.rs
-      symbol: install
     - scanner: teal
       file: crates/paw-core/src/api/automation.rs
     - scanner: rust
@@ -17,7 +16,6 @@ groma:
       file: crates/paw-core/src/api/clips.rs
     - scanner: rust
       file: crates/paw-core/src/api/devices.rs
-      symbol: install
     - scanner: teal
       file: crates/paw-core/src/api/devices.rs
     - scanner: rust
@@ -45,7 +43,6 @@ groma:
       file: crates/paw-core/src/api/processes.rs
     - scanner: rust
       file: crates/paw-core/src/api/project.rs
-      symbol: install
     - scanner: teal
       file: crates/paw-core/src/api/project.rs
     - scanner: rust
@@ -61,17 +58,13 @@ groma:
     - scanner: teal
       file: crates/paw-core/src/api/timers.rs
     - scanner: rust
-      file: crates/paw-core/src/api/tracks.rs
-    - scanner: teal
-      file: crates/paw-core/src/api/tracks.rs
-    - scanner: rust
       file: crates/paw-core/src/api/transport.rs
-      symbol: install
+      symbol: from
     - scanner: teal
       file: crates/paw-core/src/api/transport.rs
     - scanner: rust
       file: crates/paw-core/src/api/undo.rs
-      symbol: install
+      symbol: read_file
     - scanner: teal
       file: crates/paw-core/src/api/undo.rs
     - scanner: rust

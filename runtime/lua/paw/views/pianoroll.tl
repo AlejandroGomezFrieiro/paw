@@ -1788,8 +1788,10 @@ end
 --- whole, from where it starts. A window moves it as the song plays.
 local function draw_playhead(self: PianoRoll, buf: Buf, f: Frame, c: types.Clip)
   local g = f.geometry
+  local t = api.transport_get()
   local playhead: PlayheadMark = {
-    at = api.transport_get().position,
+    at = t.position,
+    recording = t.recording or nil,
     from = c.start + self.scroll,
     per = g.zoom,
     lo = c.start + f.lo,

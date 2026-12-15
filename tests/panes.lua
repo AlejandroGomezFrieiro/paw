@@ -253,8 +253,6 @@ test("panes: every kind of buffer paints in a pane without failing", function()
     "eventlist",
     "notation",
     "drums",
-    "utau",
-    "utau_lyrics",
     "vinput",
     "doctor",
     "undotree",
