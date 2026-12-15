@@ -64,6 +64,7 @@ paw.dsp
 paw.lsp.rpc
 # The time axis: where a view draws each beat (folds give it their spans).
 paw.axis
+paw.cursor_focus
 
 [project]
 # The project and what the user edits in it: parts, clips, notes, time,

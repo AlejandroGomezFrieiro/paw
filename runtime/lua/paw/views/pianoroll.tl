@@ -10,6 +10,7 @@
 -- types, so this one declares only the part of them that it calls.
 local api = require("paw.api")
 local axis = require("paw.axis")
+local cursor_focus = require("paw.cursor_focus")
 local type CursorModule = require("paw.cursor")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -1848,7 +1849,7 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
   end
   local inserting = ctx.focused and paw.keymap.mode == "i"
   local cx, cw, off = cursor_cells(self, f)
-  local style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor"
+  local style = cursor_focus.style(ctx.focused, inserting and "InsertCursor" or off and "CursorOff" or "RollCursor")
   if not under_place or set or inserting or off then
     roll:fill(cx, g.map:cursor_line(self.pitch), cw, per, nil, style)
   end
@@ -1957,7 +1958,7 @@ local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderCon
     line = g.map:cursor_line(self.pitch),
     x = cx,
     w = cw,
-    style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor",
+    style = cursor_focus.style(ctx.focused, inserting and "InsertCursor" or off and "CursorOff" or "RollCursor"),
     shown = not under_place or (set and true or false) or inserting or off,
     note = under_place and {clip = under_portion.id, place = under_place} or nil,
     ranges = ranges,
