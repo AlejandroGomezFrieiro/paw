@@ -138,12 +138,12 @@ paw_ready() {
 # for a shipped file. Each part of the suite runs this too (run.sh), so a
 # runner that does not call paw_ready first (nextest alone) gets it. The
 # folder is target/lang-built/<key>, where the key is the hash of the
-# shipped `.tl` files, of the compiler and of paw/lang.tl: the Lua depends
+# shipped `.tl` files, of the compiler and of paw/lang.tl and paw/lang/tool.tl: the Lua depends
 # on nothing more. A folder is made under another name and renamed when it
 # is complete, so parts that start together never read half of one, and the
 # first rename wins. The folders of other keys go.
 lang_built() {
-  key=$(cd "$ROOT" && git ls-files -co --exclude-standard -- 'extensions/*.tl' 'config/*.tl' runtime/lua/tl.lua runtime/lua/paw/lang.tl |
+  key=$(cd "$ROOT" && git ls-files -co --exclude-standard -- 'extensions/*.tl' 'config/*.tl' runtime/lua/tl.lua runtime/lua/paw/lang.tl runtime/lua/paw/lang/tool.tl |
     while read -r file; do [ -f "$file" ] && echo "$file"; done | git hash-object --stdin-paths | sha256sum | cut -c1-16) || return 1
   built=$ROOT/target/lang-built/$key
   if [ ! -d "$built" ]; then

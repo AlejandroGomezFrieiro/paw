@@ -46,6 +46,8 @@ To check the types of a file that paw didn't load, do one of the following:
 - In paw, type `:lua print(#paw.lang.check({ "/path/to/scale.tl" }))`.
   The function returns a list of errors, with the file, the line and the
   message of each, and an empty list means that the types are correct.
+- In a shell, type `paw lang check /path/to/scale.tl`. It prints each
+  error as `file:line:col: kind: message`.
 - In a shell, in the source tree of paw, type `tl check` and the file.
   The file `tlconfig.lua` tells `tl` where the types of paw are.
 

@@ -1,8 +1,8 @@
 -- The strict check of every Teal file of the source tree: the runtime's
 -- modules, runtime/types, the example configuration, the extensions and
--- tools/. It runs `paw.lang.check`, the compiler in the program, with the
--- source tree's tlconfig.lua. Every error and every warning (an unused
--- local, a shadowed name) is a problem. tools/tlcheck.sh and
+-- tools/. It runs `paw.lang.check`, the compiler of the program in its tool
+-- process (`paw lang`), with the source tree's tlconfig.lua. Every error and
+-- every warning (an unused local, a shadowed name) is a problem. tools/tlcheck.sh and
 -- `nix flake check` run this one check.
 --
 --   paw --clean --no-plugins -l tools/tlcheck.lua     print each problem; exit 1 when there is one

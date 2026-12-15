@@ -204,6 +204,7 @@ paw.external
 paw.bakes
 paw.learn
 paw.lang
+paw.lang.tool
 paw.luadev
 paw.plugins
 paw.health
