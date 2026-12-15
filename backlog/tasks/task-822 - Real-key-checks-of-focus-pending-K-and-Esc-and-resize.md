@@ -1,10 +1,10 @@
 ---
 id: TASK-822
 title: Real-key checks of focus, pending, K, ? and Esc, and resize
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T17:18:00Z'
 labels:
   - agent:worker
   - ui
@@ -43,4 +43,6 @@ Rest of AC3 of the visual hierarchy ticket. On the dense song, check by real key
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: start after TASK-821 is on main. The test strings of both overlap.
+
+Report in: six real-key tests on the dense song (pending count and operator, K, ?, Esc after each waiting key, resize, remapped ?); no product bug found; two mutations each failed a test. Queued for merge after 622.
 <!-- SECTION:NOTES:END -->

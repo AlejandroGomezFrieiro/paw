@@ -1,10 +1,10 @@
 ---
 id: TASK-825
 title: Bytes of a move and of playback on the dense song
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T01:01:00Z'
+updated_date: '2026-12-15T17:03:00Z'
 labels:
   - agent:worker
   - performance
