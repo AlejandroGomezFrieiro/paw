@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T18:44:00Z'
+updated_date: '2026-12-15T19:23:00Z'
 labels:
   - agent:builder
   - ui
@@ -46,4 +46,6 @@ Rest of AC2 of the visual hierarchy ticket. At 16 colours a faint gray on a gray
 12-15 PO: TASK-388 (Done) fixed wide and emoji cells in the terminal writer and the Café case of TASK-766 AC10. This ticket is only what is left: a grapheme per cell in paw-scene and the gray rule at 16 colours. No duplicate.
 
 12-15 PO: start after TASK-821 is on main (colour and text width code, many test strings).
+
+12-15 builder: AC1 golden tests/screens/heads/dense_187_16.txt plus a check that no cell whose 24-bit color is a gray shows as blue 4 or 12 (fails with the rule taken out). AC2 golden tests/screens/heads/stacked_marks.txt (Thai, Hindi, decomposed Vietnamese, a mark after a wide character, an enclosing mark). Found and fixed: the terminal writer showed a part of an old frame after a failed write. Proposed ADRs 0180 (a cell holds a grapheme) and 0181 (a gray takes a gray at 16 colors). Reviewed: paw-gui makes no paw-scene Cell. Queued after 836.
 <!-- SECTION:NOTES:END -->
