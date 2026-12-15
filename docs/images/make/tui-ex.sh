@@ -6,7 +6,7 @@ SETUP=$TUI_DEMO
 rig_start
 term_start
 rec_start tui-ex
-cap ":%s/c5/d5/gc previews every match; Enter asks about each"
+cap ":%s/c5/d5/gc previews every match; <CR> asks about each"
 pause 0.5; key colon; TYPE_DELAY=110 typ "%s/c5/d5/gc"; pause 1.2
 key Return; pause 0.8
 cap "y yes, n no, a all the rest; u undoes the whole line at once"

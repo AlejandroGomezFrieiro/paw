@@ -14,7 +14,7 @@ term_start
 # it between the panes (tmux's keys, not the program's).
 pane down; pause 0.4
 rec_start tui-config
-cap "Space Space plays; init.lua, above, is your configuration, in Lua"
+cap "<Space><Space> plays; init.lua, above, is your configuration, in Lua"
 pause 0.5; key space space; pause 1.2
 pane up; pause 0.5
 cap "Add a colour and a key to it, and write it"
@@ -24,7 +24,7 @@ key Escape; key colon; typ "w"; key Return; pause 0.6
 pane down; pause 0.4
 cap ":reload runs it again without stopping the sound"
 key colon; TYPE_DELAY=90 typ "reload"; key Return; pause 1.4
-cap "Space tn, the new key, adds a part"
+cap "<Space>tn, the new key, adds a part"
 key space t n; pause 1.8
 # The loop: stop the song, undo the part, and undo the text in Neovim. The
 # colour from init.lua stays until the next start.

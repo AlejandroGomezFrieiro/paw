@@ -30,7 +30,7 @@ cap "dd deletes (to the trash); :w shows the plan, y does it"
 key G d d; pause 0.6
 key colon w Return; pause 1.8
 key y; pause 1.2
-cap "Enter on a folder goes in, - goes back up"
+cap "<CR> on a folder goes in, - goes back up"
 keys 0.25 g g j; key Return; pause 1.1; key minus; pause 1.1
 # The loop: back to the arrange view, where the scene started.
 key colon; TYPE_DELAY=90 typ "e arrange"; key Return; pause 1.0

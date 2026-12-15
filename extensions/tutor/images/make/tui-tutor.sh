@@ -12,6 +12,6 @@ pause 0.5; key colon; TYPE_DELAY=110 typ "tutor!"; key Return; pause 2.6
 pause 0.8; key Return; pause 1.0
 cap "The panel says what to do with the exact keys, and notices when it is done"
 keys 0.3 space space; pause 1.6; keys 0.3 space space; pause 1.6; keys 0.3 g s; pause 1.2
-cap "Space hq closes the tutor, and your project opens again"
+cap "<Space>hq closes the tutor, and your project opens again"
 keys 0.3 space h q; pause 1.5
 rec_stop

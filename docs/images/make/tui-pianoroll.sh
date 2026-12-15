@@ -9,16 +9,16 @@ rig_start
 term_start
 key j w; pause 0.4
 rec_start tui-pianoroll
-cap "Enter opens the clip under the cursor in the piano roll"
+cap "<CR> opens the clip under the cursor in the piano roll"
 pause 0.6; key Return; pause 1.0
 keys 0.25 W W W
 cap "i draws a note with the cursor: a count is its steps, so 8i is eight steps long"
 keys 0.2 8 i; pause 0.5; key Escape; pause 0.9
-cap "Enter keeps a note and draws the next; K takes a note up an octave"
+cap "<CR> keeps a note and draws the next; K takes a note up an octave"
 key i; pause 0.3; keys 0.3 3 l Return 4 l K Return 2 l; pause 0.5; key Escape; pause 1.0
 cap "a on a note grabs its end: l makes it longer, k takes it up a semitone"
 key a; pause 0.6; keys 0.35 l l k; pause 0.6; key Escape; pause 1.2
-cap "vib selects the bar; Ctrl-a takes it up a semitone; gv Ctrl-x back down"
+cap "vib selects the bar; <C-a> takes it up a semitone; gv <C-x> back down"
 keys 0.25 b v i b; pause 0.4; key ctrl+a; pause 1.0
 keys 0.25 g v; key ctrl+x; pause 1.4
 # The loop: close the piano roll, undo the 5 changes, put the cursor and the playhead back.

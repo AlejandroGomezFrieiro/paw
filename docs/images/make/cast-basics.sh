@@ -31,7 +31,7 @@ keys Vk
 pause 0.4
 keys 3-
 pause 1.4
-caption Enter opens the clip in the piano roll, i draws a note, and 8l makes it longer
+caption <CR> opens the clip in the piano roll, i draws a note, and 8l makes it longer
 keys 4G5|
 pause 0.3
 keys <CR>
@@ -40,14 +40,14 @@ keys WWW
 pause 0.3
 keys i8l<Esc>
 pause 1.2
-caption Ctrl-w c closes the piano roll, and ${CHANGES}u undoes the ${CHANGES} changes
+caption <C-w>c closes the piano roll, and ${CHANGES}u undoes the ${CHANGES} changes
 keys <C-w>c
 pause 0.8
 keys ${CHANGES}u
 pause 1.2
 keys gg0
 pause 0.8
-caption Space Space plays the song, and Space Space again stops it
+caption <Space><Space> plays the song, and <Space><Space> again stops it
 keys <Space><Space>
 pause 3.0
 keys <Space><Space>
