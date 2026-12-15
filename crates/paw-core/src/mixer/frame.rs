@@ -80,9 +80,8 @@ pub(crate) struct Layout {
 
 /// Each input of the cells of one strip: its facts, the cursor on it, the
 /// row of the cursor with the groups that mark it, and the mark before
-/// its name. The place and the
-/// width of the strip are in the [`Layout`]. Two strips with the same
-/// stamp in the same layout draw the same cells.
+/// its name. The place and the width of the strip are in the [`Layout`].
+/// Two strips with the same stamp in the same layout draw the same cells.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StripStamp {
     facts: Facts,
@@ -160,7 +159,8 @@ fn layout(frame: &Frame<'_>, w: i32) -> Layout {
 }
 
 impl Frame<'_> {
-    /// The row of the cursor on a strip that the cursor is on.
+    /// The row of the cursor and its groups, for a strip that the cursor
+    /// is on (`selected`). None for another strip.
     fn marked(&self, selected: bool) -> Option<Marked> {
         let row = self.here.filter(|_| selected)?;
         Some(Marked { row: row.clone(), groups: self.row_mark.clone() })
