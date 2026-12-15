@@ -760,6 +760,10 @@ end
 local providers: {Provider} = {{name = "builtin", fn = M.builtin, priority = 0}}
 local cache: Reading = {stamp = nil}
 local last_text: string -- the last reading in words, to tell when it changes
+--- True when a view asked the reading as it stands (`latest`) since the last
+--- redraw that a new reading caused. A new reading asks for a frame only
+--- then: a frame that did not ask for it shows nothing of it.
+local drawn = false
 
 --- Add a provider. `fn(from, to)` returns chords and keys, or nil to let
 --- the next provider answer. The lists have the shapes that `chords` and
@@ -955,8 +959,10 @@ local function reading(): Reading
     if last_text then
       events.emit(M.changed, {provider = by})
     end
-    -- The views drew the reading before this one.
-    api.ui_redraw()
+    if drawn then
+      drawn = false
+      api.ui_redraw()
+    end
   end
   last_text = text
   return cache
@@ -965,6 +971,7 @@ end
 --- The reading as it stands, without waiting for one under way: what the
 --- views draw. Until the first reading lands, no chords.
 local function as_it_stands(): Reading
+  drawn = true
   if not M.fresh() then
     M.schedule()
   end

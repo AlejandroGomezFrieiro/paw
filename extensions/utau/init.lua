@@ -34,10 +34,8 @@ paw.on("render.before", function()
   if not ok then paw.notify("utau: rendering without finished singing: " .. tostring(why), "warn") end
 end)
 
-require("utau.editor")
-require("utau.gui")
+require("utau.singer_picker")
 require("utau.commands")
-require("utau.editor_keys")
 
 utau.schedule()
 

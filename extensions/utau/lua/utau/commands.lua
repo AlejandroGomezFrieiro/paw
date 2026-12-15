@@ -2,12 +2,8 @@
 -- `paw` module, like runtime/lua/paw/defaults/ does.
 local api = paw.api
 local utau = require("utau")
-local notes = require("utau.notes")
-local shapes = require("utau.shapes")
-local lyrics = require("utau.lyrics")
 local batch = require("utau.batch")
-local ui = require("utau.editor")
-local editor, sheet, picker = ui.editor, ui.sheet, ui.picker
+local picker = require("utau.singer_picker")
 local command, map = paw.command, paw.keymap.set
 
 --- The vocal part the cursor is on, or a warning.
@@ -17,10 +13,13 @@ local function vocal_part()
   paw.notify("not a vocal part: `:utau.part` adds one, `:utau.voice` makes this one sing", "warn")
 end
 
---- The clip to act on: the editor's, else the vocal clip under the cursor.
+--- The vocal clip under the cursor, or a warning.
 local function vocal_clip()
-  local clip = sheet:clip()
-  if not clip then paw.notify("no vocal clip: open one with Enter on a vocal part", "warn") end
+  local clip = paw.cursor.clip()
+  if not (clip and utau.device_of(api.clip_get(clip.id).part)) then
+    paw.notify("no vocal clip under the cursor", "warn")
+    return nil
+  end
   return clip
 end
 
@@ -112,47 +111,6 @@ command("utau.color", function(ctx)
   if part then utau.configure(part, { voice_color = ctx.args[1] or false }) end
 end, { desc = "Set the vocal part's voice colour (a subbank name), or clear it" })
 
-command("utau.edit", function()
-  local clip = paw.cursor.clip()
-  if not clip then return paw.notify("no clip under the cursor", "warn") end
-  editor:edit(clip.id)
-end, { desc = "Open the clip under the cursor in the vocal editor" })
-
-command("utau.sheet", function() paw.ui.toggle("utau_lyrics") end, { desc = "Show or hide the lyric sheet" })
-
-command("utau.lyric", function(ctx)
-  local _, index = editor:note()
-  if not index then return paw.notify("no note under the editor's cursor", "warn") end
-  notes.set_lyric(editor.clip_id, index, ctx.args[1] or "")
-end, { desc = "Set the lyric of the note under the editor's cursor", raw = true })
-
-command("utau.lyrics", function(ctx)
-  local clip = vocal_clip()
-  if not clip then return end
-  local _, index = editor:note()
-  local changed, words = lyrics.apply(clip.id, ctx.args[1] or "", { first = index or 1, per_kana = sheet.per_kana })
-  paw.notify(string.format("%d words, %d lyrics changed", words, changed))
-end, { desc = "Give the notes from the editor's cursor on these words: `utau.lyrics la la la`", raw = true })
-
-command("utau.lyrics_file", function(ctx)
-  local clip = vocal_clip()
-  local path = ctx.args[1]
-  if not clip or not path then return paw.notify("usage: utau.lyrics_file <text file>", "warn") end
-  local text = paw.fs.read(path)
-  if not text then return paw.notify("cannot read " .. path, "error") end
-  text = text:gsub("^\239\187\191", "")
-  local changed, words = lyrics.apply(clip.id, text, { per_kana = sheet.per_kana })
-  paw.notify(string.format("%d words, %d lyrics changed", words, changed))
-end, { desc = "Give the clip's notes the words of a text file", raw = true })
-
---- Notes the editor's cursor is on, for batch edits: one note, or all.
-local function which(ctx)
-  if ctx.args.note then
-    local _, index = editor:note()
-    return index and { [index] = true } or {}
-  end
-end
-
 command("utau.batch", function(ctx)
   local id = ctx.args[1]
   if not id then
@@ -164,10 +122,10 @@ command("utau.batch", function(ctx)
   end
   local clip = vocal_clip()
   if not clip then return end
-  local count = batch.run(id, clip.id, ctx.args, which(ctx))
+  local count = batch.run(id, clip.id, ctx.args)
   paw.notify(string.format("%s: %d notes changed", id, count))
 end, {
-  desc = "Run a batch edit on the vocal clip (`note=1` for the note under the cursor); no name lists them",
+  desc = "Run a batch edit on the vocal clip; no name lists them",
   complete = function()
     local out = {}
     for _, op in ipairs(batch.OPS) do
@@ -188,9 +146,9 @@ command("utau.preset", function(ctx)
   end
   local clip = vocal_clip()
   if not clip then return end
-  paw.notify(id .. ": " .. table.concat(batch.preset(id, clip.id, which(ctx)), ", "))
+  paw.notify(id .. ": " .. table.concat(batch.preset(id, clip.id), ", "))
 end, {
-  desc = "Apply a tuning preset to the vocal clip (`note=1` for one note); no name lists them",
+  desc = "Apply a tuning preset to the vocal clip; no name lists them",
   complete = function()
     local out = {}
     for _, p in ipairs(batch.PRESETS) do
@@ -199,38 +157,6 @@ end, {
     return out
   end,
 })
-
-command("utau.vibrato", function()
-  local _, index = editor:note()
-  if not index then return paw.notify("no note under the editor's cursor", "warn") end
-  notes.change_props(editor.clip_id, function(p)
-    shapes.set_vb(p, not shapes.vb_of(p) and shapes.copy(shapes.DEFAULT_VB) or nil)
-    return true
-  end, { [index] = true })
-end, { desc = "Turn vibrato on or off for the note under the editor's cursor" })
-
-command("utau.tuning", function(ctx)
-  local _, index = editor:note()
-  if not index then return paw.notify("no note under the editor's cursor", "warn") end
-  notes.change_props(editor.clip_id, function(p)
-    local tu = math.floor((p.tu or 0) + (ctx.args.by or 0) + 0.5)
-    if ctx.args[1] then tu = math.floor(tonumber(ctx.args[1]) or 0) end
-    p.tu = tu ~= 0 and tu or nil
-    return true
-  end, { [index] = true })
-end, { desc = "Tune the note under the cursor in cents: `utau.tuning 20`, `utau.tuning by=-5`" })
-
-command(
-  "utau.bend",
-  function(ctx) editor:bend((tonumber(ctx.args[1]) or 10) * (ctx.count or 1)) end,
-  { desc = "Bend the sung pitch at the editor's cursor by some cents: `utau.bend -20`" }
-)
-
-command(
-  "utau.flatten",
-  function(ctx) editor:flatten(ctx.args.clip) end,
-  { desc = "Remove pitch bends under the note at the cursor (`clip=1`: the whole clip)" }
-)
 
 command("utau.render", function()
   local part = vocal_part()
@@ -502,26 +428,18 @@ command("utau.ai_pitch", function(ctx)
   )
 end, { desc = "AI pitch on or off for the vocal part (DiffSinger and other renderers with a pitch model)" })
 
-local function take_notes(ctx)
-  if ctx.args.note then
-    local _, index = editor:note()
-    return index and { [index] = true } or {}
-  end
-end
-
 command("utau.retake", function(ctx)
   local clip = vocal_clip()
   if not clip then return end
   local action = ctx.args[1] or "new"
   local id = renderer.retake(clip.id, action, {
     kind = ctx.args.kind or "pitch",
-    notes = take_notes(ctx),
     whole = ctx.args.whole and true or nil,
     index = tonumber(ctx.args.index),
   })
   if not id then return paw.notify("the singing engine is not connected", "warn") end
 end, {
-  desc = "AI takes of the vocal clip: `utau.retake` a new one, `prev`, `next`, `info`; `kind=timbre` for timbre takes; `note=1` the note under the cursor",
+  desc = "AI takes of the vocal clip: `utau.retake` a new one, `prev`, `next`, `info`; `kind=timbre` for timbre takes",
   complete = function() return { "new", "prev", "next", "info", "select" } end,
 })
 
@@ -529,24 +447,11 @@ command("utau.timing", function(ctx)
   local clip = vocal_clip()
   if not clip then return end
   local take = tonumber(ctx.args[1]) or 1
-  local n = renderer.timing(clip.id, take, take_notes(ctx))
+  local n = renderer.timing(clip.id, take)
   paw.notify(
     take > 0 and string.format("timing take %d on %d notes", take, n) or string.format("timing reset on %d notes", n)
   )
 end, { desc = "A timing take of the vocal clip: note onsets humanized, `utau.timing 2` another, `utau.timing 0` back" })
-
---- Show a curve under the notes of the vocal editor, by its key or a part
---- of its name. True if there is such a curve.
-local function show_curve(want)
-  for _, c in ipairs(editor:curves()) do
-    if c.key == want or c.name:lower():find(tostring(want):lower(), 1, true) then
-      editor.curve = c.key
-      api.ui_redraw()
-      return true
-    end
-  end
-  return false
-end
 
 command("utau.curve", function(ctx)
   local part = vocal_part()
@@ -555,9 +460,6 @@ command("utau.curve", function(ctx)
   local list = renderer.extra_expressions(part)
   if not abbr then
     local names, drawn = {}, {}
-    for _, c in ipairs(editor:curves()) do
-      names[#names + 1] = c.key .. ": " .. c.name
-    end
     for _, x in ipairs(utau.extra_curves(part)) do
       drawn[#drawn + 1] = x.abbr .. " on " .. x.key
     end
@@ -576,19 +478,14 @@ command("utau.curve", function(ctx)
     if e.abbr == abbr then
       local ok, slot = pcall(renderer.add_curve, part, e)
       if not ok then return paw.notify("utau.curve: " .. tostring(slot), "warn") end
-      show_curve(slot)
       return paw.notify(string.format("%s (%s) is drawn on the device's `%s` lane", e.name, abbr, slot))
     end
   end
-  if show_curve(abbr) then return end
-  paw.notify("no curve `" .. abbr .. "`; `:utau.curve` lists them", "warn")
+  paw.notify("no curve `" .. abbr .. "` of the renderer; `:utau.curve` lists them", "warn")
 end, {
-  desc = "Show a curve under the notes of the vocal editor: `utau.curve dyn`. One of the renderer's own (energy, voice colour blends...) is given a lane first; `off=1` takes it away; no name lists them",
+  desc = "Give a vocal part one of the renderer's own curves (energy, voice colour blends...) as a lane: `utau.curve ene`; `off=1` takes it away; no name lists them",
   complete = function()
     local out = {}
-    for _, c in ipairs(editor:curves()) do
-      out[#out + 1] = c.key
-    end
     local part = paw.cursor.part()
     for _, e in ipairs(part and renderer.extra_expressions(part.id) or {}) do
       out[#out + 1] = e.abbr
@@ -665,8 +562,7 @@ paw.keymap.group("<leader>u", "utau")
 map("<leader>ut", "utau.part", { desc = "Add a vocal part" })
 map("<leader>uv", "utau.voice", { desc = "Make the cursor part a vocal part" })
 map("<leader>us", "utau.singer", { desc = "Choose the vocal part's singer" })
-map("<leader>ue", "utau.edit", { desc = "Open the clip under the cursor in the vocal editor" })
-map("<leader>ul", "utau.sheet", { desc = "Show or hide the lyric sheet" })
+map("<leader>ul", "lyrics", { desc = "Edit the lyrics of the clip as text" })
 map("<leader>ur", "utau.render", { desc = "Render the vocal part again from scratch" })
 map("<leader>uf", "utau.freeze", { desc = "Render the vocal part to audio, and stop singing it" })
 map("<leader>uF", "utau.unfreeze", { desc = "Sing the frozen vocal part again" })
@@ -675,296 +571,5 @@ map("<leader>ui", "utau.status", { desc = "What the singing engine is doing" })
 paw.keymap.group("<localleader>V", "vocal", { view = "arrange" })
 map("<localleader>Vt", "utau.part", { view = "arrange", desc = "Add a vocal part" })
 map("<localleader>Vs", "utau.singer", { view = "arrange", desc = "Choose the vocal part's singer" })
-
--- The editor is a piano roll, and takes the same grammar: motions, the
--- operators below with any of them, text objects, visual mode, registers,
--- counts and `.`. Notes carry their lyrics and tuning wherever they go.
-local keymap, edit = paw.keymap, paw.edit
-local motion, linewise = { motion = true }, { motion = true, linewise = true }
-local function emap(lhs, rhs, desc, opts) map(lhs, rhs, paw.util.merge({ view = "utau", desc = desc }, opts)) end
-local function move(dpitch)
-  return function(ctx) editor:move(0, dpitch * (ctx.count or 1)) end
-end
-local function move_time(dir)
-  return function(ctx) editor:move_time(dir, ctx.count or 1) end
-end
---- To the bar line of the song `n` bars later (earlier when negative): from
---- inside a bar, the first step back goes to its start.
-local function to_bar(n)
-  local grid, t = editor:time_grid(), editor.tick
-  for _ = 1, math.abs(n) do
-    local start, after = grid:bar(n > 0 and t or t - 1)
-    t = n > 0 and after or start
-  end
-  editor:set_tick(t)
-end
-local function steps(dir)
-  return function(ctx)
-    for _ = 1, ctx.count or 1 do
-      editor:step_note(dir)
-    end
-  end
-end
-emap("h", move_time(-1), "Left to the grid line before", motion)
-emap("l", move_time(1), "Right to the next grid line", motion)
-emap("j", move(-1), "Down a semitone", linewise)
-emap("k", move(1), "Up a semitone", linewise)
-emap("<Left>", move_time(-1), "Left to the grid line before", motion)
-emap("<Right>", move_time(1), "Right to the next grid line", motion)
-emap("<Down>", move(-1), "Down a semitone", linewise)
-emap("<Up>", move(1), "Up a semitone", linewise)
-emap("<C-d>", move(-12), "Down an octave", linewise)
-emap("<C-u>", move(12), "Up an octave", linewise)
-paw.keymap.classic("J", move(-12), { view = "utau", desc = "Down an octave", motion = true, linewise = true })
-paw.keymap.classic("K", move(12), { view = "utau", desc = "Up an octave", motion = true, linewise = true })
-emap("w", steps(1), "Next note", motion)
-emap("b", steps(-1), "Previous note", motion)
-emap("<Tab>", steps(1), "Next note", motion)
-emap("<S-Tab>", steps(-1), "Previous note", motion)
-emap("0", function() editor:set_beat(0) end, "Start of the clip", motion)
-emap("$", function()
-  local clip = editor:clip()
-  if clip then editor:set_beat(clip.length) end
-end, "End of the clip", motion)
-emap("W", function(ctx)
-  if editor:clip() then to_bar(ctx.count or 1) end
-end, "Next bar", motion)
-emap("B", function(ctx)
-  if editor:clip() then to_bar(-(ctx.count or 1)) end
-end, "Previous bar", motion)
-
-local function eobject(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "utau", desc = desc }) end
-for _, lhs in ipairs({ "in", "an" }) do
-  eobject(lhs, function()
-    local note = editor:note()
-    if note then
-      return {
-        view = "utau",
-        kind = "block",
-        r0 = note.pitch,
-        r1 = note.pitch,
-        c0 = note.start,
-        c1 = note.start + note.length,
-      }
-    end
-  end, "The note under the cursor")
-end
-for _, lhs in ipairs({ "ib", "ab" }) do
-  eobject(lhs, function(ctx)
-    local clip = editor:clip()
-    if not clip then return end
-    local bar = paw.time.bar()
-    local c0 = math.floor((clip.start + editor:beat()) / bar + 1e-9) * bar - clip.start
-    return {
-      view = "utau",
-      kind = "char",
-      r0 = editor.pitch,
-      r1 = editor.pitch,
-      c0 = c0,
-      c1 = c0 + bar * (ctx.count or 1),
-    }
-  end, "This bar, or N bars from it")
-end
-for _, lhs in ipairs({ "ic", "ac", "ie", "ae" }) do
-  eobject(lhs, function()
-    local clip = editor:clip()
-    if clip then
-      return { view = "utau", kind = "char", r0 = editor.pitch, r1 = editor.pitch, c0 = 0, c1 = clip.length }
-    end
-  end, "Every note of the clip")
-end
-
-local function eop(lhs, fn, desc)
-  keymap.operator(lhs, function(region, ctx)
-    if editor.clip_id and editor:clip() then return fn(paw.clip(editor.clip_id), region, ctx) end
-  end, { view = "utau", desc = desc, each = true })
-end
-eop("d", function(clip, region, ctx) keymap.setreg(edit.roll.delete(clip, region), ctx.register) end, "Delete")
-eop("y", function(clip, region, ctx)
-  local value = edit.roll.yank(clip, region)
-  keymap.setreg(value, ctx.register, true)
-  paw.notify(#value.notes == 1 and "yanked 1 note" or "yanked " .. #value.notes .. " notes")
-end, "Yank")
---- Move the notes of a region `steps` lines of the song's grid later
---- (earlier when negative). Each note keeps how far it is after its line,
---- and the cursor moves with them.
-local function shift(clip, region, steps)
-  local grid, origin = editor:time_grid(), editor:origin()
-  local function moved(beat) return paw.timegrid.beat(grid:steps(origin + paw.timegrid.tick(beat), steps) - origin) end
-  while region.kind ~= "line" and steps < 0 and moved(region.c0) < 0 do
-    steps = steps + 1
-  end
-  edit.roll.each(clip, region, function(n) n.start = math.max(0, moved(n.start)) end)
-  if region.kind ~= "line" then editor:set_tick(grid:steps(editor.tick, steps)) end
-end
-eop(">", function(clip, region, ctx) shift(clip, region, ctx.mode == "x" and ctx.count or 1) end, "Move notes later")
-eop(
-  "<lt>",
-  function(clip, region, ctx) shift(clip, region, -(ctx.mode == "x" and ctx.count or 1)) end,
-  "Move notes earlier"
-)
-eop("gl", function(clip, region)
-  local c0, c1 = region.c0, region.c1
-  if region.kind == "line" then
-    c0, c1 = 0, clip.length
-  end
-  paw.cmd("transport.loop_beats", { clip.start + c0, clip.start + c1 })
-end, "Set the playback loop to this and turn looping on")
-local function paste(before)
-  return function(ctx)
-    if not (editor.clip_id and editor:clip()) then return end
-    local clip, at = paw.clip(editor.clip_id), editor:beat()
-    local note = not before and editor:note()
-    if note then at = note.start + note.length end
-    local start = at
-    for _ = 1, ctx.count or 1 do
-      start = at
-      at = edit.roll.paste(clip, keymap.getreg(ctx.register), editor.pitch, at)
-      if not at then return end
-    end
-    editor:set_beat(start)
-  end
-end
-emap("p", paste(false), "Paste after the note")
-emap("P", paste(true), "Paste at the cursor")
-emap("gp", "transport.to_cursor", "Playhead to the cursor")
-for lhs, fn in pairs({
-  x = function(clip, region, ctx) keymap.setreg(edit.roll.delete(clip, region), ctx.register) end,
-  ["<C-a>"] = function(clip, region, ctx)
-    edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + (ctx.count or 1)) end)
-  end,
-  ["<C-x>"] = function(clip, region, ctx)
-    edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - (ctx.count or 1)) end)
-  end,
-  ["+"] = function(clip, region, ctx)
-    edit.roll.each(clip, region, function(n) n.pitch = math.min(127, n.pitch + (ctx.count or 1)) end)
-  end,
-  ["-"] = function(clip, region, ctx)
-    edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - (ctx.count or 1)) end)
-  end,
-}) do
-  map(lhs, nil, {
-    view = "utau",
-    mode = "x",
-    desc = lhs == "x" and "Delete" or "Transpose",
-    each = true,
-    operator = function(region, ctx)
-      if editor.clip_id and editor:clip() then fn(paw.clip(editor.clip_id), region, ctx) end
-    end,
-  })
-end
-emap("i", function() editor:toggle_note() end, "Add or remove a note")
-emap("x", function()
-  local selected = editor:selected()
-  if #selected > 0 then
-    editor:clear_selection()
-    return paw.clip(editor.clip_id):edit_notes({ remove = selected })
-  end
-  if editor:note() then editor:toggle_note() end
-end, "Remove the selected notes, or the note")
-emap("c", function() editor:edit_lyric() end, "Type the note's lyric (Tab moves on to the next note)")
-emap("<CR>", function()
-  if editor:note() then
-    editor:edit_lyric()
-  else
-    editor:toggle_note()
-  end
-end, "Type the lyric of the note, or add a note")
--- These work on the selected notes, else the note under the cursor.
--- A note's main value is its pitch, as in the piano roll; its length is
--- `Alt-h` `Alt-l`, as a clip's is in the arrange view.
-local function lengthen()
-  editor:change_targets(function(n) n.length = n.length + paw.timegrid.step("note") end)
-end
-local function shorten()
-  editor:change_targets(
-    function(n) n.length = math.max(paw.timegrid.step("note"), n.length - paw.timegrid.step("note")) end
-  )
-end
-local function transpose(sign)
-  return function(ctx)
-    local by = sign * (ctx.count or 1)
-    editor:change_targets(function(n) n.pitch = math.max(0, math.min(127, n.pitch + by)) end)
-    editor:move(0, by)
-  end
-end
-emap("+", transpose(1), "Up a semitone", { role = "main+" })
-emap("-", transpose(-1), "Down a semitone", { role = "main-" })
-emap("<C-a>", transpose(1), "Up a semitone for each of the count", { role = "main+" })
-emap("<C-x>", transpose(-1), "Down a semitone for each of the count", { role = "main-" })
-emap("<A-l>", lengthen, "Lengthen the notes")
-emap("<A-h>", shorten, "Shorten the notes")
-paw.keymap.classic("+", lengthen, { view = "utau", desc = "Lengthen the notes" })
-paw.keymap.classic("-", shorten, { view = "utau", desc = "Shorten the notes" })
-emap("L", function()
-  editor:change_targets(function(n) n.start = n.start + paw.timegrid.step("note") end)
-end, "Move the notes right")
-emap("H", function()
-  local indices, list = editor:targets()
-  local step = paw.timegrid.step("note")
-  for _, i in ipairs(indices) do
-    step = math.min(step, list[i].start)
-  end
-  if step > 0 then editor:change_targets(function(n) n.start = n.start - step end) end
-end, "Move the notes left")
--- The chosen curve (`gc`): the pitch in 10 cents, the others in steps of their own.
-local function raise(dir)
-  return function(ctx)
-    local info = editor:curve_info()
-    editor:raise_curve(dir * (info and info.step or 10) * (ctx.count or 1))
-  end
-end
-emap("}", raise(1), "Raise the curve here (the pitch 10 cents)")
-emap("{", raise(-1), "Lower the curve here (the pitch 10 cents)")
--- `=` is an operator in every view: here it puts the chosen curve back over
--- what it covers (`=in` under the note, `==` the whole clip).
-eop("=", function(_, region)
-  local clip, device = editor:clip(), editor:device()
-  if not device then return end
-  local c0, c1 = region.c0, region.c1
-  if region.kind == "line" then
-    c0, c1 = 0, clip.length
-  end
-  notes.reset(clip.part, device, editor.curve, clip.start + c0, clip.start + c1)
-end, "Put the curve back")
-emap("~", "utau.vibrato", "Vibrato on or off")
-emap("S", "utau.singer", "Choose the singer")
-emap("s", "utau.sheet", "Show or hide the lyric sheet")
-emap("r", "utau.render", "Render the part again")
--- Escape cancels and stays, as in every view (docs/reference/key-rule.md): it lets go of the selection.
-emap("<Esc>", function()
-  if next(editor.sel) then return editor:clear_selection() end
-  paw.keymap.escape_hint()
-end, "Forget the selection", { repeatable = false })
-paw.keymap.classic("<Esc>", function()
-  if next(editor.sel) then return editor:clear_selection() end
-  -- A take ends first, as in every view. The next Escape leaves.
-  if paw.keymap.escape_ends() then return end
-  paw.layout.back()
-end, { view = "utau", desc = "Forget the selection, else end a take, else back to the window before" })
-
-local function smap(lhs, rhs, desc, opts) map(lhs, rhs, paw.util.merge({ view = "utau_lyrics", desc = desc }, opts)) end
-smap("j", function(ctx)
-  sheet.line = sheet.line + (ctx.count or 1)
-  api.ui_redraw()
-end, "Next line", motion)
-smap("k", function(ctx)
-  sheet.line = math.max(1, sheet.line - (ctx.count or 1))
-  api.ui_redraw()
-end, "Previous line", motion)
-smap("c", function() sheet:edit_line() end, "Retype the line")
-smap("<CR>", function() sheet:edit_line() end, "Retype the line")
--- `~` switches a setting of the sheet, as it switches a clip's mute; `K`
--- describes, as in every view.
-smap("~", function()
-  sheet.per_kana = not sheet.per_kana
-  api.ui_redraw()
-end, "Split Japanese into one kana per note, or not")
-smap("q", function() paw.ui.hide("utau_lyrics") end, "Close the lyric sheet")
-paw.keymap.classic(
-  "<Esc>",
-  function() paw.ui.hide("utau_lyrics") end,
-  { view = "utau_lyrics", desc = "Close the lyric sheet" }
-)
 
 return {}

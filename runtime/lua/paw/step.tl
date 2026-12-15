@@ -2,7 +2,7 @@
 -- input registers a target (`paw.step.target`). paw hears the controller,
 -- keeps the keys that are held, and tells the target that listens now of
 -- each key and of the release of the last one. The piano roll's target is
--- in paw/roll_draw.tl (`I`); notation and the vocal editor bring their own.
+-- in paw/roll_draw.tl (`I`); notation brings its own.
 --
 -- Step input listens to the MIDI input of the target's part (its port
 -- and channel), else to every port, as recording does. Nothing is

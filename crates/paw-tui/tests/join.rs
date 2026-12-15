@@ -158,3 +158,48 @@ fn the_first_frame_is_drawn_before_anything_else_arrives() {
     let full = c.call("eval", json!(["return paw.api.ui_frames().full"])).unwrap();
     assert!(full.as_u64().is_some_and(|n| n >= 1), "the first frame is drawn before the first message: {full}");
 }
+
+/// A paste and an undo each send one frame to the terminal, and nothing
+/// follows it. The new reading of the harmony that the edit makes comes
+/// 30 ms later and must not ask for a frame that shows nothing of it.
+#[test]
+fn a_paste_and_an_undo_each_send_one_frame() {
+    let dir = scratch("jn-frames");
+    let socket = dir.join("paw.sock");
+    let (master, slave) = pty::pty();
+    let mut command = paw(&dir);
+    command.args(["--clean", "--no-plugins", "--audio", "step", "--clock", "manual", "--listen"]).arg(&socket);
+    pty::run_in(&mut command, &slave);
+    let _running = Running(vec![command.spawn().expect("starting paw")]);
+    let mut typed = master.try_clone().unwrap();
+    let written = read_in_background(master);
+    shown(&written, &mut String::new(), "the first frame", |text| text.contains("NORMAL"));
+    let mut c = Connection::unix(&socket).unwrap();
+    let song = "paw.add_part({ name = 'Lead' }):add_clip({ start = 0, length = 4 })
+        paw.harmony.provide('count', function()
+            return { { at = 0, length = 4, root = #paw.parts(), quality = 'maj' } }, {}
+        end, 100)";
+    c.call("eval", json!([song])).unwrap();
+    let sent = |c: &mut Connection| {
+        let frames = c.call("eval", json!(["local f = paw.api.ui_frames() return f.full + f.live + f.moved"])).unwrap();
+        frames.as_u64().unwrap()
+    };
+    let settle = |c: &mut Connection| {
+        for _ in 0..20 {
+            c.call("eval", json!(["paw.api.wait(10)"])).unwrap();
+        }
+    };
+    let parts = |c: &mut Connection| c.call("eval", json!(["return #paw.parts()"])).unwrap().as_u64().unwrap();
+    settle(&mut c);
+    typed.write_all(b"yy").unwrap();
+    settle(&mut c);
+    for (keys, parts_after) in [(b"p", 2), (b"u", 1)] {
+        let before = sent(&mut c);
+        typed.write_all(keys).unwrap();
+        while parts(&mut c) != parts_after {
+            c.call("eval", json!(["paw.api.wait(1)"])).unwrap();
+        }
+        settle(&mut c);
+        assert_eq!(sent(&mut c) - before, 1, "{}: one frame", String::from_utf8_lossy(keys));
+    }
+}

@@ -11,13 +11,9 @@ groma:
     - scanner: rust
       file: crates/paw-core/src/session/editing.rs
     - scanner: rust
-      file: crates/paw-core/src/session/tracks.rs
-    - scanner: rust
       file: crates/paw-core/src/session/clips.rs
     - scanner: rust
       file: crates/paw-core/src/session/clipops.rs
-    - scanner: rust
-      file: crates/paw-core/src/session/notes.rs
     - scanner: rust
       file: crates/paw-core/src/session/devices.rs
     - scanner: rust
@@ -31,8 +27,6 @@ groma:
       file: crates/paw-core/src/session/automation.rs
     - scanner: rust
       file: crates/paw-core/src/session/statelanes.rs
-    - scanner: rust
-      file: crates/paw-core/src/session/tempo.rs
     - scanner: rust
       file: crates/paw-core/src/session/undo.rs
     - scanner: rust

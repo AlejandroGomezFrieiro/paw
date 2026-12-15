@@ -4,7 +4,7 @@
 # One line for each test: the full name of the test, a tab, and the fix
 # that it waits for, in words (no ticket id), for example:
 #
-#   the vocal editor selects a phrase	the vocal editor fix
+#   the roll selects a phrase	the selection fix
 #
 # A Rust test's name is its binary id and its name as nextest prints them
 # (paw-core::it model::a_test), and the test has

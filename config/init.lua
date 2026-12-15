@@ -25,7 +25,7 @@ local plugins = home .. "/extensions"
 for _, name in ipairs({
   "drums", -- drum parts in one step, a grid of the kit's pieces (`\kn`; `:drums.part`)
   "notation", -- a MIDI clip as staff notation, to read and edit (`\n` on a clip)
-  "utau", -- singing synthesis and the vocal editor (`\Vt` adds a vocal part)
+  "utau", -- singing synthesis: vocal parts that sing in the piano roll (`\Vt` adds a vocal part)
   "vinput", -- virtual inputs: a guitar heard as MIDI through gdi2m (`\i`)
   "pattern", -- clips written as a line of pattern text (`\tt`)
   "sections", -- named sections of the song, and arranging by section (`\S…`)

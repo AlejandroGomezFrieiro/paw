@@ -14,8 +14,6 @@ groma:
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [crates/paw-core/src/api/clips.rs](../../../../../../crates/paw-core/src/api/clips.rs) | Invokes supplied callbacks: paw.api.clip_list, paw.api.clip_notes | teal |
-| [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callback: require("paw.api") | teal |
-| [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [crates/paw-core/src/api/tracks.rs](../../../../../../crates/paw-core/src/api/tracks.rs) | Invokes supplied callbacks: paw.api.track_get, paw.api.track_list | teal |
-| [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [runtime/lua/paw/derived.tl](../../../../../../runtime/lua/paw/derived.tl) | Invokes supplied callbacks: paw.derived.node, require("paw.derived") | teal |
+| [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.roll_context, require("paw.api") | teal |
 | [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [runtime/lua/paw/options.tl](../../../../../../runtime/lua/paw/options.tl) | Invokes supplied callbacks: paw.options.opt, require("paw.options") | teal |
+| [runtime/lua/paw/roll_context.tl](../../../../../../runtime/lua/paw/roll_context.tl) | [runtime/lua/paw/theme.tl](../../../../../../runtime/lua/paw/theme.tl) | Invokes supplied callbacks: paw.theme.hues, paw.theme.palette, require("paw.theme") | teal |

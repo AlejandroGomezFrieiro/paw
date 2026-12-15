@@ -3,7 +3,7 @@
 --
 -- A part is a part: clips, devices, a fader. A kind says what a part is
 -- for, and so how it is made and how its clips are edited: a vocal part is
--- made with a singing device and its clips open in the vocal editor, a drum
+-- made with a singing device and its clips open in the piano roll with a singer, a drum
 -- part's in the drum grid. An extension defines one:
 --
 --   paw.kinds.define("part", "vocal", {

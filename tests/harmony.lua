@@ -326,6 +326,28 @@ test(
   end
 )
 
+test("harmony: a new reading asks for a frame only when a view drew the reading before it", function()
+  local rows = {
+    { drew = false, asks = false, what = "no view asked the reading" },
+    { drew = true, asks = true, what = "a view drew the reading as it stood" },
+  }
+  for _, row in ipairs(rows) do
+    fresh()
+    local piano = chords("Piano", { { "C3 E3 G3", 4 } })
+    paw.flush()
+    eq(reading(), "0:C", row.what .. ": read")
+    T.input({})
+    piano:clips()[1]:add_note({ pitch = music.pitch("Bb3"), start = 0, length = 4 })
+    paw.flush()
+    if row.drew then H.chords(nil, nil, true) end
+    T.input({})
+    eq(api.ui_whole_asked(), false, row.what .. ": the frame of the edit is drawn")
+    T.advance_until(H.fresh, "the new reading", 2000)
+    eq(reading(), "0:C7", row.what .. ": the reading changed")
+    eq(api.ui_whole_asked(), row.asks, row.what .. ": a new frame is asked for or not")
+  end
+end)
+
 test(
   "harmony: a key change is the key from its beat, over the project's key, and moving it does not read the notes again",
   function()

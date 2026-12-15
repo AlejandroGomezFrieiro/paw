@@ -6,10 +6,6 @@ local eq, test = T.eq, T.test
 local mo, scale
 local function load()
   if not mo or not paw.ext.loaded.musicops then
-    -- As config/init.lua does: utau first, so that musicops' keys in the
-    -- vocal editor (`ip`, `+` `-`) wrap the editor's own. Another test may
-    -- have loaded musicops before utau: load it again after.
-    if not paw.ext.loaded.utau then paw.ext.load("extensions/utau") end
     if paw.ext.loaded.musicops then paw.ext.unload("musicops") end
     paw.ext.load("extensions/musicops")
     assert(paw.ext.loaded.musicops.ok, paw.ext.loaded.musicops.error)
@@ -524,69 +520,6 @@ test("musicops: operators in the arrange view", function()
   T.keys("gzhic")
   eq(T.melody(a), once, "the same seed gives the same result")
   paw.undo()
-end)
-
-test("musicops: operators and text objects in the vocal editor", function()
-  load()
-  T.fresh()
-  paw.keymap.feed("<Esc><Esc>")
-  paw.ui.focus("arrange")
-  if not paw.ext.loaded.utau then paw.ext.load("extensions/utau") end
-  local editor = require("utau.editor").editor
-  local part = paw.add_part({ name = "Vocal" })
-  part:add_device(require("utau").DEVICE)
-  local clip = part:add_clip({
-    start = 0,
-    length = 8,
-    notes = {
-      { pitch = 60, start = 0, length = 1, velocity = 100, lyric = "ka" },
-      { pitch = 62, start = 1, length = 1, velocity = 100, lyric = "ki" },
-      { pitch = 64, start = 2, length = 1, velocity = 100, lyric = "ku" },
-      { pitch = 65, start = 4, length = 1, velocity = 100, lyric = "ke" },
-    },
-  })
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(0)
-  api.undo_checkpoint()
-  T.keys(":utau.edit<CR>")
-  eq(paw.ui.focused, "utau", "the vocal editor is open")
-  local function lyrics()
-    local out = {}
-    for _, n in ipairs(clip:notes()) do
-      out[#out + 1] = n.lyric .. n.pitch
-    end
-    return table.concat(out, " ")
-  end
-  T.keys("gzkip")
-  eq(lyrics(), "ka62 ki64 ku65 ke65", "gzkip: the phrase up a step, lyrics kept")
-  T.keys(")f")
-  eq(editor:beat(), 4, ")f to the next phrase")
-  T.keys(".")
-  eq(lyrics(), "ka62 ki64 ku65 ke67", ". repeats it there")
-  paw.undo()
-  paw.undo()
-  editor.pitch = 60
-  editor:set_beat(0)
-  T.keys("gzrip")
-  eq(lyrics(), "ku64 ki62 ka60 ke65", "gzr: sung backwards")
-  paw.undo()
-  T.keys("vip2gzj")
-  eq(lyrics(), "ka57 ki59 ku60 ke65", "a visual count")
-  paw.undo()
-  T.keys("dan")
-  eq(lyrics(), "ki62 ku64 ke65", "dan: the note at the cursor")
-  paw.undo()
-  T.keys("vip<C-a>")
-  eq(lyrics(), "ka61 ki63 ku65 ke65", "unlocked, <C-a> on a selection is the editor's own: a semitone")
-  paw.undo()
-  paw.opt.musicops_scale_lock = true
-  T.keys("vip<C-a>")
-  eq(lyrics(), "ka62 ki64 ku65 ke65", "locked, a step of the scale")
-  paw.undo()
-  paw.opt.musicops_scale_lock = false
-  paw.keymap.feed("<Esc>")
-  paw.ui.hide("utau")
-  paw.ui.focus("arrange")
 end)
 
 test("musicops: apply a function by command", function()

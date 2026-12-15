@@ -72,22 +72,6 @@ function M.near(clip_id, beat)
   return best, best_index
 end
 
---- `near` for a list of notes in hand, asked for beats that only go up:
---- a function of a beat. Drawing a roll asks once a column.
-function M.walker(list)
-  local j = 0
-  return function(beat)
-    while list[j + 1] and list[j + 1].start <= beat + 1e-9 do
-      j = j + 1
-    end
-    for k = j, math.max(1, j - 8), -1 do
-      local n = list[k]
-      if beat < n.start + n.length then return n, k end
-    end
-    return list[j], j > 0 and j or nil
-  end
-end
-
 -- Curves ---------------------------------------------------------------------------
 
 --- `value_at` for beats that only go up: a function of a beat.

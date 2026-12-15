@@ -1,4 +1,4 @@
--- Hearing a note as it is placed or clicked in the vocal editor.
+-- Hearing a note as it is placed in the piano roll (`gh`).
 --
 -- When the engine is up and the part has a singer, the engine sings the
 -- note by itself with the part's voice (the `Audition` message), and
@@ -10,7 +10,7 @@ local ffi = require("ffi")
 local utau = require("utau")
 local proto = require("utau.proto")
 
-paw.option.define("utau_audition", true) -- hear notes as they are placed or clicked in the vocal editor
+paw.option.define("utau_audition", true) -- gh in the piano roll sings the note under the cursor
 
 local M = { request = 0, pending = {}, last = 0, heard = {} }
 
