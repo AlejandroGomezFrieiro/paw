@@ -19,8 +19,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local events = require("paw.events")
-local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
@@ -264,8 +262,8 @@ end
 
 --- Draw again the windows of a connection whose drawing may have changed
 --- (all of them with `all`, as on a tick: what moves while playing, and
---- once a second what changes on its own, such as times), and push what
---- changed of each.
+--- once a second what moves while the meters fall after a stop), and push
+--- what changed of each.
 local function push(client: integer, all?: boolean)
   local w = watchers[client]
   if not w then
@@ -392,9 +390,9 @@ end
 --- the window, which says it with `frontend.pace` (`paw.opt.window_fps`).
 M.pace = 33
 
--- While something moves, a tick each `M.pace`; else one a second, for
--- what changes slowly on its own (times). A turn that changes the drawing
--- pushes at once (`M.turn`).
+-- While something moves (`paw.ui.active()`), a tick each `M.pace`. While
+-- nothing moves, no timer waits: a turn that changes the drawing pushes at
+-- once, and a turn that starts a move starts the ticks (`M.turn`).
 local retime: function()
 local function ticked()
   timer = nil
@@ -402,28 +400,23 @@ local function ticked()
   retime()
 end
 
-local fast: boolean -- the timer waiting is at the pace
 retime = function()
   if timer then
     paw.cancel(timer)
   end
   timer = nil
-  if not next(watchers) then
-    return
+  if next(watchers) and (paw.ui as Ui).active() then
+    timer = paw.defer(ticked, M.pace)
   end
-  fast = (paw.ui as Ui).active()
-  timer = paw.defer(ticked, fast and M.pace or 1000)
 end
 
 --- Something started to move (the song, a note played): tick at the pace
 --- from now.
 function M.wake()
-  if next(watchers) and not fast then
+  if next(watchers) and not timer then
     retime()
   end
 end
-
-events.on(kernel.transport_play, function() M.wake() end)
 
 --- Tick every `ms` while something moves (`frontend.pace`).
 function M.set_pace(ms: number)
@@ -437,6 +430,7 @@ function M.turn()
   if not next(watchers) then
     return
   end
+  M.wake()
   local redraws = api.ui_redraws()
   if redraws == looked then
     return

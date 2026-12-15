@@ -17,7 +17,6 @@
 local api = require("paw.api")
 local commands = require("paw.commands")
 local events = require("paw.events")
-local kernel = require("paw.events.kernel")
 local seats = require("paw.seats")
 local type FrontendModule = require("paw.frontend")
 local type SceneModule = require("paw.scene")
@@ -209,10 +208,10 @@ function M.push(client: integer, known?: integer)
 end
 
 -- While something moves (the song plays, meters fall), the state is
--- pushed at the watchers' pace (`frontend.pace`); else once a second, for
--- what changes slowly on its own (the engine's load). What a key, the
--- pointer, a call or an edit changes is pushed after its turn (`M.turn`).
-local fast: boolean -- the timer waiting is at the pace
+-- pushed at the watchers' pace (`frontend.pace`). While nothing moves, no
+-- timer waits: what a key, the pointer, a call or an edit changes is pushed
+-- after its turn, and a turn that starts a move starts the pushes
+-- (`M.turn`).
 local touched = false
 local last_push: number = 0
 local pending: integer
@@ -235,22 +234,18 @@ local function retime()
     paw.cancel(timer)
   end
   timer = nil
-  if not fastest then
-    return
+  if fastest and paw.ui.active() then
+    timer = paw.defer(function() timer = nil; push_all(); retime() end, fastest)
   end
-  fast = paw.ui.active()
-  timer = paw.defer(function() timer = nil; push_all(); retime() end, fast and fastest or 1000)
 end
 
 --- Something started to move (the song, a note played): push at the pace
 --- from now.
 function M.wake()
-  if next(watchers) and not fast then
+  if next(watchers) and not timer then
     retime()
   end
 end
-
-events.on(kernel.transport_play, M.wake)
 
 --- A turn had input: a key, the pointer, a call. What the frontends show
 --- can be different.
@@ -272,6 +267,7 @@ function M.turn()
   if not next(watchers) or pending then
     return
   end
+  M.wake()
   local revision, redraws = paw.frontend.revision, api.ui_redraws()
   if not touched and revision == seen_revision and redraws == seen_redraws then
     return

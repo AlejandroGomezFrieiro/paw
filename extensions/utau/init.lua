@@ -1,6 +1,5 @@
 -- UTAU singing for paw: vocal parts sung by OpenUtau's engines through
 -- its own engine, paw-utau-engine (engine/). See README.md beside this file.
-local api = paw.api
 
 paw.option.define("utau_engine", "") -- path to paw-utau-engine; found by itself when empty
 paw.option.define("utau_openutau_dir", "") -- OpenUtau's data folder (Singers, Resamplers); read only
@@ -33,10 +32,6 @@ end
 paw.on("render.before", function()
   local ok, why = utau.finish(paw.opt.utau_render_timeout)
   if not ok then paw.notify("utau: rendering without finished singing: " .. tostring(why), "warn") end
-end)
-
-paw.every(25, function()
-  if utau.engine.pump() then api.ui_redraw() end
 end)
 
 require("utau.editor")

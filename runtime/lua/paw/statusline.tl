@@ -892,14 +892,28 @@ spec(
 )
 
 -- MIDI coming in: lit for a moment after each message.
+local MIDI_LIT_MS = 300
 local last_midi: number
 local midi_port: string
+--- The one timer that puts the light out when no message came for
+--- `MIDI_LIT_MS`: a burst of messages starts one timer, not one each.
+local midi_timer: integer
+local function midi_dark()
+  local left = last_midi + MIDI_LIT_MS - api.now()
+  midi_timer = left > 0 and paw.defer(midi_dark, left) or nil
+  if not midi_timer then
+    api.ui_redraw()
+  end
+end
 events.on(
   kernel.midi_in,
   function(event: types.MidiEvent)
+    local lit_before = midi_timer ~= nil and event.port == midi_port
     last_midi, midi_port = api.now(), event.port
-    api.ui_redraw()
-    paw.defer(function() api.ui_redraw() end, 400)
+    if not lit_before then
+      api.ui_redraw()
+    end
+    midi_timer = midi_timer or paw.defer(midi_dark, MIDI_LIT_MS)
   end
 )
 spec(
@@ -908,7 +922,7 @@ spec(
     min = 90,
     rank = 7,
     fn = function(ctx: Context): StatusText
-      if last_midi and api.now() - last_midi < 300 then
+      if last_midi and api.now() - last_midi < MIDI_LIT_MS then
         return {{"midi " .. ctx.g.dot, "StatusOn"}, {midi_port and (" " .. midi_port) or "", "StatusDim"}}
       end
     end,
