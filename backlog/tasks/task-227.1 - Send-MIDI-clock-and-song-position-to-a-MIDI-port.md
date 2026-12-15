@@ -4,12 +4,13 @@ title: Send MIDI clock and song position to a MIDI port
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:11:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-15T06:56:00Z'
 labels:
   - parity
   - size-M
   - midi
   - sync
+  - agent:builder
 milestone: m-14
 dependencies: []
 documentation:

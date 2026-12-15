@@ -4,11 +4,12 @@ title: MIDI files keep key changes, copyright, text and controller-only tracks
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:15:00Z'
-updated_date: '2026-11-23T16:18:00Z'
+updated_date: '2026-12-15T06:56:00Z'
 labels:
   - parity
   - size-M
   - midi
+  - agent:builder
 milestone: m-14
 dependencies:
   - TASK-247

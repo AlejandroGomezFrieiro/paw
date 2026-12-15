@@ -1,9 +1,10 @@
 ---
 id: TASK-821
 title: Vim key notation on every hint
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
+updated_date: '2026-12-15T06:14:00Z'
 labels:
   - agent:builder
   - ui
