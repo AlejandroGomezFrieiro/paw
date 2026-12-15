@@ -385,6 +385,8 @@ pub fn midi1(kind: EventKind, mut emit: impl FnMut([u8; 3], u32)) {
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -413,148 +415,6 @@ mod tests {
         assert_eq!(unit7(127), 1.0);
         assert_eq!(to_velocity7(velocity7(100)), 100);
         assert_eq!(to_velocity7(0.0001), 1);
-    }
-
-    #[test]
-    #[expect(clippy::too_many_lines, reason = "one test of a long scenario, read from top to bottom")]
-    fn midi_2_messages_round_trip_at_full_resolution() {
-        let events = [
-            EventKind::NoteOn {
-                key: 60,
-                vel: 0.5,
-                ch: 3,
-                attr: Attr::NONE,
-            },
-            EventKind::NoteOn {
-                key: 62,
-                vel: 0.25,
-                ch: 3,
-                attr: Attr {
-                    kind: 0x11,
-                    data: 0xA000,
-                },
-            },
-            EventKind::NoteOff { key: 60, ch: 3 },
-            EventKind::Control {
-                ctl: Ctl::Cc(74),
-                value: 0.123456789,
-                ch: 0,
-            },
-            EventKind::Control {
-                ctl: Ctl::Bend,
-                value: -0.25,
-                ch: 15,
-            },
-            EventKind::Control {
-                ctl: Ctl::Pressure,
-                value: 1.0,
-                ch: 1,
-            },
-            EventKind::Control {
-                ctl: Ctl::Registered(0, 6),
-                value: 0.75,
-                ch: 2,
-            },
-            EventKind::Control {
-                ctl: Ctl::Assignable(5, 99),
-                value: 0.01,
-                ch: 2,
-            },
-            EventKind::NoteControl {
-                key: 61,
-                ctl: NoteCtl::Bend,
-                value: 0.5,
-                ch: 0,
-            },
-            EventKind::NoteControl {
-                key: 61,
-                ctl: NoteCtl::Pressure,
-                value: 0.3,
-                ch: 0,
-            },
-            EventKind::NoteControl {
-                key: 61,
-                ctl: NoteCtl::Registered(74),
-                value: 0.9,
-                ch: 0,
-            },
-            EventKind::NoteControl {
-                key: 61,
-                ctl: NoteCtl::Assignable(200),
-                value: 0.2,
-                ch: 0,
-            },
-            EventKind::Program {
-                program: 12,
-                bank: Some(0x0102),
-                ch: 9,
-            },
-            EventKind::Program {
-                program: 12,
-                bank: None,
-                ch: 9,
-            },
-        ];
-        for event in events {
-            let words = encode(5, event).unwrap();
-            assert_eq!(words[0] >> 28, 4, "a MIDI 2.0 channel voice message");
-            let (group, back) = decode(&words).unwrap();
-            assert_eq!(group, 5);
-            match (event, back) {
-                (
-                    EventKind::Control {
-                        ctl: a,
-                        value: x,
-                        ch: c,
-                    },
-                    EventKind::Control {
-                        ctl: b,
-                        value: y,
-                        ch: d,
-                    },
-                ) => {
-                    assert_eq!((a, c), (b, d));
-                    // To within a step of 32 bits: far finer than seven.
-                    assert!((x - y).abs() < 1e-9, "{x} came back as {y}");
-                }
-                (
-                    EventKind::NoteControl {
-                        key: k,
-                        ctl: a,
-                        value: x,
-                        ch: c,
-                    },
-                    EventKind::NoteControl {
-                        key: l,
-                        ctl: b,
-                        value: y,
-                        ch: d,
-                    },
-                ) => {
-                    assert_eq!((k, a, c), (l, b, d));
-                    assert!((x - y).abs() < 1e-9);
-                }
-                (
-                    EventKind::NoteOn {
-                        key: k,
-                        vel: x,
-                        ch: c,
-                        attr: a,
-                    },
-                    EventKind::NoteOn {
-                        key: l,
-                        vel: y,
-                        ch: d,
-                        attr: b,
-                    },
-                ) => {
-                    assert_eq!((k, c, a), (l, d, b));
-                    assert!((x - y).abs() < 1e-4);
-                }
-                (a, b) => assert_eq!(a, b),
-            }
-        }
-        assert_eq!(encode(0, EventKind::AllNotesOff), None);
     }
 
     #[test]
@@ -656,6 +516,7 @@ mod tests {
         assert_eq!(decode(&[0x1000_0000]), None);
         assert_eq!(decode(&[0x4090_3c00]), None);
         assert_eq!(decode(&[]), None);
+        assert_eq!(encode(0, EventKind::AllNotesOff), None, "all notes off is no single message");
     }
 
     #[test]
