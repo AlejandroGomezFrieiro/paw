@@ -2312,27 +2312,40 @@ function view:span(): number, number
   return clips.span()
 end
 
---- The ticks of the song that the cursor can reach: the stretch of the
---- clips edited. One step past the last note is the end of the clips, so
---- that a selection can reach it.
-local function bounds(self: PianoRoll): integer, integer
-  local lo, hi = clips.span()
-  local origin = self:origin()
-  return origin + timegrid.tick(lo), origin + timegrid.tick(hi)
+--- Move the cursor by `by` units of `over` (rows, lines, pitches or
+--- ticks), up or later when `by` is above 0, by the one rule of the kernel
+--- (`paw.api.roll_move`) that the keys of the kernel run too. The cursor
+--- stays in the stretch of the clips edited, which one step past the last
+--- note ends, so that a selection can reach it. With `sound`, a new pitch
+--- sounds. False when the kernel cannot move it: no clip is open, or the
+--- move goes over lines of a grid of seconds or frames.
+local function step(over: types.RollUnit, by: integer, sound: boolean): boolean
+  local win = roll_window.window()
+  local span: types.RollSpan
+  if #paw.scope.levels(win) > 0 then
+    local from, to = clips.span()
+    span = {from = from, to = to}
+  end
+  local ask: types.RollMove = {
+    step = {over = over, by = by},
+    grid = native_grid(),
+    span = span,
+    velocity = sound and opt.velocity or nil,
+  }
+  if not api.roll_move(paw.layout.kept_window("pianoroll"), ask) then
+    return false
+  end
+  api.ui_redraw()
+  return true
 end
 
 --- Put the cursor at the tick `at` of the song, in the stretch of the
 --- clips edited. `want` becomes `at`, also when the stretch stops the
 --- cursor before it (paw/motion.tl, rule 3).
 function view:set_tick(at: integer)
-  if not self:clip() then
-    return
+  if self:clip() then
+    step("ticks", timegrid.checked(at, "pianoroll.set_tick") - self.tick, false)
   end
-  at = timegrid.checked(at, "pianoroll.set_tick")
-  local lo, hi = bounds(self)
-  self.want = at
-  self.tick = math.floor(util.clamp(at, lo, hi))
-  api.ui_redraw()
 end
 
 --- Put the cursor at the tick `tick` of the song and on `pitch`, where
@@ -2344,9 +2357,9 @@ end
 
 --- A grid motion (`h`, `l`): `count` lines of the roll's grid later
 --- (`dir` 1) or earlier (-1). From off the grid, the first step goes to
---- the line next to the cursor.
+--- the line next to the cursor. Lua walks a grid of seconds or frames.
 function view:move_time(dir: integer, count?: integer)
-  if self:clip() then
+  if self:clip() and not step("lines", dir * (count or 1), false) then
     self:set_tick(motion.grid(dir, count or 1, self.tick, self:time_grid()))
   end
 end
@@ -2355,37 +2368,19 @@ end
 --- last move of time asked for, as far as the stretch of the clips lets
 --- it (paw/motion.tl, rule 3).
 function view:to_pitch(pitch: integer)
-  if not self:clip() then
-    return
-  end
-  local lo, hi = bounds(self)
-  self.tick = math.floor(util.clamp(self.want, lo, hi))
-  self.pitch = math.floor(util.clamp(pitch, 0, 127))
-  api.ui_redraw()
+  step("pitches", pitch - self.pitch, false)
 end
 
 --- A move by rows (`j`, `k`): `dpitch` semitones up, or down. A new
 --- pitch sounds.
 function view:move_pitch(dpitch: integer)
-  local was = self.pitch
-  self:to_pitch(was + dpitch)
-  if self.pitch ~= was then
-    self:audition()
-  end
+  step("pitches", dpitch, true)
 end
 
 --- A move by rows over the folds of the window (`j`, `k`): `drow` rows
 --- up, or down. A gap row is one row. A new pitch sounds.
 function view:move_row(drow: integer)
-  local map = map_of(1)
-  if not map:folded() then
-    return self:move_pitch(drow)
-  end
-  local was = self.pitch
-  self:to_pitch(map:moved(was, -drow))
-  if self.pitch ~= was then
-    self:audition()
-  end
+  step("rows", drow, true)
 end
 
 view.kernel_paints = true

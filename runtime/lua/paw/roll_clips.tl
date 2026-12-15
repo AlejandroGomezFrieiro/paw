@@ -320,12 +320,21 @@ end
 
 --- Edit the clips `ids` with the active one too, and say nothing.
 function M.add(ids: {integer})
-  local list = others()
+  local list: {integer} = {}
+  local taken: {integer: boolean} = {}
+  for _, id in ipairs(M.ids()) do
+    taken[id] = true
+  end
+  for i, other in ipairs(others()) do
+    list[i] = other
+  end
   for _, id in ipairs(ids) do
-    if midi(id) and not M.editable(id) then
+    if midi(id) and not taken[id] then
+      taken[id] = true
       list[#list + 1] = id
     end
   end
+  roll().edited = list
   changed()
 end
 

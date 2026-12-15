@@ -498,6 +498,14 @@ local record schema
     "played"
   end
 
+  --- What a move of the roll counts.
+  enum RollUnit
+    "rows"
+    "lines"
+    "pitches"
+    "ticks"
+  end
+
   enum SceneNodeT
     "group"
     "run"
@@ -4399,6 +4407,20 @@ local record schema
     text: string
   end
 
+  --- A move of the cursor of a window of the roll that a command of Lua
+  --- asks for (`paw.api.roll_move`): what the key of a motion gives the
+  --- kernel at the end of a turn, and the stretch that a scope cuts.
+  record RollMove
+    --- The note grid of the window, or none when it is of seconds or frames.
+    grid: RollGrid
+    --- The stretch that the cursor can reach when the scope of the window
+    --- cuts the clips edited, else none.
+    span: RollSpan
+    step: RollStep
+    --- The velocity of a new pitch that sounds, or none for no sound.
+    velocity: number
+  end
+
   --- Where the cursor is after a move of the cursor alone
   --- (`paw.api.roll_moved`), as the fields of [`RollPaint`].
   record RollMoved
@@ -4554,6 +4576,20 @@ local record schema
     pasted: integer
     refused: string
     said: EditNotice
+  end
+
+  --- The stretch of a window of the roll that its scope cuts, in beats from
+  --- the start of the active clip (`paw.roll_clips.span`).
+  record RollSpan
+    from: number
+    to: number
+  end
+
+  --- A move of the cursor of the roll: `by` units up or later, or down or
+  --- earlier when `by` is below 0.
+  record RollStep
+    by: integer
+    over: RollUnit
   end
 
   --- The view state of one window of the piano roll. It is no undo step.
@@ -5715,6 +5751,7 @@ local record schema
     type Repeat = Repeat
     type Role = Role
     type RollStackLook = RollStackLook
+    type RollUnit = RollUnit
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
@@ -5998,6 +6035,7 @@ local record schema
     type RollLaneCursor = RollLaneCursor
     type RollLegend = RollLegend
     type RollLegendEntry = RollLegendEntry
+    type RollMove = RollMove
     type RollMoved = RollMoved
     type RollNative = RollNative
     type RollNotice = RollNotice
@@ -6009,6 +6047,8 @@ local record schema
     type RollPlaysAsk = RollPlaysAsk
     type RollPortion = RollPortion
     type RollPut = RollPut
+    type RollSpan = RollSpan
+    type RollStep = RollStep
     type RollWindow = RollWindow
     type RowMap = RowMap
     type RowMapRead = RowMapRead

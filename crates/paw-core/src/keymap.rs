@@ -40,7 +40,7 @@ pub(crate) use actions::{Action, MixerMotion, Over, off_master, part_of, set_par
 pub(crate) use boxes::{BoxAction, only as box_only};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, TimeCell, settle};
 pub(crate) use registers::{Change, Registers};
-pub(crate) use roll::{Aimed, NoteGrid, RollMotion, RollNative, RollTarget, aim, pitch_moved, roll_cursor_at};
+pub(crate) use roll::{Aimed, NoteGrid, RollMotion, RollNative, RollStep, RollTarget, aim, pitch_moved, roll_bounds, roll_cursor_at};
 pub(crate) use row_scope::{HeadScope, HeadScopes, RowAt};
 pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 

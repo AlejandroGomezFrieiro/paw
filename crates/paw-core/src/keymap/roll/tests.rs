@@ -77,3 +77,16 @@ fn a_motion_goes_to_lua_with_no_clip_or_a_grid_that_the_kernel_cannot_walk() {
     let none = build(&PitchInputs { project: &project, roll: &closed, levels: &[], played: &played });
     assert_eq!(RollMotion::Rows { up: false }.run(None, &closed, &none, &grid()), None, "no clip open");
 }
+
+#[test]
+fn the_span_that_a_scope_cuts_bounds_the_cursor_in_place_of_the_clips() {
+    let project = song();
+    let played = |_, _| Vec::new();
+    let roll = at(60, 4 * BEAT, 4 * BEAT, false);
+    let map = build(&PitchInputs { project: &project, roll: &roll, levels: &[], played: &played });
+    assert_eq!(roll_bounds(&map, None), Some((4 * BEAT, 8 * BEAT)), "the clip from beat 4 to beat 8");
+    assert_eq!(roll_bounds(&map, Some((1.0, 2.0))), Some((5 * BEAT, 6 * BEAT)), "the span of the scope");
+    let step = RollStep { over: RollUnit::Lines, by: 9 };
+    let moved = step.run(&roll, &map, grid().grid.as_ref(), (5 * BEAT, 6 * BEAT)).expect("a walk of the grid");
+    assert_eq!((moved.cursor.tick, moved.cursor.want), (6 * BEAT, 13 * BEAT), "9l stops at the end of the span");
+}

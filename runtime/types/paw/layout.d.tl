@@ -261,6 +261,7 @@ local record M
   instance_of: function(win: Node): Instance
   instances: function<V>( name: string, def: V, keys: {string}, fresh?: {string}, scroll?: {string: Side}, kept?: contracts.WindowKept )
   per_window: function(name: string): boolean
+  kept_window: function(name: string): integer
   one_window: function(name: string): boolean
   bind: function(win: Node)
   bound: function(name: string): Node
