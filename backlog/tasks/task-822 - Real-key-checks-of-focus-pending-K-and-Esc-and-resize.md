@@ -1,10 +1,10 @@
 ---
 id: TASK-822
 title: Real-key checks of focus, pending, K, ? and Esc, and resize
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T17:18:00Z'
+updated_date: '2026-12-15T17:54:00Z'
 labels:
   - agent:worker
   - ui
@@ -23,8 +23,8 @@ Rest of AC3 of the visual hierarchy ticket. On the dense song, check by real key
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 One real-key test each for a pending count and operator, K, ?, Esc and a resize on the dense song; no stale hint stays after each
-- [ ] #2 With remapped keys the path to help names the new key
+- [x] #1 One real-key test each for a pending count and operator, K, ?, Esc and a resize on the dense song; no stale hint stays after each
+- [x] #2 With remapped keys the path to help names the new key
 <!-- AC:END -->
 
 ## Definition of Done
@@ -45,4 +45,6 @@ Rest of AC3 of the visual hierarchy ticket. On the dense song, check by real key
 12-15 PO: start after TASK-821 is on main. The test strings of both overlap.
 
 Report in: six real-key tests on the dense song (pending count and operator, K, ?, Esc after each waiting key, resize, remapped ?); no product bug found; two mutations each failed a test. Queued for merge after 622.
+
+Merged. Six real-key tests in tests/heads.lua on the dense song; no product bug found.
 <!-- SECTION:NOTES:END -->

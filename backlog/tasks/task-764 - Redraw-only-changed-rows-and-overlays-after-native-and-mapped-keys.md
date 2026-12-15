@@ -4,7 +4,7 @@ title: Redraw only changed rows and overlays after native and mapped keys
 status: To Do
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T17:43:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -52,4 +52,6 @@ Build on the current arrange, ruler and roll painters, not another renderer. Tra
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: start after TASK-832 and TASK-825 are on main. 832 and 764 both change the cells that a frame compares; 825 gives the byte baseline.
+
+Finding from 825: a j frame is about 480 bytes, two runs of about 37 columns (the row left and the row entered). The terminal writer already compares frames, so the 544 cells are a count before the compare. Redrawing only changed rows saves kernel and compare work, not bytes: judge 764 by instructions, not bytes.
 <!-- SECTION:NOTES:END -->
