@@ -1,3 +1,4 @@
+local api = require("paw.api")
 local names = require("apidoc.names")
 
 local record Node is {Node}
@@ -200,6 +201,15 @@ local function add_field(body: {string}, path: {string}, name: string, field: st
   table.insert(body, finish, inner .. field)
 end
 
+--- The parser of the Teal compiler built into the program. This tool of
+--- the source tree loads its own copy of the compiler, because the searcher
+--- of the kernel refuses `tl`: the compiler of a session runs in its tool
+--- process (`paw lang`).
+local function parser(): Compiler
+  local chunk = assert(load(api.runtime_file("lua/tl.lua"), "@runtime/lua/tl.lua"))
+  return chunk() as Compiler
+end
+
 --- The declaration of a module, or nil when it has none. It keeps the
 --- records, the aliases and the signature of each function, and no body,
 --- local value or comment. A module that does not end with `return` of one
@@ -207,7 +217,7 @@ end
 --- its source. When a stale declaration stops the build of the runtime, run
 --- `tools/apidoc.sh regen`.
 function declarations.text(path: string, text: string): string
-  compiler = compiler or (require as function(string): Compiler)("tl")
+  compiler = compiler or parser()
   local tree, errors = compiler.parse(text, path)
   if #errors > 0 then
     return nil

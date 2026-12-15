@@ -41,6 +41,8 @@ pub(crate) struct Env {
     pub scripted: bool,
     pub terminal: bool,
     pub argv: Vec<String>,
+    /// The `paw` program, which runs the tool processes (`paw lang`).
+    pub program: Option<PathBuf>,
 }
 
 /// Everything the kernel and the Lua API functions both reach into.
@@ -807,6 +809,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         views::signatures,
         surface::signatures,
         zoom::signatures,
+        lang::signatures,
     ];
     areas.iter().flat_map(|area| area(generator)).collect()
 }
@@ -846,6 +849,7 @@ mod ex;
 mod textbuf;
 mod scope;
 mod zoom;
+mod lang;
 mod folds;
 mod jumps;
 mod keymap;
@@ -918,6 +922,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     ex::install(lua, &api, shared)?;
     scope::install(lua, &api, shared)?;
     zoom::install(lua, &api, shared)?;
+    lang::install(lua, &api, shared)?;
     folds::install(lua, &api, shared)?;
     jumps::install(lua, &api, shared)?;
     keymap::install(lua, &api, shared)?;

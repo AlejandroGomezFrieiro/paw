@@ -259,6 +259,19 @@ local record schema
     "send"
   end
 
+  --- The kind of a `LangProblem`.
+  enum LangProblemKind
+    "error"
+    "warning"
+  end
+
+  --- The work that a `LangRequest` asks of the tool process.
+  enum LangVerb
+    "compile"
+    "build"
+    "check"
+  end
+
   --- Which way a split stacks its children: `v` in rows, `h` in columns.
   enum LayoutDir
     "v"
@@ -2441,6 +2454,61 @@ local record schema
   record LaneStripView
     lane: integer
     strip: integer
+  end
+
+  --- What the tool process answers to a `LangRequest`.
+  record LangAnswer
+    --- The Lua of each built file.
+    built: {LangBuilt}
+    --- The Lua of the compiled file. Nil when `error` is set.
+    code: string
+    --- Why the file does not compile, as `line:col: message`.
+    error: string
+    --- The problems of a check or a build, sorted by file and line.
+    problems: {LangProblem}
+    --- The compile read the types of other modules: an `is` of the file
+    --- names a type of another module.
+    typed: boolean
+  end
+
+  --- The Lua of one file that a build made.
+  record LangBuilt
+    code: string
+    file: string
+  end
+
+  --- A problem that a check or a build found: a place in a file and its
+  --- message.
+  record LangProblem
+    col: integer
+    file: string
+    kind: LangProblemKind
+    line: integer
+    msg: string
+  end
+
+  --- What the kernel asks of the tool process (`paw.api.lang_tool`).
+  record LangRequest
+    --- Also report each file outside the runtime whose Lua at load differs
+    --- from its Lua with the types.
+    compare: boolean
+    --- The file to compile: its name in errors.
+    file: string
+    --- The files to build or to check.
+    files: {string}
+    --- More folders where a check finds modules.
+    include: {string}
+    --- Check as a load finds modules: along `path` and in the runtime built
+    --- into the program, not by `tlconfig.lua`.
+    loader: boolean
+    --- The search path of modules (`package.path` of the kernel): a check
+    --- finds the modules and the declarations of a file along it.
+    path: string
+    --- The folder of `tlconfig.lua` for a check, else the current folder.
+    root: string
+    --- The text of the file to compile.
+    source: string
+    verb: LangVerb
   end
 
   --- A row along the bottom of each tab: the status line or the command line.
@@ -5719,6 +5787,8 @@ local record schema
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
+    type LangProblemKind = LangProblemKind
+    type LangVerb = LangVerb
     type LayoutDir = LayoutDir
     type Look = Look
     type MarkPlace = MarkPlace
@@ -5896,6 +5966,10 @@ local record schema
     type LaneSegment = LaneSegment
     type LaneState = LaneState
     type LaneStripView = LaneStripView
+    type LangAnswer = LangAnswer
+    type LangBuilt = LangBuilt
+    type LangProblem = LangProblem
+    type LangRequest = LangRequest
     type LayoutBar = LayoutBar
     type LayoutNode = LayoutNode
     type LayoutShare = LayoutShare

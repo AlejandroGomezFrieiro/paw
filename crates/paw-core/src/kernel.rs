@@ -179,6 +179,9 @@ pub struct KernelOpts {
     /// The threads of the machine: the program counts them once at its
     /// start ([`Threads::of_the_machine`](crate::Threads::of_the_machine)).
     pub threads: crate::Threads,
+    /// The `paw` program, which runs the tool processes (`paw lang`). With
+    /// none, a load that needs the Teal compiler fails with a message.
+    pub program: Option<PathBuf>,
 }
 
 pub struct Kernel {
@@ -271,6 +274,7 @@ impl Kernel {
                 scripted: opts.scripted,
                 terminal: opts.terminal,
                 argv: opts.argv,
+                program: opts.program,
             },
         });
         // What a helper writes waits with it; the message only wakes the loop.
@@ -535,11 +539,31 @@ fn install_loader(lua: &Lua, env: &Env) -> mlua::Result<()> {
     }
     paths.push(package.get::<String>("path")?);
     package.set("path", paths.join(";"))?;
+    let loaders: Table = package.get("loaders")?;
+    loaders.raw_insert(1, lua.create_function(refuse_teal_compiler)?)?;
+    // After the path searcher, so files on disk can replace built-in modules.
+    loaders.push(embedded_searcher(lua)?)
+}
 
+/// The searcher of `require` that refuses the Teal compiler in the Lua state
+/// of the kernel: the compiler runs in its tool process (ADR 0125).
+fn refuse_teal_compiler(_: &Lua, name: String) -> mlua::Result<LuaValue> {
+    if name == "tl" {
+        return Err(mlua::Error::runtime(
+            "the Teal compiler runs in its tool process (`paw lang`), not in the Lua state of paw",
+        ));
+    }
+    Ok(LuaValue::Nil)
+}
+
+/// The searcher of `require` that finds the runtime modules built into the
+/// binary: their bytecode, the Lua that the build made of a Teal module, or
+/// the source.
+pub(crate) fn embedded_searcher(lua: &Lua) -> mlua::Result<Function> {
     // Lua's own `loadstring`, taken before anything can replace it: `mlua`
     // loads no bytecode in its safe mode, and this bytecode is the program's.
     let loadstring: Function = lua.globals().get("loadstring")?;
-    let embedded = lua.create_function(move |lua, name: String| {
+    lua.create_function(move |lua, name: String| {
         let path = name.replace('.', "/");
         let candidates = [
             format!("{path}.lua"),
@@ -576,9 +600,7 @@ fn install_loader(lua: &Lua, env: &Env) -> mlua::Result<()> {
         Ok(LuaValue::String(lua.create_string(format!(
             "\n\tno built-in module '{name}'"
         ))?))
-    })?;
-    // After the path searcher, so files on disk can replace built-in modules.
-    package.get::<Table>("loaders")?.push(embedded)
+    })
 }
 
 /// What went wrong in a call on the control socket, as its caller is told

@@ -229,6 +229,17 @@ local record schema
     "send"
   end
 
+  enum LangProblemKind
+    "error"
+    "warning"
+  end
+
+  enum LangVerb
+    "compile"
+    "build"
+    "check"
+  end
+
   enum LayoutDir
     "v"
     "h"
@@ -1677,6 +1688,39 @@ local record schema
   record LaneStripView
     lane: integer
     strip: integer
+  end
+
+  record LangAnswer
+    built: {LangBuilt}
+    code: string
+    error: string
+    problems: {LangProblem}
+    typed: boolean
+  end
+
+  record LangBuilt
+    code: string
+    file: string
+  end
+
+  record LangProblem
+    col: integer
+    file: string
+    kind: LangProblemKind
+    line: integer
+    msg: string
+  end
+
+  record LangRequest
+    compare: boolean
+    file: string
+    files: {string}
+    include: {string}
+    loader: boolean
+    path: string
+    root: string
+    source: string
+    verb: LangVerb
   end
 
   record LayoutBar
@@ -3694,6 +3738,8 @@ local record schema
     type LaneBase = LaneBase
     type LaneShape = LaneShape
     type LaneTarget = LaneTarget
+    type LangProblemKind = LangProblemKind
+    type LangVerb = LangVerb
     type LayoutDir = LayoutDir
     type Look = Look
     type MarkPlace = MarkPlace
@@ -3871,6 +3917,10 @@ local record schema
     type LaneSegment = LaneSegment
     type LaneState = LaneState
     type LaneStripView = LaneStripView
+    type LangAnswer = LangAnswer
+    type LangBuilt = LangBuilt
+    type LangProblem = LangProblem
+    type LangRequest = LangRequest
     type LayoutBar = LayoutBar
     type LayoutNode = LayoutNode
     type LayoutShare = LayoutShare

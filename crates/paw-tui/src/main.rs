@@ -4,6 +4,7 @@
 
 mod args;
 mod graphics;
+mod lang;
 mod plugins;
 mod stdio;
 mod terminal;
@@ -492,6 +493,7 @@ fn dispatch(cli: Cli) -> Result<Start> {
             Start::Kernel(Box::new(schema.run), Purpose::ChainSchema)
         }
         Some(Command::Chain { command }) => chain_tool(command)?,
+        Some(Command::Lang { command }) => Start::Done(lang::run(command, &config_dir())?),
         Some(Command::Ctl(call)) => {
             ctl(call)?;
             Start::Done(0)
@@ -874,6 +876,7 @@ fn run() -> Result<i32> {
         clock: args.clock.clock(),
         free_pages,
         threads: paw_core::Threads::of_the_machine(),
+        program: std::env::current_exe().ok(),
     })?;
 
     startuptime::event("kernel, engine, audio device");
