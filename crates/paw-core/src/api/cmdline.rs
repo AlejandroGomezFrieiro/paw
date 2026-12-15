@@ -3,7 +3,7 @@
 //! and reads and changes its text through these functions.
 
 use crate::cmdline::{Heard, Match, Prompt, PromptOpen, PromptState, Read};
-use crate::path_complete::{PathCandidate, PathQuery, match_of};
+use crate::path_complete::{PathCandidate, PathMatches, PathQuery, match_of};
 
 use super::Shared;
 use super::typed::Data;
@@ -89,24 +89,17 @@ functions! {
     fn path_candidates(_, sh, query: Data<PathQuery>) -> Vec<PathCandidate> {
         Ok(sh.path_listing.borrow_mut().candidates(&query.0))
     }
-    /// The candidates of a path (`path_candidates`), as the candidates of
-    /// the prompt of the seat, none chosen yet: `first`, then the paths,
-    /// then `last`. Each path starts with `head`, the start of the command
-    /// line. With `quote`, a path with a space is in quotes. The paths
-    /// stay in the kernel, so a folder of many entries makes no Lua table
-    /// for each.
-    fn cmdline_matches_path(
-        _,
-        sh,
-        query: Data<PathQuery>,
-        head: String,
-        quote: bool,
-        first: Data<Vec<Match>>,
-        last: Data<Vec<Match>>
-    ) -> () {
-        let candidates = sh.path_listing.borrow_mut().candidates(&query.0);
+    /// The candidates of a path (`path_candidates` for `request.query`), as
+    /// the candidates of the prompt of the seat, none chosen yet:
+    /// `request.first`, then the paths, then `request.last`. Each path
+    /// starts with `request.head`, the start of the command line. With
+    /// `request.quote`, a path with a space is in quotes. The paths stay in
+    /// the kernel, so a folder of many entries makes no Lua table for each.
+    fn cmdline_matches_path(_, sh, request: Data<PathMatches>) -> () {
+        let PathMatches { query, head, quote, first, last } = request.0;
+        let candidates = sh.path_listing.borrow_mut().candidates(&query);
         let paths = candidates.into_iter().map(|candidate| match_of(&head, quote, candidate));
-        let matches = first.0.into_iter().chain(paths).chain(last.0).collect();
+        let matches = first.into_iter().chain(paths).chain(last).collect();
         with_prompt(&sh, |prompt| prompt.set_found(Some(matches)))
     }
     /// Put the candidate `step` places on from the one chosen in the text.

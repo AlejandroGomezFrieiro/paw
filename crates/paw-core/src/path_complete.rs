@@ -26,6 +26,18 @@ pub(crate) struct PathQuery {
     pub extensions: Option<Vec<String>>,
 }
 
+/// What `cmdline_matches_path` asks for: the paths of `query`, between
+/// the matches `first` and `last`, each path after `head`.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[schemars(rename = "PathMatches")]
+pub(crate) struct PathMatches {
+    pub query: PathQuery,
+    pub head: String,
+    pub quote: bool,
+    pub first: Vec<Match>,
+    pub last: Vec<Match>,
+}
+
 /// A candidate: the text that the user typed so far with the name, and
 /// `ends` for a folder, whose text ends with `/`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -229,5 +241,26 @@ mod tests {
         assert_eq!(whole.text, "e /my songs/");
         let file = match_of("e ", true, PathCandidate { text: "/a.wav".to_owned(), ends: false });
         assert_eq!((file.text.as_str(), file.desc), ("e /a.wav", None));
+    }
+
+    #[test]
+    fn a_folder_that_changed_on_the_disk_is_read_again_by_its_own_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = std::fs::File::open(dir.path()).unwrap();
+        let set_time = |seconds: u64| folder.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)).unwrap();
+        let path = dir.path().to_str().unwrap();
+        let ask = |listing: &mut PathListing, stem: &str| {
+            let query = PathQuery { dir: path.to_owned(), typed_dir: String::new(), stem: stem.to_owned(), extensions: None };
+            listing.candidates(&query).into_iter().map(|c| c.text).collect::<Vec<_>>()
+        };
+        let mut listing = PathListing::default();
+        std::fs::write(dir.path().join("take1.wav"), "").unwrap();
+        set_time(1000);
+        assert_eq!(ask(&mut listing, "t"), ["take1.wav"]);
+        std::fs::write(dir.path().join("take2.wav"), "").unwrap();
+        set_time(1000);
+        assert_eq!(ask(&mut listing, "ta"), ["take1.wav"], "the same time keeps what was read");
+        set_time(2000);
+        assert_eq!(ask(&mut listing, "tak"), ["take1.wav", "take2.wav"], "a new time reads the folder again");
     }
 }

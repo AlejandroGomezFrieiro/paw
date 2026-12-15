@@ -158,7 +158,7 @@ local record api
    cmdline_complete: function(): {types.PromptMatch}
    cmdline_edit: function(key: string): types.PromptRead
    cmdline_keys_take: function(): {string}
-   cmdline_matches_path: function(query: types.PathQuery, head: string, quote: boolean, first: {types.PromptMatch}, last: {types.PromptMatch})
+   cmdline_matches_path: function(request: types.PathMatches)
    cmdline_matches_set: function(matches?: {types.PromptMatch})
    cmdline_note: function(note?: string, level?: string)
    cmdline_open: function(open: types.PromptOpen)

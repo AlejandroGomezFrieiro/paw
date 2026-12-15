@@ -2366,6 +2366,14 @@ local record schema
     text: string
   end
 
+  record PathMatches
+    first: {PromptMatch}
+    head: string
+    last: {PromptMatch}
+    query: PathQuery
+    quote: boolean
+  end
+
   record PathQuery
     dir: string
     extensions: {string}
@@ -3915,6 +3923,7 @@ local record schema
     type PasteSpot = PasteSpot
     type Pasted = Pasted
     type PathCandidate = PathCandidate
+    type PathMatches = PathMatches
     type PathQuery = PathQuery
     type PickArea = PickArea
     type PickFound = PickFound

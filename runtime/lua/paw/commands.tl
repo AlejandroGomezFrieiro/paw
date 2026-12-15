@@ -956,7 +956,13 @@ function M.complete_prompt(line: string)
   local entries, want = complete_line(line, nil, true)
   if want then
     api.cmdline_matches_path(
-      want.query, want.head, want.quote, want.first as {types.PromptMatch}, want.last as {types.PromptMatch}
+      {
+        query = want.query,
+        head = want.head,
+        quote = want.quote,
+        first = want.first as {types.PromptMatch},
+        last = want.last as {types.PromptMatch},
+      }
     )
   else
     api.cmdline_matches_set(entries as {types.PromptMatch})

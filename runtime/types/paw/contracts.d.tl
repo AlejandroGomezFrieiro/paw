@@ -1945,11 +1945,21 @@ local record contracts
     values: {string: CommandArg}
   end
 
+  enum PathCompleter
+    "files"
+    "audio_files"
+    "importable"
+    "exportable"
+    "projects"
+    "dirs"
+    "openable"
+  end
+
   record CommandOptions
     desc: string
     raw: boolean
     complete: Complete
-    paths: string
+    paths: PathCompleter
     label: string
     range: boolean
     ext: string

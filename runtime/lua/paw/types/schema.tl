@@ -3584,6 +3584,16 @@ local record schema
     text: string
   end
 
+  --- What `cmdline_matches_path` asks for: the paths of `query`, between
+  --- the matches `first` and `last`, each path after `head`.
+  record PathMatches
+    first: {PromptMatch}
+    head: string
+    last: {PromptMatch}
+    query: PathQuery
+    quote: boolean
+  end
+
   --- What a completion of a path asks for. `dir` is the folder to read.
   --- `typed_dir` is the folder as the user typed it (`~/songs/`), which
   --- starts each candidate. `stem` is the start of the name. `extensions`
@@ -5923,6 +5933,7 @@ local record schema
     type PasteSpot = PasteSpot
     type Pasted = Pasted
     type PathCandidate = PathCandidate
+    type PathMatches = PathMatches
     type PathQuery = PathQuery
     type PickArea = PickArea
     type PickFound = PickFound

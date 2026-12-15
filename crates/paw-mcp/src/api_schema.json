@@ -10637,6 +10637,40 @@
     ],
     "type": "object"
   },
+  "PathMatches": {
+    "description": "What `cmdline_matches_path` asks for: the paths of `query`, between\nthe matches `first` and `last`, each path after `head`.",
+    "properties": {
+      "first": {
+        "items": {
+          "$ref": "#/$defs/PromptMatch"
+        },
+        "type": "array"
+      },
+      "head": {
+        "type": "string"
+      },
+      "last": {
+        "items": {
+          "$ref": "#/$defs/PromptMatch"
+        },
+        "type": "array"
+      },
+      "query": {
+        "$ref": "#/$defs/PathQuery"
+      },
+      "quote": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "query",
+      "head",
+      "quote",
+      "first",
+      "last"
+    ],
+    "type": "object"
+  },
   "PathQuery": {
     "description": "What a completion of a path asks for. `dir` is the folder to read.\n`typed_dir` is the folder as the user typed it (`~/songs/`), which\nstarts each candidate. `stem` is the start of the name. `extensions`\nkeep only the files with those endings (ASCII case ignored), and none\nof them keeps every file.",
     "properties": {

@@ -31,13 +31,23 @@ local type Completer = function(string, ?contracts.CompleteInfo): {Item}
 --- A command, as `paw.command` makes it. `ex` marks a command of Ex,
 --- which takes its text whole after a range, and `items` one that also
 --- works on the matches that `:g` hands it (paw/ex.tl).
+local PATH_COMPLETERS: {string: boolean} = {
+  files = true,
+  audio_files = true,
+  importable = true,
+  exportable = true,
+  projects = true,
+  dirs = true,
+  openable = true,
+}
+
 local record Spec
   name: string
   run: function(Context): Result
   desc: string
   raw: boolean
   complete: contracts.Complete
-  paths: string
+  paths: contracts.PathCompleter
   label: string
   range: boolean
   alias_of: string
@@ -131,6 +141,16 @@ end
 function M.define<C is Context>(name: string, run: function(C): (Result), opts?: M.Options)
   assert(name is string and run is function, "usage: paw.command(name, function, opts)")
   opts = opts or {}
+  if opts.paths ~= nil and not PATH_COMPLETERS[opts.paths] then
+    error(
+      string.format(
+        "command %s: paths = %q is not a path completer (files, audio_files, importable, exportable, projects, dirs, openable)",
+        name,
+        tostring(opts.paths)
+      ),
+      2
+    )
+  end
   specs:put(
     name,
     {

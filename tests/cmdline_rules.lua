@@ -254,3 +254,19 @@ test("typing a path in a folder of 10000 entries allocates under 4 MiB of Lua he
   eq(api.cmdline_text(), "e " .. dir .. "/take-00900.wav", "Tab reaches the first of them")
   keys("<Esc>")
 end)
+
+test("a command that names a path completer that does not exist is refused with the names that do", function()
+  start()
+  for _, name in ipairs({ "openabel", "", "Files" }) do
+    T.fails(
+      function()
+        paw.command("test.paths", function() end, { paths = name })
+      end,
+      'paths = "'
+        .. name
+        .. '" is not a path completer %(files, audio_files, importable, exportable, projects, dirs, openable%)',
+      "paths = " .. name
+    )
+    eq(paw.commands.get("test.paths"), nil, "and the command is not made")
+  end
+end)
