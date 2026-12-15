@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-15T17:33:00Z'
 labels:
   - parity
   - size-M
@@ -14,7 +14,7 @@ labels:
   - views
   - ux
   - blocked-by-plan
-milestone: m-14
+milestone: m-27
 dependencies: []
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
@@ -60,4 +60,8 @@ ordinal: 562000
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): The audio clip view is an editor of the clip kind audio (paw.editor.define, bundle B7) and draws the built-in kind through the API (bundle B6). architecture-plan.md V2.10 m-14. ADR 0018. Unblocked by: B6 and B7.
+
+Owner 2026-12-15: before the API lock (m-27).
+
+Start with a design that fits the clip view and the kernel painter.
 <!-- SECTION:NOTES:END -->
