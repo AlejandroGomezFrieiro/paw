@@ -12,10 +12,6 @@ groma:
       file: crates/paw-engine/src/midi_out.rs
     - scanner: rust
       file: crates/paw-engine/src/alsa.rs
-    - scanner: rust
-      file: crates/paw-engine/src/midi_form.rs
-    - scanner: rust
-      file: crates/paw-engine/src/ump.rs
   group: Audio engine
 description: MIDI from and to hardware and other programs through the ALSA sequencer, and MIDI 2.0 packets.
 ---

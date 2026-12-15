@@ -10,6 +10,7 @@ groma:
       file: crates/paw-engine/src/engine/handle.rs
     - scanner: rust
       file: crates/paw-engine/src/engine/msg.rs
+      symbol: insert_device
     - scanner: rust
       file: crates/paw-engine/src/engine/apply.rs
     - scanner: rust
