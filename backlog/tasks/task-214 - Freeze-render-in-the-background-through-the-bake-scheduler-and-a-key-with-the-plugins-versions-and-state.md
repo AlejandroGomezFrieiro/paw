@@ -6,11 +6,12 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T06:36:00Z'
-updated_date: '2026-11-30T09:37:00Z'
+updated_date: '2026-12-15T06:56:00Z'
 labels:
   - freeze
   - media
   - bundle
+  - agent:builder
 milestone: m-5
 dependencies:
   - TASK-10.1
