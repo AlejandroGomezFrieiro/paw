@@ -3,10 +3,10 @@ id: TASK-791
 title: >-
   The exit bounds its wait for a safety copy in flight, and the panic copy turns
   the generations
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T18:09:00Z'
-updated_date: '2026-12-15T07:51:00Z'
+updated_date: '2026-12-15T08:40:00Z'
 labels:
   - agent:worker
   - safety
@@ -24,8 +24,8 @@ From the review of the safety copy generations (12-13). At the end of a session 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A test with a writer that never ends: the exit ends after the bound and says which copy may be missing
-- [ ] #2 The panic copy keeps the generations of the session (a test)
+- [x] #1 A test with a writer that never ends: the exit ends after the bound and says which copy may be missing
+- [x] #2 The panic copy keeps the generations of the session (a test)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,4 +44,6 @@ From the review of the safety copy generations (12-13). At the end of a session 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15: moved to m-25 as a stability fix (an exit that can hang).
+
+Merged. The exit waits at most EXIT_WAIT (10 s) for a safety copy in flight, then goes on and names the copy that may be missing (test with a writer that never ends and a zero bound, no sleeps). The panic copy publishes as the newest generation of the session copy (panic-<token>.json with no session copy). The doctor copy stays on project_backup (a one-off copy to a file the doctor names). Owner question: is 10 s the right bound?
 <!-- SECTION:NOTES:END -->
