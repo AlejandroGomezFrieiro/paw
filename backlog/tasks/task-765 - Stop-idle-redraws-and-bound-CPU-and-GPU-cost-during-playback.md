@@ -1,10 +1,10 @@
 ---
 id: TASK-765
 title: Stop idle redraws and bound CPU and GPU cost during playback
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-11T21:41:00Z'
+updated_date: '2026-12-15T00:30:00Z'
 labels:
   - agent:builder
   - terminal-first
