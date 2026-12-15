@@ -5,6 +5,10 @@
 ---   local instructions = dofile("bench/profile/counter.lua")
 --- and call `instructions()` for the count so far. layers.lua runs in the
 --- folder of the project (drive.py), so it loads it from its own folder.
+--- With the argument "children", the count also holds the work of each
+--- thread and process that the thread starts after it, when they end:
+---   local instructions = loadfile("bench/profile/counter.lua")("children")
+local scope = ...
 local ffi = require("ffi")
 local bit = require("bit")
 pcall(
@@ -24,7 +28,7 @@ assert(number, "bench/profile/counter.lua: no number of perf_event_open for " ..
 local attr = ffi.new("uint8_t[128]")
 ffi.cast("uint32_t*", attr)[1] = 128
 ffi.cast("uint64_t*", attr)[1] = 1
-ffi.cast("uint64_t*", attr)[5] = bit.lshift(1, 5) + bit.lshift(1, 6)
+ffi.cast("uint64_t*", attr)[5] = bit.lshift(1, 5) + bit.lshift(1, 6) + (scope == "children" and bit.lshift(1, 1) or 0)
 local no = ffi.new("long", -1)
 local fd = tonumber(ffi.C.syscall(number, attr, ffi.new("long", 0), no, no, ffi.new("long", 0)))
 assert(fd >= 0, "perf_event_open failed: kernel.perf_event_paranoid must be 2 or less")

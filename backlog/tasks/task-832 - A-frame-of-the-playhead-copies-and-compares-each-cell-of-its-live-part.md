@@ -1,10 +1,10 @@
 ---
 id: TASK-832
 title: A frame of the playhead copies and compares each cell of its live part
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-15T05:47:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T17:03:00Z'
 labels:
   - agent:builder
   - performance

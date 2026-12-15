@@ -53,8 +53,14 @@ use the time and memory that the compiler needs. The variable
 
 paw compiles any other `init.tl`, one-file `name.tl` or module in `.tl`
 when it loads the file. paw keeps the Lua in `~/.cache/paw/lang`, by the
-contents of the file, so a file compiles one time, and paw loads the
-compiler only when a file is not in the cache.
+contents of the file, so a file compiles one time.
+
+The compiler never runs inside paw. When a file is not in the cache, paw
+starts `paw lang`, a process of its own with the compiler, and waits for
+its answer. The process has at most 1 GiB of data memory and 60 seconds of
+processor time. So the first load of a changed file waits for that
+process, and the memory that the compiler needs goes away with the
+process. A check of the types runs in the same kind of process.
 
 ### The build checks the types, and the loader checks a file alone
 
@@ -352,7 +358,8 @@ The dev shell of the flake has the tools below. Each one uses Teal 0.24.8,
 which is the version in `runtime/lua/tl.lua`, and LuaJIT, as paw does.
 
 `tools/tlcheck.sh` checks the types of all of the Teal files with
-`paw.lang.check`, the compiler in the program. It runs paw on
+`paw.lang.check`, which runs the compiler of the program in its own
+process. It runs paw on
 `tools/tlcheck.lua`. The `teal` check of the flake runs the same check, so
 the two agree: each error and each warning fails,
 for example a local that is not used or a name declared again. For the
@@ -482,7 +489,8 @@ An error in a module in Teal names its `.tl` file. `paw.failure` moves the
 place in a `.tl` file to the end of the message, as it does for a `.lua`
 file.
 
-The compiler of Teal in paw has no declarations of its own, so `paw.lang`
+The compiler of Teal in paw has no declarations of its own, so
+`paw/lang/tool.tl`, the part of `paw lang` that is written in Teal,
 declares the parts that it calls.
 
 ## What the contracts of the kernel found

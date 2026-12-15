@@ -1,10 +1,10 @@
 ---
 id: TASK-622
 title: paw lang is a tool process for user Teal
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-02T19:09:00Z'
-updated_date: '2026-12-15T09:45:00Z'
+updated_date: '2026-12-15T17:32:00Z'
 labels:
   - agent:builder
 milestone: m-24
@@ -23,8 +23,8 @@ ADR 0125 points 2 and 4 (TASK-615): paw lang compile|check, a bare LuaJIT state,
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A user .tl load starts one process, a second load none (a count)
-- [ ] #2 The kernel's Lua state never loads tl (a test)
+- [x] #1 A user .tl load starts one process, a second load none (a count)
+- [x] #2 The kernel's Lua state never loads tl (a test)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -45,4 +45,8 @@ ADR 0125 points 2 and 4 (TASK-615): paw lang compile|check, a bare LuaJIT state,
 12-15: the language question of TASK-617 is settled by accepted ADR 0128 (the shell stays on LuaJIT and Teal; Luau is not adopted now). This ticket can start.
 
 From TASK-621 (merged): the seam is paw.lang.compile: built folders, then the user cache, then spec.compile. This ticket replaces the tl spec's compile, paw.lang.check and paw.lang.build with the tool process. The kernel still loads tl for user .tl files, for paw.lang.check (:checkhealth teal, tests/teal.lua, tools/tlcheck.lua), and in the paw process that runs tools/lang-build.lua at build time.
+
+Report in; flake package built and checked; in the merge queue.
+
+Merged. First load of a changed user .tl file waits median 69.4 ms (59.0 to 81.0, 30 loads); kernel thread 0.20 M instructions; a second load starts no process. Flake package built: 41 compiled files, paw lang check runs. Architecture 06, 07, 08, 11 and ADR 0125 updated. Skill lines (teal 55 and 63, paw-extension 109) go to the owner. Follow-up 838 (m-18).
 <!-- SECTION:NOTES:END -->

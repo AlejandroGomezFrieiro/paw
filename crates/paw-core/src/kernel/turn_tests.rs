@@ -68,6 +68,7 @@ pub(super) fn scratch_opts(home: &tempfile::TempDir) -> KernelOpts {
         clock: Clock::manual(),
         free_pages: || {},
         threads: crate::Threads::FIXED,
+        program: None,
     }
 }
 

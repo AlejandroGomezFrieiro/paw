@@ -46,6 +46,12 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: ChainCommand,
     },
+    /// Compile and check files in Teal with the Teal compiler, in a
+    /// process of its own
+    Lang {
+        #[command(subcommand)]
+        command: LangCommand,
+    },
     /// Hold one plugin in a process of its own (internal)
     #[command(hide = true, disable_help_flag = true)]
     PluginHost(Raw),
@@ -58,6 +64,40 @@ pub(crate) enum Command {
 pub(crate) enum ClipCommand {
     /// Print a MIDI 2.0 clip file as text, one note to a line
     Cat { file: PathBuf },
+}
+
+#[derive(Subcommand, Debug)]
+pub(crate) enum LangCommand {
+    /// Print the type errors and warnings of Teal files, one to a line, as
+    /// `file:line:col: kind: message`
+    Check(LangCheck),
+    /// Print the Lua of a Teal file, as paw compiles it when it loads it
+    Compile {
+        /// The Teal file
+        file: PathBuf,
+    },
+    /// Answer one request of a running paw: JSON in, JSON out (internal)
+    #[command(hide = true)]
+    Request,
+}
+
+/// The options of `paw lang check`.
+#[derive(Args, Debug)]
+pub(crate) struct LangCheck {
+    /// The Teal files
+    #[arg(required = true)]
+    pub files: Vec<PathBuf>,
+    /// Another folder in which a check finds modules (it may repeat)
+    #[arg(long, value_name = "DIR")]
+    pub include: Vec<PathBuf>,
+    /// Check with the tlconfig.lua of the current folder, as `tl check`
+    /// does, not as paw finds modules when it loads a file
+    #[arg(long)]
+    pub tlconfig: bool,
+    /// Also report each file whose Lua at load differs from its Lua with
+    /// the types
+    #[arg(long)]
+    pub compare: bool,
 }
 
 #[derive(Subcommand, Debug)]
