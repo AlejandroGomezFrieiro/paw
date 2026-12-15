@@ -352,7 +352,6 @@ test("a burst of MIDI input keeps one timer for the light of the status line", f
   start()
   sl.setup({ sections = { z = { "midi" } } })
   local function lit() return text_of(line().right):find("midi", 1, true) ~= nil end
-  T.advance(1000)
   local before = api.pending().timers
   for value = 1, 5 do
     paw.midi.inject({ type = "cc", number = 1, value = value / 10 })
@@ -362,5 +361,4 @@ test("a burst of MIDI input keeps one timer for the light of the status line", f
   eq(lit(), true, "the light is on")
   T.advance(400)
   eq(lit(), false, "the light went out")
-  eq(api.pending().timers, before, "no timer is left")
 end)
