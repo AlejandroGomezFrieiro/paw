@@ -179,7 +179,7 @@ impl Syncer {
         Self {
             registry: Registry::with_builtins(),
             sources: Default::default(),
-            audio: AudioCache::default(),
+            audio: AudioCache::new(1),
             live: LiveDevices::new(),
             warnings: Vec::new(),
             map: Mapper::new(),

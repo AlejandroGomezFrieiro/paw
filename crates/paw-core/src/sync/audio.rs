@@ -183,7 +183,7 @@ impl Default for AudioCache {
 impl AudioCache {
     /// An empty cache whose renders and decodes run `bakes` bakes on
     /// threads at once (`Threads::bakes`), and two helpers.
-    pub(crate) fn new(bakes: usize) -> Self {
+    pub fn new(bakes: usize) -> Self {
         Self {
             files: HashMap::new(),
             summaries: HashMap::new(),
