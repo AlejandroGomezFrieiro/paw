@@ -19,7 +19,7 @@ local function cursor_lane()
   local id = cursor.lane_id()
   if not id then
     paw.notify(
-      "the cursor is not on an automation lane: `" .. paw.keymap.human("<leader>aa") .. "` shows the part's lanes",
+      "the cursor is not on an automation lane: `" .. paw.keymap.hint_key("<leader>aa") .. "` shows the part's lanes",
       "warn"
     )
   end
@@ -160,7 +160,7 @@ command("lane.show", function(ctx)
   if not part then return end
   if #api.lane_list(part.id) == 0 and #paw.lanes.clip_lanes(part.id) < 2 then
     return paw.notify(
-      part.name .. " has no automation yet: `" .. paw.keymap.human("<leader>al") .. "` chooses what to automate",
+      part.name .. " has no automation yet: `" .. paw.keymap.hint_key("<leader>al") .. "` chooses what to automate",
       "warn"
     )
   end
@@ -305,7 +305,7 @@ command("lane.state", function(ctx)
   local l = lane:get()
   if l.target ~= "state" then
     return paw.notify(
-      "the cursor is not on a state lane: `" .. paw.keymap.human("<leader>al") .. "` makes one for a device",
+      "the cursor is not on a state lane: `" .. paw.keymap.hint_key("<leader>al") .. "` makes one for a device",
       "warn"
     )
   end

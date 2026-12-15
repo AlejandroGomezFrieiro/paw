@@ -164,7 +164,10 @@ local function under_cursor(full)
       end
       local frozen = paw.freeze_block.describe(c.id)
       if frozen then lines[#lines + 1] = "  " .. frozen end
-      lines[#lines + 1] = { text = "  znn enters it · <Space>zp makes its parts the song's", style = "Dim" }
+      lines[#lines + 1] = {
+        text = "  znn enters it · " .. keymap.hint_key("<leader>zp") .. " makes its parts the song's",
+        style = "Dim",
+      }
     elseif c.kind == "midi" then
       lines[#lines + 1] = string.format("  %d notes%s", c.note_count, lane_words(part.id, c))
       if c.link then lines[#lines + 1] = string.format("  linked: %s, %d clips", c.link, c.link_count) end

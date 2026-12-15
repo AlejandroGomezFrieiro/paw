@@ -270,7 +270,7 @@ function view:render(buf, ctx)
   if not clip then
     paw.ui.titlebar(buf, { name = "Notation", focused = ctx.focused })
     if self.gone then
-      buf:text(2, 2, "The clip shown here is gone: undone or deleted. Ctrl-r brings it back.", "Empty")
+      buf:text(2, 2, "The clip shown here is gone: undone or deleted. <C-r> brings it back.", "Empty")
       return
     end
     local x = 2 + buf:text(2, 2, "No clip open. Put the cursor on a MIDI clip in the arrange view and press", "Empty")

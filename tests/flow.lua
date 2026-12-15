@@ -22,16 +22,22 @@ local start = T.start
 
 -- The keys picker -------------------------------------------------------------
 
-test("keys are written as a person writes them", function()
-  local human = paw.keymap.human
-  eq(human("<A-h>"), "Alt-h", "Alt")
-  eq(human("<leader>at"), "Space at", "the leader")
-  eq(human("<C-w>o"), "Ctrl-w o", "a key after a chord stands apart")
-  eq(human("<C-w><lt>"), "Ctrl-w <", "<lt> is <")
-  eq(human("<CR>"), "Enter", "Enter")
-  eq(human("<S-Tab>"), "Shift-Tab", "Shift")
-  eq(human("gg"), "gg", "plain keys run together")
-  eq(human("<leader><Space>"), "Space Space", "play")
+test("a key has a screen form in Vim notation beside the docs' form that :help finds", function()
+  local rows = {
+    { "<A-h>", "<A-h>", "Alt-h" },
+    { "<M-k>", "<A-k>", "Alt-k" },
+    { "<leader>at", "<Space>at", "Space at" },
+    { "<c-w>o", "<C-w>o", "Ctrl-w o" },
+    { "<C-w><lt>", "<C-w><", "Ctrl-w <" },
+    { "<Enter>", "<CR>", "Enter" },
+    { "<BS>", "<BS>", "Backspace" },
+    { "<S-Tab>", "<S-Tab>", "Shift-Tab" },
+    { "gg", "gg", "gg" },
+    { "<leader><Space>", "<Space><Space>", "Space Space" },
+  }
+  for _, row in ipairs(rows) do
+    eq({ paw.keymap.human(row[1]), paw.keymap.spoken(row[1]) }, { row[2], row[3] }, row[1])
+  end
 end)
 
 test("? opens a picker of the keys of the view, filters as you type, ranks a key first, and Enter runs it", function()
@@ -40,8 +46,8 @@ test("? opens a picker of the keys of the view, filters as you type, ranks a key
   local state = pick.state()
   eq(state and state.title, "Keys · arrange", "the title names the view")
   local text = table.concat(state.matches, "\n")
-  has(text, "Alt-h", "a key of the arrange view, humanised")
-  has(text, "Ctrl-w o", "a global key")
+  has(text, "<A-h>", "a key of the arrange view, in Vim notation")
+  has(text, "<C-w>o", "a global key")
   has(text, "arrange", "a tag says where a key works")
   has(text, "global", "and for global ones")
   has(text, "operator", "operators are marked")
@@ -68,7 +74,7 @@ test(":help all lists every key in one page", function()
   for _, line in ipairs(paw.ui.views:get("help").lines) do
     keys[#keys + 1] = line.key or ""
   end
-  has(table.concat(keys, "\n"), "Ctrl-w o", "with keys humanised")
+  has(table.concat(keys, "\n"), "<C-w>o", "with keys in Vim notation")
   paw.ui.close()
 end)
 
@@ -296,10 +302,10 @@ test("after an error the key line says how to read it, until it is read", functi
   paw.notify("something broke\nwith details", "error")
   local last = screen(120, 30):match("([^\n]*)$")
   has(last, "something broke", "the error itself")
-  has(last, "Space fl or :messages shows it all", "and how to see it whole")
+  has(last, "<Space>fl or :messages shows it all", "and how to see it whole")
   paw.ui.message = nil
   last = screen(120, 30):match("([^\n]*)$")
-  has(last, "Space fl last error", "once it has gone, the key line still says so")
+  has(last, "<Space>fl last error", "once it has gone, the key line still says so")
   paw.cmd("messages")
   local text = screen(120, 30)
   paw.ui.close()

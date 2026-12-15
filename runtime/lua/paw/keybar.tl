@@ -101,18 +101,11 @@ local function set_all(view: string, modes: {string: Line})
   end
 end
 
-local names: {string: string} = {
-  ["<Space>"] = "Space", ["<CR>"] = "Enter", ["<Esc>"] = "Esc", ["<BS>"] = "Bksp", ["<Tab>"] = "Tab", ["<lt>"] = "<"
-}
-
---- A key as a person reads it: `<leader>mm` is `Space mm`, `<C-w>c` is `Ctrl-w c`.
-function M.show(lhs: string): string
-  if lhs:lower():find("leader>", 1, true) then
-    return paw.keymap.human(lhs)
-  end
-  local out = paw.keymap.expand(lhs)
-  out = out:gsub("<C%-(.)>(.*)", "Ctrl-%1 %2"):gsub("%s+$", "")
-  return names[out] or out
+--- A key as the key bar shows it: the keys that run its action now, in
+--- Vim notation (`paw.keymap.hint_key`). `<leader>mm` is `<Space>mm`.
+--- `mode` and `view` say where the key is mapped.
+function M.show(lhs: string, mode?: string, view?: string): string
+  return paw.keymap.hint_key(lhs, {mode = mode as KeymapModule.Mode, view = view})
 end
 
 -- A key's `desc` as the key bar shows it: up to its first `;` `:` or
@@ -136,7 +129,7 @@ end
 --- Nil for a view that takes every key itself and has no line of its own.
 local function line_now(): Line, string
   local view = paw.ui.focused
-  local mode = paw.keymap.mode as string
+  local mode = paw.keymap.shown_mode() as string
   local lines = M.lines[view]
   local name = view
   -- A part of the view whose keys come first (a suggestion showing) has
@@ -159,12 +152,13 @@ local function line_now(): Line, string
     return nil, name .. " " .. mode
   end
   -- A view with a line of its own shows nothing in a mode it gives none
-  -- for; any other view shows the default line in normal mode.
+  -- for, except the motions after an operator; any other view shows the
+  -- default line in normal mode and after an operator.
   local line: Line
   if lines then
-    line = lines[mode] or (mode ~= "n" and {} or nil)
-  elseif mode == "n" then
-    line = M.lines.default.n
+    line = lines[mode] or (mode == "o" and M.lines.default.o) or (mode ~= "n" and {} or nil)
+  elseif mode == "n" or mode == "o" then
+    line = M.lines.default[mode]
   end
   return line, name .. " " .. mode
 end
@@ -172,9 +166,10 @@ end
 --- The entries for what has the keyboard now, as `{ shown key, text }`.
 function M.entries(): {Shown}
   local line = line_now()
+  local mode = paw.keymap.shown_mode() as string
   local out: {Shown} = {}
   for i, entry in ipairs(line and entries_of(line) or {}) do
-    out[i] = {entry[3] or M.show(entry[1]), entry[2]}
+    out[i] = {entry[3] or M.show(entry[1], mode), entry[2]}
   end
   return out
 end
@@ -201,7 +196,7 @@ function M.check(): {string}
   for view, modes in pairs(M.lines) do
     for mode, line in pairs(modes) do
       local mapped: {string: boolean} = {}
-      for _, map in ipairs(paw.keymap.list(mode as KeymapModule.Mode, view ~= "default" and view or nil)) do
+      for _, map in ipairs(paw.keymap.list(mode as KeymapModule.Mode, view ~= "default" and view or paw.ui.focused)) do
         mapped[map.lhs] = true
       end
       for _, entry in ipairs(entries_of(line) or {}) do
@@ -217,10 +212,38 @@ function M.check(): {string}
   return wrong
 end
 
+--- The motions that the line after an operator names first, in this order.
+local first_motions: {string} = {"l", "h", "w", "b", "e", "j", "k", "0", "$"}
+
+--- The line after an operator (`d` waits): the motions of the focused
+--- view that it can take, as one entry, then how to cancel. The count and
+--- the operator show once, in the status line.
+local function motions_line(): {Entry}
+  local mapped: {string: boolean} = {}
+  for _, map in ipairs(paw.keymap.list("o", paw.ui.focused)) do
+    if map.motion then
+      mapped[map.lhs] = true
+    end
+  end
+  local keys: {string} = {}
+  for _, key in ipairs(first_motions) do
+    if mapped[key] then
+      keys[#keys + 1] = paw.keymap.hint_key(key, {mode = "o"})
+    end
+  end
+  local out: {Entry} = {}
+  if #keys > 0 then
+    out[1] = {"", "motions", table.concat(keys, " ")}
+  end
+  out[#out + 1] = {"<Esc>", "cancel"}
+  return out
+end
+
 set_all(
   "default",
   {
     n = {{"<Tab>", "next panel"}, {"<leader>f:", "commands"}, {"?", "keys"}},
+    o = motions_line,
   }
 )
 set_all(

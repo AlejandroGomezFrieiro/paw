@@ -363,7 +363,7 @@ test("an extension's pencil keys and insert keys work, show in the key bar by or
   end
   line = table.concat(line, ", ")
   eq(
-    line:find("Space rest, gz zig, gs staccato, Esc write", 1, true) ~= nil,
+    line:find("<Space> rest, gz zig, gs staccato, <Esc> write", 1, true) ~= nil,
     true,
     "the key bar lists its keys by order, then by key: " .. line
   )

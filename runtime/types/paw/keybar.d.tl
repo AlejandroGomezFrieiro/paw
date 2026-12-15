@@ -14,7 +14,7 @@ local record M
   lines: {string: {string: Line}}
   registry: registry.Registry<Line>
   set: function(view: string, mode: string, entries: Line)
-  show: function(lhs: string): string
+  show: function(lhs: string, mode?: string, view?: string): string
   entries: function(): {Shown}
   stamp: function(): string
   check: function(): {string}

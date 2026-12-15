@@ -3784,12 +3784,12 @@ function M.setup()
     function(ctx: Ctx): Result
       local act = acts[tostring(ctx.args[1] or "")]
       if not act then
-        paw.notify("usage: wincmd h, wincmd s, ... (what follows Ctrl-w)", "warn")
+        paw.notify("usage: wincmd h, wincmd s, ... (what follows <C-w>)", "warn")
         return
       end
       act(ctx)
     end,
-    {desc = "Do what Ctrl-w and a key do: `wincmd l` goes to the window on the right"}
+    {desc = "Do what <C-w> and a key do: `wincmd l` goes to the window on the right"}
   )
 
   local keys: {{string}} = {

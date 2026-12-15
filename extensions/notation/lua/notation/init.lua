@@ -51,7 +51,7 @@ end
 --- Say that there is no clip to act on: why, when it was undone or deleted.
 function view.missing()
   if view.gone then
-    return paw.notify("the clip shown here is gone (undone or deleted): Ctrl-r brings it back", "warn")
+    return paw.notify("the clip shown here is gone (undone or deleted): <C-r> brings it back", "warn")
   end
   paw.notify("no clip open: put the cursor on a MIDI clip in the arrange view and open it", "warn")
 end

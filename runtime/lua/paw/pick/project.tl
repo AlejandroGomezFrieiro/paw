@@ -191,7 +191,7 @@ local help: contracts.PickSource<HelpModule.Tag> = {
 local regions: contracts.PickSource<RegionsModule.Region> = {
   desc = "Go to a region",
   title = "Regions",
-  empty = "No regions. `" .. keymap.human("<leader>rn") .. "` makes one over the selection or the loop.",
+  empty = "No regions. `" .. keymap.hint_key("<leader>rn") .. "` makes one over the selection or the loop.",
   items = function(): {RegionsModule.Region}
     local out: {RegionsModule.Region} = {}
     for _, node in ipairs(paw.regions.walk()) do
@@ -383,7 +383,7 @@ local media: contracts.PickSource<MediaItem> = {
       lines[#lines + 1] = string.format("  %-16s %s", c.name, paw.time.format(c.start))
     end
     lines[#lines + 1] = ""
-    lines[#lines + 1] = {text = "Enter adds it at the cursor; Ctrl-v shows the first clip that plays it", style = "Dim"}
+    lines[#lines + 1] = {text = "<CR> adds it at the cursor; <C-v> shows the first clip that plays it", style = "Dim"}
     return lines
   end,
 }

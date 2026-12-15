@@ -44,6 +44,7 @@ local type CursorModule = require("paw.cursor")
 local type DocumentModule = require("paw.lsp.document")
 local type PickModule = require("paw.pick")
 local type FrontendModule = require("paw.frontend")
+local type KeymapModule = require("paw.keymap")
 
 local type Payload = rpc.Payload
 local type Location = contracts.Location
@@ -69,6 +70,7 @@ end
 
 local record Paw is partial.Paw
   ui: UiModule
+  keymap: KeymapModule
   annotation: AnnotationModule
   state: State
   diagnostic: DiagnosticModule
@@ -535,7 +537,9 @@ local function stack_refusal(id: integer): string
   local c = api.clip_get(id)
   return c.name
     .. ": its modifiers change what it plays, and a fix of a server is about what plays;"
-    .. " render the stack first (<Space>cA), or change the notes by hand"
+    .. " render the stack first ("
+    .. paw.keymap.hint_key("<leader>cA")
+    .. "), or change the notes by hand"
 end
 
 --- Why a server cannot make the changes `changes`, or nil.

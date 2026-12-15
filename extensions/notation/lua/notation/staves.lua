@@ -606,7 +606,7 @@ local function shown_message(F)
       .. (count == 1 and " instrument" or " instruments")
       .. ", editing "
       .. api.part_get(api.clip_get(view.clip_id).part).name
-      .. "; Ctrl-j Ctrl-k ]] [[ move between staves"
+      .. "; <C-j> <C-k> ]] [[ move between staves"
   )
 end
 

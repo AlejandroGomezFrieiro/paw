@@ -501,7 +501,7 @@ paw.command("learn.list", function()
     items[i] = { text = string.format("%d  %-18s → %s", i, M.source_name(b), M.target_name(b)), index = i }
   end
   paw.pick({
-    title = "Controllers (Enter takes one away)",
+    title = "Controllers (<CR> takes one away)",
     items = items,
     on_choose = function(item) paw.commands.run("learn.remove", { item.index }) end,
   })

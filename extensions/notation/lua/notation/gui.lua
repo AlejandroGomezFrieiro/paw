@@ -826,7 +826,7 @@ function view:paint(g, ctx)
       24,
       50,
       "Right click a MIDI clip and choose Open as notation, or put the cursor on one and type "
-        .. paw.keymap.human("<localleader>n")
+        .. paw.keymap.hint_key("<localleader>n")
         .. ".",
       { color = c.text_2 }
     )
@@ -1011,17 +1011,17 @@ function view:menu_items(on_note, at)
   if on_note then
     add("Delete the note", "x", function() self:delete() end)
     add("Delete the chord", "X", function() self:delete_chord() end)
-    add("Sharpen", "Ctrl-a", function() self:inflect(1) end)
-    add("Flatten", "Ctrl-x", function() self:inflect(-1) end)
+    add("Sharpen", "<C-a>", function() self:inflect(1) end)
+    add("Flatten", "<C-x>", function() self:inflect(-1) end)
     add("Respell", "g~", function() self:respell() end)
     items[#items + 1] = "-"
     for _, kind in ipairs({ "staccato", "accent", "tenuto", "marcato" }) do
       add(kind:sub(1, 1):upper() .. kind:sub(2), nil, function() view.marks.toggle_art(kind, self:chord_indices()) end)
     end
     add("Into the other voice", "gV", function() self:toggle_voice() end)
-    add("Triplets on this beat", paw.keymap.human("<localleader>3"), function() self:toggle_tuplet() end)
+    add("Triplets on this beat", paw.keymap.hint_key("<localleader>3"), function() self:toggle_tuplet() end)
   else
-    add("Enter a " .. model.NAMES[self.value] .. " here", "Enter", function()
+    add("Enter a " .. model.NAMES[self.value] .. " here", "<CR>", function()
       if at and at.beat then self:enter_at(at) end
     end)
     add("Rest here", "r", function()

@@ -99,7 +99,7 @@ paw.command("help", function(ctx)
   end
   paw.help.open(topic)
 end, {
-  desc = "The manual: `help` its contents, `help gU` a key, `help :s` a command, `help 'timebind'` an option, `help paw.qf` a module, `help key-rule` a section (Tab completes). `help all` lists every key",
+  desc = "The manual: `help` its contents, `help gU` a key, `help :s` a command, `help 'timebind'` an option, `help paw.qf` a module, `help key-rule` a section (<Tab> completes). `help all` lists every key",
   raw = true,
   complete = function(rest) return paw.help.complete(rest) end,
 })

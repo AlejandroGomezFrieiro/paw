@@ -3159,7 +3159,7 @@ local function bottom_rows()
   return text[height - 1], text[height]:match("^%s*(.-)%s*$")
 end
 
-test("the rows along the bottom show the keys that wait as a whole frame shows them, after each key", function()
+test("the status row shows the keys that wait once, as a whole frame shows them, after each key", function()
   local waits = {
     { { "2j", "" } },
     { { "3k", "" } },
@@ -3181,15 +3181,11 @@ test("the rows along the bottom show the keys that wait as a whole frame shows t
         local status, command = bottom_rows()
         eq(
           { status:find(" " .. shown .. " │", 1, true) ~= nil, command == shown },
-          { shown ~= "", shown ~= "" },
-          what .. ": the keys that wait are " .. (shown ~= "" and shown or "none") .. " on both rows"
+          { shown ~= "", false },
+          what .. ": the keys that wait are " .. (shown ~= "" and shown or "none") .. " on the status row alone"
         )
         if before ~= "" then
-          eq(
-            { status:find(" " .. before .. " │", 1, true), command == before },
-            { nil, false },
-            what .. ": the keys " .. before .. " are gone from both rows"
-          )
+          eq(status:find(" " .. before .. " │", 1, true), nil, what .. ": the keys " .. before .. " are gone")
         end
         before = shown
       end

@@ -375,7 +375,7 @@ test(
     eq(said(), "Duo/Room plays into Duo again", "<leader>tS again takes it away")
     local part = bass()
     keys(":lane.strip<CR>")
-    eq(said(), "the cursor is not on a clip lane: `Space aa` shows the lanes", "a part row")
+    eq(said(), "the cursor is not on a clip lane: `<Space>aa` shows the lanes", "a part row")
     keys("j:lane.strip<CR>")
     eq(
       said(),

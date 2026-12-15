@@ -344,7 +344,7 @@ function M.selection(): {Entry}
     {label = "Loop this stretch", keys = "gl", run = keys("gl")},
     {label = "Mute or unmute", keys = "~", run = keys("~")},
     "-",
-    {label = "Let go", keys = "Esc", run = keys("<Esc>")},
+    {label = "Let go", keys = "<Esc>", run = keys("<Esc>")},
   }
 end
 

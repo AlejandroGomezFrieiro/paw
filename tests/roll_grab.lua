@@ -170,7 +170,7 @@ T.test("grab mode shows the held notes in the title, with their keys in the key 
   for _, entry in ipairs(paw.ui.keybar.entries()) do
     keys[#keys + 1] = entry[1]
   end
-  eq(table.concat(keys, " ", 2), "l h o k <A-k> > Bksp Ctrl-u Enter Esc", "the key bar")
+  eq(table.concat(keys, " ", 2), "l h o k <A-k> > <BS> <C-u> <CR> <Esc>", "the key bar")
   eq(#paw.ui.keybar.check(), 0, "every key it shows is mapped")
   T.keys("<Esc>")
 end)

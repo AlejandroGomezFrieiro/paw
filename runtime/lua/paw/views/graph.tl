@@ -846,7 +846,7 @@ end
 local function crumb(self: Graph, m: Model, item: Item, line: Line): string
   if self.mode then
     local why = self.mode.refused[item.id]
-    return string.format("to %s: %s", item.name, why and ("× " .. why) or "Enter joins")
+    return string.format("to %s: %s", item.name, why and ("× " .. why) or "<CR> joins")
   end
   if line then
     local from = m.items[line.from]
@@ -1192,7 +1192,7 @@ view.surface = function(_: contracts.View, ctx: contracts.SurfaceContext): types
       name = "Graph",
       context = context,
       focused = win ~= nil and win.id == ctx.window,
-      right = view.mode and "Enter joins · Esc cancels" or nil,
+      right = view.mode and "<CR> joins · <Esc> cancels" or nil,
     }
   )
   local pane = view.scope and view.pane and w >= 120

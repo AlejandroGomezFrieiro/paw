@@ -305,7 +305,7 @@ test("exports run in one queue with their progress on the status line; Esc and :
     eq(paw.export.running(), true, "the export runs")
     keys(":export mix.wav<CR>")
     eq(
-      T.screen(140, 10):find("exporting 1/4 Kick.wav %d+%% · Esc cancels") ~= nil,
+      T.screen(140, 10):find("exporting 1/4 Kick.wav %d+%% · <Esc> cancels") ~= nil,
       true,
       "a second export waits in the same queue, and the status line says which file"
     )

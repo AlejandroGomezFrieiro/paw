@@ -373,7 +373,7 @@ paw.command("devices.pin", function(ctx)
   local cur = L.current()
   local win = cur and cur.view == "devices" and cur or L.find(paw.ui.layout, "devices", true)
   if not win then
-    return paw.notify("no devices view on the screen: `" .. paw.keymap.human("<leader>dd") .. "` shows it", "warn")
+    return paw.notify("no devices view on the screen: `" .. paw.keymap.hint_key("<leader>dd") .. "` shows it", "warn")
   end
   local name = ctx.args[1] and table.concat(ctx.args, " ")
   L.within(win, function()

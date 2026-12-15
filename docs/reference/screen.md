@@ -44,6 +44,15 @@ a message replaces it for a time (`paw.opt.message_time`). The line ends
 with the help topic of the view, such as `:help mixer` in the mixer, and `?` lists
 every key. `paw.opt.keybar = false` removes the keys from the line.
 
+The line writes each key as Vim writes it, such as `<Space>mm`, `<C-w>p`,
+`<CR>` and `<BS>`, as the messages and hints do. When you map the action of
+a key to other keys and remove the old key or give it other work, the line
+and the hints show your keys.
+
+After an operator, such as `3d`, the line lists the motions that can
+follow it and `<Esc>` to cancel. The status line shows the count and the
+operator that wait.
+
 An extension sets the keys of its view with
 `paw.ui.keybar.set("myview", "n", { { "<CR>", "open" } })`.
 `paw.ui.keybar.check()` lists each key shown that has no mapping.

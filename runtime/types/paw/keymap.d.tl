@@ -71,6 +71,10 @@ local record Map
   object: TextObject
   action: string
 end
+local record HintOptions
+  mode: Mode
+  view: string
+end
 local type MapTest = function(map: Map): boolean
 local type EachMap = function(map: Map, mode: Mode, scope: string, keys: string)
 local record KeyAll
@@ -107,6 +111,7 @@ local record M
   type Rhs = Rhs
   type KeyAll = KeyAll
   type Hint = Hint
+  type HintOptions = HintOptions
   type ModeChanged = ModeChanged
   type InsertEdge = InsertEdge
   type UserState = UserState
@@ -151,6 +156,7 @@ local record M
   metamethod __call: function(M, lhs: string, rhs: Rhs, opts?: MapOptions)
   expand: function(lhs: string): string
   parse: function(lhs: string): {string}
+  spoken: function(keys: string | {string}): string
   human: function(keys: string | {string}): string
   set: function(lhs: string, rhs: Rhs, opts?: MapOptions)
   group: function(prefix: string, name: string, opts?: MapOptions)
@@ -165,6 +171,7 @@ local record M
   list: function(mode: Mode, view?: string): {Map}
   every: function(): {Map}
   has: function(mode: Mode, map: Map): boolean
+  hint_key: function(lhs: string, opts?: HintOptions): string
   all: function(view: string): {KeyAll}
   set_mode: function(mode: Mode)
   visual_start: function(kind: string)

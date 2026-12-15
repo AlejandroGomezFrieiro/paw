@@ -53,7 +53,7 @@
 {3:   }{44:▌}{3: Master                 }{4:│}
 {3:   }{44:▌}{3:   }{75:▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀}{3:     }{4:│}
 {31: NORMAL·arrange }{3: }{44:■}{2: 1.1.00}{76: │ }{44:0:00.0}{76: │ }{3:120 bpm 4/4}{76: │ }{44:grid 1/4}{3:                                                                                           }{77:● }{78:untitled}{76: │ }{44:step 48k 512}{76: │ }{44:cpu ▁ 0%}{3: }
-{1: }{77:Space Space}{44: play}{76: · }{77:o}{44: part}{76: · }{77:a}{44: device}{76: · }{77:i}{44: insert}{76: · }{77:Enter}{44: open clip}{76: · }{77:Space mm}{44: mixer}{76: · }{77:x}{44: delete}{76: · }{77:u}{44: undo}{76: · }{77:Space f:}{44: commands}{76: · }{77:?}{44: keys}{1:                                    }{44::help arrange-view}{1: }
+{1: }{77:<Space><Space>}{44: play}{76: · }{77:o}{44: part}{76: · }{77:a}{44: device}{76: · }{77:i}{44: insert}{76: · }{77:<CR>}{44: open clip}{76: · }{77:<Space>mm}{44: mixer}{76: · }{77:x}{44: delete}{76: · }{77:u}{44: undo}{76: · }{77:<Space>f:}{44: commands}{76: · }{77:?}{44: keys}{1:                                }{44::help arrange-view}{1: }
 --
 0: fg=#c9ced8 bg=#101216
 1: fg=#565d6d bg=#16191f

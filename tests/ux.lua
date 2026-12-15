@@ -48,14 +48,14 @@ test("the welcome page and the empty roll name the right keys", function()
   start()
   local lines = screen()
   eq(
-    lines:find("i Enter%s+enter notes") ~= nil,
+    lines:find("i<CR>%s+enter notes") ~= nil,
     true,
-    "`i` `Enter` enters notes (`I` in the arrange view chooses the input)"
+    "`i` `<CR>` enters notes (`I` in the arrange view chooses the input)"
   )
   paw.ui.show("pianoroll")
   local text = screen(140, 44)
-  local at = text:find("press Enter", 1, true)
-  eq(at ~= nil, true, "the roll asks for Enter after a space: " .. (text:match("press%S*") or "nothing"))
+  local at = text:find("press <CR>", 1, true)
+  eq(at ~= nil, true, "the roll asks for <CR> after a space: " .. (text:match("press%S*") or "nothing"))
   paw.ui.hide("pianoroll")
 end)
 

@@ -166,7 +166,7 @@ end
 tb.kind("parts", {
   title = function() return "Parts" end,
   keywords = { vol = true, pan = true, out = true, ["in"] = true, color = true, group = true },
-  hint = "edit the parts and `:w` · `dd` deletes, `yyp` copies one with its devices, `cw` renames, Ctrl-a on a number, Enter its devices",
+  hint = "edit the parts and `:w` · `dd` deletes, `yyp` copies one with its devices, `cw` renames, <C-a> on a number, <CR> its devices",
   style = function(cell, i)
     if i == 1 then return "PartName" end
     if cell:match("^[MSR%-]+$") and #cell <= 3 then
@@ -462,7 +462,7 @@ local function send_text(f) return quote(f.from) .. " " .. arrow() .. " " .. quo
 tb.kind("sends", {
   title = function() return "Sends" end,
   keywords = {},
-  hint = "edit the sends and `:w` · `yyp` and change the target to add one, `dd` removes, Ctrl-a and Ctrl-x on the level",
+  hint = "edit the sends and `:w` · `yyp` and change the target to add one, `dd` removes, <C-a> and <C-x> on the level",
   style = function(cell, i)
     if i == 1 then return "PartName" end
     if cell:match("^→") or cell:match("^%->") then return "PartRoute" end

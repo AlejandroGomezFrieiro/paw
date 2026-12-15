@@ -930,7 +930,7 @@ local marks_of_state: {string: string} = { loading = "… reading ", failed = "�
 --- The top of the preview pane in a picker that can be heard: what plays,
 --- and a sound file's outline with the place it has got to.
 local function hearing_lines(p: Picker, width: integer): {Line}
-  if not hearing_on(p) then return { { text = "♪ off · Ctrl-Space hears", style = "Dim" }, { text = "" } } end
+  if not hearing_on(p) then return { { text = "♪ off · <C-Space> hears", style = "Dim" }, { text = "" } } end
   local lines: {Line} = {}
   local now = paw.audition.state()
   local h = p.hearing
@@ -1022,33 +1022,33 @@ paw.ui.view("pick", view)
 -- keys themselves are not mapped: the picker takes every key).
 local keybar = paw.ui.keybar
 keybar.set("pick", "n", function(): {{string}}
-  local out: {{string}} = { { "", active and active.spec.choose or "choose", "Enter" } }
+  local out: {{string}} = { { "", active and active.spec.choose or "choose", "<CR>" } }
   local keys: {{string}} = {}
   for key, a in pairs(active and active.spec.actions or {}) do
     if a is contracts.PickAction<Item> and a.desc then keys[#keys + 1] = { "", a.desc, keybar.show(key) } end
   end
   table.sort(keys, function(a: {string}, b: {string}): boolean return a[3] < b[3] end)
   for _, entry in ipairs(keys) do out[#out + 1] = entry end
-  out[#out + 1] = { "", "close", "Esc" }
+  out[#out + 1] = { "", "close", "<Esc>" }
   return out
 end)
 
 local function footer_of(p: Picker): string
   local spec = p.spec
-  local parts = { "Enter choose", "Esc cancel", "C-n/C-p move" }
-  if p.multi then parts[#parts + 1] = "Tab mark" end
-  if spec.audition then parts[#parts + 1] = "C-Space hear" end
+  local parts = { "<CR> choose", "<Esc> cancel", "<C-n>/<C-p> move" }
+  if p.multi then parts[#parts + 1] = "<Tab> mark" end
+  if spec.audition then parts[#parts + 1] = "<C-Space> hear" end
   local keys: {string} = {}
   for key, a in pairs(spec.actions or {}) do
-    if a is contracts.PickAction<Item> and a.desc then keys[#keys + 1] = key:gsub("^<(.*)>$", "%1") .. " " .. a.desc end
+    if a is contracts.PickAction<Item> and a.desc then keys[#keys + 1] = key .. " " .. a.desc end
   end
   table.sort(keys)
   for _, k in ipairs(keys) do parts[#parts + 1] = k end
   -- Then the keys every picker has that this one can use.
-  if can_open(p) and not (spec.actions and spec.actions["<C-v>"]) then parts[#parts + 1] = "C-v/C-x/C-t split/tab" end
-  if not (spec.actions and spec.actions["<C-q>"]) then parts[#parts + 1] = "C-q quickfix" end
-  if spec.delete then parts[#parts + 1] = "A-d delete" end
-  if not spec.rank then parts[#parts + 1] = "C-r mode" end
+  if can_open(p) and not (spec.actions and spec.actions["<C-v>"]) then parts[#parts + 1] = "<C-v>/<C-x>/<C-t> split/tab" end
+  if not (spec.actions and spec.actions["<C-q>"]) then parts[#parts + 1] = "<C-q> quickfix" end
+  if spec.delete then parts[#parts + 1] = "<A-d> delete" end
+  if not spec.rank then parts[#parts + 1] = "<C-r> mode" end
   return table.concat(parts, "  ")
 end
 

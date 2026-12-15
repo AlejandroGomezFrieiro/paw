@@ -21,4 +21,4 @@ VCAs ─────────────────────────
 
 
  NORMAL·graph  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
- Tab next panel · Space f: commands · ? keys                   :help graph-view
+ <Tab> next panel · <Space>f: commands · ? keys                :help graph-view

@@ -473,7 +473,7 @@ local function type_lyrics()
     {
       prompt = "lyric: ",
       label = "Type lyrics",
-      ghost = "Tab: the next note · Enter: done · Esc: drop this one",
+      ghost = "<Tab>: the next note · <CR>: done · <Esc>: drop this one",
       on_key = function(key: string, text: string): boolean | string
         if key ~= "<Tab>" then
           return nil

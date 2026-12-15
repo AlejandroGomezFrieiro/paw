@@ -223,10 +223,10 @@ test(
       audition = function(item) return "hearing " .. item end,
     })
     local function pane() return table.concat(api.ui_snapshot(120, 30), "\n") end
-    eq(pane():find("off · Ctrl-Space hears", 1, true) ~= nil, true, "off to begin with")
+    eq(pane():find("off · <C-Space> hears", 1, true) ~= nil, true, "off to begin with")
     paw.keymap.feed("<C-Space>")
     local text = pane()
-    eq(text:find("off · Ctrl-Space hears", 1, true), nil, "on at once")
+    eq(text:find("off · <C-Space> hears", 1, true), nil, "on at once")
     eq(text:find("…", 1, true) ~= nil, true, "waiting to hear")
     advance(paw.opt.audition_delay + 200)
     text = pane()

@@ -1,0 +1,2 @@
+ PENDING·arrange  ■ 1.1.00 │ 120 bpm 4/4                        3d │ ● untitled
+ l h w b e j k 0 $ motions · <Esc> cancel                    :help arrange-view

@@ -271,7 +271,7 @@ pmap("s", "vinput.source", "Choose the source")
 pmap("t", "vinput.part", "A part that takes the input")
 pmap("ga", "vinput.gain", "Take the gain the tracker asked for")
 -- Escape stays, as in every view; `<C-w>p` goes back to the window before.
-pmap("<Esc>", function() paw.keymap.escape_hint() end, "Stay in the panel (Ctrl-w p leaves)", { repeatable = false })
+pmap("<Esc>", function() paw.keymap.escape_hint() end, "Stay in the panel (<C-w>p leaves)", { repeatable = false })
 -- Escape ends a take first, as in every view. The next one leaves.
 paw.keymap.classic("<Esc>", function()
   if not paw.keymap.escape_ends() then paw.layout.back() end

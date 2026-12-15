@@ -193,7 +193,7 @@ local function draw_foot(g, width, height)
     g:text(
       12,
       y + 6,
-      "click a state to go there   j k move   Enter go   u Ctrl-r undo redo   a mark A   b A/B   n name   c checkpoint   d diff   q close",
+      "click a state to go there   j k move   <CR> go   u <C-r> undo redo   a mark A   b A/B   n name   c checkpoint   d diff   q close",
       { color = c.text_3, size = 11, width = width - 24 }
     )
   end

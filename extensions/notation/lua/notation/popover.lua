@@ -484,7 +484,7 @@ P.define({
   command = "notation.apply-marks",
   prompt = "apply marks ",
   label = "Apply the marks to the notes",
-  hint = "Enter: the notes play as the dynamics and articulations say",
+  hint = "<CR>: the notes play as the dynamics and articulations say",
   empty = true,
   at_once = true,
 })

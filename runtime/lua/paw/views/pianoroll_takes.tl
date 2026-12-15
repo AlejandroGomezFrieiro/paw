@@ -187,7 +187,7 @@ local function notice(first: Portion, width: integer, lines: integer): types.Rol
   local entry = takes.list[takes.active]
   local said = {
     made_by(entry.provenance) .. " It is kept, not edited.",
-    paw.keymap.human("<localleader>s") .. " goes to its source. :lane.render makes a source take of it.",
+    paw.keymap.hint_key("<localleader>s") .. " goes to its source. :lane.render makes a source take of it.",
   }
   for i, line in ipairs(said) do
     said[i] = util.fit(line, width - 1)
@@ -365,7 +365,7 @@ local function comp_here()
   local take = view.ghost_take
   if not take then
     return paw.notify(
-      paw.keymap.human("<localleader>t") .. " first: choose the take to comp from, which shows as ghosts", "warn"
+      paw.keymap.hint_key("<localleader>t") .. " first: choose the take to comp from, which shows as ghosts", "warn"
     )
   end
   local from, to: number, number
@@ -395,7 +395,7 @@ local function to_source()
   if not made then
     return paw.notify(
       "the clip plays a source take: "
-        .. paw.keymap.human("<localleader>s")
+        .. paw.keymap.hint_key("<localleader>s")
         .. " goes to the source of a derived take",
       "warn"
     )

@@ -822,7 +822,7 @@ nmap(
   "<Esc>",
   function()
     keymap.escape_hint(
-      keymap.human("<localleader>n") .. " goes back to the window before, :q or ZZ closes the notation"
+      keymap.hint_key("<localleader>n") .. " goes back to the window before, :q or ZZ closes the notation"
     )
   end,
   "Stay in the view (,n leaves)",
@@ -1461,7 +1461,7 @@ do
       local finish = P.paste(keymap.getreg(ctx.char), true, 1)
       if finish then view:set(nil, finish) end
     end),
-    { view = "notation", mode = "i", char = true, desc = "Paste a register at the cursor and step past it: Ctrl-r a" }
+    { view = "notation", mode = "i", char = true, desc = "Paste a register at the cursor and step past it: <C-r>a" }
   )
   imap("<C-t>", function()
     local tp = view:entry_tuplet()
@@ -1535,7 +1535,7 @@ if paw.ui.keybar then
   paw.ui.keybar.set("notation", "i", {
     { "c", "C..B", "a-g" },
     { "C", "chord", "A-G" },
-    { "<A-3>", "+3rd", "Alt-2…8" },
+    { "<A-3>", "+3rd", "<A-2>…<A-8>" },
     { "5", "value", "2-7" },
     { ".", "dot" },
     { "t", "triplets" },

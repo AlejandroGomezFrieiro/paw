@@ -1871,7 +1871,7 @@ local function draw_empty(buf: Buf, ctx: contracts.RenderContext)
   buf:text(2, 2, "No clip open.", "Empty")
   local lead = "Put the cursor on a MIDI clip in the arrange view and press "
   buf:text(2, 3, lead, "Empty")
-  buf:text(2 + #lead, 3, "Enter", "EmptyKey")
+  buf:text(2 + #lead, 3, "<CR>", "EmptyKey")
 end
 
 --- Lines of text in the middle of the area `x, y, w, h` of `buf`, cut to

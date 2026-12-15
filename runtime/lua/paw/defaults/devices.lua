@@ -37,7 +37,7 @@ command("device.add", function(ctx)
     paw.fx.add(part, kind)
   end
   if ctx.args[1] then return add(table.concat(ctx.args, " ")) end
-  paw.notify(#paw.device_types() .. " devices. Type part of a name and press Tab; `:devices` lists them all.")
+  paw.notify(#paw.device_types() .. " devices. Type part of a name and press <Tab>; `:devices` lists them all.")
   paw.ui.input({ prompt = "Add device: ", complete = device_kinds, history = "device" }, add)
 end, { desc = "Add a device to the part: `device.add delay`, `device.add dragonfly hall`", complete = { "devices" } })
 command("midi.inputs", function()

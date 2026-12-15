@@ -1850,7 +1850,7 @@ function M.suggest(dir: integer)
   local pitches = s.list[s.at]
   M.chord(pitches)
   session.suggest = s
-  paw.notify(string.format("%d/%d %s · Enter takes it, Ctrl-e puts back", s.at, #s.list, s.names[s.at]))
+  paw.notify(string.format("%d/%d %s · <CR> takes it, <C-e> puts back", s.at, #s.list, s.names[s.at]))
   audition()
 end
 
@@ -2396,7 +2396,7 @@ function M.toggle_step()
   stepin.refresh()
   if session.step then
     if not stepin.ask_input(part_here()) then
-      paw.notify("step input: play notes on the MIDI keyboard, Esc writes them")
+      paw.notify("step input: play notes on the MIDI keyboard, <Esc> writes them")
     end
   else
     paw.notify("step input off: drawing")
@@ -2762,10 +2762,10 @@ end
 function M.status(): string
   if M.stepping() then
     sync()
-    return step_label() .. " · I draws · Esc writes"
+    return step_label() .. " · I draws · <Esc> writes"
   end
   if not M.active() then
-    return string.format("insert mode · step %g · Esc to stop", roll():step_length())
+    return string.format("insert mode · step %g · <Esc> to stop", roll():step_length())
   end
   if session.grab then
     sync()
@@ -2779,7 +2779,7 @@ function M.status(): string
     .. M.describe()
     .. " · l h move the "
     .. session.edge
-    .. " · o the other edge · Enter next · Esc writes"
+    .. " · o the other edge · <CR> next · <Esc> writes"
 end
 
 --- The notes that you drew and kept, as "60@1+0.5 64@1+0.5" in the beats of
