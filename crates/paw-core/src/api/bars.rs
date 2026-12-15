@@ -428,9 +428,9 @@ functions! {
         let reactor = Reactor::new(&sh, lua);
         sh.screen.driven.set(true);
         reactor.whole_frame();
-        let before = sh.calls.get();
+        let before = sh.kernel_calls();
         reactor.tick_frames(count);
         sh.screen.driven.set(false);
-        Ok(sh.calls.get().since(before))
+        Ok(sh.kernel_calls().since(before))
     }
 }

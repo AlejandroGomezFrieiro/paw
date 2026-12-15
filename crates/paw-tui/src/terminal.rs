@@ -271,8 +271,8 @@ type Pen = (Color, Color, u8);
 /// advance by another width than paw counts, the style changed by `pen` from the last one. `written` marks
 /// each cell written, when it is not empty. `rows` gives the rows to
 /// compare, one flag for each row: a cell of another row is as `shown` has
-/// it. Without `rows`, each row is compared. Returns how many cells were
-/// compared.
+/// it. Without `rows`, each row is compared. Each cell is written in the
+/// form that `grid.twins` gives it. Returns how many cells were compared.
 fn write_cells(
     out: &mut Vec<u8>,
     shown: Option<&Grid>,
@@ -304,6 +304,7 @@ fn write_cells(
             if at != Some((x, y)) {
                 queue!(out, cursor::MoveTo(x, y)).expect("writing to memory");
             }
+            let cell = grid.twins.shown(*cell);
             let now = (cell.fg, cell.bg, cell.attrs);
             if style != Some(now) {
                 pen(out, style, now);

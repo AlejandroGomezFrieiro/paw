@@ -6,7 +6,9 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 pub use paw_scene::cells::{BOLD, Cell, Color, DIM, ITALIC, REVERSE, Rect, STRIKE, Style, UNDERLINE, rgb, visible};
 pub(crate) use paw_scene::cells::Run;
@@ -231,6 +233,42 @@ impl Rows {
     }
 }
 
+/// The color that the text of a cell takes where it has the color of its
+/// background, by the index of that color: where colors are few, a group
+/// that sets only its text color can land on the background of another
+/// group ([`crate::colour_depth::ColourDepth::twin`]). A frontend gives
+/// each cell this form as it shows it, so a frame does no pass over its
+/// cells. Empty where each color shows. Two grids are equal whatever twins
+/// they keep: the cells are the same.
+#[derive(Clone, Debug, Default)]
+pub struct Twins(Option<Arc<[Option<u8>; 256]>>);
+
+impl PartialEq for Twins {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Twins {
+    /// The twin of each index, none for an index that the depth does not
+    /// show.
+    pub fn new(table: [Option<u8>; 256]) -> Self {
+        Self(Some(Arc::new(table)))
+    }
+
+    /// `cell` as a terminal shows it: text on its own color takes the
+    /// twin of that color.
+    pub fn shown(&self, cell: Cell) -> Cell {
+        let Some(table) = &self.0 else { return cell };
+        match (cell.fg, cell.bg) {
+            (Color::Indexed(fg), Color::Indexed(bg)) if fg == bg && !matches!(cell.ch, ' ' | '\0') => {
+                table[usize::from(fg)].map_or(cell, |other| Cell { fg: Color::Indexed(other), ..cell })
+            }
+            _ => cell,
+        }
+    }
+}
+
 #[derive(Clone, Default, PartialEq)]
 pub struct Grid {
     pub width: u16,
@@ -259,6 +297,8 @@ pub struct Grid {
     spare: Spare,
     /// The number of the whole frame drawn in the grid last.
     pub whole: WholeFrame,
+    /// The form that a terminal gives text on its own color.
+    pub twins: Twins,
 }
 
 /// The number of a whole frame (`Screen::whole_frames`), which tells what
@@ -336,6 +376,7 @@ impl Grid {
             live_changed: false,
             spare: Spare::default(),
             whole: WholeFrame::default(),
+            twins: Twins::default(),
         }
     }
 
@@ -388,6 +429,7 @@ impl Grid {
                 shown.cells.copy_from_slice(&self.cells);
                 shown.mouse_off = self.mouse_off;
                 shown.strips.clone_from(&self.strips);
+                shown.twins.clone_from(&self.twins);
             }
             _ => {
                 *into = Some(Grid {
@@ -396,6 +438,7 @@ impl Grid {
                     cells: self.cells.clone(),
                     mouse_off: self.mouse_off,
                     strips: self.strips.clone(),
+                    twins: self.twins.clone(),
                     ..Grid::default()
                 });
             }
@@ -411,6 +454,7 @@ impl Grid {
                 self.copy_rows(rows, shown);
                 shown.mouse_off = self.mouse_off;
                 shown.strips.clone_from(&self.strips);
+                shown.twins.clone_from(&self.twins);
                 true
             }
             _ => {
@@ -797,22 +841,6 @@ impl Grid {
         paw_scene::cells::write_fill(&mut self.cells, self.width, clip, area, ch, style, |x, y| cover(strips, x, y))
     }
 
-    /// Give each character whose color is the color of its background the
-    /// color that `twin` gives for that index, so that it shows. A group
-    /// that sets only its text color can land on the background of
-    /// another group where colors are few.
-    pub(crate) fn part_text_from_background(&mut self, twin: impl Fn(u8) -> Option<u8>) {
-        for cell in &mut self.cells {
-            if let (Color::Indexed(fg), Color::Indexed(bg)) = (cell.fg, cell.bg)
-                && fg == bg
-                && !matches!(cell.ch, ' ' | '\0')
-                && let Some(other) = twin(fg)
-            {
-                cell.fg = Color::Indexed(other);
-            }
-        }
-    }
-
     /// The grid as rows of runs of one style each, with the terminal's own
     /// colours given as `fg` and `bg`.
     pub fn runs(&self, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> Vec<Vec<Run>> {
@@ -856,6 +884,14 @@ pub(crate) struct Highlights {
     /// cells drawn from the groups keeps it, and draws again when it
     /// changed.
     revision: u64,
+    /// The style of each group that [`Highlights::get`] made since the
+    /// groups last changed: for the terminal, then in 24-bit colour. A
+    /// frame reads the same groups again and again, and the terminal's
+    /// form of a color costs a search.
+    made: [RefCell<HashMap<String, Style>>; 2],
+    /// How many styles [`Highlights::get`] made from the groups, and did
+    /// not find in `made`.
+    made_count: std::cell::Cell<u64>,
 }
 
 /// The number of a highlight group (`Highlights::id`).
@@ -881,8 +917,7 @@ impl Highlights {
             Some(cue) => self.cues.insert(name.to_string(), cue),
             None => self.cues.remove(name),
         };
-        self.resolve();
-        self.revision += 1;
+        self.changed();
     }
 
     /// Show the terminal the groups with the colors of `depth`, on a
@@ -891,8 +926,7 @@ impl Highlights {
     pub(crate) fn set_depth(&mut self, depth: Depth, sixteen: Option<[colour_depth::Rgb; 16]>, bright_backgrounds: bool) {
         self.depth.set(depth, sixteen);
         self.depth.set_bright_backgrounds(bright_backgrounds);
-        self.resolve();
-        self.revision += 1;
+        self.changed();
     }
 
     /// The depth that the terminal's forms of the groups have.
@@ -904,15 +938,13 @@ impl Highlights {
     /// member of its set has (`ColourDepth::keep_apart`).
     pub(crate) fn keep_apart(&mut self, sets: &[Vec<colour_depth::Rgb>]) {
         self.depth.keep_apart(sets);
-        self.resolve();
-        self.revision += 1;
+        self.changed();
     }
 
     /// Set a group's 24-bit form beside the one the terminal is shown.
     pub(crate) fn set_full(&mut self, name: &str, highlight: Highlight) {
         self.full.insert(name.to_string(), highlight);
-        self.resolve();
-        self.revision += 1;
+        self.changed();
     }
 
     /// The number of the group `name`, the same for as long as paw runs. A
@@ -939,6 +971,16 @@ impl Highlights {
         self.resolved[usize::from(self.full_colour)].get(id.0 as usize).copied()
     }
 
+    /// A group, the depth or the colors that stay apart changed: make the
+    /// style of each number again, and forget each style made by name.
+    fn changed(&mut self) {
+        self.resolve();
+        self.revision += 1;
+        for made in &mut self.made {
+            made.get_mut().clear();
+        }
+    }
+
     /// Make the style of each number again, after a change of a group.
     fn resolve(&mut self) {
         for full in [false, true] {
@@ -961,7 +1003,21 @@ impl Highlights {
 
     /// The style of a group, following links. Unknown groups have no effect.
     pub(crate) fn get(&self, name: &str) -> Style {
-        self.shown(self.full_colour, name)
+        let made = &self.made[usize::from(self.full_colour)];
+        if let Some(style) = made.borrow().get(name) {
+            return *style;
+        }
+        let style = self.shown(self.full_colour, name);
+        made.borrow_mut().insert(name.to_string(), style);
+        self.made_count.set(self.made_count.get() + 1);
+        style
+    }
+
+    /// How many styles [`Highlights::get`] made from the groups since paw
+    /// started: a read of a group that did not change since its last read
+    /// makes none.
+    pub(crate) fn made_count(&self) -> u64 {
+        self.made_count.get()
     }
 
     /// The style of a group for a window (`full`) or for the terminal,

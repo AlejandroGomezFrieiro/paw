@@ -348,6 +348,21 @@ for _, name in ipairs({ "arrange", "mixer" }) do
   )
 end
 
+test(
+  "frames: while the song plays at 256 colors, a frame of the playhead and the meters makes no style again",
+  function()
+    view_screen("arrange")
+    paw.opt.termcolors = 256
+    play_settled()
+    local calls = api.ui_ticks(30)
+    eq(
+      { calls.render, calls.styles_made },
+      { 0, 0 },
+      "no whole frame, and each style of a group is the one made before"
+    )
+  end
+)
+
 for _, case in ipairs({
   { from = "nofollow", to = "follow", scrolls = true },
   { from = "follow", to = "nofollow", scrolls = false },

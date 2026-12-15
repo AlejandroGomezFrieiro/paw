@@ -21,6 +21,8 @@ use std::sync::LazyLock;
 
 use paw_scene::cells::{Color, Style, rgb};
 
+use crate::grid::Twins;
+
 /// A color by its channels.
 pub(crate) type Rgb = (u8, u8, u8);
 
@@ -186,6 +188,9 @@ pub(crate) struct ColourDepth {
     /// The result of each search of the nearest color. Cleared when the
     /// choices change (`set`).
     found: RefCell<HashMap<Search, u8>>,
+    /// The twin of each index ([`ColourDepth::twin`]), made again when the
+    /// choices change (`set`).
+    twins: Twins,
 }
 
 impl Default for ColourDepth {
@@ -198,7 +203,7 @@ impl ColourDepth {
     /// The depth `depth` on a terminal whose 16 colors are `sixteen`, when
     /// it said them.
     pub(crate) fn new(depth: Depth, sixteen: Option<[Rgb; 16]>) -> ColourDepth {
-        let mut out = ColourDepth { depth, sixteen: Vec::new(), sixteen_rgb: *XTERM_SIXTEEN, bright_backgrounds: true, apart: HashMap::new(), found: RefCell::default() };
+        let mut out = ColourDepth { depth, sixteen: Vec::new(), sixteen_rgb: *XTERM_SIXTEEN, bright_backgrounds: true, apart: HashMap::new(), found: RefCell::default(), twins: Twins::default() };
         out.set(depth, sixteen);
         out
     }
@@ -211,6 +216,13 @@ impl ColourDepth {
         self.sixteen_rgb = colours;
         self.depth = depth;
         self.found.get_mut().clear();
+        self.twins = if self.has_twins() { Twins::new(std::array::from_fn(|index| u8::try_from(index).ok().and_then(|index| self.twin(index)))) } else { Twins::default() };
+    }
+
+    /// The twin of each index, for a frontend to show text on its own
+    /// color ([`crate::grid::Twins`]).
+    pub(crate) fn twins(&self) -> &Twins {
+        &self.twins
     }
 
     /// Let a background at 16 colors take the bright colors 8 to 15, or
@@ -250,6 +262,12 @@ impl ColourDepth {
             _ => None,
         };
         Style { fg: shown.fg.map(|c| self.shown(c, Choices::Sixteen(16), avoid)), bg, ..shown }
+    }
+
+    /// Whether text can land on its own color at this depth, and
+    /// [`ColourDepth::twin`] gives it another.
+    fn has_twins(&self) -> bool {
+        matches!(self.depth, Depth::Ansi256 | Depth::Ansi16)
     }
 
     /// The color for text of the color `index` on a background of the same

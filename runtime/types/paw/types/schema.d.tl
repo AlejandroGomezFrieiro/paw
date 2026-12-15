@@ -1562,6 +1562,7 @@ local record schema
     seat_open: integer
     startup: integer
     status: integer
+    styles_made: integer
     surface: integer
     timer: integer
     zoom_reads: integer

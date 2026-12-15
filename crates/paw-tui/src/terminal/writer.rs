@@ -579,6 +579,22 @@ mod tests {
     }
 
     #[test]
+    fn text_on_its_own_color_is_written_in_the_twin_of_that_color() {
+        let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((2, 1))) };
+        let mut painter = Painter::new(tty.clone(), (2, 1), false, false, None);
+        let mut grid = filled(2, 1, 'a');
+        let hidden = paw_core::grid::Color::Indexed(100);
+        grid.cells[0].fg = hidden;
+        grid.cells[0].bg = hidden;
+        let mut table = [None; 256];
+        table[100] = Some(101);
+        grid.twins = paw_core::grid::Twins::new(table);
+        painter.paint(&grid, &[], None).expect("a frame");
+        let written = tty.take();
+        assert!(written.contains("38;5;101;48;5;100m"), "the text in 101 on its background of 100: {written:?}");
+    }
+
+    #[test]
     fn rows_written_in_frames_that_were_skipped_are_still_written() {
         let (started, starts) = channel();
         let (opener, gate) = channel();

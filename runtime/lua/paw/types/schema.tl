@@ -2235,6 +2235,10 @@ local record schema
     startup: integer
     --- The segments of the status row that Lua gives again at an interval, when they are due in a frame.
     status: integer
+    --- The styles of highlight groups that the kernel made from
+    --- the groups: a group read again with no change between
+    --- takes the style made before.
+    styles_made: integer
     --- The maker of a view that shows a surface, for a window that needs a new one.
     surface: integer
     --- A timer of Lua that fired.
