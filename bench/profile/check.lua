@@ -5,7 +5,7 @@
 --- thread (perf_event_open), so the load of the machine changes it little.
 --- The check runs in the tool process of the Teal compiler (`paw lang`),
 --- so the count is the work of the kernel thread only: the request, the
---- start of the process and the wait. bench/profile/teal_load.sh counts
+--- start of the process and the wait. bench/profile/teal_load.lua counts
 --- the tool process.
 ---   tests/tools/run.sh --clean --no-plugins -l bench/profile/check.lua [file]
 --- Prints one JSON line.
