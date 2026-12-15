@@ -5,6 +5,7 @@
 local api = require("paw.api")
 local events = require("paw.events")
 local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 local options = require("paw.options")
 local util = require("paw.util")
 local registry = require("paw.registry")
@@ -633,6 +634,55 @@ local function item(text: string, desc?: string): Item
   return {text = text, desc = desc}
 end
 
+local function starts(text: string, stem: string): boolean
+  return text:sub(1, #stem):lower() == stem:lower()
+end
+
+--- The entries of the folder that path completion read last: `dir`, the
+--- time of its last change, the `stem` that the read kept, and the
+--- entries whose names start with it. A path is typed one key at a time,
+--- and one read of a folder of many thousand entries costs tens of ms.
+--- So a longer stem in the same folder, while the folder does not
+--- change, filters these entries again and does not read the folder.
+local record Listed
+  dir: string
+  mtime: number
+  stem: string
+  entries: {types.DirEntry}
+end
+local listed: Listed
+
+--- The time of the last change of the folder `dir`, or nil.
+local function changed_at(dir: string): number
+  local stat = api.fs_stat(dir)
+  return stat and stat.mtime
+end
+
+--- Whether `listed` holds every entry of `dir` that starts with `stem`:
+--- the same folder, not changed since (`mtime`), and a stem that only grew.
+local function listed_holds(dir: string, mtime: number, stem: string): boolean
+  return listed ~= nil and listed.dir == dir and mtime ~= nil and listed.mtime == mtime and starts(stem, listed.stem)
+end
+
+--- The entries of `dir` whose names start with `stem`, as `api.read_dir`
+--- gives them: from `listed` when it holds them, else read again.
+local function entries_of(dir: string, stem: string): {types.DirEntry}
+  local mtime = changed_at(dir)
+  if listed_holds(dir, mtime, stem) then
+    local kept: {types.DirEntry} = {}
+    for _, entry in ipairs(listed.entries) do
+      if starts(entry.name, stem) then
+        kept[#kept + 1] = entry
+      end
+    end
+    listed = {dir = dir, mtime = mtime, stem = stem, entries = kept}
+    return kept
+  end
+  local ok, entries = pcall(api.read_dir, dir, stem)
+  listed = ok and {dir = dir, mtime = mtime, stem = stem, entries = entries} or nil
+  return ok and entries or nil
+end
+
 --- Files and directories that start with what is typed, directories ending
 --- in `/`. `extensions` (a set) keeps only files with those endings.
 local function files(word: string, extensions?: {string: boolean}): {Item}
@@ -649,8 +699,8 @@ local function files(word: string, extensions?: {string: boolean}): {Item}
   if dir:sub(1, 1) ~= "/" then
     dir = here .. "/" .. dir
   end
-  local ok, entries = pcall(api.read_dir, dir, stem)
-  if not ok then
+  local entries = entries_of(dir, stem)
+  if not entries then
     return {}
   end
   local out: {Item} = {}
@@ -811,10 +861,6 @@ local function candidates(spec: Spec, rest: string, info: Info): {Item}, boolean
   end
   -- A completer that ranks what it gives (`ranked = true`) is taken in its order, all of it.
   return out, false, list.ranked
-end
-
-local function starts(text: string, stem: string): boolean
-  return text:sub(1, #stem):lower() == stem:lower()
 end
 
 --- The candidates for `line`, with `range_text` the range typed in front of it.

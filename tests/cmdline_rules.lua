@@ -178,6 +178,35 @@ test("a file name completes from the start typed, a hidden file only after a dot
   end
 end)
 
+test("a path typed key by key in the : line reads a folder again only when the folder changed", function()
+  start()
+  local dir = T.scratch .. "/typed-path"
+  os.execute("mkdir -p '" .. dir .. "/Songs'")
+  T.write_file(dir .. "/Songs/solo.mid", "")
+  T.after(function() paw.files.cd(false) end)
+  paw.files.cd(dir)
+  local read_dir, reads = api.read_dir, {}
+  T.after(function() api.read_dir = read_dir end)
+  api.read_dir = function(path, prefix)
+    reads[#reads + 1] = path:sub(#dir + 1)
+    return read_dir(path, prefix)
+  end
+  local function listed()
+    local names = {}
+    for _, match in ipairs(api.cmdline_state().matches or {}) do
+      names[#names + 1] = match.text
+    end
+    return table.concat(names, " ")
+  end
+  keys(":e Songs/so")
+  eq(table.concat(reads, " "), " /Songs/", "the project's folder once, then Songs/ once")
+  eq(listed(), "e Songs/solo.mid", "the list has the file")
+  T.write_file(dir .. "/Songs/solo2.mid", "")
+  keys("l")
+  eq(listed(), "e Songs/solo.mid e Songs/solo2.mid", "a file made while the line is open is listed")
+  keys("<Esc>")
+end)
+
 test("a key typed in the : line asks for no whole frame, unless a range is on the views", function()
   start()
   paw.add_part({ name = "Lead" })

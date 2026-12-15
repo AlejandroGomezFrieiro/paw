@@ -7,13 +7,17 @@ local api = paw.api
 local function said() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- A project that came from a MIDI file: it has notes, no file, and nothing
---- in its undo history, so it is not "modified".
+--- in its undo history, so it is not "modified". Its name is typed relative
+--- to the scratch folder: the completion of a long path lists each folder
+--- on the way, and the folders of the machine have no limit of size.
 local function imported()
   fresh()
+  T.after(function() paw.files.cd(false) end)
+  paw.files.cd(T.scratch)
   local t = paw.add_part({ name = "Keys" })
   t:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
-  local path = T.scratch .. "/unsaved.mid"
-  paw.midifile.export(path)
+  local path = "unsaved.mid"
+  paw.midifile.export(T.scratch .. "/" .. path)
   fresh()
   T.keys(":open " .. path .. "<CR>")
   eq(#paw.parts(), 1, "the file is open")
@@ -47,19 +51,22 @@ test(
   "each way to replace unsaved work is refused and says why, its ! form goes on, and saved work is replaced",
   function()
     local copy = T.scratch .. "/guard-copy.json"
+    T.write_file(T.scratch .. "/broken.mid", "not a MIDI file")
     local function keys(text)
       return function() T.keys(text .. "<CR>") end
     end
     local ways = {
       {
         name = ":open",
-        refuse = function(path) T.keys(":open " .. path .. "<CR>") end,
+        refuse = keys(":open broken.mid"),
+        file = "broken.mid",
         force = function(path) T.keys(":open! " .. path .. "<CR>") end,
         parts = 1,
       },
       {
         name = ":edit",
-        refuse = keys(":edit " .. T.scratch .. "/other.json"),
+        refuse = keys(":edit other.json"),
+        file = "other.json",
         force = function(path) T.keys(":edit! " .. path .. "<CR>") end,
         parts = 1,
       },
@@ -69,6 +76,7 @@ test(
       {
         name = ":recover",
         refuse = function() paw.autosave.recover(copy) end,
+        file = "guard-copy.json",
         force = function() paw.autosave.recover(copy, { force = true }) end,
         parts = 1,
       },
@@ -76,13 +84,25 @@ test(
         name = "the file picker",
         quiet = true,
         refuse = function() paw.pick.sources:get("files").on_choose({ kind = "project", path = copy }) end,
+        file = "guard-copy.json",
       },
     }
+    local io_open, opened = io.open, {}
+    T.after(function() rawset(io, "open", io_open) end)
     for _, way in ipairs(ways) do
       local path = imported()
       api.project_backup(copy, {})
       local before = paw.ui.messages()[#paw.ui.messages()]
+      rawset(io, "open", function(name, mode)
+        opened[#opened + 1] = name
+        return io_open(name, mode)
+      end)
       way.refuse(path)
+      rawset(io, "open", io_open)
+      for _, name in ipairs(opened) do
+        eq(way.file ~= nil and name:sub(-#way.file) == way.file, false, way.name .. " reads nothing of " .. name)
+      end
+      opened = {}
       kept(way.name .. " leaves the work in place")
       if not way.quiet then
         eq(
