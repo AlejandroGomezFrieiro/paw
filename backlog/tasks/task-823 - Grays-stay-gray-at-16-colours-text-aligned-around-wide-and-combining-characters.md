@@ -3,10 +3,10 @@ id: TASK-823
 title: >-
   Grays stay gray at 16 colours; text aligned around wide and combining
   characters
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-15T18:44:00Z'
 labels:
   - agent:builder
   - ui
