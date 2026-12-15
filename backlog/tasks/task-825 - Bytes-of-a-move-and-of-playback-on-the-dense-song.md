@@ -4,7 +4,7 @@ title: Bytes of a move and of playback on the dense song
 status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T17:03:00Z'
+updated_date: '2026-12-15T17:43:00Z'
 labels:
   - agent:worker
   - performance
@@ -42,4 +42,6 @@ The visual hierarchy ticket measured changed cells (move j 544 to 552, playback 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: overlaps TASK-764 (redraw only changed rows). Keep this ticket as the measure: take the before row now, and the after row when 764 lands. Do not change the painter here; send a fix of the 544 cells to 764 as a finding.
+
+Before row (release, large song, 187x56, 3 runs, min to max of medians): j/k stopped 496 bytes, frame 480; j/k playing 687-689, frame 531; playback frame 200-202; idle 0. Playback 20 s: 228260-230465 bytes in 1132-1153 frames. CPU noisy at load 27-49, not a result. Keep open: the after row comes when 764 lands, same commands (response.py keys --only motion; response.py cost --only idle,play --secs 20).
 <!-- SECTION:NOTES:END -->
