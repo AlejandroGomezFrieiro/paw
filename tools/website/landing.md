@@ -10,7 +10,7 @@
 
 </div>
 
-![A tour of paw in the terminal. The cursor moves over parts, clips and regions. The melody is copied, two parts are turned down, and the view narrows to the verse. A clip is found by name, and a picker lists every clip. A part and a synth are added, and a note is drawn and a block of notes is transposed in the piano roll. Two parts become a group, the chorus of the keys and the melody becomes a subproject whose parts show under its row, and the song plays. At the end, u undoes every change](docs/images/tui-tour.gif)
+![A tour of paw in the terminal. The cursor moves over parts, clips and regions. The melody is copied, two parts are turned down, and the view narrows to the verse. A clip is found by name, and a picker lists every clip. A part and a synth are added, and a note is drawn in the piano roll, then held in grab mode, moved later and up a tone, and dropped. Two parts become a group, the chorus of the keys and the melody becomes a subproject whose parts show under its row, and the song plays. At the end, u undoes every change](docs/images/tui-tour.gif)
 
 ## Who paw is for
 
