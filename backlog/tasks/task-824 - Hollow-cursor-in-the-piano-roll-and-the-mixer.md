@@ -1,10 +1,10 @@
 ---
 id: TASK-824
 title: Hollow cursor in the piano roll and the mixer
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T21:31:00Z'
+updated_date: '2026-12-15T22:06:00Z'
 labels:
   - agent:worker
   - ui
@@ -22,7 +22,7 @@ The arrange view draws a hollow cursor where it lacks the keys; the piano roll a
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A real-key golden with the roll beside the arrange view, each with and without the keys, shows one filled cursor
+- [x] #1 A real-key golden with the roll beside the arrange view, each with and without the keys, shows one filled cursor
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,4 +43,8 @@ The arrange view draws a hollow cursor where it lacks the keys; the piano roll a
 12-15 PO: start after TASK-762 is on main. Both change the piano roll painter.
 
 Roll done on the branch (rule in Lua, runtime/lua/paw/cursor_focus.tl). Sent back: skills, prune-tests, a counted one-filled-cursor assertion. The mixer part goes to 842 (builder).
+
+Fix round in: skills loaded, counted assertion in tests/focus_cursor.lua (one window filled, the other hollow, in four states), mutation of cursor_focus.tl fails it. In the merge queue.
+
+Merged. The mixer part is 842.
 <!-- SECTION:NOTES:END -->

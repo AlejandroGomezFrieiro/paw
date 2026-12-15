@@ -10,6 +10,7 @@
 -- types, so this one declares only the part of them that it calls.
 local api = require("paw.api")
 local axis = require("paw.axis")
+local cursor_focus = require("paw.cursor_focus")
 local type CursorModule = require("paw.cursor")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -1799,6 +1800,12 @@ local function draw_playhead(self: PianoRoll, buf: Buf, f: Frame, c: types.Clip)
   buf:mark("playhead", g.keys, 1 + f.tools, f.tw, g.lines + g.head - 1 - f.tools, playhead)
 end
 
+--- The style of the roll's cursor: hollow without the keys, else the
+--- color of the insert mode, of a cursor off the grid, or the plain one.
+local function cursor_style(focused: boolean, inserting: boolean, off: boolean): string
+  return cursor_focus.style(focused, inserting and "InsertCursor" or off and "CursorOff" or "RollCursor")
+end
+
 --- The cursor's cells: its first column, how many, and whether it is off
 --- the grid. On the grid, the cells of its grid cell, up to the next line.
 --- Off the grid, the one column that holds it, so that it never covers
@@ -1846,7 +1853,7 @@ local function draw_cursor(self: PianoRoll, roll: Buf, f: Frame, ctx: contracts.
   end
   local inserting = ctx.focused and paw.keymap.mode == "i"
   local cx, cw, off = cursor_cells(self, f)
-  local style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor"
+  local style = cursor_style(ctx.focused, inserting, off)
   if not under_place or set or inserting or off then
     roll:fill(cx, g.map:cursor_line(self.pitch), cw, per, nil, style)
   end
@@ -1956,7 +1963,7 @@ local function kernel_cursor(self: PianoRoll, f: Frame, ctx: contracts.RenderCon
     line = g.map:cursor_line(self.pitch),
     x = cx,
     w = cw,
-    style = inserting and "InsertCursor" or off and "CursorOff" or "RollCursor",
+    style = cursor_style(ctx.focused, inserting, off),
     shown = not under_place or (set and true or false) or inserting or off,
     note = under_place and {clip = under_portion.id, place = under_place} or nil,
     ranges = ranges,

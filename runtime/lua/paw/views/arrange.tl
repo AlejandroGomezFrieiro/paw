@@ -14,6 +14,7 @@ local songmaster = require("paw.songmaster")
 local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
+local cursor_focus = require("paw.cursor_focus")
 local part_draw = require("paw.views.arrange_part")
 local clip_looks = require("paw.views.clip_looks")
 local take_lanes = require("paw.views.arrange_takes")
@@ -597,11 +598,8 @@ end
 --- The style of the cursor of the window drawn now: in the color of the
 --- mode where the window has the keys, else hollow.
 local function cursor_style(): string
-  if not view.focused then
-    return "CursorHollow"
-  end
   local mode = paw.keymap.mode
-  return mode == "x" and "CursorVisual" or mode == "i" and "InsertCursor" or "Cursor"
+  return cursor_focus.style(view.focused, mode == "x" and "CursorVisual" or mode == "i" and "InsertCursor" or "Cursor")
 end
 
 --- The style of the cursor on a fold: visual or hollow as the cursor,
