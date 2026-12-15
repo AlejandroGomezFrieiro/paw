@@ -113,6 +113,12 @@ functions! {
         Ok(paw_types::articulation::describe(attr.engine()).map(AttrDescription::from))
     }
 
+    /// The `tag` of `attr_describe` alone: a few letters for the piano
+    /// roll. Nil for none.
+    fn attr_tag(_, _, attr: LiveAttr) -> Option<String> {
+        Ok(paw_types::articulation::tag(attr.engine()))
+    }
+
     /// The subproject that the first block on a part plays whole (the
     /// mix of the subproject, not one of its parts), in timeline order,
     /// or nil.

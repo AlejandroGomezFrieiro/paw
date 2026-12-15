@@ -8,9 +8,11 @@ local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type VzoomModule = require("paw.vzoom")
+local type UiModule = require("paw.ui")
 
 local record Paw is partial.Paw
   vzoom: VzoomModule
+  ui: UiModule
 end
 local paw = (_G as {string: Paw}).paw
 
@@ -346,12 +348,36 @@ function M.set_zoom(win: Window, zoom: number)
   end
 end
 
+--- The grid that one draw made, for the draw it is of (`paw.ui.draws`),
+--- the window drawn and the zoom it was made with: a draw reads the grid
+--- many times, and the options and the meter that the grid reads do not
+--- change during a draw.
+local record KeptGrid
+  draw: integer
+  drawing: Window
+  zoom: number
+  grid: timegrid.Grid
+end
+local kept: KeptGrid
+
 --- The note grid of `win` (the window that acts when not given): the setting of the note editors
 --- (`paw.opt.note_grid`) at the zoom of the window, with the meter and
 --- the swing of the song. Its lines start again at each bar of the song.
 --- The folds and the scope of the arrange view are not the roll's.
 function M.grid(win?: Window): timegrid.Grid
-  return timegrid.window({note = true, bare = true, zoom = M.zoom(win)})
+  local zoom = M.zoom(win)
+  local u = paw.ui
+  local drawing = u.drawing_win
+  if not drawing then
+    return timegrid.window({note = true, bare = true, zoom = zoom})
+  end
+  local k = kept
+  if not (k and k.draw == u.draws and k.drawing == drawing and k.zoom == zoom) then
+    k = {draw = u.draws, drawing = drawing, zoom = zoom}
+    k.grid = timegrid.window({note = true, bare = true, zoom = zoom})
+    kept = k
+  end
+  return k.grid
 end
 
 --- The step of the note grid of `win` in beats (the window that acts when

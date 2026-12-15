@@ -60,7 +60,7 @@ local round = paw.util.round
 
 --- The `utau` device of a part, as a device id, or nil.
 function M.device_of(part_id)
-  for _, id in ipairs(api.part_get(part_id).devices) do
+  for _, id in ipairs(api.part_get(part_id, "devices")) do
     local kind = api.device_get(id).kind
     if kind == voices.DEVICE or kind == voices.OLD_DEVICE then return id end
   end

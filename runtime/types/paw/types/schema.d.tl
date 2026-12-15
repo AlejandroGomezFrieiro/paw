@@ -1223,13 +1223,6 @@ local record schema
     steps: integer
   end
 
-  record ExName
-    completes: boolean
-    desc: string
-    name: string
-    previews: boolean
-  end
-
   record ExOffset
     by: integer
     from: integer
@@ -3860,7 +3853,6 @@ local record schema
     type EventInput = EventInput
     type ExAddress = ExAddress
     type ExCommand = ExCommand
-    type ExName = ExName
     type ExOffset = ExOffset
     type ExPart = ExPart
     type ExParts = ExParts

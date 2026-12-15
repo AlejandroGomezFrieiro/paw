@@ -1087,7 +1087,7 @@ view.layer(
             or paw.draw.note_style(hue, note.velocity)
           -- Long enough notes say which they are, or the articulation
           -- (MIDI 2.0 attribute) they carry.
-          local said = note.attr and paw.attr.describe(note.attr)
+          local tag = note.attr and paw.attr.tag(note.attr)
           local bend, bend_at: number, number
           if moves then
             bend, bend_at = paw.roll_draw.bend_of(moves, note)
@@ -1102,9 +1102,7 @@ view.layer(
             length = note.length,
           }
           local mark: NoteMark = {
-            label = said and said.tag
-              or (note.lyric ~= nil and note.lyric ~= "" and note.lyric)
-              or music.name(note.pitch),
+            label = tag or (note.lyric ~= nil and note.lyric ~= "" and note.lyric) or music.name(note.pitch),
             style = style,
             color = colour,
             velocity = note.velocity,
@@ -1574,7 +1572,7 @@ local function draw_title(
   self: PianoRoll, buf: Buf, f: Frame, clip: objects.Clip, c: types.Clip, ctx: contracts.RenderContext
 )
   local w = f.w
-  local part = api.part_get(c.part)
+  local part_name = (api.part_get as function(integer, string): string)(c.part, "name")
   local portions = #clips.ids()
   local beat = timegrid.beat(self.tick)
   local note = self:note_at(self.pitch, timegrid.beat(self.tick - f.origin))
@@ -1613,7 +1611,7 @@ local function draw_title(
     buf,
     {
       focused = ctx.focused,
-      name = string.format("%s › %s", part.name, c.name)
+      name = string.format("%s › %s", part_name, c.name)
         .. (stack and " " .. stack or "")
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
         .. (takes and " · " .. takes or "")
@@ -1884,10 +1882,11 @@ local function centered(buf: Buf, x: integer, y: integer, w: integer, h: integer
   end
 end
 
---- The note grid of the window for the kernel: nil for a grid of frames
---- or of seconds, which Lua walks.
-local function native_grid(): types.RollGrid
-  local g = view:time_grid()
+--- The note grid of the window for the kernel, from its time grid `g`
+--- (made now when not given): nil for a grid of frames or of seconds,
+--- which Lua walks.
+local function native_grid(g?: timegrid.Grid): types.RollGrid
+  g = g or view:time_grid()
   local s = g.setting
   if s.kind == "note" then
     return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
@@ -1902,7 +1901,7 @@ end
 local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
 
 --- Why the painter of the kernel cannot draw the window of `f`, or nil.
-local function kernel_decline(self: PianoRoll, f: Frame): string
+local function kernel_decline(self: PianoRoll, f: Frame, time: types.RollGrid): string
   if f.geometry.vel > 0 and not self.lane_host then
     return "lanes under the grid"
   end
@@ -1912,7 +1911,7 @@ local function kernel_decline(self: PianoRoll, f: Frame): string
   if #view.row_providers > 0 then
     return "rows that a module names"
   end
-  if not native_grid() then
+  if not time then
     return "a grid of frames or seconds"
   end
 end
@@ -1983,13 +1982,7 @@ end
 --- Gives the notes that it drew, for their hits; nil when the view draws
 --- the window, with the reason in `kernel_declined`.
 local function kernel_roll(
-  self: PianoRoll,
-  buf: Buf,
-  f: Frame,
-  clip: objects.Clip,
-  c: types.Clip,
-  ctx: contracts.RenderContext,
-  sounding: {integer}
+  self: PianoRoll, buf: Buf, f: Frame, clip: objects.Clip, c: types.Clip, ctx: contracts.RenderContext, at_beat: number
 ): {types.NoteDrawn}, {integer}
   self.kernel_declined = nil
   local win = roll_window.window()
@@ -1997,7 +1990,8 @@ local function kernel_roll(
     return nil
   end
   local portions = clips.portions()
-  local declined = kernel_decline(self, f)
+  local time = native_grid()
+  local declined = kernel_decline(self, f, time)
   if declined then
     self.kernel_declined = declined
     return nil
@@ -2054,12 +2048,12 @@ local function kernel_roll(
       hi = f.hi,
       top = g.map:top(),
       rows = g.rows,
-      time = native_grid(),
+      time = time,
       portions = list,
       chosen = kernel_chosen(),
       cursor = cursor,
       names = names,
-      sounding = sounding,
+      sounding = (clips.sounding(at_beat, true)),
       context = clips.context_ask(),
       lanes = shown_lanes,
       stack = look ~= "notes" and look as types.RollStackLook or nil,
@@ -2102,7 +2096,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
   draw_title(self, buf, f, clip, c, ctx)
   local lines = draw_ruler(self, buf, f, clip, c)
   local roll = buf:sub(g.keys, g.head, f.tw, g.lines)
-  local drawn, lanes_left = kernel_roll(self, buf, f, clip, c, ctx, (clips.sounding(at_beat, true)))
+  local drawn, lanes_left = kernel_roll(self, buf, f, clip, c, ctx, at_beat)
   if not drawn then
     draw_rows(self, buf, roll, f, c, lines, (clips.sounding(at_beat)))
     draw_playhead(self, buf, f, c)
@@ -2146,7 +2140,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
     width = f.tw,
     focused = ctx.focused,
     portions = clips.portions(),
-    hue = paw.draw.part_hue(api.part_get(c.part)),
+    hue = paw.draw.hue(paw.draw.colour_of(c.part)),
     under_place = under_place,
     under_portion = under_portion,
     x = function(beat: number): integer return ax:x_of(beat) end,
@@ -2398,10 +2392,11 @@ local function native_roll(): types.RollNative
   if not (win and view.clip_id) or #paw.scope.levels(win) > 0 then
     return nil
   end
+  local g = view:time_grid()
   return {
-    grid = native_grid(),
+    grid = native_grid(g),
     velocity = opt.velocity,
-    step = view:grid_step(),
+    step = timegrid.step_of(g),
     custom_refusal = clips.custom_refusal(),
   }
 end

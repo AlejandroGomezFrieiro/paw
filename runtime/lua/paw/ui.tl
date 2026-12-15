@@ -367,6 +367,10 @@ local record M
   --- The view being drawn now, and its window.
   drawing: string
   drawing_win: Node
+  --- How many draws of a window started: a module can keep what it read
+  --- of the layout for one draw, because a draw does not change the
+  --- layout.
+  draws: integer
   --- True while the terminal's screen is drawn.
   screen: boolean
   --- With `paw.opt.check_stamps`: each window that drew other cells
@@ -510,6 +514,7 @@ rawset(M as {string:Buf}, "Buf", Buf)
 -- and the command line are drawn along the bottom of every tab.
 M.tabs = { { layout = L.default_tree() } }
 M.tab = 1
+M.draws = 0
 M.layout = M.tabs[1].layout
 M.focused = L.windows(M.layout)[1].view
 M.bars = { { view = "status", size = 1 }, { view = "cmdline", size = 1 } }
@@ -860,6 +865,7 @@ end
 --- is drawn over them after (a menu, a float) covers them.
 local function draw(view: View, buf: Buf, ctx: RenderContext)
   M.drawing_win = ctx and ctx.win as Node
+  M.draws = M.draws + 1
   -- The view draws with the state of its window.
   if ctx and ctx.win then L.bind(ctx.win as Node) end
   -- The hit regions it marks on the screen are where the pointer finds them.
@@ -1588,6 +1594,7 @@ function M.moved(): boolean
   if not (w and w.view and live and w.seat == seats.current) then return false end
   M.screen = true
   M.drawing_win = w.ctx.win as Node
+  M.draws = M.draws + 1
   L.bind(w.ctx.win as Node)
   local own = L.instance_of(w.ctx.win as Node)
   view_state.frame_start()

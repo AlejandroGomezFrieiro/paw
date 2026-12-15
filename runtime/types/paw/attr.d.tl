@@ -24,6 +24,7 @@ local record M
   parts: function(attr: Attr): Parts
   m2: function(code: string | Attr, opts?: Options): string | Attr
   describe: function(attr: Attr): types.AttrDescription
+  tag: function(attr: Attr): string
   delay_of: function(part: integer | HasId, attr?: Attr): number
   same: function(a?: Attr, b?: Attr): boolean
 end

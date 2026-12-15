@@ -27,9 +27,9 @@ function M.available() return api.device_find({ kind = M.KIND }) ~= nil end
 
 --- The part's sampler device, or nil.
 function M.device_of(part_id)
-  local ok, part = pcall(api.part_get, part_id)
+  local ok, devices = pcall(api.part_get, part_id, "devices")
   if not ok then return nil end
-  for _, id in ipairs(part.devices) do
+  for _, id in ipairs(devices) do
     if api.device_get(id).kind == M.KIND then return id end
   end
 end

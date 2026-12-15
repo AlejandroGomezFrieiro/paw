@@ -16,25 +16,22 @@
 //! Each place in the text is a byte from 1, as in Lua.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 #[cfg(test)]
 mod tests;
 
 /// A command as Lua keeps it (`paw.commands`), for the reading and the
 /// completion of a line.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ExName {
     pub name: String,
     /// What the command does, or `→ name` for another name of a command.
     pub desc: String,
     /// Lua completes its arguments.
-    #[serde(default)]
     pub completes: bool,
     /// The command line tells Lua about a line of this command as it is
     /// typed, for a preview (`:s`, `:g`, `:v`).
-    #[serde(default)]
     pub previews: bool,
 }
 
@@ -46,13 +43,20 @@ struct Known {
 }
 
 /// The names of the commands, sorted. A command name decides where the
-/// name of a command ends (`co16` is `co` with `16`).
+/// name of a command ends (`co16` is `co` with `16`). Lua changes one
+/// name at each change of its registry of commands.
 #[derive(Debug, Default)]
 pub(crate) struct Names(std::collections::BTreeMap<String, Known>);
 
 impl Names {
-    pub(crate) fn set(&mut self, names: Vec<ExName>) {
-        self.0 = names.into_iter().map(|command| (command.name.clone(), Known { lower: command.name.to_lowercase(), command })).collect();
+    /// Add the command, or replace the command of the same name.
+    pub(crate) fn put(&mut self, command: ExName) {
+        let lower = command.name.to_lowercase();
+        self.0.insert(command.name.clone(), Known { command, lower });
+    }
+
+    pub(crate) fn remove(&mut self, name: &str) {
+        self.0.remove(name);
     }
 
     pub(crate) fn has(&self, name: &str) -> bool {
@@ -74,6 +78,16 @@ impl Names {
             .filter(|known| known.lower.contains(&lower))
             .partition(|known| known.lower.starts_with(&lower));
         starts.into_iter().chain(holds).map(|known| (known.command.name.as_str(), known.command.desc.as_str()))
+    }
+}
+
+impl FromIterator<ExName> for Names {
+    fn from_iter<I: IntoIterator<Item = ExName>>(commands: I) -> Self {
+        let mut names = Self::default();
+        for command in commands {
+            names.put(command);
+        }
+        names
     }
 }
 

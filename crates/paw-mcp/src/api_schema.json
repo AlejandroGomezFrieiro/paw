@@ -3822,34 +3822,6 @@
     ],
     "type": "object"
   },
-  "ExName": {
-    "additionalProperties": false,
-    "description": "A command as Lua keeps it (`paw.commands`), for the reading and the\ncompletion of a line.",
-    "properties": {
-      "completes": {
-        "default": false,
-        "description": "Lua completes its arguments.",
-        "type": "boolean"
-      },
-      "desc": {
-        "description": "What the command does, or `→ name` for another name of a command.",
-        "type": "string"
-      },
-      "name": {
-        "type": "string"
-      },
-      "previews": {
-        "default": false,
-        "description": "The command line tells Lua about a line of this command as it is\ntyped, for a preview (`:s`, `:g`, `:v`).",
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "name",
-      "desc"
-    ],
-    "type": "object"
-  },
   "ExOffset": {
     "description": "A move of an address or of a part, as typed: `+2`, `-`, `+`.",
     "properties": {

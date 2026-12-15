@@ -219,7 +219,6 @@ function M.open(opts, on_submit)
     preview = preview_kind,
     draws = not opts.anchor and (opts.still or not active.preview) and "line" or "whole",
   }
-  if opts.ex then paw.commands.sync_names() end
   api.cmdline_open(active.open)
   if start ~= "" then preview(start) end
   own = on_key

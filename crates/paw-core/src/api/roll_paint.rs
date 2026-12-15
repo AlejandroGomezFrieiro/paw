@@ -2,6 +2,7 @@
 //! A window of the roll asks it for its keys, its grid and its notes, and
 //! draws them itself when the painter declines them (ADR 0153).
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -10,11 +11,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::grid::Rect;
+use crate::grid::{Highlights, Rect, Style};
 use crate::keymap::NoteGrid;
 use crate::model::nest::Timing;
 use crate::model::{ControlKind, Id, Note, Project};
-use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, GridShows, LaneBody, LaneNote, LegendEntry, LiveOverlay, Notice, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp, RollPainter};
+use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, GridShows, LaneBody, LaneNote, LegendEntry, LiveOverlay, Notice, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp, shade_group, RollPainter};
 use crate::rows::pitch::PitchRow;
 use crate::session::notes::NoteRange;
 use crate::session::{ContextAsk, Document, Plays, PlaysAsk, RollContext, Session, StackLook, bends};
@@ -368,6 +369,21 @@ struct Dress<'a> {
     shades: &'a Shades,
 }
 
+/// What a window draws the notes of other parts with: the glyphs of its
+/// look and the shade `body` of the color of each part.
+#[derive(Clone, Copy)]
+struct Others<'a> {
+    look: &'a RollLook,
+    bodies: &'a FxHashMap<Id, Rc<str>>,
+}
+
+impl Dress<'_> {
+    /// The shade `body` of the color of the clip or the part `of`.
+    fn body(&self, of: Id) -> Result<Rc<str>, &'static str> {
+        self.shades.get(&of).and_then(|groups| groups.get("body")).map(|body| Rc::from(body.as_str())).ok_or("a clip of no part")
+    }
+}
+
 /// A stretch of the beats of a clip.
 #[derive(Clone, Copy)]
 struct Span {
@@ -434,7 +450,7 @@ impl Shown<'_, '_> {
     /// draws: the notes of other parts of `context` in the colors of
     /// `others`, then the ghosts of the stacks and the takes in the colors
     /// of the clips (`own`). Gives the stack too, with its ghosts moved out.
-    fn behind(&self, painter: &mut RollPainter, context: Option<&RollContext>, span: f64, others: Dress<'_>, own: Dress<'_>) -> Result<(Vec<BehindNote>, Stack), String> {
+    fn behind(&self, painter: &mut RollPainter, context: Option<&RollContext>, span: f64, others: Others<'_>, own: Dress<'_>) -> Result<(Vec<BehindNote>, Stack), String> {
         let from = self.paint.scroll;
         let mut behind = context.map(|context| behind_of(self.grid, context, Span { from, to: from + span }, others)).transpose()?.unwrap_or_default();
         let mut stack = self.stack(painter, span, own)?;
@@ -466,13 +482,13 @@ impl Shown<'_, '_> {
         let mut out = Vec::new();
         for portion in self.paint.portions.iter().filter(|portion| !portion.locked) {
             let Some(plays) = plays.get(&portion.clip) else { continue };
+            let style = dress.body(portion.clip)?;
             for ghost in &plays.ghosts {
                 let note = &ghost.note;
                 let Spot::On(x, y, w) = self.grid.spot(note.start + portion.offset, note.length, note.pitch) else { continue };
-                let style = dress.shades.get(&portion.clip).and_then(|groups| groups.get("body")).ok_or("a clip of no part")?;
                 let name = paw_types::pitch::name(i32::from(note.pitch));
                 let label = (w > text_width(&name)).then_some(name);
-                out.push(BehindNote { x, y, w, glyph: dress.look.ghost, style: style.clone(), label });
+                out.push(BehindNote { x, y, w, glyph: dress.look.ghost, style: Rc::clone(&style), label });
             }
         }
         Ok(out)
@@ -487,9 +503,10 @@ impl Shown<'_, '_> {
         let span = Span { from: paint.scroll, to: paint.scroll + grid.axis.beats(f64::from(grid.width)) };
         let mut out = Vec::new();
         if let Some(ghost) = &paint.ghost_take {
+            let faint: Rc<str> = Rc::from("Faint");
             for clip in &ghost.clips {
                 let notes = self.session.doc.clip_take_notes(clip.clip, ghost.take).map_err(|_| "a take whose notes cannot be read")?;
-                out.extend(behind_notes(grid, notes, clip.offset, span).map(|(x, y, w)| BehindNote { x, y, w, glyph: dress.look.take, style: "Faint".to_owned(), label: None }));
+                out.extend(behind_notes(grid, notes, clip.offset, span).map(|(x, y, w)| BehindNote { x, y, w, glyph: dress.look.take, style: Rc::clone(&faint), label: None }));
             }
         }
         let mut locked = paint.portions.iter().filter(|portion| portion.locked).peekable();
@@ -497,10 +514,10 @@ impl Shown<'_, '_> {
             return Ok(out);
         }
         let active = paint.portions.first().map(|portion| portion.clip);
-        let body = active.and_then(|clip| dress.shades.get(&clip)).and_then(|groups| groups.get("body")).ok_or("a clip of no part")?;
+        let body = dress.body(active.ok_or("a clip of no part")?)?;
         for portion in locked {
             let notes = self.session.doc.clip_notes(portion.clip).map_err(|_| "a clip whose notes cannot be read")?;
-            out.extend(behind_notes(grid, notes, portion.offset, span).map(|(x, y, w)| BehindNote { x, y, w, glyph: dress.look.derived, style: body.clone(), label: None }));
+            out.extend(behind_notes(grid, notes, portion.offset, span).map(|(x, y, w)| BehindNote { x, y, w, glyph: dress.look.derived, style: Rc::clone(&body), label: None }));
         }
         Ok(out)
     }
@@ -530,8 +547,8 @@ impl Shown<'_, '_> {
 /// The label of a note: the tag of its attribute, else its lyric, else the
 /// name of its pitch.
 fn note_label(note: &Note) -> String {
-    if let Some(said) = note.attr.and_then(|attr| paw_types::articulation::describe(attr.into())) {
-        return said.tag;
+    if let Some(tag) = note.attr.and_then(|attr| paw_types::articulation::tag(attr.into())) {
+        return tag;
     }
     match note.lyric.as_deref() {
         Some(lyric) if !lyric.is_empty() => lyric.to_owned(),
@@ -631,6 +648,25 @@ fn steps_of(time: Option<&NoteGrid>, axis: TimeAxis<'_>, width: i32, start: f64)
     Some(time.lines(from, to).map(|t| axis.x_of(beat_of(t - origin))).filter(|&x| x >= 0 && x < width).collect())
 }
 
+/// The styles of the groups that one paint reads, each found once in the
+/// highlights: the paint reads a group for each note and each step of
+/// each row that it fills.
+struct Styles<'a> {
+    highlights: &'a Highlights,
+    read: RefCell<FxHashMap<Box<str>, Style>>,
+}
+
+impl Styles<'_> {
+    fn get(&self, name: &str) -> Style {
+        if let Some(style) = self.read.borrow().get(name) {
+            return *style;
+        }
+        let style = self.highlights.get(name);
+        self.read.borrow_mut().insert(name.into(), style);
+        style
+    }
+}
+
 /// The context of `paint`: the one that the painter keeps for its window
 /// while the session gives it the same key, else the new one, which the
 /// painter then keeps. None when the window asks for no context.
@@ -646,12 +682,12 @@ fn context_of(sh: &Shared, session: &Session, paint: &RollPaint) -> Result<Optio
 
 /// The notes of `context` that show on `grid` from the beat `from` to the
 /// beat `to`, each in the shade `body` of the color of its part.
-fn behind_of(grid: &RollGrid<'_>, context: &RollContext, span: Span, dress: Dress<'_>) -> Result<Vec<BehindNote>, &'static str> {
+fn behind_of(grid: &RollGrid<'_>, context: &RollContext, span: Span, others: Others<'_>) -> Result<Vec<BehindNote>, &'static str> {
     let mut out = Vec::new();
     for note in context.notes.iter().filter(|note| note.start < span.to && note.start + note.length > span.from) {
         let Spot::On(x, y, w) = grid.spot(note.start, note.length, note.pitch) else { continue };
-        let style = dress.shades.get(&note.part).and_then(|groups| groups.get("body")).ok_or("a part of no colour behind the notes")?;
-        out.push(BehindNote { x, y, w, glyph: dress.look.context, style: style.clone(), label: None });
+        let style = others.bodies.get(&note.part).ok_or("a part of no colour behind the notes")?;
+        out.push(BehindNote { x, y, w, glyph: others.look.context, style: Rc::clone(style), label: None });
     }
     Ok(out)
 }
@@ -694,7 +730,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     let found: Vec<(Id, String)> = paint.portions.iter().filter_map(|portion| Some((portion.clip, colour_of_clip(sh, project, portion.clip)?))).collect();
     let groups = shades(sh, &found);
     let active = paint.context.as_ref().and_then(|ask| project.find_clip(ask.active)).map(|(part, _)| part);
-    let context_groups = context.as_deref().map(|context| shades(sh, &context_colours(context, active))).unwrap_or_default();
+    let context_bodies = context.as_deref().map(|context| bodies(sh, &context_colours(context, active))).unwrap_or_default();
     let styles_of = |clip: Id, velocity: u8| groups.get(&clip).and_then(|groups| note_style(groups, velocity));
     let axis = TimeAxis::new(paint.scroll, paint.zoom, &[]);
     let area = Rect::from(paint.grid);
@@ -705,7 +741,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     let grid = RollGrid { rows, per: paint.per, width, lines: area.h, axis, bars: &bars, steps: steps.as_deref(), clips: (axis.x_of(paint.lo), axis.x_of(paint.hi)) };
     let span = axis.beats(f64::from(width));
     let shown = Shown { session: &session, paint, grid: &grid };
-    let (behind, Stack { plays, ticks, .. }) = match shown.behind(&mut sh.screen.roll.borrow_mut(), context.as_deref(), span, Dress { look: &look, shades: &context_groups }, Dress { look: &look, shades: &groups }) {
+    let (behind, Stack { plays, ticks, .. }) = match shown.behind(&mut sh.screen.roll.borrow_mut(), context.as_deref(), span, Others { look: &look, bodies: &context_bodies }, Dress { look: &look, shades: &groups }) {
         Ok(behind) => behind,
         Err(reason) => return RollPainted::declined(&reason),
     };
@@ -731,7 +767,8 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     };
     drop(session);
     let highlights = sh.screen.highlights.borrow();
-    let styles = |name: &str| highlights.get(name);
+    let read = Styles { highlights: &highlights, read: RefCell::default() };
+    let styles = |name: &str| read.get(name);
     let shows = GridShows { behind: &behind, notice: paint.notice.as_ref(), notes: &notes };
     let stamp = roll_stamp(&grid, shows, &look, look_revision, highlights.full_colour);
     let body = sh.screen.roll.borrow_mut().grid(paint.window, stamp, || grid.cells(shows, &look, &styles));
@@ -789,6 +826,14 @@ fn shades(sh: &Shared, found: &[(Id, String)]) -> Shades {
     let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
     let made: HashSet<&str> = found.iter().filter(|(_, colour)| hues.make(colour, &mut highlights)).map(|(_, colour)| colour.as_str()).collect();
     found.iter().filter(|(_, colour)| made.contains(colour.as_str())).filter_map(|(clip, colour)| Some((*clip, hue_groups(colour)?))).collect()
+}
+
+/// Make the shades of each color of `found`, and give the highlight group
+/// of the shade `body` of each, by the key of the color. A window shows
+/// the notes of other parts only in that shade.
+fn bodies(sh: &Shared, found: &[(Id, String)]) -> FxHashMap<Id, Rc<str>> {
+    let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
+    found.iter().filter(|(_, colour)| hues.make(colour, &mut highlights)).filter_map(|(id, colour)| Some((*id, Rc::from(shade_group(colour, "body")?)))).collect()
 }
 
 /// Draw the cursor of `paint` on `over`, the cells of its grid, as the

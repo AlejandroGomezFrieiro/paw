@@ -2,14 +2,13 @@ use super::*;
 use crate::ex::ExName;
 
 fn names() -> Names {
-    let mut names = Names::default();
     let entry = |name: &str, desc: &str, completes: bool| ExName {
         name: name.to_owned(),
         desc: desc.to_owned(),
         completes,
         previews: matches!(name, "s" | "g" | "v"),
     };
-    names.set(vec![
+    [
         entry("quantize", "Quantize the notes", false),
         entry("quit", "Quit paw", false),
         entry("q", "→ quit", false),
@@ -18,8 +17,9 @@ fn names() -> Names {
         entry("g", "Global", false),
         entry("v", "Global, not matching", false),
         entry("mute", "Mute the parts", false),
-    ]);
-    names
+    ]
+    .into_iter()
+    .collect()
 }
 
 fn command_line(text: &str) -> Prompt {

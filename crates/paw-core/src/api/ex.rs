@@ -4,14 +4,21 @@
 use crate::cmdline::Match;
 use crate::ex::{self, ExCommand, ExName, ExRange, ExWord};
 
-use super::typed::{Data, Many};
+use super::typed::Many;
 
 functions! {
-    /// The commands, for the reading and the completion of a line: a name
-    /// of a command ends where the longest name that is a command ends
-    /// (`co16` is `co` with `16`).
-    fn ex_names_set(_, sh, names: Data<Vec<ExName>>) -> () {
-        sh.ex_names.borrow_mut().set(names.0);
+    /// Add or replace a command, for the reading and the completion of a
+    /// line: a name of a command ends where the longest name that is a
+    /// command ends (`co16` is `co` with `16`). `desc` is what it does,
+    /// `completes` says that Lua completes its arguments, and `previews`
+    /// that the command line tells Lua about a line of it as it is typed.
+    fn ex_name_put(_, sh, name: String, desc: String, completes: bool, previews: bool) -> () {
+        sh.ex_names.borrow_mut().put(ExName { name, desc, completes, previews });
+        Ok(())
+    }
+    /// Take away the command `name` from the commands of the line.
+    fn ex_name_remove(_, sh, name: String) -> () {
+        sh.ex_names.borrow_mut().remove(&name);
         Ok(())
     }
     /// The names of commands that complete `typed`: those that start with

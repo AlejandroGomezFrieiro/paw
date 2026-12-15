@@ -203,16 +203,20 @@ function M.note_names(device: integer): {integer: string}
   return names[device].names
 end
 
+--- One field of a part (`paw.api.part_get` with a key): a part's
+--- devices, without its clips.
+local part_field = api.part_get as function(integer, string): {integer}
+
 --- The key names of all the devices of a part. When two devices name a
 --- key, the first in the chain wins.
 function M.key_names(part: integer): {integer: string}
-  local ok, t = pcall(api.part_get, part) as (boolean, types.Part)
+  local ok, devices = pcall(part_field, part, "devices") as (boolean, {integer})
   local out: {integer: string} = {}
   if not ok then
     return out
   end
-  for i = #t.devices, 1, -1 do
-    for pitch, name in pairs(M.note_names(t.devices[i])) do
+  for i = #devices, 1, -1 do
+    for pitch, name in pairs(M.note_names(devices[i])) do
       out[pitch] = name
     end
   end
