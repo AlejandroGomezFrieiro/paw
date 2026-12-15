@@ -3,9 +3,10 @@ id: TASK-675
 title: >-
   Rust tests part 2 outside paw-core: kitty model, sampler score table,
   properties and the last wall-clock tests
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
+updated_date: '2026-12-15T05:53:00Z'
 labels:
   - agent:builder
 milestone: m-24

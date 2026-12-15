@@ -5851,6 +5851,12 @@
         "minimum": 0,
         "type": "integer"
       },
+      "styles_made": {
+        "description": "The styles of highlight groups that the kernel made from\nthe groups: a group read again with no change between\ntakes the style made before.",
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
       "surface": {
         "description": "The maker of a view that shows a surface, for a window that needs a new one.",
         "format": "uint64",
@@ -5908,7 +5914,8 @@
       "scroll_reads",
       "zoom_reads",
       "rows_built",
-      "rows_read"
+      "rows_read",
+      "styles_made"
     ],
     "type": "object"
   },

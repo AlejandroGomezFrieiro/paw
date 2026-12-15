@@ -144,6 +144,10 @@ macro_rules! entries {
             /// The reads of a row map, built or kept: each checks the
             /// stamp of the map against the project.
             pub rows_read: u64,
+            /// The styles of highlight groups that the kernel made from
+            /// the groups: a group read again with no change between
+            /// takes the style made before.
+            pub styles_made: u64,
         }
 
         impl KernelCalls {
@@ -164,6 +168,7 @@ macro_rules! entries {
                     zoom_reads: self.zoom_reads.saturating_sub(before.zoom_reads),
                     rows_built: self.rows_built.saturating_sub(before.rows_built),
                     rows_read: self.rows_read.saturating_sub(before.rows_read),
+                    styles_made: self.styles_made.saturating_sub(before.styles_made),
                 }
             }
         }
@@ -249,9 +254,18 @@ impl CallCounts {
         self.0.borrow_mut().rows_read += 1;
     }
 
-    /// The counts now.
+    /// The counts now. The table of highlight groups counts the styles
+    /// that it made ([`Shared::kernel_calls`]).
     pub(crate) fn get(&self) -> KernelCalls {
         *self.0.borrow()
+    }
+}
+
+impl Shared {
+    /// The counts of the calls into the runtime and of the work of the
+    /// kernel so far (`paw.api.kernel_calls`).
+    pub(crate) fn kernel_calls(&self) -> KernelCalls {
+        KernelCalls { styles_made: self.screen.highlights.borrow().made_count(), ..self.calls.get() }
     }
 }
 
@@ -377,7 +391,7 @@ functions! {
     /// runtime (`paw._kernel`) since paw started, how many change events
     /// Lua took, and how many reads of a cursor, a scroll and a vertical
     /// zoom Lua made. The counts only go up.
-    fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.calls.get()) }
+    fn kernel_calls(_, sh) -> KernelCalls { Ok(sh.kernel_calls()) }
     /// The bytes that Lua has in use now, and all the bytes that Lua
     /// allocated since the Lua state started, also those that the
     /// collector freed later. A reload of the Lua state starts both counts
@@ -484,7 +498,7 @@ functions! {
         let reactor = Reactor::new(&sh, lua);
         reactor.close_turn();
         reactor.whole_frame();
-        let before = sh.calls.get();
+        let before = sh.kernel_calls();
         let send = |typed: Typed| sh.inbox.waiting.borrow_mut().push_back(KernelMsg::Input(typed.into()));
         if one_turn.unwrap_or(false) {
             keys.0.into_iter().for_each(send);
@@ -495,6 +509,6 @@ functions! {
                 reactor.turns_of_input().map_err(mlua::Error::runtime)?;
             }
         }
-        Ok(sh.calls.get().since(before))
+        Ok(sh.kernel_calls().since(before))
     }
 }

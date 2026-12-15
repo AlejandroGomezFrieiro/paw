@@ -577,7 +577,7 @@ end)
 --- The entries of `paw._kernel` that `calls` called, by name: what is not
 --- a read or a build of the kernel.
 local function entries(calls)
-  local reads = { refused = true, events = true, rows_built = true, rows_read = true }
+  local reads = { refused = true, events = true, rows_built = true, rows_read = true, styles_made = true }
   local called = {}
   for name, n in pairs(calls) do
     if n ~= 0 and not reads[name] and not name:match("_reads$") then called[name] = n end

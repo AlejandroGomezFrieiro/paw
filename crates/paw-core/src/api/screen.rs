@@ -244,11 +244,11 @@ fn style_of(shared: &Shared, value: &LuaValue) -> mlua::Result<Style> {
 }
 
 /// The rows of `grid` for a test: each as its text, and as its cells with
-/// their styles.
+/// their styles as a terminal shows them ([`grid::Twins`]).
 pub(super) fn snapshot_rows(grid: &Grid) -> (Vec<String>, Vec<String>) {
     let rows = grid.cells.chunks(usize::from(grid.width).max(1));
     let text = rows.clone().map(|row| row.iter().filter(|c| c.ch != '\0').map(|c| c.ch).collect()).collect();
-    let cells = rows.map(|row| row.iter().map(|c| format!("{c:?}")).collect()).collect();
+    let cells = rows.map(|row| row.iter().map(|c| format!("{:?}", grid.twins.shown(*c))).collect()).collect();
     (text, cells)
 }
 
@@ -319,12 +319,11 @@ pub(crate) fn draw_view(lua: &Lua, sh: &Shared, name: &str, width: u16, height: 
     Ok((grid, at, fg, bg))
 }
 
-/// Give the text of the screen that has the color of its background
-/// another color (`Grid::part_text_from_background`), before a terminal
-/// shows it.
-pub(crate) fn part_text_from_background(sh: &Shared) {
+/// Give the screen the form that the terminal gives text on its own
+/// color at the depth of now ([`grid::Twins`]), before a frontend shows it.
+pub(crate) fn give_twins(sh: &Shared) {
     let highlights = sh.screen.highlights.borrow();
-    sh.screen.grid.borrow_mut().part_text_from_background(|index| highlights.depth().twin(index));
+    sh.screen.grid.borrow_mut().twins.clone_from(highlights.depth().twins());
 }
 
 /// [`draw_view`] as rows of runs of one style (see [`Grid::runs`]).
@@ -399,9 +398,7 @@ fn snapshot(lua: &Lua, sh: &Shared, width: u16, height: u16, again: Again) -> ml
         return Ok(LuaValue::Nil);
     }
     let mut grid = grid;
-    let highlights = sh.screen.highlights.borrow();
-    grid.part_text_from_background(|index| highlights.depth().twin(index));
-    drop(highlights);
+    grid.twins.clone_from(sh.screen.highlights.borrow().depth().twins());
     let out = snapshot_table(lua, &grid)?;
     sh.screen.snapshot.replace(Some(grid));
     Ok(LuaValue::Table(out))

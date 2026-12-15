@@ -1053,7 +1053,7 @@ impl<'a> Reactor<'a> {
             }
             self.shared.screen.frames.set(frames);
             if changed {
-                api::part_text_from_background(self.shared);
+                api::give_twins(self.shared);
                 let (grid, cursor) = (self.shared.screen.grid.borrow(), self.shared.screen.cursor.get());
                 let mut desk = self.shared.desk.borrow_mut();
                 let shown = desk.frontends.iter_mut().find(|(id, _)| *id == client);

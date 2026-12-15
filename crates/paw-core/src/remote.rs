@@ -75,7 +75,7 @@ struct Run {
 }
 
 /// The cells of `grid` that differ from `shown` (all of them without it),
-/// as runs of one style.
+/// as runs of one style, in the form that `grid.twins` gives them.
 pub(crate) fn runs(grid: &Grid, shown: Option<&Grid>) -> Vec<Value> {
     let width = grid.width as usize;
     let mut out = Vec::new();
@@ -106,18 +106,19 @@ pub(crate) fn runs(grid: &Grid, shown: Option<&Grid>) -> Vec<Value> {
             shown.cells[index] == *cell
                 && (!wide || shown.cells.get(index + 1).is_some_and(|c| c.ch == '\0'))
         });
+        if unchanged {
+            close(&mut run);
+            continue;
+        }
+        let cell = grid.twins.shown(*cell);
         let joins = run.as_ref().is_some_and(|run| {
             run.y == y
                 && run.next == x
                 && (run.cell.fg, run.cell.bg, run.cell.attrs) == (cell.fg, cell.bg, cell.attrs)
         });
-        if unchanged {
-            close(&mut run);
-            continue;
-        }
         if !joins {
             close(&mut run);
-            run = Some(Run { x, y, cell: *cell, text: String::new(), next: x });
+            run = Some(Run { x, y, cell, text: String::new(), next: x });
         }
         if let Some(run) = &mut run {
             run.text.push(cell.ch);
@@ -370,6 +371,18 @@ mod tests {
             loud,
         );
         grid
+    }
+
+    #[test]
+    fn text_on_its_own_color_goes_in_the_twin_of_that_color() {
+        let mut grid = Grid::new(3, 1);
+        let hidden = Style { fg: Some(Color::Indexed(100)), bg: Some(Color::Indexed(100)), on: 0, off: 0 };
+        grid.text(grid.rect(), 0, 0, "ab", hidden);
+        let mut table = [None; 256];
+        table[100] = Some(101);
+        grid.twins = crate::grid::Twins::new(table);
+        let sent = runs(&grid, None);
+        assert_eq!(sent[0], json!([0, 0, "ab", 101, 100, 0]), "the text in 101 on its background of 100");
     }
 
     #[test]
