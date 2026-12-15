@@ -3,10 +3,10 @@ id: TASK-676
 title: >-
   Opening a small MIDI file takes about 3.5 s, and the unsaved-work guard reads
   the file before it refuses
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-15T01:03:00Z'
 labels:
   - bug
   - agent:builder

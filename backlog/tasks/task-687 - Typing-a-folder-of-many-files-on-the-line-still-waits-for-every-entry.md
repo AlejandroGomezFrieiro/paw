@@ -4,7 +4,7 @@ title: 'Typing a folder of many files on the : line still waits for every entry'
 status: To Do
 assignee: []
 created_date: '2026-12-07T04:30:00Z'
-updated_date: '2026-12-15T01:01:00Z'
+updated_date: '2026-12-15T01:28:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -44,4 +44,6 @@ From the fix of the slow suite parts: with an empty start of a name (just after 
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: TASK-705 merged into this ticket (same directory source, AC3 already named it). One worker does both.
+
+12-15 from TASK-676: path completion now keeps the last folder it listed and filters it while the stem grows and the folder mtime is unchanged (commands.tl entries_of), so a typed path reads each folder once. What is left for this ticket: the one read of a huge folder (/tmp with 80951 entries: 0.3 to 0.5 s for that key) is one stat per entry (dir_entry in crates/paw-core/src/api/system.rs) plus all candidates sent to the list. The 676 builder recommends a read_dir option that skips the metadata (a paw.api contract change), not a cap on the list, so Tab can still reach every entry.
 <!-- SECTION:NOTES:END -->
