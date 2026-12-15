@@ -1521,12 +1521,16 @@ local record types is base.Types, schema.Types
     under: boolean
   end
 
-  --- What `ui_frames` counts: whole frames, frames of the live parts, and
-  --- of those the ones that changed no cell.
+  --- What `ui_frames` counts: whole frames, frames of the live parts, of
+  --- those the ones that changed no cell, frames of a move of the cursor
+  --- alone, and the rows of windows of the arrange view that the painter
+  --- of the kernel gave.
   record FrameCounts
     full: integer
     live: integer
     unchanged: integer
+    moved: integer
+    painted: integer
   end
 
   --- `ui_frame_snapshot`: each row as text and as its cells with their

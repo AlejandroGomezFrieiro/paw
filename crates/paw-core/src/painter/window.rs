@@ -181,6 +181,7 @@ impl RowPainter {
             let head = self.head_of(head_row, paint.head_width, session, sources)?;
             painted.push(PaintedRow { row, head, body: None });
         }
+        self.rows_given += u64::try_from(painted.len()).unwrap_or(u64::MAX);
         Ok(painted)
     }
 }

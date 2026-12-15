@@ -560,6 +560,149 @@ test(
   end
 )
 
+--- The steps of a walk in the arrange view, as the user does them: the
+--- motions, edits and their undo, a new size of the terminal, a change of
+--- the palette, a split of the window and its end, and a fold of parts and
+--- its end. A step is keys, or a list of inputs.
+local walk_steps = {
+  "j",
+  "k",
+  "3j",
+  "2k",
+  "w",
+  "b",
+  "e",
+  "l",
+  "h",
+  "0",
+  "$",
+  "gg",
+  "G",
+  "x",
+  "u",
+  "<C-r>",
+  "dd",
+  { { kind = "resize", width = 100, height = 30 } },
+  { { kind = "resize", width = 120, height = 40 } },
+  ":set notermpalette<CR>",
+  ":set termpalette<CR>",
+  "<C-w>s",
+  "<C-w>o",
+  "<Esc>Vjzf",
+  "zE",
+}
+
+--- A song of twelve parts of two lines with clips at many beats, the
+--- curve lanes of the first part open, which show their value at the
+--- cursor, a head of an extension on the second part and marks of a
+--- layer.
+local function walk_song()
+  local spec = { parts = {}, opts = { part_height = 2 } }
+  for i = 1, 12 do
+    spec.parts[i] = {
+      name = "P" .. i,
+      clips = { { name = "a" .. i, start = i % 5, length = 3 }, { name = "b" .. i, start = 8 + i % 3, length = 2 } },
+    }
+  end
+  local parts = T.start(spec)
+  local steps = { { 0, -24 }, { 1, -18 }, { 2, -12 }, { 3, -6 }, { 4, 0 }, { 6, -9 }, { 9, -3 }, { 11, -15 } }
+  api.lane_add(parts[1].id, { target = "volume", points = steps })
+  api.lane_add(parts[1].id, { target = "pan" })
+  paw.lanes.open(parts[1].id, true)
+  setups.head(parts)
+  setups.marks(parts)
+  local width, height = api.ui_size()
+  T.after(function()
+    paw.opt.termpalette = true
+    T.input({ { kind = "resize", width = width, height = height } })
+  end)
+  T.input({ { kind = "resize", width = 120, height = 40 } })
+  return parts
+end
+
+test("after each step of a walk, the screen and the hits of the heads are those of a whole frame", function()
+  for seed = 1, 4 do
+    walk_song()
+    local state = seed
+    local function next_index(n)
+      state = (state * 1103515245 + 12345) % 2147483648
+      return math.floor(state / 65536) % n + 1
+    end
+    local walked = {}
+    for _ = 1, 16 do
+      local inputs = {}
+      for _ = 1, next_index(4) do
+        local step = walk_steps[next_index(#walk_steps)]
+        walked[#walked + 1] = type(step) == "string" and step or (step[1].width .. "x" .. step[1].height)
+        inputs[#inputs + 1] = type(step) == "string" and step or step[1]
+      end
+      T.input(inputs)
+      local what = "seed " .. seed .. ", steps " .. table.concat(walked, " ")
+      local width, height = api.ui_size()
+      local shown, shown_hits = api.ui_screen_snapshot(), hits_now()
+      local whole = api.ui_frame_snapshot(width, height)
+      for row = 1, height do
+        eq(
+          shown.cells[row],
+          whole.cells[row],
+          what .. ", row " .. row .. ":\n" .. shown.text[row] .. "\n" .. whole.text[row]
+        )
+      end
+      eq(shown_hits, hits_now(), what .. ": the hits of the heads")
+      paw.ui.redraw()
+      T.input({})
+    end
+  end
+end)
+
+test("a move of the cursor alone paints again only the rows that it changes", function()
+  for _, case in ipairs({
+    { keys = "j", rows = 2, what = "j from the third part to the fourth: their rows" },
+    { keys = "w", rows = 3, what = "w on the third part: its row and the curve lanes, which read the beat" },
+    { keys = "<F5>", rows = 2, what = "a Lua mapping of j", map = "j" },
+  }) do
+    local parts = walk_song()
+    if case.map then
+      paw.keymap.set(case.keys, function() paw.keymap.normal(case.map) end, { mode = "n" })
+      T.after(function() paw.keymap.del(case.keys, { mode = "n" }) end)
+    end
+    paw.cursor.set_part(parts[3].id)
+    local function painted(input)
+      local before = api.ui_frames().painted
+      T.input(input)
+      return api.ui_frames().painted - before
+    end
+    local whole = painted({})
+    eq(whole >= 15, true, case.what .. ": a whole frame paints each row")
+    local moved = painted(case.keys) - whole
+    local width, height = api.ui_size()
+    local shown, full = api.ui_screen_snapshot(), api.ui_frame_snapshot(width, height)
+    for row = 1, height do
+      eq(
+        shown.cells[row],
+        full.cells[row],
+        case.what .. ", row " .. row .. ":\n" .. shown.text[row] .. "\n" .. full.text[row]
+      )
+    end
+    eq(moved, case.rows, case.what)
+  end
+end)
+
+test("a move drawn on a frame that the last paint of the window did not draw paints each row", function()
+  local parts = walk_song()
+  paw.cursor.set_part(parts[3].id)
+  local width, height = api.ui_size()
+  api.ui_frame_snapshot(width, height)
+  T.input("j")
+  T.keys("j")
+  local moved = api.ui_move_snapshot(width, height)
+  eq(moved ~= nil, true, "the move is drawn as a move")
+  local whole = api.ui_frame_snapshot(width, height)
+  for row = 1, height do
+    eq(moved.cells[row], whole.cells[row], "row " .. row .. ":\n" .. moved.text[row] .. "\n" .. whole.text[row])
+  end
+end)
+
 test("a kind of part that is defined or removed between keys asks for a whole frame", function()
   song()
   T.after(function() paw.kinds.remove("part", "kit") end)

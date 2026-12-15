@@ -32,6 +32,9 @@ use crate::grid::Style;
 /// timeline down to the master.
 pub(crate) struct MarksPlace<'a> {
     pub rows: &'a [PaintedRow],
+    /// The line of the first row of the window, where the text of a mark
+    /// on a stretch of time goes: `rows` can hold only some rows.
+    pub top: i32,
     pub heads_x: i32,
     pub lanes_x: i32,
     pub y: i32,
@@ -68,9 +71,8 @@ impl MarksPlace<'_> {
                 Target::Time { from, to } => {
                     let first = self.axis.x_of(from);
                     let after = (first + 1).max(self.axis.x_of(to));
-                    let top = self.rows.first().map_or(0, |row| row.row.y);
-                    let Ok(lines @ 1..) = u16::try_from(self.height - top) else { continue };
-                    self.in_timeline(first, after, top, lines).draw(mark, target, styles);
+                    let Ok(lines @ 1..) = u16::try_from(self.height - self.top) else { continue };
+                    self.in_timeline(first, after, self.top, lines).draw(mark, target, styles);
                 }
             }
         }
@@ -224,7 +226,7 @@ mod tests {
         let body = BodyCells { cells: blank(), covered: Vec::new(), names: Vec::new(), clips: vec![(7, (2, after)), (8, (14, 17))], pictures: Vec::new() };
         let row = PaintedRow { row: PlacedRow { part: 1, line: Line::Row(RowKind::Part), y: 0, h: 1 }, head: Rc::new(head), body: Some(Rc::new(body)) };
         let rows = [row];
-        let place = MarksPlace { rows: &rows, heads_x: 0, lanes_x: 20, y: 0, axis: TimeAxis::plain(0.0, 1.0), width: 20, height: 3 };
+        let place = MarksPlace { rows: &rows, top: 0, heads_x: 0, lanes_x: 20, y: 0, axis: TimeAxis::plain(0.0, 1.0), width: 20, height: 3 };
         let mut screen = Screen(Cells::new(40, 3));
         for cell in &mut screen.0.cells {
             cell.ch = ' ';

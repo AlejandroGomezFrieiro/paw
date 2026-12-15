@@ -14,7 +14,7 @@ use crate::grid::{KernelPart, Rect, Style};
 use crate::model::graph::Routes;
 use crate::model::nest::Timing;
 use crate::model::{Id, Project};
-use crate::session::short_device_name;
+use crate::session::{Session, short_device_name};
 use crate::painter::{LuaDrawn, LuaHeadAsk, LuaRow, CurveGlyphs, Crossed, Decline, Fill, FoldCursor, InputLevel, FoldPaint, FoldTarget, Gesture, KindShown, MarksPlace, HuePalette, Look, hue_groups, LiveOverlay, Meter, MeterGlyphs, Playhead, Line, Member, PaintedRow, Places, PlacedRow, Sources, TimeAxis, Timeline, WindowFacts, WindowPaint, row_colours, shown_names, window_decline};
 use crate::rows::{RowKind, RowMap};
 use crate::view_state::{WindowId, group_folded};
@@ -106,6 +106,11 @@ pub(crate) struct PaintWindow {
     /// kind.
     #[serde(default)]
     kinds: HashMap<String, KindLook>,
+    /// The number of the whole frame of the grid that the paint drew on
+    /// last ([`crate::grid::WholeFrame`]). A move of the cursor draws only
+    /// the rows that it changes on that grid.
+    #[serde(skip)]
+    whole: u64,
 }
 
 /// A part and the name of its kind.
@@ -510,9 +515,88 @@ fn put_rows(grid: &mut crate::grid::Grid, rows: &[PaintedRow], at: (i32, i32, i3
     }
 }
 
+/// Where the cursor of a window was before a move of the cursor alone:
+/// what of it the rows of the window show.
+struct CursorPlace {
+    part: Option<Id>,
+    clip: Option<Id>,
+    beat: f64,
+}
+
+impl CursorPlace {
+    fn of(paint: &PaintWindow) -> Self {
+        Self { part: paint.cursor_part, clip: paint.cursor_clip, beat: paint.cursor_beat }
+    }
+}
+
+/// The rows of a window that a paint draws.
+enum Redraw {
+    /// Each row, and all that goes over the rows.
+    All,
+    /// The rows that the move of the cursor from this place changes, on
+    /// the grid that holds the paint of the window from before the move.
+    Moved(CursorPlace),
+}
+
+impl Redraw {
+    /// Which of the placed `rows` of `paint` to draw. A move of the
+    /// cursor changes the rows of the part that it leaves and of the part
+    /// that it enters, and the rows of the curve lanes when its beat
+    /// changes: their heads read the value at the cursor. A window whose
+    /// rows show more of the cursor is drawn whole: the cursor on the
+    /// master, a clip of the cursor on another part, folds of time, blocks
+    /// and parts in place, ranges of visual mode, and pictures under the
+    /// cells.
+    fn drawn(&self, paint: &PaintWindow, map: &RowMap, project: &Project, rows: &[PlacedRow]) -> Drawn {
+        let all = Drawn { rows: rows.to_vec(), some: false };
+        let Redraw::Moved(before) = self else { return all };
+        let parts = [before.part, paint.cursor_part];
+        let shows_more = !paint.ranges.is_empty() || paint.pixels || !map.time_folds.is_empty() || !map.blocks.is_empty() || !map.places.is_empty();
+        let on_master = paint.master.is_some_and(|master| parts.contains(&Some(master.part)));
+        let owner_of = |clip: Option<Id>| clip.map(|clip| project.parts.iter().find(|part| part.clips.iter().any(|c| c.id == clip)).map(|part| part.id()));
+        let clip_moved = before.clip != paint.cursor_clip;
+        let clip_elsewhere = clip_moved && [before.clip, paint.cursor_clip].into_iter().map(owner_of).any(|owner| owner.is_some_and(|owner| !parts.contains(&owner)));
+        if shows_more || on_master || clip_elsewhere {
+            return all;
+        }
+        let beat_moved = before.beat.to_bits() != paint.cursor_beat.to_bits();
+        let changed = |row: &&PlacedRow| parts.contains(&Some(row.part)) || (beat_moved && matches!(row.line, Line::Row(RowKind::Lane { .. })));
+        Drawn { rows: rows.iter().filter(changed).copied().collect(), some: true }
+    }
+}
+
+/// The rows that a paint draws.
+struct Drawn {
+    rows: Vec<PlacedRow>,
+    /// Only some rows: the master and the other rows stay as the grid
+    /// holds them.
+    some: bool,
+}
+
+impl Drawn {
+    /// The bands of the screen in `clip` that the drawn rows cover, for a
+    /// window whose rows start at line `y`.
+    fn bands(&self, clip: Rect, y: i32) -> Vec<Rect> {
+        if !self.some {
+            return vec![clip];
+        }
+        self.rows.iter().map(|row| clip.intersect(&Rect { x: clip.x, y: y + row.y, w: clip.w, h: i32::from(row.h) })).collect()
+    }
+}
+
+/// Make the hues of the rows of `parts` and of the master, so that their
+/// highlight groups are set before a paint.
+fn make_hues(sh: &Shared, session: &Session, look: &Look, parts: &[Id], master_colour: &str) {
+    let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
+    for colour in row_colours(session, look, parts, master_colour) {
+        hues.make(colour, &mut highlights);
+    }
+}
+
 /// Draw the rows of `paint` on the grid, or nothing when the painter
-/// declines the window.
-fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> PaintedWindow {
+/// declines the window. `redraw` tells which rows: the other rows and
+/// what goes over them stay as the grid holds them.
+fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays, redraw: Redraw) -> PaintedWindow {
     let declined = |decline: Decline| PaintedWindow::declined(decline.to_string());
     let map = super::rows::row_map(sh, paint.window);
     if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, paint.facts) {
@@ -534,12 +618,7 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let (names, folded) = folds_shown(sh, paint.window, &map, &session.doc.project, &look, &places);
     let members = session.doc.project.parts.iter().filter(|part| part.parent.is_some_and(|group| folded.contains(&group))).map(|part| part.id());
     let parts: Vec<Id> = paint.rows.iter().map(|row| row.part).chain(members).collect();
-    {
-        let (mut hues, mut highlights) = (sh.screen.hues.borrow_mut(), sh.screen.highlights.borrow_mut());
-        for colour in row_colours(&session, &look, &parts, &paint.master_colour) {
-            hues.make(colour, &mut highlights);
-        }
-    }
+    make_hues(sh, &session, &look, &parts, &paint.master_colour);
     let highlights = sh.screen.highlights.borrow();
     let styles = |name: &str| highlights.get(name);
     let known = |name: &str| highlights.is_set(name);
@@ -569,8 +648,10 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
         letters: &paint.nest_letters,
     };
     let rows: Vec<PlacedRow> = paint.rows.iter().map(|row| row.placed()).collect();
+    let drawn = redraw.drawn(paint, &map, &session.doc.project, &rows);
     let open_lanes: Vec<Id> = map.rows.iter().filter(|row| matches!(row.kind, RowKind::Lane { .. })).map(|row| row.part).collect();
-    let window = paint.window_paint(&map, &rows, &open_lanes, &names, &folded);
+    let mut window = paint.window_paint(&map, &drawn.rows, &open_lanes, &names, &folded);
+    window.master = window.master.filter(|_| !drawn.some);
     let painted = sh.screen.painter.borrow_mut().window(&window, &timeline, &mut session, &sources);
     let painted = match painted {
         Ok(painted) => painted,
@@ -581,15 +662,20 @@ fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays) -> Painted
     let heads = clip.intersect(&Rect { x: heads_x, y, w: i32::from(paint.heads), h: paint.buffer.h });
     let lanes_x = x + paint.timeline_x;
     let lanes = clip.intersect(&Rect { x: lanes_x, y, w: i32::from(paint.timeline_width), h: paint.buffer.h });
+    let bands = drawn.bands(clip, y);
     let mut grid = sh.screen.grid.borrow_mut();
     put_rows(&mut grid, &painted, (heads_x, lanes_x, y), (heads, lanes));
-    let marks = MarksPlace { rows: &painted, heads_x, lanes_x, y, axis, width: i32::from(paint.timeline_width), height: paint.master.map_or(paint.buffer.h, |master| master.y) };
-    marks.draw(views.mark_layers("arrange"), &mut OnGrid { grid: &mut grid, at: (0, 0), area: clip }, &styles);
+    let top = rows.first().map_or(0, |row| row.y);
+    let marks = MarksPlace { rows: &painted, top, heads_x, lanes_x, y, axis, width: i32::from(paint.timeline_width), height: paint.master.map_or(paint.buffer.h, |master| master.y) };
     let place = Place { x, y, lanes_x, timeline_width: i32::from(paint.timeline_width), heads_width: paint.timeline_x - 1, axis, scope_end: first(&look.scope_end) };
-    let (caret, heads_over) = draw_fills(&mut grid, paint, place, clip, &styles);
-    let folds_over = FoldsOver { paint, rows: &rows, map: &map, axis, at: (lanes_x, y), area: lanes };
-    folds_over.draw(&mut grid, &session.doc.project, &look, &styles);
-    marks.draw_times(views.mark_layers("arrange"), &mut OnGrid { grid: &mut grid, at: (0, 0), area: clip }, &styles);
+    let (mut caret, mut heads_over) = (None, Vec::new());
+    for band in bands {
+        marks.draw(views.mark_layers("arrange"), &mut OnGrid { grid: &mut grid, at: (0, 0), area: band }, &styles);
+        (caret, heads_over) = draw_fills(&mut grid, paint, place, band, &styles);
+        let folds_over = FoldsOver { paint, rows: &rows, map: &map, axis, at: (lanes_x, y), area: lanes.intersect(&band) };
+        folds_over.draw(&mut grid, &session.doc.project, &look, &styles);
+        marks.draw_times(views.mark_layers("arrange"), &mut OnGrid { grid: &mut grid, at: (0, 0), area: band }, &styles);
+    }
     let glyphs = MeterGlyphs { full: look.meter_full, half: look.meter_half, off: first(&look.meter_off), upper: first(&look.upper), ascii: look.ascii };
     let mut meters: Vec<LiveOverlay> = meters_of(&painted, paint, (heads_x, y), clip, &glyphs).into_iter().map(LiveOverlay::Meter).collect();
     meters.extend(inputs_of(&painted, &session.doc.project, (heads_x, y), clip, &look).map(LiveOverlay::Input));
@@ -885,10 +971,13 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
     if sh.screen.painter.borrow().lua.reads_moving(window) {
         return PaintedWindow::declined("a head that Lua drew reads the cursor or a level".to_owned());
     }
+    let before = CursorPlace::of(&paint);
     let MovedCursor { cursor, cursor_part, cursor_clip, cursor_lane, cursor_source, cursor_take, cursor_beat } = moved;
     (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
     (paint.cursor_lane, paint.cursor_source, paint.cursor_take, paint.cursor_beat) = (cursor_lane, cursor_source, cursor_take, cursor_beat);
-    let painted = paint_window(sh, &paint, Overlays::Kept);
+    let on_grid = paint.whole == sh.screen.grid.borrow().whole.0;
+    let rows = if on_grid { Redraw::Moved(before) } else { Redraw::All };
+    let painted = paint_window(sh, &paint, Overlays::Kept, rows);
     if painted.declined.is_none() {
         sh.screen.kept_paint.borrow_mut().insert(window, paint);
     }
@@ -938,7 +1027,7 @@ pub(super) fn paint_scrolled(sh: &Shared, window: WindowId, follow: bool) -> Opt
     let bottom = paint.master.map_or(paint.buffer.h, |master| master.y);
     let gap = Rect { x: ruler.x, y: paint.buffer.y + below, w: ruler.w, h: bottom - below };
     blank(sh, gap, Rect::from(paint.clip).intersect(&gap), "Normal");
-    let painted = paint_window(sh, &paint, Overlays::Scrolled);
+    let painted = paint_window(sh, &paint, Overlays::Scrolled, Redraw::All);
     if painted.declined.is_some() {
         return None;
     }
@@ -977,8 +1066,9 @@ functions! {
     /// does not draw, it draws nothing and says why (`declined`): then the
     /// view draws the whole window.
     fn arrange_paint(_, sh, window: Data<PaintWindow>, live: bool) -> PaintedWindow {
-        let paint = window.0;
-        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells });
+        let mut paint = window.0;
+        paint.whole = sh.screen.grid.borrow().whole.0;
+        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells }, Redraw::All);
         let mut kept = sh.screen.kept_paint.borrow_mut();
         if live && painted.declined.is_none() {
             kept.insert(paint.window, paint);

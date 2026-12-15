@@ -395,6 +395,8 @@ pub(crate) struct RowPainter {
     /// How many timelines of rows it drew, and did not take from the kept
     /// rows.
     pub bodies_drawn: u64,
+    /// How many rows of windows it gave, from the kept rows or drawn.
+    pub rows_given: u64,
 }
 
 impl RowPainter {

@@ -279,13 +279,18 @@ function M.line(): integer
   end
 end
 
+--- Put the cursor on a part or one of its rows, at its tick. With `quiet`,
+--- ask for the frame of the move alone.
+local function to_part(id: integer, lane: integer, take: integer, source: integer, quiet?: boolean)
+  local _, tick, want = read()
+  write(id, tick, want, lane, not lane and take or nil, not lane and not take and source or nil, quiet)
+end
+
 --- Put the cursor on a part, or with `lane` on one of its automation lane
 --- rows, with `take` on one of its take lane rows, or with `source` on one
 --- of its clip lane rows.
 function M.set_part(part: integer | objects.Part, lane?: integer, take?: integer, source?: integer)
-  local id = part is objects.Part and part.id or part as integer
-  local _, tick, want = read()
-  write(id, tick, want, lane, not lane and take or nil, not lane and not take and source or nil)
+  to_part(part is objects.Part and part.id or part as integer, lane, take, source)
 end
 
 --- A function that gives the row that stands for a part at a beat for a
@@ -364,17 +369,17 @@ function M.move_part(delta: integer)
   end
   at = at or 1
   if reach and at + delta > #lines then
-    M.set_part(songmaster.id())
+    to_part(songmaster.id(), nil, nil, nil, true)
   else
     local to = lines[util.clamp(at + delta, 1, #lines) as integer]
-    M.set_part(to.part, to.lane, to.take, to.source)
+    to_part(to.part, to.lane, to.take, to.source, true)
   end
   -- The time that the last move of time asked for, which a bound of the
   -- row before (a closed block fold of its part) can have kept the cursor
   -- from: as Vim's `curswant`.
   local _, tick, want = read()
   if want ~= tick then
-    place(want)
+    place(want, true)
   end
 end
 

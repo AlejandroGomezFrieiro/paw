@@ -12,8 +12,14 @@ local cursor, transport, motion, timegrid = paw.cursor, paw.transport, paw.motio
 --- The key only moved the cursor: its frame draws the move alone.
 local function moved() paw.keymap.screen_moved = true end
 
-command("cursor.down", function(ctx) cursor.move_part(ctx.count or 1) end, { desc = "Next part" })
-command("cursor.up", function(ctx) cursor.move_part(-(ctx.count or 1)) end, { desc = "Previous part" })
+command("cursor.down", function(ctx)
+  cursor.move_part(ctx.count or 1)
+  moved()
+end, { desc = "Next part" })
+command("cursor.up", function(ctx)
+  cursor.move_part(-(ctx.count or 1))
+  moved()
+end, { desc = "Previous part" })
 -- From off the grid, the first step goes to the line next to the cursor.
 command("cursor.right", function(ctx)
   cursor.move_tick(motion.grid(1, ctx.count or 1))

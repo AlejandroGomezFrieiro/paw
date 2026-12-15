@@ -488,9 +488,11 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.screen.live_dirty.set(true);
             Ok(())
         }
-        // The frames drawn so far: `{ full, live, unchanged }`: whole frames,
-        // frames of the live parts only, and of those the ones that changed
-        // no cell, which were not sent.
+        // The frames drawn so far: `{ full, live, unchanged, moved, painted }`:
+        // whole frames, frames of the live parts only, and of those the ones
+        // that changed no cell, which were not sent, frames of a move of the
+        // cursor alone, and the rows of windows of the arrange view that the
+        // painter of the kernel gave, in all.
         // @return types.FrameCounts
         fn ui_frames(lua, sh, () => ()) {
             let [full, live, unchanged, moved] = sh.screen.frames.get();
@@ -499,6 +501,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             t.set("live", live)?;
             t.set("unchanged", unchanged)?;
             t.set("moved", moved)?;
+            t.set("painted", sh.screen.painter.borrow().rows_given)?;
             Ok(t)
         }
         // @return integer, integer

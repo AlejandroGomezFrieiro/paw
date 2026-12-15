@@ -1211,6 +1211,8 @@ local record types is base.Types, schema.Types
     full: integer
     live: integer
     unchanged: integer
+    moved: integer
+    painted: integer
   end
 
   record FrameSnapshot
