@@ -1,10 +1,10 @@
 ---
 id: TASK-832
 title: A frame of the playhead copies and compares each cell of its live part
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-15T05:47:00Z'
-updated_date: '2026-12-15T18:03:00Z'
+updated_date: '2026-12-15T18:32:00Z'
 labels:
   - agent:builder
   - performance
@@ -22,9 +22,9 @@ While the song plays, the live part of the playhead covers the whole timeline. E
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A frame of the playhead copies and compares only the cells that the playhead and the meters change
-- [ ] #2 The kernel thread on the large song while it plays runs at least 25 % fewer instructions/s than after the fix of the 12-14 regression, measured by bench/profile with 3 runs
-- [ ] #3 A test counts the cells that a frame of the playhead compares, and fails when that count is the whole live part
+- [x] #1 A frame of the playhead copies and compares only the cells that the playhead and the meters change
+- [x] #2 The kernel thread on the large song while it plays runs at least 25 % fewer instructions/s than after the fix of the 12-14 regression, measured by bench/profile with 3 runs
+- [x] #3 A test counts the cells that a frame of the playhead compares, and fails when that count is the whole live part
 <!-- AC:END -->
 
 ## Definition of Done
@@ -45,4 +45,6 @@ While the song plays, the live part of the playhead covers the whole timeline. E
 12-15 PO: first ticket of the speed part of m-25 after the stability items. Profile first with bench/profile (3 runs). Run before TASK-764.
 
 Report in. Kernel thread while the large song plays: 560.4/565.9/565.1 M instructions in 20 s at base 31013b3, 314.5/321.0/314.7 M on the branch (-44 %, 15.7-16.0 M/s). Frames/s and bytes/s unchanged. Test: painter::overlay::tests::a_frame_of_the_playhead_compares_only_the_columns_that_it_leaves_and_takes (fails on the old path: 326 copied, 160 compared). Proposed ADR 0179. Reviewed: the other direct cell writes are on paw-scene Cells, not on Grid. Queued after 825.
+
+Merged. ADR 0179 accepted; 08-concepts updated. Follow-up 839.
 <!-- SECTION:NOTES:END -->
