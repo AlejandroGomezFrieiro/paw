@@ -1729,3 +1729,115 @@ test("while paw records, the painter of the kernel draws the red playhead as the
   local red = string.format("fg: Rgb(%d, %d, %d)", tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
   eq(table.concat(kernel.cells):find(red, 1, true) ~= nil, true, "the playhead is red")
 end)
+
+--- The status line and the key bar of a screen of `width` by `height`,
+--- one row each, with runs of spaces made into one.
+local function bottom(width, height)
+  local lines = paw.api.ui_snapshot(width or 187, height or 56)
+  local rows = {}
+  for i = #lines - 1, #lines do
+    rows[#rows + 1] = (lines[i]:gsub("%s+", " "))
+  end
+  return table.concat(rows, "\n")
+end
+
+--- The dense song at rest: normal mode, no float, nothing pending. Gives
+--- the bottom rows to compare after each state.
+local function dense_at_rest()
+  dense_song()
+  T.keys("<Esc><Esc>")
+  paw.ui.message = nil
+  eq(paw.keymap.pending(), "", "nothing waits at rest")
+  eq(paw.ui.float, nil, "no float at rest")
+  return bottom()
+end
+
+--- Whether `text` has `part` in plain form.
+local function has(text, part) return text:find(part, 1, true) ~= nil end
+
+test("on the dense song, a count and an operator show once and leave no hint after Esc", function()
+  local rest = dense_at_rest()
+  T.input("3d")
+  local shown = bottom()
+  eq(
+    { has(shown, "PENDING"), has(shown, " 3d "), has(shown, "motions"), has(shown, "<Esc> cancel") },
+    { true, true, true, true },
+    "3d waits: " .. shown
+  )
+  eq(select(2, shown:gsub(" 3d ", "")), 1, "the count and operator show once")
+  T.input("<Esc>")
+  eq(bottom(), rest, "Esc leaves no PENDING, count or motions")
+end)
+
+test("on the dense song, K opens the description of the cursor and Esc leaves no hint", function()
+  local rest = dense_at_rest()
+  T.input("K")
+  eq(has(T.hover_text(), "Part  Bass"), true, "K describes the part: " .. T.hover_text())
+  T.input("<Esc>")
+  eq(paw.ui.float, nil, "Esc closes the float")
+  eq(bottom(), rest, "the bottom rows are those of rest")
+end)
+
+test("on the dense song, ? opens the key finder with its own keys and Esc leaves no hint", function()
+  local rest = dense_at_rest()
+  T.input("?")
+  local shown = bottom()
+  eq(
+    { paw.ui.float ~= nil, has(shown, "<C-]> help"), has(shown, "<Esc> close") },
+    { true, true, true },
+    "the finder: " .. shown
+  )
+  eq(has(shown, "open clip"), false, "the keys of the arrange view are gone")
+  T.input("<Esc>")
+  eq(paw.ui.float, nil, "Esc closes the finder")
+  eq(bottom(), rest, "the bottom rows are those of rest")
+end)
+
+test("on the dense song, Esc cancels each key that waits for more and leaves no hint", function()
+  local rest = dense_at_rest()
+  for _, keys in ipairs({ "<Space>", '"', "g", "d", "3" }) do
+    T.input(keys)
+    T.input("<Esc>")
+    eq(paw.keymap.pending(), "", keys .. " then Esc: nothing waits")
+    eq(bottom(), rest, keys .. " then Esc: the bottom rows are those of rest")
+  end
+end)
+
+test("on the dense song, a resize keeps a waiting operator and leaves no hint when it ends", function()
+  local rest = dense_at_rest()
+  T.input("3d")
+  T.input({ { kind = "resize", width = 100, height = 30 } })
+  local narrow = bottom(100, 30)
+  eq(
+    { has(narrow, "PENDING"), has(narrow, " 3d "), has(narrow, "<Esc> cancel") },
+    { true, true, true },
+    "3d still waits at 100 by 30: " .. narrow
+  )
+  T.input("<Esc>")
+  narrow = bottom(100, 30)
+  eq(
+    { has(narrow, "PENDING"), has(narrow, " 3d "), has(narrow, "motions") },
+    { false, false, false },
+    "Esc at 100 by 30: " .. narrow
+  )
+  T.input({ { kind = "resize", width = 187, height = 56 } })
+  eq(bottom(), rest, "back at 187 by 56 the bottom rows are those of rest")
+end)
+
+test("with ? remapped, the key bar and the finder name the new key", function()
+  local rest = dense_at_rest()
+  eq(has(rest, " ? keys"), true, "the default key shows: " .. rest)
+  local help = paw.keymap.first("n", function(m) return m.lhs == "?" end)
+  T.after(function()
+    paw.keymap.del("<leader>x")
+    paw.keymap.put("n", help.scope, table.concat(help.keys), help)
+  end)
+  paw.keymap.set("<leader>x", help.rhs)
+  paw.keymap.del("?")
+  local moved = bottom()
+  eq({ has(moved, " <Space>x keys"), has(moved, " ? keys") }, { true, false }, "the new key shows: " .. moved)
+  T.input("<Space>x")
+  eq(paw.ui.float ~= nil, true, "the new key opens the finder")
+  T.input("<Esc>")
+  eq(bottom(), moved, "Esc leaves the rows of the new key")
+end)
