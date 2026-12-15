@@ -285,7 +285,7 @@ mod tests {
     use std::time::Duration;
 
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
 
     use super::*;
     use crate::session::document::PartOpts;
@@ -296,8 +296,7 @@ mod tests {
     /// A session on the null backend with its data and cache folders under
     /// `home`.
     fn session(home: &Path) -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.places.dirs.data = Some(home.join("data"));
         session.places.dirs.cache = Some(home.join("cache"));
         session

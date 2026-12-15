@@ -84,16 +84,14 @@ fn tmp_of(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Run `f` on each item, on up to eight threads: flushes to the disk that
+/// Run `f` on each item, on [`FILE_THREADS`](super::FILE_THREADS) threads: flushes to the disk that
 /// wait on each other less when they are asked for together.
 fn in_parallel<T: Sync>(
     items: &[T],
     f: impl Fn(&T) -> std::io::Result<()> + Sync,
 ) -> std::io::Result<()> {
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
-    if items.len() < 8 || threads < 2 {
+    let threads = super::FILE_THREADS;
+    if items.len() < 8 {
         return items.iter().try_for_each(&f);
     }
     let chunk = items.len().div_ceil(threads);

@@ -15,8 +15,10 @@ pub(super) struct EngineLink {
     /// The project as the engine plays it, and the slots of its things.
     pub mirror: Mirror,
     pub stream: Stream,
-    /// Threads to process parts on, or 0 for as many as the machine has cores.
+    /// Threads to process parts on, or 0 for `machine`.
     pub threads: usize,
+    /// The threads of the machine, as the program counted them.
+    pub machine: Threads,
     /// Devices at rest sleep through silent blocks (`paw.opt.device_sleep`).
     pub sleep: bool,
     /// The quality the built-in devices play at live
@@ -409,7 +411,7 @@ impl Session {
     /// for a render that asks for a number of its own.
     pub(crate) fn pool(&self, threads: Option<usize>) -> Option<Box<Pool>> {
         let threads = match threads.unwrap_or(self.engine.threads) {
-            0 => default_threads(),
+            0 => self.engine.machine.engine,
             threads => threads.min(MAX_THREADS),
         };
         (threads > 1).then(|| Box::new(Pool::new(threads)))
@@ -793,15 +795,14 @@ mod short_name_tests {
 
 #[cfg(test)]
 mod tests {
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use paw_engine::{Patience, Registry};
 
     use super::*;
 
     #[test]
     fn a_stalled_engine_warns_the_user_once() {
-        let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+        let mut session = Session::for_test(BackendChoice::Step, Registry::with_builtins());
         session.engine.handle.set_patience(Patience::Bounded(std::time::Duration::ZERO));
         while session.engine.handle.try_send(Msg::Stop).is_ok() {}
 
@@ -818,8 +819,7 @@ mod tests {
 
     #[test]
     fn the_session_asks_for_the_frame_tick_only_while_messages_wait() {
-        let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+        let mut session = Session::for_test(BackendChoice::Step, Registry::with_builtins());
         session.engine.handle.set_patience(Patience::NoWait);
         assert_eq!(session.engine_outbox_agenda().tick, None, "nothing waits");
 

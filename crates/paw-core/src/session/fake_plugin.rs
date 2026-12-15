@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::BackendChoice;
 use paw_engine::device::{Controller, Device, DeviceFactory, DeviceInfo, Instance, Io, ParamInfo};
 use paw_engine::{ProcessCtx, Registry};
 
@@ -167,8 +167,7 @@ pub(super) fn registry(values: &Values) -> Registry {
 
 /// A session on the stepped backend that has the fake plugin registered.
 pub(super) fn session_with(values: &Values) -> Session {
-    let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-    Session::new(&backend, registry(values)).unwrap()
+    Session::for_test(BackendChoice::Step, registry(values))
 }
 
 pub(super) fn setup() -> Setup {

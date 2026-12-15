@@ -108,7 +108,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
 
     use super::*;
     use crate::doorbell::{Waiter, Woken};
@@ -150,8 +150,7 @@ mod tests {
     #[test]
     fn a_blocked_writer_makes_no_edit_or_capture_wait() {
         let waiter = Waiter::new().unwrap();
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Threads);
         let (gate, open) = channel();
         session.set_safety_copy_stage(Arc::new(Gated(Mutex::new(open))));

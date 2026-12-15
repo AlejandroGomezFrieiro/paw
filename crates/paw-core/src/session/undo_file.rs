@@ -209,12 +209,12 @@ impl Drop for UndoFile {
 }
 
 /// Whether every file of `files` (by its path in `dir`) is on the disk with
-/// those bytes, read on as many threads as there are cores.
+/// those bytes, read on [`FILE_THREADS`](crate::session::folder::FILE_THREADS) threads.
 fn on_disk(dir: &Path, files: &BTreeMap<PathBuf, BlobId>) -> bool {
     let list: Vec<(&PathBuf, &BlobId)> = files.iter().collect();
     let same = |(rel, id): &(&PathBuf, &BlobId)| std::fs::read(dir.join(rel)).is_ok_and(|b| BlobId::of(&b) == **id);
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
-    if list.len() < 64 || threads < 2 {
+    let threads = crate::session::folder::FILE_THREADS;
+    if list.len() < 64 {
         return list.iter().all(same);
     }
     let chunk = list.len().div_ceil(threads);

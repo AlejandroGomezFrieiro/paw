@@ -218,6 +218,25 @@ mod tests {
         assert_eq!((line.read("done=50"), line.read("done=x"), line.read("other=50")), (Some(0.5), None, None));
     }
 
+    /// A line of progress of a running helper reaches its bake and rings the
+    /// loop. The helper writes the line and then waits on a FIFO that no
+    /// one writes, so the test waits for the ring and not for a time.
+    #[test]
+    fn a_progress_line_of_a_running_helper_rings_the_loop_with_its_fraction() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("wait");
+        rustix::fs::mknodat(rustix::fs::CWD, &fifo, rustix::fs::FileType::Fifo, rustix::fs::Mode::from_raw_mode(0o600), 0).unwrap();
+        let store = Store::new(dir.path().join("bakes"), u64::MAX);
+        let waiter = Waiter::new().unwrap();
+        let mut bakes: Scheduler<u32> = Scheduler::new(1, 1);
+        bakes.set_workers(waiter.doorbell().bell(Woken::BAKES), Jobs::new(waiter.doorbell().clone(), Mode::Threads));
+        let script = format!("echo done=50; read x < '{}'", fifo.display());
+        bakes.ask(&1, crate::clock::ScheduleTime::ZERO, || Some(helper(&store, &script)));
+        poll_until(&mut bakes, &waiter, &HashMap::from([(1, Priority::Playing)]), |b| b.progress(&1) > 0.0);
+        assert_eq!(bakes.progress(&1), 0.5, "the fraction of the line");
+        poll_until(&mut bakes, &waiter, &HashMap::new(), |b| b.status(&1) == Status::Unknown);
+    }
+
     /// A cancelled helper is killed, though it ignores SIGTERM, and a cancel
     /// is no failure. A helper that fails is told with what it said. The
     /// helper gives its process id through a FIFO and then waits on the

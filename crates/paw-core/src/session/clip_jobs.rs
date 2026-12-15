@@ -300,7 +300,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use paw_engine::{AudioData, Registry};
 
     use super::*;
@@ -316,8 +316,7 @@ mod tests {
     /// apart each sound file, however short: the kernel thread decodes
     /// none.
     fn session(waiter: &Waiter, dir: &Path) -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         session.set_doorbell(waiter.doorbell().clone(), crate::jobs::Mode::Stepped);
         session.sounds.audio.decode_apart_past(0.0);
         session.opened.path = Some(dir.join("song"));

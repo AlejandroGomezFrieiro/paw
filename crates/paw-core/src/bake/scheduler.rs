@@ -248,10 +248,13 @@ impl Task {
         }
     }
 
-    /// How far the bake is, from 0 to 1.
+    /// How far the bake is, from 0 to 1. A change rings the main loop,
+    /// so that what shows the progress shows the new value.
     pub(crate) fn progress(&self, fraction: f64) {
         let millionths = (fraction.clamp(0.0, 1.0) * 1e6) as u32;
-        self.shared.progress.store(millionths, Ordering::Relaxed);
+        if self.shared.progress.swap(millionths, Ordering::Relaxed) != millionths {
+            self.bell.ring();
+        }
     }
 
     /// The helper's process id, while it runs.
@@ -415,10 +418,11 @@ pub(crate) struct Scheduler<K> {
     pub started: usize,
 }
 
+/// One bake on a thread and two helpers at once. The session gives the
+/// count of the machine (`Threads::bakes`).
 impl<K> Default for Scheduler<K> {
     fn default() -> Self {
-        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-        Self::new((cores / 4).clamp(1, 4), 2)
+        Self::new(1, 2)
     }
 }
 

@@ -803,10 +803,8 @@ pub(super) fn read_clips(fs: &dyn ProjectFiles, paths: &[PathBuf]) -> Vec<Result
         let bytes = fs.read(path).with_context(|| format!("reading {}", path.display()))?;
         clipfile::decode(&bytes)
     };
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
-    if paths.len() < 64 || threads < 2 {
+    let threads = super::FILE_THREADS;
+    if paths.len() < 64 {
         return paths.iter().map(one).collect();
     }
     let chunk = paths.len().div_ceil(threads);

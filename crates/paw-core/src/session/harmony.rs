@@ -152,7 +152,7 @@ mod tests;
 #[cfg(test)]
 mod revision {
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use serde_json::json;
 
     use super::*;
@@ -179,8 +179,7 @@ mod revision {
     }
 
     fn song() -> Song {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let mut session = Session::new(&backend, Registry::with_builtins()).unwrap();
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
         let bass = part_with(&mut session, &[note(0.0, 36), note(2.0, 43)]);
         let lead = part_with(&mut session, &[note(0.0, 60), note(1.0, 64), note(2.0, 67), note(3.0, 71)]);
         session.flush();

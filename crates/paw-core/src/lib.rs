@@ -22,6 +22,7 @@ pub mod sync;
 pub mod tls;
 
 pub use kernel::{Frontend, InputEvent, Kernel, KernelMsg, KernelOpts, KernelSender};
+pub use session::Threads;
 
 mod admission;
 mod api_schema;

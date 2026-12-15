@@ -877,6 +877,7 @@ fn run() -> Result<i32> {
             ClockChoice::Manual => Clock::manual(),
         },
         free_pages,
+        threads: paw_core::Threads::of_the_machine(),
     })?;
 
     startuptime::event("kernel, engine, audio device");

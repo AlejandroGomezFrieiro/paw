@@ -167,6 +167,9 @@ pub struct KernelOpts {
     /// (`mi_collect` for mimalloc). The kernel calls it when the job
     /// `collector` has shrunk the Lua heap (ADR 0123, point 3).
     pub free_pages: fn(),
+    /// The threads of the machine: the program counts them once at its
+    /// start ([`Threads::of_the_machine`](crate::Threads::of_the_machine)).
+    pub threads: crate::Threads,
 }
 
 pub struct Kernel {
@@ -190,7 +193,7 @@ impl Kernel {
         let device_file = crate::audio::file(&opts.dirs);
         let mut backend = opts.backend.clone();
         crate::audio::apply(&mut backend, &crate::audio::load(&device_file));
-        let mut session = Session::new(&backend, opts.registry)?;
+        let mut session = Session::new(&backend, opts.registry, opts.threads)?;
         session.places.device_file = Some(device_file);
         session.places.home = crate::session::folder::Home::new(opts.home);
         session.set_bakes(Some(crate::bake::Store::user(&opts.dirs)));

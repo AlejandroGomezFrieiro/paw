@@ -1,5 +1,5 @@
 use paw_engine::Registry;
-use paw_engine::backend::{BackendChoice, BackendOptions};
+use paw_engine::backend::BackendChoice;
 use serde_json::json;
 
 use super::*;
@@ -14,8 +14,7 @@ struct Mix {
 }
 
 fn mix() -> Mix {
-    let backend = BackendOptions { backend: BackendChoice::Step, ..Default::default() };
-    let mut session = Session::new(&backend, Registry::with_builtins()).expect("a session");
+    let mut session = Session::for_test(BackendChoice::Step, Registry::with_builtins());
     for (stream, control) in [("audio", false), ("midi", false), ("curve", true), ("state", true)] {
         let spec = json!({ "title": stream, "control": control });
         session.doc.kinds.put("stream", stream, Some(spec), Some("paw.streams".into())).expect("a stream kind");

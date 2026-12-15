@@ -407,7 +407,7 @@ mod tests {
     use std::panic::AssertUnwindSafe;
 
     use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
+    use paw_engine::backend::BackendChoice;
     use serde_json::json;
 
     use super::*;
@@ -430,8 +430,7 @@ mod tests {
     }
 
     fn opened() -> RefCell<Session> {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        let session = RefCell::new(Session::new(&backend, Registry::with_builtins()).unwrap());
+        let session = RefCell::new(Session::for_test(BackendChoice::Null, Registry::with_builtins()));
         session.borrow_mut().project_new();
         session
     }
@@ -497,8 +496,7 @@ mod tests {
     }
 
     fn null_session() -> Session {
-        let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-        Session::new(&backend, Registry::with_builtins()).unwrap()
+        Session::for_test(BackendChoice::Null, Registry::with_builtins())
     }
 
     /// The patch of `project_set` that `value` gives.

@@ -483,10 +483,7 @@ fn a_file_in_the_home_folder_is_named_from_it() {
 
 /// A session on the null backend with the project that it starts with.
 pub(super) fn a_session() -> crate::session::Session {
-    use paw_engine::Registry;
-    use paw_engine::backend::{BackendChoice, BackendOptions};
-    let backend = BackendOptions { backend: BackendChoice::Null, ..Default::default() };
-    crate::session::Session::new(&backend, Registry::with_builtins()).unwrap()
+    crate::session::Session::for_test(paw_engine::backend::BackendChoice::Null, paw_engine::Registry::with_builtins())
 }
 
 /// The song `chains()` written in a new folder: its parts T1 and T2 link a rack.
