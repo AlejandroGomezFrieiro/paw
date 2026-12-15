@@ -4,7 +4,7 @@ title: A frame of the playhead copies and compares each cell of its live part
 status: In Progress
 assignee: []
 created_date: '2026-12-15T05:47:00Z'
-updated_date: '2026-12-15T17:03:00Z'
+updated_date: '2026-12-15T18:03:00Z'
 labels:
   - agent:builder
   - performance
@@ -43,4 +43,6 @@ While the song plays, the live part of the playhead covers the whole timeline. E
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 PO: first ticket of the speed part of m-25 after the stability items. Profile first with bench/profile (3 runs). Run before TASK-764.
+
+Report in. Kernel thread while the large song plays: 560.4/565.9/565.1 M instructions in 20 s at base 31013b3, 314.5/321.0/314.7 M on the branch (-44 %, 15.7-16.0 M/s). Frames/s and bytes/s unchanged. Test: painter::overlay::tests::a_frame_of_the_playhead_compares_only_the_columns_that_it_leaves_and_takes (fails on the old path: 326 copied, 160 compared). Proposed ADR 0179. Reviewed: the other direct cell writes are on paw-scene Cells, not on Grid. Queued after 825.
 <!-- SECTION:NOTES:END -->
