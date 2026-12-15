@@ -92,7 +92,11 @@ BIN=${PAW_TEST_BIN:-$ROOT/target/$PROFILE_DIR}
 export PAW_TEST_STUB=${PAW_TEST_STUB:-$BIN/examples/libstub_clap.so}
 
 paw_ready() {
-  if [ -n "$PAW_TEST_IN_SUITE" ] || [ "$PAW_TEST_STAMP" = off ]; then return 0; fi
+  if [ -n "$PAW_TEST_IN_SUITE" ]; then
+    lang_built
+    return
+  fi
+  if [ "$PAW_TEST_STAMP" = off ]; then return 0; fi
   want=$("$ROOT/tools/stamp.sh" "$ROOT") || return 1
   want_rust=$(echo "$want" | sed -n 's/^rust //p')
   rust_of() { sed -n 's/^rust //p' "$1/paw.stamp" 2> /dev/null; }
@@ -131,26 +135,31 @@ paw_ready() {
 
 # The Lua of the Teal files that paw ships (tools/lang-build.lua). A paw of
 # the tests loads it from PAW_LANG_BUILT, so no test loads the Teal compiler
-# for a shipped file. paw makes it again when the contents of a shipped
-# `.tl` file, of the compiler or of paw/lang.tl change: the Lua depends on
-# nothing more. The Lua is found by the contents of each file, so a file that
-# moves needs nothing new.
+# for a shipped file. Each part of the suite runs this too (run.sh), so a
+# runner that does not call paw_ready first (nextest alone) gets it. The
+# folder is target/lang-built/<key>, where the key is the hash of the
+# shipped `.tl` files, of the compiler and of paw/lang.tl: the Lua depends
+# on nothing more. A folder is made under another name and renamed when it
+# is complete, so parts that start together never read half of one, and the
+# first rename wins. The folders of other keys go.
 lang_built() {
-  teal=$(cd "$ROOT" && git ls-files -co --exclude-standard -- 'extensions/*.tl' 'config/*.tl' runtime/lua/tl.lua runtime/lua/paw/lang.tl |
-    while read -r file; do [ -f "$file" ] && echo "$file"; done | git hash-object --stdin-paths | sha256sum | cut -c1-16)
-  built=$ROOT/target/lang-built
-  key="teal $teal"
-  if [ "$(cat "$built/stamp" 2> /dev/null)" != "$key" ]; then
-    part=$ROOT/target/lang-built.$$
-    if ! (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/lang-build.lua "$part" > "$ROOT/target/lang-build.out" 2>&1); then
-      cat "$ROOT/target/lang-build.out" >&2
-      rm -rf "$part"
+  key=$(cd "$ROOT" && git ls-files -co --exclude-standard -- 'extensions/*.tl' 'config/*.tl' runtime/lua/tl.lua runtime/lua/paw/lang.tl |
+    while read -r file; do [ -f "$file" ] && echo "$file"; done | git hash-object --stdin-paths | sha256sum | cut -c1-16) || return 1
+  built=$ROOT/target/lang-built/$key
+  if [ ! -d "$built" ]; then
+    part=$ROOT/target/lang-built/.part.$$
+    mkdir -p "$ROOT/target/lang-built"
+    if ! (cd "$ROOT" && "$BIN/paw" --clean --no-plugins -l tools/lang-build.lua "$part" > "$part.out" 2>&1); then
+      cat "$part.out" >&2
+      rm -rf "$part" "$part.out"
       echo "env.sh: tools/lang-build.lua failed" >&2
       return 1
     fi
-    echo "$key" > "$part/stamp"
-    rm -rf "$built"
-    mv "$part" "$built"
+    mv -T "$part" "$built" 2> /dev/null || rm -rf "$part"
+    rm -f "$part.out"
+    for old in "$ROOT"/target/lang-built/*; do
+      [ "$old" = "$built" ] || rm -rf "$old"
+    done
   fi
   export PAW_LANG_BUILT=$built
 }
