@@ -9,6 +9,46 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-15: the bytes of a move and of playback on the dense song (before)
+
+Base: main at 31013b3. One release build (`bench/build.sh`), the large song
+of `bench/profile/project.lua` (64 parts, 2 000 clips, 50 000 notes),
+terminal 187 by 56 in the pseudo-terminal of `bench/profile/response.py`
+(a fast reader, no terminal program), `--audio null`. Three runs of
+`response.py keys --only motion` (200 samples of `j` and `k` in each state)
+and of `response.py cost --only idle,play --secs 20`. `bytes` is all the
+bytes that paw writes from the key to the end of the next frame, and
+`frame_bytes` is the first frame after the key. Both come from the median
+(p50) of one run; the cell shows the smallest and the largest median of
+the three runs. The machine had a load average of 27 to 49 in all runs, so
+only the bytes count, and they do not depend on the load. The processor
+time of playback in the same runs went from 4295 to 5888 ms (view) and from
+2516 to 4964 ms (no view) in 20 s, so it is not a result.
+
+| Case | bytes | frame_bytes | Notes |
+| --- | ---: | ---: | --- |
+| `j` or `k`, song stopped | 496 to 496 | 480 to 480 | all samples 469 to 513 bytes |
+| `j` or `k`, song plays | 687 to 689 | 531 to 531 | all samples 43 to 3582; a frame of the playhead can come first |
+| Playback, one frame | 200 to 202 | 200 to 202 | 228 260 to 230 465 bytes in 20 s, 1 132 to 1 153 frames in 20 s |
+| Idle, 20 s | 0 to 0 | | no frame |
+
+After: to take when the redraw of only the changed rows lands (same
+commands, same song). Raw lines: `target/evidence/bench` of the worktree of
+the measurement, not kept in git.
+
+Why a move writes about 480 bytes: the frame of a `j` (decoded from the
+bytes) holds two runs of cells, the row that the cursor leaves and the row
+that it enters, each from the left edge to the first cells of the body
+(about 37 columns with their styles, so about 75 cells). The writer of the
+terminal already compares the new frame with the old one, so the bytes are
+small. The 544 changed cells that the visual hierarchy work counted could not
+be reproduced at the terminal. They are probably a count before the
+compare of the writer: the whole head and body background of the two rows,
+where most cells keep the same style. The kernel still builds and compares
+both rows, so a redraw of only the changed rows saves work in the kernel and
+the compare, and it cannot save many bytes, because a move already writes
+about 480.
+
 ## 2026-12-14: the resident memory of a render of a 25-minute clip
 
 Base: main at 9effe93. New: the branch at fdc229b, main merged. One dev
