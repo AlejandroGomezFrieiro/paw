@@ -129,7 +129,7 @@ impl KernelSender {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 impl KernelSender {
     /// A sender to no kernel: for a test of a connection that asks the
     /// kernel nothing.
