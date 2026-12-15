@@ -3,10 +3,10 @@ id: TASK-676
 title: >-
   Opening a small MIDI file takes about 3.5 s, and the unsaved-work guard reads
   the file before it refuses
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
-updated_date: '2026-12-15T01:03:00Z'
+updated_date: '2026-12-15T01:46:00Z'
 labels:
   - bug
   - agent:builder
@@ -25,8 +25,8 @@ Found by TASK-669: on the dev build, :open of a one-note MIDI file takes about 3
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A refused :open or :edit reads no file
-- [ ] #2 Opening a one-note MIDI file on the dev build takes under 300 ms (bench or a count of work, not a wall-clock test)
+- [x] #1 A refused :open or :edit reads no file
+- [x] #2 Opening a one-note MIDI file on the dev build takes under 300 ms (bench or a count of work, not a wall-clock test)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -40,3 +40,9 @@ Found by TASK-669: on the dev build, :open of a one-note MIDI file takes about 3
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-15 merged. Cause: not the guard; path completion read the typed path's folder again at each key (/tmp has 80951 entries here). Completion now keeps the last folder listed and filters it while the stem grows and the folder mtime is unchanged. :open of one note costs 1 ms of CPU; folder reads for a 73-character path 73 to 9; tests/unsaved.lua 22 s to about 1.5 s. A spy test shows refused :open, :edit, :recover and the picker read no file. The remaining one read of a huge folder is in TASK-687 notes.
+<!-- SECTION:NOTES:END -->
