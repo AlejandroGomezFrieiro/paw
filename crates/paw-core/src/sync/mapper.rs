@@ -9,9 +9,9 @@ use std::sync::Arc;
 use paw_engine::{DeviceSlot, MAX_DEVICES, MAX_SLOTS, MidiEv, PartSlot};
 
 use super::clips::{Compiled, Pieces};
-use super::compose::ProjectGraph;
+use crate::model::project_graph::ProjectGraph;
 use super::domains::Domains;
-use crate::freeze::Played;
+use crate::model::freeze::Played;
 use crate::model::ids::NodeId;
 use crate::model::{Clip, Id};
 
@@ -28,7 +28,7 @@ pub(super) struct CueEvents {
 /// the session sets beside the project.
 pub struct Mapper {
     /// Parts the session plays from a file for now, as if they were
-    /// frozen, without the project saying so (see [`crate::freeze`]).
+    /// frozen, without the project saying so (see [`crate::model::freeze`]).
     pub held_files: HashMap<Id, PathBuf>,
     /// When set, only these parts are heard, with what they pass through,
     /// as if they were soloed; the project is not changed.

@@ -13,7 +13,7 @@ use super::clips::{build_clips, build_cues, cue_rows, edit_pieces, frozen_clips}
 use super::devices::{add_device, update_device};
 use super::domains::{Domain, Turn};
 use crate::events::{Cue, Item, KernelEvent as E, PartChange, PartId};
-use crate::freeze::Played;
+use crate::model::freeze::Played;
 use crate::model::{Id, Part};
 
 /// The domain of the parts. The clips the engine has of each part are in
@@ -45,7 +45,7 @@ impl Domain for Parts {
     fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
         // Frozen parts play a file, and what feeds them is held.
         let new = turn.new;
-        let mut played = crate::freeze::played(new, turn.asked.held_files);
+        let mut played = crate::model::freeze::played(new, turn.asked.held_files);
         // A nest that only frozen blocks place rests, as what feeds a
         // frozen part does.
         for nest in turn.placed.resting() {

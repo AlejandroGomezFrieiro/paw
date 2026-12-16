@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use paw_engine::{Delay, DeviceSlot, KeyRt, MAX_DELAY, Msg, OutRt, PartSlot, SchedEntry, SendRt, db_to_gain};
 
-use super::compose::{Edge, ProjectGraph};
+use crate::model::project_graph::{Edge, ProjectGraph};
 use super::domains::{Domain, Turn};
 use crate::model::ids::NodeId;
 use crate::model::{DeviceInst, Id};

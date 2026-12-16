@@ -40,7 +40,7 @@ use super::statelanes::{self, Stop};
 use super::{RenderOpts, Session, check_sample_rate};
 use super::freezing::Target;
 use crate::bake::scheduler::{Made, Task};
-use crate::freeze::Fader;
+use crate::model::freeze::Fader;
 use crate::model::{Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
@@ -200,10 +200,10 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
             bail!("a freeze renders before the fader: it takes no tap=");
         }
         if let Some(id) = opts.freeze {
-            crate::freeze::alone(project, id)?;
+            crate::model::freeze::alone(project, id)?;
         }
         if let Some(clip) = opts.block {
-            crate::freeze::block_alone(project, clip, &opts.through)?;
+            crate::model::freeze::block_alone(project, clip, &opts.through)?;
         }
         bypass_master(project);
         return Ok(());
@@ -217,8 +217,8 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         Tap::Pre | Tap::Post if parts.is_empty() => {
             bail!("tap={} is a point on a part: name the parts with parts=", tap.name())
         }
-        Tap::Pre => crate::freeze::parts_alone(project, &parts, Fader::Out)?,
-        Tap::Post => crate::freeze::parts_alone(project, &parts, Fader::In)?,
+        Tap::Pre => crate::model::freeze::parts_alone(project, &parts, Fader::Out)?,
+        Tap::Post => crate::model::freeze::parts_alone(project, &parts, Fader::In)?,
         Tap::Groups | Tap::Master if parts.is_empty() => {}
         // As when they are soloed.
         Tap::Groups | Tap::Master => {

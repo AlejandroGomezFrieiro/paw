@@ -461,7 +461,7 @@ mod tests {
     use paw_engine::{ProcessCtx, Registry};
 
     use super::*;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
 
     struct Silent;
 

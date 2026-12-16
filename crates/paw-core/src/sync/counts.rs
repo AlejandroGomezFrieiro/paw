@@ -8,7 +8,7 @@ use std::sync::Arc;
 use paw_engine::Msg;
 use serde_json::json;
 
-use super::compose::ComposeStats;
+use crate::model::project_graph::ComposeStats;
 use super::Mapper;
 use super::testing::Syncs;
 use crate::model::graph::Role;
@@ -83,7 +83,7 @@ impl Rig {
             other => *others.entry(other).or_default() += 1,
         });
         self.project = new;
-        let stats = self.map.ledger.graph.as_ref().map(super::compose::ProjectGraph::stats).unwrap_or_default();
+        let stats = self.map.ledger.graph.as_ref().map(crate::model::project_graph::ProjectGraph::stats).unwrap_or_default();
         Work { stats, mix, others }
     }
 }

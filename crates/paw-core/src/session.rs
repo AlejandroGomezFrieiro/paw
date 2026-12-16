@@ -29,13 +29,13 @@ use crate::model::{
 };
 use crate::sync::{Follow, LiveDevices, Mirror, ModelEvent, SyncCtx, SyncTarget, World};
 
-mod document;
+use crate::document;
 pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, ProjectGraphView, Routing, WireEnd};
 #[cfg(test)]
 pub(crate) use document::PartChange;
 pub(crate) use document::{NestOpts, PartOpts, UndoTreeView};
 pub(crate) use document::{CORE_STREAMS, Change, ClipKind, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search, snap};
-use document::{finite, new_history, sorted};
+use document::{WarpView, finite, new_history, sorted};
 mod editing;
 mod device_host;
 mod opened;
@@ -111,6 +111,8 @@ mod promote;
 mod readback;
 #[cfg(test)]
 pub(crate) mod fake_plugin;
+#[cfg(test)]
+mod graph_tests;
 mod save;
 mod export;
 pub(crate) use export::{ExportOpts, Exported};
@@ -276,15 +278,15 @@ pub(crate) struct RenderOpts {
     /// Only these parts, heard at `tap`: a stem. All when empty.
     pub parts: Vec<Id>,
     /// This part and what feeds it, before its fader, and nothing else:
-    /// what freezing it plays (see [`crate::freeze::alone`]).
+    /// what freezing it plays (see [`crate::model::freeze::alone`]).
     pub freeze: Option<Id>,
     /// This block of a subproject (a nest clip) as it plays into its row,
     /// and nothing else: what freezing the block plays (see
-    /// [`crate::freeze::block_alone`]).
+    /// [`crate::model::freeze::block_alone`]).
     pub block: Option<Id>,
     /// For a `block` inside a subproject: the blocks that place it in the
     /// song, where it has more than one place (see
-    /// [`crate::freeze::block_path`]).
+    /// [`crate::model::freeze::block_path`]).
     pub through: Vec<Id>,
     /// Add dither when writing 16 or 24 bits.
     pub dither: bool,
@@ -377,7 +379,7 @@ impl Default for RenderOpts {
 /// other groups and calls the interface of the module.
 /// `tools/ast-grep/rules/session-module-state.yml` checks the modules.
 pub(crate) struct Session {
-    /// The project, its edits and its undo tree: see `session/document.rs`.
+    /// The project, its edits and its undo tree: see `document.rs`.
     pub doc: document::Document,
     /// The undo file of the project, which a thread writes: see
     /// `session/undo_file.rs`. The states of the undo tree of `doc` that
@@ -716,16 +718,6 @@ pub(crate) fn play_silence(engine: &mut Engine, blocks: usize) {
     for _ in 0..blocks {
         engine.process(left, right);
     }
-}
-
-/// A warp marker of an audio clip: moments of its file in seconds; in a
-/// clip's view, with the `beat` it plays on.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "WarpMarker")]
-pub(crate) struct WarpView {
-    source: f64,
-    target: f64,
-    beat: f64,
 }
 
 /// Sound that a recording lost, where an audio clip plays it: seconds of

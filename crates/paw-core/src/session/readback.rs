@@ -136,7 +136,7 @@ mod tests {
     use super::*;
     use super::requests::MOST_SECONDS;
     use crate::session::PresetLoad;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
     use crate::session::fake_plugin::{Values, held, session_with, setup};
 
     /// The load keeps the state of before and owes the new one; the turn

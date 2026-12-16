@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::model::graph::Role;
 use crate::session::ClipOpts;
-use crate::session::document::PartOpts;
+use crate::document::PartOpts;
 
 /// A song of five parts, and the active clip `keys`.
 struct Song {

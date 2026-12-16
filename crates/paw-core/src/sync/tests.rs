@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use super::devices::rekey;
 use super::testing::Syncs;
 use super::*;
-use crate::freeze::Played;
+use crate::model::freeze::Played;
+use crate::model::nest::Placed;
 use crate::model::{Clip, ClipContent, Project};
 
 
@@ -220,7 +221,7 @@ fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
     frozen.clips = Vec::new().into();
     let mut held = frozen.clone();
     held.set_id(2);
-    crate::freeze::freeze_on(frozen, 90, &file, crate::freeze::Replaces::Part, (0.0, 4.0));
+    crate::model::freeze::freeze_on(frozen, 90, &file, crate::model::freeze::Replaces::Part, (0.0, 4.0));
     project.parts.push(Arc::new(held));
     let mut map = Mapper::new();
     map.held_files.insert(2, other.clone());
@@ -711,7 +712,7 @@ fn a_frozen_block_plays_its_file_and_its_subproject_rests() {
     let mut frozen = with_nest(vec![row(&[32.0], 4.0, false)], 4.0, &phrase(), instrument(false));
     let row = Arc::make_mut(frozen.parts.iter_mut().find(|t| t.id() == 1).unwrap());
     let block = row.clips[0].id;
-    crate::freeze::freeze_on(row, 90, &file, crate::freeze::Replaces::Block(block), (32.0, 4.0));
+    crate::model::freeze::freeze_on(row, 90, &file, crate::model::freeze::Replaces::Block(block), (32.0, 4.0));
     let audio = json!({ "id": 100, "name": "", "start": 32.0, "length": 4.0, "muted": false,
         "timebase": "beats", "content": { "kind": "audio", "file": file, "offset": 0.0, "gain": 0.0 } });
     let file_alone: Project = serde_json::from_value(json!({
@@ -725,7 +726,7 @@ fn a_frozen_block_plays_its_file_and_its_subproject_rests() {
     assert!(b.iter().any(|s| *s != 0.0), "the file sounds");
     let worst = a.iter().zip(&b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
     assert!(worst < peak(&b) * 1e-6, "the frozen block plays its file alone: {worst}");
-    let placed = nests::Placed::of(&frozen);
+    let placed = Placed::of(&frozen);
     assert_eq!(placed.resting().collect::<Vec<_>>(), vec![crate::model::NestId(10)], "its subproject rests");
 }
 
@@ -756,7 +757,7 @@ fn a_subproject_inside_a_frozen_block_rests_and_plays_again_when_unfrozen() {
         .unwrap();
         if frozen {
             let row = project.part_mut(1).expect("the row");
-            crate::freeze::freeze_on(row, 90, &file, crate::freeze::Replaces::Block(block), (32.0, 4.0));
+            crate::model::freeze::freeze_on(row, 90, &file, crate::model::freeze::Replaces::Block(block), (32.0, 4.0));
         }
         project
     };

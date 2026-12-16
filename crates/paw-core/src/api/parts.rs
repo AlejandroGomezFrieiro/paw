@@ -178,21 +178,21 @@ functions! {
     /// first block does. Fails when no block of the song plays it.
     fn block_path(_, sh, clip: Id, through: Option<Vec<Id>>) -> Vec<Id> {
         let session = sh.session.borrow();
-        crate::freeze::block_path(&session.doc.project, clip, &through.unwrap_or_default()).lua()
+        crate::model::freeze::block_path(&session.doc.project, clip, &through.unwrap_or_default()).lua()
     }
     /// The song's beat of beat `beat` of the place of the last block of
     /// `path` (a `block_path`): the song, or the subproject that holds
     /// the block.
     fn block_song_beat(_, sh, path: Vec<Id>, beat: f64) -> f64 {
         let session = sh.session.borrow();
-        let timing = crate::freeze::path_timing(&session.doc.project, &path).lua()?;
+        let timing = crate::model::freeze::path_timing(&session.doc.project, &path).lua()?;
         Ok(timing.map_or(beat, |t| t.song_beat(beat)))
     }
     /// The beat of the place of the last block of `path` (a `block_path`)
     /// at the song's beat `beat`: the inverse of `block_song_beat`.
     fn block_beat(_, sh, path: Vec<Id>, beat: f64) -> f64 {
         let session = sh.session.borrow();
-        let timing = crate::freeze::path_timing(&session.doc.project, &path).lua()?;
+        let timing = crate::model::freeze::path_timing(&session.doc.project, &path).lua()?;
         Ok(timing.map_or(beat, |t| t.nest_beat(beat)))
     }
     /// Save a view as a subproject, as one undo step: the clips of

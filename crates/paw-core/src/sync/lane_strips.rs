@@ -10,7 +10,7 @@ use paw_engine::{ClipSet, Msg, PartSlot};
 
 use super::clips::build_clips;
 use super::domains::{Domain, Turn};
-use crate::freeze::Played;
+use crate::model::freeze::Played;
 use crate::model::ids::NodeId;
 use crate::model::{Id, Part};
 

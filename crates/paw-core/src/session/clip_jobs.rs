@@ -309,7 +309,7 @@ mod tests {
     use crate::doorbell::Waiter;
     use crate::model::AudioEdit;
     use crate::model::{ClipContent, Factor};
-    use crate::session::document::{ClipOpts, PartOpts};
+    use crate::document::{ClipOpts, PartOpts};
 
     /// A session on the null backend whose jobs wait for the turn and ring
     /// `waiter`, whose

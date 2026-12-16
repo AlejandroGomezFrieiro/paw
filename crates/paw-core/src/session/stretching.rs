@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 
-use super::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_warp};
+use crate::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_warp};
 use super::{Change as _, ClipKind, Session};
 use crate::model::{Clip, ClipContent, Id, Project, Timebase, WarpMarker};
 use crate::peaks::{self, Span};
@@ -681,7 +681,7 @@ impl Session {
         }
         self.engine.mirror.forget(|synced| {
             super::editing::build_again(synced, |c| sound_file(c).is_some_and(|f| files.contains(&f)));
-            build_frozen_again(synced, |part| crate::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
+            build_frozen_again(synced, |part| crate::model::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
         });
         self.doc.dirty = true;
         self.flush();
@@ -780,7 +780,7 @@ impl Session {
     pub(super) fn render_sounds_ready(&mut self, project: &Project, rate: u32) -> bool {
         let files: HashSet<std::path::PathBuf> = project
             .all_parts()
-            .flat_map(|part| part.clips.iter().chain(&part.cues).filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part)))
+            .flat_map(|part| part.clips.iter().chain(&part.cues).filter_map(|c| sound_file(c)).chain(crate::model::freeze::frozen_file(part)))
             .collect();
         let mut ready = true;
         for file in &files {
@@ -911,7 +911,7 @@ pub(super) fn sound_files(project: &Project, plays: impl Fn(&Clip) -> bool) -> H
         .all_parts()
         .flat_map(|part| {
             let clips = part.clips.iter().filter(|c| plays(c)).chain(&part.cues);
-            clips.filter_map(|c| sound_file(c)).chain(crate::freeze::frozen_file(part))
+            clips.filter_map(|c| sound_file(c)).chain(crate::model::freeze::frozen_file(part))
         })
         .collect()
 }
@@ -976,7 +976,7 @@ mod tests {
 
     use super::*;
     use crate::doorbell::Waiter;
-    use crate::session::document::{ClipOpts, PartOpts};
+    use crate::document::{ClipOpts, PartOpts};
 
     /// A session on the null backend whose bakes ring `waiter`, and that
     /// decodes apart each sound file, however short.

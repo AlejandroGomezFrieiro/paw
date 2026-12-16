@@ -174,7 +174,7 @@ pub(crate) struct PeaksParams {
 pub(crate) struct RenderParams {
     /// `part` or `block`.
     pub scope: String,
-    pub key: crate::freeze::key::Stamps,
+    pub key: crate::model::freeze::key::Stamps,
     /// The seconds after the end, as their bits.
     pub tail: u64,
     /// The beats from the start to the end, as their bits.
