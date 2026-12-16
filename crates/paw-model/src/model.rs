@@ -34,6 +34,7 @@ pub use paw_types::kinds;
 pub mod linked;
 mod links;
 pub mod marks;
+pub mod ripple;
 pub mod modifiers;
 pub mod nest;
 mod notes;

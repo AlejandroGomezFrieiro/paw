@@ -45,9 +45,9 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 
 | Command | Effect |
 | --- | --- |
-| `:5,8d`, `:5,8d!`, `:t2d` | Empties bars 5 to 8 of every part, and cuts clips at the edges. `d!` removes the time and closes the gap. A range of parts alone deletes the parts. The deleted music goes to the register (`:5,8d a` to register `a`), for `p`. In the piano roll: the notes. |
+| `:5,8d`, `:5,8d!`, `:t2d` | Empties bars 5 to 8 of every part, and cuts clips at the edges. `d!` removes the time and closes the gap, and moves the automation after it, and with `paw.opt.ripple = "all"` every part, the marks and the tempo changes too. A range of parts alone deletes the parts. The deleted music goes to the register (`:5,8d a` to register `a`), for `p`. In the piano roll: the notes. |
 | `:5,8y`, `:5,8y a` | Copies them to the register. |
-| `:5,8co 17`, `:5,8co! 17` | Copies bars 5 to 8 to bar 17, over the music there. `co!` makes room. `:t2 co 4` copies part 2 below part 4 (`0` for the top). |
+| `:5,8co 17`, `:5,8co! 17` | Copies bars 5 to 8 to bar 17, over the music there. `co!` makes room, as `d!` closes it. `:t2 co 4` copies part 2 below part 4 (`0` for the top). |
 | `:5,8m 17`, `:5,8m! 17` | Moves them. `m!` closes the gap that they leave and makes room where they go. |
 | `:5,8>`, `:5,8>>`, `:5,8< 3` | Moves the clips that start there a grid step later, two steps later, three steps earlier. In the piano roll: the notes, by its grid. |
 | `:5,8j` | Joins the MIDI clips on each part into one. |

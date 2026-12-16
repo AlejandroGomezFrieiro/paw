@@ -897,7 +897,7 @@ local function three_clips()
   end
   paw.cursor.set_part(t)
   paw.cursor.set_beat(0)
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   api.undo_checkpoint()
   return t
 end

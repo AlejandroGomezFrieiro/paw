@@ -349,6 +349,24 @@ local record kernel
       levels: {types.ScopeLevel}
    end
 
+   --- A stretch of time went from a timeline or came into it, and what
+   --- followed moved (`paw.opt.ripple`, `:d!`). Each thing at or after `from`
+   --- moved by `by` beats; when `by` is below 0, the time from `from + by` to
+   --- `from` went. With `part`, the clips and lanes of that part moved, in
+   --- the beats of the part. Without it, the marks, the regions and the tempo
+   --- changes of the timeline moved: the song's, or with `nest` the
+   --- subproject's. An extension moves the data that it keeps in time with
+   --- it. The edit emits the event at once, and the events of the clips
+   --- that it moved come later, from the sync of the items when the events
+   --- are taken: a listener of the clips knows of the ripple when it sees
+   --- them.
+   record Rippled is Payload
+      from: number
+      by: number
+      part: integer
+      nest: integer
+   end
+
    --- The events of one delivery as columns (`paw.api.events_take`):
    --- entry `i` is the event `name[i]`, and `#name` is the count. An event
    --- of a clip, a lane or a device has its `id`, `part` and `stamp` in the
@@ -385,6 +403,7 @@ local record kernel
    lane_changed: events.Event<Item>
    lane_removed: events.Event<Item>
    cue_changed: events.Event<Cue>
+   edit_ripple: events.Event<Rippled>
    device_added: events.Event<Item>
    device_changed: events.Event<Item>
    device_removed: events.Event<Item>
@@ -449,6 +468,7 @@ kernel.lane_added = events.event("lane.added")
 kernel.lane_changed = events.event("lane.changed")
 kernel.lane_removed = events.event("lane.removed")
 kernel.cue_changed = events.event("cue.changed")
+kernel.edit_ripple = events.event("edit.ripple")
 kernel.device_added = events.event("device.added")
 kernel.device_changed = events.event("device.changed")
 kernel.device_removed = events.event("device.removed")

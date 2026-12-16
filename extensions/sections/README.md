@@ -45,8 +45,9 @@ paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
 
 Use the text object `is` after the operator:
 
-- `dis` empties the section on every part. With `paw.opt.ripple`, it
-  closes the gap.
+- `dis` empties the section on every part. With ripple on
+  (`paw.opt.ripple`), it closes the gap and moves the marks and the tempo
+  changes after it too.
 - `yis` yanks it, and `glis` loops it.
 - `>is` moves its clips, and `vis` selects it.
 

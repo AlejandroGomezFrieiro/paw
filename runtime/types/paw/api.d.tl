@@ -22,6 +22,7 @@ local record api
    arrange_paint: function(window: types.PaintWindow, live: boolean): types.PaintedWindow
    arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
    arrange_ripple: function(part: integer, from: number, by: number)
+   arrange_ripple_timeline: function(window: integer, parts: {integer}, from: number, by: number, mode: types.RippleMode): boolean
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
    attr_describe: function(attr?: types.NoteAttr): types.AttrDescription
    attr_tag: function(attr?: types.NoteAttr): string

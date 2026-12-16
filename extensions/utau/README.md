@@ -348,8 +348,6 @@ piano roll work but nothing sings, and an offline render tells you so.
 - For tempo ramps in OpenUtau, the engine and the `.ustx` export change a ramp
   into steps of a quarter beat, and an
   import away from the start of the song keeps the tempo map of the song.
-- Curves do not follow a clip through a ripple delete
-  (`paw.opt.ripple`), and the pieces after the cut move without their curves.
 - Curves do not go with a part of a clip, so when you yank and paste a time
   that cuts a clip, the paste has its notes but not its curves.
 

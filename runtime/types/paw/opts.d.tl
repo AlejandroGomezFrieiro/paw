@@ -98,7 +98,7 @@ local record Opts
    relativenumber: boolean
    render_loudest: number
    reopen_last: boolean
-   ripple: boolean
+   ripple: string
    roll_context: string | {string | number}
    roll_context_max: number
    roll_legend: string

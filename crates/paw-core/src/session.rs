@@ -83,6 +83,8 @@ mod clip_time;
 mod take_peaks;
 pub(crate) use clip_time::{ClipTime, EPS, Moved};
 mod cut;
+mod ripple;
+pub(crate) use ripple::{RippleMode, Timeline};
 mod paste;
 pub(crate) use paste::{LastPaste, PasteMove, PastePlace, Pasted, clip_shown, clip_under, pieces_span};
 mod restore;

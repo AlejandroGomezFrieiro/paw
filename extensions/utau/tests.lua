@@ -743,6 +743,15 @@ test("utau: the curves follow each edit of their clip, and undo and redo move th
       end,
     },
     {
+      what = "a ripple delete before the clip moves the curves with it",
+      act = function(part)
+        paw.opt.ripple = "parts"
+        paw.edit.arrange.delete({ kind = "char", r0 = 1, r1 = 1, c0 = 0, c1 = 2 })
+        paw.opt.ripple = "off"
+        return part, -2
+      end,
+    },
+    {
       what = "a clip trimmed at its start moves its start but not its notes",
       beats = { 5, 6, 7 },
       act = function(part)

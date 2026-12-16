@@ -8118,9 +8118,9 @@
         "description": "The view is the mixer: the kernel runs its motions along a strip\nand to the next column, and gives each other key to Lua."
       },
       "ripple": {
-        "default": false,
-        "description": "`paw.opt.ripple`: a stretch of time that goes or comes pushes what\nfollows along.",
-        "type": "boolean"
+        "$ref": "#/$defs/RippleMode",
+        "default": "off",
+        "description": "`paw.opt.ripple`: what a stretch of time that goes or comes pushes\nalong."
       },
       "roll": {
         "anyOf": [
@@ -10767,9 +10767,9 @@
         ]
       },
       "ripple": {
-        "default": false,
-        "description": "`paw.opt.ripple`.",
-        "type": "boolean"
+        "$ref": "#/$defs/RippleMode",
+        "default": "off",
+        "description": "`paw.opt.ripple`."
       },
       "window": {
         "description": "The window of the arrange view: its row map gives the rows, the\nsubproject where new parts go, the time and the blocks of the parts\nopen in place.",
@@ -13051,6 +13051,26 @@
       {
         "const": "ignore",
         "description": "`.` keeps the change before the command (`.` itself, `@a`, `u`).",
+        "type": "string"
+      }
+    ]
+  },
+  "RippleMode": {
+    "description": "`paw.opt.ripple`: what a stretch of time that goes or comes moves.",
+    "oneOf": [
+      {
+        "const": "off",
+        "description": "Nothing moves: a delete leaves a gap, and a paste covers what is\nthere.",
+        "type": "string"
+      },
+      {
+        "const": "parts",
+        "description": "The clips and lanes of the parts of the edit move. An edit on every\npart of the timeline moves the timeline too.",
+        "type": "string"
+      },
+      {
+        "const": "all",
+        "description": "Every part of the timeline moves, with its marks, its regions and\nits tempo map.",
         "type": "string"
       }
     ]

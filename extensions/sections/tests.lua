@@ -68,7 +68,7 @@ local function song()
   end
   paw.cursor.set_part(a)
   paw.cursor.set_beat(0)
-  paw.opt.grid, paw.opt.ripple = 1, false
+  paw.opt.grid, paw.opt.ripple = 1, "off"
   api.undo_checkpoint()
   paw.flush()
   return S, a, b, lane

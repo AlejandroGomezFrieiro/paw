@@ -611,6 +611,9 @@ spec(
       if t.write then
         on[#on + 1] = {"write", "StatusRec"}
       end
+      if opt.ripple ~= "off" then
+        on[#on + 1] = {opt.ripple == "all" and "ripple all" or "ripple", "StatusOn"}
+      end
       -- What plays live is not the sound of a render.
       if opt.quality == "edit" then
         on[#on + 1] = {"edit q", "StatusOn"}

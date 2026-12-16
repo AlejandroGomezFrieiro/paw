@@ -88,13 +88,13 @@ test("yank and paste work on clips, stretches of time and whole parts", function
     "and it is pasted on both"
   )
 
-  paw.opt.ripple = true
+  paw.opt.ripple = "parts"
   paw.cursor.set_beat(0)
   keys("dic")
   eq(layout(paw.parts()[1]), "b@0+4 c@4+4 b@12+4", "with ripple, deleting closes the gap")
   keys("P")
   eq(layout(paw.parts()[1]), "a@0+4 b@4+4 c@8+4 b@16+4", "and pasting makes room")
-  paw.opt.ripple = false
+  paw.opt.ripple = "off"
 end)
 
 test("visual mode selects time, parts, and what a text object names", function()
@@ -400,7 +400,7 @@ local function riff(cursor, changes, length)
 end
 
 test("the piano roll has the same grammar for notes", function()
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   T.check_keys(riff("@0"), "<CR>", riff("60@0"), "<CR> opens the roll on the first note")
   local bar_later = { "+60 4+0.5", "+64 4.5+0.5", "+67 5+1", "+72 5+1", "+60 6+0.5", "+62 7.1+0.3" }
   for _, case in ipairs({

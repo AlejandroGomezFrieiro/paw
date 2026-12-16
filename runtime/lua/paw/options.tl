@@ -123,7 +123,7 @@ local defaults: {string: Value} = {
   -- (docs/reference/key-rule.md), for a while.
   keys = "default",
   keybar = true, -- show the keys worth knowing first on the bottom line
-  ripple = false, -- deleting time closes the gap, pasting makes room
+  ripple = "off", -- deleting time closes the gap, pasting makes room: on "parts" or "all"
   -- Seconds from a change to its safety copy; 0 for none. Off when
   -- started with --clean, which is how tests and experiments run.
   autosave = api.env().clean and 0 or 60,
@@ -258,6 +258,7 @@ local specs: {string: Spec} = {
   files_depth = {min = 1, max = 64, integer = true},
   click_level = {min = -60, max = 12},
   midi_record = {values = {"new", "merge"}},
+  ripple = {values = {"off", "parts", "all"}},
   play_from = {values = {"cursor", "playhead"}},
   click_output = {min = 0, max = 63, integer = true},
   velocity = {min = 1, max = 127, integer = true},

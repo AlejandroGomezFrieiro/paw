@@ -250,6 +250,13 @@ local record kernel
       levels: {types.ScopeLevel}
    end
 
+   record Rippled is Payload
+      from: number
+      by: number
+      part: integer
+      nest: integer
+   end
+
    record Changes
       name: {string}
       id: {integer}
@@ -278,6 +285,7 @@ local record kernel
    lane_changed: events.Event<Item>
    lane_removed: events.Event<Item>
    cue_changed: events.Event<Cue>
+   edit_ripple: events.Event<Rippled>
    device_added: events.Event<Item>
    device_changed: events.Event<Item>
    device_removed: events.Event<Item>

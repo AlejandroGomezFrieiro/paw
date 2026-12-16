@@ -205,8 +205,22 @@ A selection of `v` or `Ctrl-v` includes the cell under the cursor, in the same w
 | `"0` | The register of the last copy. |
 | `:registers` | Shows the registers. A register of a selection of several ranges shows its count of pieces, how many beats they span, and the clips or notes in them: `pieces  2 pieces over 12 beats, 2 clips`. |
 
-Pasted time replaces the music that was there. With `paw.opt.ripple = true`,
-a delete closes the gap and a paste moves the music after it.
+Pasted time replaces the music that was there. With ripple on, a delete
+closes the gap and a paste moves the music after it. `\r` in the arrange
+view, or `:ripple`, goes from off to `parts` to `all`, and the status line
+shows `ripple` or `ripple all` while it's on.
+
+| Mode | What moves after the edit |
+| --- | --- |
+| `off` | Nothing. A delete leaves a gap, and a paste covers the music there. |
+| `parts` | The clips and the automation points of the parts of the edit. An edit on every part also moves the marks, the regions, the tempo changes and the time signatures. |
+| `all` | The clips and the automation points of every part, the master too, with the marks, the regions, the tempo changes and the time signatures. The time also goes from the parts outside the edit, but the register holds only the parts of the edit. |
+
+A delete takes out the automation points and the marks in the deleted time.
+The last automation point, tempo change or time signature in that time moves
+to the start of the gap, so the value after the gap stays the same. A region
+keeps the part of it that stays. `:ripple parts` and `:ripple all` set a mode
+by its name, and `paw.opt.ripple` holds it.
 
 A yank or a delete of a selection of several ranges keeps one piece for each range, with its place from the first range in rows and beats. `p` and `P` in normal mode put every piece at the cursor at its place, so the gaps between the pieces stay, and the message says `pasted 2 pieces over 12 beats`.
 

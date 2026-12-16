@@ -496,6 +496,13 @@ local record schema
     "ignore"
   end
 
+  --- `paw.opt.ripple`: what a stretch of time that goes or comes moves.
+  enum RippleMode
+    "off"
+    "parts"
+    "all"
+  end
+
   --- The role of a head node: what its part is for in the mix.
   enum Role
     "master"
@@ -2912,9 +2919,9 @@ local record schema
     --- The view is the mixer: the kernel runs its motions along a strip
     --- and to the next column, and gives each other key to Lua.
     mixer: MixerNative
-    --- `paw.opt.ripple`: a stretch of time that goes or comes pushes what
-    --- follows along.
-    ripple: boolean
+    --- `paw.opt.ripple`: what a stretch of time that goes or comes pushes
+    --- along.
+    ripple: RippleMode
     --- The view is the piano roll: the kernel runs its motions, the
     --- operators `d` and `y` with the motions of the roll and the note
     --- objects, and `x`, `p` and `P`. It gives each other key of a binding
@@ -3644,7 +3651,7 @@ local record schema
     --- The part of the cursor, if any.
     part: integer
     --- `paw.opt.ripple`.
-    ripple: boolean
+    ripple: RippleMode
     --- The window of the arrange view: its row map gives the rows, the
     --- subproject where new parts go, the time and the blocks of the parts
     --- open in place.
@@ -5821,6 +5828,7 @@ local record schema
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type Repeat = Repeat
+    type RippleMode = RippleMode
     type Role = Role
     type RollStackLook = RollStackLook
     type RollUnit = RollUnit

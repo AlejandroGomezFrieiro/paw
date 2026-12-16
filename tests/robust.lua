@@ -274,7 +274,7 @@ test("a yank and a paste say how many beats they took, in the singular for one",
   t:add_clip({ name = "tune", start = 16, length = 16, notes = { { pitch = 60, start = 0, length = 1 } } })
   paw.cursor.set_part(t)
   paw.cursor.set_beat(20)
-  paw.opt.grid, paw.opt.ripple = 1, false
+  paw.opt.grid, paw.opt.ripple = 1, "off"
   api.undo_checkpoint()
   T.keys("vicy")
   eq(said("info"), "yanked 16 beats", "the yank of a clip of 16 beats")

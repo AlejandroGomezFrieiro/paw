@@ -345,6 +345,7 @@ function K.startup()
   -- The kinds part and rack, and the commands and keys of templates.
   require("paw.template_kinds")
   require("paw.template_keys")
+  require("paw.ripple_keys")
   -- Listings edited as text (`:e paw://parts`), and the kinds built in.
   paw.textbuf = require("paw.textbuf")
   -- The command-line window: `q:`, `q/`, Ctrl-f in a prompt (paw/cmdwin.tl).

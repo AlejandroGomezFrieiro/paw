@@ -312,7 +312,7 @@ for _, case in ipairs({
   {
     second = 32,
     add = { start = 8, length = 4 },
-    ripple = true,
+    ripple = "parts",
     before = "yic",
     keys = "p",
     clips = "0+4 4+4 12+4",
@@ -394,7 +394,7 @@ for _, case in ipairs({
       paw.flush()
       api.undo_checkpoint()
       paw.keymap.registers['"'] = nil
-      paw.opt.ripple = case.ripple or false
+      paw.opt.ripple = case.ripple or "off"
       paw.cursor.set_part(b.row)
       paw.cursor.set_beat(case.second and 96 or 32)
       keys("za")
@@ -405,7 +405,7 @@ for _, case in ipairs({
       local beat = paw.cursor.beat
       paw.messages.last_text.info, paw.messages.last_text.warn = nil, nil
       local calls = T.input(case.keys)
-      paw.opt.ripple = false
+      paw.opt.ripple = "off"
       local register = paw.keymap.registers['"']
       eq({ calls.key, clips_at(b.piano) }, { 0, case.clips or "0+4" }, case.what)
       if case.register or case.warn then

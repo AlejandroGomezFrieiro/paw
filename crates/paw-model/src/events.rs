@@ -533,6 +533,27 @@ impl ScopeChanged {
     }
 }
 
+/// A stretch of time went from a timeline or came into it, and what
+/// followed moved (`paw.opt.ripple`, `:d!`). Each thing at or after `from`
+/// moved by `by` beats; when `by` is below 0, the time from `from + by` to
+/// `from` went. With `part`, the clips and lanes of that part moved, in
+/// the beats of the part. Without it, the marks, the regions and the tempo
+/// changes of the timeline moved: the song's, or with `nest` the
+/// subproject's. An extension moves the data that it keeps in time with
+/// it. The edit emits the event at once, and the events of the clips
+/// that it moved come later, from the sync of the items when the events
+/// are taken: a listener of the clips knows of the ripple when it sees
+/// them.
+#[derive(Debug, Clone, Serialize)]
+pub struct Rippled {
+    pub from: f64,
+    pub by: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nest: Option<u64>,
+}
+
 /// Each event of the kernel, by its name, with its payload.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "name", content = "payload")]
@@ -576,6 +597,8 @@ pub enum KernelEvent {
     LaneRemoved(Item),
     #[serde(rename = "cue.changed")]
     CueChanged(Cue),
+    #[serde(rename = "edit.ripple")]
+    Rippled(Rippled),
     #[serde(rename = "device.added")]
     DeviceAdded(Item),
     #[serde(rename = "device.changed")]
@@ -693,7 +716,7 @@ impl KernelEvent {
             E::DeviceRemoved(item) => ("device.removed", item),
             E::Changed(_) | E::ProjectChanged(_) | E::ProjectLoaded(_) | E::ProjectSaved(_) | E::PartAdded(_) |
             E::PartChanged(_) | E::PartRemoved(_) | E::PartMoved(_) | E::PartCopied(_) | E::ChainCopied(_) |
-            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::DeviceReady(_) | E::DeviceStopped(_) |
+            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::DeviceReady(_) | E::DeviceStopped(_) |
             E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
