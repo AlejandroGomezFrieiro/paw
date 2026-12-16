@@ -12,10 +12,6 @@
 //!
 //! `vector` writes a drawing as SVG or PDF instead of pixels (without its
 //! pictures of pixels).
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 pub mod fonts;
 pub mod kitty;
@@ -309,7 +305,7 @@ impl Drawing {
     /// its own: only the operations that reach into it are drawn, so a
     /// small piece of a large page is quick.
     pub fn paint_piece(&self, area: [f32; 4], layers: Layers) -> Option<Pixmap> {
-        let mut pixmap = Pixmap::new(area[2].max(1.0) as u32, area[3].max(1.0) as u32)?;
+        let mut pixmap = Pixmap::new(pixels_of(area[2].max(1.0)), pixels_of(area[3].max(1.0)))?;
         let items: Vec<Item> = self.within(area, layers).cloned().collect();
         paint(&mut pixmap, &items, area[0], area[1]);
         Some(pixmap)
@@ -427,7 +423,7 @@ pub fn paint_with(pixmap: &mut Pixmap, items: &[Item], shift: Transform) {
 fn image(pixmap: &mut Pixmap, shift: Transform, area: [f32; 4], src: [f32; 4], picture: &Pixmap) {
     let [x, y, w, h] = area;
     let Some(rect) = Rect::from_xywh(x, y, w, h) else { return };
-    let (pw, ph) = (picture.width() as f32, picture.height() as f32);
+    let (pw, ph) = (float_of(picture.width()), float_of(picture.height()));
     let (sw, sh) = (src[2] * pw, src[3] * ph);
     if sw <= 0.0 || sh <= 0.0 {
         return;
@@ -604,15 +600,32 @@ enum Token {
     Number(f32),
 }
 
+/// A count of pixels as `f32`.
+#[expect(clippy::cast_precision_loss, reason = "a count of pixels is far under 2^24, where f32 holds each whole number")]
+pub fn float_of(count: u32) -> f32 {
+    count as f32
+}
+
+/// The whole pixels of `v`, toward zero: 0 under 0, and `u32::MAX` past it.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a float to integer `as` saturates, and the value is not negative")]
+pub fn pixels_of(v: f32) -> u32 {
+    v.max(0.0) as u32
+}
+
+/// A byte of a color: 255 for a value past it.
+pub(crate) fn byte_of(v: u32) -> u8 {
+    u8::try_from(v).unwrap_or(u8::MAX)
+}
+
 /// A pixmap's pixels as straight (not premultiplied) RGBA, as the kitty
 /// graphics protocol and an image in the window take them.
 pub fn straight_rgba(pixmap: &Pixmap) -> Vec<u8> {
     let mut out = pixmap.data().to_vec();
     for px in out.chunks_exact_mut(4) {
-        let a = px[3] as u32;
+        let a = u32::from(px[3]);
         if a != 0 && a != 255 {
             for c in &mut px[..3] {
-                *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
+                *c = byte_of((u32::from(*c) * 255 + a / 2) / a);
             }
         }
     }

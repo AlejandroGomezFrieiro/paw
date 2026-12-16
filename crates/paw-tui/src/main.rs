@@ -1,6 +1,5 @@
 //! The `paw` command: start the kernel with a terminal UI, without one, to run
 //! a script, or to talk to an instance that is already running.
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 mod args;
 mod graphics;
@@ -396,7 +395,7 @@ fn main() -> ExitCode {
     let result = run();
     stdio::release();
     match result {
-        Ok(code) => ExitCode::from(code.clamp(0, 255) as u8),
+        Ok(code) => ExitCode::from(u8::try_from(code.clamp(0, 255)).unwrap_or(u8::MAX)),
         Err(err) => {
             logging::fatal(&format!("{err:#}"));
             say(&format!("{err:#}"));

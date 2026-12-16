@@ -1,8 +1,5 @@
 //! The terminal frontend: shows the kernel's grid and turns terminal events
 //! into kernel input.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -77,7 +74,7 @@ impl Terminal {
         Screen.flush()?;
         let (width, height) = terminal::size()?;
         let (cw, ch) = probe.cell.unwrap_or((0, 0));
-        let cell = Arc::new(AtomicU32::new((cw as u32) << 16 | ch as u32));
+        let cell = Arc::new(AtomicU32::new(pack_cell(cw, ch)));
         let pixels = probe.pixel_mouse;
         let seen = cell.clone();
         let send = Arc::new(send);
@@ -92,13 +89,13 @@ impl Terminal {
                     }
                     Event::Mouse(mouse) => {
                         let packed = seen.load(Ordering::Relaxed);
-                        let cell = (pixels && packed != 0).then_some(((packed >> 16) as u16, packed as u16));
+                        let cell = (pixels && packed != 0).then_some(unpack_cell(packed));
                         Some(mouse_event(mouse, cell))
                     }
                     Event::Resize(width, height) => {
                         // A font zoom or another monitor: cells of another size.
                         if let Some((w, h)) = cell_size() {
-                            let packed = (w as u32) << 16 | h as u32;
+                            let packed = pack_cell(w, h);
                             if seen.swap(packed, Ordering::Relaxed) != packed && !send(InputEvent::CellSize(w, h)) {
                                 break;
                             }
@@ -127,7 +124,7 @@ impl Terminal {
         let packed = self.cell.load(Ordering::Relaxed);
         Caps {
             graphics: self.layered.is_some(),
-            cell: ((packed >> 16) as u16, packed as u16),
+            cell: unpack_cell(packed),
             pixel_mouse: self.probe.pixel_mouse,
             fg: self.probe.fg,
             bg: self.probe.bg,
@@ -179,6 +176,17 @@ fn enter(out: &mut impl Write, mouse: bool, pixel_mouse: bool) -> std::io::Resul
 }
 
 /// The size of a cell in pixels from the terminal's size, when it says.
+/// The size of a cell in pixels, width and height, in one `u32`.
+fn pack_cell(w: u16, h: u16) -> u32 {
+    u32::from(w) << 16 | u32::from(h)
+}
+
+/// The size of a cell that [`pack_cell`] packed.
+fn unpack_cell(packed: u32) -> (u16, u16) {
+    let [low, high] = [packed & 0xffff, packed >> 16].map(|half| u16::try_from(half).unwrap_or(u16::MAX));
+    (high, low)
+}
+
 fn cell_size() -> Option<(u16, u16)> {
     let size = terminal::window_size().ok()?;
     (size.columns > 0 && size.rows > 0 && size.width > 0 && size.height > 0)
@@ -300,7 +308,7 @@ fn write_cells(
             if let Some(mark) = written.get_mut(index) {
                 *mark = true;
             }
-            let (x, y) = (x as u16, y as u16);
+            let (x, y) = (u16::try_from(x).unwrap_or(u16::MAX), u16::try_from(y).unwrap_or(u16::MAX));
             if at != Some((x, y)) {
                 queue!(out, cursor::MoveTo(x, y)).expect("writing to memory");
             }

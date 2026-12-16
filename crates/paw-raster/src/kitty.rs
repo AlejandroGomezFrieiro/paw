@@ -9,8 +9,6 @@
 //! does not draw), at the image's natural size, with a source rectangle
 //! for the part that shows. Every command after the startup probe asks for
 //! no answer (`q=2`): answers would arrive among the keys.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -97,14 +95,14 @@ impl Sent {
 /// The hash images are kept by: of the size and every pixel.
 pub fn hash(rgba: &[u8], width: u32, height: u32) -> u64 {
     // FNV-1a over 8 bytes at a time: fast, and plenty to tell images apart.
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ ((width as u64) << 32 | height as u64);
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ (u64::from(width) << 32 | u64::from(height));
     let mut chunks = rgba.chunks_exact(8);
     for chunk in &mut chunks {
         h ^= u64::from_le_bytes(chunk.try_into().expect("the slice has the length of the array"));
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
     for b in chunks.remainder() {
-        h ^= *b as u64;
+        h ^= u64::from(*b);
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
     h
@@ -392,14 +390,14 @@ mod tests {
         let mut images = Images::new(Transfer::Zlib);
         let mut out = Vec::new();
         images.budget = 100;
-        let big = 64;
-        let a = vec![1u8; big];
-        let b = vec![2u8; big];
+        let big = 64u32;
+        let a = vec![1u8; big as usize];
+        let b = vec![2u8; big as usize];
         images.begin();
-        let first = images.image(&mut out, &a, 1, (big / 4) as u32);
+        let first = images.image(&mut out, &a, 1, big / 4);
         images.end(&mut out);
         images.begin();
-        let second = images.image(&mut out, &b, 1, (big / 4) as u32);
+        let second = images.image(&mut out, &b, 1, big / 4);
         images.place(&mut out, "s", Place { image: second, src: [0, 0, 1, 1], at: (0, 0), offset: (0, 0), z: 0 }, false);
         out.clear();
         images.end(&mut out);
@@ -429,7 +427,7 @@ mod tests {
         let pixels: Vec<u8> = (0..40_000)
             .map(|_| {
                 seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
-                (seed >> 16) as u8
+                (seed >> 16).to_le_bytes()[0]
             })
             .collect();
         let mut out = Vec::new();

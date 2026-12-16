@@ -2,9 +2,6 @@
 //! sends again only the pieces whose pixels changed. Pieces are whole
 //! cells, cut at the barlines the drawing marks (`cut` operations) where it
 //! marks them, and kept to a modest size elsewhere.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use crate::Cut;
 
@@ -44,27 +41,33 @@ fn split(total: u16, mut points: Vec<u16>, most: u16) -> Vec<(u16, u16)> {
     out
 }
 
+/// A whole count of cells: 0 under 0 or for NaN, and `u16::MAX` past it.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a float to integer `as` saturates, and gives 0 for NaN")]
+fn cell_of(v: f32) -> u16 {
+    v as u16
+}
+
 /// The pieces of a surface `cols` by `rows` cells, each cell `cell` pixels.
 /// Rows are cut at the top and bottom of each marked stretch (a system),
 /// and columns at its marks (barlines) within each band of rows.
 pub fn tiles(cols: u16, rows: u16, cell: (u16, u16), cuts: &[Cut]) -> Vec<Cells> {
-    let (cw, ch) = (cell.0.max(1) as f32, cell.1.max(1) as f32);
+    let (cw, ch) = (f32::from(cell.0.max(1)), f32::from(cell.1.max(1)));
     let mut row_points = Vec::new();
     for cut in cuts {
         if cut.top > f32::MIN {
-            row_points.push((cut.top / ch).floor().max(0.0) as u16);
+            row_points.push(cell_of((cut.top / ch).floor()));
         }
         if cut.bottom < f32::MAX {
-            row_points.push((cut.bottom / ch).ceil().max(0.0).min(u16::MAX as f32) as u16);
+            row_points.push(cell_of((cut.bottom / ch).ceil()));
         }
     }
     let mut out = Vec::new();
     for (r0, r1) in split(rows, row_points, MAX_ROWS) {
-        let (top, bottom) = (r0 as f32 * ch, r1 as f32 * ch);
+        let (top, bottom) = (f32::from(r0) * ch, f32::from(r1) * ch);
         let col_points = cuts
             .iter()
             .filter(|cut| cut.top < bottom && cut.bottom > top)
-            .map(|cut| (cut.x / cw).round().clamp(0.0, cols as f32) as u16)
+            .map(|cut| cell_of((cut.x / cw).round()).min(cols))
             .collect();
         for (c0, c1) in split(cols, col_points, MAX_COLS) {
             out.push(Cells { col: c0, row: r0, cols: c1 - c0, rows: r1 - r0 });
@@ -123,7 +126,7 @@ mod tests {
         // 50 columns in three, 10 rows in two.
         assert_eq!(pieces.len(), 6);
         assert!(pieces.iter().all(|p| p.cols <= MAX_COLS && p.rows <= MAX_ROWS));
-        let area: u32 = pieces.iter().map(|p| p.cols as u32 * p.rows as u32).sum();
+        let area: u32 = pieces.iter().map(|p| u32::from(p.cols) * u32::from(p.rows)).sum();
         assert_eq!(area, 500, "every cell in exactly one piece");
     }
 

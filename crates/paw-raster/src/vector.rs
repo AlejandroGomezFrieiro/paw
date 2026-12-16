@@ -2,9 +2,6 @@
 //! paints, drawn as the same shapes. Glyphs and text are written as their
 //! outlines, so a file needs no fonts to be read and looks as the screen
 //! does; rectangles, paths and colours (with their transparency) are kept.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -101,8 +98,8 @@ fn all(drawing: &Drawing) -> Vec<Shape> {
 }
 
 fn num(v: f32) -> String {
-    let r = (v * 100.0).round() / 100.0;
-    if r == r.trunc() { format!("{}", r as i64) } else { format!("{r}") }
+    let r = (v * 100.0).round() / 100.0 + 0.0;
+    r.to_string()
 }
 
 /// A drawing as an SVG document `width` by `height` pixels.
@@ -229,7 +226,7 @@ pub fn pdf(pages: &[(Drawing, f32, f32)], scale: f32) -> Vec<u8> {
     let states: Vec<String> = alphas
         .iter()
         .enumerate()
-        .map(|(i, a)| format!("/A{i} << /Type /ExtGState /ca {0} /CA {0} >>", num(*a as f32 / 255.0)))
+        .map(|(i, a)| format!("/A{i} << /Type /ExtGState /ca {0} /CA {0} >>", num(f32::from(*a) / 255.0)))
         .collect();
     objects.push(format!("<< {} >>", states.join(" ")).into_bytes());
     for (i, ((_, width, height), stream)) in pages.iter().zip(&streams).enumerate() {

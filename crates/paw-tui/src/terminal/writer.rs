@@ -190,7 +190,7 @@ impl<T: Tty> Painter<T> {
         queue!(self.out, SetAttribute(Attribute::Reset))?;
         if let Some(graphics) = &mut self.graphics {
             graphics.frame(&mut images, grid, |x, y| {
-                x >= 0 && y >= 0 && (x as usize) < width && written.get(y as usize * width + x as usize) == Some(&true)
+                matches!((usize::try_from(x), usize::try_from(y)), (Ok(x), Ok(y)) if x < width && written.get(y * width + x) == Some(&true))
             });
             self.out.write_all(&images)?;
         }

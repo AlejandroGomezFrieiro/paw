@@ -3,7 +3,6 @@
 //! crossterm reports `Esc`, `[`, `A` for one Up arrow. [`Joiner`] does what
 //! Vim's `ttimeoutlen` does: after a lone Escape it waits a short time for
 //! the rest, and joins what arrives into the key, mouse or paste event it was.
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -264,9 +263,9 @@ fn key_of(params: &str, last: char, ss3: bool) -> Option<Event> {
             4 | 8 => KeyCode::End,
             5 => KeyCode::PageUp,
             6 => KeyCode::PageDown,
-            n @ 11..=15 => KeyCode::F((n - 10) as u8),
-            n @ 17..=21 => KeyCode::F((n - 11) as u8),
-            n @ 23..=24 => KeyCode::F((n - 12) as u8),
+            n @ 11..=15 => KeyCode::F(u8::try_from(n - 10).ok()?),
+            n @ 17..=21 => KeyCode::F(u8::try_from(n - 11).ok()?),
+            n @ 23..=24 => KeyCode::F(u8::try_from(n - 12).ok()?),
             _ => return None,
         },
         _ => return None,

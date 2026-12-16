@@ -3,10 +3,6 @@
 //! to a kernel that runs without one.
 
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
-#![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 
 use std::io::{BufRead, BufReader};
@@ -468,6 +464,7 @@ fn patch(c: &Connection) -> paw_scene::Patch {
 }
 
 #[test]
+#[expect(clippy::float_cmp, reason = "the size is a whole number that the kernel gives as it is")]
 fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
     let instance = start("scenes");
     let mut c = Connection::unix(&instance.socket).unwrap();
@@ -527,6 +524,7 @@ fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
 }
 
 #[test]
+#[expect(clippy::float_cmp, reason = "the size is a whole number that the kernel gives as it is")]
 fn a_big_drawing_is_fetched_once_by_its_key_and_live_values_are_pushed() {
     let instance = start("blobs");
     let mut c = Connection::unix(&instance.socket).unwrap();
@@ -743,8 +741,9 @@ fn while_the_song_plays_terminals_are_sent_only_what_moves() {
 }
 
 /// A WAV file of `seconds` of a 440 Hz tone, 16-bit stereo at 48 kHz.
-fn tone_file(path: &std::path::Path, seconds: f64) {
-    let frames = (48000.0 * seconds) as u32;
+#[expect(clippy::cast_possible_truncation, reason = "a sample of a tone 16000 high is in the range of i16")]
+fn tone_file(path: &std::path::Path, seconds: u32) {
+    let frames = 48000 * seconds;
     let mut data = Vec::new();
     data.extend_from_slice(b"RIFF");
     data.extend_from_slice(&(36 + frames * 4).to_le_bytes());
@@ -755,7 +754,7 @@ fn tone_file(path: &std::path::Path, seconds: f64) {
     data.extend_from_slice(b"data");
     data.extend_from_slice(&(frames * 4).to_le_bytes());
     for i in 0..frames {
-        let v = ((i as f32 * 440.0 * std::f32::consts::TAU / 48000.0).sin() * 16000.0) as i16;
+        let v = ((f64::from(i) * 440.0 * std::f64::consts::TAU / 48000.0).sin() * 16000.0) as i16;
         data.extend_from_slice(&v.to_le_bytes());
         data.extend_from_slice(&v.to_le_bytes());
     }
@@ -767,7 +766,7 @@ fn a_file_from_the_clients_disk_is_sent_and_imported() {
     let instance = start("upload");
     let mut c = instance.tcp().unwrap();
     let here = instance.dir.join("client take.wav");
-    tone_file(&here, 3.0);
+    tone_file(&here, 3);
     let there = c.send_and_import(&here).unwrap();
     let media = c.call("eval", json!(["return paw.api.media_dir()"])).unwrap();
     assert!(there.starts_with(media.as_str().unwrap()), "{there} is in the project's media folder");
@@ -779,7 +778,7 @@ fn a_file_from_the_clients_disk_is_sent_and_imported() {
     assert_ne!(again, there);
     // A larger file goes in many pieces.
     let big = instance.dir.join("long.wav");
-    tone_file(&big, 20.0);
+    tone_file(&big, 20);
     let there = c.send_file(&big).unwrap();
     assert_eq!(std::fs::metadata(&there).unwrap().len(), std::fs::metadata(&big).unwrap().len());
 }

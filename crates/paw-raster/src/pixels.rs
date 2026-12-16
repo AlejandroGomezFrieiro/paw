@@ -11,10 +11,6 @@
 //!
 //! A picture travels to a window as a blob: `{ "w": W, "h": H, "rgba":
 //! base64 }`, its pixels as straight RGBA, row by row.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -82,10 +78,10 @@ fn from_rgba(bytes: &[u8], w: u32, h: u32) -> Result<Pixmap, PictureError> {
     }
     let mut data = bytes.to_vec();
     for px in data.chunks_exact_mut(4) {
-        let a = px[3] as u32;
+        let a = u32::from(px[3]);
         if a != 255 {
             for c in &mut px[..3] {
-                *c = ((*c as u32 * a + 127) / 255) as u8;
+                *c = crate::byte_of((u32::from(*c) * a + 127) / 255);
             }
         }
     }
@@ -175,7 +171,7 @@ pub fn to_blob(pixmap: &Pixmap) -> Value {
 
 /// A picture from what [`to_blob`] made.
 pub fn from_blob(blob: &Value) -> Option<Pixmap> {
-    let (w, h) = (blob["w"].as_u64()? as u32, blob["h"].as_u64()? as u32);
+    let (w, h) = (u32::try_from(blob["w"].as_u64()?).ok()?, u32::try_from(blob["h"].as_u64()?).ok()?);
     let rgba = base64::engine::general_purpose::STANDARD.decode(blob["rgba"].as_str()?).ok()?;
     from_rgba(&rgba, w, h).ok()
 }
@@ -191,19 +187,19 @@ pub fn keys_in(ops: &[PaintOp]) -> impl Iterator<Item = &str> {
 /// first, as the mean of the pixels under it. A half that is mostly
 /// transparent is nothing: the terminal's own background shows there.
 pub fn half_blocks(pixmap: &Pixmap, cols: u32, rows: u32) -> Vec<[Option<Rgba>; 2]> {
-    let (w, h) = (pixmap.width() as f32, pixmap.height() as f32);
+    let (w, h) = (crate::float_of(pixmap.width()), crate::float_of(pixmap.height()));
     let data = pixmap.data();
     let mean = |x0: f32, x1: f32, y0: f32, y1: f32| -> Option<Rgba> {
-        let (px0, py0) = (x0.floor() as u32, y0.floor() as u32);
-        let px1 = (x1.ceil() as u32).max(px0 + 1).min(pixmap.width());
-        let py1 = (y1.ceil() as u32).max(py0 + 1).min(pixmap.height());
+        let (px0, py0) = (crate::pixels_of(x0), crate::pixels_of(y0));
+        let px1 = crate::pixels_of(x1.ceil()).max(px0 + 1).min(pixmap.width());
+        let py1 = crate::pixels_of(y1.ceil()).max(py0 + 1).min(pixmap.height());
         let mut sum = [0u64; 4];
         let mut n = 0u64;
         for y in py0..py1 {
             for x in px0..px1 {
                 let i = (y * pixmap.width() + x) as usize * 4;
                 for (s, v) in sum.iter_mut().zip(&data[i..i + 4]) {
-                    *s += *v as u64;
+                    *s += u64::from(*v);
                 }
                 n += 1;
             }
@@ -213,15 +209,15 @@ pub fn half_blocks(pixmap: &Pixmap, cols: u32, rows: u32) -> Vec<[Option<Rgba>; 
             return None;
         }
         // Premultiplied sums: divided by the alpha's, the straight colour.
-        let c = |s: u64| ((s * 255 + sum[3] / 2) / sum[3].max(1)).min(255) as u8;
+        let c = |s: u64| u8::try_from((s * 255 + sum[3] / 2) / sum[3].max(1)).unwrap_or(u8::MAX);
         Some(Rgba::rgb(c(sum[0]), c(sum[1]), c(sum[2])))
     };
     let mut out = Vec::with_capacity((cols * rows) as usize);
-    let (step_x, step_y) = (w / cols.max(1) as f32, h / (rows.max(1) * 2) as f32);
+    let (step_x, step_y) = (w / crate::float_of(cols.max(1)), h / crate::float_of(rows.max(1) * 2));
     for row in 0..rows {
         for col in 0..cols {
-            let (x0, x1) = (col as f32 * step_x, (col + 1) as f32 * step_x);
-            let top = (row * 2) as f32 * step_y;
+            let (x0, x1) = (crate::float_of(col) * step_x, crate::float_of(col + 1) * step_x);
+            let top = crate::float_of(row * 2) * step_y;
             out.push([mean(x0, x1, top, top + step_y), mean(x0, x1, top + step_y, top + 2.0 * step_y)]);
         }
     }
