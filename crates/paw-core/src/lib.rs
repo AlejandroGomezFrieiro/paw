@@ -6,13 +6,11 @@
 // of them uses it, or when it is part of an item that they use (the type
 // of a `pub` field, for example). Each other module is private to the crate.
 pub mod api;
-pub mod clipfile;
 pub mod clock;
 pub mod grid;
 pub mod lang_tool;
 pub mod logging;
 pub mod media;
-pub mod model;
 pub mod remote;
 pub mod rpc;
 pub mod session;
@@ -22,12 +20,14 @@ pub mod sync;
 #[cfg(feature = "native")]
 pub mod tls;
 
+pub use paw_model::{clipfile, model};
+use paw_model::{attr_map, document, edits, events, history};
+
 pub use kernel::{Frontend, InputEvent, Kernel, KernelMsg, KernelOpts, KernelSender};
 pub use session::Threads;
 
 mod admission;
 mod api_schema;
-mod attr_map;
 mod bake;
 mod bars;
 mod chain_schema;
@@ -36,20 +36,15 @@ mod codec;
 mod colour_depth;
 mod compose;
 mod dir_listing;
-mod document;
 mod doorbell;
 mod cmdline;
-mod edits;
 mod ex;
-mod events;
 mod ext_api;
 mod frontend_state;
 mod audio;
-mod lane_lookup;
 #[cfg(test)]
 mod golden;
 mod fs_api;
-mod history;
 mod tmpname;
 mod undofile;
 #[cfg(not(feature = "native"))]

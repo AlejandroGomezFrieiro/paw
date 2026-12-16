@@ -4,7 +4,7 @@ title: Automate send levels and mute
 status: In Progress
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-12-16T07:35:00Z'
+updated_date: '2026-12-16T08:49:00Z'
 labels:
   - parity
   - size-M
@@ -68,4 +68,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Automation becomes la
 Owner 2026-12-15: before the API lock (m-27).
 
 PO 2026-12-16 (m-27, fourth): core, saved type and engine. Depends on 235 (same lane files). Send level first, then mute, in one branch.
+
+Report in (8c881b3e): Target::Mute switch lanes, held points, 5 ms mute fade per frame, send level and mute lanes in <Space>al, one undo step per automation pass. Sent back: the undo join takes in unrelated edits of the same turn; merge main after 853; ADR renumbered 0190.
 <!-- SECTION:NOTES:END -->

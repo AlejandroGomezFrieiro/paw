@@ -49,7 +49,7 @@ crates.
 | Crate | What it holds |
 | --- | --- |
 | `paw-engine` | The audio thread: parts, routing, chains of devices, clip playback, the transport, the metronome. The built-in devices. The cpal and null backends, and the `page` backend of a BrowserPod pod. It has no Lua and no UI. |
-| `paw-core` | The kernel: the project model, undo, the sync that drives the engine from the model, the Lua host and `paw.api`, the grid of cells, the event loop, the control socket. The cargo feature `native`, which is on by default, adds what needs the operating system: the control socket and its TLS, helper programs and sockets for Lua, ffmpeg and the watch of folders. A build without it is the start of the build for the web, and its `paw.api` functions for helper programs and sockets give an error. |
+| `paw-core` | The kernel: the sync that drives the engine from the project model, the Lua host and `paw.api`, the grid of cells, the event loop, the control socket. The cargo feature `native`, which is on by default, adds what needs the operating system: the control socket and its TLS, helper programs and sockets for Lua, ffmpeg and the watch of folders. A build without it is the start of the build for the web, and its `paw.api` functions for helper programs and sockets give an error. |
 | `paw-plugins` | The hosts of CLAP, LV2 and VST3 plugins: the scan, its cache, and for each format a device for the audio thread and a controller for the main thread. |
 | `paw-luadev` | Devices written in Lua. Each is a script in its own LuaJIT state, in a helper process. Also the folders where paw finds the scripts. |
 | `paw-scene` | What all frontends share of a view: the cells and their styles, and the scene. A scene is the drawing of a view as nodes in cell units. It has no Lua and no UI. |
@@ -63,6 +63,7 @@ crates.
 | `chain-syntax` | The [chain language](chain-language.md): it parses, prints, formats and checks a chain of devices as text, and it finds the completions, the hover text and the definitions at a place in the text. It depends on no other crate of paw, so a program that is not paw can use it. |
 | `chain-lsp` | The language server of the chain language, the program `chain-lsp`. It depends on `chain-syntax` and on no crate of paw, so any editor and any host can use it. |
 | `paw-types` | The values that the project model and the audio engine share: notes and controllers as MIDI 2.0 events and the packets that carry them, the tempo map, where a launch lands, the values of automation lanes, and the chain of devices with its kinds of split. It has no sound, no threads and no calls to the operating system, so it builds for WebAssembly. |
+| `paw-model` | The project model and its edits: parts, lanes, clips, devices and nests, the document that changes them in steps of undo, the undo history, the edit list of an audio clip, the `.midi2` clip file and the events of the kernel. It has no Lua, no sound, no threads and no calls to the operating system, so it builds for WebAssembly. `paw-core` holds one document in its session. |
 
 ## Generated files
 

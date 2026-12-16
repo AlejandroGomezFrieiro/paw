@@ -473,7 +473,7 @@ end
 -- Reading a curve ------------------------------------------------------------------
 
 --- Where a stretch is `t` of the way from one point to the next, 0 to 1,
---- as the model plays it (crates/paw-core/src/model/curves.rs, `smooth`).
+--- as the model plays it (crates/paw-model/src/model/curves.rs, `smooth`).
 function M.ease(shape: Shape, t: number, tension?: number): number
   if shape == "hold" then
     return t >= 1 and 1 or 0

@@ -59,7 +59,7 @@ function run.model(): model.Model
   m.teal_values = teal.values(m.teal_modules)
   m.lua_types = lua.types(m.modules, m.teal_modules, m.teal_values)
   m.options = lua.options()
-  m.events_rs = rust.records("crates/paw-core/src/events.rs")
+  m.events_rs = rust.records("crates/paw-model/src/events.rs")
   m.props_rs = rust.records("crates/paw-scene/src/props.rs")
   m.schema = schema.read()
   m.consts = schema.consts()

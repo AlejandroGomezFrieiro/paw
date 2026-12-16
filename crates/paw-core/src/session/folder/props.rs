@@ -20,7 +20,7 @@ type ClipPlan = (u8, Vec<Note>, bool);
 type PartPlan = (String, f64, f64, bool, bool, Vec<ClipPlan>);
 
 fn clip_plan() -> impl Strategy<Value = ClipPlan> {
-    let note = crate::clipfile::props::note_on_ticks().prop_map(|(_, _, note)| note);
+    let note = crate::clipfile::strategies::note_on_ticks().prop_map(|(_, _, note)| note);
     (0u8..32, vec(note, 0..6), any::<bool>())
 }
 

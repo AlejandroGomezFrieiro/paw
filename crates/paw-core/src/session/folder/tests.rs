@@ -5,7 +5,7 @@ use paw_test_support::scratch;
 
 #[test]
 fn the_ids_of_a_parts_text_are_the_own_ids_of_the_walk_and_its_chain() {
-    let part = crate::model::walk::tests::part_with_every_id();
+    let part = crate::model::walk::fixtures::part_with_every_id();
     let mut walked = BTreeSet::new();
     part.ids(&mut |field, id| {
         if field.own {
@@ -21,7 +21,7 @@ fn the_ids_of_a_parts_text_are_the_own_ids_of_the_walk_and_its_chain() {
 #[test]
 fn a_part_from_outside_gets_a_new_id_for_each_id_of_the_walk_that_the_project_has() {
     use crate::model::IdKind;
-    let part = crate::model::walk::tests::part_with_every_id();
+    let part = crate::model::walk::fixtures::part_with_every_id();
     let value = serde_json::to_value(&part).expect("json");
     let mut used = BTreeSet::new();
     ids_in(&value, &mut used);
