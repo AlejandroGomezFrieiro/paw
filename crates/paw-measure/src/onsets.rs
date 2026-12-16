@@ -1,0 +1,340 @@
+//! Onsets: the places in a sound where a new note or hit starts.
+//!
+//! [`OnsetFinder`] takes the sound in pieces of any length. It keeps one
+//! small record for each hop of about 5 ms, so a long file needs little
+//! memory. The method has two stages:
+//!
+//! 1. The spectral flux finds the hop of each onset. The flux of a frame is
+//!    the sum of the rises of its magnitude spectrum against the frame
+//!    before. A frame is an onset when its flux is the peak of its
+//!    neighbors, rises above the mean flux around it (the adaptive
+//!    threshold), and is no more than the range of the sensitivity below
+//!    the strongest flux of the sound.
+//! 2. The rise of the energy places the onset to the sample. The rise at a
+//!    sample is the energy of the millisecond after it less the energy of
+//!    the millisecond before it. The onset is the sample of the largest rise
+//!    in the frame of the flux peak.
+#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
+#![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
+#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
+
+use std::sync::Arc;
+
+use realfft::num_complex::Complex;
+use realfft::{RealFftPlanner, RealToComplex};
+use serde::Serialize;
+
+/// A frame of 1024 samples at 48 kHz (21 ms), and the same time at the other rates.
+const FRAME_SECONDS: f64 = 1024.0 / 48000.0;
+/// Hops in a frame.
+const HOPS_IN_FRAME: usize = 4;
+/// The flux of an onset is the largest in this time before and after it.
+const PEAK_SECONDS: f64 = 0.016;
+/// The mean of the adaptive threshold is taken over this time before and after a frame.
+const MEAN_BEFORE_SECONDS: f64 = 0.1;
+const MEAN_AFTER_SECONDS: f64 = 0.07;
+/// Two onsets closer than this are one onset: the stronger one stays.
+const MIN_GAP_SECONDS: f64 = 0.03;
+/// The two windows of energy of the rise.
+const RISE_SECONDS: f64 = 0.001;
+/// The range below the strongest onset that sensitivity 1 keeps.
+pub const SENSITIVITY_RANGE_DB: f64 = 60.0;
+/// The sensitivity when the caller gives none.
+pub const DEFAULT_SENSITIVITY: f64 = 0.5;
+/// A frame quieter than this (-70 dBFS, as a mean square) has no onset.
+const SILENCE: f32 = 1e-7;
+
+/// One onset: where it is, in seconds from the start of the sound, and its
+/// strength, from 0 to 1, where 1 is the strongest onset of the sound.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Onset {
+    pub at: f64,
+    pub strength: f64,
+}
+
+/// What one frame keeps after its spectrum is gone.
+#[derive(Clone, Copy)]
+struct Frame {
+    flux: f32,
+    /// The mean square of the windowed frame.
+    level: f32,
+}
+
+/// The sample of the largest rise of energy in one hop, and that rise.
+#[derive(Clone, Copy)]
+struct Rise {
+    at: u64,
+    value: f64,
+}
+
+/// The energy of the millisecond before and after each sample, as running sums.
+struct RiseTracker {
+    /// The squares of the last `2 * length` samples, as a ring.
+    squares: Vec<f64>,
+    length: usize,
+    next: usize,
+    /// The sum of the newest `length` squares, and of the `length` before them.
+    after: f64,
+    before: f64,
+    /// The samples given so far.
+    count: u64,
+    hop: u64,
+    best: Option<Rise>,
+    hops: Vec<Rise>,
+}
+
+impl RiseTracker {
+    fn new(length: usize, hop: usize) -> Self {
+        Self {
+            squares: vec![0.0; 2 * length],
+            length,
+            next: 0,
+            after: 0.0,
+            before: 0.0,
+            count: 0,
+            hop: hop as u64,
+            best: None,
+            hops: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, sample: f32) {
+        let square = f64::from(sample) * f64::from(sample);
+        let size = self.squares.len();
+        let middle = (self.next + self.length) % size;
+        self.before += self.squares[middle] - self.squares[self.next];
+        self.after += square - self.squares[middle];
+        self.squares[self.next] = square;
+        self.next = (self.next + 1) % size;
+        self.count += 1;
+        let Some(at) = self.count.checked_sub(self.length as u64) else { return };
+        self.place(Rise { at, value: self.after - self.before });
+    }
+
+    /// Keep the largest rise of each hop. Of equal rises the later one
+    /// stays: a click of one sample rises by the same amount in each sample
+    /// of the millisecond before it.
+    fn place(&mut self, rise: Rise) {
+        let hop = rise.at / self.hop;
+        if let Some(best) = self.best
+            && best.at / self.hop != hop
+        {
+            self.hops.push(best);
+            self.best = None;
+        }
+        if self.best.is_none_or(|best| rise.value >= best.value) {
+            self.best = Some(rise);
+        }
+    }
+
+    /// The largest rise of each hop. The samples of the last millisecond
+    /// rise against silence after the end.
+    fn finish(&mut self) -> Vec<Rise> {
+        for _ in 0..self.length {
+            self.push(0.0);
+        }
+        self.hops.extend(self.best.take());
+        std::mem::take(&mut self.hops)
+    }
+}
+
+/// Finds the onsets of a sound given in pieces: [`push`](Self::push) each
+/// piece, then [`finish`](Self::finish).
+pub struct OnsetFinder {
+    rate: f64,
+    size: usize,
+    hop: usize,
+    fft: Arc<dyn RealToComplex<f32>>,
+    window: Vec<f32>,
+    /// The scale that makes a full-scale sine a magnitude of 1 in its bin.
+    scale: f32,
+    /// The sum of the squares of the window, for the level of a frame.
+    window_power: f32,
+    /// The samples of the next frame. It starts with zeros, so that the
+    /// first frame ends one hop into the sound and an onset at its start counts.
+    pending: Vec<f32>,
+    input: Vec<f32>,
+    spectrum: Vec<Complex<f32>>,
+    previous: Vec<f32>,
+    frames: Vec<Frame>,
+    rises: RiseTracker,
+}
+
+impl OnsetFinder {
+    pub fn new(sample_rate: f64) -> Self {
+        let rate = sample_rate.max(1.0);
+        let size = ((rate * FRAME_SECONDS) as usize).next_power_of_two().max(4 * HOPS_IN_FRAME);
+        let hop = size / HOPS_IN_FRAME;
+        let window: Vec<f32> = (0..size)
+            .map(|i| (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / size as f64).cos()) as f32)
+            .collect();
+        let scale = 2.0 / window.iter().sum::<f32>();
+        let window_power = window.iter().map(|w| w * w).sum();
+        let fft = RealFftPlanner::<f32>::new().plan_fft_forward(size);
+        let input = fft.make_input_vec();
+        let spectrum = fft.make_output_vec();
+        let previous = vec![0.0; spectrum.len()];
+        let rise_length = ((rate * RISE_SECONDS).round() as usize).max(1);
+        Self {
+            rate,
+            size,
+            hop,
+            fft,
+            window,
+            scale,
+            window_power,
+            pending: vec![0.0; size - hop],
+            input,
+            spectrum,
+            previous,
+            frames: Vec::new(),
+            rises: RiseTracker::new(rise_length, hop),
+        }
+    }
+
+    /// Add the next piece of the sound. The two channels are mixed to one.
+    pub fn push(&mut self, left: &[f32], right: &[f32]) {
+        for (l, r) in left.iter().zip(right) {
+            self.push_sample(0.5 * (l + r));
+        }
+    }
+
+    fn push_sample(&mut self, sample: f32) {
+        self.rises.push(sample);
+        self.pending.push(sample);
+        if self.pending.len() == self.size {
+            self.frame();
+            self.pending.drain(..self.hop);
+        }
+    }
+
+    fn frame(&mut self) {
+        for ((x, sample), w) in self.input.iter_mut().zip(&self.pending).zip(&self.window) {
+            *x = sample * w;
+        }
+        let level = self.input.iter().map(|x| x * x).sum::<f32>() / self.window_power;
+        self.fft
+            .process(&mut self.input, &mut self.spectrum)
+            .expect("an FFT frame of the planned length");
+        let mut flux = 0.0;
+        let last = self.previous.len() - 1;
+        for (k, bin) in self.spectrum.iter().enumerate() {
+            let magnitude = bin.norm() * self.scale;
+            let before = self.previous[k.saturating_sub(1)..=(k + 1).min(last)].iter().copied().fold(0.0, f32::max);
+            flux += (magnitude - before).max(0.0);
+        }
+        for (previous, bin) in self.previous.iter_mut().zip(&self.spectrum) {
+            *previous = bin.norm() * self.scale;
+        }
+        self.frames.push(Frame { flux, level });
+    }
+
+    /// The onsets of the sound, in time order. `sensitivity` goes from 0
+    /// (only the strongest onsets) to 1 (onsets down to
+    /// [`SENSITIVITY_RANGE_DB`] below the strongest). A value outside is
+    /// taken as the nearest end.
+    ///
+    /// No frame reaches past the end of the sound: silence after the end
+    /// would make the cut at the end look like an onset.
+    pub fn finish(mut self, sensitivity: f64) -> Vec<Onset> {
+        let rises = self.rises.finish();
+        Picker::new(&self, sensitivity).pick(&self.frames, &rises)
+    }
+}
+
+/// The choice of the frames that are onsets, from the flux of all frames.
+struct Picker {
+    rate: f64,
+    hops_in_frame: usize,
+    peak: usize,
+    mean_before: usize,
+    mean_after: usize,
+    min_gap: u64,
+    strongest: f32,
+    floor: f32,
+}
+
+impl Picker {
+    fn new(finder: &OnsetFinder, sensitivity: f64) -> Self {
+        let hops = |seconds: f64| ((seconds * finder.rate / finder.hop as f64).round() as usize).max(1);
+        let strongest = finder.frames.iter().map(|f| f.flux).fold(0.0, f32::max);
+        let range_db = SENSITIVITY_RANGE_DB * sensitivity.clamp(0.0, 1.0);
+        Self {
+            rate: finder.rate,
+            hops_in_frame: finder.size / finder.hop,
+            peak: hops(PEAK_SECONDS),
+            mean_before: hops(MEAN_BEFORE_SECONDS),
+            mean_after: hops(MEAN_AFTER_SECONDS),
+            min_gap: (MIN_GAP_SECONDS * finder.rate) as u64,
+            strongest,
+            floor: strongest * 10f64.powf(-range_db / 20.0) as f32,
+        }
+    }
+
+    fn pick(&self, frames: &[Frame], rises: &[Rise]) -> Vec<Onset> {
+        if self.strongest <= 0.0 {
+            return Vec::new();
+        }
+        let sums: Vec<f64> = std::iter::once(0.0)
+            .chain(frames.iter().scan(0.0, |sum, f| {
+                *sum += f64::from(f.flux);
+                Some(*sum)
+            }))
+            .collect();
+        let mut found: Vec<(u64, f32)> = Vec::new();
+        for (n, frame) in frames.iter().enumerate() {
+            if !self.is_onset(frames, &sums, n, frame) {
+                continue;
+            }
+            let Some(at) = self.place(n, rises) else { continue };
+            match found.last_mut() {
+                Some(last) if at.abs_diff(last.0) < self.min_gap => {
+                    if frame.flux > last.1 {
+                        *last = (at, frame.flux);
+                    }
+                }
+                _ => found.push((at, frame.flux)),
+            }
+        }
+        found.sort_by_key(|&(at, _)| at);
+        found
+            .into_iter()
+            .map(|(at, flux)| Onset { at: at as f64 / self.rate, strength: f64::from(flux / self.strongest) })
+            .collect()
+    }
+
+    fn is_onset(&self, frames: &[Frame], sums: &[f64], n: usize, frame: &Frame) -> bool {
+        if frame.flux < self.floor || frame.flux <= 0.0 || frame.level < SILENCE {
+            return false;
+        }
+        let earlier = &frames[n.saturating_sub(self.peak)..n];
+        let later = &frames[n + 1..(n + 1 + self.peak).min(frames.len())];
+        let is_peak = earlier.iter().all(|f| f.flux < frame.flux) && later.iter().all(|f| f.flux <= frame.flux);
+        let (from, to) = (n.saturating_sub(self.mean_before), (n + 1 + self.mean_after).min(frames.len()));
+        let mean = (sums[to] - sums[from]) / (to - from) as f64;
+        is_peak && f64::from(frame.flux) > mean
+    }
+
+    /// The sample of the largest rise in the samples of frame `n`. Frame
+    /// `n` ends at sample `(n + 1) * hop`, so it holds the hops from
+    /// `n + 1 - hops_in_frame` to `n`.
+    fn place(&self, n: usize, rises: &[Rise]) -> Option<u64> {
+        let first = (n + 1).saturating_sub(self.hops_in_frame);
+        let last = (n + 1).min(rises.len());
+        rises
+            .get(first..last)?
+            .iter()
+            .fold(None, |best: Option<Rise>, rise| match best {
+                Some(best) if best.value > rise.value => Some(best),
+                _ => Some(*rise),
+            })
+            .map(|rise| rise.at)
+    }
+}
+
+/// The onsets of a whole stereo sound, at the given sensitivity.
+pub fn find_onsets(sample_rate: f64, left: &[f32], right: &[f32], sensitivity: f64) -> Vec<Onset> {
+    let mut finder = OnsetFinder::new(sample_rate);
+    finder.push(left, right);
+    finder.finish(sensitivity)
+}
