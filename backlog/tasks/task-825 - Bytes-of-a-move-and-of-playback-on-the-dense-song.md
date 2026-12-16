@@ -1,10 +1,10 @@
 ---
 id: TASK-825
 title: Bytes of a move and of playback on the dense song
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-15T18:15:00Z'
+updated_date: '2026-12-16T01:22:00Z'
 labels:
   - agent:worker
   - performance
@@ -46,4 +46,6 @@ The visual hierarchy ticket measured changed cells (move j 544 to 552, playback 
 Before row (release, large song, 187x56, 3 runs, min to max of medians): j/k stopped 496 bytes, frame 480; j/k playing 687-689, frame 531; playback frame 200-202; idle 0. Playback 20 s: 228260-230465 bytes in 1132-1153 frames. CPU noisy at load 27-49, not a result. Keep open: the after row comes when 764 lands, same commands (response.py keys --only motion; response.py cost --only idle,play --secs 20).
 
 Before row merged on main. The after row waits for 764; a new worktree then.
+
+After row (release at e61727b, same commands, 3 runs): j/k stopped 485 bytes (-2.2 %), frame 469 (-2.3 %); j/k playing 676-687 (about -1 %), frame 531 (0); playback 197 bytes per frame, 20 s 229021-229080 bytes in 1161-1162 frames; idle 0. Bytes stay about the same, as the writer already compared frames. In the merge queue.
 <!-- SECTION:NOTES:END -->
