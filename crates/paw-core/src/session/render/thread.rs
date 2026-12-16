@@ -20,7 +20,6 @@ use crate::session::encode::{self, Lossy, Quality};
 use crate::session::files_watch::{OwnFile, OwnWrites};
 use crate::session::file_marks::FileMarks;
 use crate::session::tags::{self, Cover, Tags};
-use crate::session::Dither;
 
 /// What a render's thread needs besides its engine: the span that it
 /// plays, and the file that it writes.
@@ -442,3 +441,39 @@ impl Flac {
     }
 }
 
+/// Noise of one step's size, added before a sample is cut down to 16 or 24
+/// bits, so that what is cut off becomes a steady hiss far below the music
+/// instead of distortion that follows it. The same noise every time, so that
+/// a render repeats exactly.
+struct Dither {
+    step: f32,
+    state: u32,
+}
+
+impl Dither {
+    fn new(bits: u16) -> Self {
+        Self {
+            step: if bits < 32 {
+                1.0 / (1i64 << (bits - 1)) as f32
+            } else {
+                0.0
+            },
+            state: 0x9e37_79b9,
+        }
+    }
+
+    fn uniform(&mut self) -> f32 {
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 17;
+        self.state ^= self.state << 5;
+        self.state as f32 / u32::MAX as f32
+    }
+
+    /// Add triangular noise spanning one step each way.
+    fn apply(&mut self, sample: f32) -> f32 {
+        if self.step == 0.0 {
+            return sample;
+        }
+        sample + (self.uniform() - self.uniform()) * self.step
+    }
+}

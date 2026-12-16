@@ -233,7 +233,7 @@ impl super::Session {
         else {
             bail!("only a project kept in a folder is read again");
         };
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&file);
         let read = folder::read(&self.places.home, &dir)?;
         let project = self
             .in_place(read.project)
@@ -373,7 +373,7 @@ mod tests {
         let file = home.path().join("held.wav");
         tone(&file);
         let part = session.doc.part_add(PartOpts::default()).unwrap();
-        session.engine.mirror.map.held_files.insert(part, file.clone());
+        session.engine.mirror.settings_mut().held_files.insert(part, file.clone());
         session.doc.dirty = true;
         session.flush();
         let seconds = |session: &Session| session.sounds.audio.playing(&file, 48_000).map(|data| data.whole_seconds());

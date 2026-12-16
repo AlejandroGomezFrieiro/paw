@@ -25,21 +25,30 @@ pub(super) struct CueEvents {
 
 /// What the engine was told, kept between two syncs: the shared slots and
 /// caches ([`Ledger`]), the record of each domain ([`Domains`]), and what
-/// the session sets beside the project.
+/// the session sets beside the project ([`Settings`]).
 pub struct Mapper {
+    pub(super) settings: Settings,
+    pub(super) ledger: Ledger,
+    pub(super) domains: Domains,
+}
+
+/// What the session sets beside the project, that the domains of the sync
+/// read. The settings stay when the engine starts again
+/// ([`Mirror::restart`](super::Mirror::restart)), and an offline render
+/// starts with none of them.
+#[derive(Default)]
+pub(crate) struct Settings {
     /// Parts the session plays from a file for now, as if they were
     /// frozen, without the project saying so (see [`crate::model::freeze`]).
     pub held_files: HashMap<Id, PathBuf>,
     /// When set, only these parts are heard, with what they pass through,
-    /// as if they were soloed; the project is not changed.
+    /// as if they were soloed. The project does not change.
     pub audible: Option<HashSet<Id>>,
     /// The part that plays MIDI input as if it were monitored, without
     /// the project saying so.
-    pub(crate) follow: Follow,
+    pub follow: Follow,
     /// The parts whose chain measures its loudness: someone watches it.
     pub measured: HashSet<Id>,
-    pub(super) ledger: Ledger,
-    pub(super) domains: Domains,
 }
 
 /// The slots and the caches that more than one domain of the sync reads.
@@ -127,14 +136,12 @@ impl Default for Mapper {
 
 impl Mapper {
     pub fn new() -> Self {
-        Self {
-            held_files: HashMap::new(),
-            audible: None,
-            follow: Follow::default(),
-            measured: HashSet::new(),
-            ledger: Ledger::new(),
-            domains: Domains::default(),
-        }
+        Self::with_settings(Settings::default())
+    }
+
+    /// A new mapper that keeps `settings`, for a new engine.
+    pub(super) fn with_settings(settings: Settings) -> Self {
+        Self { settings, ledger: Ledger::new(), domains: Domains::default() }
     }
 
     /// A new mapper for an offline render, with the kept results of the
@@ -151,8 +158,13 @@ impl Mapper {
         &self.ledger.compiled.stacks
     }
 
-    pub(crate) fn stacks_mut(&mut self) -> &mut super::Results {
+    pub(super) fn stacks_mut(&mut self) -> &mut super::Results {
         &mut self.ledger.compiled.stacks
+    }
+
+    /// What the session sets beside the project.
+    pub(crate) fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// The slot of the head of part `part`, when the engine has one.
@@ -196,12 +208,12 @@ impl Mapper {
 
     /// Make devices apart from the sync from now on, or stop (see
     /// [`Ledger::defer`]).
-    pub(crate) fn set_defer(&mut self, on: bool) {
+    pub(super) fn set_defer(&mut self, on: bool) {
         self.ledger.defer = on;
     }
 
     /// The devices given a stand-in since the last call.
-    pub(crate) fn take_deferred(&mut self) -> Vec<Id> {
+    pub(super) fn take_deferred(&mut self) -> Vec<Id> {
         std::mem::take(&mut self.ledger.deferred)
     }
 
@@ -218,7 +230,7 @@ impl Mapper {
 
     /// Give the devices of part `part` that read whole clips the clips of
     /// the part at the next sync: one was made apart from the sync.
-    pub(crate) fn deliver_clips_to(&mut self, part: Id) {
+    pub(super) fn deliver_clips_to(&mut self, part: Id) {
         self.ledger.deliver.insert(part);
     }
 
@@ -237,11 +249,11 @@ impl Mapper {
 
     /// Measure the loudness of the chain of `part` and of its devices, or
     /// stop. The plans compiled later for it measure as it says.
-    pub fn measure_loudness(&mut self, part: Id, on: bool) {
+    pub(super) fn measure_loudness(&mut self, part: Id, on: bool) {
         if on {
-            self.measured.insert(part);
+            self.settings.measured.insert(part);
         } else {
-            self.measured.remove(&part);
+            self.settings.measured.remove(&part);
         }
         if let Some(meters) = self.domains.plans.meters(part) {
             meters.measure_loudness(on);
@@ -256,7 +268,7 @@ impl Mapper {
     /// Forget what the engine was told to play of each part that plays one
     /// of `files` (frozen, or held from a file), so that the next sync
     /// builds its clips again from the file as it is now.
-    pub(crate) fn replay_files(&mut self, files: &[PathBuf]) {
+    pub(super) fn replay_files(&mut self, files: &[PathBuf]) {
         self.ledger.played.retain(|_, played| !matches!(played, Played::Frozen(file) if files.contains(file)));
     }
 

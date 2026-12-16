@@ -179,7 +179,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   keys("u")
   settle(amp.id, models .. "/BossLSTM-1x24.nam")
 
-  local path = paw.project.save(T.scratch .. "/plugstate.json")
+  local path = paw.project.save(T.scratch .. "/plugstate")
   fresh()
   paw.project.load(path)
   local loaded = paw.parts()[1]:devices()[2]
@@ -360,7 +360,7 @@ test(
     keys("[v")
     eq(plugstate.slot(amp.id, "block2").value, nam, "[v brings back A, with its model")
     same(sound(), with_model, "and its sound")
-    local path = paw.project.save(T.scratch .. "/tone3000.json")
+    local path = paw.project.save(T.scratch .. "/tone3000")
     fresh()
     paw.project.load(path)
     local loaded = paw.parts()[1]:devices()[2]
@@ -440,7 +440,7 @@ test("plugstate: Soundshed Guitar presets of a pack, scenes and block models", f
   local marshall = sound()
   differs(marshall, own, "and plays it")
 
-  local path = paw.project.save(T.scratch .. "/soundshed.json")
+  local path = paw.project.save(T.scratch .. "/soundshed")
   fresh()
   paw.project.load(path)
   local loaded = paw.parts()[1]:devices()[2]

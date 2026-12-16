@@ -83,23 +83,6 @@ pub(crate) enum Queued {
 }
 
 impl Session {
-    /// A part's clips off the timeline, without their notes.
-    pub(crate) fn cue_list(&self, part: Id) -> Result<Vec<super::ClipView<'_>>> {
-        let t = self
-            .doc.project
-            .part(part)
-            .with_context(|| format!("no part {part}"))?;
-        Ok(t.cues
-            .iter()
-            .map(|c| {
-                let mut view = super::clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
-                view.cue = Some(true);
-                view.link = self.doc.project.link_name(c);
-                view
-            })
-            .collect())
-    }
-
 
     /// Cue clips, stop parts or send them back to their timelines: every
     /// part asked for on the boundary of its quantize, all timed together.
@@ -111,12 +94,12 @@ impl Session {
             if self.doc.project.part(opts.part).is_none() {
                 bail!("no part {}", opts.part);
             }
-            let Some(slot) = self.engine.mirror.map.part_slot(opts.part) else {
+            let Some(slot) = self.engine.mirror.map().part_slot(opts.part) else {
                 continue;
             };
             let target = match (opts.clip, opts.stop, opts.timeline) {
                 (Some(clip), false, false) => {
-                    let row = self.engine.mirror.map.cue_row(opts.part, clip).with_context(|| {
+                    let row = self.engine.mirror.map().cue_row(opts.part, clip).with_context(|| {
                         if self.doc.project.find_cue_clip(clip).is_some() {
                             format!("clip {clip} is off the timeline of another part")
                         } else {
@@ -150,7 +133,7 @@ impl Session {
             .doc.project
             .parts
             .iter()
-            .filter_map(|t| self.engine.mirror.map.part_slot(t.id()))
+            .filter_map(|t| self.engine.mirror.map().part_slot(t.id()))
             .map(|part| Launch {
                 part,
                 target: Target::Arrangement,
@@ -169,13 +152,13 @@ impl Session {
         let mut out = Vec::new();
         for part in &self.doc.project.parts {
             let Some(state) = self
-                .engine.mirror.map
+                .engine.mirror.map()
                 .part_slot(part.id())
                 .and_then(|slot| self.engine.handle.shared.launch(slot))
             else {
                 continue;
             };
-            let cue_clip = |row| self.engine.mirror.map.cue_clip(part.id(), row);
+            let cue_clip = |row| self.engine.mirror.map().cue_clip(part.id(), row);
             let mut view = CueState { part: part.id(), since: state.since, ..CueState::default() };
             match state.playing {
                 Target::Slot(row) => {

@@ -140,7 +140,7 @@ test("vocal parts keep lyrics, properties and curves through undo and saving", f
   eq(clip:notes()[2].lyric, "- い", "and then the lyric")
   paw.redo()
   paw.redo()
-  local path = paw.project.save(scratch .. "/vocal.json")
+  local path = paw.project.save(scratch .. "/vocal")
   fresh()
   paw.project.load(path)
   part = paw.parts()[1]

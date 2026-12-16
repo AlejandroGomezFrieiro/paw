@@ -23,7 +23,6 @@
 use crate::events::{KernelEvent as E, MediaMissing};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -34,13 +33,14 @@ use super::folder::{MEDIA_DIR, MEDIA_FILE, PROJECT_FILE};
 use crate::clock::Agenda;
 use crate::media::hash::Hashing;
 use crate::media::{Changed, MediaTable, Sources};
-use crate::model::{Clip, ClipContent, Project, SourceHash};
+use crate::model::{ClipContent, Project, SourceHash};
 
 mod files;
 mod finder;
 
 pub(crate) use files::{derived_files, files, for_file, map_files, part_files};
-use files::{project_dir, sources_of, tidy};
+use files::{project_dir, sources_of};
+use super::folder::tidy;
 use finder::{Finder, Found};
 
 /// A file that the clips of the project play (`paw.api.media_list`).
@@ -299,11 +299,7 @@ impl Session {
         for path in files {
             self.sounds.audio.forget(path);
         }
-        let plays_one = |clip: &Arc<Clip>| {
-            matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if files.contains(file))
-        };
-        self.engine.mirror.forget(|synced| super::editing::build_again(synced, plays_one));
-        self.engine.mirror.map.replay_files(files);
+        self.engine.mirror.resend_files(files);
         self.doc.dirty = true;
     }
 
@@ -435,7 +431,7 @@ impl Session {
             bail!("{}", other_sound(from, &to));
         }
         let clips = self.doc.edit(|p| Ok(map_files(p, |f| (f == from).then(|| to.clone()))))?;
-        let dir = to.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&to);
         let mut result = self.media_search(&dir)?;
         result.clips = Some(clips);
         Ok(result)

@@ -1,16 +1,15 @@
 -- Saving and loading a large project.
---   paw --clean --no-plugins -l bench/saveload.lua <parts> <clips per part> [json]
+--   paw --clean --no-plugins -l bench/saveload.lua <parts> <clips per part>
 -- Each part has a synth and a delay and `clips` one-bar MIDI clips of 12
 -- notes, as in the Tracktion driver's `saveload`. The project is saved as a
--- folder (`json` saves it in one file instead). `resave_ms` is a second
--- save with nothing changed, which writes no file.
+-- folder. `resave_ms` is a second save with nothing changed, which writes no
+-- file.
 local paw = require("paw")
 local api = paw.api
 local B = dofile(debug.getinfo(1, "S").source:sub(2):match("(.*)/") .. "/lib.lua")
 
-local parts, clips, form = ...
+local parts, clips = ...
 parts, clips = tonumber(parts) or 100, tonumber(clips) or 8
-local one_file = form == "json"
 
 local function build()
   for i = 0, parts - 1 do
@@ -44,11 +43,11 @@ local function size(path, dir)
 end
 
 local build_ms = B.time(build)
-local path = B.tmp .. (one_file and "/bench-project.json" or "/bench-project")
+local path = B.tmp .. "/bench-project"
 os.execute("rm -rf '" .. path .. "'")
 local save_ms = B.time(api.project_save, path)
 local resave_ms = B.time(api.project_save, path)
-local bytes, files = size(path, not one_file)
+local bytes, files = size(path, true)
 api.project_new()
 paw.flush()
 local load_ms = B.time(function()
@@ -59,7 +58,7 @@ local loaded = #api.part_list()
 os.execute("rm -rf '" .. path .. "'")
 B.emit({
   workload = "saveload",
-  form = one_file and "json" or "folder",
+  form = "folder",
   parts = parts,
   clips_per_part = clips,
   build_ms = build_ms,

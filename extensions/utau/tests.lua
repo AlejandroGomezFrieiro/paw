@@ -924,7 +924,7 @@ test("utau: opening in OpenUtau writes a .ustx beside the project and says what 
   if not utau.engine.find() then return "skipped: paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
   local export = require("utau.export")
   os.execute("mkdir -p '" .. T.scratch .. "/proj'")
-  paw.project.save(T.scratch .. "/proj/song.json")
+  paw.project.save(T.scratch .. "/proj/song")
   eq(export.open_path(), T.scratch .. "/proj/song.ustx", "beside the project, named after it")
   paw.opt.utau_openutau = ""
   local path, argv = export.open({ dry = true })

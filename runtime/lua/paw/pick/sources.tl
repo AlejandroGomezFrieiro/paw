@@ -413,16 +413,6 @@ end
 local audio_ext: {string: boolean} = {
   wav = true, wave = true, aif = true, aiff = true, flac = true, mp3 = true, ogg = true
 }
-local function is_project(path: string): boolean
-  local file = io.open(path, "rb")
-  if not file then
-    return false
-  end
-  local head = file:read(200) or ""
-  file:close()
-  return head:find('"version"', 1, true) ~= nil and head:find('"project"', 1, true) ~= nil
-end
-
 --- Names that `.gitignore` of `root` gives as plain names: `build`, `out/`.
 --- Patterns with a slash in the middle or a wildcard are left out: a cheap
 --- reading, not git's.
@@ -501,7 +491,7 @@ local function start_walk(root: string, limit: integer, depth: integer, skip: {s
             out[#out + 1] = {path = path, kind = "audio"}
           elseif paw.midifile.is_midi_file(name) then
             out[#out + 1] = {path = path, kind = "midi"}
-          elseif ext == "json" and is_project(item.dir .. "/" .. name) then
+          elseif name == "project.toml" then
             out[#out + 1] = {path = path, kind = "project"}
           end
         end

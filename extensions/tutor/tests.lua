@@ -276,11 +276,11 @@ local function own_project()
   local mine = paw.add_part({ name = "Mine" })
   mine:add_clip({ name = "idea", start = 0, length = 4 })
   paw.opt.grid = 2
-  local path = T.scratch .. "/mine.json"
+  local folder = T.scratch .. "/mine"
   api.undo_checkpoint()
-  paw.project.save(path)
+  paw.project.save(folder)
   paw.flush()
-  return path, T.read_file(path)
+  return folder .. "/project.toml", T.folder_text(folder)
 end
 
 test("tutor: the learner's project is never touched, and comes back when they leave", function()
@@ -302,7 +302,7 @@ test("tutor: the learner's project is never touched, and comes back when they le
   eq(paw.project.path, path, "the learner's project is open again")
   eq(paw.part("Mine") ~= nil and #paw.parts() == 1, true, "as it was")
   eq(paw.project.modified, false, "with nothing to save")
-  eq(T.read_file(path), before, "its file was not written")
+  eq(T.folder_text(T.scratch .. "/mine"), before, "its files were not written")
   eq(paw.opt.grid, 2, "the learner's grid is back")
   eq(paw.ui.visible("tutor"), false, "the panel is gone")
 end)

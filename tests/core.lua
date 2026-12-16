@@ -110,7 +110,7 @@ test("audio clips fade in and out, and a cut edge does not click", function()
 
   -- Fades survive saving, and cutting a clip keeps each with its own edge.
   clip.offset, clip.length, clip.fade_in, clip.fade_out = 0, 4, 1, 1
-  local path = paw.project.save(T.scratch .. "/fades.json")
+  local path = paw.project.save(T.scratch .. "/fades")
   fresh()
   paw.project.load(path)
   t = paw.parts()[1]
@@ -155,7 +155,7 @@ test("a send can be taken before the fader", function()
   source.mute = true
   near(samples(render({ tail = 0, bits = 16 }))[1000], 0, 0.001, "but muting the part silences it")
   source.mute = false
-  local path = paw.project.save(T.scratch .. "/pre.json")
+  local path = paw.project.save(T.scratch .. "/pre")
   fresh()
   paw.project.load(path)
   eq(paw.parts()[1].sends[1].pre, true, "saved and loaded")
@@ -299,7 +299,7 @@ test("MIDI clips hold controller moves, and the synth follows the wheel and the 
   api.undo_checkpoint()
   paw.undo()
   eq(#clip:controls(), 5, "undo brings them back")
-  local path = paw.project.save(T.scratch .. "/controls.json")
+  local path = paw.project.save(T.scratch .. "/controls")
   fresh()
   paw.project.load(path)
   t = paw.parts()[1]
@@ -455,7 +455,7 @@ test("unsaved work is copied aside, and offered again after a session that ended
     if f then f:close() end
     return f ~= nil
   end, "the project to be copied again", 60000)
-  paw.project.save(T.scratch .. "/kept.json")
+  paw.project.save(T.scratch .. "/kept")
   paw.flush()
   eq(io.open(mine), nil, "and removed once saved")
   eq(io.open(orphan), nil, "with the copy that the project was recovered from")
@@ -1173,7 +1173,7 @@ test("a part takes MIDI from one port and channel, playing and recording", funct
     eq(pitches(a), "65", "a take keeps only what the part hears")
     eq(pitches(any), "65 67 69", "and one from every port keeps everything")
 
-    local path = T.scratch .. "/midi-input.json"
+    local path = T.scratch .. "/midi-input"
     paw.project.save(path)
     paw.project.load(path)
     local loaded = paw.part("a")

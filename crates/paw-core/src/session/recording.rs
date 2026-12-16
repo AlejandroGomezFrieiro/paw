@@ -136,7 +136,7 @@ impl Session {
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
                     let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
-                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
+                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", super::folder::file_name(&stem)));
                     // Two seconds of room for the writer to fall behind by.
                     let (mut capture, input) = record::audio_capture(first, channels, sample_rate as usize * 2);
                     let faults = faults.filter(|faults| faults.part == part.id());
@@ -210,7 +210,7 @@ impl Session {
 
     /// Collect the notes the engine has captured for the take so far.
     pub(super) fn collect_take(&mut self) {
-        let parts = self.engine.mirror.map.part_slots();
+        let parts = self.engine.mirror.map().part_slots();
         self.rec.collect(|slot| slot_part(parts, slot));
     }
 
@@ -276,7 +276,7 @@ impl Session {
     /// Turn what a closed take captured into clips where it began, as one
     /// undo step, and say that it is done.
     fn finish_take(&mut self, mut take: Take) {
-        let parts = self.engine.mirror.map.part_slots();
+        let parts = self.engine.mirror.map().part_slots();
         take.collect(|slot| slot_part(parts, slot));
         let shared = take.shared().clone();
         let (start, end) = (shared.start(), shared.end());
@@ -409,30 +409,6 @@ impl Session {
                 "the disk falls behind: {name} lost {seconds:.2} s of take {number}; paw records silence there so the rest stays in time"
             ));
             self.doc.emit(E::TransportLost(Lost { take: number, part, seconds }));
-        }
-    }
-
-    /// Put in `view` the sound that `clip` lost while it recorded, where
-    /// the clip plays it: each stretch that the clip plays a part of, cut
-    /// to what it plays.
-    pub(super) fn note_lost(&self, clip: &Clip, view: &mut ClipView<'_>) {
-        let map = self.doc.project.tempo_map();
-        let (from, to) = (clip.start, clip.start + clip.length);
-        let lost: Vec<LostView> = clip
-            .lost
-            .iter()
-            .filter_map(|gap| {
-                let (beat, beat_end) = (crate::warp::beat_of(clip, map, gap.start), crate::warp::beat_of(clip, map, gap.end));
-                (beat < to && beat_end > from).then(|| LostView {
-                    start: gap.start,
-                    stop: gap.end,
-                    beat: beat.max(from),
-                    beat_end: beat_end.min(to),
-                })
-            })
-            .collect();
-        if !lost.is_empty() {
-            view.lost = Some(lost);
         }
     }
 
