@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T02:02:00Z'
+updated_date: '2026-12-16T07:54:00Z'
 labels:
   - parity
   - size-M
@@ -15,7 +15,8 @@ labels:
   - ux
   - agent:builder
 milestone: m-27
-dependencies: []
+dependencies:
+  - TASK-858
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 parent_task_id: TASK-237
