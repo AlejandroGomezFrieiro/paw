@@ -395,6 +395,7 @@ mod tests {
     fn a_wrong_value_names_the_operation_and_the_value() {
         let cases = [
             (json!(["r", "a", 0, 1, 1]), "the paint operation `r` needs a number for x, not \"a\""),
+            (json!(["t", 0, 0, "a", "", 12, 0, "left", "wide"]), "the paint operation `t` needs a number for width, not \"wide\""),
             (json!(["t", 0, 0, "a", "red"]), "the paint operation `t` needs #rrggbb or #rrggbbaa for colour, not \"red\""),
             (json!(["t", 0, 0, "a", "", 12, 0, "middle"]), "the paint operation `t` needs left, center or right for align, not \"middle\""),
             (json!(["g", 0, 0, 20, 65, "", "Times"]), "the paint operation `g` needs Leland, Bravura or Petaluma for font, not \"Times\""),
