@@ -66,6 +66,7 @@ fn target_name(t: &Target) -> String {
     match t {
         Target::Volume => "volume".into(),
         Target::Pan => "pan".into(),
+        Target::Mute => "mute".into(),
         Target::Param { param, .. } => param.clone(),
         Target::State { .. } => "state".into(),
         Target::Macro { .. } => "macro".into(),

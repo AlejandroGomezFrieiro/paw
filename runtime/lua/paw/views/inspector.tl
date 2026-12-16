@@ -819,8 +819,8 @@ local function param_row(
   )
   if lay.tools then
     local learning = paw.learn.learning
-    local waits = learning ~= nil and (learning.device as integer) == d.id and (learning.param as string) == p.key
-    local mapped = (paw.learn.bound_params() as {string: boolean})[d.id .. ":" .. p.key] == true
+    local waits = learning ~= nil and learning.device == d.id and learning.param == p.key
+    local mapped = paw.learn.bound_params()[d.id .. ":" .. p.key] == true
     local learns = waits or mapped
     local automate_hit: contracts.HitAction = {kind = "automate", device = d.id, key = p.key}
     local learn_hit: contracts.HitAction = {kind = "learn", device = d.id, key = p.key}

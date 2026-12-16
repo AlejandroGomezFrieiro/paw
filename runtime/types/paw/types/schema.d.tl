@@ -227,6 +227,7 @@ local record schema
     "state"
     "macro"
     "send"
+    "mute"
   end
 
   enum LangProblemKind

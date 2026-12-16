@@ -299,8 +299,8 @@ M.mode_text = {
   off = "the lanes are kept but do not play",
 }
 
---- What a lane is called: Volume, Pan, its device and parameter, or the
---- name of a send lane.
+--- What a lane is called: Volume, Pan, Mute, its device and parameter, or
+--- the name of a send lane.
 function M.name(lane: LaneRef): string
   local l = lane_of(lane)
   if l.target == "volume" then
@@ -308,6 +308,9 @@ function M.name(lane: LaneRef): string
   end
   if l.target == "pan" then
     return "Pan"
+  end
+  if l.target == "mute" then
+    return "Mute"
   end
   if l.target == "send" then
     return l.name
@@ -326,7 +329,7 @@ function M.format(lane: LaneRef, value: number): string
   if l.target == "volume" or (l.target == "send" and l.param == "level") then
     return string.format("%.1f dB", value)
   end
-  if l.target == "send" then
+  if l.target == "send" or l.target == "mute" then
     return value >= 0.5 and "muted" or "on"
   end
   if l.target == "pan" then
@@ -344,7 +347,7 @@ end
 --- hundredth of the parameter's range.
 function M.step(lane: LaneRef): number
   local l = lane_of(lane)
-  if l.target == "volume" or l.target == "send" then
+  if l.target == "volume" or l.target == "send" or l.target == "mute" then
     return 1
   end
   if l.target == "pan" then
@@ -365,6 +368,7 @@ M.param_of = param_of
 
 -- One entry of a part: quicker than the whole part, which lists its clips (api.rs).
 local part_number = api.part_get as function(integer, string): number
+local part_flag = api.part_get as function(integer, string): boolean
 
 --- What a lane's target is at a beat: the curve's value, or with no points
 --- yet the target's own value.
@@ -376,6 +380,9 @@ function M.value_at(lane: LaneRef, beat: number): number
   end
   if l.target == "volume" or l.target == "pan" then
     return part_number(l.part, l.target)
+  end
+  if l.target == "mute" then
+    return part_flag(l.part, "mute") and 1 or 0
   end
   if l.target == "send" then
     local node = api.node_get(l.node)

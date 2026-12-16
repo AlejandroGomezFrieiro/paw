@@ -18,6 +18,7 @@
 use std::time::Duration;
 
 use crate::clock::ScheduleTime;
+use crate::history::StateId;
 
 use anyhow::Result;
 use paw_types::automation::value_at;
@@ -33,6 +34,13 @@ pub(super) struct Writing {
     /// The transport's `write` switch: every part latches.
     pub on: bool,
     pub latched: Vec<Latch>,
+    /// The writes of one pass of the song are one undo step: the state that
+    /// the first write made, once a later turn knows it, and whether the
+    /// pass wrote yet.
+    pass: Option<StateId>,
+    wrote: bool,
+    /// The step of this turn's writes is open: see [`Session::open_write_step`].
+    opened: bool,
 }
 
 /// A value being written into a lane as the song plays.
@@ -151,6 +159,7 @@ impl Session {
         let target = match (target, device, param) {
             ("volume", _, _) => Target::Volume,
             ("pan", _, _) => Target::Pan,
+            ("mute", _, _) => Target::Mute,
             ("param", Some(device), Some(param)) => Target::Param { device, param },
             ("param", _, _) => anyhow::bail!("a parameter is named by its device and its key"),
             (other, _, _) => anyhow::bail!("`{other}` is not something automation moves"),
@@ -168,6 +177,7 @@ impl Session {
         match target {
             Target::Volume => Some(t.volume()),
             Target::Pan => Some(t.pan()),
+            Target::Mute => Some(f64::from(u8::from(t.is_muted()))),
             Target::Param { device, param } => {
                 self.doc.project.device(*device)?.params.get(param).copied()
             }
@@ -207,12 +217,16 @@ impl Session {
     pub(crate) fn write_automation(&mut self) {
         if !self.play.playing {
             self.writing.latched.clear();
+            self.writing.pass = None;
+            self.writing.wrote = false;
             return;
         }
         self.hold_written_parts();
         if self.writing.latched.is_empty() {
             return;
         }
+        self.writing.opened = false;
+        let edits = self.doc.undo.edits;
         let now = self.position();
         let mut latched = std::mem::take(&mut self.writing.latched);
         latched.retain_mut(|latch| {
@@ -237,6 +251,34 @@ impl Session {
         // Whatever was moved while these were written is held too.
         latched.append(&mut self.writing.latched);
         self.writing.latched = latched;
+        self.writing.wrote |= self.doc.undo.edits != edits;
+    }
+
+    /// Open the undo step of what this turn writes, before its first write.
+    /// An edit of this turn that is not a move of a control is the user's
+    /// own step, so it is closed first. The writes then join the step of the
+    /// pass: the turn after the first write finds the state that the write
+    /// made. An undo step between two writes starts a new pass. While an undo
+    /// group or a trial is open, the writes go in its step.
+    fn open_write_step(&mut self) {
+        if std::mem::replace(&mut self.writing.opened, true)
+            || self.doc.undo.group.is_some()
+            || self.audition.in_trial()
+        {
+            return;
+        }
+        if self.writing.wrote && self.writing.pass.is_none() {
+            self.writing.pass = Some(self.doc.undo.history.current());
+        }
+        let sweep = &self.doc.undo.sweep;
+        if sweep.edits > sweep.moves {
+            self.doc.checkpoint(self.clock.now, crate::clock::unix_seconds());
+        }
+        if let Some(state) = self.writing.pass
+            && !self.doc.undo_join(state)
+        {
+            self.writing.pass = None;
+        }
     }
 
     /// The lane a latch writes into, made if the target has none yet.
@@ -250,6 +292,7 @@ impl Session {
         let (target, device, param, node) = match &latch.target {
             Target::Volume => (LaneKind::Volume, None, None, None),
             Target::Pan => (LaneKind::Pan, None, None, None),
+            Target::Mute => (LaneKind::Mute, None, None, None),
             Target::Param { device, param } => (LaneKind::Param, Some(*device), Some(param.clone()), None),
             Target::Macro { node } => (LaneKind::Macro, None, None, Some(*node)),
             Target::Send { node, param } => (LaneKind::Send, None, Some(param.key().to_owned()), Some(node.get())),
@@ -287,6 +330,7 @@ impl Session {
         {
             return Ok(());
         }
+        self.open_write_step();
         let Some(lane) = self.latch_lane(latch)? else {
             return Ok(());
         };
@@ -335,6 +379,7 @@ impl Session {
         if now < from {
             return Ok(());
         }
+        self.open_write_step();
         let Some(lane) = self.latch_lane(latch)? else {
             return Ok(());
         };
@@ -393,5 +438,27 @@ mod tests {
         session.set_now(at(400) + TOUCH_RELEASE);
         session.write_automation();
         assert!(session.writing.latched.is_empty(), "a pause of {TOUCH_RELEASE:?} lets it go");
+    }
+
+    #[test]
+    fn an_edit_in_the_turn_of_a_write_is_an_undo_step_of_its_own() {
+        let (mut session, part) = touching();
+        session.checkpoint();
+        set(&mut session, part, json!({ "volume": -6.0 }));
+        session.write_automation();
+        session.checkpoint();
+        set(&mut session, part, json!({ "volume": -3.0 }));
+        set(&mut session, part, json!({ "name": "Lead" }));
+        session.write_automation();
+        session.checkpoint();
+        let name = |session: &Session| session.doc.project.part(part).unwrap().name.clone();
+        let lanes = |session: &Session| session.doc.project.part(part).unwrap().curve_for(&Target::Volume).is_some();
+
+        assert!(session.undo(), "the last writes are a step");
+        assert_eq!(name(&session), "Lead", "the undo of the writes keeps the edit made in their turn");
+        assert!(lanes(&session), "the first writes of the pass stay");
+        assert!(session.undo(), "the edit is a step");
+        assert_ne!(name(&session), "Lead", "the edit is undone on its own");
+        assert!(lanes(&session), "and the first writes of the pass stay");
     }
 }

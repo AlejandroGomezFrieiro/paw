@@ -1,10 +1,10 @@
 ---
 id: TASK-239
 title: Track meters show RMS or loudness, not only peaks
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T10:50:00Z'
 labels:
   - parity
   - size-S
@@ -62,4 +62,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): After MX the meters b
 Owner 2026-12-15: before the API lock (m-27).
 
 PO 2026-12-16 (m-27, late): core, meters on the audio thread with no allocation, so builder. Bench first (AC4): offer LUFS only if the cost with 64 tracks allows it. Shares paw-engine with 227.1 and 238: not at the same time.
+
+Report in: paw.opt.strip_meter = peak | rms | lufs (not track_meter, by the PO note to write strip); PowerWindow shared with the meter device; bench 64 strips: peak 3.36 %, rms 3.74 %, lufs 4.67 % of one core; no_alloc in each mode. Flake check and merge next.
 <!-- SECTION:NOTES:END -->

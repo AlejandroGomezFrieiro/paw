@@ -156,7 +156,7 @@ impl Engine {
         {
             self.discard(Garbage::Part(old));
         }
-        self.note_states();
+        self.note_steps();
         if self.listening {
             self.note_listening();
         }
@@ -401,7 +401,7 @@ impl Engine {
             }
             None => self.discard(Garbage::Automation(automation)),
         }
-        self.note_states();
+        self.note_steps();
     }
 
     /// See [`Msg::StatesHeld`].

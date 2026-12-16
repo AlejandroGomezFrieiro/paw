@@ -54,7 +54,7 @@
 -- each edit of its content; `M.render` makes a source take of it. Whether
 -- it is fresh, stale or absent is computed (`M.freshness`), never saved.
 --
--- Where they are kept: in the kernel (`Clip::takes`, `crates/paw-core/src/model/takes.rs`).
+-- Where they are kept: in the kernel (`Clip::takes`, `crates/paw-model/src/model/takes.rs`).
 -- `paw.api.clip_get` gives the names of the takes and which plays
 -- (`clip.takes`), without what they hold; `paw.api.clip_take` gives what one
 -- take holds, and `paw.api.clip_take_select` makes another take play by a

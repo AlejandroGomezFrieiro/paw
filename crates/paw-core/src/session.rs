@@ -215,6 +215,7 @@ pub(crate) enum LaneKind {
     State,
     Macro,
     Send,
+    Mute,
 }
 
 impl std::str::FromStr for LaneKind {
@@ -228,7 +229,8 @@ impl std::str::FromStr for LaneKind {
             "state" => Self::State,
             "macro" => Self::Macro,
             "send" => Self::Send,
-            other => bail!("cannot automate `{other}`: use volume, pan, param, state, macro or send"),
+            "mute" => Self::Mute,
+            other => bail!("cannot automate `{other}`: use volume, pan, mute, param, state, macro or send"),
         })
     }
 }

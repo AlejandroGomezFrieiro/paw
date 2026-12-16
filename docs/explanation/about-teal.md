@@ -160,7 +160,7 @@ code that makes or reads the table.
 ### The records that Rust makes
 
 Some data has its shape in a Rust type, and `tools/apidoc.lua` makes the
-Teal records from that type. `crates/paw-core/src/events.rs` gives each
+Teal records from that type. `crates/paw-model/src/events.rs` gives each
 event of the kernel and its payload, and the tool makes
 `paw.events.kernel`, with a record for each payload and a descriptor for
 each event (`paw.on(kernel.project_saved, function(p: kernel.Saved) ...
@@ -432,6 +432,7 @@ each other.
 | Done | Runtime services | `annotation`, `reconnect`, `external`, `recent`, `luadev`, `loading`, `plugins`: 1,480 lines of Teal, 7 fewer entries on the allow-list, the stand-in records that other modules kept of them gone, and no `any` or `paw.Untyped` in these modules | 1,100 | wave 5 |
 | Done | The mixer | `views/mixer`, `views/mixer_strip`, which the port split from the view, and `mixer_rows`, when the mixer came to show the part graph: 1,620 lines of Teal, 1 fewer entry on the allow-list, the global `paw.mixer_rows` gone (a module requires it), and no `any` or `paw.Untyped` in these modules | 950 | the keys |
 | Done | Safety copies | `autosave`, when a recovered copy came to stay until a save: 650 lines of Teal, 3 fewer entries on the allow-list (`paw.autosave`, and the `any` of `project_backup` and `project_recover`, which now take and give a typed note), the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 400 | wave 5 |
+| Done | Controller learn | `learn`, when a pad came to run a command: 896 lines of Teal, 1 fewer entry on the allow-list, the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 510 | wave 3 |
 | 5 | Views | the rest of `defaults/`, `views/` and `roles/` | 11,000 | the keys |
 | Done | Extensions: `interop` | the readers and writers of REAPER and DAWproject files: 6,300 lines of Teal, no `any` or `paw.Untyped`, and no function over 100 lines (the longest had 196) | 4,300 | the modules of paw that it uses |
 | Done | Extensions: `plugstate` | the adapters, the library, the snapshots, the readers of the state of each framework and the client of TONE3000: 9,550 lines of Teal, no `any` or `paw.Untyped`, and no function over 50 lines | 6,400 | the modules of paw that it uses |
@@ -1200,3 +1201,18 @@ place of passing a fraction. The modules `paw.loading` and `paw.external` read o
 field of the project with `api.project_get("path")`. The types of the call
 take no key, and a call with no key builds the whole view of the project,
 so the two modules keep the one-field read through one cast of the function.
+
+## What the checker found in controller learn
+
+The port of `learn` changed no behavior, and the tests of controller
+learn and of the clip launcher pass with no change. A binding is a record
+now, and its target is an interface that the triggers of extensions
+take, so a command binding adds one field, `command`, and no other type.
+
+`paw.learn.bind` took a controller in two shapes: the table that a user
+writes, such as `{ cc = 74 }`, and the controller that the handler of
+`midi.in` made, with `source` and `number`. The record `BindSource` holds
+both, and the handler fills `source` and `number`. The modules
+`paw.params` and `paw.fx` are still Lua, so `learn` declares the two
+functions of each that it calls, and the devices view gives it the row
+under the cursor through a small record of the two fields that it reads.

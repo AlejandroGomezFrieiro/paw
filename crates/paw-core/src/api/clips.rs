@@ -258,36 +258,6 @@ impl JsonSchema for Peaks {
     }
 }
 
-impl JsonSchema for ClipOpts {
-    fn schema_name() -> Cow<'static, str> {
-        "ClipOptions".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        hand_record("ClipOptions")
-    }
-}
-
-impl JsonSchema for CustomSet {
-    fn schema_name() -> Cow<'static, str> {
-        "CustomSet".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        hand_record("CustomSet")
-    }
-}
-
-impl JsonSchema for CustomContent {
-    fn schema_name() -> Cow<'static, str> {
-        "CustomContent".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        hand_record("CustomContent")
-    }
-}
-
 functions! {
     // --- clips ---
     /// The clips of a part, in timeline order. With `from` and `to`

@@ -1,5 +1,5 @@
 -- The writer of runtime/lua/paw/events/kernel.tl: the events of the kernel
--- (crates/paw-core/src/events.rs), each payload a record and each event a
+-- (crates/paw-model/src/events.rs), each payload a record and each event a
 -- descriptor, for `paw.on` and `paw.emit` in Teal.
 local model = require("apidoc.model")
 local names = require("apidoc.names")

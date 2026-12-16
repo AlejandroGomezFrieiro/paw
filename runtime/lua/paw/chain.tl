@@ -1,5 +1,5 @@
 -- The chain of an owner's devices: splits and branches that give the
--- devices a shape. The kernel keeps it (crates/paw-core/src/model/chain.rs)
+-- devices a shape. The kernel keeps it (crates/paw-model/src/model/chain.rs)
 -- beside the flat list of devices; this module reads it and makes each
 -- edit as one undo step that says what it did.
 --

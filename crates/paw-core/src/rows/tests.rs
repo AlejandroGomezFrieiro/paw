@@ -5,7 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::model::Region;
 use crate::model::graph::{PartGraph, Role};
-use crate::model::nest::tests::{add_nest, nest_clip};
+use crate::model::nest::fixtures::{add_nest, nest_clip};
 
 /// A song: the folder Kit (1) holds Snare (2) and the bus Toms (3), which
 /// holds Floor (4). Fader (5) is a VCA. Ballad (6) plays the subproject 10

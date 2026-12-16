@@ -124,7 +124,7 @@ impl Work<'_> {
         }
         let mut programs = Programs::default();
         if self.block.ctx.playing {
-            self.automate(t);
+            self.automate(t, slack);
             self.give_states(t, slack, &mut programs);
         }
         self.run_plan(t, &programs);
@@ -263,12 +263,19 @@ impl Work<'_> {
         );
     }
 
-    /// While playing, the automation lanes set the part's fader and pan
-    /// and its devices' parameters, as they are at the block's start.
-    fn automate(&self, t: &mut PartRt) {
+    /// While playing, the automation lanes set the part's fader, pan and
+    /// mute and its devices' parameters, as they are at the block's start.
+    /// A switch takes the point on the block's first frame (`slack` beats
+    /// from it), as blocks end on the points of switches.
+    fn automate(&self, t: &mut PartRt, slack: f64) {
         let start = self.block.start;
         for lane in t.automation.lanes.iter_mut() {
-            let Some(value) = value_at(&lane.points, start) else {
+            let value = if lane.target.is_switch() {
+                state_at(&lane.points, start + slack)
+            } else {
+                value_at(&lane.points, start)
+            };
+            let Some(value) = value else {
                 continue;
             };
             match lane.target {
@@ -277,6 +284,7 @@ impl Work<'_> {
                 AutoTarget::Macro { tag } => t.plan.automate_macro(tag, value as f32),
                 AutoTarget::Send { mute: false, .. } => lane.last = f64::from(crate::db_to_gain(value)),
                 AutoTarget::Send { mute: true, .. } => lane.last = if value >= 0.5 { 0.0 } else { 1.0 },
+                AutoTarget::Mute => t.mute = value >= 0.5,
                 AutoTarget::Param { device, index } => {
                     if self.block.reapply || value != lane.last {
                         if let Some(mut dev) = self.device(device)
@@ -359,11 +367,15 @@ impl Work<'_> {
 pub(super) fn fader(t: &mut PartRt, slot: PartSlot, block: &Block, shared: &Shared) {
     let n = block.n;
     let target = t.target_gains();
+    let open = if t.mute { 0.0 } else { 1.0 };
     if !t.started {
         // Nothing has sounded yet, so there is nothing to ramp from.
         t.applied = target;
+        t.open = open;
     }
     let [left, right] = &mut t.buf;
+    let step = 1.0 / (MUTE_FADE_SECONDS * block.ctx.sample_rate).max(1.0);
+    fade_mute(&mut left[..n], &mut right[..n], &mut t.open, open, step);
     for (ch, buf) in [&mut left[..n], &mut right[..n]].into_iter().enumerate() {
         let from = t.applied[ch];
         let step = (target[ch] - from) / n as f32;
@@ -386,6 +398,30 @@ pub(super) fn fader(t: &mut PartRt, slot: PartSlot, block: &Block, shared: &Shar
         }
     }
     t.started = true;
+}
+
+/// How long a mute takes to fade a part out or in: from the frame where it
+/// changes, short enough to be heard there, long enough not to click
+/// whatever the size of the block.
+const MUTE_FADE_SECONDS: f32 = 0.005;
+
+/// Fade a block from the mute's gain `now` toward `to` (0 or 1), by `step`
+/// each frame. An open part that is not fading is left as it is. A sum of
+/// steps in f32 is not exact, so the last step lands on `to`.
+fn fade_mute(left: &mut [f32], right: &mut [f32], now: &mut f32, to: f32, step: f32) {
+    if *now == to {
+        if to == 0.0 {
+            left.fill(0.0);
+            right.fill(0.0);
+        }
+        return;
+    }
+    for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let rest = to - *now;
+        *now = if rest.abs() < 1.5 * step { to } else { *now + step.copysign(rest) };
+        *l *= *now;
+        *r *= *now;
+    }
 }
 
 /// The largest magnitude in a block, NaN left out. Eight lanes, compared

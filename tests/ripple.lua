@@ -60,6 +60,22 @@ test("with ripple on the parts, d2ib moves the automation after it, and u puts a
   eq(layout(a) .. " | " .. points(lane), "a@0+4 b@12+4 | 2:-3 6:-9 14:0 20:-12", "one undo step")
 end)
 
+test("with ripple on the parts, d2ib moves the points of a send level lane and of a mute lane", function()
+  local a, b = song("parts")
+  api.part_set(a.id, "sends", { { target = b.id, level = -6 } })
+  local node
+  for _, n in ipairs(api.part_get(a.id).graph.nodes) do
+    if n.level then node = n.id end
+  end
+  local send = api.lane_add(a.id, { target = "send", node = node, points = { { 14, -20 } } })
+  local mute = api.lane_add(a.id, { target = "mute", points = { { 2, 1 }, { 14, 0 } } })
+  api.undo_checkpoint()
+  keys("d2ib")
+  eq(points(send) .. " | " .. points(mute), "6:-20 | 2:1 6:0", "the points after the cut move back two bars")
+  keys("u")
+  eq(points(send) .. " | " .. points(mute), "14:-20 | 2:1 14:0", "one undo step")
+end)
+
 test(
   "with ripple on all, a delete of time on one part moves every part, the marks, the regions and the tempo",
   function()
