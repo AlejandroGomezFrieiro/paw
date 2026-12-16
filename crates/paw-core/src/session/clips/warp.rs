@@ -112,7 +112,7 @@ impl Session {
     }
 
     fn audio_clip_ref(&self, id: Id) -> Result<Arc<Clip>> {
-        let clip = super::clip_of(&self.doc.project, id)?;
+        let clip = self.doc.project.need_clip(id)?;
         if !matches!(clip.playable(), Some(ClipContent::Audio { .. })) {
             return Err(not_audio(clip, "have warp markers"));
         }

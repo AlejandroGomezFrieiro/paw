@@ -11,7 +11,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::notes::NoteRange;
-use super::clips::clip_on_lane;
 use super::{EPS, PartListOpts, Session};
 use crate::model::{Clip, Id, Part, Project};
 use crate::painter::part_colour;
@@ -246,7 +245,7 @@ impl Session {
     /// The context of a window of the roll that asks `ask`. None when its
     /// key is `known`: the caller has it.
     pub(crate) fn roll_context(&self, ask: &ContextAsk, known: Option<u64>) -> Result<Option<RollContext>> {
-        let (active_part, active) = clip_on_lane(&self.doc.project, ask.active)?;
+        let (active_part, active) = self.doc.project.need_clip_on_lane(ask.active)?;
         let color = self.doc.project.part(active_part).and_then(|part| ask.theme.colour_of(&self.doc.project, part));
         let parts = self.context_parts(ask, active_part);
         let clips = self.context_clips(ask, active_part, &parts);

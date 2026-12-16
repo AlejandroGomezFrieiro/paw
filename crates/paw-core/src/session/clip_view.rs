@@ -10,7 +10,6 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::Session;
-use super::clips::clip_on_lane;
 use super::file_check::FileCheck;
 use crate::bake::scheduler::Status;
 use crate::document::WarpView;
@@ -276,7 +275,7 @@ impl Session {
             view.link = self.doc.project.link_name(cue);
             return Ok(view);
         }
-        let (part, clip) = clip_on_lane(&self.doc.project, id)?;
+        let (part, clip) = self.doc.project.need_clip_on_lane(id)?;
         let mut view = ClipView::of(clip, part, self.files_there.after(self.doc.changes(), self.clock.now));
         self.note_stretching(clip, &mut view);
         self.note_lost(clip, &mut view);
