@@ -111,12 +111,15 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_is_the_last_line_that_reads_and_a_helper_that_does_not_end_is_ended() {
-        let answer = ask(&mut shell("echo 'plugin: hello'; echo '[1, 2]'; echo noise; exit 3"), Duration::from_secs(60))
-            .expect("the helper ran");
+    fn the_answer_is_the_last_line_that_reads_as_one() {
+        let printed = "echo '[0]'; echo 'plugin: hello'; echo '[1, 2]'; echo noise; exit 3";
+        let answer = ask(&mut shell(printed), Duration::from_secs(60)).expect("the helper ran");
         assert_eq!(answer.last::<Vec<u32>>(), Some(vec![1, 2]));
         assert_eq!(answer.status.code(), Some(3));
+    }
 
+    #[test]
+    fn a_helper_that_does_not_end_in_its_time_is_ended() {
         let hung = ask(&mut shell("exec sleep 1000"), Duration::ZERO);
         assert!(matches!(hung, Err(HelperError::Hung(_))), "{hung:?}");
     }
