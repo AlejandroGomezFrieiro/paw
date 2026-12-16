@@ -246,6 +246,36 @@ test("pre-roll: with punch off, the song plays from before the playhead and the 
   end)
 end)
 
+test("pre-roll: with punch off and the loop on, each pass after the first wrap is recorded whole", function()
+  with_input(function()
+    local mic = punched()
+    paw.transport.punch_enabled = false
+    paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 0, 16, true
+    T.after(function() paw.transport.loop_enabled = false end)
+    paw.cmd("preroll", { "1" })
+    paw.transport.seek(8)
+    T.keys("R")
+    T.until_beat(4, 0)
+    T.until_beat(9, 2)
+    T.keys("<Space><Space>")
+    T.until_recorded()
+    local clip = mic:clips()[1]:get()
+    eq(clip.start .. "+" .. clip.length, "0+16", "one clip over the loop")
+    eq(
+      table.concat({ paw.takes.count(mic:clips()[1].id) }, " "),
+      "2 2",
+      "a take for each whole pass after the first wrap"
+    )
+    local whole = paw.render(T.scratch .. "/loop_take.wav", { start = 0, ["end"] = 2, tail = 0 })
+    local f = assert(io.open(clip.file, "rb"))
+    local bytes = f:seek("end")
+    f:close()
+    local seconds = bytes / (48000 * 4)
+    eq(seconds > 14, true, "the file holds the first pass from the playhead and two more, 16.5 s: " .. seconds)
+    paw.cmd("preroll", { "off" })
+  end)
+end)
+
 test("pre-roll: with punch off, seconds play from before the playhead", function()
   with_input(function()
     local mic = punched()

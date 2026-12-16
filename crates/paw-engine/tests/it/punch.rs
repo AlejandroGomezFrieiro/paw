@@ -135,6 +135,38 @@ fn a_take_punched_from_inside_its_range_starts_at_once() {
     assert!((shared.start().unwrap() - 1.5).abs() < 1e-9, "at once");
 }
 
+#[test]
+fn a_take_with_no_end_to_its_range_cuts_at_the_start_only() {
+    for block in [512, 1000, 37] {
+        let (mut engine, mut handle) = Engine::new(SR).unwrap();
+        let (take, mut ring, shared) = take(Some((1.0, f64::INFINITY)));
+        send(&mut handle, Msg::SetTake(Some(Box::new(take))));
+        send(&mut handle, Msg::Play);
+        run(&mut engine, 4 * BEAT, block);
+        let mut frames = 0;
+        while ring.samples.pop().is_ok() {
+            frames += 1;
+        }
+        assert_eq!(frames, 3 * BEAT, "from the first beat to the end, in blocks of {block}");
+        assert!((shared.start().expect("it captured") - 1.0).abs() < 1e-9, "from the start of its range");
+    }
+}
+
+#[test]
+fn a_take_with_no_end_to_its_range_captures_each_later_time_round_the_loop_whole() {
+    let (mut engine, mut handle) = Engine::new(SR).unwrap();
+    send(&mut handle, Msg::SetLoop { enabled: true, start: 0.0, end: 2.0 });
+    let (take, mut ring, _shared) = take(Some((1.0, f64::INFINITY)));
+    send(&mut handle, Msg::SetTake(Some(Box::new(take))));
+    send(&mut handle, Msg::Play);
+    run(&mut engine, 4 * BEAT, 512);
+    let mut frames = 0;
+    while ring.samples.pop().is_ok() {
+        frames += 1;
+    }
+    assert_eq!(frames, BEAT + 2 * BEAT, "one beat of the first pass, and the whole second pass");
+}
+
 /// A part whose audio clip plays a steady tone over the first four beats,
 /// with input channel 0 armed.
 fn armed_over_a_clip(handle: &mut EngineHandle) {

@@ -419,7 +419,11 @@ impl Take {
             // over it, as several times round the loop are over the loop.
             let over = (passes.len() > 1).then(|| {
                 let stop = self.looped.map_or(punch.1, |(_, loop_end)| punch.1.min(loop_end));
-                (punch.0, stop)
+                let begin = match self.looped {
+                    Some((loop_start, _)) if !self.is_punched() => loop_start,
+                    _ => punch.0,
+                };
+                (begin, stop)
             });
             return (passes, over);
         }
@@ -449,7 +453,8 @@ impl Take {
         // Capturing stops at the loop's end if that comes first, and after
         // a jump back starts again where the loop does if that is later.
         let (stop, again) = match self.looped {
-            Some((loop_start, loop_end)) => (to.min(loop_end), from.max(loop_start)),
+            Some((loop_start, loop_end)) if to.is_finite() => (to.min(loop_end), from.max(loop_start)),
+            Some((loop_start, loop_end)) => (loop_end, loop_start),
             None => (to, from),
         };
         // A block cut at the punch in may start a hair after it.
@@ -459,7 +464,8 @@ impl Take {
         for round in 0..=self.wrapped.len() {
             let last = round == self.wrapped.len();
             let seconds = before as f64 / rate;
-            let captured = if last { end > from + 1e-9 } else { self.wrapped[round] > before };
+            let floor = if round == 0 { from } else { again };
+            let captured = if last { end > floor + 1e-9 } else { self.wrapped[round] > before };
             if !last {
                 before = self.wrapped[round];
             }
