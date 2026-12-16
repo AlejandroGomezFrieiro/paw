@@ -35,7 +35,7 @@ pub(crate) fn document(name: &str, root: Option<&Split>, devices: &[Arc<DeviceIn
     document
 }
 
-pub(super) fn field(key: &str, value: Value) -> Field {
+pub(crate) fn field(key: &str, value: Value) -> Field {
     Field { key: key.to_owned(), value, span: Spanned::default() }
 }
 

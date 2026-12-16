@@ -10,7 +10,7 @@
 
 use anyhow::{Context as _, Result};
 use chain_syntax::{
-    Arrow, Body, Context, Dimension, Document, End, Field, GraphNode, Header, Item, Lane, Node as TextNode, Number, Outside,
+    Arrow, Body, Context, Document, End, Field, GraphNode, Header, Item, Lane, Node as TextNode, Number, Outside,
     OutsideEnd, Reference, Role as TextRole, Schema, Severity, Value, VERSION, VERSION_1, Wire as TextWire,
 };
 use serde::Serialize;
@@ -21,11 +21,12 @@ use super::producers::{self as producer_text, Producers};
 use super::lane_strips::{self as strip_text, LaneStrips};
 use super::lane_wires::{self, Asked as LaneAsked};
 use super::racks;
+use super::words::{self, decibels, local};
 use super::{ChainDiagnostic, ChainSeverity, apply, diagnostics};
 use crate::model::chain::SplitKinds;
 use crate::model::chain::edit::KeyFrom;
 use crate::model::graph::{
-    Channels, End as ModelEnd, LaneStripRecord, Made, Node, PartPaths, Port, PortRef, ProducerRecord, Role, SendNode, Wire, made_of,
+    Channels, End as ModelEnd, LaneStripRecord, Made, Node, PartPaths, PortRef, ProducerRecord, Role, SendNode, Wire, made_of,
     made_word, owner_of,
 };
 use crate::model::ids::{DeviceId, NodeId, PartId};
@@ -74,27 +75,6 @@ pub(crate) struct GraphApplyOptions {
     /// Apply even when the `rev` of the text is not the part graph now.
     #[serde(default)]
     pub force: bool,
-}
-
-/// The local id of node `id` in the text of its part: `s1`, `midi`, or
-/// its number.
-fn local(id: NodeId) -> String {
-    made_of(id).map_or_else(|| id.get().to_string(), made_word)
-}
-
-fn port_word(port: Port) -> String {
-    match port {
-        Port::Notes => "notes".into(),
-        Port::Pre => "pre".into(),
-        Port::Midi => "midi".into(),
-        Port::Key => "key".into(),
-        Port::Pair(pair) => format!("out{pair}"),
-        Port::State => "state".into(),
-    }
-}
-
-fn decibels(value: f64) -> Value {
-    Value::Number(Number::with(value, Dimension::Gain))
 }
 
 fn text_role(role: Role) -> TextRole {
@@ -303,17 +283,7 @@ impl Printer<'_> {
     }
 
     fn end(&self, end: &PortRef) -> End {
-        let (node, port) = match &end.end {
-            ModelEnd::Node(id) => (*id, end.port.map(port_word)),
-            ModelEnd::Param(id, key) => (*id, Some(key.to_string())),
-        };
-        if self.is_own(node) {
-            return End::Node { id: local(node), port };
-        }
-        End::Outside(match port {
-            Some(port) => format!("{}.{port}", self.paths.path_with_id(node)),
-            None => self.paths.path(node),
-        })
+        words::text_end(end, |node| self.is_own(node), &self.paths)
     }
 
     /// What the text can name outside the part: the head and the sends of
@@ -359,20 +329,12 @@ fn send_node(id: NodeId, send: &SendNode) -> GraphNode {
 }
 
 fn midi_node(out: &MidiOutput) -> GraphNode {
-    let mut fields = vec![field("port", Value::Text(out.port.clone()))];
-    fields.extend(out.channel.map(|channel| field("channel", Value::Number(Number::plain(f64::from(channel))))));
-    if out.form != OutForm::default()
-        && let Ok(serde_json::Value::String(form)) = serde_json::to_value(out.form)
-    {
-        fields.push(field("form", Value::Text(form)));
-    }
-    fields.extend(out.members.map(|members| field("members", Value::Number(Number::plain(f64::from(members))))));
     GraphNode {
         role: TextRole::Io,
         kind: Some("midi-out".into()),
         id: Some(made_word(Made::MidiOut)),
         name: None,
-        fields,
+        fields: words::midi_out_fields(out),
         inserts: Body::default(),
         trivia: Default::default(),
     }

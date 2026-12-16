@@ -38,16 +38,8 @@ pub(crate) fn asked(part: &Part, wire: &Wire) -> Asked {
     let kept = part.graph.lane_wires.iter().find(|kept| kept.lane == lane.id).and_then(|kept| line(part, kept));
     match kept {
         Some(kept) if kept.to == wire.to && wire.arrow == Arrow::Live => Asked::Kept,
-        Some(kept) => Asked::Moved(format!("\"{name}\" -> {}", end_word(&kept.to))),
+        Some(kept) => Asked::Moved(format!("\"{name}\" -> {}", kept.to)),
         None => Asked::Moved(format!("no line from \"{name}\"")),
     }
 }
 
-fn end_word(end: &End) -> String {
-    match end {
-        End::Node { id, port: Some(port) } => format!("#{id}.{port}"),
-        End::Node { id, port: None } => format!("#{id}"),
-        End::Lane(name) => format!("\"{name}\""),
-        End::Outside(path) => format!("@\"{path}\""),
-    }
-}
