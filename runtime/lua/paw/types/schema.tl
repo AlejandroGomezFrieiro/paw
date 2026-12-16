@@ -5456,6 +5456,8 @@ local record schema
     click_accent: boolean
     click_level: number
     click_output: integer
+    --- The MIDI ports that get the song's clock.
+    clock_out: {string}
     --- Takes that stopped and are not clips yet: each becomes clips a
     --- moment after it stops (`transport.recorded`).
     closing: integer
@@ -5489,6 +5491,8 @@ local record schema
     --- The output channel of the click, from 1 to 64, or 0 for with the
     --- song.
     click_output: number
+    --- The MIDI ports that get the song's clock, by name, up to 8.
+    clock_out: {string}
     --- Bars of count-in before a recording, 0 to 16.
     count_in: number
     loop_enabled: boolean

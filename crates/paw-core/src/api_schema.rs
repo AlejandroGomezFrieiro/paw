@@ -144,6 +144,12 @@ pub(crate) fn constants() -> serde_json::Result<Constants> {
             generator.subschema_for::<Vec<crate::session::CoreStream>>(),
             serde_json::to_value(crate::session::CORE_STREAMS)?,
         ),
+        constant(
+            "MAX_CLOCK_PORTS",
+            "The most MIDI ports that get the song's clock.",
+            generator.subschema_for::<usize>(),
+            serde_json::to_value(paw_engine::midi_out::MAX_CLOCK_PORTS)?,
+        ),
     ];
     Ok(Constants { constants, definitions: generator.take_definitions(true) })
 }

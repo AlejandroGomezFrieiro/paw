@@ -87,6 +87,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.click_level` | `0` | The level of the metronome in dB, -60 to 12. `:click level=-6` sets it. |
 | `paw.opt.click_accent` | `true` | The metronome plays a higher click on the first beat of a bar. |
 | `paw.opt.click_output` | `0` | The first output channel of the pair that the metronome plays on, 1 to 63. `0` plays it with the song. |
+| `paw.opt.clock_out` | `{}` | The MIDI ports that get the clock of the song, by name, up to 8. `:set clock_out="TR-8: in"` sets one. See [MIDI](midi.md#clock). |
 | `paw.opt.midi_follows_selection` | `true` | The selected part plays the MIDI keyboard when no part is armed. With `false`, only armed and monitored parts play it. |
 | `paw.opt.play_from` | `"cursor"` | Where play and record start from a stop. `"cursor"` is the cursor of the view that has the keys, wherever the playhead is, and `"playhead"` is the old way, where `<Space><Space>` plays from the playhead and `<S-CR>` from the cursor. |
 | `paw.opt.midi_record` | `"new"` | What a MIDI take over a clip does. `"new"` makes a clip of its own, and `"merge"` joins its notes into the clip under it (overdub). |

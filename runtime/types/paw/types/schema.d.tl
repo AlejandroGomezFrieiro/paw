@@ -3522,6 +3522,7 @@ local record schema
     click_accent: boolean
     click_level: number
     click_output: integer
+    clock_out: {string}
     closing: integer
     count_in: integer
     counting: integer
@@ -3547,6 +3548,7 @@ local record schema
     click_accent: boolean
     click_level: number
     click_output: number
+    clock_out: {string}
     count_in: number
     loop_enabled: boolean
     loop_end: number

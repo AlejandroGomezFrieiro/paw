@@ -23,6 +23,7 @@ local record Opts
    click_output: integer
    clip_kind_limit: number
    clip_length: number
+   clock_out: {string | number}
    complete_audition: boolean
    complete_auto: boolean
    complete_deadline_ms: number

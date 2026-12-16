@@ -288,6 +288,23 @@ command("click", function(ctx)
 end, {
   desc = "The metronome's sound: `click level=-6`, `click accent=off`, `click output=3` (outputs 3 and 4, for headphones), `click output=song`; alone, what it is",
 })
+-- The ports that get the song's clock are an option the kernel is told of:
+-- `paw.opt.clock_out`, a list of port names.
+require("paw.options").checks.clock_out = function(value)
+  if #value > consts.MAX_CLOCK_PORTS then
+    return string.format("a list of up to %d MIDI port names", consts.MAX_CLOCK_PORTS)
+  end
+end
+local function send_clock_out()
+  local ports = {}
+  for i, name in ipairs(paw.opt.clock_out or {}) do
+    ports[i] = tostring(name)
+  end
+  local ok, err = pcall(api.transport_set, "clock_out", ports)
+  if not ok then paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn") end
+end
+send_clock_out()
+paw.on("option.changed", send_clock_out, { names = { "clock_out" } })
 -- The selected part plays the MIDI keyboard while no part is armed
 -- (`paw.opt.midi_follows_selection`): the kernel is told which part, and
 -- then follows each move of the cursor to another part by itself.
