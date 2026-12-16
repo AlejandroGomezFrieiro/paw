@@ -5,8 +5,11 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
+use strum::VariantArray;
+
 use super::dsp::{self, DelayLine, Downsampler, OnePole, Shape, Smooth, Svf, SvfCoefs, Upsampler};
 use super::panel::{Face, Pair};
+use super::params::{Param, Values, table};
 use crate::device::{Device, Io, ParamInfo, ProcessCtx, Quality};
 
 struct NoFace;
@@ -15,17 +18,28 @@ impl Face for NoFace {}
 // ---------------------------------------------------------------------------
 // Utility
 
-const GAIN: usize = 0;
-const PAN: usize = 1;
-const WIDTH: usize = 2;
-const MONO_BELOW: usize = 3;
-const INVERT_L: usize = 4;
-const INVERT_R: usize = 5;
-const SWAP: usize = 6;
-const DC: usize = 7;
+/// A parameter of the utility.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum UtilityParam {
+    Gain,
+    Pan,
+    Width,
+    MonoBelow,
+    InvertL,
+    InvertR,
+    Swap,
+    Dc,
+}
+
+impl Param for UtilityParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn utility_params() -> Vec<ParamInfo> {
-    vec![
+    table::<UtilityParam>(vec![
         ParamInfo::new("gain")
             .name("Gain")
             .range(-48.0, 24.0)
@@ -50,7 +64,7 @@ pub fn utility_params() -> Vec<ParamInfo> {
         ParamInfo::choice("invert_r", &["Off", "On"], 0).name("Invert right"),
         ParamInfo::choice("swap", &["Off", "On"], 0).name("Swap sides"),
         ParamInfo::choice("dc", &["Off", "On"], 0).name("DC filter"),
-    ]
+    ])
 }
 
 pub fn utility(sr: f32) -> Pair {
@@ -73,7 +87,7 @@ pub fn balance(pan: f32) -> (f32, f32) {
 
 pub struct Utility {
     sr: f32,
-    p: [f32; 8],
+    p: Values<UtilityParam, 8>,
     gain_l: Smooth,
     gain_r: Smooth,
     width: Smooth,
@@ -88,7 +102,7 @@ impl Utility {
     fn new(sr: f32) -> Self {
         let mut u = Self {
             sr,
-            p: super::defaults(&utility_params()),
+            p: Values::new(&utility_params()),
             gain_l: Smooth::new(1.0, 0.02, sr),
             gain_r: Smooth::new(1.0, 0.02, sr),
             width: Smooth::new(1.0, 0.02, sr),
@@ -104,14 +118,14 @@ impl Utility {
 
     fn apply(&mut self) {
         let p = &self.p;
-        let gain = dsp::db_to_lin(p[GAIN].clamp(-120.0, 48.0));
-        let (bl, br) = balance(p[PAN] * 0.01);
+        let gain = dsp::db_to_lin(p[UtilityParam::Gain].clamp(-120.0, 48.0));
+        let (bl, br) = balance(p[UtilityParam::Pan] * 0.01);
         let sign = |on: f32| if on >= 0.5 { -1.0 } else { 1.0 };
-        self.gain_l.target = gain * bl * sign(p[INVERT_L]);
-        self.gain_r.target = gain * br * sign(p[INVERT_R]);
-        self.width.target = (p[WIDTH] * 0.01).clamp(0.0, 4.0);
-        self.mono = (p[MONO_BELOW] > 20.5)
-            .then(|| SvfCoefs::new(Shape::High, p[MONO_BELOW], 0.71, 0.0, self.sr));
+        self.gain_l.target = gain * bl * sign(p[UtilityParam::InvertL]);
+        self.gain_r.target = gain * br * sign(p[UtilityParam::InvertR]);
+        self.width.target = (p[UtilityParam::Width] * 0.01).clamp(0.0, 4.0);
+        self.mono = (p[UtilityParam::MonoBelow] > 20.5)
+            .then(|| SvfCoefs::new(Shape::High, p[UtilityParam::MonoBelow], 0.71, 0.0, self.sr));
         if !self.started {
             self.gain_l.snap();
             self.gain_r.snap();
@@ -134,8 +148,8 @@ impl Device for Utility {
             return;
         }
         self.started = true;
-        let swap = self.p[SWAP] >= 0.5;
-        let dc = self.p[DC] >= 0.5;
+        let swap = self.p[UtilityParam::Swap] >= 0.5;
+        let dc = self.p[UtilityParam::Dc] >= 0.5;
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
             let (mut x, mut y) = if swap { (*r, *l) } else { (*l, *r) };
             if dc {
@@ -171,9 +185,7 @@ impl Device for Utility {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
+        if self.p.set(index, value).is_some() {
             self.apply();
             self.rest.wake();
         }
@@ -188,17 +200,28 @@ impl Device for Utility {
 const TAPS: usize = 32;
 pub const SATURATION_LATENCY: u32 = (TAPS - 1) as u32;
 
-const DRIVE: usize = 0;
-const CURVE: usize = 1;
-const OVERSAMPLE: usize = 2;
-const TONE: usize = 3;
-const MIX: usize = 4;
-const OUTPUT: usize = 5;
+/// A parameter of the saturation.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum SaturationParam {
+    Drive,
+    Curve,
+    Oversample,
+    Tone,
+    Mix,
+    Output,
+}
+
+impl Param for SaturationParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub const CURVES: &[&str] = &["Tape", "Tube", "Hard clip"];
 
 pub fn saturation_params() -> Vec<ParamInfo> {
-    vec![
+    table::<SaturationParam>(vec![
         ParamInfo::new("drive")
             .name("Drive")
             .range(0.0, 36.0)
@@ -221,7 +244,7 @@ pub fn saturation_params() -> Vec<ParamInfo> {
             .range(-24.0, 12.0)
             .default_value(0.0)
             .unit("dB"),
-    ]
+    ])
 }
 
 struct LatencyFace(u32);
@@ -266,7 +289,7 @@ struct Channel {
 
 pub struct Saturation {
     sr: f32,
-    p: [f32; 6],
+    p: Values<SaturationParam, 6>,
     channels: [Channel; 2],
     drive: Smooth,
     mix: Smooth,
@@ -292,7 +315,7 @@ impl Saturation {
         };
         let mut s = Self {
             sr,
-            p: super::defaults(&saturation_params()),
+            p: Values::new(&saturation_params()),
             channels: [channel(), channel()],
             drive: Smooth::new(1.0, 0.02, sr),
             mix: Smooth::new(1.0, 0.02, sr),
@@ -300,23 +323,23 @@ impl Saturation {
             tone: SvfCoefs::new(Shape::HighShelf, 2500.0, 0.6, 0.0, sr),
             started: false,
         };
-        for i in 0..6 {
-            s.apply(i);
+        for param in SaturationParam::VARIANTS {
+            s.apply(*param);
         }
         s
     }
 
-    fn apply(&mut self, index: usize) {
-        let v = self.p[index];
-        match index {
-            DRIVE => self.drive.target = dsp::db_to_lin(v.clamp(0.0, 48.0)),
-            TONE => {
+    fn apply(&mut self, param: SaturationParam) {
+        let v = self.p[param];
+        match param {
+            SaturationParam::Drive => self.drive.target = dsp::db_to_lin(v.clamp(0.0, 48.0)),
+            SaturationParam::Tone => {
                 self.tone =
                     SvfCoefs::new(Shape::HighShelf, 2500.0, 0.6, v.clamp(-24.0, 24.0), self.sr)
             }
-            MIX => self.mix.target = (v * 0.01).clamp(0.0, 1.0),
-            OUTPUT => self.output.target = dsp::db_to_lin(v.clamp(-48.0, 24.0)),
-            _ => {}
+            SaturationParam::Mix => self.mix.target = (v * 0.01).clamp(0.0, 1.0),
+            SaturationParam::Output => self.output.target = dsp::db_to_lin(v.clamp(-48.0, 24.0)),
+            SaturationParam::Curve | SaturationParam::Oversample => {}
         }
         if !self.started {
             self.drive.snap();
@@ -329,12 +352,12 @@ impl Saturation {
 impl Device for Saturation {
     fn process(&mut self, ctx: &ProcessCtx, io: &mut Io) {
         self.started = true;
-        let curve = (self.p[CURVE].round().max(0.0) as usize).min(CURVES.len() - 1);
+        let curve = (self.p[SaturationParam::Curve].round().max(0.0) as usize).min(CURVES.len() - 1);
         // In edit quality there is no oversampling: the curve shapes the
         // dry line's sample, which is as late as the round trip through the
         // filters, so the latency stays the same.
         let oversample = ctx.quality == Quality::Full;
-        let four = self.p[OVERSAMPLE] >= 0.5;
+        let four = self.p[SaturationParam::Oversample] >= 0.5;
         let factor = if four { 4 } else { 2 };
         let stage = four as usize;
         let mut buf = [0.0f32; 4];
@@ -368,10 +391,8 @@ impl Device for Saturation {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
-            self.apply(index);
+        if let Some(param) = self.p.set(index, value) {
+            self.apply(param);
         }
     }
 }

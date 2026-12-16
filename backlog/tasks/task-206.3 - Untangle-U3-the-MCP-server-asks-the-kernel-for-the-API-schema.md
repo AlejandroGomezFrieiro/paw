@@ -1,9 +1,10 @@
 ---
 id: TASK-206.3
 title: 'Untangle U3: the MCP server asks the kernel for the API schema'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
+updated_date: '2026-12-16T19:39:00Z'
 labels:
   - agent:builder
   - untangle

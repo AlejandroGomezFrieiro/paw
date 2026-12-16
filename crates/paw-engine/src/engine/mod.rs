@@ -307,11 +307,18 @@ impl Engine {
         self.work_clock = clock;
     }
 
-    fn discard(&mut self, garbage: Garbage) {
-        if let Err(PushError::Full(garbage)) = self.garbage.push(garbage) {
+    /// Send `garbage` to be dropped on another thread.
+    fn discard(&mut self, garbage: impl Into<Garbage>) {
+        if let Err(PushError::Full(garbage)) = self.garbage.push(garbage.into()) {
             // Freeing here would block the audio thread, so leak instead.
             std::mem::forget(garbage);
             self.shared.leaked.fetch_add(1, Relaxed);
+        }
+    }
+
+    fn discard_some(&mut self, garbage: Option<impl Into<Garbage>>) {
+        if let Some(garbage) = garbage {
+            self.discard(garbage);
         }
     }
 

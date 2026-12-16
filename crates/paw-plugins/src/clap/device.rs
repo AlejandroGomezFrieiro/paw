@@ -61,18 +61,7 @@ impl Buffers {
     /// holds a key.
     fn read_input(&mut self, io: &Io, key_port: Option<usize>, keyed: &mut bool, n: usize) {
         if let Some(port) = self.channels.first_mut() {
-            match port.as_mut_slice() {
-                [] => {}
-                [mono] => {
-                    for (m, (l, r)) in mono.iter_mut().zip(io.left.iter().zip(io.right.iter())) {
-                        *m = (l + r) * 0.5;
-                    }
-                }
-                [left, right, ..] => {
-                    left[..n].copy_from_slice(io.left);
-                    right[..n].copy_from_slice(io.right);
-                }
-            }
+            crate::put_pair(port, [io.left, io.right], n);
         }
         if let Some(port) = key_port.and_then(|p| self.channels.get_mut(p)) {
             *keyed = crate::put_key(port.as_mut_slice(), io.sidechain, *keyed, n);
