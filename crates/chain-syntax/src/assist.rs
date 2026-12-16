@@ -432,29 +432,24 @@ impl<'t> Lines<'t> {
         }
     }
 
+    /// The lines that hold the token `#id`, in order, each with that token.
+    fn lines_with_id<'a>(&'a self, id: &'a str) -> impl Iterator<Item = (Line, Token)> + 'a {
+        (0..self.starts.len()).filter_map(move |index| {
+            let line = self.lex(index);
+            let token = line.tokens.iter().find(|token| matches!(&token.tok, Tok::Id(found) if found == id))?.clone();
+            Some((line, token))
+        })
+    }
+
     /// The token `#id` that defines `id`, on the first line that has one.
     fn defined(&self, id: &str) -> Option<Token> {
-        (0..self.starts.len()).find_map(|index| {
-            self.lex(index)
-                .tokens
-                .into_iter()
-                .find(|token| matches!(&token.tok, Tok::Id(found) if found == id))
-        })
+        self.lines_with_id(id).next().map(|(_, token)| token)
     }
 
     /// The kind in the schema of the node line of version 2 that `#id`
     /// defines.
     fn graph_kind_of_id<'s>(&self, id: &str, schema: &'s Schema) -> Option<&'s Kind> {
-        (0..self.starts.len()).find_map(|index| {
-            let line = self.lex(index);
-            let defines = line.level == 0
-                && line
-                    .tokens
-                    .iter()
-                    .any(|token| matches!(&token.tok, Tok::Id(found) if found == id));
-            if !defines {
-                return None;
-            }
+        self.lines_with_id(id).filter(|(line, _)| line.level == 0).find_map(|(line, _)| {
             let role = tree::Role::from_word(&kind_word(&line)?)?;
             let kind = match line.tokens.get(1).map(|token| &token.tok) {
                 Some(Tok::Word(kind) | Tok::Quoted(kind)) if role.has_kind() => Some(kind.as_str()),
@@ -466,14 +461,7 @@ impl<'t> Lines<'t> {
 
     /// The kind of the node or modulator that `#id` defines.
     fn kind_of_id(&self, id: &str) -> Option<String> {
-        (0..self.starts.len()).find_map(|index| {
-            let line = self.lex(index);
-            let defines = line
-                .tokens
-                .iter()
-                .any(|token| matches!(&token.tok, Tok::Id(found) if found == id));
-            defines.then(|| kind_word(&line)).flatten()
-        })
+        self.lines_with_id(id).find_map(|(line, _)| kind_word(&line))
     }
 }
 

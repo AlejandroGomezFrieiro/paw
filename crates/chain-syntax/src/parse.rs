@@ -356,8 +356,7 @@ impl Parser {
         let id = tokens.id();
         let name = tokens.name();
         let link = tokens.link(&mut self.diagnostics);
-        let fields = tokens.fields(&mut self.diagnostics, false);
-        let keeps = tokens.keeps(&mut self.diagnostics, false);
+        let (fields, keeps) = tokens.values(&mut self.diagnostics, false);
         let body = self.body(level + 1, Place::Split, &mut None);
         Some(Node {
             kind: kind?,
@@ -376,8 +375,7 @@ impl Parser {
         let mut tokens = Cursor::new(&item.line.tokens[1..], item.line.span);
         let name = tokens.branch_name();
         let id = tokens.id();
-        let fields = tokens.fields(&mut self.diagnostics, false);
-        let keeps = tokens.keeps(&mut self.diagnostics, false);
+        let (fields, keeps) = tokens.values(&mut self.diagnostics, false);
         let nodes = match self.body(level + 1, Place::Branch, &mut None).content {
             Content::Nodes(nodes) => nodes,
             Content::Branches(_) => Vec::new(),
@@ -409,8 +407,7 @@ impl Parser {
             let kind = tokens.kind(&mut self.diagnostics);
             let id = tokens.id();
             let name = tokens.name();
-            let fields = tokens.fields(&mut self.diagnostics, true);
-            let keeps = tokens.keeps(&mut self.diagnostics, true);
+            let (fields, keeps) = tokens.values(&mut self.diagnostics, true);
             let links = tokens.links(&mut self.diagnostics);
             if let Some(kind) = kind {
                 modulators.push(Modulator {
@@ -767,11 +764,8 @@ impl<'t> Cursor<'t> {
     /// The name of a node or a modulator: a quoted text that no `=`
     /// follows. A quote keeps it apart from the kind.
     fn name(&mut self) -> Option<String> {
-        match (
-            self.peek(),
-            self.tokens.get(self.at + 1).map(|token| &token.tok),
-        ) {
-            (Some(Tok::Quoted(name)), next) if next != Some(&Tok::Equals) => {
+        match self.peek() {
+            Some(Tok::Quoted(name)) if !self.before_equals() => {
                 self.at += 1;
                 Some(name.clone())
             }
@@ -779,11 +773,16 @@ impl<'t> Cursor<'t> {
         }
     }
 
+    /// Whether an `=` follows the next token: the next token is the key of
+    /// a field.
+    fn before_equals(&self) -> bool {
+        self.tokens.get(self.at + 1).map(|token| &token.tok) == Some(&Tok::Equals)
+    }
+
     /// Whether the next token is the word `word` with no `=` after it: a
     /// clause of the language, not the key of a field.
     fn at_clause(&self, word: &str) -> bool {
-        matches!(self.peek(), Some(Tok::Word(found)) if found == word)
-            && self.tokens.get(self.at + 1).map(|token| &token.tok) != Some(&Tok::Equals)
+        matches!(self.peek(), Some(Tok::Word(found)) if found == word) && !self.before_equals()
     }
 
     /// `link "Name"`: the definition of a linked split.
@@ -848,6 +847,12 @@ impl<'t> Cursor<'t> {
         Some(Keeps { keys, span: Spanned(Span { end, ..start }) })
     }
 
+    /// The `key=value` fields of a line, then its `keeps` clause.
+    fn values(&mut self, diagnostics: &mut Vec<Diagnostic>, links: bool) -> (Vec<Field>, Option<Keeps>) {
+        let fields = self.fields(diagnostics, links);
+        (fields, self.keeps(diagnostics, links))
+    }
+
     /// An error for `keeps` on a line that cannot keep values.
     fn no_keeps(&mut self, diagnostics: &mut Vec<Diagnostic>) {
         if let Some(keeps) = self.keeps(diagnostics, false) {
@@ -858,11 +863,8 @@ impl<'t> Cursor<'t> {
 
     /// The name of a branch: also a bare word that no `=` follows, as in `| Low`.
     fn branch_name(&mut self) -> Option<String> {
-        match (
-            self.peek(),
-            self.tokens.get(self.at + 1).map(|token| &token.tok),
-        ) {
-            (Some(Tok::Word(name)), next) if next != Some(&Tok::Equals) && name != KEEPS => {
+        match self.peek() {
+            Some(Tok::Word(name)) if name != KEEPS && !self.before_equals() => {
                 self.at += 1;
                 Some(name.clone())
             }
