@@ -38,6 +38,7 @@ M.RULES = {
   "testlint",
   "layers",
   "listkeys",
+  "xdg",
 }
 
 local function read(path)
