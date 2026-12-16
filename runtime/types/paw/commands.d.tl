@@ -51,6 +51,7 @@ local record M
   params: function(ctx: Context): {string: Arg}
   adjusting: function(): string
   about: function(text: string)
+  not_adjustable: function()
   panel: function(): contracts.AdjustPanel
   adjust: function(given: Args)
   range: function(line: string): Range, string
