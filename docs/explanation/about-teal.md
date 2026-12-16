@@ -143,8 +143,9 @@ record and the table that Lua gets come from the same Rust type.
 
 The other functions are still described by comments. The tool reads the
 files of `crates/paw-core/src/api/` and of the other files that add to
-`paw.api` (`scene.rs` and `measure/mod.rs`). It reads the Rust type of each parameter, a
-`// @param name T` line, and a `// @return T` line. The other areas of the
+`paw.api` (`scene.rs` and `measure/mod.rs`). It reads the Rust type of each parameter, and
+the `@param name T` and `@return T` lines of the comment over the function,
+which is a `///` comment in a `define!` block. The other areas of the
 API move to typed functions one by one. In a file of typed functions,
 `apidoc check` refuses a `// @param` or a `// @return` line.
 

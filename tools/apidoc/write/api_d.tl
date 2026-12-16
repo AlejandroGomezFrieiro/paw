@@ -1,7 +1,7 @@
 -- The writer of runtime/types/paw/api.d.tl: the functions of the kernel,
 -- written in Rust, as the module `paw.api` that a module in Teal requires.
--- The type of each argument is its Rust type, or a `// @param name T` line
--- of its comment, and its result a `// @return T, U` line. T is in Teal's
+-- The type of each argument is its Rust type, or a `@param name T` line
+-- of its comment, and its result a `@return T, U` line. T is in Teal's
 -- notation and may name the records of runtime/lua/paw/types.tl as
 -- `types.Name`. A function with no `@return` returns `any...`.
 local model = require("apidoc.model")
