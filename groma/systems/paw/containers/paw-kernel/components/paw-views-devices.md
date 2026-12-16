@@ -14,8 +14,8 @@ groma:
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [crates/paw-core/src/api/chain.rs](../../../../../../crates/paw-core/src/api/chain.rs) | Invokes supplied callbacks: paw.api.meter_watch_clear, paw.api.meter_watch_set | teal |
-| [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.device_get, paw.api.part_get, paw.api.part_list, paw.api.project_get, require("paw.api") | teal |
+| [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [crates/paw-core/src/api/chain.rs](../../../../../../crates/paw-core/src/api/chain.rs) | Invokes supplied callbacks: paw.api.meter_watch_clear, paw.api.meter_watch_set, paw.api.meter_watches | teal |
+| [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.device_get, paw.api.part_get, paw.api.part_list, paw.api.project_get, paw.api.transport_get, require("paw.api") | teal |
 | [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [crates/paw-core/src/api/screen.rs](../../../../../../crates/paw-core/src/api/screen.rs) | Invokes supplied callbacks: paw.api.str_width, paw.api.ui_redraw | teal |
 | [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [crates/paw-core/src/api/timers.rs](../../../../../../crates/paw-core/src/api/timers.rs) | Invokes supplied callback: paw.api.now | teal |
 | [runtime/lua/paw/views/devices.tl](../../../../../../runtime/lua/paw/views/devices.tl) | [runtime/lua/paw/chain.tl](../../../../../../runtime/lua/paw/chain.tl) | Invokes supplied callbacks: paw.chain.get, paw.chain.kinds, paw.chain.meters | teal |
