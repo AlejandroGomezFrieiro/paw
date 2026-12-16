@@ -2,7 +2,6 @@
 //! comment. A token that does not lex gives a diagnostic, and the lexer
 //! goes on after the next space, so one line can report more than one
 //! error.
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use winnow::Parser;
 use winnow::ascii::digit1;
@@ -182,7 +181,7 @@ impl Lexer<'_, '_> {
             start: self.start + from,
             end: self.start + to,
             line: self.number,
-            column: self.text[..from].chars().count() as u32 + 1,
+            column: Span::number(self.text[..from].chars().count()),
         }
     }
 

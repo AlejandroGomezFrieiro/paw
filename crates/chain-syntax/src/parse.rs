@@ -4,8 +4,6 @@
 //! diagnostic and is left out of the tree, and the parser goes on with the
 //! next line. A token that does not parse is left out of its line. So one
 //! pass finds every error of the text.
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use crate::diagnostic::{Code, Diagnostic, Span};
 use crate::lex::{self, Line, Tok, Token};
@@ -102,7 +100,7 @@ fn items(text: &str, diagnostics: &mut Vec<Diagnostic>) -> (Vec<Item>, Trivia) {
     let mut start = 0;
     for (index, raw) in text.split('\n').enumerate() {
         let content = raw.strip_suffix('\r').unwrap_or(raw);
-        let line = lex::line(content, start, index as u32 + 1, diagnostics);
+        let line = lex::line(content, start, Span::number(index), diagnostics);
         start += raw.len() + 1;
         if line.tokens.is_empty() {
             match line.comment {
@@ -210,10 +208,8 @@ impl Parser {
                     },
                 span,
             }) if number.dimension.is_none() && number.value.fract() == 0.0 => {
-                if number.value == f64::from(VERSION_1) {
-                    VERSION_1
-                } else if number.value == f64::from(VERSION) {
-                    VERSION
+                if let Some(version) = crate::tree::known_version(number.value) {
+                    version
                 } else {
                     let message = format!(
                         "this text is in version {} of the language; this reader knows versions {VERSION_1} and {VERSION}",
@@ -723,7 +719,7 @@ impl<'t> Cursor<'t> {
 
     /// The place just after the last token, for "this line needs more".
     fn end(&self) -> Span {
-        let column = self.line.column + (self.line.end - self.line.start) as u32;
+        let column = self.line.column.saturating_add(u32::try_from(self.line.end - self.line.start).unwrap_or(u32::MAX));
         Span {
             start: self.line.end,
             end: self.line.end,

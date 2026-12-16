@@ -5,9 +5,6 @@
 //! `kHz`, seconds for `ms`). A change of unit moves the decimal point in the
 //! digits, not a multiplication of floats, so `2.5kHz` is exactly 2500 Hz
 //! and prints again as `2.5kHz`.
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::fmt::{self, Write as _};
 
@@ -258,22 +255,14 @@ pub(crate) fn shift(digits: &str, places: i32) -> String {
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
     let all: String = format!("{whole}{fraction}");
     // The place of the point, counted from the start of `all`.
-    let point = whole.len() as i64 + i64::from(places);
-    let (mut integer, mut fraction) = if point <= 0 {
-        (
-            String::from("0"),
-            "0".repeat(point.unsigned_abs() as usize) + &all,
-        )
-    } else if point as usize >= all.len() {
-        (
-            all.clone() + &"0".repeat(point as usize - all.len()),
-            String::new(),
-        )
-    } else {
-        (
-            all[..point as usize].to_string(),
-            all[point as usize..].to_string(),
-        )
+    let point = i64::try_from(whole.len()).unwrap_or(i64::MAX).saturating_add(i64::from(places));
+    let (mut integer, mut fraction) = match usize::try_from(point) {
+        Ok(point) if point >= all.len() && point > 0 => (all.clone() + &"0".repeat(point - all.len()), String::new()),
+        Ok(point) if point > 0 => (all[..point].to_string(), all[point..].to_string()),
+        _ => {
+            let zeros = usize::try_from(point.unsigned_abs()).unwrap_or(usize::MAX);
+            (String::from("0"), "0".repeat(zeros) + &all)
+        }
     };
     let trimmed = integer.trim_start_matches('0');
     integer = if trimmed.is_empty() {

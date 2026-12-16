@@ -14,8 +14,6 @@
     clippy::redundant_clone,
     reason = "debt: pay down"
 )]
-#![cfg_attr(test, expect(clippy::cast_possible_wrap, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
@@ -55,8 +53,8 @@ fn id() -> impl Strategy<Value = String> {
 
 fn number() -> impl Strategy<Value = Number> {
     let value = prop_oneof![
-        (-100_000i64..100_000, 0u32..4)
-            .prop_map(|(units, places)| units as f64 / 10f64.powi(places as i32)),
+        (-100_000i32..100_000, 0i32..4)
+            .prop_map(|(units, places)| f64::from(units) / 10f64.powi(places)),
         any::<f64>().prop_filter("a finite number", |value| value.is_finite()),
     ];
     let dimension = prop_oneof![

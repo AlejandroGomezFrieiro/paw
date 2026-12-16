@@ -14,8 +14,6 @@
     clippy::match_same_arms,
     reason = "debt: pay down"
 )]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use crate::context::{Context, OutsideEnd};
 use crate::diagnostic::Span;
@@ -332,7 +330,7 @@ impl<'t> Lines<'t> {
         lex::line(
             self.content(index),
             self.starts[index],
-            index as u32 + 1,
+            Span::number(index),
             &mut Vec::new(),
         )
     }
@@ -340,11 +338,11 @@ impl<'t> Lines<'t> {
     /// An empty span at `offset` of line `index`, with its line and column.
     fn span_at(&self, index: usize, offset: usize) -> Span {
         let start = self.starts[index];
-        let column = self.text[start..offset].chars().count() as u32 + 1;
+        let column = Span::number(self.text[start..offset].chars().count());
         Span {
             start: offset,
             end: offset,
-            line: index as u32 + 1,
+            line: Span::number(index),
             column,
         }
     }
@@ -376,7 +374,7 @@ impl<'t> Lines<'t> {
             .map(|index| self.lex(index))
             .find(|line| !line.tokens.is_empty())
             .and_then(|line| match line.tokens.get(1).map(|token| &token.tok) {
-                Some(Tok::Number { number, .. }) => Some(number.value == f64::from(VERSION_1)),
+                Some(Tok::Number { number, .. }) => Some(tree::known_version(number.value) == Some(VERSION_1)),
                 _ => None,
             })
             .unwrap_or(false)
