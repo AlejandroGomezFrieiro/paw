@@ -627,7 +627,7 @@ impl<'a> Reactor<'a> {
         self.enter(client);
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();
-            if self.kernel_mouse(seat, &mouse::Mouse { kind, button, x: *x, y: *y, mods }) {
+            if self.kernel_mouse(seat, &mouse::Mouse { kind: *kind, button, x: *x, y: *y, mods }) {
                 return;
             }
         }
@@ -657,7 +657,7 @@ impl<'a> Reactor<'a> {
                 pixel,
             } => (|| {
                 let event = self.lua.create_table()?;
-                event.set("kind", kind)?;
+                event.set("kind", kind.word())?;
                 event.set("button", button)?;
                 event.set("x", x)?;
                 event.set("y", y)?;
