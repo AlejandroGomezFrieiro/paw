@@ -1,10 +1,10 @@
 ---
 id: TASK-853
 title: 'paw-model 7: the crate paw-model, and its wasm32 check in the flake'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T02:13:00Z'
-updated_date: '2026-12-16T02:14:00Z'
+updated_date: '2026-12-16T07:03:00Z'
 labels:
   - agent:builder
   - refactor

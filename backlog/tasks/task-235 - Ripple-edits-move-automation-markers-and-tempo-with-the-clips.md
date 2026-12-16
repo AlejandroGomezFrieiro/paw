@@ -4,7 +4,7 @@ title: Ripple edits move automation, markers and tempo with the clips
 status: In Progress
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T05:50:00Z'
+updated_date: '2026-12-16T07:04:00Z'
 labels:
   - parity
   - size-M
@@ -72,4 +72,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Wait for CV (curve la
 Owner 2026-12-15: before the API lock (m-27).
 
 PO 2026-12-16 (m-27, third): core, in the model. Do before 238: both change lane code in paw-core. Plan in the ticket: automation and the event first, then the mode all and the key, in one branch.
+
+Report in (f9344015): paw.opt.ripple is a mode off|parts|all; rules in model/ripple.rs; edit.ripple event; :ripple and \r; utau listens. Proposed ADR 0187. Sent back: the ripple-first sort in events_take has no test; test it or remove it.
 <!-- SECTION:NOTES:END -->
