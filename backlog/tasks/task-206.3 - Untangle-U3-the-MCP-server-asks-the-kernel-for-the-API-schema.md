@@ -4,7 +4,7 @@ title: 'Untangle U3: the MCP server asks the kernel for the API schema'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T19:39:00Z'
+updated_date: '2026-12-16T20:26:00Z'
 labels:
   - agent:builder
   - untangle
@@ -41,3 +41,9 @@ Part U3 of the untangle run. The decision log and the area lists are in .orchest
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: Fix 3 and Fix 15 done, H4 to U12. ADR 0198 accepted (0115 amended). Without a kernel, tools/list gives the kernel fields with no type (the orchestrator agrees: the tools stay usable, the kernel still refuses a wrong value). Full suite 235/235. Skill edits for the owner: paw-code part 7 mcpscore line; teal 'Kernel types come from Rust' line. Groma mcp-server component: rescan.
+<!-- SECTION:NOTES:END -->

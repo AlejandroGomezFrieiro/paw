@@ -137,6 +137,7 @@ global record paw
    action: ActionModule
    add_part: function(opts?: ObjectsModule.PartInput): ObjectsModule.Part
    address: AddressModule
+   after_turn: function(fn: function())
    annotation: AnnotationModule
    attr: AttrModule
    audio: Untyped

@@ -60,8 +60,6 @@ local function part_name(id)
   return ok and t.name or nil
 end
 
-local function plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
-
 -- paw://parts -------------------------------------------------------------------------
 
 local PART_FIELDS = "the name first, then vol, pan, flags (M S R), out, group, in, color and " .. chain() .. " devices"
@@ -247,7 +245,12 @@ tb.kind("parts", {
     for _, d in ipairs(ch.deleted) do
       local t = api.part_get(d.id)
       step(
-        string.format("delete %s (%s, %s)", quote(t.name), plural(#t.devices, "device"), plural(#t.clips, "clip")),
+        string.format(
+          "delete %s (%s, %s)",
+          quote(t.name),
+          paw.util.amount(#t.devices, "device"),
+          paw.util.amount(#t.clips, "clip")
+        ),
         function() api.part_remove(d.id) end
       )
     end
@@ -316,8 +319,8 @@ tb.kind("parts", {
             "copy %s as %s (%s, %s)",
             quote(t.name),
             quote(e.fields.name),
-            plural(#t.devices, "device"),
-            plural(#t.clips, "clip")
+            paw.util.amount(#t.devices, "device"),
+            paw.util.amount(#t.clips, "clip")
           ),
           function(st)
             local snap = paw.part(e.copy_of):snapshot()

@@ -550,7 +550,7 @@ command("art.generate", function(ctx)
       fail("no device of the part describes its instrument: name a library, `art.generate /libs/Violins.sfz`")
     end
   else
-    local path = what:gsub("^~", os.getenv("HOME") or "~")
+    local path = paw.util.expand_path(what)
     local lower = path:lower()
     if lower:match("%.sfz$") then
       spec, stats = gen.sfz(path)
@@ -581,7 +581,7 @@ end, {
 })
 
 command("art.import", function(ctx)
-  local path = words(ctx):gsub("^~", os.getenv("HOME") or "~")
+  local path = paw.util.expand_path(words(ctx))
   if path == "" then fail("which .reabank? `art.import ~/Reaticulate.reabank`") end
   local text = paw.fs.read(path)
   if not text then fail("cannot read " .. path) end
@@ -613,7 +613,7 @@ command("art.export", function(ctx)
   local part = need_part()
   local map = art.map_of(part)
   if not map then fail("the part has no articulation map") end
-  path = path ~= "" and path:gsub("^~", os.getenv("HOME") or "~")
+  path = path ~= "" and paw.util.expand_path(path)
     or (api.env().data_dir .. "/articulations/" .. gen.slug(map.name) .. ".reabank")
   maps.write(path, gen.to_reabank(map))
   paw.notify("written " .. path)

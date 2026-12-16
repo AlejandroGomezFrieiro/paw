@@ -40,6 +40,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local consts = require("paw.types.consts")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -1643,7 +1644,10 @@ local made = 0 -- files rendered, for their names
 
 local function held_dir(): string
   local dir = api.env().data_dir .. "/paw/held"
-  pcall(api.fs_mkdir, dir)
+  local ready, why = fs.ensure_dir(dir)
+  if not ready then
+    api.log("held renders: " .. why, "warn")
+  end
   return dir
 end
 

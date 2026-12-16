@@ -52,8 +52,6 @@ function M.dir()
   return dir
 end
 
-local function mkdir(path) api.fs_mkdir(path) end
-
 local function id_of(check) return check.id or tostring(check.name):lower():gsub("[^%w]+", "-") end
 
 local function find(id)
@@ -191,7 +189,7 @@ function Ctx:dir()
   local run = self.run
   if not run.tmp then
     run.tmp = M.dir() .. "/tmp-" .. api.env().pid
-    mkdir(run.tmp)
+    api.fs_mkdir(run.tmp)
   end
   return run.tmp
 end
@@ -226,10 +224,10 @@ end
 --- the program dies in between.
 function M.open_scratch(run)
   if run.shelved then return end
-  mkdir(M.dir())
+  api.fs_mkdir(M.dir())
   local project, env = api.project_get(), api.env()
   local recovery = env.state_dir .. "/recovery"
-  mkdir(recovery)
+  api.fs_mkdir(recovery)
   run.copy = recovery .. "/doctor-open-project.json"
   api.project_backup(run.copy, {
     path = project.path,
@@ -508,7 +506,7 @@ function M.unattended(opts)
   return 0
 end
 
-require("doctor.report")(M, { stamp = stamp, mkdir = mkdir, id_of = id_of })
+require("doctor.report")(M, { stamp = stamp, mkdir = api.fs_mkdir, id_of = id_of })
 require("doctor.checks")(M)
 
 M.find, M.id_of = find, id_of

@@ -102,6 +102,15 @@ function M.notify(text: string, level?: string)
   end
 end
 
+--- The reason of an error that code raised on purpose, as a message says
+--- it: the first line, without the place in the code (`paw/x.lua:12: `)
+--- and without the `runtime error: ` of the kernel.
+function M.reason(err: string): string
+  local line = tostring(err):match("^[^\n]*")
+  line = line:gsub("^runtime error: ", ""):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")
+  return line
+end
+
 --- What a user sees of an error: one line, without the list of calls.
 --- The place in the code (`paw/x.lua:12:`) moves to the end, where it does
 --- not hide what went wrong. The whole error goes to the log.

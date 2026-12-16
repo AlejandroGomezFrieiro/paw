@@ -7,6 +7,7 @@
 -- copy and paste whole devices or the settings of parameters; `gc` bypasses;
 -- `V` over rows and any of these does it to them all, and `.` again.
 local api, util = paw.api, paw.util
+local messages = require("paw.messages")
 local keymap = paw.keymap
 local panel = paw.ui.views:get("inspector")
 local M = {}
@@ -162,7 +163,7 @@ local function modulate_row(macro)
     end
     local function link(source_id, depth)
       local ok, err = pcall(paw.chain.link, h, source_id, id, key, depth)
-      if not ok then paw.notify(tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""), "warn") end
+      if not ok then paw.notify(messages.reason(err), "warn") end
     end
     if macro or #sources == 0 then
       local made = api.chain_macro_add(h, home and home.id, row.param.name)

@@ -10,6 +10,7 @@
 --   :device.sidechain Kick                  -- the devices view's device
 --   :device.output 2 Kick   :device.spread
 local api = paw.api
+local messages = require("paw.messages")
 local M = {}
 
 --- Where each part's sound goes next, by id: its output (the master, 0,
@@ -192,7 +193,7 @@ function M.setup()
     local device = paw.fx.target()
     if not device then return end
     local pre = ctx.args.pre ~= nil and ctx.args.pre ~= "0" and ctx.args.pre ~= "false"
-    local function warn_of(err) paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn") end
+    local function warn_of(err) paw.notify(messages.reason(err), "warn") end
     local function hears(from)
       for _, id in ipairs(paw.chain.tap_sources({ part = device:get().part }, device.id)) do
         if id == from then return true end
@@ -249,7 +250,7 @@ function M.setup()
 
   -- Its key, `gS`, is in paw/device_rows.lua with the panel's others.
 
-  local function warn(err) paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn") end
+  local function warn(err) paw.notify(messages.reason(err), "warn") end
 
   command("device.output", function(ctx)
     local device = paw.fx.target()

@@ -1,6 +1,7 @@
 -- The default commands and keys: project and program. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local messages = require("paw.messages")
 local command = paw.command
 local cursor, transport = paw.cursor, paw.transport
 local keymap = paw.keymap
@@ -105,20 +106,20 @@ command("write", function(ctx)
   -- buffer (and those that it needs to be found); `:wa` writes them all.
   if not path and not api.project_get("path") and paw.midifile.document then
     local ok, written = pcall(paw.midifile.write_clip)
-    if not ok then return paw.notify(tostring(written):gsub("^[^:]*:%d+: ", ""), "error") end
+    if not ok then return paw.notify(messages.reason(written), "error") end
     return paw.notify("wrote " .. written)
   end
   if not path and not api.project_get("path") and paw.chain_document then
     local doc = paw.chain_document
     local ok, err = pcall(api.chain_write, doc.part, doc.path)
-    if not ok then return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "error") end
+    if not ok then return paw.notify(messages.reason(err), "error") end
     api.project_mark_saved()
     return paw.notify("wrote " .. doc.path)
   end
   local files = not path and buffer_files()
   if files then
     local ok, written = pcall(api.project_save_files, files)
-    if not ok then return paw.notify(tostring(written):gsub("^[^:]*:%d+: ", ""), "error") end
+    if not ok then return paw.notify(messages.reason(written), "error") end
     if #written == 0 then return paw.notify("nothing to write: " .. file_names(files) .. " are as on the disk") end
     return paw.notify(string.format("wrote %s", file_names(written)))
   end

@@ -1,8 +1,9 @@
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 
---- Files: read a file, and read and write the JSON files that paw and the
---- extensions keep. Each function gives nil and a message on a missing or
+--- Files: read a file, make a folder, and write text and the JSON files
+--- that paw and the extensions keep. Each function gives nil and a message on a missing or
 --- wrong file, and does not raise.
 local record M
 end
@@ -40,6 +41,32 @@ function M.read_json(path: string): util.Data, string
   return value as util.Data
 end
 
+--- Make the folder `path` and each folder above it that is missing. Gives
+--- true, or nil and a message that names the folder:
+--- `paw.fs.ensure_dir(paw.api.env().cache_dir .. "/mine")`.
+function M.ensure_dir(path: string): boolean, string
+  local ok, err = pcall(api.fs_mkdir, path) as (boolean, string)
+  if not ok then
+    return nil, messages.reason(err)
+  end
+  return true
+end
+
+--- Write `text` to the file `path`, and make its folder first. The file
+--- holds the old text or all of the new text at each moment. Gives true,
+--- or nil and a message that names the file.
+function M.write_text(path: string, text: string): boolean, string
+  local made, why = M.ensure_dir(util.dirname(path))
+  if not made then
+    return nil, why
+  end
+  local ok, err = util.write_file(path, text)
+  if not ok then
+    return nil, path .. ": " .. err
+  end
+  return true
+end
+
 --- Write `value` to the file `path` as JSON that a person can read, and
 --- make its folder first. The file holds the old text or all of the new
 --- text at each moment. Gives true, or nil and a message that names the
@@ -49,12 +76,7 @@ function M.write_json<T>(path: string, value: T): boolean, string
   if not encoded then
     return nil, path .. ": " .. tostring(text):match("^[^\n]*")
   end
-  pcall(api.fs_mkdir, util.dirname(path))
-  local ok, why = util.write_file(path, text .. "\n")
-  if not ok then
-    return nil, path .. ": " .. why
-  end
-  return true
+  return M.write_text(path, text .. "\n")
 end
 
 return M

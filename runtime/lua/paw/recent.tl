@@ -13,6 +13,8 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
@@ -89,14 +91,10 @@ local function read(): {Entry}
 end
 
 local function write(list: {Entry})
-  pcall(api.fs_mkdir, (M.file:match("^(.*)/[^/]*$") or "."))
-  local handle = io.open(M.file .. ".tmp", "wb")
-  if not handle then
-    return
+  local ok, why = fs.write_json(M.file, list)
+  if not ok then
+    api.log("the list of recent projects is not kept: " .. why, "warn")
   end
-  handle:write(api.json_encode(list, true))
-  handle:close()
-  os.rename(M.file .. ".tmp", M.file)
 end
 
 local exists = api.fs_exists
@@ -165,7 +163,7 @@ function M.open(which: string | number): boolean
   end
   local ok, err = pcall(paw.open, path) as (boolean, string)
   if not ok then
-    local reason = tostring(err):gsub("^[^:]*:%d+: ", "")
+    local reason = messages.reason(err)
     paw.notify("could not open " .. path .. ": " .. reason, "error")
     return false
   end

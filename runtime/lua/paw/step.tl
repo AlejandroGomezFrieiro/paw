@@ -28,6 +28,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -319,14 +320,10 @@ local function write()
     end
   end
   local data: SavedFile = {bindings = list}
-  pcall(api.fs_mkdir, M.file:match("^(.*)/[^/]*$") or ".")
-  local handle = io.open(M.file .. ".tmp", "wb")
-  if not handle then
-    return paw.notify("step controls: cannot write " .. M.file, "warn")
+  local ok, why = fs.write_json(M.file, data)
+  if not ok then
+    return paw.notify("step controls: " .. why, "warn")
   end
-  handle:write(api.json_encode(data, true))
-  handle:close()
-  os.rename(M.file .. ".tmp", M.file)
 end
 
 local function read(): {Saved}

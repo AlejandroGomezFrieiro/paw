@@ -23,6 +23,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local registry = require("paw.registry")
@@ -90,7 +91,7 @@ function M.put<T>(reg: registry.Registry<T>, name: string, spec: T)
     if old ~= nil and reg:get(name) ~= old then
       reg:put(name, old)
     end
-    error((tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")), 0)
+    error(messages.reason(err), 0)
   end
 end
 

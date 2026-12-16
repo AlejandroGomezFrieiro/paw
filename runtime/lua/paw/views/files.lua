@@ -17,6 +17,7 @@
 -- it in on a new part; `gh` hears it. The tree opens and closes folders
 -- with Enter and `za`.
 local api = paw.api
+local messages = require("paw.messages")
 local tb = paw.textbuf
 local quote, unquote, cells = tb.quote, tb.unquote, tb.cells
 
@@ -472,9 +473,7 @@ local function place(path, fresh)
   if is_midi(path) then
     local part = not fresh and paw.cursor.part() or nil
     local ok, done = pcall(paw.midifile.import, path, { part = part })
-    if not ok then
-      return paw.notify("could not place " .. name .. ": " .. tostring(done):gsub("^[^:]*:%d+: ", ""), "error")
-    end
+    if not ok then return paw.notify("could not place " .. name .. ": " .. messages.reason(done), "error") end
     return paw.notify(
       string.format("%s: %d notes on %d part%s", name, done.notes, #done.parts, #done.parts == 1 and "" or "s")
     )
@@ -509,7 +508,7 @@ local function hearable(path) return is_sound(path) or is_midi(path) end
 
 local function hear(path)
   local ok, err = pcall(paw.pick.hear_file, path)
-  if not ok then paw.notify(tostring(err):match("^[^\n]*"):gsub("^[^:]*:%d+: ", ""), "warn") end
+  if not ok then paw.notify(messages.reason(err), "warn") end
   return ok
 end
 

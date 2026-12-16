@@ -273,12 +273,12 @@ map("<leader>vm", "view.toggle mixer", { desc = "Show or hide the mixer" })
 map("<leader>vd", device_panel, { desc = "Show or hide the devices view" })
 map("<leader>vp", "roll.toggle", { desc = "Show or hide the piano roll, on the clip under the cursor" })
 -- Workspaces: a screen for each task (paw/workspace.tl). The letters of
--- the four default ones: record, edit, mix, and score for notation.
+-- the three default ones: record, edit and mix. The notation extension
+-- adds score.
 map("<leader>ww", "workspace", { desc = "Choose a workspace" })
 map("<leader>wr", "workspace record", { desc = "The record workspace: the arrange view and the mixer" })
 map("<leader>we", "workspace edit", { desc = "The edit workspace: the arrange view and the piano roll" })
 map("<leader>wm", "workspace mix", { desc = "The mix workspace: the mixer and the devices view" })
-map("<leader>wn", "workspace score", { desc = "The score workspace: the notation view" })
 map("<leader>ws", "workspace.save", { desc = "Save the screen as a workspace: type its name" })
 -- Tempo and transport. `gm` and `gM` do the same without the leader.
 map("<leader>Tm", "transport.metronome", { desc = "Turn the metronome on or off" })
@@ -1770,7 +1770,6 @@ drawmap(
   { char = true }
 )
 drawmap("<Tab>", function() drawing.snippet() end, "Expand a snippet here: choose one")
-drawmap("a", function() drawing.articulate() end, "An articulation on the note (from the articulations extension)")
 drawmap(
   "e",
   function(ctx) drawing.expression(ctx.char) end,

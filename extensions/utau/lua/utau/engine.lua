@@ -20,8 +20,6 @@ local poller -- the timer of `pump` while there is a link: no event tells of dat
 
 local exists = paw.api.fs_exists
 
-local function home() return os.getenv("HOME") or "." end
-
 --- Where the engine is: the `utau_engine` option, `$PAW_UTAU_ENGINE`, the
 --- one built with the extension (`bin/` beside it, where the Nix package
 --- puts it), or `paw-utau-engine` on the PATH.
@@ -41,18 +39,11 @@ function M.find()
   end
 end
 
-local function cache_dir()
-  local base = os.getenv("XDG_CACHE_HOME")
-  if not base or base == "" then base = home() .. "/.cache" end
-  return base .. "/paw"
-end
-
 --- The engine's own log file.
-function M.log_path() return cache_dir() .. "/utau-engine.log" end
+function M.log_path() return api.env().cache_dir .. "/utau-engine.log" end
 
 local function socket_path()
-  local dir = os.getenv("XDG_RUNTIME_DIR")
-  if not dir or dir == "" then dir = (os.getenv("TMPDIR") or "/tmp") end
+  local dir = api.env().runtime_dir or os.getenv("TMPDIR") or "/tmp"
   return string.format("%s/paw-utau/engine-%d-%d.sock", dir, os.time(), math.floor(api.real_ms() * 1000) % 1000000)
 end
 
@@ -135,7 +126,12 @@ function M.start()
   )
   flag("--data-dir", paw.opt.utau_data_dir)
   flag("--cache-dir", paw.opt.utau_cache_dir)
-  pcall(paw.api.fs_mkdir, cache_dir())
+  local made, why = paw.fs.ensure_dir(api.env().cache_dir)
+  if not made then
+    api.sock_close(listener)
+    M.state, M.reason = "failed", why
+    return false
+  end
   local ok, proc = pcall(api.proc_spawn, argv, { log = M.log_path() })
   if not ok then
     api.sock_close(listener)

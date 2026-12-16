@@ -434,6 +434,17 @@ local THEORY = {
   { "two down from C in A minor", function() return H.step("A minor", 72, -2) end, 69 },
   { "C4 is the 36th degree", function() return H.degree_pitch("C major", 35) end, 60 },
   {
+    "the fifths of each mode from its major key",
+    function()
+      local out = {}
+      for _, mode in ipairs({ "major", "aeolian", "dorian", "phrygian", "lydian", "mixolydian", "locrian", "blues" }) do
+        out[#out + 1] = mode .. " " .. H.mode_fifths(mode)
+      end
+      return table.concat(out, ", ")
+    end,
+    "major 0, aeolian 3, dorian 2, phrygian 4, lydian -1, mixolydian 1, locrian 5, blues 3",
+  },
+  {
     "a symbol read",
     function()
       local c = H.parse_chord("F#m7b5/C")

@@ -397,18 +397,6 @@ end
 
 -- Key -------------------------------------------------------------------------------------
 
-local MODES = {
-  major = true,
-  minor = true,
-  dorian = true,
-  phrygian = true,
-  lydian = true,
-  mixolydian = true,
-  locrian = true,
-  ionian = true,
-  aeolian = true,
-}
-
 --- Read a key: `{ root, scale, fifths, name }`, or nil and why. A capital
 --- letter is major and a small one minor (Eb, f#m, c), or the mode is said.
 function W.parse_key(text)
@@ -425,7 +413,7 @@ function W.parse_key(text)
   elseif rest == "maj" or rest == "M" then
     scale = "major"
   else
-    scale = MODES[rest] and rest or nil
+    scale = model.MODES[rest] and rest or nil
     if scale == "ionian" then
       scale = "major"
     elseif scale == "aeolian" then

@@ -4,6 +4,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local command = require("paw.command")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -553,7 +554,7 @@ command.define(
     end
     local ok, n = pcall(M.gain_part, clip, from, to, db)
     if not ok then
-      return paw.notify((tostring(n):gsub("^[^:]*:%d+: ", "")), "error")
+      return paw.notify(messages.reason(tostring(n)), "error")
     end
     paw.notify(
       string.format(

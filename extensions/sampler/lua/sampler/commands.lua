@@ -91,7 +91,7 @@ paw.kinds.define("part", "sampler", {
     end
     local device = sampler.device_of(part.id)
     local words = args.words or {}
-    local path = args.path or (#words == 1 and words[1]:gsub("^~", os.getenv("HOME") or "~"))
+    local path = args.path or (#words == 1 and paw.util.expand_path(words[1]))
     if path and exists(path) then
       load(device, path)
     elseif path and file_like(path) then
@@ -119,7 +119,7 @@ command("sampler.load", function(ctx)
   local device, part = cursor_device()
   if not device then return end
   local text = ctx.args[1] and (tostring(ctx.args[1]):gsub("^%s+", ""):gsub("%s+$", "")) or ""
-  local path = text:gsub("^~", os.getenv("HOME") or "~")
+  local path = paw.util.expand_path(text)
   if path ~= "" and exists(path) then return load(device, path) end
   if file_like(path) then return paw.notify("sampler: no such file: " .. path, "error") end
   sampler.pick(part, text ~= "" and text or nil)

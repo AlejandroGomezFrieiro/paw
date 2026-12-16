@@ -276,11 +276,8 @@ end
 -- A file of a pack copied into paw's data folder (once), and its path.
 local function unpack_file(dir: string, name: string, data: string): string
   local path = dir .. "/" .. name
-  if not io.open(path, "rb") then
-    pcall(api.fs_mkdir, dir)
-    local f = assert(io.open(path, "wb"))
-    f:write(data)
-    f:close()
+  if not api.fs_exists(path) then
+    assert(paw.fs.write_text(path, data))
   end
   return path
 end
@@ -353,9 +350,7 @@ function M.preset_text(ref: string): string, Node
     files[r.id] = r.fileName
   end
   local pack = plugstate.stem(file):gsub("%.soundshed$", "")
-  local dir = (os.getenv("XDG_DATA_HOME") or ((os.getenv("HOME") or ".") .. "/.local/share"))
-    .. "/paw/plugstate/"
-    .. pack
+  local dir = api.env().data_dir .. "/plugstate/" .. pack
   local edits: {J.Edit} = {}
   pack_edits(text, J.parse(text), files, entries, dir, edits)
   text = J.edit(text, edits)

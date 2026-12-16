@@ -144,10 +144,6 @@ local record M
   metamethod __call: function(self: M, pick: Pick, S: Sources)
 end
 
-local function plural(n: integer, word: string): string
-  return n .. " " .. word .. (n == 1 and "" or "s")
-end
-
 -- Help ---------------------------------------------------------------------------
 
 local help: contracts.PickSource<HelpModule.Tag> = {
@@ -293,7 +289,7 @@ local notes: contracts.PickSource<QueryModule.Node> = {
     for _, id in ipairs(order) do
       paw.clip(id):edit_notes({remove = by_clip[id]})
     end
-    paw.notify("removed " .. plural(#nodes, "note"))
+    paw.notify("removed " .. util.amount(#nodes, "note"))
   end,
   preview = function(node: QueryModule.Node, width: integer, height: integer): {string | contracts.PageLine}
     local n = node.data as types.Note
@@ -365,7 +361,7 @@ local media: contracts.PickSource<MediaItem> = {
     return out
   end,
   format = function(f: MediaItem): string
-    return string.format("%-40s %s", f.path:match("[^/]*$"), plural(#f.clips, "clip"))
+    return string.format("%-40s %s", f.path:match("[^/]*$"), util.amount(#f.clips, "clip"))
   end,
   location = function(f: MediaItem): contracts.Location return f.clips[1] and {uri = A.clip(f.clips[1].id)} or nil end,
   on_choose = function(f: MediaItem)

@@ -1,6 +1,7 @@
 -- The default commands and keys: transport. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local messages = require("paw.messages")
 local songmaster = require("paw.songmaster")
 local util = paw.util
 local command = paw.command
@@ -241,7 +242,7 @@ local click_options = { "click_level", "click_accent", "click_output" }
 local function send_click()
   for _, name in ipairs(click_options) do
     local ok, err = pcall(api.transport_set, name, paw.opt[name])
-    if not ok then paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn") end
+    if not ok then paw.notify(messages.reason(err), "warn") end
   end
 end
 send_click()
@@ -283,7 +284,7 @@ command("click", function(ctx)
     if accent ~= nil then paw.opt.click_accent = accent end
     if output then paw.opt.click_output = output end
   end)
-  if not ok then return paw.notify((tostring(err):gsub("^[^:]*:%d+: ", "")), "warn") end
+  if not ok then return paw.notify(messages.reason(err), "warn") end
   paw.notify(click_said())
 end, {
   desc = "The metronome's sound: `click level=-6`, `click accent=off`, `click output=3` (outputs 3 and 4, for headphones), `click output=song`; alone, what it is",
@@ -301,7 +302,7 @@ local function send_clock_out()
     ports[i] = tostring(name)
   end
   local ok, err = pcall(api.transport_set, "clock_out", ports)
-  if not ok then paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn") end
+  if not ok then paw.notify(messages.reason(err), "warn") end
 end
 send_clock_out()
 paw.on("option.changed", send_clock_out, { names = { "clock_out" } })

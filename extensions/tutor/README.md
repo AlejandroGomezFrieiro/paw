@@ -254,9 +254,6 @@ the tests act in place of the person, and two steps are not checked:
   scripts, so the tests call `tutor.poll()` after each key. To do: add an
   event `key.done` that `paw._kernel.key` sends after each key, with the
   key and the mode, and add `ui.float_closed`.
-- The tutor finds `$XDG_STATE_HOME/paw` itself.
-  `paw.api.env().state_dir` now gives the directory, but the tutor does not use it
-  yet.
 - `paw.project.save(path)` makes `path` the file
   of the project (as `:saveas` of Vim), and the tutor has no way to save a copy. The tutor can only save the
   practice project in place, so it keeps the state of a step only when it

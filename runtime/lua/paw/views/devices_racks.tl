@@ -16,6 +16,7 @@
 --- Each command is one undo step and says what it did.
 local address = require("paw.address")
 local api = require("paw.api")
+local messages = require("paw.messages")
 local commands = require("paw.commands")
 local diagnostic = require("paw.diagnostic")
 local ui = require("paw.ui")
@@ -79,16 +80,12 @@ local function owner(): types.ChainOwner
   return {part = view:part_id()}
 end
 
-local function clean(err: string): string
-  return (tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*"))
-end
-
 --- Run `fn` as the undo step `label`, and say its message or its error.
 local function step(label: string, fn: function(): string)
   api.undo_label(nil)
   api.undo_label(label)
   local ok, message = pcall(fn) as (boolean, string)
-  paw.notify(clean(tostring(message)), not ok and "error" or nil)
+  paw.notify(messages.reason(tostring(message)), not ok and "error" or nil)
 end
 
 --- True when `s` is a rack: a split of the kind `chain` with one branch.
@@ -174,7 +171,7 @@ end
 local function preview_rack(e: Entry, width: integer): {string | contracts.PageLine}
   local ok, text = pcall(templates.read, e) as (boolean, string)
   if not ok then
-    return {clean(tostring(text))}
+    return {messages.reason(tostring(text))}
   end
   local body = template_kinds.rack_body(text)
   local wanted = rack_keys.wanted(body)
@@ -307,7 +304,7 @@ local function add_rack(e: Entry, linked: boolean, place?: types.ChainPlace)
   end
   local ok, body = pcall(body_of, e) as (boolean, {string})
   if not ok then
-    return paw.notify(clean(tostring(body)), "error")
+    return paw.notify(messages.reason(tostring(body)), "error")
   end
   ask_keys(
     e.name,
@@ -409,7 +406,7 @@ local function save_as(at: contracts.TemplateAt, layer: store.Writable, name: st
   local done, t, kept = pcall(templates.save, "rack", name, {at = at, layer = layer, replace = replace})
     as (boolean, store.Template, string)
   if not done then
-    local why = clean(tostring(t))
+    local why = messages.reason(tostring(t))
     if why:match("^there is a") then
       why = string.format("there is a rack template %s: `:rack.save! %s` replaces it", name, name)
     end
@@ -428,7 +425,7 @@ local function save(ctx: contracts.CommandContext)
   end
   local ok, layer, name = pcall(save_words, args_text(ctx)) as (boolean, store.Writable, string)
   if not ok then
-    return paw.notify(clean(tostring(layer)), "error")
+    return paw.notify(messages.reason(tostring(layer)), "error")
   end
   local replace = (ctx.name or ""):sub(-1) == "!"
   if name ~= "" then
@@ -750,7 +747,7 @@ function M.choose(item: Extra, place: types.ChainPlace, linked: boolean)
   local device = fx().add(part, p.kind)
   local ok, err = pcall(fx().load, device, p.name) as (boolean, string)
   if not ok then
-    return paw.notify(clean(err), "error")
+    return paw.notify(messages.reason(err), "error")
   end
   paw.notify(string.format("added %s with the preset “%s” to %s", p.device, p.name, part.name))
 end

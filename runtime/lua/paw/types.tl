@@ -1484,8 +1484,13 @@ local record types is base.Types, schema.Types
     --- there: false for a script (`-l`) and for `--headless` (the window,
     --- `--keys`).
     terminal: boolean
+    --- paw's folder in the data directory (`$XDG_DATA_HOME/paw`).
     data_dir: string
+    --- paw's folder in the state directory (`$XDG_STATE_HOME/paw`).
     state_dir: string
+    --- paw's folder in the cache directory (`$XDG_CACHE_HOME/paw`): files
+    --- that paw can make again.
+    cache_dir: string
     pid: integer
     --- What tells the safety copies of this session from those of every
     --- other session: the process id and 64 random bits.

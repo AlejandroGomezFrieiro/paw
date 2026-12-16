@@ -20,7 +20,8 @@ extension has the steps to try it and the how-to guides.
 | Open as notation | in the window's right-click menu of a MIDI clip |
 
 The domain `<Space>n` (notation) of the leader has the keys that work from
-every view:
+every view, and the extension adds the score workspace to the domain
+`<Space>w`:
 
 | Keys | Command | |
 | --- | --- | --- |
@@ -29,6 +30,7 @@ every view:
 | `<Space>nc` | `score.check` | the pages of the score as they will be exported |
 | `<Space>ne` | `notation.export` | the clip as MusicXML, in a file with its name |
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
+| `<Space>wn` | `workspace score` | the score workspace: a screen with the notation view |
 
 The view opens in the window that you are in, and `Ctrl-^` shows again what
 the window showed. With `paw.opt.roll_open = "split"`, it opens at the bottom

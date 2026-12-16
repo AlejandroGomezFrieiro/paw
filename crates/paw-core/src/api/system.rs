@@ -148,6 +148,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let dirs = sh.session.borrow().places.dirs.clone();
             env.set("data_dir", lua_path(&dirs.paw_data()))?;
             env.set("state_dir", lua_path(&dirs.paw_state()))?;
+            env.set("cache_dir", lua_path(&dirs.paw_cache()))?;
             env.set("pid", std::process::id())?;
             env.set("session", crate::session::session_token())?;
             env.set("started", crate::session::process_started(std::process::id()))?;

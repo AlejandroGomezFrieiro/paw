@@ -18,6 +18,7 @@
 -- What a score cannot hold is counted in `skipped`, by element name.
 local xml = paw.xml
 local D = require("notation.doc")
+local model = require("notation.model")
 
 local M = {}
 
@@ -68,21 +69,19 @@ local CLEF_SIGN = {
   bass8 = { "F", 4, -1 },
 }
 
--- Keys: the root by fifths, and where each mode's root lies from the major's.
+-- Keys: the root by fifths.
 local ROOTS =
   { "Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#", "E#", "B#" }
-local MODE_FIFTHS =
-  { major = 0, ionian = 0, minor = 3, aeolian = 3, dorian = 2, phrygian = 4, lydian = -1, mixolydian = 1, locrian = 5 }
 
 --- A key's name as the score keeps it ("Eb major", "D dorian").
 function M.key_name(fifths, mode)
-  mode = MODE_FIFTHS[mode or ""] and mode or "major"
+  mode = model.MODES[mode or ""] and mode or "major"
   if mode == "ionian" then
     mode = "major"
   elseif mode == "aeolian" then
     mode = "minor"
   end
-  local root = ROOTS[fifths + MODE_FIFTHS[mode] + 8]
+  local root = ROOTS[fifths + paw.harmony.mode_fifths(mode) + 8]
   return root and (root .. " " .. mode) or nil
 end
 
@@ -329,7 +328,7 @@ local function read_measure(el, st, count)
               fifths = fifths + 12
             end
             local mode = xml.text(a, "mode")
-            rec.key = { fifths = fifths, mode = MODE_FIFTHS[mode or ""] and mode or "major" }
+            rec.key = { fifths = fifths, mode = model.MODES[mode or ""] and mode or "major" }
           else
             count("<key> without fifths")
           end
@@ -434,7 +433,7 @@ local function read_measure(el, st, count)
             local inst = xml.child(k, "instrument")
             local key = inst and st.unpitched[inst.attr.id or ""]
             if key then
-              local sp = require("notation.model").spell(key, 0)
+              local sp = model.spell(key, 0)
               n.pitch = { step = sp.letter, alter = sp.alter, octave = sp.octave }
             else
               n.pitch = {
@@ -669,7 +668,7 @@ local function value_of(n, count)
   if n.grace then return dur or { 1, 8 }, dots end
   if dur and abs(length(dur, dots) - n.len) <= 2 then return dur, dots end
   local written = n.tm and n.len * n.tm.actual / n.tm.normal or n.len
-  local base, d = require("notation.model").value_of(written / Q, 2)
+  local base, d = model.value_of(written / Q, 2)
   if base then
     if dur then count("notes whose type and duration differ (the duration kept)") end
     return D.ratio(D.from_beats(base)), d

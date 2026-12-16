@@ -4,6 +4,8 @@ local type util = require("paw.util")
 local record M
   read: function(path: string): string, string
   read_json: function(path: string): util.Data, string
+  ensure_dir: function(path: string): boolean, string
+  write_text: function(path: string, text: string): boolean, string
   write_json: function<T>(path: string, value: T): boolean, string
 end
 
