@@ -77,7 +77,8 @@ M.triggers = require("paw.registry").new("triggers", "controller buttons")
 --- `press(binding, down)` (down is false when it is let go), `name(target)`
 --- (the text of `:learn.list`), and optionally `check(target)` (an error for
 --- a target that is not right), `words` (the words of `:learn` that name it),
---- `target_for(word, part)` (the target of a word, or nil) and
+--- `target_for(word, part, text)` (the target of a word, or nil: `word` is
+--- the text of `:learn` in lower case, `text` as it was typed) and
 --- `under_cursor(focused)` (the target under the cursor of a view, or nil).
 --- A target can keep a number in `slot`, such as a row.
 function M.trigger(name, spec)
@@ -90,6 +91,50 @@ end
 
 --- True if you press a target, and do not move it.
 function M.is_trigger(target) return M.triggers:get(target.target) ~= nil end
+
+--- True if `line` names a command that paw has now. A line that starts
+--- with a range is not checked here: the press reads its range.
+local function known_command(line)
+  local commands = paw.commands
+  local name = commands.parse(line)
+  if not name then return false end
+  return commands.specs:get(name) ~= nil or commands.main(name) ~= nil or commands.range(line) ~= nil
+end
+
+--- Run the command line of a binding as one undo step of its own, and say
+--- why when it fails: the handler of `midi.in` says nothing.
+local function run_bound_command(b)
+  api.undo_checkpoint()
+  local ok, err = pcall(paw.commands.exec, b.command)
+  api.undo_checkpoint()
+  if not ok then
+    paw.notify("learn: " .. M.source_name(b) .. " runs `:" .. b.command .. "`: " .. tostring(err), "error")
+  end
+end
+
+M.trigger("command", {
+  press = function(b, down)
+    if down then run_bound_command(b) end
+  end,
+  name = function(t)
+    local text = ":" .. t.command
+    return known_command(t.command) and text or text .. " (no such command now)"
+  end,
+  check = function(t)
+    assert(
+      type(t.command) == "string" and t.command:match("%S"),
+      "a command target names its `command`, a command line such as `transport.toggle`"
+    )
+  end,
+  words = { "command" },
+  target_for = function(word, _, text)
+    if word ~= "command" and not word:match("^command%s") then return end
+    local line = text:match("^%s*%S+%s*(.-)%s*$")
+    if line == "" then error("say which command: `:learn command transport.toggle`", 0) end
+    if not known_command(line) then error(paw.commands.unknown(paw.commands.parse(line)), 0) end
+    return { target = "command", command = line }
+  end,
+})
 
 --- What a binding moves, as text: "Lead › volume", "Lead › Filter › Cutoff".
 function M.target_name(t)
@@ -113,14 +158,26 @@ function M.target_name(t)
 end
 
 local function same_target(a, b)
-  return a.part == b.part and a.target == b.target and a.device == b.device and a.param == b.param and a.slot == b.slot
+  return a.part == b.part
+    and a.target == b.target
+    and a.device == b.device
+    and a.param == b.param
+    and a.slot == b.slot
+    and a.command == b.command
 end
 
 local function key(b)
-  return table.concat(
-    { b.source, b.number or "", b.channel or "", b.part or "", b.target, b.device or "", b.param or "", b.slot or "" },
-    ":"
-  )
+  return table.concat({
+    b.source,
+    b.number or "",
+    b.channel or "",
+    b.part or "",
+    b.target,
+    b.device or "",
+    b.param or "",
+    b.slot or "",
+    b.command or "",
+  }, ":")
 end
 
 --- The source of a `midi.in` event that can move something, or nil:
@@ -189,6 +246,7 @@ function M.bind(source, target)
     device = target.device,
     param = target.param,
     slot = target.slot,
+    command = target.command,
   }
   assert(
     b.source == "cc" or b.source == "bend" or b.source == "pressure" or b.source == "note",
@@ -312,7 +370,11 @@ function M.start(target)
   M.learning = target
   api.ui_redraw()
   paw.notify(
-    "learn: move a knob or fader of the controller for " .. M.target_name(target) .. " (`:learn.cancel` gives up)"
+    "learn: "
+      .. (M.is_trigger(target) and "press a pad or a button" or "move a knob or fader")
+      .. " of the controller for "
+      .. M.target_name(target)
+      .. " (`:learn.cancel` gives up)"
   )
 end
 
@@ -338,7 +400,7 @@ paw.on("midi.in", function(event)
     -- It is where it is: no waiting for it to reach the target, and the
     -- press that taught it launches nothing.
     hold[key(b)] = { held = true, last = source.value, down = trigger or nil }
-    paw.notify(M.source_name(b) .. " now moves " .. M.target_name(b))
+    paw.notify(M.source_name(b) .. (trigger and " now presses " or " now moves ") .. M.target_name(b))
     api.ui_redraw()
     return
   end
@@ -395,12 +457,13 @@ paw.on("startup", look_all)
 
 --- The target a word names on the selected part: "volume", "pan", or a
 --- parameter of one of its devices by key or name.
-function M.target_for(word)
+function M.target_for(text)
   local part = paw.cursor.part_id()
-  word = tostring(word):lower()
+  text = tostring(text)
+  local word = text:lower()
   -- Buttons that extensions add.
   for _, trigger in pairs(M.triggers:entries()) do
-    local target = trigger.target_for and trigger.target_for(word, part)
+    local target = trigger.target_for and trigger.target_for(word, part, text)
     if target then return target end
   end
   if not part then error("no part selected", 0) end
@@ -440,12 +503,27 @@ function M.under_cursor()
   end
 end
 
+--- The words after the name of a command, as one text: nil when there are none.
+local function text_of(ctx)
+  local text = table.concat(ctx.args, " ")
+  return text:match("%S") and text or nil
+end
+
 paw.command("learn", function(ctx)
-  local word = ctx.args[1] and table.concat(ctx.args, " ")
-  M.start(word and M.target_for(word) or M.under_cursor() or M.last)
+  local text = text_of(ctx)
+  M.start(text and M.target_for(text) or M.under_cursor() or M.last)
 end, {
-  desc = "Bind a MIDI controller: `learn` for what was moved last, `learn volume`, `learn pan`, `learn cutoff`, then move the controller or press the pad",
-  complete = function()
+  desc = "Bind a MIDI controller: `learn` for what was moved last, `learn volume`, `learn pan`, `learn cutoff`, `learn command transport.toggle`, then move the controller or press the pad",
+  raw = true,
+  complete = function(text)
+    local line = tostring(text):match("^command%s+(.*)$")
+    if line then
+      local names = {}
+      for _, entry in ipairs(paw.commands.complete(line)) do
+        names[#names + 1] = "command " .. entry.text
+      end
+      return names
+    end
     local words = { "volume", "pan" }
     for _, trigger in pairs(M.triggers:entries()) do
       for _, word in ipairs(trigger.words or {}) do
@@ -473,22 +551,22 @@ end, { desc = "Bind a MIDI controller to a parameter of a device, by their ids: 
 paw.fx.learn = function(device, param)
   M.start({ part = api.device_get(device).part, target = "param", device = device, param = param })
 end
-paw.command(
-  "learn.remove",
-  function(ctx)
-    local which = tonumber(ctx.args[1])
-    if not which then
-      local target = ctx.args[1] and M.target_for(table.concat(ctx.args, " ")) or M.under_cursor() or M.last
-      if not target or M.unbind(target) == 0 then return paw.notify("learn: no controller moves that", "warn") end
-      return paw.notify("learn: nothing moves " .. M.target_name(target) .. " now")
-    end
-    local b = M.bindings()[which]
-    if not b then return paw.notify("learn: there are " .. #M.bindings() .. " bindings", "warn") end
-    M.unbind(which)
-    paw.notify("learn: " .. M.source_name(b) .. " no longer moves " .. M.target_name(b))
-  end,
-  { desc = "Take a controller binding away: `learn.remove 2` (as `learn.list` numbers them), `learn.remove volume`" }
-)
+paw.command("learn.remove", function(ctx)
+  local text = text_of(ctx)
+  local which = tonumber(text)
+  if not which then
+    local target = text and M.target_for(text) or M.under_cursor() or M.last
+    if not target or M.unbind(target) == 0 then return paw.notify("learn: no controller moves that", "warn") end
+    return paw.notify("learn: nothing moves " .. M.target_name(target) .. " now")
+  end
+  local b = M.bindings()[which]
+  if not b then return paw.notify("learn: there are " .. #M.bindings() .. " bindings", "warn") end
+  M.unbind(which)
+  paw.notify("learn: " .. M.source_name(b) .. " no longer moves " .. M.target_name(b))
+end, {
+  desc = "Take a controller binding away: `learn.remove 2` (as `learn.list` numbers them), `learn.remove volume`",
+  raw = true,
+})
 paw.command("learn.clear", function()
   M.clear()
   paw.notify("learn: every controller binding is gone")
