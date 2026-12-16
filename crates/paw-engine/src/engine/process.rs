@@ -18,7 +18,6 @@ use super::clock::Clock;
 use super::clock_out::ClockBlock;
 use super::device_rt::DeviceRt;
 use super::guarded::Guarded;
-use super::msg::Garbage;
 use super::schedule::{SchedEntry, Schedule};
 use super::part::{KeyRt, PartRt};
 use super::work::{Block, Work, fader};
@@ -306,7 +305,7 @@ impl Engine {
             && !leaving.mix(left, right, true)
             && let Some(gone) = self.preview_leaving.take()
         {
-            self.discard(Garbage::Preview(gone));
+            self.discard(gone);
         }
         let Some(preview) = self.preview.as_deref_mut() else {
             self.shared.preview_id.store(0, Relaxed);
@@ -318,7 +317,7 @@ impl Engine {
             .preview_id
             .store(if more { preview.id } else { 0 }, Relaxed);
         if !more && let Some(gone) = self.preview.take() {
-            self.discard(Garbage::Preview(gone));
+            self.discard(gone);
         }
     }
 
