@@ -3,10 +3,10 @@ id: TASK-206.7
 title: >-
   Untangle U7: one scene walk, typed paint ops, chain-syntax line head, paw-tui
   main split
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T20:30:00Z'
+updated_date: '2026-12-16T22:31:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,9 +27,9 @@ Part U7 of the untangle run. The decision log and the area lists are in .orchest
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
-- [ ] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
-- [ ] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
+- [x] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
+- [x] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -50,4 +50,6 @@ Part U7 of the untangle run. The decision log and the area lists are in .orchest
 Reviewed: F8 F9 F10 F12 F14 done; ADR 0196 accepted (typed paint ops; a bad op is an error, not dropped). Two scene bugs fixed with tests. paw-gui (paused) no longer builds at scene.rs 309-314, 701, 828, 857, 878: the port is for when the window is unpaused. Merge queued after U2.
 
 Sent back: the flake check failed on the out-of-date api_schema.json (the paint ops change the schema); regenerate.
+
+Merged (c71fae8). The merge restored crates/paw-mcp/src/api_schema.json after a modify/delete conflict with U3; removed on main in 9108dba. The merge queue now stops on a conflict.
 <!-- SECTION:NOTES:END -->
