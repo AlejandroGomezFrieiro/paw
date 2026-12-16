@@ -160,7 +160,7 @@ code that makes or reads the table.
 ### The records that Rust makes
 
 Some data has its shape in a Rust type, and `tools/apidoc.lua` makes the
-Teal records from that type. `crates/paw-core/src/events.rs` gives each
+Teal records from that type. `crates/paw-model/src/events.rs` gives each
 event of the kernel and its payload, and the tool makes
 `paw.events.kernel`, with a record for each payload and a descriptor for
 each event (`paw.on(kernel.project_saved, function(p: kernel.Saved) ...

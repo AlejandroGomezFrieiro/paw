@@ -1,5 +1,5 @@
 -- Subprojects (nests): parts with a timeline of their own, placed in the
--- song by nest clips. The kernel keeps them (crates/paw-core/src/model/nest.rs)
+-- song by nest clips. The kernel keeps them (crates/paw-model/src/model/nest.rs)
 -- and saves each in `nests/<name>/` of the project's folder; this module
 -- reads them and makes new ones.
 --

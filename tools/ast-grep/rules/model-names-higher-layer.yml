@@ -1,10 +1,10 @@
 id: model-names-higher-layer
 language: Rust
 severity: error
-message: The model is the lowest layer of paw-core. It names no module of paw-core outside the model. Move the type down into the model or paw-types.
+message: The model is the lowest layer of paw-model. It names no other module of paw-model. Move the type down into the model or paw-types.
 files:
-  - crates/paw-core/src/model.rs
-  - crates/paw-core/src/model/**/*.rs
+  - crates/paw-model/src/model.rs
+  - crates/paw-model/src/model/**/*.rs
 rule:
   any:
     - any:

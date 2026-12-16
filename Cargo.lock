@@ -3336,6 +3336,7 @@ dependencies = [
  "paw-engine",
  "paw-luadev",
  "paw-measure",
+ "paw-model",
  "paw-proto",
  "paw-raster",
  "paw-scene",
@@ -3503,6 +3504,27 @@ dependencies = [
  "paw-types",
  "realfft",
  "serde",
+]
+
+[[package]]
+name = "paw-model"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "blake3",
+ "chain-syntax",
+ "insta",
+ "paw-test-support",
+ "paw-types",
+ "proptest",
+ "rustc-hash",
+ "schemars",
+ "serde",
+ "serde_json",
+ "strum",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

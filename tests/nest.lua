@@ -1,4 +1,4 @@
--- Tests of subprojects (nests, crates/paw-core/src/model/nest.rs) as the
+-- Tests of subprojects (nests, crates/paw-model/src/model/nest.rs) as the
 -- user meets them: a subproject is a scope (paw/scope.tl), it plays into
 -- its return row, and its devices see its own bars. Loaded by
 -- tests/suite.lua with its helpers.

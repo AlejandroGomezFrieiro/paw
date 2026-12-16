@@ -2,7 +2,7 @@
 //! project graph that each composes is its golden snapshot.
 
 use crate::model::project_graph::compose;
-use crate::model::project_graph::tests::graph_text;
+use crate::model::project_graph::fixtures::graph_text;
 
 /// The folders of the songs of the mix of the render gate
 /// (`tests/render-gate/folders`).
