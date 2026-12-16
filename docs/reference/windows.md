@@ -186,11 +186,11 @@ screen of a workspace is as you left it when you come back.
 | `<Space>wr` | record | The arrange view and the mixer. The cursor goes to the first armed part, and when no part is armed, the cursor stays and the message says so. |
 | `<Space>we` | edit | The arrange view and the piano roll. |
 | `<Space>wm` | mix | The mixer and the devices view. |
-| `<Space>wn` | score | The notation view, from the notation extension. |
+| `<Space>wn` | score | The notation view. The notation extension adds this workspace and its key. |
 | `<Space>ww` | any | Chooses a workspace in a picker. |
 | `<Space>ws` | new | Keeps the screen as a workspace, and asks for its name. |
 
-The four workspaces are layouts in `paw.layouts`, so `init.lua` can
+The workspaces are layouts in `paw.layouts`, so `init.lua` can
 change them or add more:
 
 ```lua

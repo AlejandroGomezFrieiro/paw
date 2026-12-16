@@ -502,6 +502,10 @@ map("<leader>nc", "score.check", { desc = "Show the score's pages as they will b
 map("<leader>ne", "notation.export", { desc = "Export the clip as MusicXML, a file named after it" })
 map("<leader>nE", "notation.export pdf", { desc = "Export the clip as an engraved PDF, a file named after it" })
 map("<localleader>n", "notation", { view = "arrange", desc = "Show the clip as notation" })
+
+-- The score workspace (paw/workspace.tl): a screen with the notation view.
+paw.layouts.score = "notation"
+map("<leader>wn", "workspace score", { desc = "The score workspace: the notation view" })
 map("<localleader>n", "notation", { view = "pianoroll", desc = "Show this clip as notation" })
 if paw.frontend and paw.frontend.menus then
   table.insert(paw.frontend.menus.clip, { label = "Open as notation", command = "notation.open", only = "midi" })
