@@ -78,8 +78,10 @@ struct RiseTracker {
     before: f64,
     /// The samples given so far.
     count: u64,
-    hop: u64,
-    best: Option<Rise>,
+    hop: usize,
+    /// The rises placed in the hop of `best`.
+    in_hop: usize,
+    best: Rise,
     hops: Vec<Rise>,
 }
 
@@ -92,20 +94,20 @@ impl RiseTracker {
             after: 0.0,
             before: 0.0,
             count: 0,
-            hop: hop as u64,
-            best: None,
+            hop,
+            in_hop: 0,
+            best: Rise { at: 0, value: f64::NEG_INFINITY },
             hops: Vec::new(),
         }
     }
 
     fn push(&mut self, sample: f32) {
         let square = f64::from(sample) * f64::from(sample);
-        let size = self.squares.len();
-        let middle = (self.next + self.length) % size;
+        let middle = if self.next < self.length { self.next + self.length } else { self.next - self.length };
         self.before += self.squares[middle] - self.squares[self.next];
         self.after += square - self.squares[middle];
         self.squares[self.next] = square;
-        self.next = (self.next + 1) % size;
+        self.next = if self.next + 1 == self.squares.len() { 0 } else { self.next + 1 };
         self.count += 1;
         let Some(at) = self.count.checked_sub(self.length as u64) else { return };
         self.place(Rise { at, value: self.after - self.before });
@@ -115,15 +117,14 @@ impl RiseTracker {
     /// stays: a click of one sample rises by the same amount in each sample
     /// of the millisecond before it.
     fn place(&mut self, rise: Rise) {
-        let hop = rise.at / self.hop;
-        if let Some(best) = self.best
-            && best.at / self.hop != hop
-        {
-            self.hops.push(best);
-            self.best = None;
+        if rise.value >= self.best.value {
+            self.best = rise;
         }
-        if self.best.is_none_or(|best| rise.value >= best.value) {
-            self.best = Some(rise);
+        self.in_hop += 1;
+        if self.in_hop == self.hop {
+            self.hops.push(self.best);
+            self.best.value = f64::NEG_INFINITY;
+            self.in_hop = 0;
         }
     }
 
@@ -133,7 +134,9 @@ impl RiseTracker {
         for _ in 0..self.length {
             self.push(0.0);
         }
-        self.hops.extend(self.best.take());
+        if self.in_hop > 0 {
+            self.hops.push(self.best);
+        }
         std::mem::take(&mut self.hops)
     }
 }
@@ -155,6 +158,9 @@ pub struct OnsetFinder {
     pending: Vec<f32>,
     input: Vec<f32>,
     spectrum: Vec<Complex<f32>>,
+    /// The magnitudes of this frame and of the frame before, with a zero
+    /// bin at each end for the maximum filter.
+    magnitudes: Vec<f32>,
     previous: Vec<f32>,
     frames: Vec<Frame>,
     rises: RiseTracker,
@@ -173,7 +179,7 @@ impl OnsetFinder {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(size);
         let input = fft.make_input_vec();
         let spectrum = fft.make_output_vec();
-        let previous = vec![0.0; spectrum.len()];
+        let previous = vec![0.0; spectrum.len() + 2];
         let rise_length = ((rate * RISE_SECONDS).round() as usize).max(1);
         Self {
             rate,
@@ -185,6 +191,7 @@ impl OnsetFinder {
             window_power,
             pending: vec![0.0; size - hop],
             input,
+            magnitudes: previous.clone(),
             spectrum,
             previous,
             frames: Vec::new(),
@@ -216,16 +223,15 @@ impl OnsetFinder {
         self.fft
             .process(&mut self.input, &mut self.spectrum)
             .expect("an FFT frame of the planned length");
-        let mut flux = 0.0;
-        let last = self.previous.len() - 1;
-        for (k, bin) in self.spectrum.iter().enumerate() {
-            let magnitude = bin.norm() * self.scale;
-            let before = self.previous[k.saturating_sub(1)..=(k + 1).min(last)].iter().copied().fold(0.0, f32::max);
-            flux += (magnitude - before).max(0.0);
+        for (magnitude, bin) in self.magnitudes[1..].iter_mut().zip(&self.spectrum) {
+            *magnitude = bin.norm() * self.scale;
         }
-        for (previous, bin) in self.previous.iter_mut().zip(&self.spectrum) {
-            *previous = bin.norm() * self.scale;
-        }
+        let flux = self.magnitudes[1..]
+            .iter()
+            .zip(self.previous.windows(3))
+            .map(|(magnitude, before)| (magnitude - before[0].max(before[1]).max(before[2])).max(0.0))
+            .sum();
+        std::mem::swap(&mut self.magnitudes, &mut self.previous);
         self.frames.push(Frame { flux, level });
     }
 

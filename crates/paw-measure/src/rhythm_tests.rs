@@ -39,17 +39,17 @@ fn assert_at(found: &[Onset], expected: &[f64], what: &str) {
 }
 
 #[test]
-fn clicks_at_120_bpm_give_each_click_within_a_millisecond_and_a_tempo_of_120() {
-    for (rate, first) in [(48000.0, 0.0), (44100.0, 0.0137), (96000.0, 0.2503)] {
-        let starts: Vec<usize> = (0..16).map(|beat| ((first + 0.5 * f64::from(beat)) * rate).round() as usize).collect();
-        let sound = clicks(rate, 8.5, &starts.iter().map(|&s| (s, 0.8)).collect::<Vec<_>>());
+fn clicks_at_a_steady_tempo_give_each_click_within_a_millisecond_and_the_tempo() {
+    for (rate, first, bpm) in [(48000.0, 0.0, 120.0), (44100.0, 0.0137, 120.0), (96000.0, 0.2503, 120.0), (48000.0, 0.05, 80.0)] {
+        let starts: Vec<usize> = (0..16).map(|beat| ((first + 60.0 / bpm * f64::from(beat)) * rate).round() as usize).collect();
+        let sound = clicks(rate, 12.5, &starts.iter().map(|&s| (s, 0.8)).collect::<Vec<_>>());
         let found = onsets(rate, &sound, 0.5);
         let expected: Vec<f64> = starts.iter().map(|&s| s as f64 / rate).collect();
-        let what = format!("{rate} Hz, first click at {first} s");
+        let what = format!("{rate} Hz, {bpm} BPM, first click at {first} s");
 
         assert_at(&found, &expected, &what);
         let tempo = estimate_tempo(&found, TempoRange::default()).expect("a tempo");
-        assert!((tempo.bpm - 120.0).abs() < 0.5, "{what}: {tempo:?}");
+        assert!((tempo.bpm - bpm).abs() < 0.5, "{what}: {tempo:?}");
         assert!((tempo.first_beat - expected[0]).abs() < 0.001, "{what}: {tempo:?}");
         assert!(tempo.confidence > 0.9, "{what}: {tempo:?}");
     }
@@ -82,4 +82,28 @@ fn a_lower_sensitivity_leaves_out_the_soft_clicks_of_a_pattern() {
     assert_at(&onsets(rate, &sound, 1.0), &all, "sensitivity 1 keeps hits 60 dB down");
     assert_at(&onsets(rate, &sound, 0.5), &all, "sensitivity 0.5 keeps hits 30 dB down");
     assert_at(&onsets(rate, &sound, 0.3), &loud, "sensitivity 0.3 keeps only hits 18 dB down");
+}
+
+/// A hit of noise that decays over about 0.3 s, as a snare drum does. The
+/// noise is a linear congruential generator, so each run makes the same sound.
+fn add_noise_hit(sound: &mut [f32], rate: f64, start: usize, seed: &mut u32) {
+    for (i, sample) in sound[start..].iter_mut().take((0.3 * rate) as usize).enumerate() {
+        *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let noise = f64::from(*seed >> 8) / f64::from(1u32 << 24) * 2.0 - 1.0;
+        *sample += (0.5 * noise * (-(i as f64) / (0.06 * rate)).exp()) as f32;
+    }
+}
+
+#[test]
+fn the_noise_in_the_decay_of_a_hit_is_no_onset() {
+    let rate = 48000.0;
+    let starts: Vec<usize> = (0..8).map(|hit| 1000 + hit * 24000).collect();
+    let mut sound = vec![0.0; 4 * 48000];
+    let mut seed = 7;
+    for &start in &starts {
+        add_noise_hit(&mut sound, rate, start, &mut seed);
+    }
+    let expected: Vec<f64> = starts.iter().map(|&s| s as f64 / rate).collect();
+
+    assert_at(&onsets(rate, &sound, 1.0), &expected, "hits of noise at sensitivity 1");
 }
