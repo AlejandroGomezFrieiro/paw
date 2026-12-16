@@ -35,6 +35,7 @@ local type RollClipsModule = require("paw.roll_clips")
 local type EditorModule = require("paw.editor")
 local type MouseModule = require("paw.mouse")
 local type NestModule = require("paw.nest")
+local type LearnModule = require("paw.learn")
 
 local type Region = EditModule.Region
 
@@ -208,10 +209,6 @@ end
 local record Cmdline
   state: function(): Prompt
 end
-local record Learn
-  learning: Value
-  target_name: function(target: Value): string
-end
 local record Help
   topic_of: function(view: string): string
 end
@@ -257,7 +254,7 @@ local record Paw
   ex: ExModule
   mouse: MouseModule
   panes: PanesModule
-  learn: Learn
+  learn: LearnModule
   help: Help
   loading: LoadingModule
   recent: RecentModule
