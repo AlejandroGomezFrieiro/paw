@@ -36,7 +36,7 @@ local record base
     "every"
   end
 
-  --- A part's attribute map (`attr_map::AttrMap`, see attr_map.rs). As
+  --- A part's attribute map (`model::AttrMap`, see model/attr_map.rs). As
   --- the kernel gives it, the keys of `by_type` are numbers written as text.
   record AttrMap
     send: AttrSend

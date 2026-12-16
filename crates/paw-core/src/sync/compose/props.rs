@@ -15,7 +15,6 @@ use super::*;
 use crate::model::graph::Role;
 use crate::model::nest::tests::{add_nest, nest_clip};
 use crate::model::{DeviceInst, MidiOutput, Send};
-use crate::props::config;
 
 /// Pans that an `f32` holds exactly.
 const PANS: [f64; 5] = [0.0, -1.0, -0.25, 0.5, 1.0];
@@ -357,7 +356,7 @@ fn device_of(part: &mut Part, id: Id) -> Option<&mut DeviceInst> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     #[test]
     fn a_compose_that_keeps_the_pieces_of_was_gives_the_graph_of_a_compose_from_nothing(

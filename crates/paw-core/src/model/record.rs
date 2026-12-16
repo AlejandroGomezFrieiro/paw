@@ -100,9 +100,9 @@ pub(crate) struct PartRecord {
     #[serde(default, skip_serializing_if = "Clips::is_empty")]
     pub(crate) cues: Clips,
     /// How its notes' MIDI 2.0 attributes reach an instrument that does
-    /// not take them: see `attr_map.rs`.
+    /// not take them: see `model/attr_map.rs`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) attr_map: Option<crate::attr_map::AttrMap>,
+    pub(crate) attr_map: Option<super::AttrMap>,
     /// The part folder outside the project's folder that the part is
     /// read from: the project refers to it and keeps no copy. The first
     /// edit of the part makes it the project's own (`origin`).

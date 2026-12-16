@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::key::{BakeJob, Digest, Input, Operation, Output};
-use crate::media::SourceHash;
+use crate::model::SourceHash;
 
 /// How a result is made: the operation and its parameters, its version,
 /// who makes it, and what it makes. The inputs are not in the recipe.

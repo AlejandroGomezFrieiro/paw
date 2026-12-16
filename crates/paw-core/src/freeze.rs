@@ -38,9 +38,8 @@ use anyhow::{Context, Result, bail};
 use crate::model::graph::{Role, Routes};
 use crate::model::nest::Timing;
 use crate::model::provenance::Provenance;
-use crate::media::SourceHash;
 use crate::model::takes::{ClipTake, ClipTakes};
-use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Part, Project, Timebase};
+use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Part, Project, SourceHash, Timebase};
 use paw_types::kinds::Version;
 
 /// The kind of the producer of a freeze (`paw.producers`).

@@ -257,7 +257,7 @@ impl Document {
         }
         // The held subproject has its name, so the copy is `Verse 2` or after.
         let names: BTreeSet<&str> = p.nests.values().map(|n| n.name.as_str()).collect();
-        let name = crate::names::free(|n| names.contains(n), &held.name, "", crate::names::Scheme::Space);
+        let name = paw_types::names::free(|n| names.contains(n), &held.name, "", paw_types::names::Scheme::Space);
         // New ids for the parts first: their routes point at each other.
         let id = NestId(self.new_id());
         let sources: Vec<Arc<Part>> = self.project.nest_parts(old).cloned().collect();

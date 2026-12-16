@@ -7,7 +7,6 @@ use proptest::sample::Index;
 use super::*;
 use crate::model::chain::props::{Shape, build, chain};
 use crate::model::chain::SplitKinds;
-use crate::props::config;
 
 /// Each node of the chain in its place: its branch, its index there and
 /// its id, in signal order.
@@ -43,7 +42,7 @@ fn ok(chain: &Chain, devices: &[DeviceId]) -> Result<(), ChainError> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// A wrap of any row of nodes of one branch gives a chain that passes
     /// its check with the devices in the same signal order, and an unwrap

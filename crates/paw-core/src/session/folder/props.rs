@@ -10,7 +10,6 @@ use serde_json::json;
 use super::tests::{canonical, files_of};
 use super::{Home, read_from};
 use crate::model::{Clip, ClipContent, NestId, Note, Part, Project};
-use crate::props::config;
 use crate::session::project_files::MemoryFiles;
 
 /// A clip: its start in beats, its notes, and whether it has a second take
@@ -92,7 +91,7 @@ pub(super) fn project() -> impl Strategy<Value = Project> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// A project saved as a folder reads back with no problem as the same
     /// project, and a save of what was read gives the same bytes.

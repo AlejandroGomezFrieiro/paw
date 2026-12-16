@@ -3,9 +3,17 @@ valid:
   - |
     use crate::model::Id;
   - |
-    use crate::{model::Id, ids::Kind};
+    use crate::{model::Id, model::ids::Kind};
+  - |
+    use crate::{model::{Id, Part}};
   - |
     fn f() { let x = crate::model::Id::new(); }
+  - |
+    struct S { edits: Vec<crate::model::AudioEdit> }
+  - |
+    use super::Part;
+  - |
+    use paw_types::names::free;
 invalid:
   - |
     use crate::session::Save;
@@ -15,3 +23,15 @@ invalid:
     fn f() { let x = crate::kernel::run(); }
   - |
     use crate::api::Api;
+  - |
+    use crate::stretch::Mode as StretchMode;
+  - |
+    fn f() { let (lo, hi) = crate::stretch::RATIO_RANGE; }
+  - |
+    struct S { edits: Vec<crate::edits::AudioEdit> }
+  - |
+    struct S { map: Option<crate::Thing> }
+  - |
+    use crate::{history::History};
+  - |
+    use crate::*;

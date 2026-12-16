@@ -7,7 +7,6 @@ use proptest::sample::Index;
 
 use super::{Branch, Chain, Node, Split, SplitKinds};
 use crate::model::ids::{DeviceId, NodeId};
-use crate::props::config;
 
 /// The shape of a node: a device, or a split of a built-in kind with
 /// branches of nodes.
@@ -75,7 +74,7 @@ pub(crate) fn chain() -> impl Strategy<Value = (Chain, Vec<DeviceId>)> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// A chain written as its file has it and read again is the same chain.
     #[test]

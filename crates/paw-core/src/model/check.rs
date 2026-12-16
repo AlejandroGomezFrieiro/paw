@@ -295,9 +295,9 @@ fn check_clip(c: &Clip) -> anyhow::Result<()> {
                 bail!("audio clip {} has offset {offset}", c.id);
             }
             check_range(&format!("the gain of clip {}", c.id), *gain, -120.0, 24.0)?;
-            let (lo, hi) = crate::stretch::RATIO_RANGE;
+            let (lo, hi) = super::RATIO_RANGE;
             check_range(&format!("the stretch of clip {}", c.id), c.stretch.0, lo, hi)?;
-            let most = crate::stretch::PITCH_RANGE;
+            let most = super::PITCH_RANGE;
             check_range(&format!("the pitch of clip {}", c.id), c.pitch, -most, most)?;
             if let Some(bpm) = c.source_tempo {
                 check_range(&format!("the tempo of clip {}", c.id), bpm, 1.0, 999.0)?;

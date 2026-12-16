@@ -8,7 +8,8 @@
 //! ([`articulation`]), the families of kinds with their
 //! registry ([`kinds`]), the type of a stream ([`stream`]), and the chain
 //! of devices with its ids and its table of kinds of split ([`chain`],
-//! [`ids`]).
+//! [`ids`]), and the free names of files, lanes and subprojects
+//! ([`names`]).
 //!
 //! The crate has no audio, no threads and no calls to the operating system,
 //! so that it builds for `wasm32-unknown-unknown`. `paw-engine` plays these
@@ -22,6 +23,7 @@ pub mod gain;
 pub mod ids;
 pub mod kinds;
 pub mod midi_form;
+pub mod names;
 pub mod pitch;
 pub mod quantize;
 pub mod serde_util;

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use anyhow::{Result, bail};
 use paw_engine::{AudioData, DiskStore};
 
-use crate::edits::AudioEdit;
+use crate::model::AudioEdit;
 
 /// What the thread of a normalize reads: the decoded sound when the cache
 /// holds it, else the file to decode.

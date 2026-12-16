@@ -1,6 +1,6 @@
-//! Property tests of undo: the states that the undo tree keeps share what
-//! did not change with the project that the session edits (`Arc`, the runs
-//! of `Notes` and `Clips`), and an edit must never reach them.
+//! Projects and edits for the property tests of undo and of the sync. An
+//! edit changes the project as the session does: through `Arc::make_mut`
+//! and the methods of `Notes` and `Clips`.
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
@@ -11,16 +11,14 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use serde_json::{Map, json};
 
-use super::{Clip, ClipContent, Note, Notes, Project, Part};
-use crate::history::History;
-use crate::props::config;
+use super::{Clip, ClipContent, Note, Notes, Part, Project, Velocity};
 
 fn note() -> impl Strategy<Value = Note> {
     (0.0..16.0f64, 0.01..4.0f64, 0u8..=127, 1u8..=127).prop_map(|(start, length, pitch, velocity)| Note {
         start,
         length,
         pitch,
-        velocity: crate::model::Velocity(velocity),
+        velocity: Velocity(velocity),
         meta: Map::new(),
         lyric: None,
         id: 0,
@@ -32,7 +30,7 @@ fn note() -> impl Strategy<Value = Note> {
 fn notes() -> impl Strategy<Value = Vec<Note>> {
     let many = (250usize..700).prop_map(|count| {
         (0..count)
-            .map(|i| Note { start: i as f64 / 4.0, length: 0.25, pitch: (i % 128) as u8, velocity: crate::model::Velocity(100), meta: Map::new(), lyric: None, id: 0, attr: None })
+            .map(|i| Note { start: i as f64 / 4.0, length: 0.25, pitch: (i % 128) as u8, velocity: Velocity(100), meta: Map::new(), lyric: None, id: 0, attr: None })
             .collect()
     });
     prop_oneof![7 => vec(note(), 0..8), 1 => many]
@@ -211,45 +209,5 @@ pub(crate) fn apply(project: &mut Project, edit: &Edit) {
             project.tempo = *bpm;
             project.refresh_tempo();
         }
-    }
-}
-
-/// The project as its file has it.
-fn text(project: &Project) -> String {
-    serde_json::to_string(project).expect("a project is written")
-}
-
-proptest! {
-    #![proptest_config(config())]
-
-    /// An undo after a step of changes gives the project as it was before
-    /// them, and a redo the project after them, while the session goes on
-    /// changing its own project.
-    #[test]
-    fn an_undo_gives_the_project_before_a_change(
-        project in project(),
-        step in vec(edit(), 1..8),
-        later in vec(edit(), 0..8),
-    ) {
-        let before = text(&project);
-        let mut history = History::new(project.clone(), 0.0, 1000).weigh_with(Project::weight_over, usize::MAX);
-        let mut working = project;
-        for edit in &step {
-            apply(&mut working, edit);
-        }
-        let after = text(&working);
-        history.push(working.clone(), 1.0);
-        // Changes of the next step, not yet kept.
-        for edit in &later {
-            apply(&mut working, edit);
-        }
-
-        history.undo();
-        let undone = text(history.current_snapshot());
-        history.redo();
-        let redone = text(history.current_snapshot());
-
-        prop_assert!(undone == before, "the undo gives the project before the step");
-        prop_assert!(redone == after, "the redo gives the project after the step");
     }
 }

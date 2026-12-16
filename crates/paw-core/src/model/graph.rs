@@ -33,8 +33,7 @@ use paw_types::stream::{Prop, StreamType};
 use serde_json::{Map, Value};
 
 use super::ids::{NodeId, ParamKey};
-use super::{AutoMode, Chain, DeviceInst, Id, LaneId, MidiOutput};
-use crate::attr_map::AttrMap;
+use super::{AttrMap, AutoMode, Chain, DeviceInst, Id, LaneId, MidiOutput};
 
 mod head;
 mod lane_strips;

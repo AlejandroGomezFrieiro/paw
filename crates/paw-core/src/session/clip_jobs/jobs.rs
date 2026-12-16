@@ -16,9 +16,8 @@ use serde_json::Value;
 use super::super::RenderOpts;
 use super::super::clipops::played_seconds;
 use super::super::files_watch::OwnFile;
-use crate::edits::AudioEdit;
 use crate::jobs::Handle;
-use crate::model::{Clip, ClipContent, Id, Project};
+use crate::model::{AudioEdit, Clip, ClipContent, Id, Project};
 
 /// How many results of ended jobs wait to land at most: a caller that
 /// never lands its results does not keep each one.

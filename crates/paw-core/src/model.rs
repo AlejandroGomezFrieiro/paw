@@ -13,6 +13,7 @@
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 pub(crate) mod arm;
+pub(crate) mod attr_map;
 mod by_key;
 mod check;
 mod clip;
@@ -45,6 +46,9 @@ pub mod owner;
 pub mod racks;
 pub mod sections;
 pub mod serde_util;
+mod audio_edit;
+mod source_hash;
+mod stretch;
 
 #[cfg(test)]
 pub(crate) mod props;
@@ -78,6 +82,10 @@ pub(crate) use check::{
     MAX_BEATS, MAX_FRAME_RATE, MIN_FRAME_RATE, MIN_LOOP_LENGTH, check_clip_beat, check_loop_length, check_notes,
 };
 pub(crate) use by_key::{ById, ByKey};
-pub(crate) use crate::stretch::Mode as StretchMode;
+pub use stretch::StretchMode;
+pub(crate) use stretch::{PITCH_RANGE, RATIO_RANGE};
+pub(crate) use source_hash::SourceHash;
+pub(crate) use audio_edit::{AudioEdit, check_audio_edits};
+pub(crate) use attr_map::AttrMap;
 
 pub(crate) type Id = u64;

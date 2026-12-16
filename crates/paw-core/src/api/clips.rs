@@ -10,8 +10,7 @@ use mlua::{FromLua, Lua, Table, Value as LuaValue};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 use crate::doorbell::Woken;
-use crate::edits::AudioEdit;
-use crate::model::{ClipContent, Control, CustomContent, Id, Note, Velocity};
+use crate::model::{AudioEdit, ClipContent, Control, CustomContent, Id, Note, Velocity};
 use crate::rows::WindowTime;
 use crate::session::controls::reads::ControlChanges;
 use crate::session::controls::{ControlRange, owner_places};

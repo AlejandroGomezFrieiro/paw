@@ -141,38 +141,10 @@ use anyhow::{Result, bail};
 use paw_engine::{AudioData, Sink};
 use realfft::RealFftPlanner;
 use realfft::num_complex::Complex;
-use serde::{Deserialize, Serialize};
 
 use crate::resample::Stream;
 pub(crate) use crate::warp::Warp;
-
-/// How a clip is stretched: see the module's description.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
-#[schemars(rename = "StretchMode", description = "How an audio clip is stretched.")]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    #[default]
-    Auto,
-    Tonal,
-    Percussive,
-}
-
-impl Mode {
-    pub fn name(self) -> &'static str {
-        match self {
-            Mode::Auto => "auto",
-            Mode::Tonal => "tonal",
-            Mode::Percussive => "percussive",
-        }
-    }
-}
-
-/// The shortest and longest a stretch can make a sound: a quarter to four
-/// times as long. Past about 0.5 to 2 it is heard.
-pub(crate) const RATIO_RANGE: (f64, f64) = (0.25, 4.0);
-
-/// The furthest a pitch moves, in semitones, either way.
-pub(crate) const PITCH_RANGE: f64 = 24.0;
+use crate::model::{PITCH_RANGE, StretchMode as Mode};
 
 /// Onsets a second from which [`Mode::Auto`] takes the sound for drums.
 const PERCUSSIVE_DENSITY: f64 = 2.0;

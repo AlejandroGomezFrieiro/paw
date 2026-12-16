@@ -33,8 +33,8 @@ use super::files_watch::{OwnFile, OwnWrites};
 use super::folder::{MEDIA_DIR, MEDIA_FILE, PROJECT_FILE};
 use crate::clock::Agenda;
 use crate::media::hash::Hashing;
-use crate::media::{Changed, MediaTable, SourceHash, Sources};
-use crate::model::{Clip, ClipContent, Project};
+use crate::media::{Changed, MediaTable, Sources};
+use crate::model::{Clip, ClipContent, Project, SourceHash};
 
 mod files;
 mod finder;
@@ -576,7 +576,7 @@ fn other_sound(missing: &Path, other: &Path) -> String {
 fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let name = file.file_name().context("a file to copy needs a name")?.to_string_lossy().into_owned();
-    let (stem, ext) = crate::names::split_ext(&name);
+    let (stem, ext) = paw_types::names::split_ext(&name);
     let size = std::fs::metadata(file)?.len();
     let same = (1..)
         .map(|n| if n == 1 { dir.join(&name) } else { dir.join(format!("{stem}-{n}{ext}")) })

@@ -225,9 +225,9 @@ pub enum ClipContent {
         /// Clip gain in dB.
         gain: f64,
         /// Changes to the sound that its file keeps out of, made in order
-        /// (`edits.rs`).
+        /// (`model/audio_edit.rs`).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        edits: Vec<crate::edits::AudioEdit>,
+        edits: Vec<super::AudioEdit>,
     },
     /// A clip of a kind that an extension defines. Boxed: the enum stays
     /// as small as it was, and MIDI clips, most clips, pay nothing.

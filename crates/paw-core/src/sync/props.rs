@@ -11,7 +11,6 @@ use super::Mapper;
 use super::testing::Syncs;
 use crate::model::props::{apply, edit, project};
 use crate::model::{Id, Project};
-use crate::props::config;
 
 /// The clips that the engine holds for each part slot, as the messages of
 /// the syncs build them: what `paw_engine`'s `apply` does with them.
@@ -62,7 +61,7 @@ fn played(states: &[&Project]) -> BTreeMap<Id, Vec<String>> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// Steps of edits of notes, clips, parts and the tempo, each synced as
     /// the session syncs it, leave each part with the events that the

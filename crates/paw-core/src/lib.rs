@@ -69,14 +69,11 @@ mod luadev_api;
 mod measure;
 mod messages;
 mod monitor;
-mod names;
 mod mixer;
 mod painter;
 mod peaks;
 mod path_complete;
 mod pick;
-#[cfg(test)]
-mod props;
 mod resample;
 mod rows;
 mod safe;

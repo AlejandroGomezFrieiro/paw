@@ -16,9 +16,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::edits::AudioEdit;
-use crate::media::{SourceHash, hash};
-use crate::stretch::Mode;
+use crate::media::hash;
+use crate::model::{AudioEdit, SourceHash, StretchMode as Mode};
 
 /// The format of a key: a change of the canonical form is a new prefix.
 const PREFIX: &[u8] = b"paw.bake/2\n";

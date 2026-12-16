@@ -5,10 +5,12 @@
 
 use std::path::PathBuf;
 
+use super::hash;
 use super::index::Stamp;
-use super::table::{Probe, SourceHash};
+use super::table::Probe;
 use crate::doorbell::Woken;
 use crate::jobs::{Handle, Jobs};
+use crate::model::SourceHash;
 
 /// A file to learn about.
 pub(super) struct Job {
@@ -102,7 +104,7 @@ fn learn(job: &Job) -> std::io::Result<(Stamp, SourceHash, Probe)> {
     let stamp = Stamp::read(&job.path).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
     let hash = match job.known {
         Some((known, hash)) if known == stamp => hash,
-        _ => SourceHash::of_file(&job.path)?,
+        _ => hash::source(&job.path)?,
     };
     let probe = Probe::of_file(&job.path);
     if Stamp::read(&job.path) != Some(stamp) {

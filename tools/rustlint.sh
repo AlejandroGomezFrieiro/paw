@@ -11,8 +11,8 @@
 #   helper. paw-core's `model::serde_util::is_default` does the job.
 # - deny-warnings: no `#![deny(warnings)]` in the source. A new compiler adds
 #   lints and the build breaks. `cargo clippy -- -D warnings` does the job.
-# - model-names-higher-layer: no module of paw-core's model names the
-#   session, the sync, the API or the kernel.
+# - model-names-higher-layer: no module of paw-core's model names a module
+#   of paw-core outside the model.
 # - audio-no-log: no log macro in paw-engine. Its code runs on the audio
 #   thread: the engine counts, and the kernel logs the counts.
 # - session-field-group: each field of paw-core's Session is a group of
