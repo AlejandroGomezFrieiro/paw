@@ -56,6 +56,6 @@ paw.learn.bind({ note = 60, channel = 1 }, { target = "command", command = "tran
 | `paw.learn.unbind(which)` | Remove a binding, by number or by target. |
 | `paw.learn.clear()` | Remove every binding. |
 | `paw.learn.start(target)` | Wait for a controller for this target. |
-| `paw.learn.trigger(name, spec)` | Add a kind of button target: `press(binding, down)`, `name(target)`, and optionally `check`, `words`, `target_for(word, part, text)` and `under_cursor(view)`. `word` is the text after `:learn` in lower case, and `text` is the same text as you typed it. |
+| `paw.learn.trigger(name, spec)` | Add a kind of button target: `press(binding, down)`, `name(target)`, and optionally `check`, `words`, `target_for(word, part, text)`, `under_cursor(view)` and `verb`. `word` is the text after `:learn` in lower case, and `text` is the same text as you typed it. `verb` is the word that the messages use for what the button does, such as `"runs"`, and it's `"presses"` when you leave it out. |
 
 A target is a table with `part` and `target` (`"volume"`, `"pan"`, `"param"`, `"command"`, or a button that an extension adds), and it also has `device` and `param` when it names a parameter. A `"command"` target has no part, and it keeps the command line in `command`. A button can keep a number in `slot`, and the clip launcher keeps the row (counted from 0) of a launch or a scene there. A binding to a button of an extension that is not loaded stays in the project and does nothing.

@@ -119,6 +119,7 @@ local record Trigger
   words: {string}
   target_for: function(word: string, part: integer, text: string): Target
   under_cursor: function(focused: string): Target
+  verb: string
 end
 
 --- What learn keeps of each binding, by `key`: the last position received,
@@ -236,8 +237,9 @@ M.triggers = registry.new("triggers", "controller buttons")
 --- a target that is not right), `words` (the words of `:learn` that name it),
 --- `target_for(word, part, text)` (the target of a word, or nil: `word` is
 --- the text of `:learn` in lower case, `text` as it was typed) and
---- `under_cursor(focused)` (the target under the cursor of a view, or nil).
---- A target can keep a number in `slot`, such as a row.
+--- `under_cursor(focused)` (the target under the cursor of a view, or nil)
+--- and `verb` (what the messages say that the button does, "presses" when
+--- it has none). A target can keep a number in `slot`, such as a row.
 function M.trigger(name: string, spec: Trigger)
   assert(
     type(name) == "string" and type(spec) == "table" and type(spec.press) == "function",
@@ -249,6 +251,16 @@ end
 --- True if you press a target, and do not move it.
 function M.is_trigger(target: Target): boolean
   return M.triggers:get(target.target) ~= nil
+end
+
+--- What a controller does to a target, in the messages: "moves" a control,
+--- and the verb of a trigger ("presses" when it has none).
+function M.verb(target: Target): string
+  local trigger = M.triggers:get(target.target)
+  if not trigger then
+    return "moves"
+  end
+  return trigger.verb or "presses"
 end
 
 --- True if `line` names a command that paw has now. A line that starts
@@ -291,6 +303,7 @@ M.trigger(
       )
     end,
     words = {"command"},
+    verb = "runs",
     target_for = function(word: string, _: integer, text: string): Target
       if word ~= "command" and not word:match("^command%s") then
         return nil
@@ -638,7 +651,7 @@ events.on(
       -- It is where it is: no waiting for it to reach the target, and the
       -- press that taught it launches nothing.
       hold[key(b)] = {held = true, last = source.value, down = trigger}
-      paw.notify(M.source_name(b) .. (trigger and " now presses " or " now moves ") .. M.target_name(b))
+      paw.notify(M.source_name(b) .. " now " .. M.verb(b) .. " " .. M.target_name(b))
       api.ui_redraw()
       return
     end
@@ -853,14 +866,14 @@ commands.define(
       if not target or M.unbind(target) == 0 then
         return paw.notify("learn: no controller moves that", "warn")
       end
-      return paw.notify("learn: nothing moves " .. M.target_name(target) .. " now")
+      return paw.notify("learn: nothing " .. M.verb(target) .. " " .. M.target_name(target) .. " now")
     end
     local b = M.bindings()[which]
     if not b then
       return paw.notify("learn: there are " .. #M.bindings() .. " bindings", "warn")
     end
     M.unbind(which)
-    paw.notify("learn: " .. M.source_name(b) .. " no longer moves " .. M.target_name(b))
+    paw.notify("learn: " .. M.source_name(b) .. " no longer " .. M.verb(b) .. " " .. M.target_name(b))
   end,
   {
     desc = "Take a controller binding away: `learn.remove 2` (as `learn.list` numbers them), `learn.remove volume`",

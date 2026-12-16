@@ -43,6 +43,7 @@ local record Trigger
   words: {string}
   target_for: function(word: string, part: integer, text: string): Target
   under_cursor: function(focused: string): Target
+  verb: string
 end
 local record M
   type Target = Target
@@ -58,6 +59,7 @@ local record M
   source_name: function(b: Binding): string
   trigger: function(name: string, spec: Trigger)
   is_trigger: function(target: Target): boolean
+  verb: function(target: Target): string
   target_name: function(t: Target): string
   source: function(event: types.MidiEvent): Controller
   bind: function(source: BindSource, target: Target): Binding

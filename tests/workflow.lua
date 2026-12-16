@@ -149,6 +149,11 @@ test("a pad learned with :learn command runs the command once for each press", f
   T.keys(":learn command transport.toggle<CR>")
   pad(PAD_DOWN)
   eq(paw.learn.learning, nil, "the press binds the pad")
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "note 60 ch 1 now runs :transport.toggle",
+    "the message says what the pad does"
+  )
   eq(paw.transport.playing, false, "the press that teaches the pad runs nothing")
   pad(PAD_UP)
   pad(PAD_DOWN)
