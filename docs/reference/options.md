@@ -82,8 +82,8 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `)'`, `)r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
 | `paw.opt.jumpmargin` | `6` | The columns between the left edge and the target of a jump when `jumpview` is `"left"`. |
 | `paw.opt.count_in` | `0` | The bars that the metronome counts before a recording from a stop, 0 to 16. |
-| `paw.opt.pre_roll` | `0` | The bars that play before a punch in, when you record from a stop, 0 to 64. |
-| `paw.opt.pre_roll_seconds` | `0` | The seconds that play before those bars, 0 to 60. |
+| `paw.opt.pre_roll` | `0` | The bars that play before the punch in, or before the playhead when punch is off, when you record from a stop, 0 to 16. |
+| `paw.opt.pre_roll_seconds` | `0` | The seconds that play before those bars, 0 to 30. A part of a bar is possible here. |
 | `paw.opt.click_level` | `0` | The level of the metronome in dB, -60 to 12. `:click level=-6` sets it. |
 | `paw.opt.click_accent` | `true` | The metronome plays a higher click on the first beat of a bar. |
 | `paw.opt.click_output` | `0` | The first output channel of the pair that the metronome plays on, 1 to 63. `0` plays it with the song. |

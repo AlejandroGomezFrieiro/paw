@@ -95,36 +95,50 @@ impl Session {
         });
     }
 
-    /// Where a take punched in from a stop starts playing: the pre-roll
-    /// before the punch in, but never later than the playhead (a playhead
-    /// further back is left alone), and not at all when the playhead is
-    /// inside the range or past it.
+    /// The range punching records, in beats, if punch is on and has a range.
+    pub(super) fn punch_range(&self) -> Option<(f64, f64)> {
+        let t = &self.transport;
+        (t.punch_enabled && t.punch_end > t.punch_start).then_some((t.punch_start, t.punch_end))
+    }
+
+    /// Where a take recorded from a stop starts playing: the pre-roll
+    /// before the punch in, or before the playhead when punch is off, but
+    /// never later than the playhead (a playhead further back is left
+    /// alone), and not at all when the playhead is inside the punch range or
+    /// past it.
     pub(super) fn pre_roll_start(&self) -> Option<f64> {
         let t = &self.transport;
-        if !t.recording || self.play.playing || !t.punch_enabled || t.punch_end <= t.punch_start {
+        if !t.recording || self.play.playing {
             return None;
         }
         if t.pre_roll == 0 && t.pre_roll_seconds <= 0.0 {
             return None;
         }
         let at = self.position();
-        if at > t.punch_start + 1e-9 {
+        let target = match self.punch_range() {
+            Some((start, _)) => start,
+            None => at,
+        };
+        if at > target + 1e-9 {
             return None;
         }
         let map = self.doc.project.tempo_map();
-        let bar = (map.bar_of(t.punch_start) - t.pre_roll as i64).max(0);
+        let bar = (map.bar_of(target) - t.pre_roll as i64).max(0);
         let from = map.bar_start(bar);
         let from = map.beat((map.seconds(from) - t.pre_roll_seconds).max(0.0));
         Some(from.min(at))
     }
 
     pub(crate) fn play(&mut self) {
-        if let Some(from) = self.pre_roll_start() {
+        let playhead = self.position();
+        let pre_rolled = self.pre_roll_start();
+        if let Some(from) = pre_rolled {
             self.seek(from);
         }
         self.flush();
         if self.transport.recording {
-            self.start_take();
+            let unpunched_from = pre_rolled.filter(|_| self.punch_range().is_none()).map(|_| playhead);
+            self.start_take(unpunched_from);
         }
         self.read_ahead_from(self.position());
         // A take begun with the song stopped is counted in first.
@@ -221,7 +235,7 @@ impl Session {
         self.read_ahead_from(beats);
         self.doc.emit(E::TransportSeek(Position { position: beats }));
         if recording && self.play.playing {
-            self.start_take();
+            self.start_take(None);
         }
     }
 

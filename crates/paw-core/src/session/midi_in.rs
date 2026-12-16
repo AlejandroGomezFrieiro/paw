@@ -236,7 +236,7 @@ impl Session {
             if !self.transport.recording {
                 self.close_take();
             } else if self.play.playing {
-                self.start_take();
+                self.start_take(None);
             }
         }
         self.send_transport();

@@ -295,9 +295,10 @@ impl Take {
         &self.shared
     }
 
-    /// Whether the take was punched into a range.
+    /// Whether the take was punched into a range that ends. A take that
+    /// only starts at a playhead after a pre-roll has no end to cover.
     pub(super) fn is_punched(&self) -> bool {
-        self.punch.is_some()
+        self.punch.is_some_and(|(_, to)| to.is_finite())
     }
 
     /// How far behind the song what the take records is, read when it began.

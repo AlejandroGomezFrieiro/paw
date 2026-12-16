@@ -177,7 +177,7 @@ impl Engine {
         // A punched take starts and stops capturing on the frame.
         if let Some((from, to)) = self.take.as_ref().and_then(|t| t.punch) {
             for edge in [from, to] {
-                if edge - start > PUNCH_EPS {
+                if edge.is_finite() && edge - start > PUNCH_EPS {
                     cut.end_on(clock.frames_on(edge).max(1));
                 }
             }

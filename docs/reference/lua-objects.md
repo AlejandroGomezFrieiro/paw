@@ -160,7 +160,7 @@ paw.transport.record()             -- record the armed parts
 paw.transport.punch_start, paw.transport.punch_end = 16, 32   -- record only there
 paw.transport.punch_enabled = true
 paw.opt.count_in = 1               -- one bar before a take. transport.counting is the time that is left
-paw.opt.pre_roll = 2               -- play two bars, and paw.opt.pre_roll_seconds more, before a punch-in
+paw.opt.pre_roll = 2               -- play two bars, and paw.opt.pre_roll_seconds more, before a punch-in, or before the playhead with punch off
 ```
 
 ## Tempo

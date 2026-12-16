@@ -219,16 +219,49 @@ test(
       at = api.transport_get().position
       eq(at >= 10 and at < 11, true, "from inside the range, none: " .. at)
       T.stop()
-      paw.transport.punch_enabled = false
-      paw.transport.seek(8)
-      paw.transport.record()
-      at = api.transport_get().position
-      eq(at >= 8 and at < 9, true, "without punch, none: " .. at)
-      T.stop()
       paw.cmd("preroll", { "off" })
     end)
   end
 )
+
+test("pre-roll: with punch off, the song plays from before the playhead and the take starts at the playhead", function()
+  with_input(function()
+    local mic = punched()
+    paw.transport.punch_enabled = false
+    paw.cmd("preroll", { "1" })
+    paw.transport.seek(16)
+    paw.transport.record()
+    local at = api.transport_get().position
+    eq(at >= 12 and at < 13, true, "playing from bar 4: " .. at)
+    T.until_beat(16.5)
+    T.stop()
+    paw.flush()
+    local clips = mic:clips()
+    eq(#clips, 1, "one take")
+    local c = clips[1]:get()
+    eq(c.start, 16, "starting exactly at the playhead, bar 5")
+    eq(c.offset, 0, "from the start of its file")
+    eq(c.length > 0.4 and c.length < 4, true, "holding only what was played after it: " .. c.length)
+    paw.cmd("preroll", { "off" })
+  end)
+end)
+
+test("pre-roll: with punch off, seconds play from before the playhead", function()
+  with_input(function()
+    local mic = punched()
+    paw.transport.punch_enabled = false
+    paw.opt.pre_roll_seconds = 0.5
+    paw.transport.seek(8)
+    paw.transport.record()
+    local at = api.transport_get().position
+    eq(at >= 7 and at < 7.5, true, "half a second (a beat) before the playhead: " .. at)
+    T.until_beat(8.5)
+    T.stop()
+    paw.flush()
+    eq(mic:clips()[1]:get().start, 8, "the take starts at the playhead")
+    paw.opt.pre_roll_seconds = 0
+  end)
+end)
 
 test("pre-roll: seconds count back from the bars, and a count-in comes first", function()
   with_input(function()

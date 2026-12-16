@@ -215,13 +215,13 @@ With `paw.transport.punch_enabled` on, a take records only from
 
 ## Pre-roll
 
-The pre-roll is how long the song plays before the punch in, for a take
-that starts from a stop.
+The pre-roll is how long the song plays before the punch in, or before the
+playhead when punch is off, for a take that starts from a stop.
 
 | Option | Range | Effect |
 | --- | --- | --- |
-| `paw.opt.pre_roll` | 0 to 16 bars | Whole bars before the punch in. |
-| `paw.opt.pre_roll_seconds` | 0 to 30 s | Seconds before that. |
+| `paw.opt.pre_roll` | 0 to 16 bars | Whole bars before the punch in or the playhead. |
+| `paw.opt.pre_roll_seconds` | 0 to 30 s | Seconds before that, in parts of a bar. |
 
 | Command | Effect |
 | --- | --- |
@@ -232,15 +232,16 @@ that starts from a stop.
 
 The timeline menu of the graphical window has the same entries.
 
-- Pre-roll applies when punch is on, the transport is stopped, and recording
-  starts. The playhead moves back by the bars, from the bar line at or
-  before the punch in, and then by the seconds, and the song plays from there.
-- paw records nothing until the punch in, so the take starts on the frame of
-  the punch in and the clip starts exactly there.
+- Pre-roll applies when the transport is stopped and recording starts. The
+  playhead moves back by the bars, from the bar line at or before the punch
+  in (or before the playhead when punch is off), and then by the seconds, and
+  the song plays from there.
+- paw records nothing until the punch in, or until the playhead when punch is
+  off, so the take starts on that frame and the clip starts exactly there.
+  With punch off, the take has no end and stops when you stop.
 - A playhead that is already further back does not move.
-- A playhead inside or after the range gets no pre-roll. A take that
-  starts while the song plays, or a take without punch, also gets no
-  pre-roll.
+- A playhead inside or after the punch range gets no pre-roll. A take that
+  starts while the song plays also gets no pre-roll.
 - A count-in comes before the pre-roll. It counts at the start of the
   pre-roll, and then the song plays from there.
 - The pre-roll belongs to you, as the count-in does, and it is not saved with

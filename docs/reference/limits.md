@@ -253,8 +253,6 @@ The limits page lists what paw does not do, and the known limits of what it does
 
 ## Record, MIDI and play
 
-- Pre-roll without a punch: a take from the playhead does not play in from
-  before it. Pre-roll in parts of a bar.
 - MIDI-CI has no discovery, profiles or property exchange. MIDI-CI uses SysEx, and the MIDI ports do not send or read SysEx yet, so a loopback test is not possible.
 - MPE for plugins that take only MIDI 1.0 (LV2, some CLAP plugins): the
   bend and controllers of a note do not reach them. MPE is a form of MIDI

@@ -191,7 +191,7 @@ local defaults: {string: Value} = {
   -- view with the keys, the playhead goes there) or "playhead" (the old way).
   play_from = "cursor",
   count_in = 0, -- bars the metronome counts before recording from a stop; 0 for none
-  pre_roll = 0, -- bars a take punched in from a stop plays before the punch in
+  pre_roll = 0, -- bars a take recorded from a stop plays before the punch in, or before the playhead with punch off
   pre_roll_seconds = 0, -- and seconds more, before those bars
   -- A MIDI take over a clip: "new" is a clip of its own on top, "merge"
   -- joins its notes into the clips under it (overdub).
@@ -252,8 +252,8 @@ local specs: {string: Spec} = {
   animate_ms = {min = 0, max = 1000},
   clip_length = {min = 1 / 128, max = 100000},
   count_in = {min = 0, max = 16, integer = true},
-  pre_roll = {min = 0, max = 64, integer = true},
-  pre_roll_seconds = {min = 0, max = 60},
+  pre_roll = {min = 0, max = 16, integer = true},
+  pre_roll_seconds = {min = 0, max = 30},
   files_limit = {min = 100, max = 10000000, integer = true},
   files_depth = {min = 1, max = 64, integer = true},
   click_level = {min = -60, max = 12},

@@ -91,7 +91,11 @@ impl Session {
     /// audio lane with no input records nothing, and so does each armed
     /// MIDI lane of a part but the one that the part plays; a warning says
     /// so.
-    pub(super) fn start_take(&mut self) {
+    ///
+    /// With no punch range, `from` is the playhead that a pre-roll moved
+    /// the song back from: the take keeps only what is played from there
+    /// on, and it has no end.
+    pub(super) fn start_take(&mut self, from: Option<f64>) {
         if self.rec.is_recording() {
             return;
         }
@@ -155,14 +159,15 @@ impl Session {
         let (wraps_tx, wraps_rx) = RingBuffer::new(4096);
         let t = &self.transport;
         let looped = (t.loop_enabled && t.loop_end > t.loop_start).then_some((t.loop_start, t.loop_end));
-        let punch = (t.punch_enabled && t.punch_end > t.punch_start).then_some((t.punch_start, t.punch_end));
+        let punch = self.punch_range().or(from.map(|from| (from, f64::INFINITY)));
         let mut capture = record::Take::new(captures, midi_tx, shared.clone(), wraps_tx);
         let behind = Behind { audio: self.record_latency(true), notes: self.record_latency(false) };
         if let Some((from, to)) = punch {
             // What is played at the punch out arrives as late as the
             // recording is behind the song: capture that much past it.
             let map = self.doc.project.tempo_map();
-            capture.punch = Some((from, map.beat(map.seconds(to) + behind.audio)));
+            let end = if to.is_finite() { map.beat(map.seconds(to) + behind.audio) } else { to };
+            capture.punch = Some((from, end));
             let at = self.position();
             let comes_round = looped.is_some_and(|(start, end)| at < end && start < to);
             if at >= to - 1e-9 && !comes_round {
