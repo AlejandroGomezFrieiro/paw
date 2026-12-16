@@ -306,7 +306,7 @@ local function on_note()
   paw.editor.lanes.focus(lanes, 0)
 end
 measure("a bend on each note: + then - on a note, which carries its bend", { "+", "-" }, 60, on_note)
-measure("a bend on each note: ] then [ on a note (its velocity)", { "]", "[" }, 60, on_note)
+measure("a bend on each note: } then { on a note (its velocity)", { "}", "{" }, 60, on_note)
 local pitch = paw.editor.lanes.add(lanes, { kind = "pitch" })
 measure("note lane: w in the pitch bend lane", { "w" }, 15, in_lane(pitch))
 measure("note lane: w, + then - on a move of the note", { "w", "+", "-" }, 75, in_lane(pitch))

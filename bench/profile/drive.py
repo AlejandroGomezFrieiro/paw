@@ -705,7 +705,7 @@ SCOPE_KEYS = [
     ("j", b"j", True), ("k", b"k", True), ("w", b"w", True), ("b", b"b", True),
     ("zfar", b"zfar", False), ("zm", b"zm", False), ("zr", b"zr", False),
     ("znn (Strings in Verse A)", b"znn", False), ("zw", b"zw", False),
-    (")z (Verse B)", b")z", False),
+    ("]z (Verse B)", b"]z", False),
     # The notes of the project are on sixteenths: quarters move most of them.
     (":%quantize 1/4", b":%quantize 1/4\r", False), ("u", b"u", False),
     ("open piano roll (CR)", b"\r", False), ("j in roll", b"j", True),
@@ -1005,7 +1005,7 @@ def scenario_scope_keys(opts, project):
     `keys` measures one. For a key that changes the project, give the key
     that takes the change back after it (`:%quantize 1/4\\r,u`)."""
     paw, first = start(opts, project)
-    paw.eval(SCOPE_SETUP + '\npaw.keymap.feed("znar")\npaw.keymap.feed(")z")')
+    paw.eval(SCOPE_SETUP + '\npaw.keymap.feed("znar")\npaw.keymap.feed("]z")')
     if opts.after:
         paw.eval(opts.after)
     paw.screen.wait_quiet(500, 30)
@@ -1332,8 +1332,8 @@ HOT_KEYS = [
     ("roll", "p", b"yw", b"p", b"u"),
     ("roll", "+", None, b"+", b"u"),
     ("roll", "-", None, b"-", b"u"),
-    ("roll", "[", None, b"[", b"u"),
-    ("roll", "]", None, b"]", b"u"),
+    ("roll", "{", None, b"{", b"u"),
+    ("roll", "}", None, b"}", b"u"),
     ("roll", "~", None, b"~", b"u"),
     ("roll", "C-a", None, b"\x01", b"u"),
     ("roll", "r", None, b"r", ESC),
