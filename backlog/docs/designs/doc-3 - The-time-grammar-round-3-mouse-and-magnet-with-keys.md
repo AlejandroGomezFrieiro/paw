@@ -13,7 +13,7 @@ created_date: '2026-12-16T16:00:00Z'
   second proposal, on the branch `task-858.1`) gives the ear and the
   fine keys that this round compares.
 - Prototype: `target/prototype/index.html` in the worktree of this
-  branch. Part 16 tells how to use it.
+  branch. Part 17 tells how to use it.
 
 ## 1. The question
 
@@ -35,7 +35,7 @@ magnet is the motion: the place where a motion lands is the snap.
 
 ## 2. The owner decisions of 2026-12-16
 
-The owner gave two decisions during this round. The design applies
+The owner gave three decisions during this round. The design applies
 them. They are not questions.
 
 ```text
@@ -45,17 +45,20 @@ them. They are not questions.
 2. "We just need to be sure to have a consistent understanding of what
    operations on a cursor do. If I do S on the cursor, it should be
    clear that the slice happens at, eg, the beginning of the cursor."
+3. "I also still want to have negative and positive together, not just
+   positive, to make them more like real soundwaves as you see in other
+   DAWs."
 ```
 
-Part 4 gives the rule for the cursor, and part 5 gives the unit of a
-move.
+Part 4 gives the rule for the cursor, part 5 gives the unit of a move,
+and part 10 gives the waveform.
 
 ## 3. Inventory: what the mouse and the magnet do, and proposal B
 
 Each row is an operation that a musician does each week. "B" is
 proposal B of round 1 with the keys of paw today. "Exact" says if the
 operation lands where the user wants, each time: yes, partly or no.
-The column "Round 3" gives the keys after this round, and part 10
+The column "Round 3" gives the keys after this round, and part 11
 counts them.
 
 | # | What the mouse does | DAWs | B, keys | Exact | Gap in B | Round 3 |
@@ -98,8 +101,8 @@ counts them.
 | 36 | Drag one end of a selection | all | `o` and motions | yes | | the same |
 | 37 | Drag the loop range in the ruler | all | `gl` and a motion or an object | yes | | the same |
 | 38 | Put a stretch marker on a hit and drag it to the grid | REAPER, Live, Logic, Pro Tools | `gw` puts one. No key moves it | partly | A marker does not move | `fs` `gw` `i` `h` `Esc` |
-| 39 | Quantize audio to the grid (Beat Detective, Flex) | Pro Tools, Logic, Live | `:clip.warp onsets` puts markers at the onsets and does not snap them | partly | No snap of the markers | `=ic`, `=ip` |
-| 40 | Snap edits to zero crossings | REAPER, Audacity | none | no | | rejected, part 11 |
+| 39 | Quantize audio to the grid (Beat Detective, Flex) | Pro Tools, Logic, Live | `:clip.warp onsets` puts markers at the onsets and does not snap them | partly | No snap of the markers | `Enter` `=ie`, `=ip` |
+| 40 | Snap edits to zero crossings | REAPER, Audacity | none | no | | rejected, part 12 |
 
 The gaps fall in five groups:
 
@@ -147,9 +150,10 @@ from the same rule.
    the last step of the thing, as Vim puts the cursor on the last
    character of a word. `t` and a letter put the block on the last step
    before the next target (part 6). So the right edge of the block is on
-   the boundary, and the point is one step before it. An action at the
-   cursor after `e` acts one step before the end. To act at the exact
-   end, `fe` and `fc` put the point on it.
+   the boundary, and the point is on the last grid line before it. The
+   block is shorter than a step when the boundary is off the grid. An
+   action at the cursor after `e` acts on that line, before the end. To
+   act at the exact end, `fe` and `fc` put the point on it.
 2. **An operator takes the time from point to point.** `dw` takes the time
    from the point of the cursor up to the point where `w` lands, and that
    point is not in the range. After `e` or `t`, the range goes up to the
@@ -160,9 +164,10 @@ from the same rule.
    the right edge of the block at the cursor. After `e` or `t`, that edge
    is the boundary, so `vts` ends at the transient. An object (`is`,
    `ip`, `ic`) ends at the end of the thing.
-4. **Off the grid, the block is one column.** After `w`, `fs` or a mark,
-   the point can be between two lines. Then the block is one column in
-   amber, as today. The point is still its left edge.
+4. **Off the grid, the block goes to the next grid line.** After `w`,
+   `fs` or a mark, the point can be between two lines. Then the block
+   goes from the point to the next line, in amber. The point is still its
+   left edge, and `x` and a selection take the same block.
 
 ## 5. The unit of a move
 
@@ -256,8 +261,8 @@ no count in the head.
 
 - In the audio clip view, the row of targets is the band of slices under
   the ruler.
-- In the arrange view, the row of targets is the name row of each part.
-  The numbers show on the part of the cursor.
+- In the arrange view, each part has a row of targets under the names of
+  its clips. The numbers show on the part of the cursor.
 - The option is `paw.opt.relativetarget`, `true` by default.
 
 ### 6.4 Typed places and offsets
@@ -360,11 +365,13 @@ off. Emacs `subed` gives the model: nudge an edge, hear it, nudge again.
 - `i` with the point on a warp marker holds the marker. A motion moves
   it, and the sound between the markers on each side of it stretches.
   So `fs` `gw` `i` `h` `Esc` puts a late hit on the grid line before it.
-- `=` with a motion or an object on an audio clip puts a warp marker at
-  each slice start in the range, and moves each marker to the nearest
-  grid line. `=ip` quantizes a phrase, and `=ic` the clip. `=` reads the
-  slices at the sensitivity of the clip. `=` keeps its meaning: it puts
-  things on the grid.
+- In the audio clip view, `=` with a motion or an object puts a warp
+  marker at each slice start in the range, and moves each marker to the
+  nearest grid line. `=ip` quantizes a phrase, and `=ie` the whole clip.
+  `=` reads the slices at the sensitivity of the clip. `=` keeps its
+  meaning: it puts the things of the view on the grid. In the arrange
+  view the things are clips, so `=ic` puts the start of the clip on the
+  nearest line, as today.
 - `~` on a held edge stretches the whole sound with the edge.
 
 ### 7.7 In the other views
@@ -412,20 +419,56 @@ members. An operator reads the selection in one of two ways.
 The status line names what the operator takes while it waits:
 `d: the time of 2 parts, 1.50 bars` or `>: 3 clips`.
 
-## 10. The inventory after round 3
+## 10. The waveform: positive and negative
+
+The audio clip view and the clips of the arrange view draw a two-sided
+waveform, as other DAWs do. A line at zero runs through the middle of
+the body. The highest sample of each column goes up from the line, and
+the lowest sample goes down from it. paw keeps both values for each
+block of frames today (`crates/paw-core/src/peaks.rs:27`), so the
+drawing needs no new data.
+
+- **Scale.** The scale is linear, as in REAPER and Live: full scale
+  fills one half of the body. A dB scale is an option.
+  `paw.opt.waveform` is `"bipolar"` (the default) or `"level"`, which
+  draws the level of each column in dB from the bottom, as in round 1.
+- **Quiet sound.** In the audio clip view, `z+` and `z-` make the wave
+  taller and shorter, from ×1 to ×64, and `z=` gives ×1 again. In the
+  arrange view and the piano roll, the same keys make the rows taller,
+  so the keys keep their meaning: a vertical zoom. The status line gives
+  the zoom: `amplitude ×4`. A peak that the zoom cuts shows in amber in
+  the top or the bottom row, so the user sees where the wave is cut.
+- **Glyphs.** The half above the line grows up with the lower blocks
+  `▁▂▃▄▅▆▇█`. The half below grows down with full blocks, and its last
+  cell uses the same lower blocks in reverse video. The block draws the
+  empty part in the color of the background, and the cell background
+  draws the wave. So both halves have eighths of a row. The blocks that
+  start at the top of a cell (U+1FB82 to U+1FB86) are in the block
+  `Symbols for Legacy Computing`, and many terminal fonts do not have
+  them. `▔` and `▀` give only an eighth and a half. Reverse video works
+  in each terminal, and it uses the glyphs that the upper half needs.
+- **The arrange view.** A part of two rows or more draws the two-sided
+  wave. A part of one row draws the level, because a two-sided wave needs
+  a row on each side of the line.
+- **Over the wave.** The band of slices, the cursor block with its bright
+  left edge, the selection and the playhead draw over the wave as
+  before. A cell in reverse video swaps its colors again under the
+  cursor block and the selection, so the wave keeps its shape.
+
+## 11. The inventory after round 3
 
 | Rows | Before (B) | After (round 3) |
 | --- | --- | --- |
-| Rows that are exact | 20 of 40 | 39 of 40 (row 40 is rejected) |
-| Rows with no keys | 13 | 0 |
-| The longest common key sequence | `b` `dic` `j` `P` (5, two undo steps) | `fs` `i` `s` `h` `Esc` (6, one undo step) |
+| Rows that are exact | 16 of 40 (13 more are exact only in part) | 39 of 40 (row 40 is rejected) |
+| Rows with no keys | 10 | 1 (row 40, rejected) |
+| A long common sequence | `b` `dic` `j` `P` (6 presses, two undo steps) | `fs` `i` `s` `h` `Esc` (6 presses, one undo step) |
 
 The keys of a move with the hand are four to six presses: the place to
 hold, `i`, the target, `Esc`. A mouse drag is one gesture, but it needs
 the eye on the snap. The keys land on the target with no look at the
 screen, and `.` repeats them on the next clip.
 
-## 11. Prior art: what earns its keys
+## 12. Prior art: what earns its keys
 
 | Idea | From | Verdict | Reason |
 | --- | --- | --- | --- |
@@ -447,7 +490,7 @@ screen, and `.` repeats them on the next clip.
 | Snap to zero crossings | REAPER, Audacity | rejected | A slice starts where the wave crosses zero (the foot), and each cut has a short fade, so no cut clicks. A move to the next place where the wave crosses zero moves a cut by up to half a period, which is 10 ms at 50 Hz. |
 | Two selections, of time and of items | REAPER | rejected | One selection, read in two ways (part 9). |
 
-## 12. Keys and what they collide with
+## 13. Keys and what they collide with
 
 | Keys | Round 3 meaning | In paw today | Collision |
 | --- | --- | --- | --- |
@@ -463,8 +506,9 @@ screen, and `.` repeats them on the next clip.
 | `:3.2.50`, `:+1/16`, `:+12ms` | typed places | `:5` goes to bar 5 | None. The form grows. |
 | `<Space>.` after a fade | the curve | The adjust panel exists, with no curve | None. A new parameter. |
 | `paw.opt.relativetarget` | numbers on targets | `paw.opt.relativebar` | None. |
+| `z+` `z-` `z=` in the audio clip view | the wave taller, shorter, ×1 | Taller rows in the arrange view, more rows for each key in the piano roll | None. The meaning is the same: a vertical zoom. |
 
-## 13. What changes in the code, and the cost
+## 14. What changes in the code, and the cost
 
 The cost: S is one module and its tests. M is a large module, or several
 modules. Each change follows the changes C1 to C13 of doc-1.
@@ -483,15 +527,16 @@ modules. Each change follows the changes C1 to C13 of doc-1.
 | R10 | `~` in the hand: trim or stretch | R5, R9 | S |
 | R11 | The hand in the audio clip view: the whole sound, the hidden sound dim | the audio clip view of TASK-237.1 | S |
 | R12 | The pages: `grammar.md`, `key-rule.md`, `keys.md`, `arrange-view.md`, `piano-roll.md`, `options.md`, `insert-mode.md` | `docs/reference/` | M |
+| R13 | The two-sided waveform, `z+` `z-` `z=` in the audio clip view, `paw.opt.waveform` | the cells of the waveform in the arrange view and the audio clip view, from the summary of `crates/paw-core/src/peaks.rs` | S |
 
 The order of the work:
 
 - R1, R4 and R6 can go in the core bundle of doc-1 (C1 to C10b).
 - R2, R3, R5 and R7 are a bundle of their own: "targets and the hand".
 - R8 is a ticket of its own.
-- R9 and R10 wait for the warp engine. R11 goes into TASK-237.1.
+- R9 and R10 wait for the warp engine. R11 and R13 go into TASK-237.1.
 
-## 14. Owner questions
+## 15. Owner questions
 
 1. **`i` on a clip holds the whole clip at the point.** In the piano roll,
    `i` holds the start edge of a note. A clip moves more often than it
@@ -507,7 +552,7 @@ The order of the work:
    it changes no other clip by surprise.
 4. **Numbers on the targets, on by default.** Recommendation: yes.
 
-## 15. Risks
+## 16. Risks
 
 - The hand is a new mode in the arrange view. It is the mode that the
   owner approved in the piano roll, so the keys are known.
@@ -522,17 +567,41 @@ The order of the work:
   the curve.
 - The prototype finds the slices on made sounds. The thresholds of doc-1
   still need recorded drums, guitar and voice.
+- A cell in reverse video needs its colors under each class that draws
+  over it: the cursor block, the selection, the hand. A test of the
+  rendered cells keeps them right.
 
-## 16. The prototype
+## 17. The prototype
 
 The prototype is one HTML file with no library:
 `target/prototype/index.html` in the worktree of this branch. The
 sources are in `target/prototype/src`, and `python3 build.py` makes the
 file. Each switch starts on proposal B, and the button "All of proposal
-A" gives the choices of proposal A.
+A" gives the choices of proposal A. The switch "Waveform" gives the
+level view of round 1, and the switch "Numbers on targets" turns the
+numbers off.
 
-The prototype has a song view and the audio clip view. The song view
-has four parts and seven clips. The clips can move, take a new start or
-end, slip, split, fade and stretch, with all the targets of part 6. Part
-3 of the page lists the tasks, and each task gives the keys that it
-expects.
+The song has four parts and eight clips: two drum loops, two guitar
+clips, three voice clips and a snare clip. Two voice clips touch, one
+drum loop starts 42 ms late, and the snare clip starts with a soft drag
+hit. The page lists the tasks below, each with the keys that it expects.
+The tests of the prototype (`node test-logic.js`) drive these keys.
+
+| # | Task, as a mouse user says it | Keys |
+| --- | --- | --- |
+| 1 | Split at the cursor, and see where the cut goes | `\1` `zo` `zo` `l` `S` `zi` `zi` `zi` |
+| 2 | Split at a transient (Tab to Transient) | `\1` `3fs` `S` |
+| 3 | Drag a clip against an edge on another part | `\1` `w` `i` `Fc` `Esc` |
+| 4 | Snap a late clip to the bar line | `\1` `w` `i` `h` `Esc` |
+| 5 | Move a clip a bar and keep its offset | `\1` `w` `W` `i` `W` `Esc` |
+| 6 | Snap a hit inside a clip (snap offset) | `\4` `w` `fs` `i` `h` `Esc` |
+| 7 | Slip the sound in a clip | `\2` `w` `fs` `i` `s` `h` `Esc` |
+| 8 | Trim the start to the note | `\2` `w` `fs` `db` |
+| 9 | Drag an end out to the end of the sound | `\3` `w` `w` `i` `$` `fe` `Esc` |
+| 10 | Move the cut between two takes | `\3` `w` `w` `i` `0` `O` `fs` `Esc` |
+| 11 | Nudge an edge and hear it | `\4` `w` `i` `$` `zi` `zi` `h` `h` `h` `Esc` |
+| 12 | Fade in to the first note, slow curve | `\2` `fs` `\fi` `<Space>.` `+` `+` `Esc` |
+| 13 | Loop from one hit to the next | `\1` `2fs` `gl` `ts` |
+| 14 | Pull a late hit onto the beat with a warp marker | `\1` `w` `zi` `zi` `6fs` `gw` `i` `h` `Esc` |
+| 15 | Type a place, and copy a clip there | `:4.2.50` `Enter` `ma` `\4` `b` `yic` `'a` `P` |
+| 16 | Nudge by a typed amount | `\1` `w` `i` `:+12ms` `Enter` `Esc` |
