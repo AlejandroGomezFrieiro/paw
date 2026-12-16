@@ -96,16 +96,51 @@ test(
   end
 )
 
-test("clip.warp onsets says when a clip has no hits or no hit that is loud enough", function()
+test("a count in the adjust panel multiplies the step of the sensitivity", function()
+  local clip = drum_clip()
+  run_onsets(clip, "clip.warp onsets 0.2")
+  eq(#clip.warp, 4, "the four loud hits at 0.2")
+  keys("<Space>.4+")
+  T.advance_until(function() return #clip.warp == 8 end, "the markers of sensitivity 0.6", 1000)
+  eq(last_message(), "8 warp markers at the hits of " .. clip.name .. " (sensitivity 0.6)", "4+ is 0.4 more")
+  keys("<Esc>")
+end)
+
+test("K on the clip says how many warp markers it has and the sensitivity that placed them", function()
+  local clip = drum_clip()
+  keys("K")
+  eq(T.hover_text():find("warp marker", 1, true), nil, "none to tell before")
+  keys("<Esc>")
+  run_onsets(clip, "clip.warp onsets")
+  keys("K")
+  eq(T.hover_text():find("6 warp markers, from the hits at sensitivity 0.5", 1, true) ~= nil, true, T.hover_text())
+  keys("<Esc>")
+  paw.stretch.warp_add(clip.id, 7.5)
+  keys("K")
+  eq(T.hover_text():find("7 warp markers, from the hits at sensitivity 0.5", 1, true) ~= nil, true, T.hover_text())
+end)
+
+test("clip.warp onsets says when a clip has no hits and when the sensitivity is out of range", function()
   local silent = {}
   for i = 1, RATE * 2 do
     silent[i] = 0
   end
   local clip = drum_clip(T.write_wav(T.scratch .. "/silence.wav", silent))
-  keys(":clip.warp onsets<CR>")
-  T.advance_until(function() return last_message():find("no hits", 1, true) end, "the message", 2000)
-  eq(last_message(), clip.name .. " has no hits to put markers at", "a silent clip")
+  local rows = {
+    { line = "clip.warp onsets", says = clip.name .. " has no hits to put markers at" },
+    { line = "clip.warp onsets 3", says = "the sensitivity goes from 0 to 1, not 3" },
+  }
+  for _, row in ipairs(rows) do
+    keys(":" .. row.line .. "<CR>")
+    T.advance_until(function() return last_message() == row.says end, row.says, 2000)
+  end
   eq(#(clip.warp or {}), 0, "no marker")
-  keys(":clip.warp onsets 3<CR>")
-  eq(last_message(), "the sensitivity goes from 0 to 1, not 3", "a sensitivity out of range")
+end)
+
+test("a second clip.warp onsets adds no marker and says that the hits have markers", function()
+  local clip = drum_clip()
+  run_onsets(clip, "clip.warp onsets")
+  keys(":clip.warp onsets<CR>")
+  eq(last_message(), "the hits of " .. clip.name .. " have warp markers already", "the message")
+  eq(#clip.warp, 6, "the markers stay")
 end)

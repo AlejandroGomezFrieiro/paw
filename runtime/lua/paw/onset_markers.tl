@@ -9,6 +9,7 @@
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local messages = require("paw.messages")
+local util = require("paw.util")
 local timers = require("paw.timers")
 local type types = require("paw.types")
 
@@ -32,6 +33,7 @@ end
 local record M
   --- The default sensitivity.
   DEFAULT: number
+  describe: function(clip: types.Clip): string
   from_to: function(clip: types.Clip, file_at: function(types.Clip, number): number): number, number
   kept: function(clip: types.Clip, file_at: function(types.Clip, number): number): types.OnsetMeasurement
   measure: function(clip: types.Clip, file_at: function(types.Clip, number): number, done: function())
@@ -130,7 +132,23 @@ function M.place(
   for _, beat in ipairs(beats) do
     api.clip_warp_add(clip.id, beat)
   end
-  return #(api.clip_get(clip.id).warp or {}) - before
+  local after = api.clip_get(clip.id)
+  if #(after.warp or {}) > before then
+    api.clip_set(clip.id, {meta = util.merge(after.meta or {}, {warp_onsets = sensitivity})})
+  end
+  return #(after.warp or {}) - before
+end
+
+--- The line of `K` about the warp markers of a clip: how many, and the
+--- sensitivity of `:clip.warp onsets` when it placed them. Nil for none.
+function M.describe(clip: types.Clip): string
+  local count = #(clip.warp or {})
+  if count == 0 then
+    return nil
+  end
+  local sensitivity = clip.meta and clip.meta.warp_onsets
+  local made = sensitivity is number and string.format(", from the hits at sensitivity %g", sensitivity) or ""
+  return string.format("%d warp marker%s%s", count, count == 1 and "" or "s", made)
 end
 
 return M

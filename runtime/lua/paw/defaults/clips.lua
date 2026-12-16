@@ -983,10 +983,7 @@ local function warp_onsets(clip, ctx)
     return paw.notify(clip.name .. " has no hits to put markers at", "warn")
   elseif count == 0 then
     paw.commands.not_adjustable()
-    return paw.notify(
-      string.format("no hit of %s is loud enough at sensitivity %g: a higher one finds more", clip.name, sensitivity),
-      "warn"
-    )
+    return paw.notify("the hits of " .. clip.name .. " have warp markers already", "warn")
   end
   paw.commands.about(string.format("%d warp markers", count))
   paw.notify(string.format("%d warp markers at the hits of %s (sensitivity %g)", count, clip.name, sensitivity))
