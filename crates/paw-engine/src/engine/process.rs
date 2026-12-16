@@ -75,6 +75,7 @@ impl Engine {
         self.publish_transport();
         self.play_preview(&mut left[..total], &mut right[..total]);
         self.feed_monitor(&left[..total], &right[..total]);
+        self.wake_midi_out();
         let ns = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
         self.shared.blocks.record(ns, total);
         self.shared.processed.fetch_add(1, Relaxed);
@@ -195,6 +196,14 @@ impl Engine {
             clock.beat_after(cut.n)
         };
         cut
+    }
+
+    /// Wake the thread that sends MIDI out when this callback left
+    /// messages for it.
+    fn wake_midi_out(&self) {
+        if self.midi_out.as_deref().is_some_and(|out| out.slots() < out.buffer().capacity()) {
+            crate::midi_out::wake_sender();
+        }
     }
 
     /// When the block that starts `done` frames into this callback is

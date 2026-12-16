@@ -25,6 +25,7 @@ pub mod local_time;
 pub mod midi;
 pub mod midi_filter;
 pub mod midi_out;
+mod midi_thread;
 pub mod pool;
 pub mod priority;
 pub mod preview;
