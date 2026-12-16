@@ -57,7 +57,7 @@ fn length_of(sub: &Project) -> f64 {
     if end <= 0.0 {
         return map.bar_start(EMPTY_BARS);
     }
-    let bar = map.bar_of(end - 1e-9) + 1;
+    let bar = map.bar_of(end - paw_types::tempo::EPS) + 1;
     map.bar_start(bar)
 }
 

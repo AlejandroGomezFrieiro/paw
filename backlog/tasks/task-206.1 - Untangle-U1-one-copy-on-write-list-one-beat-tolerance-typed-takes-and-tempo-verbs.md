@@ -3,10 +3,10 @@ id: TASK-206.1
 title: >-
   Untangle U1: one copy-on-write list, one beat tolerance, typed takes and tempo
   verbs
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T15:05:00Z'
+updated_date: '2026-12-16T16:33:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,9 +27,9 @@ Part U1 of the untangle run. The decision log and the area lists are in .orchest
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
-- [ ] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
-- [ ] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
+- [x] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
+- [x] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -48,4 +48,6 @@ Part U1 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed 2026-12-16: Runs<T, RUN> is the one copy-on-write list (Clips alias, Notes wrapper without DerefMut); one beat tolerance paw_types::tempo::EPS plus NEAR for text beats; two bugs fixed with tests (tempo_set/remove tolerance mismatch; the mcp meter dropped signature changes past 31). No contract change. The bars.rs copy in paw-core goes to U5. Flake check and merge queued after 227.1.
+
+Merged (af09111). Flake check passed.
 <!-- SECTION:NOTES:END -->

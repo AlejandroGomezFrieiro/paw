@@ -7,12 +7,10 @@
 //! pieces. The run is found from the clips as they are now, so a trim, a
 //! delete, a move or a paste needs no step that sets it again.
 
+use paw_types::tempo::EPS;
 use rustc_hash::FxHashMap;
 
 use super::{Clip, Clips, Id};
-
-/// Beats under which an end and a start count as the same beat.
-const SAME_BEAT: f64 = 1e-9;
 
 /// For each MIDI piece of a comp in `clips` that a note can play past:
 /// the beat on the timeline where its run of joined pieces ends. A clip
@@ -30,9 +28,9 @@ pub fn reach(clips: &Clips) -> FxHashMap<Id, f64> {
         let mut run_end = f64::NEG_INFINITY;
         for (i, piece) in pieces.iter().enumerate().rev() {
             let end = piece.start + piece.length;
-            let joined = pieces.get(i + 1).is_some_and(|next| (next.start - end).abs() < SAME_BEAT);
+            let joined = pieces.get(i + 1).is_some_and(|next| (next.start - end).abs() < EPS);
             run_end = if joined { run_end.max(end) } else { end };
-            if run_end > end + SAME_BEAT {
+            if run_end > end + EPS {
                 out.insert(piece.id, run_end);
             }
         }

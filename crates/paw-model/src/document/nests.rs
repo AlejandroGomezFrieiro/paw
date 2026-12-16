@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use paw_types::tempo::EPS;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -220,7 +221,7 @@ fn same_instance(a: &Clip, b: &Clip) -> bool {
         ClipContent::Nest { offset, .. } => *offset,
         _ => 0.0,
     };
-    (a.start - b.start).abs() < 1e-9 && (a.length - b.length).abs() < 1e-9 && (offset(a) - offset(b)).abs() < 1e-9
+    (a.start - b.start).abs() < EPS && (a.length - b.length).abs() < EPS && (offset(a) - offset(b)).abs() < EPS
 }
 
 impl Document {

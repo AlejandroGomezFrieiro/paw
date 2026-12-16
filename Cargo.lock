@@ -3474,7 +3474,6 @@ name = "paw-mcp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "arrayvec",
  "base64",
  "clap",
  "hound",

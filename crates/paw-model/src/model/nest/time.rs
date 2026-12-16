@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use paw_types::{SigPoint, TempoMap, TempoPoint};
+use paw_types::{SigPoint, TempoMap, TempoPoint, tempo::EPS};
 
 use super::{Nest, NestMeter, NestTempo};
 use crate::model::{Clip, ClipContent, Control, Id, Lane, Note, Notes};
@@ -168,7 +168,7 @@ impl Timing {
         if end <= first {
             return None;
         }
-        let cut = first - start > 1e-9;
+        let cut = first - start > EPS;
         let mut copy = Clip {
             id,
             start: first,
@@ -179,7 +179,7 @@ impl Timing {
             ClipContent::Midi { notes, controls } => {
                 let inside = |beat: f64| {
                     let song = at(beat);
-                    (song >= first - 1e-9 && song < end).then_some(song - first)
+                    (song >= first - EPS && song < end).then_some(song - first)
                 };
                 let notes: Notes = played_notes(clip, notes)
                     .filter_map(|n| {
