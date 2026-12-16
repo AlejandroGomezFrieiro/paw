@@ -123,6 +123,7 @@ pub(crate) fn project_header(p: &Value, meter: &Meter) -> String {
         Some(path) => format!("file {path}"),
         None => "never saved".into(),
     };
+    let (sig_num, sig_den) = meter.first_signature();
     format!(
         "Project \"{}\" ({file}{}) · {} BPM · {}/{}{} · length {}",
         s(&p["name"]),
@@ -132,8 +133,8 @@ pub(crate) fn project_header(p: &Value, meter: &Meter) -> String {
             ""
         },
         num(f(&p["tempo"])),
-        meter.num,
-        meter.den,
+        sig_num,
+        sig_den,
         p["key"]
             .as_str()
             .map(|key| format!(" · key {key}"))

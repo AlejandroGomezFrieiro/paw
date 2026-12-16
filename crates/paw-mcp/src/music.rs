@@ -3,37 +3,20 @@
 //! into the kernel's units (MIDI note numbers, beats) before it is sent.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use anyhow::{Context, Result, bail};
-use arrayvec::ArrayVec;
 use paw_types::pitch;
+use paw_types::{SigPoint, TempoMap};
 use serde_json::{Value, json};
-
-/// Signature changes a [`Meter`] keeps after the first; later ones are
-/// left out of `bar.beat` positions.
-const MAX_CHANGES: usize = 31;
 
 /// The project's time signatures, which `bar.beat` positions depend on: the
 /// one at the start, and where it changes along the song (each change
-/// starting a bar, as paw's tempo map has them).
-#[derive(Clone, Debug, PartialEq)]
+/// starting a bar). Bars and beats come from paw's own tempo map.
+#[derive(Clone, Debug)]
 pub(crate) struct Meter {
-    pub num: u32,
-    pub den: u32,
-    changes: ArrayVec<Change, MAX_CHANGES>,
-}
-
-/// One signature change: where it is, the signature and the bar it starts.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Change {
-    beat: f64,
-    num: u32,
-    den: u32,
-    /// Index of the bar the change starts.
-    bar: i64,
+    map: TempoMap,
 }
 
 impl Default for Meter {
@@ -42,99 +25,52 @@ impl Default for Meter {
     }
 }
 
+/// A count of a signature from the project, at least 1.
+fn sig_part(value: &Value) -> u32 {
+    value.as_u64().map_or(4, |n| u32::try_from(n).unwrap_or(u32::MAX)).max(1)
+}
+
 impl Meter {
     pub(crate) fn new(num: u32, den: u32) -> Self {
-        Self {
-            num: num.max(1),
-            den: den.max(1),
-            changes: ArrayVec::new(),
-        }
+        Self { map: TempoMap::constant(120.0, num, den) }
     }
 
     pub(crate) fn from_project(project: &Value) -> Self {
-        let mut meter = Self::new(
-            project["sig_num"].as_u64().unwrap_or(4) as u32,
-            project["sig_den"].as_u64().unwrap_or(4) as u32,
-        );
-        if let Some(list) = project["sig_changes"].as_array() {
-            for c in list {
-                let (beat, num, den) = (
-                    c["beat"].as_f64().unwrap_or(0.0),
-                    c["num"].as_u64().unwrap_or(4).max(1) as u32,
-                    c["den"].as_u64().unwrap_or(4).max(1) as u32,
-                );
-                meter.add(beat, num, den);
-            }
-        }
-        meter
-    }
-
-    /// A signature change starting a bar at `beat`, after those added before.
-    pub(crate) fn add(&mut self, beat: f64, num: u32, den: u32) {
-        if self.changes.is_full() {
-            return;
-        }
-        let (start, sig_num, sig_den, bar) = self.segment_at_beat(beat);
-        let len = sig_num as f64 * 4.0 / sig_den as f64;
-        let bars = ((beat - start) / len - 1e-9).ceil().max(1.0) as i64;
-        self.changes.push(Change {
-            beat,
-            num: num.max(1),
-            den: den.max(1),
-            bar: bar + bars,
+        let first = SigPoint { beat: 0.0, num: sig_part(&project["sig_num"]), den: sig_part(&project["sig_den"]) };
+        let changes = project["sig_changes"].as_array().into_iter().flatten().map(|c| SigPoint {
+            beat: c["beat"].as_f64().unwrap_or(0.0),
+            num: sig_part(&c["num"]),
+            den: sig_part(&c["den"]),
         });
+        let sigs: Vec<SigPoint> = std::iter::once(first).chain(changes).collect();
+        Self { map: TempoMap::new(&[], &sigs) }
     }
 
-    /// The stretch of one signature a beat is in: (start, num, den, first bar).
-    fn segment_at_beat(&self, beat: f64) -> (f64, u32, u32, i64) {
-        let mut seg = (0.0, self.num, self.den, 0);
-        for c in &self.changes {
-            if c.beat <= beat + 1e-9 {
-                seg = (c.beat, c.num, c.den, c.bar);
-            }
-        }
-        seg
-    }
-
-    fn segment_at_bar(&self, bar: i64) -> (f64, u32, u32, i64) {
-        let mut seg = (0.0, self.num, self.den, 0);
-        for c in &self.changes {
-            if c.bar <= bar {
-                seg = (c.beat, c.num, c.den, c.bar);
-            }
-        }
-        seg
+    /// The signature at the start of the song.
+    pub(crate) fn first_signature(&self) -> (u32, u32) {
+        self.map.bar_signature(0)
     }
 
     /// Where bar `bar` (counting from 0) starts, and its signature.
     pub(crate) fn bar_start(&self, bar: i64) -> (f64, u32, u32) {
-        let (start, num, den, first) = self.segment_at_bar(bar);
-        (
-            start + (bar - first) as f64 * num as f64 * 4.0 / den as f64,
-            num,
-            den,
-        )
+        let (num, den) = self.map.bar_signature(bar);
+        (self.map.bar_start(bar), num, den)
     }
 
     /// Length of a bar in beats (quarter notes): the first bar's.
     pub(crate) fn bar(&self) -> f64 {
-        self.num as f64 * 4.0 / self.den as f64
+        let (num, den) = self.first_signature();
+        f64::from(num) * 4.0 / f64::from(den)
     }
 
     /// `bar.beat.hundredths`, counting from 1, as paw shows positions.
     pub(crate) fn format(&self, beats: f64) -> String {
-        let (start, num, den, first) = self.segment_at_beat(beats);
-        let len = num as f64 * 4.0 / den as f64;
-        let unit = 4.0 / den as f64;
-        let whole = ((beats - start) / len + 1e-9).floor();
-        let bar = (first as f64 + whole).max(0.0);
-        let in_bar = beats - start - whole * len;
-        let beat = (in_bar / unit + 1e-9).floor();
-        let part = (((in_bar / unit - beat) * 100.0).round() as i64).min(99);
+        let (bar, beat, fraction) = self.map.bbt(beats);
+        let part = ((fraction * 100.0).round() as i64).min(99);
         if part == 0 {
-            format!("{}.{}", bar as i64 + 1, beat as i64 + 1)
+            format!("{}.{}", bar.max(0) + 1, beat + 1)
         } else {
-            format!("{}.{}.{:02}", bar as i64 + 1, beat as i64 + 1, part)
+            format!("{}.{}.{:02}", bar.max(0) + 1, beat + 1, part)
         }
     }
 }
@@ -159,8 +95,10 @@ pub(crate) fn num(value: f64) -> String {
 pub(crate) fn position(value: &Value, meter: &Meter, what: &str) -> Result<f64> {
     let beats = match value {
         Value::Number(n) => n.as_f64().context("not a number")?,
-        Value::String(text) => parse_position(text.trim(), meter)
-            .with_context(|| format!("bad {what} `{text}`: use beats as a JSON number (4.5), or a string counting bars and beats from 1: \"3.1\", \"3:1\", \"2.3.50\" or \"bar 3 beat 1\", with the beat inside the bar ({}/{})", meter.num, meter.den))?,
+        Value::String(text) => parse_position(text.trim(), meter).with_context(|| {
+            let (num, den) = meter.first_signature();
+            format!("bad {what} `{text}`: use beats as a JSON number (4.5), or a string counting bars and beats from 1: \"3.1\", \"3:1\", \"2.3.50\" or \"bar 3 beat 1\", with the beat inside the bar ({num}/{den})")
+        })?,
         _ => bail!("{what} must be a number of beats or a \"bar.beat\" string"),
     };
     if !beats.is_finite() || beats < 0.0 {
@@ -449,8 +387,7 @@ mod tests {
         assert!(position(&json!("0.1"), &m, "p").is_err());
         assert!(position(&json!("2.5"), &m, "p").is_err());
         let six8 = Meter::new(6, 8);
-        let mut changing = Meter::default();
-        changing.add(32.0, 6, 8);
+        let changing = Meter::from_project(&json!({ "sig_num": 4, "sig_den": 4, "sig_changes": [{ "beat": 32.0, "num": 6, "den": 8 }] }));
         assert_eq!(position(&json!("9.4"), &changing, "p").unwrap(), 33.5);
         assert_eq!(position(&json!("10"), &changing, "p").unwrap(), 35.0);
         assert_eq!(changing.format(33.5), "9.4");
@@ -465,6 +402,14 @@ mod tests {
         assert_eq!(m.format(0.0), "1.1");
         assert_eq!(num(0.5), "0.5");
         assert_eq!(num(4.0), "4");
+    }
+
+    #[test]
+    fn bars_after_many_signature_changes_count_each_change() {
+        let changes: Vec<Value> = (1..=41).map(|bar| json!({ "beat": f64::from(bar) * 4.0, "num": 4 + bar % 2, "den": 4 })).collect();
+        let meter = Meter::from_project(&json!({ "sig_num": 4, "sig_den": 4, "sig_changes": changes }));
+        assert_eq!(meter.format(164.0), "42.1", "the 41st change starts bar 42");
+        assert_eq!(position(&json!("42.5"), &meter, "p").unwrap(), 168.0, "bar 42 is in 5/4");
     }
 
     #[test]
