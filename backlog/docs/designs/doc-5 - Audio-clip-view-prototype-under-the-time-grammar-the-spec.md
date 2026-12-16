@@ -1,9 +1,11 @@
 ---
-id: doc-2
+id: doc-5
 title: 'Audio clip view prototype under the time grammar: the spec'
 type: specification
 created_date: '2026-12-16T08:12:00Z'
 ---
+
+Superseded by architecture/decisions/0188 (2026-12-16). The owner picked proposal B and its round 3. This page stays as the record of proposal A.
 # Audio clip view prototype under the time grammar: the spec
 
 Status: a spec for the orchestrator to build. Internal text

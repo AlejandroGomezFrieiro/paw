@@ -1,9 +1,11 @@
 ---
-id: doc-1
+id: doc-4
 title: 'The time grammar: the second proposal'
 type: specification
 created_date: '2026-12-16T08:12:00Z'
 ---
+
+Superseded by architecture/decisions/0188 (2026-12-16). The owner picked proposal B and its round 3. This page stays as the record of proposal A.
 # The time grammar: the second proposal
 
 Status: design, for the owner. No product code. Internal text
