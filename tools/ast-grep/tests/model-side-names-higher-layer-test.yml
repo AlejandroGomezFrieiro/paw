@@ -1,0 +1,35 @@
+id: model-side-names-higher-layer
+valid:
+  - |
+    use crate::model::{AudioEdit, Id};
+  - |
+    use crate::{model::Id, clipfile::key_name};
+  - |
+    fn f() -> String { crate::model::OLDER_FILE_FIX.to_string() }
+  - |
+    struct S { kind: crate::events::Mode }
+  - |
+    use paw_types::played::{MidiEv, Switches};
+  - |
+    fn f() { bail!("{}: {}", crate::model::OLDER_FILE_FIX, x::session::y); }
+  - |
+    use super::History;
+invalid:
+  - |
+    use crate::session::ClipJobKind;
+  - |
+    struct S { mode: crate::keymap::Mode }
+  - |
+    struct S { levels: Vec<crate::view_state::ScopeLevel> }
+  - |
+    use crate::props::config;
+  - |
+    fn f() { bail!("{}", crate::session::folder::older::WHAT_TO_DO); }
+  - |
+    use crate::{model::Id, clock::Clock};
+  - |
+    use crate::*;
+  - |
+    use paw_engine::{ClipSet, MidiEv};
+  - |
+    fn f(db: f64) -> f32 { paw_engine::db_to_gain(db) }

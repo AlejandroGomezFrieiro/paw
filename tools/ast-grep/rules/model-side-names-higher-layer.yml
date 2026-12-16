@@ -1,0 +1,54 @@
+id: model-side-names-higher-layer
+language: Rust
+severity: error
+message: The undo history, the edit list, the attribute map, the clip file and the events go into the model's crate with it. They name only the model and each other, and not paw_engine. Move the type down into the model or paw-types.
+files:
+  - crates/paw-core/src/history.rs
+  - crates/paw-core/src/history/**/*.rs
+  - crates/paw-core/src/edits.rs
+  - crates/paw-core/src/attr_map.rs
+  - crates/paw-core/src/attr_map/**/*.rs
+  - crates/paw-core/src/clipfile.rs
+  - crates/paw-core/src/clipfile/**/*.rs
+  - crates/paw-core/src/events.rs
+rule:
+  any:
+    - any:
+        - kind: scoped_identifier
+        - kind: scoped_type_identifier
+      has:
+        field: path
+        kind: crate
+      not:
+        has:
+          field: name
+          regex: ^(model|history|edits|attr_map|clipfile|events)$
+    - kind: use_list
+      inside:
+        kind: scoped_use_list
+        has:
+          field: path
+          kind: crate
+      has:
+        any:
+          - kind: identifier
+          - kind: scoped_identifier
+          - kind: scoped_use_list
+          - kind: use_as_clause
+          - kind: use_wildcard
+        not:
+          regex: ^(model|history|edits|attr_map|clipfile|events)\b
+    - kind: use_wildcard
+      has:
+        kind: crate
+    - kind: identifier
+      regex: ^paw_engine$
+    - kind: identifier
+      inside:
+        kind: token_tree
+      not:
+        regex: ^(model|history|edits|attr_map|clipfile|events)$
+      follows:
+        regex: ^::$
+        follows:
+          kind: crate

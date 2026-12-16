@@ -10,32 +10,29 @@
 //! clip does (`stretched.rs`), and kept in the disk store when it is large.
 //! The version is made again from the file and the list when it is not
 //! there, so deleting the store loses nothing.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-use paw_engine::AudioData;
-
 use crate::model::AudioEdit;
 
-/// The sound with the edits made, in order. The length stays the same.
-pub(crate) fn apply(data: &AudioData, edits: &[AudioEdit]) -> AudioData {
-    let rate = data.sample_rate as f64;
-    let mut channels = [data.channels[0].to_vec(), data.channels[1].to_vec()];
+/// Make the edits in `channels`, a sound at `sample_rate`, in order. The
+/// length stays the same.
+pub(crate) fn apply(sample_rate: u32, channels: &mut [Vec<f32>; 2], edits: &[AudioEdit]) {
+    let rate = f64::from(sample_rate);
     let frames = channels[0].len();
     let at = |seconds: f64| ((seconds * rate).round().max(0.0) as usize).min(frames);
     for edit in edits {
         match edit {
             AudioEdit::Reverse => {
-                for channel in &mut channels {
+                for channel in channels.iter_mut() {
                     channel.reverse();
                 }
             }
             AudioEdit::Gain { from, to, db } => {
-                let factor = paw_engine::db_to_gain(*db);
-                for channel in &mut channels {
+                let factor = paw_types::gain::db_to_gain(*db);
+                for channel in channels.iter_mut() {
                     for s in &mut channel[at(*from)..at(*to)] {
                         *s *= factor;
                     }
@@ -54,11 +51,6 @@ pub(crate) fn apply(data: &AudioData, edits: &[AudioEdit]) -> AudioData {
             }
         }
     }
-    let [left, right] = channels;
-    AudioData {
-        sample_rate: data.sample_rate,
-        channels: [left.into(), right.into()],
-    }
 }
 
 /// A short text that tells one list from another, for the name a version
@@ -71,28 +63,31 @@ pub(crate) fn text(edits: &[AudioEdit]) -> String {
 mod tests {
     use super::*;
 
-    fn sound(n: usize) -> AudioData {
+    fn sound(n: usize) -> [Vec<f32>; 2] {
         let left: Vec<f32> = (0..n).map(|i| i as f32 / n as f32).collect();
         let right: Vec<f32> = left.iter().map(|s| -s).collect();
-        AudioData { sample_rate: 10, channels: [left.into(), right.into()] }
+        [left, right]
     }
 
     #[test]
     fn edits_are_made_in_order_and_keep_the_length() {
-        let data = sound(10);
-        let out = apply(
-            &data,
+        let mut out = sound(10);
+        apply(
+            10,
+            &mut out,
             &[
                 AudioEdit::Reverse,
                 AudioEdit::Gain { from: 0.0, to: 0.2, db: -120.0 },
                 AudioEdit::Pencil { at: 0.5, channel: Some(1), values: vec![0.25, 0.5] },
             ],
         );
-        assert_eq!(out.frames(), 10);
-        assert!(out.channels[0][0].abs() < 1e-5, "the gain after the reverse silences its start");
-        assert_eq!(out.channels[0][2], 0.7, "reversed");
-        assert_eq!(&out.channels[1][5..7], &[0.25, 0.5], "drawn in the right channel");
-        assert_eq!(out.channels[0][5], 0.4, "and not in the left");
-        assert_eq!(apply(&out, &[]).channels[0][..], out.channels[0][..], "no edits, the same sound");
+        assert_eq!(out[0].len(), 10);
+        assert!(out[0][0].abs() < 1e-5, "the gain after the reverse silences its start");
+        assert_eq!(out[0][2], 0.7, "reversed");
+        assert_eq!(&out[1][5..7], &[0.25, 0.5], "drawn in the right channel");
+        assert_eq!(out[0][5], 0.4, "and not in the left");
+        let mut same = out.clone();
+        apply(10, &mut same, &[]);
+        assert_eq!(same, out, "no edits, the same sound");
     }
 }

@@ -64,7 +64,7 @@ impl Session {
         self.doc.undo.history.set_current_snapshot(self.doc.undo.checkpoint.clone());
         let fresh = Project::default();
         let limits = (self.doc.undo.history.limit(), self.doc.undo.history.byte_limit());
-        let history = std::mem::replace(&mut self.doc.undo.history, new_history(fresh.clone(), history::now(), limits));
+        let history = std::mem::replace(&mut self.doc.undo.history, new_history(fresh.clone(), crate::clock::unix_seconds(), limits));
         self.opened.shelf = Some(Shelf {
             project: self.doc.project.clone(),
             history,
@@ -144,7 +144,7 @@ impl Session {
         self.files_there.forget();
         self.doc.undo.checkpoint = self.doc.project.clone();
         if touched.is_none() {
-            self.doc.undo.history.reset(self.doc.project.clone(), history::now());
+            self.doc.undo.history.reset(self.doc.project.clone(), crate::clock::unix_seconds());
             // Its states from an undo file went with it.
             self.undo_file_swap(Default::default());
         }

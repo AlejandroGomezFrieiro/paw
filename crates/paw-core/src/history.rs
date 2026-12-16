@@ -26,7 +26,6 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::collections::BTreeMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) type StateId = u64;
 
@@ -35,13 +34,6 @@ const HEAVY: usize = 64 << 10;
 /// A heavy state whose parent was dropped is weighed again after this many
 /// such steps; until then its weight is reckoned from those dropped.
 const RECKON: u32 = 32;
-
-/// Seconds since the Unix epoch, as a state's time.
-pub(crate) fn now() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64())
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct State<T> {

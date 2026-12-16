@@ -668,7 +668,7 @@ pub fn decode(bytes: &[u8]) -> Result<Clip> {
         }
     }
     if reader.older_lyric {
-        bail!("an older paw saved the clip file, with a lyric in the text of a note: {}", crate::session::folder::older::WHAT_TO_DO);
+        bail!("an older paw saved the clip file, with a lyric in the text of a note: {}", crate::model::OLDER_FILE_FIX);
     }
     let clip = reader.finish();
     // A file from elsewhere can put a note at any tick: paw takes only the

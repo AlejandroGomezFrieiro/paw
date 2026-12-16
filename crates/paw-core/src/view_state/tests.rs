@@ -1,6 +1,6 @@
 use super::*;
 use super::folds::Fold;
-use super::scope::ScopeKind;
+use super::ScopeKind;
 
 const BEAT: i64 = TPQ as i64;
 

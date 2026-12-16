@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, bail};
-use paw_engine::{ClipSet, MidiEv, Switch};
+use paw_types::played::{self, MidiEv, Switch, Switches};
 use paw_types::{Attr, Ctl, EventKind, TempoMap};
 
 use crate::model::attr_map::{Art, AttrMap, SendWhen};
@@ -320,7 +320,7 @@ impl Plan {
                     });
                     events.push(EventKind::NoteOff { key, ch });
                 }
-                Out::Event(kind) => events.push(on_channel(kind, ch)),
+                Out::Event(kind) => events.push(kind.on_channel(Some(ch))),
             }
         }
         (events, art.channel, art.attr)
@@ -336,22 +336,18 @@ impl Plan {
     }
 }
 
-fn on_channel(kind: EventKind, ch: u8) -> EventKind {
-    paw_engine::midi_out::on_channel(kind, Some(ch))
-}
-
-/// Put what a part's map sends into its sorted events: before each note
-/// whose articulation is not the one before it (or every note), the
+/// Put what a part's map sends into its sorted events `midi`: before each
+/// note whose articulation is not the one before it (or every note), the
 /// articulation's events on the note's beat, ahead of it; the note on its
 /// articulation's channel; the attribute kept or dropped. Every change is
-/// listed in `set.switches` for chasing. A note whose articulation has a
+/// listed in `switches` for chasing. A note whose articulation has a
 /// delay is moved by it, its events with it and its end too, by `tempo`;
 /// one moved before where playback starts is started there as a held note
 /// is, as early as it can be.
 #[expect(clippy::too_many_lines, reason = "a sequence of steps in one place; the split into named steps is open work")]
-pub(crate) fn downgrade(set: &mut ClipSet, plan: &Plan, tempo: &TempoMap) {
-    let midi = std::mem::take(&mut set.midi);
-    let mut out = Vec::with_capacity(midi.len() + midi.len() / 2);
+pub(crate) fn downgrade(midi: &mut Vec<MidiEv>, switches: &mut Switches, plan: &Plan, tempo: &TempoMap) {
+    let given = std::mem::take(midi);
+    let mut out = Vec::with_capacity(given.len() + given.len() / 2);
     // The articulation in force, and the keyswitches it holds down.
     let mut current: Option<usize> = None;
     let mut held: Vec<(u8, u8)> = Vec::new();
@@ -367,7 +363,7 @@ pub(crate) fn downgrade(set: &mut ClipSet, plan: &Plan, tempo: &TempoMap) {
     };
     let mut controllers = [f64::NAN; 128];
     let mut last_beat = 0.0f64;
-    for ev in midi {
+    for ev in given {
         let beat = ev.beat;
         last_beat = last_beat.max(beat);
         let push = |out: &mut Vec<MidiEv>, kind| out.push(MidiEv { beat, kind });
@@ -385,7 +381,7 @@ pub(crate) fn downgrade(set: &mut ClipSet, plan: &Plan, tempo: &TempoMap) {
                     for (key, ch) in held.drain(..) {
                         push(&mut out, EventKind::NoteOff { key, ch });
                     }
-                    let first = set.switch_events.len();
+                    let first = switches.events.len();
                     for o in &art.outs {
                         let kind = match *o {
                             Out::Strike { key, vel } | Out::Hold { key, vel } => {
@@ -396,10 +392,10 @@ pub(crate) fn downgrade(set: &mut ClipSet, plan: &Plan, tempo: &TempoMap) {
                                     attr: Attr::NONE,
                                 }
                             }
-                            Out::Event(kind) => on_channel(kind, ch),
+                            Out::Event(kind) => kind.on_channel(Some(ch)),
                         };
                         push(&mut out, kind);
-                        set.switch_events.push(kind);
+                        switches.events.push(kind);
                         match *o {
                             Out::Strike { key, .. } => out.push(MidiEv {
                                 beat: beat + STRIKE,
@@ -419,8 +415,8 @@ pub(crate) fn downgrade(set: &mut ClipSet, plan: &Plan, tempo: &TempoMap) {
                         }
                     }
                     if current != Some(i) {
-                        let events = first..set.switch_events.len();
-                        set.switches.push(Switch { beat, events });
+                        let events = first..switches.events.len();
+                        switches.list.push(Switch { beat, events });
                     }
                     current = Some(i);
                 }
@@ -483,10 +479,10 @@ pub(crate) fn downgrade(set: &mut ClipSet, plan: &Plan, tempo: &TempoMap) {
             kind: EventKind::NoteOff { key, ch },
         });
     }
-    set.midi = out;
-    set.finish();
+    played::sort(&mut out);
+    *midi = out;
     // Moved notes may have moved their switches past one another.
-    set.switches.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    switches.list.sort_by(|a, b| a.beat.total_cmp(&b.beat));
 }
 
 /// The map of a part from JSON data, as the tests write it: nothing for
@@ -527,8 +523,22 @@ mod tests {
         assert_eq!(serde_json::to_value(&off).unwrap()["attribute"], false);
     }
 
-    fn note(set: &mut ClipSet, beat: f64, key: u8, attr: Attr) {
-        set.push_note_attr(beat, beat + 0.5, key, 0.8, attr);
+    /// The events of a part and its switches, as the sync gives them.
+    #[derive(Default)]
+    struct Set {
+        midi: Vec<MidiEv>,
+        switches: Switches,
+    }
+
+    fn note(set: &mut Set, beat: f64, key: u8, attr: Attr) {
+        let on = EventKind::NoteOn { key, vel: 0.8, ch: 0, attr };
+        set.midi.push(MidiEv { beat, kind: on });
+        set.midi.push(MidiEv { beat: beat + 0.5, kind: EventKind::NoteOff { key, ch: 0 } });
+    }
+
+    fn play(set: &mut Set, plan: &Plan, tempo: &TempoMap) {
+        played::sort(&mut set.midi);
+        downgrade(&mut set.midi, &mut set.switches, plan, tempo);
     }
 
     fn m2(kind: u8, subclass: u16) -> Attr {
@@ -539,7 +549,7 @@ mod tests {
     }
 
     /// The events as short words, in order.
-    fn words(set: &ClipSet) -> Vec<String> {
+    fn words(set: &Set) -> Vec<String> {
         let beat = |b: f64| (b * 1e6).round() / 1e6;
         set.midi
             .iter()
@@ -591,7 +601,7 @@ mod tests {
             "default": "ks=C1",
             "arts": { "11.0": { "out": "ks=D1" }, "11.A": "ks=E1" },
         }));
-        let mut set = ClipSet::default();
+        let mut set = Set::default();
         note(&mut set, 0.0, 60, Attr::NONE);
         note(&mut set, 1.0, 62, Attr::NONE);
         note(&mut set, 2.0, 64, m2(0x11, 0));
@@ -599,8 +609,7 @@ mod tests {
         // Staccatissimo is not mapped: subclass 0 of its classification plays.
         note(&mut set, 4.0, 67, m2(0x11, 4));
         note(&mut set, 5.0, 69, m2(0x11, 0xA));
-        set.finish();
-        downgrade(&mut set, &plan, &TempoMap::constant(120.0, 4, 4));
+        play(&mut set, &plan, &TempoMap::constant(120.0, 4, 4));
         let on: Vec<String> = words(&set)
             .into_iter()
             .filter(|w| w.contains(" on"))
@@ -613,15 +622,15 @@ mod tests {
             ]
         );
         assert_eq!(
-            set.switches.iter().map(|s| s.beat).collect::<Vec<_>>(),
+            set.switches.list.iter().map(|s| s.beat).collect::<Vec<_>>(),
             [0.0, 2.0, 5.0]
         );
-        assert_eq!(set.switch_before(4.5).len(), 1);
+        assert_eq!(set.switches.before(4.5).len(), 1);
         assert!(matches!(
-            set.switch_before(4.5)[0],
+            set.switches.before(4.5)[0],
             EventKind::NoteOn { key: 26, .. }
         ));
-        assert!(set.switch_before(0.0).is_empty());
+        assert!(set.switches.before(0.0).is_empty());
     }
 
     #[test]
@@ -632,20 +641,19 @@ mod tests {
             "attribute": false,
             "arts": { "11.0": "hold=D1 cc32=40", "11.A": "ks=E1 ch=3 attr" },
         }));
-        let mut set = ClipSet::default();
-        set.push_event(
-            0.0,
-            EventKind::Control {
+        let mut set = Set::default();
+        set.midi.push(MidiEv {
+            beat: 0.0,
+            kind: EventKind::Control {
                 ctl: Ctl::Cc(1),
                 value: 0.5,
                 ch: 0,
             },
-        );
+        });
         note(&mut set, 0.0, 60, m2(0x11, 0));
         note(&mut set, 1.0, 62, m2(0x11, 0));
         note(&mut set, 2.0, 64, m2(0x11, 0xA));
-        set.finish();
-        downgrade(&mut set, &plan, &TempoMap::constant(120.0, 4, 4));
+        play(&mut set, &plan, &TempoMap::constant(120.0, 4, 4));
         let w = words(&set);
         // Every note is told again; the held keyswitch is let go at the change.
         assert!(w.contains(&"1 on26/0".to_string()), "{w:?}");
@@ -681,18 +689,18 @@ mod tests {
         }));
         assert_eq!(plan.delay_of(m2(0x11, 0)), -100.0);
         assert_eq!(plan.delay_of(Attr::NONE), 0.0);
-        let mut set = ClipSet::default();
+        let mut set = Set::default();
         note(&mut set, 0.0, 60, Attr::NONE);
         note(&mut set, 2.0, 62, m2(0x11, 0));
-        set.finish();
         // At 60 beats a minute a tenth of a second is a tenth of a beat.
-        downgrade(&mut set, &plan, &TempoMap::constant(60.0, 4, 4));
+        play(&mut set, &plan, &TempoMap::constant(60.0, 4, 4));
         let w = words(&set);
         let at = |s: &str| w.iter().any(|x| x == s);
         assert!(at("1.9 on26/0") && at("1.9 on62/0") && at("2.4 off62/0"), "{w:?}");
         assert!(at("0 on24/0") && at("0 on60/0") && at("0.5 off60/0"), "{w:?}");
         assert_eq!(
             set.switches
+                .list
                 .iter()
                 .map(|s| (s.beat * 1e6).round() / 1e6)
                 .collect::<Vec<_>>(),
@@ -711,11 +719,10 @@ mod tests {
             "default": "10.0",
             "arts": { "10.0": "ks=C1", "11.A2": "ks=E1" },
         }));
-        let mut set = ClipSet::default();
+        let mut set = Set::default();
         note(&mut set, 0.0, 60, Attr::NONE);
         note(&mut set, 1.0, 62, Attr { kind: 0x11, data: 0xA200 });
-        set.finish();
-        downgrade(&mut set, &plan, &TempoMap::constant(120.0, 4, 4));
+        play(&mut set, &plan, &TempoMap::constant(120.0, 4, 4));
         let w = words(&set);
         assert!(w.contains(&"0 on24/0".to_string()) && w.contains(&"1 on28/0".to_string()), "{w:?}");
     }

@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::WindowId;
-use super::scope::ScopeKind;
+use super::ScopeKind;
 use crate::model::Id;
 
 /// A fold of a window: a scope drawn in place, as one row (a group, some

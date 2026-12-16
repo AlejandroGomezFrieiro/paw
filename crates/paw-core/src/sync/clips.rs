@@ -673,7 +673,7 @@ fn downgrade(part: &Part, set: &mut ClipSet, tempo: &paw_types::TempoMap) {
     // A map is checked when it is set; one that no longer reads (from a
     // file edited by hand) plays as if there were none.
     if let Some(plan) = part.attr_map().and_then(|m| Plan::try_from(m).ok()) {
-        crate::attr_map::downgrade(set, &plan, tempo);
+        crate::attr_map::downgrade(&mut set.midi, &mut set.switches, &plan, tempo);
     }
 }
 

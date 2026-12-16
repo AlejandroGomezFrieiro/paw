@@ -35,6 +35,15 @@ use crate::warp::{self, Warp};
 
 pub(crate) use crate::bake::scheduler::SETTLE;
 
+/// The sound `data` with the edit list `edits` made, in order: the clip
+/// plays it in place of its file.
+pub(crate) fn edited_sound(data: &AudioData, edits: &[AudioEdit]) -> AudioData {
+    let mut channels = [data.channels[0].to_vec(), data.channels[1].to_vec()];
+    crate::edits::apply(data.sample_rate, &mut channels, edits);
+    let [left, right] = channels;
+    AudioData { sample_rate: data.sample_rate, channels: [left.into(), right.into()] }
+}
+
 /// The bakes of stretched clips, by what they are made of.
 pub(crate) type Renders = Scheduler<Key>;
 
@@ -273,7 +282,7 @@ impl Stretch {
         let sound = if edits.is_empty() {
             source
         } else {
-            edited = crate::edits::apply(source, &edits);
+            edited = edited_sound(source, &edits);
             &edited
         };
         let stop = task.stop_flag();

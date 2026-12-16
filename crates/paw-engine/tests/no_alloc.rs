@@ -175,21 +175,21 @@ fn clips(audio: &Arc<AudioData>, notes: usize) -> Box<ClipSet> {
     // What the instrument is told to play from each beat on (keyswitches
     // and controllers), which playback chases where it starts.
     for i in 0..notes / 4 {
-        let from = set.switch_events.len();
-        set.switch_events.push(EventKind::NoteOn {
+        let from = set.switches.events.len();
+        set.switches.events.push(EventKind::NoteOn {
             key: 24 + (i % 4) as u8,
             vel: 0.5,
             ch: 0,
             attr: Attr::NONE,
         });
-        set.switch_events.push(EventKind::Control {
+        set.switches.events.push(EventKind::Control {
             ctl: Ctl::Cc(32),
             value: 0.3,
             ch: 1,
         });
-        set.switches.push(Switch {
+        set.switches.list.push(Switch {
             beat: i as f64,
-            events: from..set.switch_events.len(),
+            events: from..set.switches.events.len(),
         });
     }
     for i in 0..8 {

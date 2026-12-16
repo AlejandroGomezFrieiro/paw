@@ -25,7 +25,8 @@ use serde::Serialize;
 
 mod jobs;
 mod peak;
-pub(crate) use jobs::{ClipJobKind, Landed};
+use crate::events::ClipJobKind;
+pub(crate) use jobs::Landed;
 pub(super) use jobs::ClipJobs;
 use jobs::{Glue, JobEnd, Landing, Met, Rendered, Stopped, audio_source};
 use peak::PeakInput;

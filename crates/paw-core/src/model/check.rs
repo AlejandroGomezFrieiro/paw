@@ -6,6 +6,9 @@ use super::{
     graph, nest,
 };
 
+/// What the user does with a file that an older paw saved.
+pub(crate) const OLDER_FILE_FIX: &str = "open it with the paw that saved it, save it, and open it here again";
+
 /// The shortest loop of a clip, in beats or seconds. A loop under it is
 /// refused when it is set and when a project is read.
 pub(crate) const MIN_LOOP_LENGTH: f64 = 1e-6;

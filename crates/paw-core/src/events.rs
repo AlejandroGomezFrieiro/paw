@@ -13,10 +13,10 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::Id;
+use crate::model::{Id, ScopeLevel};
 
 /// A change event as it waits for Lua: the event, and whether it comes from
 /// a state that undo or redo put back (`restored` in its payload).
@@ -279,7 +279,15 @@ pub(crate) struct BakeRendered {
 pub(crate) struct ClipJobEnded {
     pub job: u64,
     /// @type types.ClipJobKind
-    pub kind: crate::session::ClipJobKind,
+    pub kind: ClipJobKind,
+}
+
+/// What a job does with its clips.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ClipJobKind {
+    Normalize,
+    Glue,
 }
 
 /// A render that stopped: its file, and why when it failed.
@@ -451,14 +459,34 @@ pub(crate) struct SelectionChanged {
 pub(crate) struct ModeChanged {
     pub seat: u64,
     /// @type types.Mode
-    pub mode: crate::keymap::Mode,
+    pub mode: Mode,
     /// @type types.Mode
-    pub old: crate::keymap::Mode,
+    pub old: Mode,
     /// What the change did to an insert. Only Lua changes an insert, so
     /// the kernel gives none.
     /// @type types.InsertEdge
     #[serde(skip_serializing_if = "Option::is_none")]
     pub insert: Option<InsertEdge>,
+}
+
+/// A mode of the keymap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+pub(crate) enum Mode {
+    /// Normal mode.
+    #[serde(rename = "n")]
+    Normal,
+    /// Visual mode: a selection is open.
+    #[serde(rename = "x", alias = "v")]
+    Visual,
+    /// An operator waits for a motion.
+    #[serde(rename = "o")]
+    Operator,
+    /// Insert mode.
+    #[serde(rename = "i")]
+    Insert,
+    /// A prompt has the keyboard.
+    #[serde(rename = "c")]
+    Prompt,
 }
 
 /// What a change of the mode did to an insert: it began or ended, or a
@@ -483,7 +511,7 @@ pub(crate) struct ScopeChanged {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<Id>,
     /// @type {types.ScopeLevel}
-    pub levels: Vec<crate::view_state::ScopeLevel>,
+    pub levels: Vec<ScopeLevel>,
 }
 
 /// Each event of the kernel, by its name, with its payload.

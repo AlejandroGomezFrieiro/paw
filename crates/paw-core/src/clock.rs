@@ -17,7 +17,15 @@
 
 use std::ops::{Add, Sub};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// The wall time in seconds since the Unix epoch: the time of an undo
+/// state, which the user reads as a date. It decides nothing.
+pub(crate) fn unix_seconds() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
 
 /// A time on the schedule clock: how long after the start of the process.
 /// Only a [`Clock`] makes one from the time of the machine, so a budget

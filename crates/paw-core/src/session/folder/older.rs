@@ -8,8 +8,7 @@ use std::path::Path;
 use anyhow::{Error, anyhow};
 use serde_json::Value;
 
-/// What the user does with a file that an older paw saved.
-pub(crate) const WHAT_TO_DO: &str = "open it with the paw that saved it, save it, and open it here again";
+use crate::model::OLDER_FILE_FIX;
 
 /// The keys of a part record that an older paw wrote.
 const PART_KEYS: [&str; 5] = ["clip_lanes", "armed", "input", "monitor", "midi_input"];
@@ -19,7 +18,7 @@ const PART_META_KEYS: [&str; 2] = ["kind", "group"];
 /// The error for the file `file`, which an older paw saved: `what` names
 /// the old key and where it is.
 pub(crate) fn refused(file: &Path, what: &str) -> Error {
-    anyhow!("{} was saved by an older paw ({what}): {WHAT_TO_DO}", file.display())
+    anyhow!("{} was saved by an older paw ({what}): {OLDER_FILE_FIX}", file.display())
 }
 
 /// The old key of a part record, with the name of the part, or `None`.
