@@ -36,6 +36,7 @@ mod codec;
 mod colour_depth;
 mod compose;
 mod dir_listing;
+mod document;
 mod doorbell;
 mod cmdline;
 mod edits;
@@ -44,9 +45,7 @@ mod events;
 mod ext_api;
 mod frontend_state;
 mod audio;
-mod freeze;
 mod lane_lookup;
-mod words;
 #[cfg(test)]
 mod golden;
 mod fs_api;

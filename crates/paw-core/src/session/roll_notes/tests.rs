@@ -6,7 +6,7 @@ use super::*;
 use crate::model::ControlKind;
 use crate::rows::RowMap;
 use crate::session::{ClipOpts, PasteMove, PastePlace};
-use crate::session::document::PartOpts;
+use crate::document::PartOpts;
 
 /// The clip `a` (0+4: C4 at 0, E4 at 1, G4 at 2.5, each 1 beat) and the
 /// clip `b` (4+4: D4 at 0) of one part.

@@ -655,7 +655,7 @@ impl Session {
     }
 
     /// Play a part from a sound file for now, as if it were frozen (see
-    /// [`crate::freeze`]), or live again with `None`. The project is not
+    /// [`crate::model::freeze`]), or live again with `None`. The project is not
     /// changed: nothing is saved or undone, and renders play it live. A
     /// part that is gone can be let go too.
     pub(crate) fn hold(&mut self, part: Id, file: Option<PathBuf>) -> Result<()> {

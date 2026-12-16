@@ -157,7 +157,7 @@ mod revision {
 
     use super::*;
     use crate::model::Note;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
     use crate::session::{ClipOpts, PartChange};
 
     const STEP: f64 = 1.0;

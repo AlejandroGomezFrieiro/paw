@@ -5,7 +5,7 @@
 //! Edits, undo, loading a project and offline rendering all end up here, so
 //! none of them can leave the engine out of step with the model.
 //!
-//! [`sync`] composes the project graph (`compose.rs`), then runs the
+//! [`sync`] composes the project graph (`model/project_graph.rs`), then runs the
 //! domains of the sync in the order of [`domains::ORDER`]. Each domain owns
 //! what it last sent and sends only what changed.
 //!
@@ -25,7 +25,6 @@ mod audio;
 mod automation;
 mod chains;
 mod clips;
-pub(crate) mod compose;
 mod decode;
 mod devices;
 mod domains;
@@ -45,7 +44,6 @@ mod schedule;
 mod slots;
 mod song;
 mod stacks;
-pub(crate) use nests::passes;
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
@@ -76,6 +74,7 @@ pub use crate::events::ModelEvent;
 
 use self::domains::{Asked, ORDER, Told, Turn};
 use crate::events::KernelEvent as E;
+use crate::model::nest::Placed;
 use crate::model::{Id, Part, Project};
 
 /// What is kept on the main thread for a device the engine is running.
@@ -169,9 +168,9 @@ pub fn sync(
     let before = events.len();
     let Mapper { held_files, audible, follow, measured, ledger, domains } = map;
     let composed_before = ledger.graph.is_some();
-    let graph = compose::compose(new, ledger.graph.as_ref());
+    let graph = crate::model::project_graph::compose(new, ledger.graph.as_ref());
     // Nest parts play their clips placed in the song (`nests.rs`).
-    let placed = nests::Placed::of(new);
+    let placed = Placed::of(new);
     let old_shown: HashMap<Id, Arc<Part>> = ledger.expanded.iter().map(|(id, e)| (*id, e.part.clone())).collect();
     let shown = nests::expand(new, &placed, std::mem::take(&mut ledger.expanded));
     let mut turn = Turn {

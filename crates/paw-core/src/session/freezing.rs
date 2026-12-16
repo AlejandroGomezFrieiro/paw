@@ -1,4 +1,4 @@
-//! The bakes of freezes: a render of a part or a block (`crate::freeze`)
+//! The bakes of freezes: a render of a part or a block (`crate::model::freeze`)
 //! as a job of the bake scheduler, in the background.
 //!
 //! A freeze is asked for ([`Session::bake_render`]) with a snapshot of the
@@ -34,7 +34,7 @@ use plan::{Plan, TAIL, compare};
 use super::Session;
 use crate::bake::key::{BakeJob, Digest, Operation, Output, RenderParams, Stream};
 use crate::events::{BakeRendered, KernelEvent as E};
-use crate::freeze::{self, Replaces, States};
+use crate::model::freeze::{self, Replaces, States};
 use crate::model::{ClipContent, Id, SourceHash};
 
 /// What `paw.api.bake_render` takes: a part, or a block of a subproject

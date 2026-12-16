@@ -36,10 +36,12 @@ use super::sections::Sections;
 use super::{Clip, ClipContent, Control, Id, Lane, Markings, Note, Notes, Project, SigChange, TempoChange, Part};
 
 mod adopt;
+mod placed;
 mod standalone;
 mod time;
 pub(crate) use standalone::Standalone;
 pub(crate) use time::{Timing, timed_lane};
+pub(crate) use placed::{Instance, Placed, passes};
 
 /// The most nests inside each other: a song clip places a nest at depth 1.
 pub(crate) const MAX_DEPTH: usize = 8;

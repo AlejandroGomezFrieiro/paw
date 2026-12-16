@@ -13,7 +13,7 @@ use paw_engine::{AutoLane, AutoTarget, Automation, Msg, StateChange, StateLane};
 
 use super::SyncCtx;
 use super::devices::{is_host, param_value};
-use super::compose::ProjectGraph;
+use crate::model::project_graph::ProjectGraph;
 use super::mapper::Ledger;
 use crate::model::{Id, Lane, Part, SendParam, Target};
 

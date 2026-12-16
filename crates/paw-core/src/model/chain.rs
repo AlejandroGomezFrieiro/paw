@@ -9,12 +9,15 @@
 //! Each edit is a pure function in `chain/edit.rs`: it takes a chain and
 //! gives a new one, or a [`ChainError`].
 
+use std::collections::BTreeMap;
+
 use paw_types::chain;
 pub use paw_types::chain::{
     BuiltinModulator, BuiltinSplit, ChainError, Fields, KindSpec, Link, MAX_BRANCHES, Macro, Modulator, ModulatorKind,
     SplitImpl, SplitKind, SplitKinds, SplitLink, Tap, Zone, default_crossovers,
 };
 
+use super::DeviceInst;
 use super::ids::NodeId;
 use super::linked::Linked;
 use super::racks::RackDef;
@@ -23,6 +26,16 @@ pub mod edit;
 
 #[cfg(test)]
 pub(crate) mod props;
+
+/// What an apply of a chain text changes: the new chain, the devices it
+/// adds, the new values of the devices that stay, and each change in
+/// words.
+pub(crate) struct Plan {
+    pub chain: Chain,
+    pub added: Vec<DeviceInst>,
+    pub params: Vec<(u64, BTreeMap<String, f64>)>,
+    pub changes: Vec<String>,
+}
 
 /// The link of a split of the model: the rack definition it follows.
 pub type RackLink = Linked<RackDef>;

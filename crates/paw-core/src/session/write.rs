@@ -359,7 +359,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
 
     /// Change part `part` as `paw.api.part_set` does with the table `patch`.
     fn set(session: &mut Session, part: Id, patch: serde_json::Value) {

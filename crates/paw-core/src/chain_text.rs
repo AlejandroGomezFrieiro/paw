@@ -29,7 +29,6 @@ use crate::model::ids::{DefId, NodeId};
 use crate::model::racks::RackDef;
 use crate::model::owner::OwnerRef;
 use crate::session::Session;
-pub(crate) use apply::Plan;
 pub(crate) use graph::{GraphApplied, GraphApplyOptions};
 
 /// One diagnostic of a text, as `paw.chain` and the command line give it.

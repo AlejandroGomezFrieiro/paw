@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use paw_engine::{Msg, PartSlot, db_to_gain};
 
-use super::compose;
+use crate::model::project_graph as compose;
 use super::domains::{Domain, Turn};
-use crate::freeze::Played;
+use crate::model::freeze::Played;
 use crate::model::ids::NodeId;
 use crate::model::Id;
 

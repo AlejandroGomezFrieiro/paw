@@ -21,8 +21,8 @@ use crate::bake::kept::{self, Found};
 use crate::bake::scheduler::{Bake, Busy, Gate, Lane, Made, Priority, Scheduler, Status, Task};
 use crate::bake::store::{EntryWriter, Store};
 use crate::clock::{Agenda, ScheduleTime};
-use crate::freeze::States;
-use crate::freeze::key::Stamps;
+use crate::model::freeze::States;
+use crate::model::freeze::key::Stamps;
 use crate::jobs::Jobs;
 use crate::model::Project;
 
@@ -377,7 +377,7 @@ mod tests {
     use super::*;
     use crate::bake::Write;
     use crate::bake::key::{EntryKey, Operation, Output, RenderParams, Stream};
-    use crate::freeze::key::Scope;
+    use crate::model::freeze::key::Scope;
 
     fn job() -> BakeJob {
         let version = |_: &str| None;

@@ -283,7 +283,7 @@ impl Session {
             }
         }
         for t in p.nest_parts(*nest).filter(|t| t.id() != held.master) {
-            if !crate::sync::passes(t) {
+            if !crate::model::nest::passes(t) {
                 bail!(
                     "{} in {} has a sound of its own (devices, fader, pan or lanes): its clips cannot go back to a row as they are",
                     t.name,

@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 
 use super::super::RenderOpts;
 use super::super::render::select_render_parts;
-use crate::freeze::key::{Scope, Stamps};
-use crate::freeze::{self, Replaces};
+use crate::model::freeze::key::{Scope, Stamps};
+use crate::model::freeze::{self, Replaces};
 use crate::model::{ClipContent, Id, Project};
 
 /// The seconds that a freeze renders after the end when none are given.

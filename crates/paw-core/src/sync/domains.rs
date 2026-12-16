@@ -11,12 +11,13 @@ use std::sync::Arc;
 
 use paw_engine::{Msg, PartSlot};
 
-use super::compose::ProjectGraph;
+use crate::model::project_graph::ProjectGraph;
 use super::items::PartIndex;
 use super::mapper::{Follow, Ledger};
 use super::{ModelEvent, SyncCtx, inputs, latency, mix, nests, parts, plans, removals, routing, schedule, slots, song};
 use crate::events::KernelEvent as E;
 use crate::model::ids::NodeId;
+use crate::model::nest::Placed;
 use crate::model::{DeviceInst, Id, Part, Project};
 
 /// One domain of the sync.
@@ -86,7 +87,7 @@ pub(super) struct Turn<'p, 'm, 'c> {
     pub shown: &'p nests::ExpandedParts,
     pub old_shown: &'p HashMap<Id, Arc<Part>>,
     /// Where each nest plays, and the part its master plays into.
-    pub placed: &'p nests::Placed,
+    pub placed: &'p Placed,
     pub old_parts: PartIndex<'p>,
     /// The graph of the last sync was there: compose found the parts that
     /// changed and that went.

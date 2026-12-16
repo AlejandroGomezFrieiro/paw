@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::Session;
 use super::clip_time::{ClipTime, EPS, Moved};
-use super::document::controls::owner_places;
+use crate::document::controls::owner_places;
 use super::snapshot::Fields;
 use crate::rows::WindowTime;
 use crate::model::{Clip, ClipContent, Control, Id, Note};

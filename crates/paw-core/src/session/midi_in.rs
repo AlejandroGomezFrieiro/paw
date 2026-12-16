@@ -4,7 +4,7 @@
 
 use crate::attr_map::Plan;
 use crate::events::{KernelEvent as E, Nothing};
-use super::document::values::patch;
+use crate::document::values::patch;
 use super::*;
 
 mod ports;

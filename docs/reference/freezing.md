@@ -65,4 +65,4 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 | `paw.freeze_block.describe(clip)` | What `K` says of the freeze: `"frozen, up to date"`, `"frozen, stale: Ballad changed since: clips"`, or nil. |
 | the `block` option of a render | `paw.render(path, { block = clip })` renders what a freeze of the block renders. With `through = { block }`, a block inside a subproject is rendered through those blocks. |
 
-The core parts are `crates/paw-core/src/freeze.rs`, the key in `crates/paw-core/src/freeze/key.rs`, and the bake in `crates/paw-core/src/session/freezing.rs`. The producer `freeze` is of tier bake (see `paw.producers`).
+The core parts are `crates/paw-core/src/model/freeze.rs`, the key in `crates/paw-core/src/model/freeze/key.rs`, and the bake in `crates/paw-core/src/session/freezing.rs`. The producer `freeze` is of tier bake (see `paw.producers`).
