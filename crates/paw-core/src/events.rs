@@ -521,9 +521,10 @@ pub(crate) struct ScopeChanged {
 /// the beats of the part. Without it, the marks, the regions and the tempo
 /// changes of the timeline moved: the song's, or with `nest` the
 /// subproject's. An extension moves the data that it keeps in time with
-/// it. The events of a ripple come first in their delivery, before the
-/// events of the clips that it moved, so that a listener of the clips
-/// knows of the ripple when it sees them.
+/// it. The edit emits the event at once, and the events of the clips
+/// that it moved come later, from the sync of the items when the events
+/// are taken: a listener of the clips knows of the ripple when it sees
+/// them.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Rippled {
     pub from: f64,

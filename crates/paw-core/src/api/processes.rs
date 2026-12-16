@@ -129,7 +129,6 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return kernel_events.Changes
         fn events_take(lua, sh, () => ()) {
             let mut events = sh.session.borrow_mut().take_events();
-            events.sort_by_key(|e| !matches!(e.event, KernelEvent::Rippled(_)));
             {
                 let mut views = sh.view_state.borrow_mut();
                 if events.iter().any(|ModelEvent { event, .. }| matches!(event, KernelEvent::ProjectLoaded(_))) {
