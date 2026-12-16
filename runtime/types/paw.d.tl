@@ -60,6 +60,7 @@ local type LaneDeriveModule = require("paw.lane_derive")
 local type LanesModule = require("paw.lanes")
 local type LangModule = require("paw.lang")
 local type LayoutModule = require("paw.layout")
+local type LearnModule = require("paw.learn")
 local type LimitModule = require("paw.limit")
 local type LoadingModule = require("paw.loading")
 local type LspModule = require("paw.lsp")
@@ -212,7 +213,7 @@ global record paw
    lang: LangModule
    layout: LayoutModule
    layouts: {string: LayoutModule.Spec}
-   learn: Untyped
+   learn: LearnModule
    limit: LimitModule
    loading: LoadingModule
    lsp: LspModule
