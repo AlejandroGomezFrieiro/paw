@@ -108,7 +108,7 @@ test(
       "C4@0+0.5/52 D4@1+1/52 E4@2+1/52 F4@3+1/52 G4@4+1/52 A4@5+1/52 B4@6+1/52 C5@7+1/52",
       "written as MIDI notes: the staccato half as long, the p as velocity"
     )
-    local path, out = T.scratch .. "/written.paw", T.scratch .. "/rolled.paw"
+    local path, out = T.scratch .. "/written", T.scratch .. "/rolled"
     os.remove(out)
     api.project_save(path)
     -- A kernel of its own, without the notation extension, edits it in the
@@ -228,7 +228,7 @@ test(
     keys("u")
     eq(played(clip), "", "the notes entered in one go, one step")
     keys("<C-r><C-r>")
-    local path = T.scratch .. "/midi-roundtrip.paw"
+    local path = T.scratch .. "/midi-roundtrip"
     api.project_save(path)
     api.project_load(path)
     paw.flush()

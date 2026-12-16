@@ -227,9 +227,10 @@ end
 function M.open_scratch(run)
   if run.shelved then return end
   mkdir(M.dir())
-  mkdir(paw.autosave.dir)
-  run.copy = paw.autosave.dir .. "/doctor-open-project.json"
   local project, env = api.project_get(), api.env()
+  local recovery = env.state_dir .. "/recovery"
+  mkdir(recovery)
+  run.copy = recovery .. "/doctor-open-project.json"
   api.project_backup(run.copy, {
     path = project.path,
     name = project.name,

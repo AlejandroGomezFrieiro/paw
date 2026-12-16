@@ -150,7 +150,7 @@ test(
     paw.kinds.define("clip", "film", film())
     local clip = paw.clip_kinds.add(paw.add_part({ name = "Film" }), "film", { "a.mp4" })
     api.undo_checkpoint()
-    local path = T.scratch .. "/film.paw"
+    local path = T.scratch .. "/film"
     api.project_save(path)
     paw.kinds.define("clip", "film", film(2))
     local c = api.clip_custom(clip.id)

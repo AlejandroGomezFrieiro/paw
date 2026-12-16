@@ -233,7 +233,11 @@ test("a whole doctor run leaves the open project exactly as it was, and nothing 
   eq(state(), before, "and is exactly as it was: parts, clips, undo history, playhead")
   eq(listing(api.env().data_dir .. "/recordings"), recordings, "the recordings directory is as it was")
   eq(listing(T.scratch .. "/doctor"):find("tmp-", 1, true), nil, "the run's own files are gone")
-  eq(listing(paw.autosave.dir):find("doctor-open-project", 1, true), nil, "and the safety copy of the project")
+  eq(
+    listing(api.env().state_dir .. "/recovery"):find("doctor-open-project", 1, true),
+    nil,
+    "and the safety copy of the project"
+  )
   eq(#asked > 0, true, "the person was asked things")
   eq(paw.transport.recording, false, "not recording")
   eq(paw.transport.playing, false, "not playing")

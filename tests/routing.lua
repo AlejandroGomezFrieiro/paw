@@ -377,11 +377,10 @@ test("side-chains are saved, loaded, copied with a part, and left out of templat
   local comp = pad:add_device("compressor")
   pad:add_device("delay")
   comp:set_sidechain(kick, { pre = true })
-  local path = T.scratch .. "/sidechain.json"
+  local path = T.scratch .. "/sidechain"
   paw.project.save(path)
-  local text = T.read_file(path)
-  -- The project is named after its file: count the field, not the name.
-  eq(select(2, text:gsub('"sidechain":', "")), 1, "the one side-chain is written")
+  local text = T.folder_text(path)
+  eq(select(2, text:gsub(" key=@", "")), 1, "the one side-chain is written")
   paw.project.load(path)
   local loaded = paw.part("Pad"):devices()[1]
   eq(loaded.sidechain, paw.part("Kick").id, "and read back")
@@ -397,14 +396,14 @@ test("side-chains are saved, loaded, copied with a part, and left out of templat
   fresh()
   local plain = paw.add_part({ name = "Plain" })
   plain:add_device("compressor")
-  paw.project.save(path)
-  eq(T.read_file(path):find('"sidechain":', 1, true), nil, "a project without side-chains is written as before")
+  paw.project.save(path .. "-plain")
+  eq(T.folder_text(path .. "-plain"):find(" key=", 1, true), nil, "a project without side-chains is written as before")
 end)
 
 test("routed pairs are saved and loaded, left out of copies and templates", function()
   local _, kit, kick = kit_and_kick()
   kit:set_output(2, kick)
-  local path = T.scratch .. "/pairs.json"
+  local path = T.scratch .. "/pairs"
   paw.project.save(path)
   paw.project.load(path)
   local loaded = paw.part("Drums"):devices()[1]
