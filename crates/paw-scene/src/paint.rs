@@ -273,7 +273,7 @@ impl Values<'_> {
     fn maybe_number(&self, at: usize, name: &str) -> Result<Option<f32>, PaintOpError> {
         match self.get(at) {
             None => Ok(None),
-            Some(v) => v.as_f64().map(|v| Some(v as f32)).ok_or_else(|| self.wrong(name, "a number", at)),
+            Some(v) => v.as_f64().map(|v| Some(crate::units_of(v))).ok_or_else(|| self.wrong(name, "a number", at)),
         }
     }
 

@@ -31,11 +31,6 @@
 //! ([`marks`]) and a surface that a view draws itself ([`surface`]). The
 //! crate has no audio, no threads and no system calls, so that it builds for
 //! `wasm32-unknown-unknown` and a WebAssembly extension uses these types.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 pub mod cells;
 pub mod color;
@@ -87,7 +82,7 @@ pub type Units = [f32; 4];
 
 /// Whole numbers go on the wire without a decimal point.
 fn short<S: Serializer>(rect: &Units, s: S) -> Result<S::Ok, S::Error> {
-    let numbers: Vec<Value> = rect.iter().map(|v| number(*v as f64)).collect();
+    let numbers: Vec<Value> = rect.iter().map(|v| number(f64::from(*v))).collect();
     numbers.serialize(s)
 }
 
@@ -98,8 +93,22 @@ fn short_opt<S: Serializer>(rect: &Option<Units>, s: S) -> Result<S::Ok, S::Erro
     }
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "a whole number under 1e15 is exact in i64")]
 fn number(v: f64) -> Value {
     if v.fract() == 0.0 && v.abs() < 1e15 { Value::from(v as i64) } else { Value::from(v) }
+}
+
+/// A place in units, from the `f64` that a map or a plane computes. A
+/// scene is far inside the range of `f32`.
+#[expect(clippy::cast_possible_truncation, reason = "a place on a screen of cells is far inside the range of f32")]
+pub(crate) fn units_of(v: f64) -> f32 {
+    v as f32
+}
+
+/// The whole cells of a size in units: 0 under 0, and `u16::MAX` over it.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the value is clamped to the range of u16 first")]
+pub(crate) fn cell_count(v: f32) -> u16 {
+    v.clamp(0.0, f32::from(u16::MAX)) as u16
 }
 
 /// One node of a scene: what it is (`t`), where it is, and its kids by key.
@@ -288,7 +297,7 @@ impl Map {
     /// A rectangle of this space in units, edges in order.
     pub fn rect(&self, r: &Units) -> [f64; 4] {
         let along = |(a, b): (f64, f64), at: f32, len: f32| {
-            let (p, q) = (a + b * at as f64, a + b * (at + len) as f64);
+            let (p, q) = (a + b * f64::from(at), a + b * f64::from(at + len));
             (p.min(q), p.max(q))
         };
         let (x0, x1) = along(self.x, r[0], r[2]);
@@ -305,7 +314,7 @@ impl Map {
         };
         let (x, w) = along(self.x, r[0], r[2]);
         let (y, h) = along(self.y, r[1], r[3]);
-        [x as f32, y as f32, w as f32, h as f32]
+        [units_of(x), units_of(y), units_of(w), units_of(h)]
     }
 
     /// The space of a node's kids.
@@ -313,10 +322,10 @@ impl Map {
         let (r, (ax, bx), (ay, by)) = (&node.rect, self.x, self.y);
         match &node.kind {
             Kind::Plane(plane) => Map {
-                x: (ax + bx * (r[0] as f64 - plane.x.per * plane.x.from), bx * plane.x.per),
-                y: (ay + by * (r[1] as f64 - plane.y.per * plane.y.from), by * plane.y.per),
+                x: (ax + bx * (f64::from(r[0]) - plane.x.per * plane.x.from), bx * plane.x.per),
+                y: (ay + by * (f64::from(r[1]) - plane.y.per * plane.y.from), by * plane.y.per),
             },
-            _ => Map { x: (ax + bx * r[0] as f64, bx), y: (ay + by * r[1] as f64, by) },
+            _ => Map { x: (ax + bx * f64::from(r[0]), bx), y: (ay + by * f64::from(r[1]), by) },
         }
     }
 
@@ -356,7 +365,7 @@ fn kids_cut(node: &Node, cut: [f64; 4], rect: [f64; 4]) -> [f64; 4] {
 /// it covers. An edge a hair short of a cell's, as a cell placed in a
 /// plane comes back from its domain, is that cell's.
 pub fn whole(r: [f64; 4]) -> Rect {
-    let cell = |v: f64| (v + 1e-3).floor() as i32;
+    let cell = |v: f64| layout::floor_units(v + 1e-3);
     let (x, y) = (cell(r[0]), cell(r[1]));
     Rect { x, y, w: (cell(r[2]) - x).max(0), h: (cell(r[3]) - y).max(0) }
 }
@@ -379,7 +388,7 @@ impl Scene {
     /// What changed from `old` to `new`, for the window `win`.
     pub fn diff(old: &Scene, new: &Scene, win: &str) -> Patch {
         let mut patch = Patch { win: win.to_string(), rev: old.rev + 1, ..Patch::default() };
-        if old.size != new.size {
+        if old.size.map(f32::to_bits) != new.size.map(f32::to_bits) {
             patch.size = Some(new.size);
         }
         if old.root != new.root {
@@ -546,7 +555,7 @@ impl Scene {
     /// order, groups and planes placing and cutting their kids, a role it
     /// draws as its kids. Pictures have no cells.
     pub fn to_cells(&self) -> Cells {
-        let (w, h) = (self.size[0].max(0.0) as u16, self.size[1].max(0.0) as u16);
+        let (w, h) = (cell_count(self.size[0]), cell_count(self.size[1]));
         let mut cells = Cells::new(w, h);
         self.draw_on(&mut cells);
         cells
@@ -583,7 +592,7 @@ mod tests {
     use serde_json::json;
 
     fn run(key: &str, x: f32, y: f32, text: &str) -> Node {
-        Node::new(key, Kind::Run { text: text.into() }, [x, y, text.chars().count() as f32, 1.0])
+        Node::new(key, Kind::Run { text: text.into() }, [x, y, f32::from(u16::try_from(text.chars().count()).expect("a short text")), 1.0])
     }
 
     fn fill(key: &str, rect: Units, ch: Option<char>, style: Style) -> Node {
@@ -617,8 +626,8 @@ mod tests {
     #[test]
     fn a_patch_with_nothing_but_a_moved_cursor_is_small() {
         let mut old = Scene::new([80.0, 24.0]);
-        for y in 0..24 {
-            old.push(None, run(&format!("t0,{y}"), 0.0, y as f32, &"x".repeat(80)));
+        for y in 0..24u8 {
+            old.push(None, run(&format!("t0,{y}"), 0.0, f32::from(y), &"x".repeat(80)));
         }
         let mut new = old.clone();
         new.cursor = Some([4.0, 4.0]);
@@ -654,6 +663,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn a_hit_finds_the_last_region_drawn_and_says_where_in_its_plane() {
         let scene = roll();
         let on_note = scene.hit([4.5, 3.5]).unwrap();
@@ -683,6 +693,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn a_plane_may_run_time_down_and_its_hits_say_where_in_time() {
         // A tracker: lanes across, three units each; beats down, four rows
         // a beat from beat 2.
@@ -708,6 +719,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn what_is_drawn_over_a_painted_role_is_found_to_paint_over_it_again() {
         let mut scene = roll();
         scene.lower(&|role| role == "note");
