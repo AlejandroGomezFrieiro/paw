@@ -3,10 +3,10 @@ id: TASK-206.2
 title: >-
   Untangle U2: one ALSA client, one swap-and-discard, one set_param, one helper
   deadline
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T14:05:00Z'
+updated_date: '2026-12-16T16:48:00Z'
 labels:
   - agent:builder
   - untangle
