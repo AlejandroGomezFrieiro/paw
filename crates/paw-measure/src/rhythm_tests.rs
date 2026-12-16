@@ -40,17 +40,32 @@ fn assert_at(found: &[Onset], expected: &[f64], what: &str) {
     }
 }
 
+/// Steady clicks: the rate, the time of the first click in seconds and the tempo.
+const STEADY: [(f64, f64, f64); 4] = [(48000.0, 0.0, 120.0), (44100.0, 0.0137, 120.0), (96000.0, 0.2503, 120.0), (48000.0, 0.05, 80.0)];
+
+/// Sixteen clicks at `bpm`: the sound, and the times of the clicks in seconds.
+fn steady_clicks(rate: f64, first: f64, bpm: f64) -> (Vec<f32>, Vec<f64>) {
+    let starts: Vec<usize> = (0..16).map(|beat| ((first + 60.0 / bpm * f64::from(beat)) * rate).round() as usize).collect();
+    let sound = clicks(rate, 12.5, &starts.iter().map(|&s| (s, 0.8)).collect::<Vec<_>>());
+    (sound, starts.iter().map(|&s| s as f64 / rate).collect())
+}
+
 #[test]
-fn clicks_at_a_steady_tempo_give_each_click_within_a_millisecond_and_the_tempo() {
-    for (rate, first, bpm) in [(48000.0, 0.0, 120.0), (44100.0, 0.0137, 120.0), (96000.0, 0.2503, 120.0), (48000.0, 0.05, 80.0)] {
-        let starts: Vec<usize> = (0..16).map(|beat| ((first + 60.0 / bpm * f64::from(beat)) * rate).round() as usize).collect();
-        let sound = clicks(rate, 12.5, &starts.iter().map(|&s| (s, 0.8)).collect::<Vec<_>>());
-        let found = onsets(rate, &sound, 0.5);
-        let expected: Vec<f64> = starts.iter().map(|&s| s as f64 / rate).collect();
+fn clicks_at_a_steady_tempo_give_each_click_within_a_millisecond() {
+    for (rate, first, bpm) in STEADY {
+        let (sound, expected) = steady_clicks(rate, first, bpm);
+
+        assert_at(&onsets(rate, &sound, 0.5), &expected, &format!("{rate} Hz, {bpm} BPM, first click at {first} s"));
+    }
+}
+
+#[test]
+fn the_tempo_of_clicks_at_a_steady_tempo_is_theirs_within_half_a_bpm() {
+    for (rate, first, bpm) in STEADY {
+        let (sound, expected) = steady_clicks(rate, first, bpm);
         let what = format!("{rate} Hz, {bpm} BPM, first click at {first} s");
 
-        assert_at(&found, &expected, &what);
-        let tempo = estimate_tempo(&found, TempoRange::default()).expect("a tempo");
+        let tempo = estimate_tempo(&onsets(rate, &sound, 0.5), TempoRange::default()).expect("a tempo");
         assert!((tempo.bpm - bpm).abs() < 0.5, "{what}: {tempo:?}");
         assert!((tempo.first_beat - expected[0]).abs() < 0.001, "{what}: {tempo:?}");
         assert!(tempo.confidence > 0.9, "{what}: {tempo:?}");
@@ -58,7 +73,7 @@ fn clicks_at_a_steady_tempo_give_each_click_within_a_millisecond_and_the_tempo()
 }
 
 #[test]
-fn silence_has_no_onset_and_a_sustained_sine_has_one_at_its_start() {
+fn a_steady_sound_has_an_onset_only_where_it_starts() {
     let rate = 48000.0;
     let start = 12_345;
     let sine: Vec<f32> = (0..3 * 48000)

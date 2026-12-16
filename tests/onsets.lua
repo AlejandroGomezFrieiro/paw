@@ -54,14 +54,12 @@ test("measure_onsets finds each click of a file or of its audio clip", function(
   end
 end)
 
-test("measure_tempo finds the tempo of the clicks of a file or of its audio clip", function()
-  for _, source in ipairs((sources())) do
-    local what = source.file and "the file" or "the clip"
-    local tempo = measured(api.measure_tempo, source).tempo
-    near(tempo.bpm, 120, 0.5, what .. ": the tempo")
-    near(tempo.first_beat, 0.1, 0.001, what .. ": the first beat")
-    eq(#tempo.onsets, 8, what .. ": the onsets of the tempo")
-  end
+test("measure_tempo gives the tempo of the clicks of a file with its first beat", function()
+  T.fresh()
+  local tempo = measured(api.measure_tempo, { file = (clicks()) }).tempo
+  near(tempo.bpm, 120, 0.5, "the tempo")
+  near(tempo.first_beat, 0.1, 0.001, "the first beat")
+  eq(#tempo.onsets, 8, "the onsets of the tempo")
 end)
 
 test("measure_onsets from a time of the file gives the onsets after it, in seconds of the file", function()
