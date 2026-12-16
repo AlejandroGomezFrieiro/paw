@@ -1,10 +1,10 @@
 ---
 id: TASK-850
 title: 'paw-model 4: model/ names no higher module of paw-core'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T02:13:00Z'
-updated_date: '2026-12-16T03:08:00Z'
+updated_date: '2026-12-16T03:31:00Z'
 labels:
   - agent:builder
   - refactor
@@ -22,7 +22,7 @@ Move the stretch ranges and Mode, names::free, media::SourceHash, attr_map and e
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 No file under crates/paw-core/src/model/ names a module of paw-core outside model (the ast-grep rule model-names-higher-layer passes with no exception), and the suite passes
+- [x] #1 No file under crates/paw-core/src/model/ names a module of paw-core outside model (the ast-grep rule model-names-higher-layer passes with no exception), and the suite passes
 <!-- AC:END -->
 
 ## Definition of Done
@@ -41,4 +41,6 @@ Move the stretch ranges and Mode, names::free, media::SourceHash, attr_map and e
 
 <!-- SECTION:NOTES:BEGIN -->
 Report in: commit 31f21eea. The model names no crate:: path outside model; the rule model-names-higher-layer is stricter and passes with no exception. StretchMode, SourceHash, AudioEdit and AttrMap move into model; names moves to paw-types; the undo proptest moves to history/props.rs; crate::props::config gives way to paw_test_support::proptest_config. nextest 1131 passed; suite 232 passed. In the merge queue.
+
+Merged. Architecture 05, 11, 13 updated. Skill lines (rust-testing 188, 197, 200-204; lua-testing 409) go to the owner.
 <!-- SECTION:NOTES:END -->
