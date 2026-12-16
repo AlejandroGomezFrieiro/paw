@@ -1,10 +1,10 @@
 ---
 id: TASK-236
 title: Pre-roll before a take from the playhead, without a punch range
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T03:31:00Z'
+updated_date: '2026-12-16T03:47:00Z'
 labels:
   - parity
   - size-S
@@ -34,9 +34,9 @@ ordinal: 657000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Test with real keys on the null backend: with pre_roll = 1 and punch off, record at bar 5 plays from bar 4 and the take starts at bar 5
-- [ ] #2 Test: with pre_roll_seconds = 0.5, the song plays from half a second before the playhead
-- [ ] #3 options.md, recording.md and limits.md agree with the code on the ranges and the behavior; Vale reports 0 alerts
+- [x] #1 Test with real keys on the null backend: with pre_roll = 1 and punch off, record at bar 5 plays from bar 4 and the take starts at bar 5
+- [x] #2 Test: with pre_roll_seconds = 0.5, the song plays from half a second before the playhead
+- [x] #3 options.md, recording.md and limits.md agree with the code on the ranges and the behavior; Vale reports 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -61,4 +61,6 @@ PO 2026-12-16 (m-27, second): core, transport and recording. Small, known cause.
 Report in: pre-roll with punch off through an open capture range (playhead, infinity) on the existing gate; tests in tests/tempolane.lua; options ranges fixed to 16 bars and 30 s. Sent back: loop recording with pre-roll keeps the open range on later passes (risk), and a Rust test of the infinite edge in the engine.
 
 Fix round in: with the loop on, the open range holds back only the first pass; later passes are whole (Take::captures_at in paw-engine record.rs, one flag test). Engine tests in crates/paw-engine/tests/it/punch.rs; Lua test of two loop passes checks the file length (16.5 s). In the merge queue.
+
+Merged.
 <!-- SECTION:NOTES:END -->
