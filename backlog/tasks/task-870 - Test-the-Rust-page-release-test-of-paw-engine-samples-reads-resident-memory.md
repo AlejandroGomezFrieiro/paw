@@ -4,7 +4,7 @@ title: 'Test: the Rust page-release test of paw-engine samples reads resident me
 status: In Progress
 assignee: []
 created_date: '2026-12-16T17:56:00Z'
-updated_date: '2026-12-16T22:34:00Z'
+updated_date: '2026-12-16T22:38:00Z'
 labels:
   - agent:worker
   - tests
@@ -38,3 +38,9 @@ crates/paw-engine/src/samples.rs test a_release_gives_back_the_pages_of_sound_on
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: the test reads releases() (0 to 1) and the same sample sum, not resident memory; the release mutation fails it. The lower bound in devices/dsp.rs is removed too; its upper bound stays. Flake check and merge queued.
+<!-- SECTION:NOTES:END -->
