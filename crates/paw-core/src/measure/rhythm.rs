@@ -8,7 +8,6 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use paw_engine::AudioData;
@@ -18,6 +17,7 @@ use serde_json::{Value, json};
 
 use crate::model::{ClipContent, Id};
 use crate::session::Session;
+use super::in_pieces;
 use crate::session::render::Progress;
 
 /// What `measure_onsets` and `measure_tempo` take. `from` and `to` are
@@ -34,12 +34,6 @@ pub(super) struct RhythmOpts {
     max_bpm: Option<f64>,
 }
 
-impl RhythmOpts {
-    pub(super) fn clip(&self) -> Option<Id> {
-        self.clip
-    }
-}
-
 /// What a measurement of the rhythm finds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Find {
@@ -51,6 +45,7 @@ pub(super) enum Find {
 /// what to find.
 pub(super) struct Request {
     file: PathBuf,
+    clip: Option<Id>,
     from: f64,
     to: Option<f64>,
     sensitivity: f64,
@@ -85,30 +80,20 @@ impl Request {
             Find::Onsets => None,
             Find::Tempo => Some(tempo_range(opts.min_bpm, opts.max_bpm)?),
         };
-        Ok(Self { file, from: opts.from, to: opts.to, sensitivity, tempo })
+        Ok(Self { file, clip: opts.clip, from: opts.from, to: opts.to, sensitivity, tempo })
     }
 
     /// Decode the file and measure it, piece by piece, until the end or
     /// a cancel of `progress`.
-    pub(super) fn run(&self, progress: &Arc<Progress>) -> Result<Value> {
+    pub(super) fn run(&self, progress: &Progress) -> Result<Value> {
         let data = AudioData::load(&self.file)?;
         let rate = f64::from(data.sample_rate);
         let frames = data.frames();
         let first = ((self.from * rate) as usize).min(frames);
         let last = self.to.map_or(frames, |to| ((to * rate) as usize).clamp(first, frames));
         let [left, right] = &data.channels;
-        let (left, right) = (&left[first..last], &right[first..last]);
         let mut finder = OnsetFinder::new(rate);
-        let total = left.len().max(1) as f64;
-        let mut at = 0;
-        for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
-            if progress.cancelled() {
-                bail!("cancelled");
-            }
-            finder.push(l, r);
-            at += l.len();
-            progress.set(at as f64 / total);
-        }
+        in_pieces(&left[first..last], &right[first..last], progress, |l, r| finder.push(l, r))?;
         let start = first as f64 / rate;
         let onsets = finder.finish(self.sensitivity);
         let tempo = self.tempo.and_then(|range| estimate_tempo(&onsets, range)).map(|tempo| Tempo {
@@ -127,8 +112,8 @@ impl Request {
     }
 
     /// What the result says of the request beside what the job found.
-    pub(super) fn context(&self, clip: Option<Id>) -> Value {
-        json!({ "file": self.file, "clip": clip })
+    pub(super) fn context(&self) -> Value {
+        json!({ "file": self.file, "clip": self.clip })
     }
 }
 
@@ -157,5 +142,47 @@ fn clip_file(session: &Session, id: Id) -> Result<PathBuf> {
     match clip.playable() {
         Some(ClipContent::Audio { file, .. }) => Ok(file.clone()),
         _ => bail!("clip {id} is not an audio clip"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use paw_engine::Registry;
+    use paw_engine::backend::BackendChoice;
+    use serde_json::json;
+
+    use super::*;
+    use crate::session::{ClipOpts, PartOpts};
+
+    /// A session with one MIDI clip, and its id.
+    fn session_with_a_midi_clip() -> (RefCell<Session>, Id) {
+        let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
+        session.project_new();
+        let part = session.doc.part_add(PartOpts::default()).expect("a part");
+        let opts: ClipOpts = serde_json::from_value(json!({ "start": 0.0, "length": 4.0 })).expect("clip options");
+        let clip = session.clip_add(part, opts).expect("a clip");
+        session.flush();
+        (RefCell::new(session), clip)
+    }
+
+    #[test]
+    fn a_request_names_the_option_that_is_wrong() {
+        let (session, midi) = session_with_a_midi_clip();
+        let cases = [
+            (Find::Onsets, json!({}), "give the `file` or the `clip` to measure"),
+            (Find::Onsets, json!({ "file": "a.wav", "clip": midi }), "give `file` or `clip`, not both"),
+            (Find::Onsets, json!({ "clip": midi }), "is not an audio clip"),
+            (Find::Onsets, json!({ "clip": 999_999 }), "no clip 999999"),
+            (Find::Onsets, json!({ "file": "a.wav", "from": -1.0 }), "`from` must be 0 or more seconds"),
+            (Find::Onsets, json!({ "file": "a.wav", "from": 2.0, "to": 1.0 }), "`to` must be after `from`"),
+            (Find::Onsets, json!({ "file": "a.wav", "sensitivity": 2.0 }), "`sensitivity` must be from 0 to 1"),
+            (Find::Onsets, json!({ "file": "a.wav", "min_bpm": 90.0 }), "`min_bpm` and `max_bpm` are options of measure_tempo"),
+            (Find::Tempo, json!({ "file": "a.wav", "min_bpm": 150.0, "max_bpm": 100.0 }), "must be above 0 and below `max_bpm` (100)"),
+        ];
+        for (find, opts, expected) in cases {
+            let opts: RhythmOpts = serde_json::from_value(opts.clone()).expect("options");
+            let Err(error) = Request::new(&session, find, opts) else { panic!("{find:?} took {expected:?}") };
+            assert!(error.to_string().contains(expected), "{find:?}: {error}, expected {expected:?}");
+        }
     }
 }

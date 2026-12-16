@@ -4,7 +4,7 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
 
-use crate::onsets::{Onset, find_onsets};
+use crate::onsets::{Onset, OnsetFinder};
 use crate::tempo::{TempoRange, estimate_tempo};
 
 /// A click: 2 ms of a 3 kHz sine that decays, at `amplitude`.
@@ -27,7 +27,9 @@ fn clicks(rate: f64, seconds: f64, clicks: &[(usize, f64)]) -> Vec<f32> {
 }
 
 fn onsets(rate: f64, sound: &[f32], sensitivity: f64) -> Vec<Onset> {
-    find_onsets(rate, sound, sound, sensitivity)
+    let mut finder = OnsetFinder::new(rate);
+    finder.push(sound, sound);
+    finder.finish(sensitivity)
 }
 
 fn assert_at(found: &[Onset], expected: &[f64], what: &str) {

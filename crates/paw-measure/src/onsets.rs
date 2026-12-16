@@ -38,7 +38,7 @@ const MIN_GAP_SECONDS: f64 = 0.03;
 /// The two windows of energy of the rise.
 const RISE_SECONDS: f64 = 0.001;
 /// The range below the strongest onset that sensitivity 1 keeps.
-pub const SENSITIVITY_RANGE_DB: f64 = 60.0;
+const SENSITIVITY_RANGE_DB: f64 = 60.0;
 /// The sensitivity when the caller gives none.
 pub const DEFAULT_SENSITIVITY: f64 = 0.5;
 /// A frame quieter than this (-70 dBFS, as a mean square) has no onset.
@@ -236,9 +236,8 @@ impl OnsetFinder {
     }
 
     /// The onsets of the sound, in time order. `sensitivity` goes from 0
-    /// (only the strongest onsets) to 1 (onsets down to
-    /// [`SENSITIVITY_RANGE_DB`] below the strongest). A value outside is
-    /// taken as the nearest end.
+    /// (only the strongest onsets) to 1 (onsets down to 60 dB below the
+    /// strongest). A value outside is taken as the nearest end.
     ///
     /// No frame reaches past the end of the sound: silence after the end
     /// would make the cut at the end look like an onset.
@@ -310,15 +309,24 @@ impl Picker {
     }
 
     fn is_onset(&self, frames: &[Frame], sums: &[f64], n: usize, frame: &Frame) -> bool {
-        if frame.flux < self.floor || frame.flux <= 0.0 || frame.level < SILENCE {
-            return false;
-        }
+        frame.flux >= self.floor
+            && frame.level >= SILENCE
+            && self.is_local_peak(frames, n, frame)
+            && self.is_above_mean(frames, sums, n, frame)
+    }
+
+    /// No frame near `n` has more flux. Of equal neighbors the first is the peak.
+    fn is_local_peak(&self, frames: &[Frame], n: usize, frame: &Frame) -> bool {
         let earlier = &frames[n.saturating_sub(self.peak)..n];
         let later = &frames[n + 1..(n + 1 + self.peak).min(frames.len())];
-        let is_peak = earlier.iter().all(|f| f.flux < frame.flux) && later.iter().all(|f| f.flux <= frame.flux);
+        earlier.iter().all(|f| f.flux < frame.flux) && later.iter().all(|f| f.flux <= frame.flux)
+    }
+
+    /// The adaptive threshold: the flux of `n` is above the mean flux around it.
+    fn is_above_mean(&self, frames: &[Frame], sums: &[f64], n: usize, frame: &Frame) -> bool {
         let (from, to) = (n.saturating_sub(self.mean_before), (n + 1 + self.mean_after).min(frames.len()));
         let mean = (sums[to] - sums[from]) / (to - from) as f64;
-        is_peak && f64::from(frame.flux) > mean
+        f64::from(frame.flux) > mean
     }
 
     /// The sample of the largest rise in the samples of frame `n`. Frame
@@ -327,20 +335,6 @@ impl Picker {
     fn place(&self, n: usize, rises: &[Rise]) -> Option<u64> {
         let first = (n + 1).saturating_sub(self.hops_in_frame);
         let last = (n + 1).min(rises.len());
-        rises
-            .get(first..last)?
-            .iter()
-            .fold(None, |best: Option<Rise>, rise| match best {
-                Some(best) if best.value > rise.value => Some(best),
-                _ => Some(*rise),
-            })
-            .map(|rise| rise.at)
+        rises.get(first..last)?.iter().max_by(|a, b| a.value.total_cmp(&b.value)).map(|rise| rise.at)
     }
-}
-
-/// The onsets of a whole stereo sound, at the given sensitivity.
-pub fn find_onsets(sample_rate: f64, left: &[f32], right: &[f32], sensitivity: f64) -> Vec<Onset> {
-    let mut finder = OnsetFinder::new(sample_rate);
-    finder.push(left, right);
-    finder.finish(sensitivity)
 }

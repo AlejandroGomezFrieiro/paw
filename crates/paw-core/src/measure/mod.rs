@@ -205,30 +205,37 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
     let work = shared.session.borrow().jobs().submit(Woken::MEASURES, "measure", move || -> Outcome {
         let _token = token;
         let data = AudioData::load(&file)?;
-        let total = data.frames().max(1) as f64;
         let mut analyzer = Analyzer::new(data.sample_rate as f64);
         let [left, right] = &data.channels;
-        let mut at = 0;
-        for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
-            if done.cancelled() {
-                bail!("cancelled");
-            }
-            analyzer.push(l, r);
-            at += l.len();
-            done.set(at as f64 / total);
-        }
+        in_pieces(left, right, &done, |l, r| analyzer.push(l, r))?;
         Ok(Made::Mix(Box::new(Mixed { engine: None, analysis: analyzer.finish(), parts: Vec::new() })))
     })?;
     Ok(Job { kind: Kind::Mix, progress, work, waits: None, started, context: json!({ "file": path }) })
+}
+
+/// Give a decoded sound to `push` in pieces, and set the fraction done
+/// after each piece, until the end or a cancel of `progress`.
+fn in_pieces(left: &[f32], right: &[f32], progress: &Progress, mut push: impl FnMut(&[f32], &[f32])) -> Result<()> {
+    const PIECE: usize = 1 << 16;
+    let total = left.len().max(1) as f64;
+    let mut at = 0;
+    for (l, r) in left.chunks(PIECE).zip(right.chunks(PIECE)) {
+        if progress.cancelled() {
+            bail!("cancelled");
+        }
+        push(l, r);
+        at += l.len();
+        progress.set(at as f64 / total);
+    }
+    Ok(())
 }
 
 /// Start to find the onsets, and the tempo for [`Find::Tempo`], of a file
 /// or of an audio clip's file.
 #[expect(clippy::disallowed_methods, reason = "the seconds that a measure took are a measure of work")]
 fn start_rhythm(shared: &Shared, find: Find, opts: RhythmOpts) -> Result<Job> {
-    let clip = opts.clip();
     let request = Request::new(&shared.session, find, opts)?;
-    let context = request.context(clip);
+    let context = request.context();
     let progress = Arc::new(Progress::default());
     let done = progress.clone();
     let token = shared.measures.enter();
