@@ -7,7 +7,7 @@ use std::rc::Rc;
 use paw_luadev::Scanned;
 use mlua::{Lua, Table};
 
-use crate::api::{Shared, guarded};
+use super::Shared;
 
 fn scanned(lua: &Lua, scanned: Scanned) -> mlua::Result<Table> {
     let out = lua.create_table()?;

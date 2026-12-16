@@ -36,6 +36,9 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::closing::Closing;
+use crate::view_state::{SeatId, WindowId};
+
 pub(crate) use crate::events::Mode;
 pub(crate) use actions::{Action, MixerMotion, Over, off_master, part_of, set_part, set_tick};
 pub(crate) use boxes::{BoxAction, only as box_only};
@@ -338,10 +341,20 @@ pub(crate) struct Keymap {
     pub(crate) heads: HeadScopes,
 }
 
+impl Closing for Keymap {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.heads.forget_window(seat, window);
+    }
+
+    fn close_seat(&mut self, seat: SeatId) {
+        self.seats.close_seat(seat);
+    }
+}
+
 impl Keymap {
     /// Take the key `typed` of `seat`, or give it to Lua. In the arrange
     /// view the scope of the cursor's row `row` comes first.
-    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, typed: Typed<'_>, row: Option<RowAt>) -> Fed {
+    pub(crate) fn feed(&mut self, seat: SeatId, typed: Typed<'_>, row: Option<RowAt>) -> Fed {
         self.seats.feed(&self.bindings, &self.heads, seat, typed, row)
     }
 }

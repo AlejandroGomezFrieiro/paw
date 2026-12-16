@@ -487,7 +487,7 @@ local record types is base.Types, schema.Types
   --- An automation point: `{ beat, value }`.
   type LanePoint = {number, number}
 
-  -- Tempo (tempo_api.rs) --------------------------------------------------------
+  -- Tempo (api/tempo.rs) --------------------------------------------------------
 
   --- A tempo point of `tempo_points` and `tempo_set_points`.
   record TempoPoint
@@ -1258,7 +1258,7 @@ local record types is base.Types, schema.Types
     error: string
   end
 
-  -- Lua devices (luadev_api.rs) ------------------------------------------------------
+  -- Lua devices (api/luadev.rs) ------------------------------------------------------
 
   --- A device script found: `active` false for one hidden by a script of
   --- the same name in a directory of a higher rank.
@@ -1286,7 +1286,7 @@ local record types is base.Types, schema.Types
     errors: {LuaDeviceError}
   end
 
-  -- Files, processes, the kernel (fs_api.rs, io/, api/) ---------------------
+  -- Files, processes, the kernel (api/fs.rs, io/, api/) ---------------------
 
   enum FileKind
     "file"
@@ -1434,7 +1434,7 @@ local record types is base.Types, schema.Types
     mtime: number
   end
 
-  --- The levels of a sound file (`ext_api::sound_envelope`), as linear
+  --- The levels of a sound file (`api::system::sound::sound_envelope`), as linear
   --- gain: `peaks` the loudest sample of each channel. `onset` gives the
   --- time of the first frame at `from` or later louder than `level`;
   --- `blocks` the loudest sample of each block of `ms` milliseconds.

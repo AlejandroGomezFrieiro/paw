@@ -10,7 +10,7 @@ use mlua::{Lua, MultiValue, Table, Value as LuaValue};
 use paw_types::{SigPoint, TempoMap, TempoPoint};
 use serde::Deserialize;
 
-use crate::api::{LuaResult, Named, Shared, from_lua, guard, guarded, named};
+use super::{LuaResult, Named, Shared, from_lua, guard};
 use crate::model::{Clip, ClipContent, Id, Nest, Project};
 use crate::model::nest::Timing;
 

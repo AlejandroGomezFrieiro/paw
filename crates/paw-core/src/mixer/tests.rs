@@ -310,8 +310,8 @@ fn draw_frame(shown: &Shown, cells: &mut Cells, kept: Option<&super::Kept>) -> O
     let fact_of = |id: crate::model::Id| shown.facts.iter().find(|f| f.id == id).cloned().expect("a part of the frame");
     let frame = super::Frame { columns: &entries, master: MASTER, cursor_part: shown.cursor_part, here: shown.here.as_ref(), row_mark: &shown.row_mark, chosen: &shown.chosen, scroll: 0, facts: &fact_of };
     let rect = Rect { x: 0, y: 0, w: i32::from(W), h: i32::from(H) };
-    let mut pen = super::Pen { surface: cells, styles: &style_of, hits: Vec::new(), origin: (0, 0) };
-    let body = super::Area { x: 0, y: 0, w: rect.w, h: rect.h, clip: rect };
+    let mut pen = super::Pen { canvas: crate::painter::canvas::Canvas { cells, styles: &style_of }, hits: Vec::new(), origin: (0, 0) };
+    let body = super::Area::whole(rect);
     match kept {
         Some(kept) => super::repaint(&mut pen, &look, body, &frame, kept),
         None => Some(super::paint(&mut pen, &look, body, &frame).kept),

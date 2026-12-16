@@ -198,7 +198,7 @@ mod tests {
     impl Screen {
         fn index(&self, x: i32, y: i32) -> Option<usize> {
             let (w, h) = (i32::from(self.0.width), i32::from(self.0.height));
-            ((0..w).contains(&x) && (0..h).contains(&y)).then(|| usize::try_from(y * w + x).unwrap_or(0))
+            ((0..w).contains(&x) && (0..h).contains(&y)).then(|| crate::cast::count(y * w + x))
         }
 
         fn cell(&self, x: i32, y: i32) -> Option<Cell> {

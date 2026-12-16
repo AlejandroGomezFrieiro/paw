@@ -220,7 +220,7 @@ impl Shared {
             helpers_busy,
             plugins_busy,
             plugins_owe,
-            missed_wakes: self.missed_wakes.get(),
+            missed_wakes: self.waiter.missed.count(),
         }
     }
 }

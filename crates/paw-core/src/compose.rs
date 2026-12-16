@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::cast;
 use crate::bars::Bar;
 use crate::view_state::WindowId;
 use crate::grid::{BOLD, DIM, Grid, Highlights, ITALIC, KernelPart, KeptCells, REVERSE, Rect, STRIKE, Style, UNDERLINE};
@@ -363,7 +364,7 @@ impl Frame<'_> {
                 let mut grid = self.grid.borrow_mut();
                 grid.fill(outer, outer, Some(' '), normal);
                 grid.fill(outer, outer, None, NO_ATTRIBUTES);
-                let across = glyphs.h.repeat(usize::try_from(w).unwrap_or(0));
+                let across = glyphs.h.repeat(cast::count(w));
                 grid.text(outer, outer.x, outer.y, &format!("{}{across}{}", glyphs.tl, glyphs.tr), line);
                 for row in y..y + h {
                     grid.text(outer, outer.x, row, &glyphs.v, line);

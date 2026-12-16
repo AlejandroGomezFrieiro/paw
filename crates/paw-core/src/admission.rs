@@ -14,7 +14,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::lua_heap::LuaHeap;
-use crate::view_state::SeatId;
+use crate::closing::Closes;
+use crate::view_state::{SeatId, WindowId};
 
 /// The most full cycles of the collector that a start runs after a stop.
 /// LuaJIT keeps the buffer of a large call of C (`string.rep`), and each
@@ -126,6 +127,14 @@ impl CmdlineSeats {
         } else {
             seats.remove(&seat);
         }
+    }
+}
+
+impl Closes for CmdlineSeats {
+    fn window_closed(&self, _: SeatId, _: WindowId) {}
+
+    fn seat_closed(&self, seat: SeatId) {
+        self.set(seat, false);
     }
 }
 

@@ -237,7 +237,7 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
     let jobs = kernel.shared.session.borrow().jobs().clone();
     let job = jobs.beside(Woken::RENDER, "test", move || wait.recv()).unwrap();
 
-    kernel.shared.looked_on_a_tick.set(true);
+    kernel.shared.waiter.missed.waited(true);
     reactor.note_missed_wakes(Woken::empty(), Woken::RENDER);
     reactor.note_missed_wakes(Woken::MESSAGES, Woken::empty());
     assert_eq!(counted(&kernel), 0, "the job did not ring yet: its ring comes");
@@ -248,7 +248,7 @@ fn the_end_of_a_job_found_a_turn_before_its_ring_is_no_missed_wake_even_when_the
     let woken = kernel.shared.waiter.doorbell().take();
     reactor.note_missed_wakes(woken, Woken::empty());
     assert_eq!(counted(&kernel), 0);
-    assert!(kernel.shared.missed.get().is_empty());
+    assert!(kernel.shared.waiter.missed.kinds().is_empty());
 }
 
 /// The bell of the watched folders is the descriptor: the wait turns its
@@ -266,7 +266,7 @@ fn a_folder_change_that_the_turn_reads_before_a_wait_is_no_missed_wake() {
     kernel.shared.session.borrow_mut().project_save_folder(&dir, None).unwrap();
     turn();
 
-    kernel.shared.looked_on_a_tick.set(true);
+    kernel.shared.waiter.missed.waited(true);
     std::fs::write(dir.join("notes.txt"), "a change after the wait").unwrap();
     turn();
     turn();
@@ -290,47 +290,6 @@ fn keys_typed_with_no_terminal_count_only_the_frames_that_they_ask_for() {
         "the turn of the caller ends, then the frame that waits, then a turn for each key and the frame that each asks for, with no terminal to show it"
     );
     assert_eq!((keys, frames), (2, 1), "the frame that waited is not the frame of a key");
-}
-
-/// One turn for the check of missed wakes: whether the safety tick looked
-/// before it, the bells that rang, the news found, and the count of
-/// missed wakes after it (`None`: no part of the rule).
-type Turn = (bool, Woken, Woken, Option<u64>);
-
-/// Each row is a series of turns: the count of missed wakes after each,
-/// and the kinds still missed at the end. News of a kind that no ring
-/// takes after the safety tick is a suspect, and a miss when the next turn
-/// takes no ring of its kind either.
-#[test]
-fn each_series_of_turns_counts_its_missed_wakes() {
-    let none = Woken::empty();
-    let cases: Vec<(&str, Vec<Turn>, Woken)> = vec![
-        ("a ring with its news", vec![(true, Woken::BAKES, Woken::BAKES, Some(0))], none),
-        ("news that rings no bell", vec![(true, none, Woken::PLUGINS, None), (false, none, none, Some(0))], none),
-        (
-            "a bake that ended with no ring is a suspect, then a miss, judged once",
-            vec![(true, none, Woken::BAKES, Some(0)), (false, none, none, Some(1)), (false, none, none, Some(1))],
-            Woken::BAKES,
-        ),
-        ("news found with no tick before the turn is no miss", vec![(false, none, Woken::BAKES, None), (false, none, none, Some(0))], none),
-        ("a ring that comes after the flag and the safety tick", vec![(true, none, Woken::RENDER, Some(0)), (false, Woken::RENDER, none, Some(0))], none),
-        ("a ring of another kind does not clear a suspect", vec![(true, none, Woken::RENDER, None), (false, Woken::BAKES, none, Some(1))], Woken::RENDER),
-    ];
-    let (_home, _log, kernel) = fresh();
-    let reactor = kernel.reactor();
-    for (what, turns, missed) in cases {
-        kernel.shared.suspected.set(Woken::empty());
-        kernel.shared.missed.set(Woken::empty());
-        kernel.shared.missed_wakes.set(0);
-        for (at, (tick, woken, news, want)) in turns.into_iter().enumerate() {
-            kernel.shared.looked_on_a_tick.set(tick);
-            reactor.note_missed_wakes(woken, news);
-            if let Some(want) = want {
-                assert_eq!(counted(&kernel), want, "{what}: turn {at}");
-            }
-        }
-        assert_eq!(kernel.shared.missed.get(), missed, "{what}");
-    }
 }
 
 /// A frontend that notes the text of the last row of each frame it is

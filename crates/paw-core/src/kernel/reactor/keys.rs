@@ -83,7 +83,7 @@ impl Reactor<'_> {
                 if !api::escape_visual(self.shared) {
                     return Ok(Taken::Lua);
                 }
-                api::ask_redraw(self.shared);
+                api::ask_redraw(self.shared, api::Redraw::Whole);
                 Ok(Taken::Kernel)
             }
             Fed::Waits { hint, draws_all } => {
@@ -117,11 +117,11 @@ impl Reactor<'_> {
                 let typed = self.shared.keymap.borrow_mut().seats.ran(seat);
                 self.noted(&binding, &typed, key, source);
                 if moves {
-                    api::ask_move(self.shared);
+                    api::ask_redraw(self.shared, api::Redraw::Move);
                 } else if scrolls {
-                    api::ask_scroll(self.shared);
+                    api::ask_redraw(self.shared, api::Redraw::Scroll);
                 } else {
-                    api::ask_redraw(self.shared);
+                    api::ask_redraw(self.shared, api::Redraw::Whole);
                 }
                 Ok(Taken::Kernel)
             }
@@ -177,7 +177,7 @@ impl Reactor<'_> {
                     self.shared.session.borrow_mut().doc.undo_keys(typed.typed(key));
                 }
             }
-            Operation::Nothing | Operation::Key => api::ask_redraw(self.shared),
+            Operation::Nothing | Operation::Key => api::ask_redraw(self.shared, api::Redraw::Whole),
         }
         Ok(Taken::Kernel)
     }
@@ -203,7 +203,7 @@ impl Reactor<'_> {
                 if let Some(name) = stopped {
                     self.said(seat, format!("recorded @{name}"), Level::Info);
                 }
-                api::ask_redraw(self.shared);
+                api::ask_redraw(self.shared, api::Redraw::Whole);
                 Ok(Taken::Kernel)
             }
             (RegisterCommand::Record, Some(name)) => {
@@ -223,7 +223,7 @@ impl Reactor<'_> {
                 let times = usize::try_from(typed.count.unwrap_or(1)).unwrap_or(usize::MAX);
                 if keys.len().saturating_mul(times) > MAX_PLAYED {
                     self.said(seat, format!("@{name} {times} times types more than {MAX_PLAYED} keys: give a smaller count"), Level::Error);
-                    api::ask_redraw(self.shared);
+                    api::ask_redraw(self.shared, api::Redraw::Whole);
                     return Ok(Taken::Kernel);
                 }
                 self.replay(seat, &keys, times, source)?;
@@ -302,7 +302,7 @@ impl Reactor<'_> {
     /// keys that the seat typed.
     fn ran(&self, binding: &Rc<Binding>, typed: &Typing, key: &str, source: Source) {
         self.noted(binding, typed, key, source);
-        api::ask_redraw(self.shared);
+        api::ask_redraw(self.shared, api::Redraw::Whole);
     }
 
     /// Keep the keys of `binding` that ran for its undo step and the log.
@@ -329,9 +329,9 @@ impl Reactor<'_> {
     /// up or a title bar shows them.
     fn frame_of_wait(&self, draws_all: bool) {
         if draws_all {
-            api::ask_redraw(self.shared);
+            api::ask_redraw(self.shared, api::Redraw::Whole);
         } else {
-            api::ask_redraw_line(self.shared);
+            api::ask_redraw(self.shared, api::Redraw::Line);
         }
     }
 
