@@ -4,7 +4,7 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T02:14:00Z'
 labels:
   - extensions
   - release
@@ -21,6 +21,7 @@ dependencies:
   - TASK-236
   - TASK-227.1
   - TASK-232.1
+  - TASK-853
 priority: low
 ordinal: 626000
 ---
