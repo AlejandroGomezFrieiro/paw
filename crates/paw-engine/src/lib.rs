@@ -18,6 +18,7 @@ pub mod engine;
 pub mod envelope;
 pub mod event;
 pub mod guard;
+pub mod helper;
 pub mod host;
 pub mod launch;
 pub mod local_time;

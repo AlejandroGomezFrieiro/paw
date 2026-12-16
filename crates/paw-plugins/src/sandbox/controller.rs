@@ -445,6 +445,22 @@ fn late_for(from_ns: u64, to_ns: u64, limit: Duration) -> bool {
     u128::from(to_ns.saturating_sub(from_ns)) >= limit.as_nanos()
 }
 
+/// Wait at most `limit` for `child` to end, on a descriptor of the process
+/// that the system makes readable when it ends. False when it did not end,
+/// or when the wait failed.
+fn ends_within(child: &std::process::Child, limit: Duration) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::process::{Pid, PidfdFlags, pidfd_open};
+    let Ok(process) = pidfd_open(Pid::from_child(child), PidfdFlags::empty()) else {
+        return false;
+    };
+    let Ok(limit) = Timespec::try_from(limit) else {
+        return false;
+    };
+    let mut ended = [PollFd::new(&process, PollFlags::IN)];
+    matches!(poll(&mut ended, Some(&limit)), Ok(ready) if ready > 0)
+}
+
 impl Drop for RemoteController {
     fn drop(&mut self) {
         if self.ended.is_none() {
@@ -452,12 +468,8 @@ impl Drop for RemoteController {
             futex_wake(&self.link.shm.header().request);
             let _ = send(&mut self.stream, &Request::Quit);
             // Most plugins are gone in a moment; none is waited for long.
-            let deadline = Instant::now() + Duration::from_millis(1500);
-            while Instant::now() < deadline {
-                if matches!(self.child.try_wait(), Ok(Some(_))) {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(5));
+            if ends_within(&self.child, Duration::from_millis(1500)) && matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
             }
         }
         self.link.dead.store(true, Ordering::Relaxed);
