@@ -341,10 +341,10 @@ end
 --- name; default the project's). Notes outside the key keep their distance
 --- from the scale note below them.
 function M.transpose_scale(notes, degrees, key)
-  key = scale.parse(key or scale.current())
+  key = paw.harmony.parse_key(key or scale.current())
   local out = sorted(notes)
   for _, n in ipairs(out) do
-    n.pitch = scale.step(key, n.pitch, degrees or 0)
+    n.pitch = paw.harmony.step(key, n.pitch, degrees or 0)
   end
   return finish(out)
 end
@@ -352,10 +352,10 @@ end
 --- Move notes outside `key` to the nearest pitch in it (`opts.dir`
 --- "nearest", "up" or "down").
 function M.snap_scale(notes, key, opts)
-  key = scale.parse(key or scale.current())
+  key = paw.harmony.parse_key(key or scale.current())
   local out = sorted(notes)
   for _, n in ipairs(out) do
-    n.pitch = scale.snap(key, n.pitch, opts and opts.dir)
+    n.pitch = paw.harmony.snap(key, n.pitch, opts and opts.dir)
   end
   return finish(out)
 end
@@ -369,11 +369,11 @@ function M.mirror(notes, opts)
   if #out == 0 then return out end
   local axis = opts.axis and paw.music.pitch(opts.axis) or out[1].pitch
   if opts.key then
-    local key = scale.parse(opts.key)
-    local da = scale.degree(key, axis)
+    local key = paw.harmony.parse_key(opts.key)
+    local da = paw.harmony.degree(key, axis)
     for _, n in ipairs(out) do
-      local d, offset = scale.degree(key, n.pitch)
-      n.pitch = scale.pitch(key, 2 * da - d) + offset
+      local d, offset = paw.harmony.degree(key, n.pitch)
+      n.pitch = paw.harmony.degree_pitch(key, 2 * da - d) + offset
     end
   else
     for _, n in ipairs(out) do

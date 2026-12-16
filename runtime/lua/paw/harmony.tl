@@ -265,6 +265,15 @@ function M.scale_names(): {string}
   return out
 end
 
+--- The fifths from the tonic of the major key with the same key signature
+--- to the tonic of the scale `scale`: 3 for "minor" (A minor has the
+--- signature of C major), 2 for "dorian", 0 for "major" and for a scale
+--- that is not a mode. A score adds it to the sharps of the tonic.
+function M.mode_fifths(scale: string): integer
+  local name = ALIASES[scale] or scale
+  return ((MODE_OFFSET[name] or 0) * 7 + 6) % 12 - 6
+end
+
 --- A pitch class (0..11) from a name such as "C", "f#", "Bb", or a number.
 function M.pitch_class(name: string | number): integer
   if name is number then

@@ -215,16 +215,11 @@ Helpers:
 | `span(notes)` | the first start and the last end |
 | `random(seed)` | the generator of `humanize` (Park and Miller, the same numbers on each machine) |
 
-`require("musicops").scale` (also `musicops.scale`) is the theory:
+`require("musicops").scale` (also `musicops.scale`) is the key that musicops works in. The theory of keys and scales is the core's `paw.harmony`, such as `paw.harmony.parse_key("D minor")` and `paw.harmony.step(key, pitch, n)`.
 
 | Function | Returns |
 | --- | --- |
-| `parse("D minor")` | `{ root = 2, scale = "minor", steps = {...} }` |
-| `name(key)`, `contains(key, pitch)`, `snap(key, pitch, dir)`, `step(key, pitch, n)` | facts about a key |
-| `degree(key, pitch)`, `pitch(key, degree)` | absolute scale degrees |
-| `names()`, `scales` | the scales |
-| `project()` | the key of the project, or nil |
-| `current()` | the key to use |
+| `current()` | the key to use: the key of the project, or C major |
 | `set(spec)` | sets the key (nil clears it) and sends `musicops.key` |
 
 `require("musicops.keys")` has what the keys use: `apply(view, region,
