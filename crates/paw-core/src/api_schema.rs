@@ -1,8 +1,9 @@
 //! The JSON Schema of the data that crosses `paw.api`, from the Rust types
-//! that read and write it (schemars). `paw.api.api_schema` gives it, and
+//! that read and write it (schemars). `paw.api.api_schema` gives it:
 //! tools/apidoc.lua makes the records of runtime/lua/paw/types/schema.tl
-//! and the schemas of crates/paw-mcp/src/api_schema.json from it, so that
-//! the Teal records, the MCP tools and the kernel cannot differ.
+//! from it, and paw-mcp asks the kernel for it to type the fields of its
+//! tools, so that the Teal records, the MCP tools and the kernel cannot
+//! differ.
 //!
 //! A field or a type with the keyword `x-teal` has that Teal type: a name
 //! that runtime/lua/paw/types/base.tl defines by hand, such as `Meta`.
@@ -29,6 +30,12 @@ pub(crate) fn definitions() -> Map<String, Value> {
 /// the [`definitions`].
 pub(crate) fn functions() -> Vec<crate::api::Signature> {
     described().1
+}
+
+/// Every function of `paw.api` that its areas define, with its call and
+/// its doc comment, for `paw.api.api_reference`.
+pub(crate) fn reference(lua: &mlua::Lua) -> Vec<crate::api::reference::Entry> {
+    crate::api::reference::entries(lua, &functions())
 }
 
 /// The definitions and the typed functions, from one generator, so that

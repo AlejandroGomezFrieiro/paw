@@ -391,17 +391,17 @@ local function key_command(ctx)
     return paw.notify("key: " .. paw.harmony.key_name(key) .. " from bar " .. bar)
   end
   if text == "" then
-    local key = scale.project()
-    return paw.notify(key and ("key: " .. scale.name(key)) or ("no key set; working in " .. scale.default))
+    local key = paw.harmony.project_key()
+    return paw.notify(key and ("key: " .. paw.harmony.key_name(key)) or ("no key set; working in " .. scale.default))
   end
   if text == "off" or text == "none" then
     scale.set(nil)
     return paw.notify("key cleared")
   end
-  local ok, err = pcall(scale.parse, text)
+  local ok, err = pcall(paw.harmony.parse_key, text)
   if not ok then return paw.notify(tostring(err):gsub("^.-:%d+: ", ""), "error") end
   scale.set(text)
-  paw.notify("key: " .. scale.name(text))
+  paw.notify("key: " .. paw.harmony.key_name(text))
 end
 paw.command("musicops.key", key_command, {
   desc = "Set the project's key: `key D minor`, `key D minor at 17` (a key change at bar 17), `key off`; alone shows it",
@@ -411,7 +411,7 @@ if not paw.commands.get("key") or paw.commands.get("key").alias_of == "musicops.
 end
 paw.command(
   "musicops.scales",
-  function() paw.ui.page("Scales", scale.names()) end,
+  function() paw.ui.page("Scales", paw.harmony.scale_names()) end,
   { desc = "List the scales `key` knows" }
 )
 
@@ -422,7 +422,9 @@ local function lock(ctx)
   else
     paw.opt.musicops_scale_lock = arg == true or arg == "on" or arg == 1
   end
-  paw.notify("scale lock " .. (paw.opt.musicops_scale_lock and ("on: " .. scale.name(scale.current())) or "off"))
+  paw.notify(
+    "scale lock " .. (paw.opt.musicops_scale_lock and ("on: " .. paw.harmony.key_name(scale.current())) or "off")
+  )
 end
 paw.command(
   "musicops.lock",
@@ -536,7 +538,7 @@ function M.install_locks()
     local orig = original("i", "pianoroll", lhs)
     keymap.set(lhs, function(ctx)
       if not locked() then return call(orig, ctx) end
-      paw.roll_draw.pitch(dir, function(pitch, n) return scale.step(scale.current(), pitch, dir * n) end)
+      paw.roll_draw.pitch(dir, function(pitch, n) return paw.harmony.step(scale.current(), pitch, dir * n) end)
     end, { view = "pianoroll", mode = "i", desc = orig and orig.desc, musicops = true })
   end
 
@@ -549,7 +551,7 @@ function M.install_locks()
       local key, to = scale.current(), nil
       if
         roll:change(function(n)
-          n.pitch = math.max(0, math.min(127, scale.step(key, n.pitch, dir * (ctx.count or 1))))
+          n.pitch = math.max(0, math.min(127, paw.harmony.step(key, n.pitch, dir * (ctx.count or 1))))
           to = n.pitch
         end)
       then

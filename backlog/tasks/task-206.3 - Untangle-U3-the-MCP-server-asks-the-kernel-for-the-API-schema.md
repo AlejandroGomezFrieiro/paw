@@ -1,10 +1,10 @@
 ---
 id: TASK-206.3
 title: 'Untangle U3: the MCP server asks the kernel for the API schema'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T20:26:00Z'
+updated_date: '2026-12-16T21:50:00Z'
 labels:
   - agent:builder
   - untangle
@@ -25,9 +25,9 @@ Part U3 of the untangle run. The decision log and the area lists are in .orchest
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
-- [ ] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
-- [ ] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
+- [x] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
+- [x] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -46,4 +46,6 @@ Part U3 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: Fix 3 and Fix 15 done, H4 to U12. ADR 0198 accepted (0115 amended). Without a kernel, tools/list gives the kernel fields with no type (the orchestrator agrees: the tools stay usable, the kernel still refuses a wrong value). Full suite 235/235. Skill edits for the owner: paw-code part 7 mcpscore line; teal 'Kernel types come from Rust' line. Groma mcp-server component: rescan.
+
+Merged (b1ab8b0). Flake check passed.
 <!-- SECTION:NOTES:END -->

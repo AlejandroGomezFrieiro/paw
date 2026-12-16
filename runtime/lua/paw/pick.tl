@@ -57,6 +57,7 @@
 -- items are of its own type (`contracts.PickSource<T>`); this module keeps
 -- them as `Item` and gives them back to the picker's own functions.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local options = require("paw.options")
 local seats = require("paw.seats")
@@ -491,7 +492,7 @@ local function hear(p: Picker, item: Item)
   local ok, result = pcall(p.spec.audition, item) as (boolean, string | contracts.Hearing<Item>)
   if not ok then
     paw.audition.stop()
-    p.hear_error = tostring(result):match("^[^\n]*"):gsub("^[^:]*:%d+: ", "")
+    p.hear_error = messages.reason(tostring(result))
   else
     -- An item with nothing to hear silences the one before.
     if paw.audition.asked == asked then paw.audition.quiet() end
@@ -785,7 +786,7 @@ local function delete(p: Picker, entries: {Entry})
   local items: {Item} = {}
   for i, e in ipairs(entries) do items[i] = e.item end
   local ok, err = pcall(p.spec.delete, items) as (boolean, string)
-  if not ok then paw.notify((tostring(err):gsub("^[^:]*:%d+: ", "")), "error") end
+  if not ok then paw.notify(messages.reason(err), "error") end
   reload(p)
 end
 

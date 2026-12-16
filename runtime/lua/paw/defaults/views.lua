@@ -119,4 +119,3 @@ end, {
 paw.layouts.record = { dir = "v", "arrange", "mixer" }
 paw.layouts.edit = { dir = "v", "arrange", "roll" }
 paw.layouts.mix = { dir = "v", "mixer", "devices" }
-paw.layouts.score = "notation"

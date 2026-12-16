@@ -200,15 +200,23 @@ macro_rules! guarded {
 pub(crate) use guarded;
 
 /// Defines `api.<name>` for each entry, with its guard. Inside a body, `$sh`
-/// is the shared state.
+/// is the shared state. The `///` comment of an entry is its text in the
+/// reference (`paw.api.api_reference`).
 macro_rules! define {
-    ($lua:ident, $api:ident, $shared:ident; $(fn $name:ident($l:pat_param, $sh:ident, $args:pat_param => $ty:ty) $body:block)*) => {
+    ($lua:ident, $api:ident, $shared:ident; $($(#[doc = $doc:literal])* fn $name:ident($l:pat_param, $sh:ident, $args:pat_param => $ty:ty) $body:block)*) => {
         $({
             let $sh = $shared.clone();
             $api.set(
                 stringify!($name),
                 $lua.create_function(guarded!(stringify!($name), move |$l, $args: $ty| $body))?,
             )?;
+            $crate::api::reference::note($lua, $crate::api::reference::Untyped {
+                area: module_path!(),
+                name: stringify!($name),
+                doc: &[$($doc),*],
+                args: stringify!($args),
+                types: stringify!($ty),
+            });
         })*
     };
 }
@@ -281,6 +289,7 @@ macro_rules! functions {
 
         pub(super) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<$crate::api::typed::Signature> {
             vec![$($crate::api::typed::Signature {
+                area: module_path!(),
                 name: stringify!($name),
                 doc: $crate::api::typed::Signature::doc(&[$($doc),*]),
                 params: vec![$($crate::api::typed::Param {
@@ -354,8 +363,8 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
 pub(crate) const API_VERSION: &str = "1.0.0";
 
 // One file for each area of the API, each with an `install` that defines
-// its functions with `define!`. tools/apidoc.lua and paw-mcp's reference
-// read the comments over each `fn` of these files: keep the one-line form.
+// its functions with `define!` or `functions!`. tools/apidoc.lua reads the
+// `///` comments over each `fn` of `define!`: keep the one-line form.
 mod project;
 mod graph;
 mod parts;
@@ -408,6 +417,7 @@ mod kinds;
 mod system;
 mod text;
 mod typed;
+pub(crate) mod reference;
 pub(crate) mod fs;
 mod luadev;
 pub(crate) mod tempo;

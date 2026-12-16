@@ -18,6 +18,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
@@ -330,7 +331,7 @@ function M.add(part: PartRef, group: PartRef)
   local old = M.of(tid)
   local ok, err = pcall(set_parent, tid, gid) as (boolean, string)
   if not ok then
-    error((tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")), 2)
+    error(messages.reason(err), 2)
   end
   local t = api.part_get(tid)
   if not M.is_folder(gid) and (t.output == nil or t.output == old) then

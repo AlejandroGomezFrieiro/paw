@@ -49,36 +49,36 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     define! { lua, api, shared;
         // --- sound files, programs ---
 
-        // The levels of a sound file, any format the engine plays: `{ rate,
-        // channels, frames, seconds, peaks, peak, onset, blocks }`, levels
-        // as linear gain. `peaks` holds the loudest sample of each channel,
-        // `peak` the loudest of all. `onset(level, from)` gives the time in
-        // seconds of the first frame, at `from` seconds or later, where a
-        // channel is louder than `level` (nil when none is). `blocks(from,
-        // to, ms)` gives the loudest sample of each block of `ms`
-        // milliseconds (default 1) between two times in seconds.
-        // @return types.SoundEnvelope
+        /// The levels of a sound file, any format the engine plays: `{ rate,
+        /// channels, frames, seconds, peaks, peak, onset, blocks }`, levels
+        /// as linear gain. `peaks` holds the loudest sample of each channel,
+        /// `peak` the loudest of all. `onset(level, from)` gives the time in
+        /// seconds of the first frame, at `from` seconds or later, where a
+        /// channel is louder than `level` (nil when none is). `blocks(from,
+        /// to, ms)` gives the loudest sample of each block of `ms`
+        /// milliseconds (default 1) between two times in seconds.
+        /// @return types.SoundEnvelope
         fn sound_envelope(lua, _sh, path => String) { sound::sound_envelope(lua, &path) }
-        // Write a WAV file: `opts` is `{ rate, channels (2), bits (16, 24,
-        // or 32 for float) }`. `samples` is the interleaved samples as bytes
-        // of 32-bit floats in the order of the machine (`ffi.string` of a
-        // `float[?]`), or a function `(frame, count)` that gives them one
-        // piece at a time and nil at the end. Returns the number of frames.
-        // @param opts types.SoundWriteOptions
-        // @param samples string | function(frame: integer, count: integer): string
-        // @return integer
+        /// Write a WAV file: `opts` is `{ rate, channels (2), bits (16, 24,
+        /// or 32 for float) }`. `samples` is the interleaved samples as bytes
+        /// of 32-bit floats in the order of the machine (`ffi.string` of a
+        /// `float[?]`), or a function `(frame, count)` that gives them one
+        /// piece at a time and nil at the end. Returns the number of frames.
+        /// @param opts types.SoundWriteOptions
+        /// @param samples string | function(frame: integer, count: integer): string
+        /// @return integer
         fn sound_write(_, sh, (path, opts, samples) => (String, Table, LuaValue)) {
             let own = sh.session.borrow().own_writes();
             let claim = own.begin(path.into());
             sound::sound_write(&claim, &opts, samples)
         }
-        // Where a program is on `PATH`, as `command -v` says; nil when it
-        // is not there. A name with a `/` is checked as it is.
-        // @return string
+        /// Where a program is on `PATH`, as `command -v` says; nil when it
+        /// is not there. A name with a `/` is checked as it is.
+        /// @return string
         fn which(_, _sh, program => String) { Ok(program_path(&program)) }
-        // The space of the disk that holds a path: `{ free, total }` in
-        // bytes (free: what a program that is not root can use).
-        // @return types.DiskSpace
+        /// The space of the disk that holds a path: `{ free, total }` in
+        /// bytes (free: what a program that is not root can use).
+        /// @return types.DiskSpace
         fn fs_space(lua, _sh, path => String) {
             let st = rustix::fs::statvfs(path.as_str())
                 .map_err(|e| mlua::Error::runtime(format!("{path}: {}", std::io::Error::from(e))))?;
@@ -87,55 +87,55 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             t.set("total", st.f_blocks as f64 * st.f_frsize as f64)?;
             Ok(t)
         }
-        // The path of a new empty file in the temporary folder: `$TMPDIR`, or
-        // `/tmp` when it is not set. It is made with an exclusive create, so
-        // two callers never get the same name. An error comes back when the
-        // folder cannot be written, and it names the folder and the reason.
-        // The caller removes the file.
-        // @return string
+        /// The path of a new empty file in the temporary folder: `$TMPDIR`, or
+        /// `/tmp` when it is not set. It is made with an exclusive create, so
+        /// two callers never get the same name. An error comes back when the
+        /// folder cannot be written, and it names the folder and the reason.
+        /// The caller removes the file.
+        /// @return string
         fn fs_tmpname(_, _sh, () => ()) {
             let folder = std::env::temp_dir();
             crate::tmpname::make(&folder)
                 .map(|path| lua_path(&path))
                 .map_err(|e| mlua::Error::runtime(format!("{}: {e}", lua_path(&folder))))
         }
-        // True when a file or directory is there (a link that leads nowhere is not).
-        // @return boolean
+        /// True when a file or directory is there (a link that leads nowhere is not).
+        /// @return boolean
         fn fs_exists(_, _sh, path => String) { Ok(Path::new(&path).exists()) }
-        // @return {string}
+        /// @return {string}
         fn warnings(_, sh, () => ()) { Ok(std::mem::take(&mut sh.session.borrow_mut().doc.warnings)) }
-        // Open an item of the start that `paw --startuptime` times: a module,
-        // an extension, the configuration. `startup_leave` closes it with its
-        // line. Nothing happens when the start is not timed.
-        // @return nil
+        /// Open an item of the start that `paw --startuptime` times: a module,
+        /// an extension, the configuration. `startup_leave` closes it with its
+        /// line. Nothing happens when the start is not timed.
+        /// @return nil
         fn startup_enter(_, _sh, () => ()) {
             crate::startuptime::enter();
             Ok(())
         }
-        // Close the item `startup_enter` opened last: its line in the file of
-        // `--startuptime` gives its time with and without the items opened in it.
-        // @return nil
+        /// Close the item `startup_enter` opened last: its line in the file of
+        /// `--startuptime` gives its time with and without the items opened in it.
+        /// @return nil
         fn startup_leave(_, _sh, label => String) {
             crate::startuptime::leave(&label);
             Ok(())
         }
-        // True while `paw --startuptime` times the start.
-        // @return boolean
+        /// True while `paw --startuptime` times the start.
+        /// @return boolean
         fn startup_timed(_, _sh, () => ()) { Ok(crate::startuptime::is_on()) }
-        // What this build of paw has: `{ vm, features }`. `vm` is the Lua
-        // that runs the code, `"luajit"` or `"lua52"`. `features` lists
-        // what an extension can name in the `needs` of its manifest:
-        // `"ffi"` (LuaJIT's `ffi`), `"processes"` (helper programs,
-        // `io.popen`), `"network"` (sockets and requests over the network)
-        // and `"native"` (parts that Nix builds, such as plugins).
-        // @return types.Build
+        /// What this build of paw has: `{ vm, features }`. `vm` is the Lua
+        /// that runs the code, `"luajit"` or `"lua52"`. `features` lists
+        /// what an extension can name in the `needs` of its manifest:
+        /// `"ffi"` (LuaJIT's `ffi`), `"processes"` (helper programs,
+        /// `io.popen`), `"network"` (sockets and requests over the network)
+        /// and `"native"` (parts that Nix builds, such as plugins).
+        /// @return types.Build
         fn build(lua, _sh, () => ()) {
             let t = lua.create_table()?;
             t.set("vm", BUILD_VM)?;
             t.set("features", build_features())?;
             Ok(t)
         }
-        // @return types.Env
+        /// @return types.Env
         fn env(lua, sh, () => ()) {
             let env = lua.create_table()?;
             env.set("config_dir", sh.env.config_dir.to_string_lossy().into_owned())?;
@@ -148,6 +148,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let dirs = sh.session.borrow().places.dirs.clone();
             env.set("data_dir", lua_path(&dirs.paw_data()))?;
             env.set("state_dir", lua_path(&dirs.paw_state()))?;
+            env.set("cache_dir", lua_path(&dirs.paw_cache()))?;
             env.set("pid", std::process::id())?;
             env.set("session", crate::session::session_token())?;
             env.set("started", crate::session::process_started(std::process::id()))?;
@@ -157,21 +158,21 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             env.set("teal_types", crate::kernel::teal_types())?;
             Ok(env)
         }
-        // The text of a file of the runtime that is built into the program,
-        // by its path under `runtime`: a module (`lua/paw/util.tl`) or a
-        // declaration of Teal (`types/paw.d.tl`). Nil when the program has
-        // no such file. The loader checks the types of a file in Teal with
-        // these.
-        // @return string
+        /// The text of a file of the runtime that is built into the program,
+        /// by its path under `runtime`: a module (`lua/paw/util.tl`) or a
+        /// declaration of Teal (`types/paw.d.tl`). Nil when the program has
+        /// no such file. The loader checks the types of a file in Teal with
+        /// these.
+        /// @return string
         fn runtime_file(_, _sh, path => String) { Ok(crate::kernel::runtime_file(&path)) }
-        // @return any
+        /// @return any
         fn state_get(lua, sh, key => String) {
             match sh.state.borrow().get(&key) {
                 Some(value) => to_lua(lua, value),
                 None => Ok(LuaValue::Nil),
             }
         }
-        // @return nil
+        /// @return nil
         fn state_set(lua, sh, (key, value) => (String, LuaValue)) {
             if value.is_nil() {
                 sh.state.borrow_mut().remove(&key);
@@ -181,14 +182,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             Ok(())
         }
-        // The entries of the folder `path`, sorted by name. With `prefix`,
-        // only the entries whose name starts with it, ASCII case ignored.
-        // paw reads the metadata of those entries only, so a completion
-        // in a folder of many files stays fast. With `metadata` false, paw
-        // skips the metadata: the entries then have no `mtime`, and
-        // `is_dir` comes from the entry type (a link to a folder is a
-        // folder).
-        // @return {types.DirEntry}
+        /// The entries of the folder `path`, sorted by name. With `prefix`,
+        /// only the entries whose name starts with it, ASCII case ignored.
+        /// paw reads the metadata of those entries only, so a completion
+        /// in a folder of many files stays fast. With `metadata` false, paw
+        /// skips the metadata: the entries then have no `mtime`, and
+        /// `is_dir` comes from the entry type (a link to a folder is a
+        /// folder).
+        /// @return {types.DirEntry}
         fn read_dir(lua, _sh, (path, prefix, metadata) => (String, Option<String>, Option<bool>)) {
             let detail = Detail::from_metadata_flag(metadata);
             let list = lua.create_table()?;

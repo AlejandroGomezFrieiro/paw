@@ -573,11 +573,18 @@ fn enables(node: Node, groups: &[Node]) -> Vec<Enable> {
     out
 }
 
+/// The number before a `dB` (or `db`) suffix, or `None` when the text has
+/// no suffix and so holds a linear value. A suffix with no number is 0 dB.
+fn db_suffix(text: &str) -> Option<f32> {
+    let db = text.strip_suffix("dB").or_else(|| text.strip_suffix("db"))?;
+    Some(db.trim().parse().unwrap_or(0.0))
+}
+
 /// A volume as Decent Sampler writes it: linear, or with `dB` after it.
 fn volume_db(text: &str) -> f32 {
     let t = text.trim();
-    if let Some(db) = t.strip_suffix("dB").or_else(|| t.strip_suffix("db")) {
-        return db.trim().parse().unwrap_or(0.0);
+    if let Some(db) = db_suffix(t) {
+        return db;
     }
     let linear: f32 = t.parse().unwrap_or(1.0);
     if linear <= 0.0 { -144.0 } else { 20.0 * linear.log10() }
@@ -586,8 +593,8 @@ fn volume_db(text: &str) -> f32 {
 /// `releaseTriggerDecay` as dB per second.
 fn rt_decay(text: &str) -> f32 {
     let t = text.trim();
-    if let Some(db) = t.strip_suffix("dB").or_else(|| t.strip_suffix("db")) {
-        return db.trim().parse::<f32>().unwrap_or(0.0).abs();
+    if let Some(db) = db_suffix(t) {
+        return db.abs();
     }
     // A linear factor lost per second.
     let factor: f32 = t.parse().unwrap_or(0.0);

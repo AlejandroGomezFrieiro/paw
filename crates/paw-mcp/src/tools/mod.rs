@@ -16,7 +16,6 @@ mod read;
 mod session;
 mod write;
 
-use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
@@ -25,6 +24,8 @@ use crate::check::validate;
 use crate::format::{self, items};
 use crate::kernel::{CallError, Kernel};
 use crate::music::{self, Meter};
+use crate::sandbox::Sandbox;
+use crate::schema::{KernelTypes, typed};
 
 const LUA: &str = include_str!("mcp.lua");
 
@@ -33,16 +34,16 @@ const LUA: &str = include_str!("mcp.lua");
 pub(crate) struct Policy {
     /// Offer `lua`, `run_command` and `send_keys`.
     pub allow_eval: bool,
-    /// Let file-writing tools write anywhere, not only under `root`.
-    pub allow_any_path: bool,
-    /// Where relative paths start, and the only place files are written to
-    /// unless `allow_any_path`.
-    pub root: PathBuf,
+    /// Where the tools read and write files.
+    pub paths: Sandbox,
 }
 
 pub(crate) struct Tools {
     pub kernel: Kernel,
     pub policy: Policy,
+    /// The kernel's schema, asked of the kernel when a tool schema first
+    /// needs it, and kept from the first answer on.
+    kernel_types: Option<KernelTypes>,
 }
 
 /// A failed tool call: the text the model gets back with `isError`.
@@ -181,10 +182,10 @@ impl Tool {
         matches!(self.run, Run::Write { .. })
     }
 
-    /// The tool as `tools/list` gives it.
-    pub(crate) fn to_mcp(&self) -> rmcp::model::Tool {
-        let schema = match &self.schema {
-            Value::Object(map) => map.clone(),
+    /// The tool as `tools/list` gives it, its fields typed by `kernel`.
+    pub(crate) fn to_mcp(&self, kernel: Option<&KernelTypes>) -> rmcp::model::Tool {
+        let schema = match typed(&self.schema, kernel) {
+            Value::Object(map) => map,
             _ => Map::new(),
         };
         let reads = self.effect == Effect::Reads;
@@ -215,9 +216,30 @@ fn find(name: &str) -> Option<&'static Tool> {
 }
 
 impl Tools {
+    pub(crate) fn new(kernel: Kernel, policy: Policy) -> Self {
+        Self { kernel, policy, kernel_types: None }
+    }
+
     /// The tools this server offers.
-    pub(crate) fn list(&self) -> Vec<rmcp::model::Tool> {
-        self.offered().map(Tool::to_mcp).collect()
+    pub(crate) fn list(&mut self) -> Vec<rmcp::model::Tool> {
+        self.ask_kernel_types();
+        let kernel = self.kernel_types.as_ref();
+        self.offered().map(|tool| tool.to_mcp(kernel)).collect()
+    }
+
+    /// Ask the kernel for its schema, once it answers. A server with no
+    /// kernel yet gives its tools without the kernel's types.
+    fn ask_kernel_types(&mut self) {
+        if self.kernel_types.is_some() {
+            return;
+        }
+        let answer = self.kernel.call("api_schema", json!([])).map_err(|err| err.to_string()).and_then(|text| {
+            serde_json::from_str(text.as_str().unwrap_or_default()).map_err(|err| format!("the kernel's schema is not JSON: {err}"))
+        });
+        match answer {
+            Ok(types) => self.kernel_types = Some(types),
+            Err(err) => tracing::warn!("the tools take the kernel's types when a kernel answers: {err}"),
+        }
     }
 
     fn offered(&self) -> impl Iterator<Item = &'static Tool> {
@@ -243,7 +265,8 @@ impl Tools {
             Value::Null => Map::new(),
             _ => return err("arguments must be an object"),
         };
-        validate(&tool.schema, &args)?;
+        self.ask_kernel_types();
+        validate(&typed(&tool.schema, self.kernel_types.as_ref()), &args)?;
         let notice = self.kernel.notice.take();
         let mut reply = match &tool.run {
             Run::Call(run) | Run::Escape(run) => run(self, &args),
@@ -315,84 +338,6 @@ impl Tools {
         enrich(&mut data, meter);
         Reply { text, data }
     }
-
-    // --- paths ---------------------------------------------------------------
-
-    /// A path to read from: relative ones start at the root.
-    fn read_path(&self, raw: &str) -> PathBuf {
-        normalize(&self.policy.root.join(raw))
-    }
-
-    /// A path to write to, refused outside the root unless allowed.
-    fn write_path(&self, raw: &str) -> Result<PathBuf, ToolError> {
-        if raw.trim().is_empty() {
-            return err("the path is empty");
-        }
-        let path = self.read_path(raw);
-        if self.policy.allow_any_path {
-            return Ok(path);
-        }
-        let root = self
-            .policy
-            .root
-            .canonicalize()
-            .unwrap_or_else(|_| self.policy.root.clone());
-        if !resolve_links(&path).starts_with(&root) {
-            return err(format!(
-                "refusing to write {}: it is outside the working directory {} (the server was not started with --allow-any-path). Use a relative path such as \"song\".",
-                path.display(),
-                root.display()
-            ));
-        }
-        Ok(path)
-    }
-
-    /// [`write_path`](Self::write_path), with its directory made if needed.
-    fn output_path(&self, raw: &str) -> Result<PathBuf, ToolError> {
-        let path = self.write_path(raw)?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| ToolError(format!("creating {}: {e}", dir.display())))?;
-        }
-        Ok(path)
-    }
-}
-
-/// Remove `.` and `..` without touching the file system.
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-/// The path with every symbolic link in the part that exists resolved.
-fn resolve_links(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut base = path.to_path_buf();
-    loop {
-        if let Ok(real) = base.canonicalize() {
-            let mut out = real;
-            for part in rest.iter().rev() {
-                out.push(part);
-            }
-            return out;
-        }
-        match (base.file_name(), base.parent()) {
-            (Some(name), Some(parent)) => {
-                rest.push(name.to_os_string());
-                base = parent.to_path_buf();
-            }
-            _ => return path.to_path_buf(),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -402,7 +347,7 @@ mod tests {
 
     #[test]
     fn arguments_are_checked() {
-        let schema = &find("add_clip").unwrap().schema;
+        let schema = &typed(&find("add_clip").unwrap().schema, None);
         let ok = json!({"part": "Bass", "start": "2.1", "notes": ["C4 0 1", {"pitch": "E4"}]});
         assert!(validate(schema, ok.as_object().unwrap()).is_ok());
         let typo = json!({"part": 1, "strat": 0});
@@ -428,24 +373,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn paths_stay_inside_the_root() {
-        let root = std::env::temp_dir().canonicalize().unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let socket = "/nonexistent".into();
-        let tools = Tools {
-            kernel: Kernel::attach(socket, std::time::Duration::from_secs(1), runtime.handle().clone()),
-            policy: Policy {
-                root: root.clone(),
-                ..Policy::default()
-            },
-        };
-        assert_eq!(tools.write_path("a/b.wav").unwrap(), root.join("a/b.wav"));
-        assert!(tools.write_path("../x.wav").is_err());
-        assert!(tools.write_path("/etc/x.json").is_err());
-        assert!(tools.write_path("a/../../x.wav").is_err());
-    }
-
     /// Walk every schema: nothing that some clients read wrongly.
     fn walk(schema: &Value, at: &str) {
         match schema {
@@ -456,6 +383,7 @@ mod tests {
                 );
                 assert!(!map.contains_key("prefixItems"), "{at}: prefixItems");
                 assert!(!map.contains_key("x-teal") && !map.contains_key("$ref"), "{at}: a word of the kernel's schema");
+                assert!(!map.contains_key("x-paw-kernel-field"), "{at}: a field that the kernel did not type");
                 assert_ne!(map.get("items"), Some(&json!(false)), "{at}: items: false");
                 for (key, value) in map {
                     walk(value, &format!("{at}.{key}"));
@@ -466,12 +394,27 @@ mod tests {
         }
     }
 
+    /// A part of the kernel's schema, as `paw.api.api_schema` gives it.
+    fn kernel_types() -> KernelTypes {
+        let given = json!({
+            "ClipChanges": {"properties": {
+                "muted": {"type": ["boolean", "null"], "description": "of the kernel"},
+                "gain": {"$ref": "#/$defs/Db"},
+            }},
+            "ProjectChanges": {"properties": {"key": {"anyOf": [{"type": "string", "x-teal": "Key"}, {"type": "null"}]}}},
+            "Db": {"type": "number", "format": "double"},
+        });
+        given.as_object().unwrap().clone()
+    }
+
     #[test]
     fn schemas_use_only_what_every_client_reads() {
-        for t in table() {
-            walk(&t.schema, t.name);
+        let kernel = kernel_types();
+        let schemas: Vec<(&str, Value)> = table().iter().map(|t| (t.name, typed(&t.schema, Some(&kernel)))).collect();
+        for (name, schema) in &schemas {
+            walk(schema, name);
         }
-        let find = |name: &str| &find(name).unwrap().schema;
+        let find = |name: &str| &schemas.iter().find(|(n, _)| *n == name).unwrap().1;
         // The automation point is a pair whose items are numbers or strings.
         let points = &find("automate")["properties"]["points"]["items"];
         assert_eq!(points["type"], "array");
@@ -481,9 +424,13 @@ mod tests {
         assert_eq!(pitch["anyOf"][0]["type"], "string");
         // A field that the kernel's setter takes has the kernel's type, and
         // the description of the tool.
-        let muted = &find("edit_clip")["properties"]["muted"];
-        assert_eq!((&muted["type"], &muted["description"]), (&json!("boolean"), &json!("Mute the clip")));
-        assert_eq!(find("set_project")["properties"]["key"]["type"], "string", "nil, which clears it, is left out");
+        let edit_clip = &find("edit_clip")["properties"];
+        assert_eq!(edit_clip["muted"], json!({"type": "boolean", "description": "Mute the clip"}));
+        assert_eq!(edit_clip["gain"], json!({"type": "number", "description": "Audio clips: gain in dB"}));
+        assert_eq!(find("set_project")["properties"]["key"], json!({"type": "string", "description": "The key, such as \"D minor\", \"F# dorian\", \"Bb\"; an empty text clears it"}), "nil, which clears it, is left out");
+        // Without the kernel's schema, the field takes any value.
+        let untyped = typed(&super::find("edit_clip").unwrap().schema, None);
+        assert_eq!(untyped["properties"]["muted"], json!({"description": "Mute the clip"}));
         // A batch runs exactly the writing tools.
         let mut writes: Vec<&str> = table().iter().filter(|t| t.is_write()).map(|t| t.name).collect();
         let mut batchable = BATCHABLE.to_vec();

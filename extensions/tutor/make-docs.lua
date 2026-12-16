@@ -9,7 +9,7 @@ paw.ext.load("extensions/tutor")
 local tutor = require("tutor")
 local docs = require("tutor.docs")
 local dir = ... or "docs/tutorials/course"
-pcall(paw.api.fs_mkdir, dir)
+assert(paw.fs.ensure_dir(dir))
 local n = 0
 for name, text in pairs(docs.files(tutor.lessons)) do
   local file = assert(io.open(dir .. "/" .. name, "w"))

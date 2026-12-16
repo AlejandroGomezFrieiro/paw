@@ -118,11 +118,11 @@ impl Tools {
         match action {
             "save" => {
                 let path = match a.get("path").and_then(Value::as_str) {
-                    Some(path) => self.output_path(path)?,
+                    Some(path) => self.policy.paths.output(path)?,
                     None => {
                         let p = self.kernel.call("project_get", json!([]))?;
                         match p["path"].as_str() {
-                            Some(path) => self.write_path(path)?,
+                            Some(path) => self.policy.paths.write(path)?,
                             None => {
                                 return err(
                                     "the project has never been saved: give a `path`, such as \"song\"",
@@ -138,7 +138,7 @@ impl Tools {
                     .get("path")
                     .and_then(Value::as_str)
                     .ok_or_else(|| ToolError("open needs a `path`".into()))?;
-                let path = self.read_path(path);
+                let path = self.policy.paths.read(path);
                 if !is_project_folder(&path) {
                     return err(format!("no project folder at {}", path.display()));
                 }

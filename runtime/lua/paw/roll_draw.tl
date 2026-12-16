@@ -69,20 +69,11 @@ local record Source
   velocity: integer
 end
 
---- What an articulation sets on a note: its MIDI 2.0 attribute, or its
---- meta (where the core does not keep attributes).
+--- What a key of an extension sets on a note (an articulation): its MIDI
+--- 2.0 attribute, or its meta (where the core does not keep attributes).
 local record ArtFields
   attr: types.NoteAttr
   meta: types.Meta
-end
-
---- Where the pencil's articulations come from (`M.articulation`): an
---- extension that knows the instrument of a part. `names(part)` for
---- completion, `apply(part, text, note)` the fields for a note, or nil
---- and why not.
-local record ArtProvider
-  names: function(part: integer): {string}
-  apply: function(part: integer, text: string, note: types.Note): ArtFields, string
 end
 
 --- Candidates that `<C-n>` `<C-p>` step through in place: their pitches,
@@ -115,7 +106,8 @@ local record Drawn
   bent: boolean
   --- The note being drawn, not one kept (for the look).
   pending: boolean
-  --- What an articulation gives the note (`a`): its attribute or meta.
+  --- What a key of an extension gives the note (an articulation): its
+  --- attribute or meta.
   fields: ArtFields
 end
 
@@ -208,9 +200,6 @@ end
 local record M
   type Drawn = Drawn
   type ArtFields = ArtFields
-  type ArtProvider = ArtProvider
-  --- Where `a` takes articulations from: set by an extension.
-  articulations: ArtProvider
   type Bend = Bend
   type PencilKey = PencilKey
   type Edge = Edge
@@ -1704,55 +1693,6 @@ end
 local function part_here(): integer
   local clip = roll():clip()
   return clip and api.clip_get(clip.id).part
-end
-
---- Set where `a` takes articulations from (the articulations extension
---- does): `names(part)` and `apply(part, text, note)`.
-function M.articulation(provider: ArtProvider)
-  M.articulations = provider
-end
-
---- Give the notes being drawn an articulation (`a`): asked by name, with
---- the names of the part's instrument to complete.
-function M.articulate()
-  if not begin() then
-    return
-  end
-  session.count = nil
-  local provider = M.articulations
-  if not provider then
-    return paw.notify("no articulations: `:ext.load articulations` gives the pencil its names", "warn")
-  end
-  local part = part_here()
-  local names = provider.names(part) or {}
-  local complete = function(typed: string): {string | CommandsModule.Entry}
-    local out: {string | CommandsModule.Entry} = {}
-    for _, k in ipairs(names) do
-      if k:lower():find(typed:lower(), 1, true) == 1 then
-        out[#out + 1] = k
-      end
-    end
-    return out
-  end
-  paw.ui.input(
-    {prompt = "Articulation: ", mode = "i", complete = complete},
-    function(text: string)
-      if not session then
-        return
-      end
-      for _, d in ipairs(session.pen) do
-        local fields, why = provider.apply(
-          part, text, {pitch = d.pitch, start = d.start, length = d.length, velocity = d.velocity}
-        )
-        if not fields then
-          return paw.notify(why or ("no articulation " .. text), "warn")
-        end
-        d.fields = fields
-      end
-      paw.notify(text .. " on " .. pitches_text_of(session.pen))
-      changed()
-    end
-  )
 end
 
 -- Suggestions -----------------------------------------------------------------

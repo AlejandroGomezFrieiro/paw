@@ -12,6 +12,7 @@
 -- cursor (`beat`, `value`) and grid in `win.state`, so that two windows on
 -- one curve look at different stretches of it.
 local api = paw.api
+local messages = require("paw.messages")
 local util = paw.util
 local curves = paw.curves
 local layout = paw.layout
@@ -1214,7 +1215,7 @@ function M.automate_macro(part, macro)
   local beat = paw.cursor.beat
   api.undo_label("Automate the macro " .. macro.name)
   local ok, err = pcall(api.lane_add, part, { target = "macro", node = macro.id, points = { { beat, macro.value } } })
-  if not ok then return paw.notify(tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""), "warn") end
+  if not ok then return paw.notify(messages.reason(err), "warn") end
   paw.notify(
     string.format(
       "the macro %s automated: a point at %s, %d %%",

@@ -11,6 +11,7 @@
 --- the extension that defines it (the first word of a kind `drums.kit`),
 --- and paw does not make, save over or delete it.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local type contracts = require("paw.contracts")
 local cursor = require("paw.cursor")
 local kinds = require("paw.kinds")
@@ -91,10 +92,6 @@ end
 M.kinds = registry.new(
   "template_kinds", "kinds of template", {changed = function(name: string, spec: Kind) mirror(name, spec) end}
 )
-
-local function clean(err: string): string
-  return (tostring(err):gsub("^[^:]*:%d+: ", ""))
-end
 
 local function define(name: string, spec: Kind): Kind
   local function check(ok: boolean, why: string)
@@ -189,7 +186,7 @@ local function generated(name: string, spec: Kind, at: contracts.TemplateAt): {E
   end
   local ok, list = pcall(spec.generate, at) as (boolean, {contracts.TemplateGenerated<Data>})
   if not ok or type(list) ~= "table" then
-    api.log(string.format("template kind `%s`: generate failed: %s", name, clean(tostring(list))), "warn")
+    api.log(string.format("template kind `%s`: generate failed: %s", name, messages.reason(tostring(list))), "warn")
     return out
   end
   for _, given in ipairs(list) do
@@ -349,7 +346,7 @@ function M.read(e: Entry): Data
   local decode = spec.decode or function(t: string): Data, integer return from_envelope(t, where) end
   local ok, data, version = pcall(decode, text) as (boolean, Data, integer)
   if not ok then
-    error(clean(tostring(data)), 0)
+    error(messages.reason(tostring(data)), 0)
   end
   version = version or 1
   if version > spec.version then

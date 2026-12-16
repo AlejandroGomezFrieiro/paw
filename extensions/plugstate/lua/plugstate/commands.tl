@@ -122,10 +122,6 @@ local function text_of(ctx: Context): string
   return text
 end
 
-local function home(path: string): string
-  return (path:gsub("^~", os.getenv("HOME") or "~"))
-end
-
 local exists = api.fs_exists
 
 -- The slot that `slot=<key>` names (the first without it), or a warning.
@@ -149,7 +145,7 @@ command(
     if not slot then
       return
     end
-    local path = home(text)
+    local path = paw.util.expand_path(text)
     if slot.kind ~= "file" and text ~= "" then
       load_file(id, slot, text)
       return
@@ -192,7 +188,7 @@ local function at_state(id: integer, ctx: Context): types.LaneState, string, str
     return nil, "no " .. (key or "file") .. " to set (`:plugstate.info` lists them)", "warn"
   end
   local value = text
-  if slot.kind == "file" and not exists(home(text)) then
+  if slot.kind == "file" and not exists(paw.util.expand_path(text)) then
     local found: {File} = text ~= "" and plugstate.search(slot, text) or {}
     if #found ~= 1 then
       return nil,

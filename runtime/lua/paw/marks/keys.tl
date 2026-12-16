@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local messages = require("paw.messages")
 local command = require("paw.command")
 local marks = require("paw.marks")
 local type types = require("paw.types")
@@ -588,7 +589,7 @@ local function framerate_command(ctx: Context): Result
   end
   local ok, err = pcall(api.project_set, {frame_rate = rate} as types.ProjectChanges) as (boolean, string)
   if not ok then
-    return paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn")
+    return paw.notify(messages.reason(err), "warn")
   end
   paw.notify(string.format("frame rate %g fps: held times show as timecode", rate))
 end

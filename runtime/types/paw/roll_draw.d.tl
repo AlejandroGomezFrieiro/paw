@@ -22,10 +22,6 @@ local record ArtFields
   attr: types.NoteAttr
   meta: types.Meta
 end
-local record ArtProvider
-  names: function(part: integer): {string}
-  apply: function(part: integer, text: string, note: types.Note): ArtFields, string
-end
 local record Bend
   semis: number
   ramp: number
@@ -49,8 +45,6 @@ end
 local record M
   type Drawn = Drawn
   type ArtFields = ArtFields
-  type ArtProvider = ArtProvider
-  articulations: ArtProvider
   type Bend = Bend
   type PencilKey = PencilKey
   type Edge = Edge
@@ -83,8 +77,6 @@ local record M
   tie: function()
   put_register: function(name: string)
   snippet: function()
-  articulation: function(provider: ArtProvider)
-  articulate: function()
   suggest: function(dir: integer)
   unsuggest: function(): boolean
   pen: function(): {Drawn}

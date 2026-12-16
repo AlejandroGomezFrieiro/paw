@@ -337,7 +337,6 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `~` | Ties the note to the next note: its end goes to the start of the next note of the clip, or of the next note that you kept. |
 | `Ctrl-r` and a register | Puts the notes of the register at the note, as `p` pastes them. `Ctrl-r a` puts the notes of register `a`, `Ctrl-r "` the last yank, and a count first (`2 Ctrl-r a`) puts them twice. The pencil goes on where the last one ends. A register that holds no notes does nothing and says so. |
 | `Tab` | Opens the picker of snippets, and the snippet that you choose writes its notes at the note (see [Snippets](snippets.md)). While a snippet is active, `Tab` goes to its next choice. |
-| `a` | Gives the note an articulation, by name. The names come from the articulations extension, which uses the map of the part or the usual words. |
 | `e` and a kind | Puts a controller point where the note starts: `em` the modulation wheel, `ee` expression, `eb` breath, `es` the sustain pedal, and `e` and a number any controller. A count first is the value (`100em`), and otherwise paw asks for it. |
 | `Ctrl-n` `Ctrl-p` | Suggest what comes next, in place of the note. After a chord, the suggestions are the chords of the key that often follow it, and after a note, they are the notes of the key near it. The next key that edits takes the suggestion, and `Enter` takes it and stays. |
 | `Ctrl-e` | Puts back the note from before the suggestions. |
@@ -444,7 +443,7 @@ The pencil's `m` and a kind puts a mark, a key change, a tempo or a region. In n
 
 ### Keys of extensions
 
-An extension adds keys to the pencil with `paw.roll_draw.key(lhs, spec)`. `paw.roll_draw.articulation(provider)` gives `a` its names and what they set on a note, and the articulations extension uses it. `spec.run(count, char)` changes the notes that `paw.roll_draw.pen()` gives and then calls `paw.roll_draw.shown()`, and `paw.chords.quality(suffix, steps)` adds the name of a chord.
+An extension adds keys to the pencil with `paw.roll_draw.key(lhs, spec)`. The articulations extension adds `a`, an articulation on the note by name, this way. `spec.run(count, char)` changes the notes that `paw.roll_draw.pen()` gives and then calls `paw.roll_draw.shown()`, and `paw.chords.quality(suffix, steps)` adds the name of a chord.
 
 The key bar of the pencil shows the keys of extensions after its own keys, with the start of each `spec.desc`. `spec.order` gives their order: a lower number comes first, and keys with the same number go by their names. The default is 50. The registry `paw.roll_draw.keys` holds them by key, and when an extension unloads, its keys go.
 

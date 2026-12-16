@@ -36,6 +36,9 @@ pub fn tables() -> &'static Tables {
     TABLES.get_or_init(Tables::new)
 }
 
+/// The modified Bessel function of order zero, for the Kaiser window.
+/// paw-engine and paw-measure have their own copy: this crate is a
+/// workspace of its own and depends on no crate of paw.
 fn bessel_i0(x: f64) -> f64 {
     let mut sum = 1.0;
     let mut term = 1.0;

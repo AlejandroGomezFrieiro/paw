@@ -6,8 +6,8 @@
 --   paw.workspace.current()        -- "mix", or nil before the first switch
 --
 -- A workspace is a layout (paw/layout.tl, "Saved layouts"): the defaults
--- name four in `paw.layouts` (record, edit, mix, score), `:workspace.save`
--- writes one to the layouts folder, and `:workspace.save!` keeps one in
+-- name three in `paw.layouts` (record, edit, mix), the notation extension
+-- adds score, `:workspace.save` writes one to the layouts folder, and `:workspace.save!` keeps one in
 -- the project's screen (`workspaces`, and `workspace`, the one the
 -- project opens with). When you leave a workspace, its tabs and windows
 -- stay in memory, so that you come back to them as you left them. Each

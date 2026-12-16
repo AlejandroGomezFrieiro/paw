@@ -260,7 +260,7 @@ function schema.read(): model.Schema
     error("paw.api.api_schema: " .. err)
   end
   local records, enums = records_of(value as {string: Schema})
-  return {records = records, enums = enums, json = json}
+  return {records = records, enums = enums}
 end
 
 --- The words of Teal that name no type of paw.types.

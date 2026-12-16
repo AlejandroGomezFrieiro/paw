@@ -159,6 +159,9 @@ pub(crate) struct Param {
 /// gives.
 #[derive(Serialize)]
 pub(crate) struct Signature {
+    /// The module of the area (`paw_core::api::clips`), for the reference.
+    #[serde(skip)]
+    pub area: &'static str,
     pub name: &'static str,
     pub doc: Vec<&'static str>,
     pub params: Vec<Param>,

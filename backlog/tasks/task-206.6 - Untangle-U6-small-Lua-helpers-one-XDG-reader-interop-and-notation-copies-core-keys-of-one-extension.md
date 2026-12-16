@@ -3,10 +3,10 @@ id: TASK-206.6
 title: >-
   Untangle U6: small Lua helpers, one XDG reader, interop and notation copies,
   core keys of one extension
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T19:25:00Z'
+updated_date: '2026-12-16T21:12:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,9 +27,9 @@ Part U6 of the untangle run. The decision log and the area lists are in .orchest
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
-- [ ] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
-- [ ] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
+- [x] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
+- [x] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -48,4 +48,6 @@ Part U6 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: rt F6 F9, et F3 F4 F5 F6 F10 done; et F9 deferred (U12). ADR 0197 accepted (paw.after_turn, env().cache_dir, paw.fs.ensure_dir and write_text). Full suite 235/235 after merging main. Core keys of one extension moved out (rule 5): without the articulations extension, the pencil has no a (orchestrator agrees). Groma pages of musicops scale.lua and articulations toml.lua need a rescan after the merge.
+
+Merged (0851733). Flake check passed.
 <!-- SECTION:NOTES:END -->

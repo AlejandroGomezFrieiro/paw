@@ -13,76 +13,76 @@ use super::{LuaResult, Shared, from_lua, options, to_lua};
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
         // --- helper processes and sockets ---
-        // @param opts? types.SpawnOptions
-        // @return integer
+        /// @param opts? types.SpawnOptions
+        /// @return integer
         fn proc_spawn(lua, sh, (argv, opts) => (Vec<String>, LuaValue)) {
             sh.io.borrow_mut().spawn(&argv, options(lua, opts)?).lua()
         }
-        // @return types.ProcStatus
+        /// @return types.ProcStatus
         fn proc_status(lua, sh, id => u64) { to_lua(lua, &sh.io.borrow_mut().status(id).lua()?) }
-        // Ask it to finish and let it: `proc_status` says when it has.
-        // @return nil
+        /// Ask it to finish and let it: `proc_status` says when it has.
+        /// @return nil
         fn proc_stop(_, sh, id => u64) { sh.io.borrow_mut().stop(id).lua() }
-        // @return nil
+        /// @return nil
         fn proc_kill(_, sh, id => u64) {
             sh.io.borrow_mut().kill(id);
             Ok(())
         }
-        // A process started with `pipe = true`: what it wrote ("" when
-        // nothing, nil once it closed its output). `proc_write` writes to it.
-        // A `proc.output` event says when there is something to read.
-        // @return string
+        /// A process started with `pipe = true`: what it wrote ("" when
+        /// nothing, nil once it closed its output). `proc_write` writes to it.
+        /// A `proc.output` event says when there is something to read.
+        /// @return string
         fn proc_read(lua, sh, (id, max) => (u64, Option<usize>)) {
             match sh.io.borrow_mut().read_output(id, max.unwrap_or(1 << 20)).lua()? {
                 Some(bytes) => Ok(LuaValue::String(lua.create_string(bytes)?)),
                 None => Ok(LuaValue::Nil),
             }
         }
-        // @return nil
+        /// @return nil
         fn proc_write(_, sh, (id, data) => (u64, LuaString)) { sh.io.borrow_mut().write_input(id, &data.as_bytes()).lua() }
-        // @return nil
+        /// @return nil
         fn proc_close_input(_, sh, id => u64) { sh.io.borrow_mut().close_input(id).lua() }
-        // @return integer
+        /// @return integer
         fn sock_listen(_, sh, path => String) { sh.io.borrow_mut().listen(path.into()).lua() }
-        // @return integer
+        /// @return integer
         fn sock_connect(_, sh, path => String) { sh.io.borrow_mut().connect(path.into()).lua() }
-        // @return integer
+        /// @return integer
         fn sock_accept(_, sh, id => u64) { sh.io.borrow_mut().accept(id).lua() }
-        // The bytes that came, "" when none came, nil after the peer closed.
-        // @return string
+        /// The bytes that came, "" when none came, nil after the peer closed.
+        /// @return string
         fn sock_read(lua, sh, (id, max) => (u64, Option<usize>)) {
             match sh.io.borrow_mut().read(id, max.unwrap_or(1 << 20)).lua()? {
                 Some(bytes) => Ok(LuaValue::String(lua.create_string(bytes)?)),
                 None => Ok(LuaValue::Nil),
             }
         }
-        // @return nil
+        /// @return nil
         fn sock_write(_, sh, (id, data) => (u64, LuaString)) { sh.io.borrow_mut().write(id, &data.as_bytes()).lua() }
-        // @return nil
+        /// @return nil
         fn sock_close(_, sh, id => u64) {
             sh.io.borrow_mut().close(id);
             Ok(())
         }
 
-        // Connections on the control socket (crates/paw-core/src/rpc/). Push an
-        // event to one (false when it closed), list them, and tell the terminal
-        // of the input that paw handles now (0 for the terminal of paw). Also
-        // release the terminal of a connection.
-        // @return boolean
+        /// Connections on the control socket (crates/paw-core/src/rpc/). Push an
+        /// event to one (false when it closed), list them, and tell the terminal
+        /// of the input that paw handles now (0 for the terminal of paw). Also
+        /// release the terminal of a connection.
+        /// @return boolean
         fn rpc_push(lua, sh, (client, event, payload) => (u64, String, LuaValue)) {
             let payload: Value = from_lua(lua, payload)?;
             Ok(sh.seats.clients.push(client, &event, &payload))
         }
-        // @return {integer}
+        /// @return {integer}
         fn rpc_clients(_, sh, () => ()) { Ok(sh.seats.clients.ids()) }
-        // @return integer
+        /// @return integer
         fn rpc_version(_, _sh, () => ()) { Ok(crate::rpc::VERSION) }
-        // @return integer
+        /// @return integer
         fn ui_client(_, sh, () => ()) { Ok(sh.seats.input_from.get()) }
-        // Make `seat` the seat of the turn: the screen takes the size of its
-        // terminal, and the cursor and the scroll of `paw.api` are its own.
-        // `paw.seats` calls it.
-        // @return nil
+        /// Make `seat` the seat of the turn: the screen takes the size of its
+        /// terminal, and the cursor and the scroll of `paw.api` are its own.
+        /// `paw.seats` calls it.
+        /// @return nil
         fn ui_seat(_, sh, seat => u64) {
             sh.seats.entered.set(None);
             sh.view_state.borrow_mut().enter(seat);
@@ -95,38 +95,38 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             Ok(())
         }
-        // @return nil
+        /// @return nil
         fn ui_detach(_, sh, client => u64) {
             sh.seats.detach.borrow_mut().push(client);
             Ok(())
         }
 
-        // @return {string}
+        /// @return {string}
         fn log_get(_, sh, () => ()) { Ok(sh.log.borrow().iter().cloned().collect::<Vec<_>>()) }
-        // Push the edits made until now to the engine: automation that is
-        // held is written, and files are read ahead of the playhead. The kernel
-        // does this at the end of each turn; `paw.flush` does it at once.
-        // @return nil
+        /// Push the edits made until now to the engine: automation that is
+        /// held is written, and files are read ahead of the playhead. The kernel
+        /// does this at the end of each turn; `paw.flush` does it at once.
+        /// @return nil
         fn flush(_, sh, () => ()) {
             sh.session.borrow_mut().push_edits();
             Ok(())
         }
-        // Call `func`, which delivers events to their handlers (`events_take`
-        // until none is left), and mark its start and its end: what the
-        // handlers change as a project opens is part of the opening, and
-        // starts no bake. A bug in `func` is not one of this function: it goes
-        // on as it would without it. Only the runtime calls it; an extension
-        // calls `paw.flush`.
-        // @param func function()
-        // @return nil
+        /// Call `func`, which delivers events to their handlers (`events_take`
+        /// until none is left), and mark its start and its end: what the
+        /// handlers change as a project opens is part of the opening, and
+        /// starts no bake. A bug in `func` is not one of this function: it goes
+        /// on as it would without it. Only the runtime calls it; an extension
+        /// calls `paw.flush`.
+        /// @param func function()
+        /// @return nil
         fn events_deliver(_, sh, func => Function) {
             let _delivery = Delivery::begin(&sh.session);
             super::lua_code(|| func.call::<()>(()))
         }
-        // The change events of the edits pushed until now (`flush`), taken
-        // out of the queue, as a change list. Only the runtime calls it,
-        // inside `events_deliver`; an extension calls `paw.flush`.
-        // @return kernel_events.Changes
+        /// The change events of the edits pushed until now (`flush`), taken
+        /// out of the queue, as a change list. Only the runtime calls it,
+        /// inside `events_deliver`; an extension calls `paw.flush`.
+        /// @return kernel_events.Changes
         fn events_take(lua, sh, () => ()) {
             let mut events = sh.session.borrow_mut().take_events();
             {

@@ -1,7 +1,8 @@
 -- The reader of the Rust source: the functions of `paw.api` with the types
--- of their arguments and their `//` comments, and the records of the data
--- that crosses to Lua (the `pub struct`s that serde reads or writes, and the
--- variants of the `pub enum`s), with their `///` comments.
+-- of their arguments and their comments (`///` in `define!`, `//` over an
+-- `api.set`), and the records of the data that crosses to Lua (the
+-- `pub struct`s that serde reads or writes, and the variants of the
+-- `pub enum`s), with their `///` comments.
 --
 -- It reads the text with patterns. When the kernel describes its API from
 -- typed structs, a reader of that description fills the same records of the
@@ -183,7 +184,7 @@ function rust.kernel_functions(): {string: KernelFunction}
         out[name] = kernel_function(name, args, types, comment)
         comment = {}
       elseif line:match("^%s+//") then
-        comment[#comment + 1] = (line:gsub("^%s+// ?", ""))
+        comment[#comment + 1] = (line:gsub("^%s+///? ?", ""))
       elseif not line:match("^%s*$") or #comment > 0 then
         comment = {}
       end

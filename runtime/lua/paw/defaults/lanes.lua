@@ -1,6 +1,7 @@
 -- The default commands and keys: automation lanes as rows (see paw.lanes). Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local messages = require("paw.messages")
 local util = paw.util
 local command, map = paw.command, paw.keymap.set
 local cursor = paw.cursor
@@ -366,7 +367,7 @@ command("lane.state", function(ctx)
     end
   end
   local ok, state = pcall(device.capture, device, name)
-  if not ok then return paw.notify((tostring(state):gsub("^.-:%d+: ", "")), "error") end
+  if not ok then return paw.notify(messages.reason(state), "error") end
   local index = lane:add_state(state)
   lane:add(cursor.beat, index)
   paw.notify(string.format("%s: %s from %s", paw.lanes.name(l), state.name, paw.time.format(cursor.beat)))

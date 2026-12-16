@@ -42,11 +42,12 @@ paw.hooks = require("paw.hooks")
 -- Before anything that keeps state of its own for each terminal and window.
 paw.seats = require("paw.seats")
 
--- Timers (paw/timers.tl): `paw.defer`, `paw.every`, `paw.cancel`, and
--- `paw.timers.waiting`, which an extension's unload reads.
+-- Timers (paw/timers.tl): `paw.defer`, `paw.every`, `paw.cancel`,
+-- `paw.after_turn`, and `paw.timers.waiting`, which an extension's unload reads.
 local timers = require("paw.timers")
 paw.timers = timers
 paw.defer, paw.every, paw.cancel, paw.wait = timers.defer, timers.every, timers.cancel, timers.wait
+paw.after_turn = timers.after_turn
 
 -- Long work in slices between keys (paw/slices.tl): `paw.slices(name, step)`.
 paw.slices = require("paw.slices")
@@ -620,6 +621,7 @@ local turn_steps = {
   { "the commands of the kernel", function() paw.keymap.take_done() end },
   { "an event handler", deliver },
   { "the end of a turn", function() paw.hooks.turn() end },
+  { "a function of paw.after_turn", function() timers.run_after_turn(paw.flush) end },
   {
     "sending scenes",
     function()

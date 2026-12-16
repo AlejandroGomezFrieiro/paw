@@ -7,6 +7,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
@@ -302,7 +303,10 @@ function M.render(path: string, opts?: Options): types.RenderResult
   -- The renders folder is made when the first render goes into it.
   local dir = M.renders_dir()
   if dir and path:match("^(.*)/[^/]+$") == dir then
-    pcall(api.fs_mkdir, dir)
+    local made, why = fs.ensure_dir(dir)
+    if not made then
+      error(why, 0)
+    end
   end
   local background = opts and opts.background
   local kopts = kernel_opts(opts)

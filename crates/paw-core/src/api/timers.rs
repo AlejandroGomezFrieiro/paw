@@ -229,59 +229,59 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     define! { lua, api, shared;
         // --- timers ---
 
-        // Start a timer: `func` runs after `ms` milliseconds, and again
-        // each `ms` when `repeat` is true. An `idle` timer is idle work (the
-        // collector): when it is due, a wait of a test
-        // (`settle`) does not wait for it, and `pending().quiet` holds.
-        // @return integer
-        // @param func function()
+        /// Start a timer: `func` runs after `ms` milliseconds, and again
+        /// each `ms` when `repeat` is true. An `idle` timer is idle work (the
+        /// collector): when it is due, a wait of a test
+        /// (`settle`) does not wait for it, and `pending().quiet` holds.
+        /// @return integer
+        /// @param func function()
         fn timer_start(lua, sh, (ms, repeat, func, idle) => (f64, bool, Function, Option<bool>)) {
             let func = Rc::new(lua.create_registry_value(func)?);
             Ok(push_timer(&sh, ms, repeat, idle.unwrap_or(false), Fire::Lua(func)))
         }
-        // @return nil
+        /// @return nil
         fn timer_stop(_, sh, id => u64) {
             sh.timers.queue.borrow_mut().retain(|t| t.id != id);
             sh.timers.held.borrow_mut().retain(|t| t.id != id);
             Ok(())
         }
-        // The schedule time in milliseconds since paw started: the time
-        // that timers, delays and throttles wait for. In a test that runs
-        // with `paw --clock manual`, it moves only when the test waits. To
-        // measure how long work takes, use `real_ms`.
-        // @return number
+        /// The schedule time in milliseconds since paw started: the time
+        /// that timers, delays and throttles wait for. In a test that runs
+        /// with `paw --clock manual`, it moves only when the test waits. To
+        /// measure how long work takes, use `real_ms`.
+        /// @return number
         fn now(_, sh, () => ()) { Ok(sh.clock.now().as_ms()) }
-        // The time on the wall in milliseconds since paw started, for a
-        // budget of work or a deadline for another process. It moves also
-        // in a test. For a delay or a throttle, use `now`.
-        // @return number
+        /// The time on the wall in milliseconds since paw started, for a
+        /// budget of work or a deadline for another process. It moves also
+        /// in a test. For a delay or a throttle, use `now`.
+        /// @return number
         fn real_ms(_, sh, () => ()) { Ok(super::as_ms(sh.started.elapsed())) }
-        // @return nil
+        /// @return nil
         fn sleep(_, _sh, ms => f64) {
             std::thread::sleep(super::millis(ms));
             Ok(())
         }
-        // Let `ms` milliseconds pass. Timers fire and events come, as between the
-        // key presses of a person. `sleep` stops all of that. A script that waits
-        // for the result of a timer uses `wait`. With `paw --clock manual`, the
-        // time passes at once: each timer fires in its order, at its own time.
-        // @return nil
+        /// Let `ms` milliseconds pass. Timers fire and events come, as between the
+        /// key presses of a person. `sleep` stops all of that. A script that waits
+        /// for the result of a timer uses `wait`. With `paw --clock manual`, the
+        /// time passes at once: each timer fires in its order, at its own time.
+        /// @return nil
         fn wait(lua, sh, ms => f64) { Reactor::new(&sh, lua).wait_for(super::millis(ms)).lua() }
-        // Do one turn of the loop and return at once: fire the timers that are
-        // due, look after the plugins, take in MIDI and the output of helper
-        // processes, and close the undo step. No time passes.
-        // @return nil
+        /// Do one turn of the loop and return at once: fire the timers that are
+        /// due, look after the plugins, take in MIDI and the output of helper
+        /// processes, and close the undo step. No time passes.
+        /// @return nil
         fn step(lua, sh, () => ()) {
             let _ = Reactor::new(&sh, lua).turn(sh.clock.now());
             Ok(())
         }
-        // On the stepped audio backend (`paw --audio step --clock manual`,
-        // the tests), let the time of `blocks` audio blocks pass: the clock
-        // moves to the end of the last of them, the timers due on the way
-        // fire, and the engine plays exactly that many blocks. Gives the
-        // number of blocks. On another backend or clock, and for more than
-        // 60 seconds of blocks, it is an error.
-        // @return integer
+        /// On the stepped audio backend (`paw --audio step --clock manual`,
+        /// the tests), let the time of `blocks` audio blocks pass: the clock
+        /// moves to the end of the last of them, the timers due on the way
+        /// fire, and the engine plays exactly that many blocks. Gives the
+        /// number of blocks. On another backend or clock, and for more than
+        /// 60 seconds of blocks, it is an error.
+        /// @return integer
         fn wait_blocks(lua, sh, blocks => u64) {
             let end = sh.session.borrow().stepped_end_of(blocks);
             let Some(end) = end.filter(|_| sh.clock.is_manual()) else {
@@ -299,48 +299,48 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             Reactor::new(&sh, lua).advance(time);
             Ok(blocks)
         }
-        // The work that is not done yet: whether the next turn has work
-        // (`ready`), whether only due times are left (`quiet`), the time
-        // until the next timer or delay is due (`next_ms`), the work in
-        // flight on other threads and processes by kind (`in_flight`), the
-        // timers, the bakes and changed files that wait for their settle,
-        // MIDI that came in, helper processes, the plugins that work on
-        // their own threads or owe their new state (`plugins_busy`,
-        // `plugins_owe`), and the wakes that a worker missed (`missed_wakes`).
-        // @return types.Pending
+        /// The work that is not done yet: whether the next turn has work
+        /// (`ready`), whether only due times are left (`quiet`), the time
+        /// until the next timer or delay is due (`next_ms`), the work in
+        /// flight on other threads and processes by kind (`in_flight`), the
+        /// timers, the bakes and changed files that wait for their settle,
+        /// MIDI that came in, helper processes, the plugins that work on
+        /// their own threads or owe their new state (`plugins_busy`,
+        /// `plugins_owe`), and the wakes that a worker missed (`missed_wakes`).
+        /// @return types.Pending
         fn pending(lua, sh, () => ()) { super::to_lua(lua, &sh.pending(lua)) }
-        // Turn the loop until nothing is ready and no work is in flight:
-        // the timers due now fire, and the loop waits for the bakes, the
-        // hashes, the plugin loads, the renders and the other work of
-        // threads and processes to end. No schedule time passes, and an
-        // idle timer is not waited for. Gives what `pending` gives then. It
-        // fails when work is still in flight after 30 seconds.
-        // @return types.Pending
+        /// Turn the loop until nothing is ready and no work is in flight:
+        /// the timers due now fire, and the loop waits for the bakes, the
+        /// hashes, the plugin loads, the renders and the other work of
+        /// threads and processes to end. No schedule time passes, and an
+        /// idle timer is not waited for. Gives what `pending` gives then. It
+        /// fails when work is still in flight after 30 seconds.
+        /// @return types.Pending
         fn settle(lua, sh, () => ()) {
             let _ = Reactor::new(&sh, lua).settle().lua()?;
             super::to_lua(lua, &sh.pending(lua))
         }
-        // The schedule clock of the process: "manual" when it moves only
-        // when a script waits (`paw --clock manual`, the tests), else "wall".
-        // @return string
+        /// The schedule clock of the process: "manual" when it moves only
+        /// when a script waits (`paw --clock manual`, the tests), else "wall".
+        /// @return string
         fn clock(_, sh, () => ()) { Ok(if sh.clock.is_manual() { "manual" } else { "wall" }) }
 
         // --- kernel ---
-        // @return nil
+        /// @return nil
         fn quit(_, sh, code => Option<i32>) {
             sh.quit.set(Some(code.unwrap_or(0)));
             Ok(())
         }
-        // @return nil
+        /// @return nil
         fn reload(_, sh, () => ()) {
             sh.reload.set(true);
             Ok(())
         }
-        // Write a line to the log (`:log`) at `level`: "error", "warn",
-        // "info" (when not given), "debug" or "trace". Its target is `lua`.
-        // `paw.api.log_get` keeps the last 1000 lines too.
-        // @param level? string
-        // @return nil
+        /// Write a line to the log (`:log`) at `level`: "error", "warn",
+        /// "info" (when not given), "debug" or "trace". Its target is `lua`.
+        /// `paw.api.log_get` keeps the last 1000 lines too.
+        /// @param level? string
+        /// @return nil
         fn log(_, sh, (line, level) => (String, Option<String>)) {
             let word = level.as_deref().unwrap_or("info");
             let Some(level) = crate::logging::level_of(word) else {
@@ -356,35 +356,35 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             Ok(())
         }
-        // Set the levels of the log, as `paw.opt.loglevel` holds them:
-        // `"info"`, or a level for each target, `"info,plugin=debug"`.
-        // Returns nil, or the levels that `PAW_LOG` set for this run and
-        // that stay. An error when the text is not a list of levels.
-        // @return string
+        /// Set the levels of the log, as `paw.opt.loglevel` holds them:
+        /// `"info"`, or a level for each target, `"info,plugin=debug"`.
+        /// Returns nil, or the levels that `PAW_LOG` set for this run and
+        /// that stay. An error when the text is not a list of levels.
+        /// @return string
         fn log_level(_, _sh, spec => String) {
             match crate::logging::set_levels(&spec).map_err(mlua::Error::runtime)? {
                 crate::logging::LevelChange::Set => Ok(None),
                 crate::logging::LevelChange::KeptEnv(kept) => Ok(Some(kept)),
             }
         }
-        // Whether `spec` is a list of levels for `paw.api.log_level`: nil,
-        // or what is wrong with it.
-        // @return string
+        /// Whether `spec` is a list of levels for `paw.api.log_level`: nil,
+        /// or what is wrong with it.
+        /// @return string
         fn log_level_check(_, _sh, spec => String) {
             Ok(crate::logging::check_levels(&spec).err())
         }
-        // The files of the log: `current` (`paw.log` of this run),
-        // `previous` (the run before) and `stderr` (what plugins and
-        // libraries printed in this run). Each is nil in a run with no log
-        // file: a script writes none.
-        // @return types.LogFiles
+        /// The files of the log: `current` (`paw.log` of this run),
+        /// `previous` (the run before) and `stderr` (what plugins and
+        /// libraries printed in this run). Each is nil in a run with no log
+        /// file: a script writes none.
+        /// @return types.LogFiles
         fn log_files(lua, _sh, () => ()) {
             super::to_lua(lua, &crate::logging::files())
         }
-        // Write the events of the flight recorder that the log file left
-        // out to it (`:log dump`). Returns how many, or nil in a run with
-        // no log file.
-        // @return integer
+        /// Write the events of the flight recorder that the log file left
+        /// out to it (`:log dump`). Returns how many, or nil in a run with
+        /// no log file.
+        /// @return integer
         fn log_dump(_, _sh, () => ()) {
             Ok(crate::logging::dump(":log dump"))
         }
@@ -396,31 +396,31 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 /// the stall report.
 fn install_limit(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
-        // The processor time in milliseconds that the thread of the kernel,
-        // which runs Lua, has used: the clock of the time limit on Lua
-        // (`paw.limit`). A wait of the kernel doesn't move it, and other
-        // programs on the computer change it much less than the time on the
-        // wall. On a system with no such clock, it's the time on the wall.
-        // @return number
+        /// The processor time in milliseconds that the thread of the kernel,
+        /// which runs Lua, has used: the clock of the time limit on Lua
+        /// (`paw.limit`). A wait of the kernel doesn't move it, and other
+        /// programs on the computer change it much less than the time on the
+        /// wall. On a system with no such clock, it's the time on the wall.
+        /// @return number
         fn cpu_ms(_, sh, () => ()) { Ok(super::as_ms(sh.watchdog.now())) }
-        // The time limit on Lua (`paw.limit`). The arguments are the function to
-        // call when a callback runs too long, and the time when the current
-        // callback must return (on the clock of `cpu_ms`, nil when it returned).
-        // `limit_async` tells if paw finds an overrun inside compiled code too.
-        // @param func function()
-        // @return nil
+        /// The time limit on Lua (`paw.limit`). The arguments are the function to
+        /// call when a callback runs too long, and the time when the current
+        /// callback must return (on the clock of `cpu_ms`, nil when it returned).
+        /// `limit_async` tells if paw finds an overrun inside compiled code too.
+        /// @param func function()
+        /// @return nil
         fn limit_hook(lua, _sh, func => Function) { Watchdog::set_hook(lua, func) }
-        // The function of `paw.limit` that runs each call of the kernel into
-        // Lua that is not free (`paw.api.kernel_entries`). It gets the name of
-        // the callback, true when the error goes to the caller, the handler
-        // of `paw._kernel`, and the arguments.
-        // @param func function(string, boolean, function)
-        // @return nil
+        /// The function of `paw.limit` that runs each call of the kernel into
+        /// Lua that is not free (`paw.api.kernel_entries`). It gets the name of
+        /// the callback, true when the error goes to the caller, the handler
+        /// of `paw._kernel`, and the arguments.
+        /// @param func function(string, boolean, function)
+        /// @return nil
         fn limit_runner(lua, _sh, func => Function) { lua.set_named_registry_value(super::calls::RUNNER_KEY, func) }
-        // A name starts a new callback, and a stall report gives that name
-        // (`limit_stall`).
-        // @param name? string
-        // @return nil
+        /// A name starts a new callback, and a stall report gives that name
+        /// (`limit_stall`).
+        /// @param name? string
+        /// @return nil
         fn limit_watch(_, sh, (deadline, name) => (Option<f64>, Option<mlua::LuaString>)) {
             match name {
                 Some(name) => sh.watchdog.watch(deadline, Some(&name.to_str()?)),
@@ -428,23 +428,23 @@ fn install_limit(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()
             }
             Ok(())
         }
-        // Report a callback that waits in the kernel for `ms` milliseconds
-        // on the wall and uses no processor time (`paw.opt.stall_ms`). 0
-        // turns the report off.
-        // @return nil
+        /// Report a callback that waits in the kernel for `ms` milliseconds
+        /// on the wall and uses no processor time (`paw.opt.stall_ms`). 0
+        /// turns the report off.
+        /// @return nil
         fn limit_stall(_, sh, ms => f64) {
             sh.watchdog.set_stall(super::millis(ms));
             Ok(())
         }
-        // The stall report that the message line didn't show yet, once, or
-        // nil.
-        // @return string
+        /// The stall report that the message line didn't show yet, once, or
+        /// nil.
+        /// @return string
         fn limit_stalled(_, sh, () => ()) { Ok(sh.watchdog.take_stall()) }
-        // When the current callback must return, on the clock of `cpu_ms`, or
-        // nil when no callback is watched. Work of the kernel inside a
-        // callback (a turn that it asks for, a job, a plugin) moves it on by
-        // the time that the work used.
-        // @return number
+        /// When the current callback must return, on the clock of `cpu_ms`, or
+        /// nil when no callback is watched. Work of the kernel inside a
+        /// callback (a turn that it asks for, a job, a plugin) moves it on by
+        /// the time that the work used.
+        /// @return number
         fn limit_deadline(_, sh, () => ()) { Ok(sh.watchdog.deadline().map(super::as_ms)) }
     }
     Ok(())

@@ -386,7 +386,7 @@ local function guarded(open: Load): Load
       M.offered = nil
       return
     end
-    local reason = tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")
+    local reason = messages.reason(err)
     if M.offer(tostring(path), reason:match("^[^\n]*")) > 0 then
       error(reason .. "\n(`:recover` offers its backup or safety copy)", 0)
     end

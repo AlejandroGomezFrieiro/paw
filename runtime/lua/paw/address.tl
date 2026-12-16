@@ -27,6 +27,7 @@
 local api = require("paw.api")
 local events = require("paw.events")
 local render = require("paw.render")
+local timers = require("paw.timers")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -835,13 +836,9 @@ events.on(kernel.project_loaded, function() M.renders = {} end)
 -- kernel's own `changed`, so that whoever watches addresses never diffs
 -- snapshots.
 local pending: {string: boolean} = {}
-local scheduled: integer = nil
+local scheduled = false
 local function tell()
-  -- Told now (at the kernel's `changed`): the timer is not needed any more.
-  if scheduled then
-    paw.cancel(scheduled)
-  end
-  scheduled = nil
+  scheduled = false
   if not next(pending) then
     return
   end
@@ -858,7 +855,8 @@ local function changed(uris: {string})
     pending[uri] = true
   end
   if not scheduled then
-    scheduled = paw.defer(tell, 0)
+    scheduled = true
+    timers.after_turn(tell)
   end
 end
 --- The address of the item of each event of a clip or a lane, by name.

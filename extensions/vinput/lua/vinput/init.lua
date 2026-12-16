@@ -96,7 +96,7 @@ function M.path()
   return env.state_dir .. "/vinput.json"
 end
 
-local made_dir, pending = {}, nil
+local pending = nil
 
 --- Write the inputs to their file now.
 function M.save()
@@ -106,15 +106,8 @@ function M.save()
   end
   local path = M.path()
   if not path then return end
-  local dir = path:match("^(.*)/[^/]*$")
-  if dir and not made_dir[dir] then
-    pcall(paw.api.fs_mkdir, dir)
-    made_dir[dir] = true
-  end
-  local file = io.open(path, "w")
-  if not file then return paw.notify("virtual inputs: cannot write " .. path, "warn") end
-  file:write(paw.json.encode({ version = 1, inputs = M.inputs }, true), "\n")
-  file:close()
+  local ok, why = paw.fs.write_text(path, paw.json.encode({ version = 1, inputs = M.inputs }, true) .. "\n")
+  if not ok then return paw.notify("virtual inputs: cannot write " .. why, "warn") end
 end
 
 --- A change was made: keep it (soon: a slider that is dragged changes many

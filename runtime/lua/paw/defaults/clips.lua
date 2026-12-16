@@ -1,6 +1,7 @@
 -- The default commands and keys: clips. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local messages = require("paw.messages")
 local command = paw.command
 local cursor = paw.cursor
 local timegrid = paw.timegrid
@@ -86,7 +87,7 @@ function paw.import_audio(path, opts)
   local ok, clip = pcall(part.add_clip, part, { start = opts.start or cursor.beat, file = path, name = name })
   if not ok then
     if made then made:remove() end
-    error((tostring(clip):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", ""):match("^[^\n]*")), 0)
+    error(messages.reason(clip), 0)
   end
   cursor.set_part(part)
   return clip, cue_marks(source, clip)
@@ -176,18 +177,14 @@ command("import", function(ctx)
     local project = path:gsub("/+$", ""):gsub("/project%.toml$", "")
     if paw.files.is_dir(project) and paw.project.is_folder(project) then
       local ok, message = pcall(paw.nest.import, project)
-      if not ok then
-        return paw.notify("could not import " .. path .. ": " .. tostring(message):gsub("^[^:]*:%d+: ", ""), "error")
-      end
+      if not ok then return paw.notify("could not import " .. path .. ": " .. messages.reason(message), "error") end
       return paw.notify(message)
     end
     -- A part folder (one with a part.json): a part that refers to it.
     local folder = path:gsub("/+$", ""):gsub("/part%.json$", "")
     if paw.files.is_dir(folder) and io.open(folder .. "/part.json") then
       local ok, id = pcall(api.part_import_folder, folder, cursor.index() and cursor.index() + 1 or nil)
-      if not ok then
-        return paw.notify("could not import " .. path .. ": " .. tostring(id):gsub("^[^:]*:%d+: ", ""), "error")
-      end
+      if not ok then return paw.notify("could not import " .. path .. ": " .. messages.reason(id), "error") end
       local part = paw.part(id)
       cursor.set_part(part)
       return paw.notify(
@@ -203,9 +200,7 @@ command("import", function(ctx)
       local part = cursor.part_id() and paw.part(cursor.part_id())
       if not part then return paw.notify("put the cursor on a part first: the chain goes on it", "warn") end
       local ok, n = pcall(api.part_chain_file, part.id, path, true)
-      if not ok then
-        return paw.notify("could not import " .. path .. ": " .. tostring(n):gsub("^[^:]*:%d+: ", ""), "error")
-      end
+      if not ok then return paw.notify("could not import " .. path .. ": " .. messages.reason(n), "error") end
       return paw.notify(
         string.format(
           "the chain of %s (%d device%s) is on part “%s”; it refers to the file until you edit it",
@@ -222,9 +217,7 @@ command("import", function(ctx)
         part = paw.add_part({ name = (path:match("([^/]+)$") or path):gsub("%.[^.]+$", "") })
       end
       local ok, clip = pcall(paw.midifile.import_clip, path, part, cursor.beat)
-      if not ok then
-        return paw.notify("could not import " .. path .. ": " .. tostring(clip):gsub("^[^:]*:%d+: ", ""), "error")
-      end
+      if not ok then return paw.notify("could not import " .. path .. ": " .. messages.reason(clip), "error") end
       return paw.notify(
         string.format(
           "imported %s: %d notes on part “%s”; it refers to the file until you edit it",
@@ -284,9 +277,7 @@ command("open", function(ctx)
     -- A file of another program says itself what it opened (paw/formats.tl).
     if paw.formats.for_path(path, "import") then return paw.formats.import(path, { merge = false, args = args }) end
     local ok, err = pcall(paw.open, path)
-    if not ok then
-      return paw.notify("could not open " .. path .. ": " .. tostring(err):gsub("^[^:]*:%d+: ", ""), "error")
-    end
+    if not ok then return paw.notify("could not open " .. path .. ": " .. messages.reason(err), "error") end
     if paw.midifile.is_clip_file(path) then
       return paw.notify(
         "opened " .. (path:match("([^/]+)$") or path) .. " alone: `:w` writes it back, `:w song` saves a project of it"
@@ -883,7 +874,7 @@ end, { desc = "Fade this audio clip into the next one over some beats: `clip.cro
 -- Stretching, pitch shifting and looping: `paw.stretch`.
 local function stretch_run(f, ...)
   local ok, err = pcall(f, ...)
-  if not ok then paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")), "warn") end
+  if not ok then paw.notify(messages.reason(err), "warn") end
   return ok
 end
 command("clip.stretch", function(ctx)

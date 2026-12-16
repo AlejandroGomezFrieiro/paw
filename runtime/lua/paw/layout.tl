@@ -26,6 +26,7 @@
 -- (paw/ui.tl lays them out), so paw/ui.tl and the modules above it name
 -- them; it declares only the parts of those modules that it calls.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local registry = require("paw.registry")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -3101,14 +3102,10 @@ end
 --- Write the tabs and windows as layout `name`, in the state directory.
 function M.save(name: string): boolean, string
   local file = layout_file(name)
-  pcall(api.fs_mkdir, layout_dir())
-  local handle = io.open(file .. ".tmp", "wb")
-  if not handle then
-    return false, "cannot write " .. file
+  local ok, why = fs.write_json(file, M.capture())
+  if not ok then
+    return false, why
   end
-  handle:write(api.json_encode(M.capture(), true))
-  handle:close()
-  os.rename(file .. ".tmp", file)
   return true, file
 end
 
@@ -3910,7 +3907,7 @@ function M.setup()
       local screen = M.project_screen()
       local mine = screen and screen.seats[seats.kind(event.seat)]
       if mine then
-        paw.defer(function() seats.within(event.seat, M.restore, mine as SpecNode) end)
+        paw.after_turn(function() seats.within(event.seat, M.restore, mine as SpecNode) end)
       end
     end
   )

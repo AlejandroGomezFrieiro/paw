@@ -461,7 +461,7 @@ test("pencil: Ctrl-n and Ctrl-p suggest what comes next in place, Enter takes it
   eq(melody(clip), "60@0+1 62@1+1 62@2+1 65@2+1 69@2+1 67@3+1 71@3+1 74@3+1", "written")
 end)
 
-test("pencil: a region, controller points, and a word when no extension gives articulations", function()
+test("pencil: a region and controller points, as one undo step", function()
   local clip = empty()
   typed("i3lmrVerse<CR>")
   local region = paw.regions.list()[1]
@@ -474,15 +474,6 @@ test("pencil: a region, controller points, and a word when no extension gives ar
   eq(paw.keymap.mode, "i", "the prompt goes back to insert mode")
   typed("ee<Esc>")
   eq(paw.keymap.mode .. " " .. #clip:controls(), "i 2", "Esc cancels the prompt and keeps insert mode")
-  local provider = draw.articulations
-  draw.articulations = nil
-  typed("a")
-  draw.articulations = provider
-  eq(
-    (paw.ui.message and paw.ui.message.text or ""):find("articulations", 1, true) ~= nil,
-    true,
-    "a without the extension says how to get it"
-  )
   typed("<Esc>")
   typed("u")
   eq(#clip:controls() .. " " .. #paw.regions.list(), "0 0", "one undo step")

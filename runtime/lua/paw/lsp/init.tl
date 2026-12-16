@@ -20,6 +20,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local A = require("paw.address")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -1220,7 +1221,10 @@ start = function(client: Client)
     return M.sync()
   end
   local log = M.log_path(client.name)
-  pcall(api.fs_mkdir, log:match("^(.*)/"))
+  local made, why = fs.ensure_dir(util.dirname(log))
+  if not made then
+    api.log("the log of the language server is not kept: " .. why, "warn")
+  end
   if config.server then
     client.transport, client.server = "lua", config.server
     -- What the server is handed: `notify` sends this program a notification,

@@ -5,6 +5,8 @@ local record M
   waiting: registry.Registry<function()>
   wait: function(ms: number)
   defer: function(fn: function(), ms?: number): integer
+  after_turn: function(fn: function())
+  run_after_turn: function(flush: function())
   every: function(ms: number, fn: function()): integer
   cancel: function(handle: integer)
 end
