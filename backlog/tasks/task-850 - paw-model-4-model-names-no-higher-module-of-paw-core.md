@@ -1,9 +1,10 @@
 ---
 id: TASK-850
 title: 'paw-model 4: model/ names no higher module of paw-core'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T02:13:00Z'
+updated_date: '2026-12-16T03:08:00Z'
 labels:
   - agent:builder
   - refactor
@@ -35,3 +36,9 @@ Move the stretch ranges and Mode, names::free, media::SourceHash, attr_map and e
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Report in: commit 31f21eea. The model names no crate:: path outside model; the rule model-names-higher-layer is stricter and passes with no exception. StretchMode, SourceHash, AudioEdit and AttrMap move into model; names moves to paw-types; the undo proptest moves to history/props.rs; crate::props::config gives way to paw_test_support::proptest_config. nextest 1131 passed; suite 232 passed. In the merge queue.
+<!-- SECTION:NOTES:END -->
