@@ -360,14 +360,14 @@ set_all(
       {"j", "row"},
       {"+", "up"},
       {"-", "down"},
-      {"]", "pan"},
+      {"}", "pan"},
       {"l", "strip"},
       {"gc", "mute"},
       {"s", "solo"},
       {"x", "clear"},
       {"?", "keys"},
     },
-    x = {{"+", "up"}, {"-", "down"}, {"]", "pan"}, {"x", "clear"}, {"<Esc>", "done"}},
+    x = {{"+", "up"}, {"-", "down"}, {"}", "pan"}, {"x", "clear"}, {"<Esc>", "done"}},
   }
 )
 set_all(

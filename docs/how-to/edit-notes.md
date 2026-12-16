@@ -16,7 +16,7 @@ keys. All the keys are listed in [The piano roll](../reference/piano-roll.md).
 
 | To change | Keys |
 | --- | --- |
-| the velocity | `]` louder, `[` softer, by 10 |
+| the velocity | `}` louder, `{` softer, by 10 |
 | the length | `<A-l>` longer, `<A-h>` shorter: the end goes to the next line of the grid, or the line before |
 | the pitch | `+` up, `-` down, a semitone. `12+` is an octave |
 | the start | `L` later, `H` earlier, by one grid step, at the same distance from the grid |
@@ -29,7 +29,7 @@ velocity.
 1. Select the notes. Press `v` and move the cursor over them, or type
    `vie` to select every note of the clip.
 2. Press the key of the change:
-   - `]` or `[` for the velocity.
+   - `}` or `{` for the velocity.
    - `12<C-a>` to transpose the notes an octave up, `5<C-x>` five
      semitones down.
 3. The change ends the selection. To make one more change to

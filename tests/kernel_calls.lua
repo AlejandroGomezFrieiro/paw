@@ -2065,34 +2065,34 @@ test("a key that changes the scope gives Lua its event only when a listener of s
   local parts = two_parts()
   local function next_then_up()
     T.input("ggznn")
-    return { T.input(")z").events, T.input("zw").events }
+    return { T.input("]z").events, T.input("zw").events }
   end
-  eq(next_then_up(), { 0, 0 }, ")z and zw with no listener")
+  eq(next_then_up(), { 0, 0 }, "]z and zw with no listener")
   local heard = {}
   local handle = paw.on("scope.changed", function(scope) heard[#heard + 1] = scope end)
   T.after(function() paw.off(handle) end)
-  eq(next_then_up(), { 1, 1 }, ")z and zw with a listener: one event each")
-  eq(heard[2].levels[1].id, parts[2].id, ")z: the window shows the next part")
+  eq(next_then_up(), { 1, 1 }, "]z and zw with a listener: one event each")
+  eq(heard[2].levels[1].id, parts[2].id, "]z: the window shows the next part")
   eq(#heard[3].levels, 0, "zw: the window shows the song")
 end)
 
-test("] pans at once and waits for no key, also when a key of the user starts with it", function()
+test("} pans at once and waits for no key, also when a key of the user starts with it", function()
   local parts = two_parts()
-  paw.keymap.set("]x", function() end, { desc = "test: a longer key" })
-  T.after(function() paw.keymap.del("]x") end)
-  T.input("gg]")
-  T.near(parts[1].pan, 0.1, 1e-9, "one ] pans at once")
+  paw.keymap.set("}x", function() end, { desc = "test: a longer key" })
+  T.after(function() paw.keymap.del("}x") end)
+  T.input("gg}")
+  T.near(parts[1].pan, 0.1, 1e-9, "one } pans at once")
   eq(paw.keymap.pending(), "", "and leaves nothing half typed")
-  T.input("]z")
-  T.near(parts[1].pan, 0.2, 1e-9, "]z pans again")
+  T.input("}z")
+  T.near(parts[1].pan, 0.2, 1e-9, "}z pans again")
   eq(paw.keymap.pending(), "z", "and z waits for the rest of its key")
 end)
 
-test("the scope key )z is no undo step", function()
+test("the scope key ]z is no undo step", function()
   local parts = two_parts()
-  T.input("gg]znn")
-  T.input(")z")
-  eq(paw.scope.breadcrumb(), "Song › B", ")z: the window shows the next part")
+  T.input("gg}znn")
+  T.input("]z")
+  eq(paw.scope.breadcrumb(), "Song › B", "]z: the window shows the next part")
   T.input("u")
   T.near(parts[1].pan, 0, 1e-9, "one u undoes the pan before it")
 end)
@@ -3079,18 +3079,18 @@ for _, row in ipairs({
   { "3+" },
   { "<C-a>" },
   { "2<C-x>" },
-  { "]" },
-  { "[" },
-  { "5]", what = "] with a count stops at the loudest" },
-  { "20[", what = "[ with a count stops at the softest" },
+  { "}" },
+  { "{" },
+  { "5}", what = "} with a count stops at the loudest" },
+  { "20{", what = "{ with a count stops at the softest" },
   { "+", what = "on a row with no note", pitch = 70 },
   { "+", what = "at the highest pitch", notes = { { pitch = 127, start = 0, length = 1 } }, pitch = 127 },
   { "-", what = "on the second note of a chord", pitch = 62, beat = 1 },
   { "+.", what = ". after + moves the note again" },
-  { "].", what = ". after ] makes the note louder again" },
+  { "}.", what = ". after } makes the note louder again" },
   { "2<C-a>.", what = ". after Ctrl-a with a count" },
   { "99999999999+", what = "+ with a huge count stops at the highest pitch" },
-  { "99999999999]", what = "] with a huge count stops at the loudest" },
+  { "99999999999}", what = "} with a huge count stops at the loudest" },
 }) do
   local keys = row[1]
   local what = row.what or keys

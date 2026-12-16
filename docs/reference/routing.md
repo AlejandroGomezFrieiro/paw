@@ -54,7 +54,7 @@ sound: it keeps parts together on the screen, and `za` folds them.
   name, `sum`, the switches `M` and `S`, and the bracket. It has no fader,
   meter or pan, and `j` `k` find no rows in it.
 - A folder has no fader, pan, devices, sends or output of its own. `+`,
-  `-`, `[` and `]` on a folder say so and name `:group.bus`. An output or
+  `-`, `{` and `}` on a folder say so and name `:group.bus`. An output or
   a send into a folder is refused.
 - `K` on a folder says where its members play.
 - A folder holds parts and no clips, and paw refuses a clip on it. It

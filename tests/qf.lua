@@ -384,7 +384,7 @@ test("qf: any extension feeds Problems, and the window shows the list in a windo
   eq(paw.cursor.part_id(), a.id, "Enter in it goes to the entry")
 end)
 
-test("qf: )q (q )Q (Q go through a list from Lua, to each entry's place, stopping at the ends", function()
+test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stopping at the ends", function()
   start()
   local a, b, clip = song()
   local notes = clip:notes()
@@ -394,28 +394,28 @@ test("qf: )q (q )Q (Q go through a list from Lua, to each entry's place, stoppin
     { address = A.part(b.id), text = "nothing plays" },
   }, { title = "Mine" })
   eq(qf.current().title, "Mine", "the list is current")
-  keys(")q")
+  keys("]q")
   eq(
     paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
     "arrange " .. a.id .. " 12",
-    "the first )q goes to the first entry"
+    "the first ]q goes to the first entry"
   )
-  keys(")q")
+  keys("]q")
   local roll = paw.ui.views:get("pianoroll")
   eq(
     paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
     "pianoroll " .. clip.id .. " 2 100",
     "a note's entry opens its clip in the piano roll, the cursor on it"
   )
-  keys(")q")
+  keys("]q")
   eq(paw.cursor.part_id(), b.id, "a part's")
-  keys(")q")
-  eq(qf.current().idx, 3, ")q stops at the last")
-  keys("(Q")
-  eq(qf.current().idx, 1, "(Q goes to the first")
-  keys(")Q")
-  eq(qf.current().idx, 3, ")Q to the last")
-  keys("2(q")
+  keys("]q")
+  eq(qf.current().idx, 3, "]q stops at the last")
+  keys("[Q")
+  eq(qf.current().idx, 1, "[Q goes to the first")
+  keys("]Q")
+  eq(qf.current().idx, 3, "]Q to the last")
+  keys("2[q")
   eq(qf.current().idx, 1, "a count steps further")
   ex("cc 2")
   eq(qf.current().idx, 2, ":cc 2")

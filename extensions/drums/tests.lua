@@ -222,12 +222,12 @@ local KICKS_AND_SNARE = {
   { pitch = 38, start = 1, length = 0.25 },
 }
 
-test("drums: the edit keys + - [ x dd > < change the hits under the cursor", function()
+test("drums: the edit keys + - { x dd > < change the hits under the cursor", function()
   local rows = {
     { {}, "<CR>+", "36@0:116", "+ is harder" },
     { {}, "<CR>+3-", "36@0:68", "a count goes three times as far" },
     { {}, "<CR>+9+", "36@0:127", "never past 127" },
-    { {}, "<CR>[h", "36@0:84", "[ is softer too, as in the piano roll" },
+    { {}, "<CR>{h", "36@0:84", "{ is softer too, as in the piano roll" },
     { KICKS_AND_SNARE, "dd", "38@1:100", "dd clears a row, the snare stays" },
     { KICKS_AND_SNARE, "2dd", "", "2dd clears two rows" },
     { KICKS_AND_SNARE, "x", "38@1:100 36@2:100", "x removes the hit under the cursor" },

@@ -21,8 +21,8 @@ local record M
 end
 
 --- Keys that are Vim's motions, and only ever motions in every view: the
---- structural ones of the lists too (`))` `((` the next or previous of the
---- same kind, `)s` `(s` a sibling, `({` `)}` up to the enclosing group and
+--- structural ones of the lists too (`]]` `[[` the next or previous of the
+--- same kind, `]s` `[s` a sibling, `[{` `]}` up to the enclosing group and
 --- its end), and the arrows, as `h` `j` `k` `l`.
 M.motions = {
   "h",
@@ -37,12 +37,12 @@ M.motions = {
   "$",
   "gg",
   "G",
-  "))",
-  "((",
-  ")s",
-  "(s",
-  "({",
-  ")}",
+  "]]",
+  "[[",
+  "]s",
+  "[s",
+  "[{",
+  "]}",
   "<Left>",
   "<Down>",
   "<Up>",
@@ -51,7 +51,7 @@ M.motions = {
 
 --- What the value keys change: the main value, or the second.
 M.values = {
-  ["+"] = "main+", ["<C-a>"] = "main+", ["-"] = "main-", ["<C-x>"] = "main-", ["]"] = "second+", ["["] = "second-"
+  ["+"] = "main+", ["<C-a>"] = "main+", ["-"] = "main-", ["<C-x>"] = "main-", ["}"] = "second+", ["{"] = "second-"
 }
 
 --- Views that are text, edited as in Vim (`paw.textbuf`): their value keys
@@ -155,10 +155,13 @@ function M.broken(): {string}
   for _, map in ipairs(keymap.every()) do
     local keys = map.keys
     if map.mode ~= "i" and not map.prompt and not M.text[map.scope] then
-      if #keys > 1 and (keys[1] == "[" or keys[1] == "]") then
-        bad(map, "starts with a key of the second value, which then waits: a list goes on `)x` `(x`")
-      elseif #keys == 1 and (keys[1] == "(" or keys[1] == ")") then
-        bad(map, "`(` `)` start the keys of the lists: they are no key alone")
+      local first = keys[1]
+      if #keys > 1 and (first == "{" or first == "}") then
+        bad(map, "starts with a key of the second value, which then waits: a list goes on `]x` `[x`")
+      elseif first == "(" or first == ")" then
+        bad(map, "`(` `)` are no key: a list goes on `]x` `[x`, as in Vim")
+      elseif #keys == 1 and (first == "[" or first == "]") then
+        bad(map, "`[` `]` start the keys of the lists: they are no key alone, and the second value is `}` `{`")
       end
     end
   end

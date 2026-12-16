@@ -652,7 +652,7 @@ local function shape_points(t, points, list, shape)
     points[i].shape = shape
   end
   write(t, points, "Shape the curve")
-  paw.notify(shape .. (shape == "smooth" and ": `[` `]` bend it" or ""))
+  paw.notify(shape .. (shape == "smooth" and ": `{` `}` bend it" or ""))
 end
 
 --- The next shape for the stretch from the point under the cursor.
@@ -1373,8 +1373,8 @@ cmap(
   "Lower the point under the cursor by the count",
   { role = "main-" }
 )
-cmap("]", count(function(n) M.tension(0.25 * n) end), "Bend the smooth stretch: move early", { role = "second+" })
-cmap("[", count(function(n) M.tension(-0.25 * n) end), "Bend the smooth stretch: move late", { role = "second-" })
+cmap("}", count(function(n) M.tension(0.25 * n) end), "Bend the smooth stretch: move early", { role = "second+" })
+cmap("{", count(function(n) M.tension(-0.25 * n) end), "Bend the smooth stretch: move late", { role = "second-" })
 cmap("c", M.type_value, "Type the value of the point under the cursor")
 cmap("~", M.cycle_shape, "The next shape of the stretch from the point: straight, held, smooth")
 cmap("i", function() M.insert_start(false) end, "Draw: the cursor's moves put points, from its value")

@@ -153,7 +153,7 @@ vocal clip, the roll has these rows and keys:
 | `\w`, `\L` | type the lyrics of the notes, or open the lyric sheet of the clip |
 | the header | the singer of the part (`no singer yet` before you choose one) |
 | ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed` |
-| phoneme row, `)p` `(p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
+| phoneme row, `]p` `[p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
 | `~` | switches the vibrato of the note on or off |
 | `\S` | chooses the singer of the part from a list |
 | `gh` | sings the note under the cursor |

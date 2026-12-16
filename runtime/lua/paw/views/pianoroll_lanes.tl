@@ -554,7 +554,7 @@ lmap(
   "Open the lane's curve in a window of its own"
 )
 
---- `)e` (`dir` 1) and `(e`: the lane with the keys shows the next or the
+--- `]e` (`dir` 1) and `[e`: the lane with the keys shows the next or the
 --- previous curve of its kind, which the window does not show yet.
 local function next_curve(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
@@ -571,8 +571,8 @@ local function next_curve(dir: integer): contracts.KeyFn
     paw.notify("lane " .. lanes.label(to))
   end
 end
-lmap(")e", next_curve(1), "The next curve of the lane's kind in this lane")
-lmap("(e", next_curve(-1), "The previous curve of the lane's kind in this lane")
+lmap("]e", next_curve(1), "The next curve of the lane's kind in this lane")
+lmap("[e", next_curve(-1), "The previous curve of the lane's kind in this lane")
 
 --- The notes of the clips edited, in order, and the place among them of
 --- the note under the cursor. With `range` (the roll's beats), only the

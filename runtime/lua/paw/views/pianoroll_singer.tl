@@ -146,7 +146,7 @@ local function describe(lane: Lane): contracts.Description
   lines[#lines + 1] = kept and "  changed on this note: `x` gives back the singer's phoneme"
     or waits and "  the singer works on the phonemes of the phrase"
     or "  as the singer sings the lyric"
-  lines[#lines + 1] = "  `)p` `(p` choose a phoneme, `+` `-` move it 5/480 beat, `c` types it"
+  lines[#lines + 1] = "  `]p` `[p` choose a phoneme, `+` `-` move it 5/480 beat, `c` types it"
   return lines
 end
 
@@ -228,9 +228,9 @@ local function enter_phonemes(dir: integer): Lane
   return lane
 end
 
---- `)p` (`dir` 1) and `(p`: the next phoneme, after the last one of a note
+--- `]p` (`dir` 1) and `[p`: the next phoneme, after the last one of a note
 --- the first of the next note. On the notes, they give the keys to the
---- phoneme row first, on the first (`)p`) or last (`(p`) phoneme of the
+--- phoneme row first, on the first (`]p`) or last (`[p`) phoneme of the
 --- note at the cursor.
 local function by_phoneme(dir: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
@@ -330,8 +330,8 @@ local function pmap(lhs: string, rhs: contracts.KeyFn, desc: string, opts?: paw.
   o.view, o.desc = "pianoroll.lane.phonemes", desc
   map(lhs, rhs, o)
 end
-pmap(")p", by_phoneme(1), "The next phoneme", {motion = true})
-pmap("(p", by_phoneme(-1), "The phoneme before", {motion = true})
+pmap("]p", by_phoneme(1), "The next phoneme", {motion = true})
+pmap("[p", by_phoneme(-1), "The phoneme before", {motion = true})
 pmap("w", function(ctx: contracts.KeyContext) view:to_note(1, ctx.count) end, "The next note", {motion = true})
 pmap("b", function(ctx: contracts.KeyContext) view:to_note(-1, ctx.count) end, "The note before", {motion = true})
 pmap("+", shift(1), "The phoneme 5/480 beat later", {role = "main+"})
@@ -344,7 +344,7 @@ pmap("x", function() restore() end, "The phoneme as the singer sings it")
 paw.ui.keybar.set(
   "pianoroll.lane.phonemes",
   "n",
-  {{")p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "singer's"}, {"K", "phonemes"}}
+  {{"]p", "phoneme"}, {"+", "later"}, {"-", "earlier"}, {"c", "type"}, {"x", "singer's"}, {"K", "phonemes"}}
 )
 
 --- The note with the id `id` in the clip of `portion`, and its place, or nil.
@@ -635,8 +635,8 @@ local function smap(lhs: string, rhs: contracts.KeyFn, desc: string, opts?: paw.
   map(lhs, rhs, o)
 end
 smap("~", function() switch() end, "Switch the singer's switch on the note (the vibrato, for example)")
-smap(")p", by_phoneme(1), "The phoneme row: the first phoneme of the note", {motion = true})
-smap("(p", by_phoneme(-1), "The phoneme row: the last phoneme of the note", {motion = true})
+smap("]p", by_phoneme(1), "The phoneme row: the first phoneme of the note", {motion = true})
+smap("[p", by_phoneme(-1), "The phoneme row: the last phoneme of the note", {motion = true})
 smap("<localleader>S", function() choose_voice() end, "Choose the voice of the part")
 smap("gh", function() sing_note() end, "Hear the note at the cursor sung")
 
@@ -733,7 +733,7 @@ local function normal_keys(): {KeybarModule.Entry}
   if singer() then
     return {
       {"<localleader>w", "lyrics"},
-      {")p", "phonemes"},
+      {"]p", "phonemes"},
       {"gR", "sing again"},
       {"gh", "hear"},
       {"K", "the singer"},

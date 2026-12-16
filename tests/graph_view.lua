@@ -79,7 +79,7 @@ test("+ and - change the gain of the node by 1 dB as one undo step, and say what
   eq(gain(p.bass), -2, "three steps down")
   keys("u")
   eq(gain(p.bass), 1, "one u undoes one change")
-  keys("]")
+  keys("}")
   T.advance(1100)
   eq(api.node_get(paw.graph.head(p.bass.id)).pan, 0.1, "] pans to the right")
 end)
@@ -138,11 +138,11 @@ test("]w then dd on the wire of a send removes the send, and u gives it back", f
   local p = song()
   keys("<Space>mg")
   local view = paw.ui.views:get("graph")
-  keys(")w")
+  keys("]w")
   eq(view:line() ~= nil, true, "the cursor is on a wire")
   for _ = 1, 3 do
     if view:line() and view:line().send then break end
-    keys(")w")
+    keys("]w")
   end
   eq(view:line() and view:line().send ~= nil, true, "a wire of Bass is its send")
   T.expect_screen("wire_80", 80, 24, { rows = { 1, 3 }, styles = false })

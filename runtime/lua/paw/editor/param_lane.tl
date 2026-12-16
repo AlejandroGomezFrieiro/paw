@@ -225,7 +225,7 @@ local function describe(lane: Lane, clip: objects.Clip): contracts.Description
   end
   lines[#lines + 1] = #points == 0 and "  no lane moves it yet: `A` or `o` adds a point and makes the lane"
     or string.format("  a lane of the part moves it: %d points", #points)
-  lines[#lines + 1] = "  `)e` `(e` show the next or the previous parameter in this lane"
+  lines[#lines + 1] = "  `]e` `[e` show the next or the previous parameter in this lane"
   return lines
 end
 

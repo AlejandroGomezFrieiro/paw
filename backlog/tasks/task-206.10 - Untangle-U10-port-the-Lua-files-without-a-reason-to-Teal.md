@@ -1,0 +1,44 @@
+---
+id: TASK-206.10
+title: 'Untangle U10: port the Lua files without a reason to Teal'
+status: To Do
+assignee: []
+created_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-16T13:57:00Z'
+labels:
+  - agent:builder
+  - untangle
+  - size-L
+  - teal
+milestone: m-22
+dependencies:
+  - TASK-206.8
+parent_task_id: TASK-206
+priority: high
+ordinal: 1134000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Part U10 of the untangle run (wave 2). The decision log and the area lists are in .orchestrator/untangle (absolute path in the brief): decisions.md and the area file named here. Do the fixes: area-runtime.md F2 (dsp.lua, portable.lua and untyped.lua stay Lua). Behavior stays the same, except bugs that the refactor fixes; no backward compatibility. Port in steps, by churn times size, each step merges on its own.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Each named fix is done, or the report gives the reason to keep it
+- [ ] #2 The full checks of the merge pass; paw-gui is not changed
+- [ ] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->

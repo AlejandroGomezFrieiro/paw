@@ -5,7 +5,7 @@
 -- recorded over sound clips becomes their newest take (`M.record_over`).
 -- Any clip can be given takes by hand as well (`:take.new`).
 --
---   )t and (t             -- the next take of the clip under the cursor, the one before
+--   ]t and [t             -- the next take of the clip under the cursor, the one before
 --   :take 2               -- play the second; over a stretch, comp it on each part (see below)
 --   :take.list            -- choose from a list
 --   :take.new             -- keep what the clip plays as a take and carry on in a copy
@@ -1100,7 +1100,7 @@ function M.fold_at_cursor(): boolean
   end
   paw.notify(
     string.format(
-      "%d take lanes: `j` goes down to one, `]` `[` change the take that plays, %s comps a selection to it",
+      "%d take lanes: `j` goes down to one, `}` `{` change the take that plays, %s comps a selection to it",
       M.lane_count(part),
       comp_key()
     )
@@ -1402,7 +1402,7 @@ command.define(
     end
     paw.notify(
       string.format(
-        "%d take lanes: `j` goes down to one, `]` `[` change the take that plays, %s comps a selection to it",
+        "%d take lanes: `j` goes down to one, `}` `{` change the take that plays, %s comps a selection to it",
         n,
         comp_key()
       )

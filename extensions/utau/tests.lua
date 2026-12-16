@@ -408,7 +408,7 @@ test(
     utau.phonemes[clip.id] =
       { seq = 1, notes = { { { phoneme = "t", alias = "", start = -30 }, { phoneme = "ih", alias = "", start = 0 } } } }
     utau.own[clip.id] = { ["0:60"] = { { phoneme = "t", tick = -30 * 128 }, { phoneme = "ih", tick = 0 } } }
-    T.keys("\\wtin<CR>)p)p+")
+    T.keys("\\wtin<CR>]p]p+")
     eq(clip:notes()[1].meta.utau.phonemes[2].tick, paw.timegrid.TPQ / 96, "the vowel starts 5/480 of a beat later")
     eq(utau.snapshot().vparts[1].notes[1].offsets, { { index = 1, offset = 5 } }, "the engine moves it 5 ticks")
     T.keys("u")
@@ -447,7 +447,7 @@ test("utau: a phoneme start that moved is sent again when the phonemes arrive, a
   T.keys("\\wtin<CR>")
   T.settle()
   sang(utau.sent_vpart(clip.id).notes[1].pos)
-  T.keys(")p)p+")
+  T.keys("]p]p+")
   T.settle()
   eq(sent_offsets(), { { index = 1, offset = 5 } }, "the engine gets the offset of the phoneme that moved")
   T.keys(">in")

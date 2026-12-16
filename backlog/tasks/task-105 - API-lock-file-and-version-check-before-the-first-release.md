@@ -4,7 +4,7 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-12-16T02:14:00Z'
+updated_date: '2026-12-16T14:04:00Z'
 labels:
   - extensions
   - release
@@ -77,4 +77,6 @@ Milestone moved from m-10 to m-24: the title says the lock file is needed before
 12-15 PO: runs after TASK-95.3 (m-22) and before TASK-42. Size S.
 
 PO 2026-12-16: the API lock comes after m-27 (owner 2026-12-15). Dependencies added: the tickets of m-27 may add paw.* functions, options and lane targets, and the lock must see them.
+
+Orchestrator 2026-12-16: after the untangle run (206.1-206.11), which changes paw.api; the lock goes in at the release check as its description says.
 <!-- SECTION:NOTES:END -->

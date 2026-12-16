@@ -1,10 +1,10 @@
 ---
 id: TASK-206
 title: Codebase improvement run (untangle-codebase skill)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T06:04:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-16T13:43:00Z'
 labels:
   - agent:worker
   - needs-owner
@@ -37,7 +37,7 @@ After m-2, m-3, m-10 (its other tickets) and m-12 are finished, run the skill .c
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The owner starts the run (/untangle-codebase) or gives his word for the orchestrator to follow its steps; the answers to its step 1 are in the notes
+- [x] #1 The owner starts the run (/untangle-codebase) or gives his word for the orchestrator to follow its steps; the answers to its step 1 are in the notes
 - [ ] #2 Each part of the run merges with the full Lua suite, the Rust tests and nix flake check passing; paw-gui is not changed
 - [ ] #3 The 91 Rust duplicate findings of groma lint (TASK-25) are each fixed or given a reason
 - [ ] #4 The notes list what changed in each part, and the docs that name moved files are fixed; Vale reports 0 alerts
@@ -71,4 +71,6 @@ PO 2026-11-23 (after batch 16): dependencies on TASK-260 (it moved to m-10) and 
 Milestone moved from m-10 to m-22: the run removes duplicate code and large files, as m-22 does. The owner must start the run.
 
 12-15 PO: the owner must start this run (see above); it stays out of the sprint.
+
+Owner 2026-12-16: start the run. Step 1 answers: Tests yes (last, after the structure fixes), Comments no (the no-comments rule and its hook already cover it). The orchestrator follows the skill's steps on the owner's word.
 <!-- SECTION:NOTES:END -->

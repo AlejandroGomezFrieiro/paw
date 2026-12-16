@@ -130,7 +130,7 @@ paw.flush()
 api.undo_checkpoint()
 
 --- A set of 1 000 notes in visual mode, which the pointer or `m` makes: a
---- motion, `)m` to the next member, and a change of each member and back.
+--- motion, `]m` to the next member, and a change of each member and back.
 --- `places` is how many times the keys and the frame of one turn place the
 --- notes of the set (`paw.selection.kind` `regions`): a count that does
 --- not change with the load of the machine.
@@ -156,7 +156,7 @@ local function with_places(name, keys, budget)
   B.emit({ bench = "roll", key = name, notes = count, places_per_rep = places })
 end
 with_places("a set of 1 000 notes: l", { "l" }, 15)
-with_places("a set of 1 000 notes: )m", { ")m" }, 60)
+with_places("a set of 1 000 notes: ]m", { "]m" }, 60)
 with_places("a set of 1 000 notes: Ctrl-a then u", { "<C-a>", "u" }, 60)
 --- `.` in visual mode does the last change of a set (`Ctrl-a` on the set)
 --- on the set that is open: one turn, as a pair of edits with `u`.
@@ -306,7 +306,7 @@ local function on_note()
   paw.editor.lanes.focus(lanes, 0)
 end
 measure("a bend on each note: + then - on a note, which carries its bend", { "+", "-" }, 60, on_note)
-measure("a bend on each note: ] then [ on a note (its velocity)", { "]", "[" }, 60, on_note)
+measure("a bend on each note: } then { on a note (its velocity)", { "}", "{" }, 60, on_note)
 local pitch = paw.editor.lanes.add(lanes, { kind = "pitch" })
 measure("note lane: w in the pitch bend lane", { "w" }, 15, in_lane(pitch))
 measure("note lane: w, + then - on a move of the note", { "w", "+", "-" }, 75, in_lane(pitch))
@@ -399,7 +399,7 @@ density_row("a bend on each note, CC1 each 1/64 beat: l and a frame", 64)
 note_data.own, clip_moves.own_bends = old_own, old_bends
 roll:edit(clip)
 
---- Four takes of the clip, with no moves: `)t` then `(t` change the take
+--- Four takes of the clip, with no moves: `]t` then `[t` change the take
 --- that plays, and `\c` then `u` comp the bar at the cursor from the take
 --- of the ghosts and undo it.
 paw.editor.lanes.remove(lanes, pitch)
@@ -419,17 +419,17 @@ local function with_ghosts()
   roll:set(60, middle)
   roll.ghost_take = 2
 end
-measure("4 takes: )t then (t", { ")t", "(t" }, 60, with_ghosts)
+measure("4 takes: ]t then [t", { "]t", "[t" }, 60, with_ghosts)
 measure("4 takes: \\c (the bar at the cursor) then u", { "\\c", "u" }, 120, with_ghosts)
 
---- The same clip in the arrange view: `)t` there is `:take next`, the
+--- The same clip in the arrange view: `]t` there is `:take next`, the
 --- code path of the takes before the piano roll had keys for them.
 local function in_arrange()
   paw.ui.focus("arrange")
   paw.cursor.set_part(part)
   paw.cursor.set_beat(middle)
 end
-measure("4 takes: arrange )t then (t", { ")t", "(t" }, 60, in_arrange)
+measure("4 takes: arrange ]t then [t", { "]t", "[t" }, 60, in_arrange)
 
 --- The copy of the clip that a yank or a move keeps (`Clip:snapshot`):
 --- the notes of the clip and of each of its takes, read into Lua.

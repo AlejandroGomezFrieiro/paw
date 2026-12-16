@@ -4,7 +4,7 @@ title: 'Audio clip view: see and move warp markers'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T11:23:00Z'
+updated_date: '2026-12-16T13:35:00Z'
 labels:
   - parity
   - size-S
@@ -25,7 +25,7 @@ ordinal: 658000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-**What to build.** In the audio clip view: warp markers show on the waveform; `gw` puts one at the cursor, `gW` removes the nearest, `]w` and `[w` go to the next and previous marker (motions), `<` and `>` move the marker at the cursor in time (key rule: `< >` are time). With the onset ticket done, the onsets show as faint marks, and `:clip.warp onsets` works in the view.
+**What to build.** In the audio clip view: warp markers show on the waveform; `gw` puts one at the cursor, `gW` removes the nearest, `fw` `Fw` `tw` `;` `,` find the next and previous marker (a target kind, ADR 0188 decision 5), `<` and `>` move the marker at the cursor in time (key rule: `< >` are time). With the onset ticket done, the onsets show as faint marks, and `:clip.warp onsets` works in the view.
 
 **Core or extension.** Core.
 <!-- SECTION:DESCRIPTION:END -->
@@ -55,4 +55,6 @@ ordinal: 658000
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): The audio clip view is an editor of the clip kind audio (paw.editor.define, bundle B7) and draws the built-in kind through the API (bundle B6). architecture-plan.md V2.10 m-14. ADR 0018. Unblocked by: B6 and B7.
 
 Owner 2026-12-16: )w is weird. Warp markers are a find target: fw Fw tw ; , (ADR 0188 decision 5).
+
+PO 2026-12-16: the description named ]w and [w as motions to the next and previous marker. ADR 0188 decision 5 and ADR 0191 (lists on ]x [x, second value on } {) make a warp marker a find target, so the description now says fw Fw tw ; , like the criteria.
 <!-- SECTION:NOTES:END -->

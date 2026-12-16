@@ -589,7 +589,7 @@ motion(
   "From a split to its last node, and back"
 )
 motion(
-  "({",
+  "[{",
   function(ctx: KeyContext)
     local cursor = view:cursor_id()
     local up = cursor and container_around(cursor, ctx.count or 1)
@@ -600,7 +600,7 @@ motion(
   "The split or rack around the cursor"
 )
 motion(
-  ")}",
+  "]}",
   function(ctx: KeyContext)
     local cursor = view:cursor_id()
     local up = cursor and container_around(cursor, ctx.count or 1)
@@ -2058,8 +2058,8 @@ for _, key in ipairs(
     {"<C-a>", true, 1, "main+"},
     {"-", true, -1, "main-"},
     {"<C-x>", true, -1, "main-"},
-    {"]", false, 1, "second+"},
-    {"[", false, -1, "second-"},
+    {"}", false, 1, "second+"},
+    {"{", false, -1, "second-"},
   }
 ) do
   local lhs, main, sign, role = key[1] as string, key[2] as boolean, key[3] as integer, key[4] as string

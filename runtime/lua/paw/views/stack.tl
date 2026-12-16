@@ -722,8 +722,8 @@ smap("+", adjust(1), "Raise the value, or the entry's main value", {role = "main
 smap("-", adjust(-1), "Lower the value, or the entry's main value", {role = "main-"})
 smap("<C-a>", adjust(1), "Raise the value a step for each of the count", {role = "main+"})
 smap("<C-x>", adjust(-1), "Lower the value a step for each of the count", {role = "main-"})
-smap("]", second(1), "Raise the second value of the entry", {role = "second+"})
-smap("[", second(-1), "Lower the second value of the entry", {role = "second-"})
+smap("}", second(1), "Raise the second value of the entry", {role = "second+"})
+smap("{", second(-1), "Lower the second value of the entry", {role = "second-"})
 smap(
   "c",
   function()

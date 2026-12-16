@@ -70,8 +70,6 @@ groma:
     - scanner: rust
       file: crates/paw-core/src/codec.rs
     - scanner: rust
-      file: crates/paw-core/src/events.rs
-    - scanner: rust
       file: crates/paw-core/src/ext_api.rs
     - scanner: rust
       file: crates/paw-core/src/fs_api.rs

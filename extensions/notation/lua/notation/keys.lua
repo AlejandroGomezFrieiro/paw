@@ -534,8 +534,8 @@ local READ = {
   zo = true,
   zg = true,
   zp = true,
-  [")d"] = true,
-  ["(d"] = true,
+  ["]d"] = true,
+  ["[d"] = true,
   gK = true,
   ["<Esc>"] = true,
   ["<localleader>n"] = true,
@@ -742,8 +742,13 @@ nmap("<C-a>", each_count(function() view:inflect(1) end), "Sharpen the note: a s
 nmap("<C-x>", each_count(function() view:inflect(-1) end), "Flatten the note: a semitone down", { role = "main-" })
 nmap("<A-k>", function(ctx) view:transpose_steps(ctx.count or 1) end, "Move the note up a step of the key")
 nmap("<A-j>", function(ctx) view:transpose_steps(-(ctx.count or 1)) end, "Move the note down a step of the key")
-nmap("}", function(ctx) view:transpose_octaves(ctx.count or 1) end, "Move the note up an octave")
-nmap("{", function(ctx) view:transpose_octaves(-(ctx.count or 1)) end, "Move the note down an octave")
+nmap("}", function(ctx) view:transpose_octaves(ctx.count or 1) end, "Move the note up an octave", { role = "second+" })
+nmap(
+  "{",
+  function(ctx) view:transpose_octaves(-(ctx.count or 1)) end,
+  "Move the note down an octave",
+  { role = "second-" }
+)
 local VALUES = { [2] = 0.125, [3] = 0.25, [4] = 0.5, [5] = 1, [6] = 2, [7] = 4 }
 for digit = 2, 7 do
   nmap("g" .. digit, function() view:choose(VALUES[digit]) end, "Enter " .. model.NAMES[VALUES[digit]] .. " notes")
@@ -1049,7 +1054,7 @@ paw.ex.view("notation", {
 })
 
 -- Where the view shows things with an address, so that diagnostics, hover
--- and fixes (`)d` `(d`, `gK`, `<leader>la`) work on what is under its cursor.
+-- and fixes (`]d` `[d`, `gK`, `<leader>la`) work on what is under its cursor.
 if paw.ui.locator and paw.address then
   local A = paw.address
   paw.ui.locator("notation", {
@@ -1090,8 +1095,8 @@ if paw.ui.locator and paw.address then
       end
     end,
   })
-  nmap(")d", function(ctx) paw.diagnostic.jump(1, ctx.count) end, "Next diagnostic here", { jump = true })
-  nmap("(d", function(ctx) paw.diagnostic.jump(-1, ctx.count) end, "Previous diagnostic here", { jump = true })
+  nmap("]d", function(ctx) paw.diagnostic.jump(1, ctx.count) end, "Next diagnostic here", { jump = true })
+  nmap("[d", function(ctx) paw.diagnostic.jump(-1, ctx.count) end, "Previous diagnostic here", { jump = true })
   if paw.lsp then
     nmap("gK", function() paw.lsp.show_hover() end, "What the diagnostics and language servers say about the note")
     nmap("<leader>la", function() paw.lsp.code_actions() end, "Fixes and actions for the note")
@@ -1354,8 +1359,8 @@ do
       if it then view:set(near_step(it.ev, view.step), O.beat(sc, it.s)) end
     end
   end
-  nmap(")f", phrase(1), "The next phrase: a note after a rest", motion)
-  nmap("(f", phrase(-1), "The previous phrase", motion)
+  nmap("]f", phrase(1), "The next phrase: a note after a rest", motion)
+  nmap("[f", phrase(-1), "The previous phrase", motion)
   local MIDDLE = { treble = 41, bass = 29, treble8 = 34 }
   --- To a staff and voice: the cursor onto its note at the cursor's beat
   --- nearest the cursor's line, else the middle of its staff.
@@ -1386,8 +1391,8 @@ do
       if to then go_voice(sc, cur, to) end
     end
   end
-  nmap(")v", voices(1), "The next voice (then the next staff's)", motion)
-  nmap("(v", voices(-1), "The previous voice", motion)
+  nmap("]v", voices(1), "The next voice (then the next staff's)", motion)
+  nmap("[v", voices(-1), "The previous voice", motion)
   local function staves(dir)
     return function(ctx)
       local sc = O.score()

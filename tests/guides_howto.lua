@@ -215,8 +215,8 @@ test("guide: add a part with a virtual instrument", function()
   keys("c")
   keys("pluck<CR>")
   eq(api.device_get(d.id).params.cutoff, 3000, "the preset Pluck")
-  keys(")p")
-  eq(api.device_get(d.id).params.cutoff, 6000, ")p the next preset")
+  keys("]p")
+  eq(api.device_get(d.id).params.cutoff, 6000, "]p the next preset")
   keys("<C-w>p")
   eq(paw.ui.focused, "arrange", "back in the arrange view")
   keys("i<CR>")
@@ -317,8 +317,8 @@ test("guide: change the sound of an instrument", function()
     { { "c", "<C-u>800<CR>" }, 800, "c types its value" },
     { "x", before, "x gives the default again" },
     { { "ggc", "sub bass<CR>" }, 400, "a preset by a part of its name" },
-    { ")p", 900, ")p the next" },
-    { "(p", 400, "(p the one before" },
+    { "]p", 900, "]p the next" },
+    { "[p", 400, "[p the one before" },
   })
   shows("Sub bass", "the name of the preset shows")
   paw.opt.presets_dir = T.scratch .. "/guide-presets"
@@ -434,13 +434,13 @@ test("guide: switch amp models and presets from paw", function()
   local factory = pkg .. "/share/tone3000/factory-presets/"
   keys("<Space>dd")
   eq(paw.ui.focused, "inspector", "the device panel")
-  keys(")m")
-  eq(plugstate.slot(amp.id).value, factory .. "Ampeg Bass Drive.t3kpreset", ")m loads the next preset")
+  keys("]m")
+  eq(plugstate.slot(amp.id).value, factory .. "Ampeg Bass Drive.t3kpreset", "]m loads the next preset")
   shows("Ampeg Bass Drive", "the message line shows its name")
-  keys(")m")
-  keys("(m")
-  eq(plugstate.slot(amp.id).value, factory .. "Ampeg Bass Drive.t3kpreset", "(m the preset before")
-  keys("3)m")
+  keys("]m")
+  keys("[m")
+  eq(plugstate.slot(amp.id).value, factory .. "Ampeg Bass Drive.t3kpreset", "[m the preset before")
+  keys("3]m")
   eq(plugstate.slot(amp.id).value, factory .. "Marshall Bluesbreaker.t3kpreset", "a count skips more")
   keys("u")
   eq(plugstate.slot(amp.id).value, factory .. "Ampeg Bass Drive.t3kpreset", "u: the preset before plays again")
@@ -467,8 +467,8 @@ test("guide: switch amp models and presets from paw", function()
   keys("\\s")
   keys(":plugstate.load ampeg<CR>")
   keys("\\s")
-  keys(")v")
-  eq(plugstate.current(amp.id), "A", ")v switches to the other snapshot")
+  keys("]v")
+  eq(plugstate.current(amp.id), "A", "]v switches to the other snapshot")
   eq(amp:get().meta.preset, "A", "with its sound")
 end, { tier = "release" })
 
@@ -533,9 +533,9 @@ test("guide: change the velocity, length and pitch of notes, and quantize them",
   keys("<CR>")
   eq(paw.ui.focused, "pianoroll", "Enter opens the piano roll")
   keys("0")
-  keys("]")
+  keys("}")
   eq(notes(c), "60@0+1 v110 64@1+1 v100 67@2+1 v100", "] louder")
-  keys("[")
+  keys("{")
   eq(notes(c), "60@0+1 v100 64@1+1 v100 67@2+1 v100", "[ softer")
   local step = paw.opt.note_grid
   keys("<A-l>")
@@ -550,8 +550,8 @@ test("guide: change the velocity, length and pitch of notes, and quantize them",
   keys("<Esc>")
   paw.ui.close()
   keys("vie")
-  keys("]")
-  eq(notes(c), "60@0+1 v110 64@1+1 v110 67@2+1 v110", "vie ] every note louder")
+  keys("}")
+  eq(notes(c), "60@0+1 v110 64@1+1 v110 67@2+1 v110", "vie } every note louder")
   eq(paw.keymap.mode, "n", "the change ends the selection")
   keys("gv12<C-a>")
   eq(notes(c), "72@0+1 v110 76@1+1 v110 79@2+1 v110", "gv selects them again, 12<C-a> transposes")
@@ -753,8 +753,8 @@ test("guide: find a part, a clip or a mark by name", function()
     { { "gg0", "<Space>ft", "str<CR>" }, "Strings 0", "Space ft a part" },
     { { "gg0", "<Space>fc", "verse 2<CR>" }, "Strings 24", "Space fc a clip" },
     { { "0", "<Space>f'", "outro<CR>" }, "Strings 32", "Space f' a mark" },
-    { { "0", ")'" }, "Strings 16", ")' the next mark" },
-    { { ")'", "('" }, "Strings 16", "(' the one before" },
+    { { "0", "]'" }, "Strings 16", "]' the next mark" },
+    { { "]'", "['" }, "Strings 16", "[' the one before" },
     { ":mark.goto Outro<CR>", "Strings 32", ":mark.goto by name" },
   })
   paw.cursor.set_beat(4)
@@ -784,8 +784,8 @@ test("guide: search the project and go through the results", function()
   api.undo_checkpoint()
   walk(function() return #paw.qf.current().entries .. " " .. cursor_part() .. " " .. paw.cursor.beat end, {
     { ":vimgrep /pizz/<CR>", "2 Violins 0", "two places, and the cursor goes to the first" },
-    { ")q", "2 Violas 8", ")q the next" },
-    { "(q", "2 Violins 0", "(q the one before" },
+    { "]q", "2 Violas 8", "]q the next" },
+    { "[q", "2 Violins 0", "[q the one before" },
   })
   keys(":copen<CR>")
   keys("q")
@@ -1242,10 +1242,10 @@ test("guide: work on a section in another meter", function()
   eq(paw.cursor.beat, 70, "@19| is bar 19 of the song")
   keys("K")
   shows("bars 1-8 (song @17-24) · 6/8", "K describes the bridge")
-  keys("<Esc>)z")
-  eq(paw.scope.breadcrumb(), "Song › Outro", ")z goes to the next region")
-  keys("(z")
-  eq(paw.scope.breadcrumb(), "Song › Bridge", "(z comes back")
+  keys("<Esc>]z")
+  eq(paw.scope.breadcrumb(), "Song › Outro", "]z goes to the next region")
+  keys("[z")
+  eq(paw.scope.breadcrumb(), "Song › Bridge", "[z comes back")
   keys("zw")
   eq(paw.scope.current(), nil, "zw returns to the song")
 
@@ -1324,20 +1324,20 @@ test("guide: select a chord, a phrase, a voice or a pitch in the piano roll", fu
   eq(#c:notes(), 9, "dic deletes the notes that start with the note")
   keys("u")
   roll:set(74, 1)
-  keys(")c")
-  eq(roll.pitch .. "@" .. roll:beat(), "50@2", ")c goes to the next chord")
-  keys("(c")
-  eq(roll.pitch .. "@" .. roll:beat(), "48@0", "(c goes back")
+  keys("]c")
+  eq(roll.pitch .. "@" .. roll:beat(), "50@2", "]c goes to the next chord")
+  keys("[c")
+  eq(roll.pitch .. "@" .. roll:beat(), "48@0", "[c goes back")
   roll:set(60, 5)
   keys(">ip")
   eq(notes(c):find("60@5.25", 1, true) ~= nil, true, ">ip moves the phrase later: " .. notes(c))
   keys("u")
   roll:set(60, 0)
-  keys(")f")
-  eq(roll.pitch .. "@" .. roll:beat(), "60@5", ")f goes to the next phrase")
+  keys("]f")
+  eq(roll.pitch .. "@" .. roll:beat(), "60@5", "]f goes to the next phrase")
   roll:set(67, 6)
-  keys("(f")
-  eq(roll:beat(), 5, "(f goes to the start of this phrase")
+  keys("[f")
+  eq(roll:beat(), 5, "[f goes to the start of this phrase")
   keys(":set phrase_rest=1.5<CR>")
   eq(paw.opt.phrase_rest, 1.5, ":set phrase_rest")
   paw.opt.phrase_rest = 0.5

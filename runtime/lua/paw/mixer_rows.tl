@@ -5,7 +5,7 @@
 --- rows, top to bottom as they are drawn: its devices (inserts), its sends,
 --- the fader, the pan, then the switches of its kind (mute, solo, arm and
 --- the input monitor on a strip that records). `+` `-` (and `Ctrl-a`
---- `Ctrl-x` with a count) change the row under the cursor, `[` `]` the
+--- `Ctrl-x` with a count) change the row under the cursor, `{` `}` the
 --- strip's pan; `d` clears rows, `y` `p` copy them from strip to strip,
 --- `gc` mutes, `za` folds a group, and a selection over strips does any of
 --- these to them all.
@@ -800,8 +800,8 @@ mmap("+", main(1), "The row up: 1 dB, a tenth of pan, on", {role = "main+"})
 mmap("-", main(-1), "The row down: 1 dB, a tenth of pan, off", {role = "main-"})
 mmap("<C-a>", main(1), "The row up by the count", {role = "main+"})
 mmap("<C-x>", main(-1), "The row down by the count", {role = "main-"})
-mmap("]", second(1), "Pan right", {role = "second+"})
-mmap("[", second(-1), "Pan left", {role = "second-"})
+mmap("}", second(1), "Pan right", {role = "second+"})
+mmap("{", second(-1), "Pan left", {role = "second-"})
 mmap(
   "x",
   function(ctx: KeyContext)
@@ -1077,8 +1077,8 @@ local function each_pan(sign: integer): RegionOp
     end
   end
 end
-vop("]", each_pan(1), "Pan the strips selected right", "second+")
-vop("[", each_pan(-1), "Pan the strips selected left", "second-")
+vop("}", each_pan(1), "Pan the strips selected right", "second+")
+vop("{", each_pan(-1), "Pan the strips selected left", "second-")
 vop("x", function(region: Region) each(region, clear) end, "Clear the rows selected")
 vop(
   "p",
