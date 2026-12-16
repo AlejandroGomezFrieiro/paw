@@ -8,17 +8,14 @@
 //! The client can also make ports of its own for other programs to send to
 //! ([`MidiInputs::open_port`]). What arrives at one is told apart by the port
 //! it arrived at, whoever sent it.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 
 use anyhow::Result;
 use paw_types::EventKind;
 use rtrb::Producer;
+
+use crate::midi_thread::{ClientThread, Command, Wake};
 
 #[cfg(feature = "midi")]
 use paw_types::{Ctl, NoteCtl};
@@ -50,23 +47,8 @@ pub struct PortInfo {
     pub own: bool,
 }
 
-// Without the `midi` feature no thread reads the commands.
-#[cfg_attr(not(feature = "midi"), allow(dead_code))]
-enum Command {
-    /// Open only these ports (by id or part of a name), or all with `None`.
-    Select(Option<Vec<String>>),
-    /// Make a port of our own by this name, or take it away.
-    Open(String),
-    Close(String),
-    Stop,
-}
-
 /// The running MIDI input thread. Dropping it closes every port.
-pub struct MidiInputs {
-    ports: Arc<Mutex<Vec<PortInfo>>>,
-    commands: Sender<Command>,
-    thread: Option<JoinHandle<()>>,
-}
+pub struct MidiInputs(ClientThread<Option<Vec<String>>>);
 
 impl MidiInputs {
     /// Whether this build reads MIDI ports. A build without them (in a
@@ -78,45 +60,32 @@ impl MidiInputs {
     /// and an empty list for none but those of our own.
     pub fn start(sink: MidiSink, select: Option<Vec<String>>) -> Result<Self> {
         let ports = Arc::new(Mutex::new(Vec::new()));
-        let (commands, rx) = channel();
-        let thread = imp::start(sink, select, ports.clone(), rx)?;
-        Ok(Self {
-            ports,
-            commands,
-            thread: Some(thread),
-        })
+        let client = imp::Client::open(sink, select, ports.clone())?;
+        let wake = Arc::new(Wake::new()?);
+        Ok(Self(ClientThread::spawn("paw-midi-in", client, ports, wake)?))
     }
 
     /// Every port that can send MIDI, and whether it is open.
     pub fn ports(&self) -> Vec<PortInfo> {
-        self.ports.lock().map(|p| p.clone()).unwrap_or_default()
+        self.0.ports()
     }
 
     /// Open only the ports matching `which` (ids or parts of names), or every
     /// port with `None`. Notes held on a port that closes are released.
     pub fn select(&self, which: Option<Vec<String>>) {
-        let _ = self.commands.send(Command::Select(which));
+        self.0.send(Command::Set(which));
     }
 
     /// Make a port of this program's for other programs to send MIDI to,
     /// shown to them as `paw: <name>`. What arrives there goes with the
     /// [`port_key`] of `name`, and the port is listed among the inputs.
     pub fn open_port(&self, name: &str) {
-        let _ = self.commands.send(Command::Open(name.to_string()));
+        self.0.send(Command::Open(name.to_string()));
     }
 
     /// Take away a port made by `open_port`; notes held on it are released.
     pub fn close_port(&self, name: &str) {
-        let _ = self.commands.send(Command::Close(name.to_string()));
-    }
-}
-
-impl Drop for MidiInputs {
-    fn drop(&mut self) {
-        let _ = self.commands.send(Command::Stop);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        self.0.send(Command::Close(name.to_string()));
     }
 }
 
@@ -127,7 +96,7 @@ pub fn port_key(name: &str) -> u32 {
     // FNV-1a.
     let mut hash: u32 = 0x811c_9dc5;
     for byte in name.bytes() {
-        hash ^= byte as u32;
+        hash ^= u32::from(byte);
         hash = hash.wrapping_mul(0x0100_0193);
     }
     hash.max(1)
@@ -160,129 +129,30 @@ fn wanted(select: &Option<Vec<String>>, port: &PortInfo) -> bool {
 
 #[cfg(feature = "midi")]
 mod imp {
+    #![expect(clippy::cast_lossless, reason = "debt: pay down")]
+    #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
+    #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
     use std::collections::HashMap;
-    use std::ffi::{CStr, c_int};
-    use std::os::fd::BorrowedFd;
-    use std::time::Duration;
+    use std::os::fd::RawFd;
 
     use alsa_sys::*;
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
     use super::*;
-    use crate::alsa::*;
+    use crate::alsa::{Addr, Caps, EVENT_UMP, Event, OPEN_INPUT, Seq};
 
     /// Stands for this client in the address of one of its own ports, which
     /// no client of the sequencer has as its number.
     const OWN: i32 = -1;
-
-    /// A port of some client: its client and port numbers.
-    type Addr = (i32, i32);
 
     /// Keys held down per source port and channel, to release when it goes away.
     type Held = HashMap<Addr, [u128; 16]>;
     /// The key of each port by its address, from its name.
     type Keys = HashMap<Addr, u32>;
 
-    /// An event of either kind, copied out of the sequencer: what `drain`
-    /// reads of it.
-    struct Event {
-        type_: u32,
-        flags: u8,
-        source: snd_seq_addr_t,
-        dest: snd_seq_addr_t,
-        words: [u32; 4],
-        data: snd_seq_event_data_t,
-    }
-
-    /// The sequencer handle, closed when dropped.
-    struct Seq(*mut snd_seq_t);
-
-    // SAFETY: an ALSA sequencer handle may be used from any thread, one at a
-    // time. `Seq` is not `Sync` and not `Clone`: it is made on the thread
-    // that calls `start`, then moved whole into the client's thread, the only
-    // one that uses it from then on.
-    unsafe impl Send for Seq {}
-
-    impl Drop for Seq {
-        fn drop(&mut self) {
-            // SAFETY: the handle came from a successful `snd_seq_open`, and
-            // this is its one owner, so it is closed once.
-            unsafe {
-                snd_seq_close(self.0);
-            }
-        }
-    }
-
-    fn check(code: c_int, what: &str) -> Result<c_int> {
-        if code < 0 {
-            anyhow::bail!("{what}: ALSA error {code}");
-        }
-        Ok(code)
-    }
-
-    pub(super) fn start(
-        sink: MidiSink,
-        select: Option<Vec<String>>,
-        ports: Arc<Mutex<Vec<PortInfo>>>,
-        rx: Receiver<Command>,
-    ) -> Result<JoinHandle<()>> {
-        let mut handle = std::ptr::null_mut();
-        // SAFETY: `handle` is a live out-pointer and the name a C string.
-        let opened = unsafe { snd_seq_open(&raw mut handle, c"default".as_ptr(), OPEN_INPUT, NONBLOCK) };
-        check(opened, "opening the sequencer")?;
-        let seq = Seq(handle);
-        // SAFETY: `seq` holds an open handle; the names are C strings that
-        // outlive the calls, which only read them.
-        let (ump, me) = unsafe {
-            check(
-                snd_seq_set_client_name(seq.0, c"paw".as_ptr()),
-                "naming the client",
-            )?;
-            // Ask for MIDI 2.0: the sequencer then hands over Universal MIDI
-            // Packets, and turns what MIDI 1.0 devices send into the same.
-            // An older system refuses, and MIDI 1.0 events arrive as before.
-            let ump = snd_seq_set_client_midi_version(seq.0, MIDI_2_0) >= 0;
-            let port = check(
-                snd_seq_create_simple_port(
-                    seq.0,
-                    c"input".as_ptr(),
-                    (Caps::WRITE | Caps::SUBS_WRITE).bits(),
-                    (PortType::MIDI_GENERIC | PortType::APPLICATION).bits(),
-                ),
-                "making the input port",
-            )?;
-            let me = (
-                check(snd_seq_client_id(seq.0), "asking the client's id")?,
-                port,
-            );
-            // Hear about ports that come and go.
-            check(
-                snd_seq_connect_from(seq.0, port, SYSTEM_CLIENT, SYSTEM_ANNOUNCE),
-                "listening for ports",
-            )?;
-            (ump, me)
-        };
-        let mut client = Client {
-            seq,
-            ump,
-            me,
-            sink,
-            ports,
-            select,
-            open: Vec::new(),
-            own: Vec::new(),
-            held: Held::new(),
-            keys: Keys::new(),
-        };
-        client.refresh();
-        let thread = std::thread::Builder::new()
-            .name("paw-midi-in".into())
-            .spawn(move || client.run(rx))?;
-        Ok(thread)
-    }
-
-    struct Client {
+    /// The sequencer client of the input, on its thread.
+    pub(super) struct Client {
         seq: Seq,
+        fds: Vec<RawFd>,
         /// Whether the client speaks MIDI 2.0, and so reads packets.
         ump: bool,
         me: Addr,
@@ -298,113 +168,85 @@ mod imp {
     }
 
     impl Client {
-        fn run(mut self, rx: Receiver<Command>) {
-            // SAFETY: the handle is open.
-            let count = unsafe { snd_seq_poll_descriptors_count(self.seq.0, libc::POLLIN) }.max(0);
-            let mut fds = vec![
-                libc::pollfd {
-                    fd: -1,
-                    events: 0,
-                    revents: 0
-                };
-                count as usize
-            ];
-            // SAFETY: the handle is open, and `fds` has room for the `count`
-            // entries it may write; ALSA's `pollfd` is the C `struct pollfd`,
-            // as `libc::pollfd` is.
-            let filled = unsafe {
-                snd_seq_poll_descriptors(
-                    self.seq.0,
-                    fds.as_mut_ptr().cast(),
-                    count as u32,
-                    libc::POLLIN,
-                )
+        /// Open the client, with the one port that hears the sources and
+        /// the ports that come and go, and subscribe it to the sources that
+        /// `select` wants.
+        pub(super) fn open(sink: MidiSink, select: Option<Vec<String>>, ports: Arc<Mutex<Vec<PortInfo>>>) -> Result<Self> {
+            let (seq, ump) = Seq::open(c"paw", OPEN_INPUT, true)?;
+            let port = seq.create_port("input", Caps::WRITE | Caps::SUBS_WRITE)?;
+            seq.hear_port_changes(port)?;
+            let me = (seq.id()?, port);
+            let mut client = Self {
+                fds: seq.descriptors(),
+                seq,
+                ump,
+                me,
+                sink,
+                ports,
+                select,
+                open: Vec::new(),
+                own: Vec::new(),
+                held: Held::new(),
+                keys: Keys::new(),
             };
-            fds.truncate(filled.max(0) as usize);
-            let mut fds = fds
-                .iter()
-                .map(|fd| {
-                    // SAFETY: the sequencer filled this entry with one of its
-                    // open descriptors. The handle that owns them stays open
-                    // while this thread polls: `self` outlives `fds`.
-                    let fd = unsafe { BorrowedFd::borrow_raw(fd.fd) };
-                    PollFd::from_borrowed_fd(fd, PollFlags::IN)
-                })
-                .collect::<Vec<_>>();
-            loop {
-                while let Ok(command) = rx.try_recv() {
-                    match command {
-                        Command::Select(which) => {
-                            self.select = which;
-                            self.refresh();
-                        }
-                        Command::Open(name) => self.open_own(name),
-                        Command::Close(name) => self.close_own(&name),
-                        Command::Stop => {
-                            let open = std::mem::take(&mut self.open);
-                            for addr in open {
-                                self.release(addr);
-                            }
-                            for (port, _) in std::mem::take(&mut self.own) {
-                                self.release((OWN, port));
-                            }
-                            return;
-                        }
-                    }
-                }
-                // Wake at least every 50 ms to look at commands.
-                let ready = poll(
-                    &mut fds,
-                    Some(&Timespec {
-                        tv_sec: 0,
-                        tv_nsec: 50_000_000,
-                    }),
-                );
-                if ready.is_err() || fds.is_empty() {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                self.drain();
+            client.refresh();
+            Ok(client)
+        }
+    }
+
+    impl crate::midi_thread::Client for Client {
+        type Setting = Option<Vec<String>>;
+
+        fn set(&mut self, which: Option<Vec<String>>) {
+            self.select = which;
+            self.refresh();
+        }
+
+        /// Make a port others can send to.
+        fn open_own(&mut self, name: String) {
+            if self.own.iter().any(|(_, known)| *known == name) {
+                return;
+            }
+            if let Ok(port) = self.seq.create_port(&name, Caps::WRITE | Caps::SUBS_WRITE) {
+                self.keys.insert((OWN, port), port_key(&name));
+                self.own.push((port, name));
+                self.refresh();
+            }
+        }
+
+        fn close_own(&mut self, name: &str) {
+            let Some(at) = self.own.iter().position(|(_, known)| known == name) else {
+                return;
+            };
+            let (port, _) = self.own.remove(at);
+            self.release((OWN, port));
+            self.keys.remove(&(OWN, port));
+            self.seq.delete_port(port);
+            self.refresh();
+        }
+
+        fn stop(&mut self) {
+            for addr in std::mem::take(&mut self.open) {
+                self.release(addr);
+            }
+            for (port, _) in std::mem::take(&mut self.own) {
+                self.release((OWN, port));
             }
         }
 
         /// Take every event that is waiting.
-        fn drain(&mut self) {
+        fn serve(&mut self, _: bool) {
             let mut changed = false;
-            while let Some(Event {
-                type_,
-                flags,
-                source,
-                dest,
-                words,
-                data,
-            }) = self.next_event()
-            {
-                // What arrives at a port of our own is that port's,
-                // whoever sent it.
-                let at = dest.port as i32;
-                let source = if at != self.me.1 && self.own.iter().any(|(port, _)| *port == at)
-                {
-                    (OWN, at)
+            while let Some(event) = self.seq.next_event(self.ump) {
+                changed |= event.changes_ports();
+                let source = self.source_of(&event);
+                let kind = if event.flags & EVENT_UMP != 0 {
+                    ump::decode(&event.words).map(|(_, kind)| kind)
                 } else {
-                    (source.client as i32, source.port as i32)
+                    legacy(event.type_, &event.data)
                 };
-                if flags & EVENT_UMP != 0 {
-                    // The group is the port's business; the channel is the event's.
-                    if let Some((_, kind)) = ump::decode(&words) {
-                        self.take(source, kind);
-                    }
-                    continue;
-                }
-                match type_ {
-                    SND_SEQ_EVENT_PORT_START
-                    | SND_SEQ_EVENT_PORT_EXIT
-                    | SND_SEQ_EVENT_CLIENT_EXIT
-                    | SND_SEQ_EVENT_PORT_UNSUBSCRIBED => changed = true,
-                    _ => {
-                        if let Some(kind) = legacy(type_, &data) {
-                            self.take(source, kind);
-                        }
-                    }
+                if let Some(kind) = kind {
+                    self.take(source, kind);
                 }
             }
             if changed {
@@ -412,52 +254,20 @@ mod imp {
             }
         }
 
-        /// The next event that is waiting, copied out of the sequencer's
-        /// buffer, or `None` when there is none or it cannot be read.
-        fn next_event(&mut self) -> Option<Event> {
-            // SAFETY: the handle is open.
-            if unsafe { snd_seq_event_input_pending(self.seq.0, 1) } <= 0 {
-                return None;
-            }
-            // The two kinds of event start with the same fields.
-            if self.ump {
-                let mut ev: *mut snd_seq_ump_event_t = std::ptr::null_mut();
-                // SAFETY: the handle is open and `ev` a live out-pointer.
-                if unsafe { snd_seq_ump_event_input(self.seq.0, &raw mut ev) } < 0 || ev.is_null() {
-                    return None;
-                }
-                // SAFETY: the sequencer points `ev` at an event in its own
-                // buffer, valid until the next input call, and it is copied
-                // out here at once.
-                let ev = unsafe { &*ev };
-                // SAFETY: both fields of the union are plain integers (and
-                // a pointer that is not followed), so any bits are valid.
-                let (words, data) = unsafe { (ev.__bindgen_anon_1.ump, ev.__bindgen_anon_1.data) };
-                Some(Event {
-                    type_: ev.type_ as u32,
-                    flags: ev.flags,
-                    source: ev.source,
-                    dest: ev.dest,
-                    words,
-                    data,
-                })
+        fn descriptors(&self) -> &[RawFd] {
+            &self.fds
+        }
+    }
+
+    impl Client {
+        /// The port that an event is heard from: what arrives at a port of
+        /// our own is that port's, whoever sent it.
+        fn source_of(&self, event: &Event) -> Addr {
+            let at = event.dest.port as i32;
+            if at != self.me.1 && self.own.iter().any(|(port, _)| *port == at) {
+                (OWN, at)
             } else {
-                let mut ev: *mut snd_seq_event_t = std::ptr::null_mut();
-                // SAFETY: the handle is open and `ev` a live out-pointer.
-                if unsafe { snd_seq_event_input(self.seq.0, &raw mut ev) } < 0 || ev.is_null() {
-                    return None;
-                }
-                // SAFETY: as for the packet above: an event in the
-                // sequencer's buffer, copied out before the next input call.
-                let ev = unsafe { &*ev };
-                Some(Event {
-                    type_: ev.type_ as u32,
-                    flags: ev.flags,
-                    source: ev.source,
-                    dest: ev.dest,
-                    words: [0; 4],
-                    data: ev.data,
-                })
+                (event.source.client as i32, event.source.port as i32)
             }
         }
 
@@ -477,46 +287,6 @@ mod imp {
             deliver(&self.sink, port, kind);
         }
 
-        /// Make a port others can send to.
-        fn open_own(&mut self, name: String) {
-            if self.own.iter().any(|(_, known)| *known == name) {
-                return;
-            }
-            let Ok(text) = std::ffi::CString::new(name.as_str()) else {
-                return;
-            };
-            // SAFETY: the handle is open, and `text` is a C string that
-            // outlives the call.
-            let port = unsafe {
-                snd_seq_create_simple_port(
-                    self.seq.0,
-                    text.as_ptr(),
-                    (Caps::WRITE | Caps::SUBS_WRITE).bits(),
-                    (PortType::MIDI_GENERIC | PortType::APPLICATION).bits(),
-                )
-            };
-            if port >= 0 {
-                self.keys.insert((OWN, port), port_key(&name));
-                self.own.push((port, name));
-                self.refresh();
-            }
-        }
-
-        fn close_own(&mut self, name: &str) {
-            let Some(at) = self.own.iter().position(|(_, known)| known == name) else {
-                return;
-            };
-            let (port, _) = self.own.remove(at);
-            self.release((OWN, port));
-            self.keys.remove(&(OWN, port));
-            // SAFETY: the handle is open; a port number that is not ours
-            // any more is an error code, not UB.
-            unsafe {
-                snd_seq_delete_simple_port(self.seq.0, port);
-            }
-            self.refresh();
-        }
-
         /// Release every note still held on a port that is no longer heard.
         fn release(&mut self, addr: Addr) {
             let port = self.keys.get(&addr).copied().unwrap_or(0);
@@ -531,73 +301,24 @@ mod imp {
             }
         }
 
-        /// Every port that can be read from, with its names.
+        /// Every port that can be read from, with its names. What parts
+        /// send out (`midi_out`) would come straight back in to the parts
+        /// that sent it, so the ports of that client are left out.
         fn sources(&self) -> Vec<(Addr, PortInfo)> {
-            let mut found = Vec::new();
-            let text = |ptr: *const std::ffi::c_char| {
-                if ptr.is_null() {
-                    "?".to_string()
-                } else {
-                    // SAFETY: called below only with a name that ALSA gives
-                    // from an info object that is alive: a C string that
-                    // stays valid while that object does.
-                    unsafe { CStr::from_ptr(ptr) }
-                        .to_string_lossy()
-                        .into_owned()
-                }
-            };
-            // SAFETY: the handle is open. `client` and `port` are used only
-            // after their `malloc` succeeded, and each is freed once, on
-            // every way out after that. The names read from them are copied
-            // before they are freed.
-            unsafe {
-                let mut client = std::ptr::null_mut();
-                let mut port = std::ptr::null_mut();
-                if snd_seq_client_info_malloc(&raw mut client) < 0 {
-                    return found;
-                }
-                if snd_seq_port_info_malloc(&raw mut port) < 0 {
-                    snd_seq_client_info_free(client);
-                    return found;
-                }
-                snd_seq_client_info_set_client(client, -1);
-                while snd_seq_query_next_client(self.seq.0, client) >= 0 {
-                    let id = snd_seq_client_info_get_client(client);
-                    // The system client only announces; ours is the destination.
-                    if id == SYSTEM_CLIENT || id == self.me.0 {
-                        continue;
-                    }
-                    let client_name = text(snd_seq_client_info_get_name(client));
-                    // What parts send out (`midi_out`) would come straight
-                    // back in to the parts that sent it.
-                    if client_name == crate::midi_out::CLIENT {
-                        continue;
-                    }
-                    snd_seq_port_info_set_client(port, id);
-                    snd_seq_port_info_set_port(port, -1);
-                    while snd_seq_query_next_port(self.seq.0, port) >= 0 {
-                        let caps = Caps::from_bits_retain(snd_seq_port_info_get_capability(port));
-                        let readable = Caps::READ | Caps::SUBS_READ;
-                        if !caps.contains(readable) || caps.contains(Caps::NO_EXPORT) {
-                            continue;
-                        }
-                        let addr = (id, snd_seq_port_info_get_port(port));
-                        let name = text(snd_seq_port_info_get_name(port));
-                        found.push((
-                            addr,
-                            PortInfo {
-                                id: format!("{}:{}", addr.0, addr.1),
-                                name: format!("{client_name}: {name}"),
-                                open: false,
-                                own: false,
-                            },
-                        ));
-                    }
-                }
-                snd_seq_port_info_free(port);
-                snd_seq_client_info_free(client);
-            }
-            found
+            self.seq
+                .ports()
+                .into_iter()
+                .filter(|port| port.offers(Caps::READ | Caps::SUBS_READ) && port.client != crate::midi_out::CLIENT)
+                .map(|port| {
+                    let info = PortInfo {
+                        id: format!("{}:{}", port.addr.0, port.addr.1),
+                        name: port.name,
+                        open: false,
+                        own: false,
+                    };
+                    (port.addr, info)
+                })
+                .collect()
         }
 
         /// List the ports there are now, subscribe to the wanted ones, and
@@ -612,10 +333,9 @@ mod imp {
                 if !wanted(&self.select, info) {
                     continue;
                 }
-                // SAFETY: the handle is open; a port that went away is an
-                // error code, not UB.
+                // SAFETY: the handle is open; a port that went away is an error code, not UB.
                 let ok = self.open.contains(addr)
-                    || unsafe { snd_seq_connect_from(self.seq.0, self.me.1, addr.0, addr.1) } >= 0;
+                    || unsafe { snd_seq_connect_from(self.seq.as_ptr(), self.me.1, addr.0, addr.1) } >= 0;
                 if ok {
                     info.open = true;
                     keep.push(*addr);
@@ -628,10 +348,9 @@ mod imp {
                 .copied()
                 .collect();
             for addr in gone {
-                // Fails harmlessly when the port has disappeared already.
-                // SAFETY: the handle is open.
+                // SAFETY: the handle is open; a port that went away already is an error code, not UB.
                 unsafe {
-                    snd_seq_disconnect_from(self.seq.0, self.me.1, addr.0, addr.1);
+                    snd_seq_disconnect_from(self.seq.as_ptr(), self.me.1, addr.0, addr.1);
                 }
                 self.release(addr);
             }
@@ -755,14 +474,39 @@ mod imp {
 
 #[cfg(not(feature = "midi"))]
 mod imp {
+    use std::os::fd::RawFd;
+
     use super::*;
 
-    pub fn start(
-        _sink: MidiSink,
-        _select: Option<Vec<String>>,
-        _ports: Arc<Mutex<Vec<PortInfo>>>,
-        _rx: Receiver<Command>,
-    ) -> Result<JoinHandle<()>> {
-        anyhow::bail!("built without MIDI input support")
+    /// No client: a build without MIDI makes none.
+    pub(super) enum Client {}
+
+    impl Client {
+        pub(super) fn open(_: MidiSink, _: Option<Vec<String>>, _: Arc<Mutex<Vec<PortInfo>>>) -> Result<Self> {
+            anyhow::bail!("built without MIDI input support")
+        }
+    }
+
+    impl crate::midi_thread::Client for Client {
+        type Setting = Option<Vec<String>>;
+
+        fn open_own(&mut self, _: String) {
+            match *self {}
+        }
+        fn close_own(&mut self, _: &str) {
+            match *self {}
+        }
+        fn set(&mut self, _: Option<Vec<String>>) {
+            match *self {}
+        }
+        fn stop(&mut self) {
+            match *self {}
+        }
+        fn serve(&mut self, _: bool) {
+            match *self {}
+        }
+        fn descriptors(&self) -> &[RawFd] {
+            match *self {}
+        }
     }
 }

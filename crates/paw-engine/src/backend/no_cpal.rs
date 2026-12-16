@@ -9,32 +9,32 @@ use super::{BackendChoice, BackendOptions, DeviceList, Lost, Opened};
 use crate::engine::Engine;
 
 /// No device can be chosen, so this is never made.
-pub enum Devices {}
+pub(super) enum Devices {}
 
 /// No stream runs, so this is never made.
-pub enum Running {}
+pub(super) enum Running {}
 
 /// The text of the warning when `auto` falls back to the null backend.
-pub fn fallback_warning(_err: &anyhow::Error) -> String {
+pub(super) fn fallback_warning(_err: &anyhow::Error) -> String {
     "built without audio device support".into()
 }
 
-pub fn backends() -> Vec<String> {
+pub(super) fn backends() -> Vec<String> {
     Vec::new()
 }
 
-pub fn list_devices(opts: &BackendOptions) -> Result<DeviceList> {
+pub(super) fn list_devices(opts: &BackendOptions) -> Result<DeviceList> {
     Ok(super::null_devices(opts))
 }
 
-pub fn open(opts: &BackendOptions) -> Result<Opened> {
+pub(super) fn open(opts: &BackendOptions) -> Result<Opened> {
     if opts.backend == BackendChoice::Auto {
         anyhow::bail!("built without audio device support")
     }
     anyhow::bail!("unknown audio backend `{}`", opts.backend)
 }
 
-pub fn start(
+pub(super) fn start(
     devices: Devices,
     _parked: Arc<Mutex<Option<Engine>>>,
     _lost: Arc<Lost>,

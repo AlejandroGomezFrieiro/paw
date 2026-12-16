@@ -18,7 +18,6 @@ use super::clock::Clock;
 use super::clock_out::ClockBlock;
 use super::device_rt::DeviceRt;
 use super::guarded::Guarded;
-use super::msg::Garbage;
 use super::schedule::{SchedEntry, Schedule};
 use super::part::{KeyRt, PartRt};
 use super::work::{Block, Work, fader};
@@ -76,6 +75,7 @@ impl Engine {
         self.publish_transport();
         self.play_preview(&mut left[..total], &mut right[..total]);
         self.feed_monitor(&left[..total], &right[..total]);
+        self.wake_midi_out();
         let ns = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
         self.shared.blocks.record(ns, total);
         self.shared.processed.fetch_add(1, Relaxed);
@@ -198,6 +198,14 @@ impl Engine {
         cut
     }
 
+    /// Wake the thread that sends MIDI out when this callback left
+    /// messages for it.
+    fn wake_midi_out(&self) {
+        if self.midi_out.as_deref().is_some_and(|out| out.slots() < out.buffer().capacity()) {
+            crate::midi_out::wake_sender();
+        }
+    }
+
     /// When the block that starts `done` frames into this callback is
     /// heard, for the MIDI sent with it.
     fn stamp_midi_out(&mut self, callback_ns: u64, done: usize) {
@@ -306,7 +314,7 @@ impl Engine {
             && !leaving.mix(left, right, true)
             && let Some(gone) = self.preview_leaving.take()
         {
-            self.discard(Garbage::Preview(gone));
+            self.discard(gone);
         }
         let Some(preview) = self.preview.as_deref_mut() else {
             self.shared.preview_id.store(0, Relaxed);
@@ -318,7 +326,7 @@ impl Engine {
             .preview_id
             .store(if more { preview.id } else { 0 }, Relaxed);
         if !more && let Some(gone) = self.preview.take() {
-            self.discard(Garbage::Preview(gone));
+            self.discard(gone);
         }
     }
 
