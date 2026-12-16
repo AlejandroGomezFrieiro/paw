@@ -1,9 +1,10 @@
 ---
 id: TASK-842
 title: The mixer shows its row mark hollow in a window without the keys
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-15T21:31:00Z'
+updated_date: '2026-12-16T00:14:00Z'
 labels:
   - agent:builder
   - ui
@@ -21,8 +22,8 @@ Owner 2026-12-13: one focus rule for all windows. The arrange view and the piano
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A real-key golden of the mixer beside the arrange view shows the mixer's row mark hollow without the keys and filled with them, and exactly one filled cursor on the screen
-- [ ] #2 The rule is the one of paw.cursor_focus, not a second copy
+- [x] #1 A real-key golden of the mixer beside the arrange view shows the mixer's row mark hollow without the keys and filled with them, and exactly one filled cursor on the screen
+- [x] #2 The rule is the one of paw.cursor_focus, not a second copy
 <!-- AC:END -->
 
 ## Definition of Done
@@ -36,3 +37,11 @@ Owner 2026-12-13: one focus rule for all windows. The arrange view and the piano
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Report in: MixerWindow.row_mark (MixerRowMark line, mark, switch) from paw.cursor_focus; tests/focus_cursor.lua counts one filled cursor with the mixer beside the arrange view; mutation row_mark(true) fails it. Full suite 232/232 shuffled. Proposed ADR 0184 (amends 0157). In the merge queue.
+
+Merged. ADR 0184 accepted; 08-concepts updated.
+<!-- SECTION:NOTES:END -->

@@ -1910,6 +1910,12 @@ local record schema
     kind: MixerRowKind
   end
 
+  record MixerRowMark
+    line: string
+    mark: string
+    switch: string
+  end
+
   record MixerRowText
     name: string
     title: string
@@ -1930,6 +1936,7 @@ local record schema
     cursor_part: integer
     here: MixerHere
     master_colour: string
+    row_mark: MixerRowMark
     rows: integer
     scroll: integer
     title: MixerTitle
@@ -3938,6 +3945,7 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowMark = MixerRowMark
     type MixerRowText = MixerRowText
     type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow

@@ -2785,6 +2785,19 @@ local record schema
     kind: MixerRowKind
   end
 
+  --- The highlight groups that mark the row of the cursor on a strip. The
+  --- view takes each group from the focus rule of the cursor
+  --- (`paw.cursor_focus`): the filled groups in the window with the keys,
+  --- the hollow group in another window.
+  record MixerRowMark
+    --- The group of the row beside the mark.
+    line: string
+    --- The group of the mark at the left edge of the strip.
+    mark: string
+    --- The group of the chip of a switch.
+    switch: string
+  end
+
   --- What a row of a strip is called and what it holds: `volume` and
   --- `-6.0`, `send to Reverb` and `-9.0 dB`, `insert 1 EQ` and `on`.
   record MixerRowText
@@ -2818,11 +2831,13 @@ local record schema
     clip: MixerRect
     --- The part that the cursor is on.
     cursor_part: integer
-    --- The row of the strip that the cursor is on, when the window has the
-    --- keys.
+    --- The row of the strip that the cursor is on.
     here: MixerHere
     --- The color of the master in the theme (`#rrggbb`).
     master_colour: string
+    --- The groups that mark the row of the cursor, from the focus rule of
+    --- the cursor (`paw.cursor_focus`).
+    row_mark: MixerRowMark
     --- The window of the arrange view whose rows the mixer shows
     --- (`paw.scope.window`).
     rows: integer
@@ -5981,6 +5996,7 @@ local record schema
     type MixerPlaced = MixerPlaced
     type MixerRect = MixerRect
     type MixerRow = MixerRow
+    type MixerRowMark = MixerRowMark
     type MixerRowText = MixerRowText
     type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow

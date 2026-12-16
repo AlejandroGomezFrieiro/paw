@@ -62,7 +62,7 @@ local record M
   forget_reads: function()
   draw: function(buf: Buf, x: integer, c: Column): Placed
   draw_lane: function(buf: Buf, x: integer, c: LaneColumn): Placed
-  mark_row: function(buf: Buf, p: Placed, row: Row)
+  mark_row: function(buf: Buf, p: Placed, row: Row, groups: types.MixerRowMark)
 end
 
 return M

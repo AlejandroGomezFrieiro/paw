@@ -35,6 +35,21 @@ pub(crate) struct Here {
     pub field: Option<String>,
 }
 
+/// The highlight groups that mark the row of the cursor on a strip. The
+/// view takes each group from the focus rule of the cursor
+/// (`paw.cursor_focus`): the filled groups in the window with the keys,
+/// the hollow group in another window.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[schemars(rename = "MixerRowMark")]
+pub(crate) struct RowMark {
+    /// The group of the row beside the mark.
+    pub line: String,
+    /// The group of the mark at the left edge of the strip.
+    pub mark: String,
+    /// The group of the chip of a switch.
+    pub switch: String,
+}
+
 /// A row of a strip: its key and what it is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(rename = "MixerRow")]

@@ -1,7 +1,7 @@
 use paw_scene::cells::{Cells, Rect, Style};
 
 use super::live::{StripLevels, StripLive, StripPiece};
-use super::rows::{Here, RowKind, StripRow, index_on, is_key, moved};
+use super::rows::{Here, RowKind, RowMark, StripRow, index_on, is_key, moved};
 use super::frame::{fits, room, scrolled};
 use super::strip::first_cells;
 
@@ -258,7 +258,12 @@ struct Shown {
     folded: Vec<bool>,
     cursor_part: Option<crate::model::Id>,
     here: Option<Here>,
+    row_mark: RowMark,
     chosen: Vec<usize>,
+}
+
+fn row_mark(line: &str, mark: &str, switch: &str) -> RowMark {
+    RowMark { line: line.to_owned(), mark: mark.to_owned(), switch: switch.to_owned() }
 }
 
 fn facts_of(id: crate::model::Id, name: &str) -> super::Facts {
@@ -284,6 +289,7 @@ fn shown() -> Shown {
         folded: vec![false; 3],
         cursor_part: Some(1),
         here: Some(Here { kind: RowKind::Volume, index: 0, field: None }),
+        row_mark: row_mark("CursorLine", "CursorLineMark", "Cursor"),
         chosen: Vec::new(),
     }
 }
@@ -302,7 +308,7 @@ fn draw_frame(shown: &Shown, cells: &mut Cells, kept: Option<&super::Kept>) -> O
         .map(|(f, &folded)| super::Entry { id: f.id, name: f.name.clone(), around: Vec::new(), group: false, folded })
         .collect();
     let fact_of = |id: crate::model::Id| shown.facts.iter().find(|f| f.id == id).cloned().expect("a part of the frame");
-    let frame = super::Frame { columns: &entries, master: MASTER, cursor_part: shown.cursor_part, here: shown.here.as_ref(), chosen: &shown.chosen, scroll: 0, facts: &fact_of };
+    let frame = super::Frame { columns: &entries, master: MASTER, cursor_part: shown.cursor_part, here: shown.here.as_ref(), row_mark: &shown.row_mark, chosen: &shown.chosen, scroll: 0, facts: &fact_of };
     let rect = Rect { x: 0, y: 0, w: i32::from(W), h: i32::from(H) };
     let mut pen = super::Pen { surface: cells, styles: &style_of, hits: Vec::new(), origin: (0, 0) };
     let body = super::Area { x: 0, y: 0, w: rect.w, h: rect.h, clip: rect };
@@ -322,7 +328,7 @@ fn whole(shown: &Shown) -> (Cells, super::Kept) {
 #[test]
 fn a_frame_that_keeps_the_strips_with_the_same_stamp_draws_the_cells_of_a_whole_frame() {
     type Change = fn(&mut Shown);
-    let cases: [(&str, Change); 17] = [
+    let cases: [(&str, Change); 18] = [
         ("the name", |s| s.facts[1].name = "Bass 2".to_owned()),
         ("the master flag", |s| s.facts[1].master = true),
         ("a bus", |s| s.facts[1].bus = true),
@@ -338,6 +344,7 @@ fn a_frame_that_keeps_the_strips_with_the_same_stamp_draws_the_cells_of_a_whole_
         ("the strip in the set of visual mode", |s| s.chosen = vec![2]),
         ("the row of the cursor", |s| s.here = Some(Here { kind: RowKind::Pan, index: 0, field: None })),
         ("the switch of the cursor", |s| s.here = Some(Here { kind: RowKind::Toggle, index: 0, field: Some("solo".to_owned()) })),
+        ("the row of the cursor in a window without the keys", |s| s.row_mark = row_mark("CursorHollow", "CursorHollow", "CursorHollow")),
         ("the mark of a folded group", |s| s.folded[1] = true),
         ("the master", |s| (s.facts[3].volume, s.cursor_part) = (0.0, Some(MASTER))),
     ];
