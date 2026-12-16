@@ -24,7 +24,7 @@ pub(crate) fn registry(args: &args::Run, display_note: Option<String>) -> (Regis
     )));
     // Directories an extension adds are looked in even without the
     // plugins installed on the machine.
-    let cache = crate::cache_dir().join("plugins.json");
+    let cache = crate::host::cache_dir().join("plugins.json");
     registry.set_add_dir(std::rc::Rc::new({
         let (cache, dirs) = (cache.clone(), dirs.clone());
         move |registry, dir| {
@@ -84,7 +84,7 @@ pub fn registry(_args: &args::Run, display_note: Option<String>) -> (Registry, V
 pub(crate) unsafe fn repair_display_env() -> Option<String> {
     #[cfg(not(target_vendor = "browserpod"))]
     {
-        let home = crate::home_dir();
+        let home = crate::host::home_dir();
         // SAFETY: The caller promises that no other thread runs.
         unsafe { paw_plugins::repair_display_env(home.as_deref()) }
     }
@@ -126,8 +126,12 @@ pub(crate) unsafe fn host(args: &[String]) -> i32 {
     }
 }
 
-/// `paw plugin-scan`: look into plugin files. Returns the exit code.
+/// `paw plugin-scan`: look into plugin files, or into Lua devices after
+/// the word `lua`. Returns the exit code.
 pub(crate) fn scan(args: &[String]) -> i32 {
+    if let Some(("lua", rest)) = args.split_first().map(|(first, rest)| (first.as_str(), rest)) {
+        return paw_luadev::scan_main(rest);
+    }
     #[cfg(not(target_vendor = "browserpod"))]
     return paw_plugins::scan_main(
         args,

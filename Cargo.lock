@@ -3631,6 +3631,7 @@ dependencies = [
  "paw-test-support",
  "proptest",
  "rustix 1.1.6",
+ "serde",
  "serde_json",
  "signal-hook",
  "tracing",

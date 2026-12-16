@@ -19,6 +19,7 @@ paw-listen.workspace = true
 paw-raster.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 # The log: paw-core's logging.rs installs the subscriber.
 tracing.workspace = true

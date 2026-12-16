@@ -4,25 +4,30 @@
 
 mod args;
 mod graphics;
+mod host;
 mod lang;
+mod panics;
 mod plugins;
+mod remote;
 mod stdio;
 mod terminal;
+mod tools;
 
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::OnceLock;
 
-use anyhow::{Context, Result, bail};
-use args::{Attach, ChainCommand, Cli, ClipCommand, Command, Connect, Ctl};
+use anyhow::{Result, bail};
+use args::{Cli, ClipCommand, Command};
 use clap::Parser;
 use paw_core::{Kernel, KernelOpts, logging, rpc, startuptime};
-use paw_proto::dirs::Dirs;
 use paw_engine::backend::{BackendChoice, BackendOptions};
 // The terminal's keys; terminal.rs reads them as `crate::keys`.
 use paw_tui::keys;
-use serde_json::Value;
+
+use host::{LogStart, capture_output, config_dir, dirs, doctor_script, home_dir, say, start_log};
+use panics::{give_back_on_panic, install_log_hook, install_safety_copy_hook};
+use remote::{attach, ctl, join_running};
+use tools::{ChainRequest, chain_tool, clip_cat};
 
 /// The allocator of the native binary. Lua's collector frees many small
 /// blocks (mlua gives LuaJIT the global allocator), and glibc's malloc
@@ -56,401 +61,6 @@ fn free_pages() {
 #[cfg(any(target_family = "wasm", target_vendor = "browserpod"))]
 fn free_pages() {}
 
-/// The user's home folder (`HOME`). The program reads it here only, and
-/// gives it to the parts that name files from it (`~/`).
-fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
-}
-
-/// The user's base directories (`XDG_*`, else folders in `HOME`). The
-/// program reads them here only, once, and gives them to the kernel and the
-/// parts that keep files in them.
-fn dirs() -> &'static Dirs {
-    static DIRS: OnceLock<Dirs> = OnceLock::new();
-    DIRS.get_or_init(|| Dirs::from_vars(|name| std::env::var_os(name)))
-}
-
-/// Tell the user of the command line `text` on the standard error, as
-/// `paw: text`. It is for what the user reads before the terminal shows
-/// paw or after it gives the terminal back. The log has its own lines.
-fn say(text: &str) {
-    // A standard error that cannot be written cannot say so.
-    let _ = writeln!(std::io::stderr().lock(), "paw: {text}");
-}
-
-/// Start the log (paw-core's logging.rs): `paw.log` in the state folder for
-/// a session, else warnings to the standard error. Returns a note for the
-/// user when a part of it did not start.
-fn start_log(session: bool) -> Option<String> {
-    let run = if session {
-        logging::Run::Session { state: dirs().paw_state(), cache: cache_dir() }
-    } else {
-        logging::Run::Script
-    };
-    let note = logging::init(logging::Options {
-        run,
-        env_filter: std::env::var("PAW_LOG").ok(),
-        home: home_dir(),
-    });
-    if session {
-        tracing::info!(
-            target: "start",
-            "paw {} ({}) on {} {}, process {}, TERM {}",
-            env!("CARGO_PKG_VERSION"),
-            option_env!("PAW_COMMIT").unwrap_or("commit unknown"),
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            std::process::id(),
-            std::env::var("TERM").unwrap_or_else(|_| "unset".to_string())
-        );
-    }
-    note
-}
-
-fn config_dir() -> PathBuf {
-    let base = dirs().config.clone().unwrap_or_else(|| PathBuf::from("."));
-    base.join("paw")
-}
-
-/// How [`output_log`] opens the log.
-enum LogStart {
-    /// Empty: an instance starts its log again.
-    Empty,
-    /// At its end: a terminal of `paw attach`, while an instance on this
-    /// machine can have the log open.
-    Append,
-}
-
-/// The log that takes the standard output and error of the process while
-/// the terminal shows paw: what plugins, libraries and child processes
-/// print (see `stdio.rs`).
-fn output_log(start: LogStart) -> Result<std::fs::File> {
-    // A session writes the file of its slot of the log (paw-core's
-    // logging/file.rs), so that two sessions do not mix their output.
-    // A session with no slot (each one taken) adds to `stderr.log` and
-    // does not empty it: a session that runs writes it.
-    let (path, start) = match (start, logging::files().stderr) {
-        (LogStart::Empty, Some(path)) => (path, LogStart::Empty),
-        _ => (cache_dir().join("stderr.log"), LogStart::Append),
-    };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
-    }
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .with_context(|| format!("opening {}", path.display()))?;
-    if matches!(start, LogStart::Empty) {
-        file.set_len(0).with_context(|| format!("emptying {}", path.display()))?;
-    }
-    Ok(file)
-}
-
-/// Point the output of the process at the log, before the terminal shows
-/// paw. When that fails (a cache folder that cannot be written), paw runs
-/// on without it: the result is the message that tells the user so.
-fn capture_output(start: LogStart) -> Option<String> {
-    let captured = output_log(start).and_then(|log| Ok(stdio::capture(&log)?));
-    captured.err().map(|err| {
-        format!("no log for the output of plugins, so it can come on the screen ({err:#}); <C-l> draws the screen again")
-    })
-}
-
-fn cache_dir() -> PathBuf {
-    dirs().paw_cache()
-}
-
-/// Connect to the instance `ctl` and `attach` are pointed at.
-fn connect(options: &Connect) -> Result<rpc::Connection> {
-    let socket = options.socket.clone().unwrap_or_else(|| rpc::default_path(dirs()));
-    let address = options.connect.clone();
-    let mut token = std::env::var("PAW_TOKEN").ok();
-    let mut wire = if options.no_tls { rpc::Wire::Plain } else { rpc::Wire::tls(dirs()) };
-    let accept_new = options.accept_certificate;
-    if let Some(path) = &options.token_file {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("reading the token in {}", path.display()))?;
-        token = Some(text.trim().to_string());
-    }
-    if let Some(given) = &options.token {
-        token = Some(given.clone());
-    }
-    match address {
-        Some(address) => {
-            // On the machine the instance runs on, its token is at hand.
-            let token = match token {
-                Some(token) => token,
-                None => std::fs::read_to_string(rpc::token_path(dirs()))
-                    .map(|text| text.trim().to_string())
-                    .context("--connect needs the token: --token, --token-file or $PAW_TOKEN")?,
-            };
-            if let rpc::Wire::Tls { accept_new: accept, .. } = &mut wire {
-                *accept = accept_new;
-            }
-            let connection = rpc::Connection::tcp_with(&address, &token, &wire)?;
-            if let Some(print) = &connection.trusted_now {
-                say(&format!(
-                    "{address} is trusted from now on: its certificate is {print} (remembered in {})",
-                    rpc::known_file(dirs()).display()
-                ));
-            }
-            Ok(connection)
-        }
-        None => rpc::Connection::unix(&socket),
-    }
-}
-
-/// `paw ctl [--json] <method> [params...]`: each parameter is JSON, or a plain
-/// string when it does not parse as JSON. With `--json` the answer is one line
-/// of JSON on stdout, `{"ok": true, "result": ...}` or `{"ok": false,
-/// "error": "..."}` (and the exit status 1), whatever went wrong.
-fn ctl(call: Ctl) -> Result<()> {
-    let outcome = ctl_call(&call);
-    if !call.json {
-        match outcome? {
-            Value::Null => {}
-            Value::String(text) => println!("{text}"),
-            other => println!("{}", serde_json::to_string_pretty(&other)?),
-        }
-        return Ok(());
-    }
-    match outcome {
-        Ok(result) => println!("{}", serde_json::json!({ "ok": true, "result": result })),
-        Err(err) => {
-            println!("{}", serde_json::json!({ "ok": false, "error": format!("{err:#}") }));
-            std::process::exit(1);
-        }
-    }
-    Ok(())
-}
-
-fn ctl_call(call: &Ctl) -> Result<Value> {
-    let mut connection = connect(&call.connect)?;
-    let params: Vec<Value> = call
-        .params
-        .iter()
-        .map(|p| serde_json::from_str(p).unwrap_or_else(|_| Value::String(p.clone())))
-        .collect();
-    connection.call(&call.method, Value::Array(params))
-}
-
-/// Where an attached terminal plays the instance's sound.
-#[derive(Clone)]
-enum Hear {
-    Device,
-    File(PathBuf),
-}
-
-/// Start hearing the instance here, or stop. What went wrong is said on
-/// the instance's screen.
-fn listen(connection: &mut rpc::Connection, player: &mut Option<paw_listen::Player>, hear: Option<&Hear>) {
-    let started = match hear {
-        None => {
-            *player = None;
-            connection.notify("monitor.unlisten", serde_json::json!([])).map(|_| ())
-        }
-        Some(hear) => (|| {
-            let opened = match hear {
-                Hear::Device => paw_listen::Player::device()?,
-                Hear::File(path) => paw_listen::Player::file(path, 48000)?,
-            };
-            connection.call("monitor.listen", serde_json::json!([]))?;
-            *player = Some(opened);
-            Ok(())
-        })(),
-    };
-    if let Err(err) = started {
-        let message = format!("cannot play the instance's sound here: {err:#}");
-        let _ = connection.notify("eval", serde_json::json!(["paw.notify(..., 'error')", message]));
-    }
-}
-
-/// `paw attach`: this terminal becomes a terminal of a running instance,
-/// which may be on another machine, with a seat of its own there: its own
-/// cursor, mode and selection in the one project. `:detach` leaves, and so
-/// does the instance ending. With `--listen-audio` it plays what the
-/// instance plays (`--listen-audio-to <file.wav>` writes it to a file).
-fn attach(options: &Attach) -> Result<()> {
-    let hear = match (&options.listen_audio_to, options.listen_audio) {
-        (Some(file), _) => Some(Hear::File(file.clone())),
-        (None, true) => Some(Hear::Device),
-        (None, false) => None,
-    };
-    let mut connection = connect(&options.connect)?;
-    // `~/` in a file that the instance asks for is the home folder of this
-    // machine, resolved once here.
-    let home = home_dir();
-    // What was typed and what the instance sends come in on one channel,
-    // so that the loop sleeps until there is one or the other.
-    let (incoming, arrived) = std::sync::mpsc::channel();
-    let typed = incoming.clone();
-    let no_log = capture_output(LogStart::Append);
-    let (mut screen, width, height) =
-        terminal::Terminal::start(move |event| typed.send(Incoming::Typed(event)).is_ok())?;
-    give_back_on_panic();
-    let events = std::mem::replace(&mut connection.events, std::sync::mpsc::channel().1);
-    // Ends when the connection does (its reader drops the sender) or when
-    // this function returns (the channel's receiver is gone).
-    std::thread::Builder::new()
-        .name("paw-attach".into())
-        .spawn(move || {
-            for (name, payload) in events {
-                if incoming.send(Incoming::Sent(name, payload)).is_err() {
-                    return;
-                }
-            }
-            let _ = incoming.send(Incoming::Ended);
-        })
-        .context("starting the thread that waits for the instance")?;
-    connection.call("ui.attach", serde_json::json!([width, height, screen.caps().to_json()]))?;
-    if let Some(message) = no_log {
-        let _ = connection.notify("eval", serde_json::json!(["paw.notify(..., 'warn')", message]));
-    }
-    let mut player = None;
-    if hear.is_some() {
-        listen(&mut connection, &mut player, hear.as_ref());
-    }
-    let mut grid = paw_core::grid::Grid::new(width, height);
-    use paw_core::Frontend;
-    // What was typed goes out; what the instance shows comes in.
-    for arrival in arrived {
-        match arrival {
-            Incoming::Typed(event) => {
-                connection.notify("ui.input", serde_json::json!([paw_core::remote::input_json(&event)]))?;
-            }
-            Incoming::Sent(name, payload) => match name.as_str() {
-                "ui.grid" => {
-                    let cursor = paw_core::remote::apply(&mut grid, &payload)?;
-                    fetch_pixels(&mut connection, &grid);
-                    // A whole screen (`<C-l>`, or a new size): every cell
-                    // is written again, over what else is on the terminal.
-                    if payload["full"].as_bool() == Some(true) {
-                        screen.repaint();
-                    }
-                    screen.present(&grid, cursor)?;
-                }
-                "ui.detached" => return Ok(()),
-                "test.panic" => panic!("{}", payload["why"].as_str().unwrap_or("test.panic")),
-                // `:upload`: a file on this machine, for the instance.
-                "file.wanted" => send_wanted(&mut connection, &payload, home.as_deref()),
-                "audio.frame" => {
-                    if let Some(player) = &player {
-                        let _ = player.push(&payload);
-                    }
-                }
-                // `:listen`: start or stop hearing the instance here.
-                "monitor.toggle" => {
-                    let wanted = player.is_none().then(|| hear.clone().unwrap_or(Hear::Device));
-                    listen(&mut connection, &mut player, wanted.as_ref());
-                }
-                _ => {}
-            },
-            // The instance ended, or the connection did.
-            Incoming::Ended => return Ok(()),
-        }
-    }
-    Ok(())
-}
-
-/// What an attached terminal waits for: a key or the mouse here, an event
-/// from the instance, or the end of the connection.
-enum Incoming {
-    Typed(paw_core::InputEvent),
-    Sent(String, Value),
-    Ended,
-}
-
-/// Ask the instance once for each picture of pixels (`paw.canvas.image`)
-/// that the strips name and this side does not keep: the pixels are made
-/// there, the drawing names them by key.
-fn fetch_pixels(connection: &mut rpc::Connection, grid: &paw_core::grid::Grid) {
-    use paw_raster::pixels;
-    for surface in &grid.strips {
-        for key in pixels::keys_in(&surface.ops) {
-            if pixels::get(key).is_none()
-                && let Some(pixmap) = connection.call("scene.pixels", serde_json::json!([key])).ok().as_ref().and_then(pixels::from_blob)
-            {
-                pixels::keep_as(key, pixmap);
-            }
-        }
-    }
-}
-
-/// Send the file a `file.wanted` event names, from this machine, and import
-/// it; what went wrong is said on the instance's screen. A name that starts
-/// with `~/` is in `home`.
-fn send_wanted(connection: &mut rpc::Connection, payload: &Value, home: Option<&Path>) {
-    let Some(asked) = payload["path"].as_str() else { return };
-    let path = match (asked.strip_prefix("~/"), home) {
-        (Some(rest), Some(home)) => home.join(rest),
-        _ => PathBuf::from(asked),
-    };
-    let sent = if payload["import"].as_bool().unwrap_or(false) {
-        connection.send_and_import(&path)
-    } else {
-        connection.send_file(&path)
-    };
-    if let Err(err) = sent {
-        let message = format!("could not send {asked}: {err:#}");
-        let _ = connection.notify("eval", serde_json::json!(["paw.notify(..., 'error')", message]));
-    }
-}
-
-/// Where `extensions/doctor/shell.lua` is: under `$PAW_HOME`, or beside the
-/// binary in a source tree (the binary is in `target/release`), or here.
-fn doctor_script() -> Result<PathBuf> {
-    let mut roots: Vec<PathBuf> = std::env::var_os("PAW_HOME").map(PathBuf::from).into_iter().collect();
-    if let Ok(exe) = std::env::current_exe() {
-        roots.extend(exe.ancestors().skip(1).take(4).map(PathBuf::from));
-    }
-    roots.extend(std::env::current_dir());
-    roots
-        .iter()
-        .map(|root| root.join("extensions/doctor/shell.lua"))
-        .find(|path| path.is_file())
-        .context("cannot find extensions/doctor/shell.lua: set PAW_HOME to the source tree")
-}
-
-/// The file a project path names: a folder's `project.toml`, or itself.
-fn project_file_of(path: &std::path::Path) -> Option<PathBuf> {
-    let path = if path.is_dir() {
-        path.join("project.toml")
-    } else {
-        path.to_path_buf()
-    };
-    path.canonicalize().ok()
-}
-
-/// Whether the paw on this machine's socket has this project open.
-fn running_has(project: &std::path::Path) -> bool {
-    let Some(wanted) = project_file_of(project) else {
-        return false;
-    };
-    let socket = rpc::default_path(dirs());
-    if !socket.exists() {
-        return false;
-    }
-    let Ok(mut connection) = rpc::Connection::unix(&socket) else {
-        return false;
-    };
-    let Ok(Value::String(open)) =
-        connection.call("eval", serde_json::json!(["return paw.api.project_get().path"]))
-    else {
-        return false;
-    };
-    project_file_of(std::path::Path::new(&open)).is_some_and(|open| open == wanted)
-}
-
-/// `paw clip cat <file.midi2>`: a MIDI 2.0 clip file as text, one note or
-/// controller move to a line, for `git diff` (as its textconv) and reading.
-fn clip_cat(file: &std::path::Path) -> Result<()> {
-    let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
-    let clip = paw_core::clipfile::decode(&bytes).with_context(|| file.display().to_string())?;
-    print!("{}", paw_core::clipfile::text(&clip));
-    Ok(())
-}
-
 /// What the command line asks for after the subcommands that finish at once.
 enum Start {
     /// A subcommand ran; this is the exit code.
@@ -466,11 +76,19 @@ enum Purpose {
     Session,
     /// `paw doctor`: its script, with the audio device of the machine.
     Doctor,
-    /// `paw chain schema`: the kinds of device after the start, then exit.
-    ChainSchema,
-    /// A verb of `paw chain` that `paw.chain_cli` runs after the start,
-    /// with the project open: the JSON of its request.
-    ChainTool(String),
+    /// A verb of `paw chain`: it runs as a script does, with no terminal,
+    /// socket or sound, and the program ends after it.
+    Chain(ChainJob),
+}
+
+/// What a verb of `paw chain` does after the start.
+#[derive(Clone, PartialEq, Eq)]
+enum ChainJob {
+    /// `paw chain schema`: print the kinds of device.
+    Schema,
+    /// The other verbs: `paw.chain_cli` runs the request, with the project
+    /// open.
+    Tool(ChainRequest),
 }
 
 /// Run the subcommands that need no kernel, or pick the options to start one.
@@ -488,9 +106,6 @@ fn dispatch(cli: Cli) -> Result<Start> {
         Some(Command::Clip { command: ClipCommand::Cat { file } }) => {
             clip_cat(&file)?;
             Start::Done(0)
-        }
-        Some(Command::Chain { command: ChainCommand::Schema(schema) }) => {
-            Start::Kernel(Box::new(schema.run), Purpose::ChainSchema)
         }
         Some(Command::Chain { command }) => chain_tool(command)?,
         Some(Command::Lang { command }) => Start::Done(lang::run(command, &config_dir())?),
@@ -512,13 +127,7 @@ fn dispatch(cli: Cli) -> Result<Start> {
             // and no thread has started yet (`main` has only parsed its arguments).
             Start::Done(unsafe { plugins::host(&raw.args) })
         }
-        Some(Command::PluginScan(raw)) => {
-            let args = raw.args;
-            if args.first().map(String::as_str) == Some("lua") {
-                return Ok(Start::Done(paw_luadev::scan_main(&args[1..])));
-            }
-            Start::Done(plugins::scan(&args))
-        }
+        Some(Command::PluginScan(raw)) => Start::Done(plugins::scan(&raw.args)),
         Some(Command::Doctor(doctor)) => {
             let own = doctor.script_args();
             let mut run = doctor.run;
@@ -530,68 +139,6 @@ fn dispatch(cli: Cli) -> Result<Start> {
     })
 }
 
-/// A project that a running paw has open: this terminal joins it as a
-/// new seat, so that two people edit the one project, not two copies.
-fn join_running(args: &args::Run, scripted: bool) -> Result<bool> {
-    if !scripted
-        && !args.headless
-        && args.listen.is_none()
-        && let Some(project) = &args.project
-        && running_has(project)
-    {
-        say(&format!("{} is open in a running paw: joining it as a new seat (`:detach` leaves)", project.display()));
-        let result = attach(&Attach::default());
-        terminal::restore();
-        result?;
-        return Ok(true);
-    }
-    Ok(false)
-}
-
-/// A panic anywhere but inside a device (which the engine catches, bypasses
-/// and reports) or a function of `paw.api` (which gives a Lua error) writes a
-/// safety copy of the project before the program ends.
-fn install_safety_copy_hook() {
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        if paw_engine::guard::in_device() {
-            return;
-        }
-        // The program goes on: the message goes to stderr, which is the log
-        // while the terminal shows paw.
-        if paw_core::api::in_call() {
-            hook(info);
-            return;
-        }
-        let copy = paw_core::session::panic::write_copy(&info.to_string());
-        hook(info);
-        if let Some(copy) = copy {
-            tracing::warn!("the unsaved project was kept in {}", copy.display());
-            say(&format!("the unsaved project was kept in {}; `:recover` opens it at the next start", copy.display()));
-        }
-    }));
-}
-
-/// The outer panic hook: a panic that no part of paw catches goes to the
-/// log with its backtrace and the flight recorder, before the hooks under
-/// it give the terminal back and print the message. Then the user learns
-/// where the log is.
-fn install_log_hook() {
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        // A device's panic is the engine's to report, and one in a function
-        // of `paw.api` is a Lua error: both reach the log as reports.
-        let caught = paw_engine::guard::in_device() || paw_core::api::in_call();
-        if !caught {
-            logging::panic(&info.to_string());
-        }
-        hook(info);
-        if !caught && let Some(log) = logging::files().current {
-            say(&format!("the log of this run is {}", log.display()));
-        }
-    }));
-}
-
 /// What the terminal said about itself, for the log, and the message to
 /// show when the output of the process has no log.
 struct Attached {
@@ -599,21 +146,6 @@ struct Attached {
     no_log: Option<String>,
 }
 
-/// A panic message printed into the alternate screen would be lost: a
-/// panic that ends the program gives the terminal and the standard output
-/// back first. Only one on the main thread ends it; a device's and one in
-/// a function of `paw.api` are caught.
-fn give_back_on_panic() {
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let caught = paw_engine::guard::in_device() || paw_core::api::in_call();
-        if !caught && std::thread::current().name() == Some("main") {
-            terminal::restore();
-            stdio::release();
-        }
-        hook(info);
-    }));
-}
 
 /// Start the terminal and attach it to the kernel.
 fn attach_terminal(kernel: &mut Kernel) -> Result<Attached> {
@@ -736,90 +268,11 @@ fn open_and_feed(args: &args::Run, kernel: &mut Kernel) -> Result<()> {
     Ok(())
 }
 
-/// What a verb of `paw chain` that needs the kernel works on.
-#[derive(Default)]
-struct Tool {
-    verb: &'static str,
-    file: Option<PathBuf>,
-    project: Option<PathBuf>,
-    part: Option<String>,
-    check: bool,
-    force: bool,
-    dry_run: bool,
-}
-
-impl args::ChainFile {
-    /// The verb `verb` on this file, in the part of a project if it names one.
-    fn tool(self, verb: &'static str) -> (Tool, args::ChainKernel) {
-        (Tool { verb, file: Some(self.file), project: self.project, part: self.part, ..Tool::default() }, self.kernel)
-    }
-}
-
-/// The start of a verb of `paw chain` that needs the kernel: the options
-/// of the kernel, and the request that `paw.chain_cli` reads.
-fn chain_tool(command: ChainCommand) -> Result<Start> {
-    let read = |file: &Path| -> Result<String> {
-        if file == Path::new("-") {
-            let mut text = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
-            Ok(text)
-        } else {
-            std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))
-        }
-    };
-    let (tool, kernel) = match command {
-        ChainCommand::Schema(_) => unreachable!("dispatch starts the schema"),
-        ChainCommand::Print(c) => {
-            (Tool { verb: "print", project: Some(c.project), part: Some(c.part), ..Tool::default() }, c.kernel)
-        }
-        ChainCommand::Check(c) => c.tool("check"),
-        ChainCommand::Lint(c) => c.tool("lint"),
-        ChainCommand::Test(c) => c.tool("test"),
-        ChainCommand::Fmt(c) => (Tool { verb: "fmt", file: Some(c.file), check: c.check, ..Tool::default() }, c.kernel),
-        ChainCommand::Apply(c) => {
-            let tool = Tool {
-                verb: "apply",
-                file: Some(c.file),
-                project: Some(c.project),
-                part: Some(c.part),
-                force: c.force,
-                dry_run: c.dry_run,
-                ..Tool::default()
-            };
-            (tool, c.kernel)
-        }
-    };
-    let Tool { verb, file, project, part, check, force, dry_run } = tool;
-    let text = file.as_deref().map(read).transpose()?.unwrap_or_default();
-    let request = serde_json::json!({
-        "verb": verb,
-        "text": text,
-        "file": file.as_deref().map_or_else(String::new, |file| file.display().to_string()),
-        "part": part,
-        "json": kernel.json,
-        "check": check,
-        "force": force,
-        "dry_run": dry_run,
-    });
-    let run = args::Run {
-        project,
-        clean: kernel.clean,
-        no_plugins: kernel.no_plugins,
-        config: kernel.config,
-        ..args::Run::default()
-    };
-    Ok(Start::Kernel(Box::new(run), Purpose::ChainTool(request.to_string())))
-}
 
 fn run() -> Result<i32> {
     let (args, purpose) = match dispatch(Cli::parse())? {
         Start::Done(code) => return Ok(code),
         Start::Kernel(args, purpose) => (*args, purpose),
-    };
-    let schema_only = purpose == Purpose::ChainSchema;
-    let tool = match &purpose {
-        Purpose::ChainTool(request) => Some(request.clone()),
-        _ => None,
     };
     if let Some(file) = &args.startuptime {
         startuptime::start(file);
@@ -832,7 +285,7 @@ fn run() -> Result<i32> {
     let script = args.script_path();
     let script_args = args.script_args();
     // The schema needs no terminal, socket or sound: it starts as a script does.
-    let scripted = script.is_some() || schema_only || tool.is_some();
+    let scripted = script.is_some() || matches!(purpose, Purpose::Chain(_));
     let terminal = !scripted && !args.headless;
     if join_running(&args, scripted)? {
         return Ok(0);
@@ -891,7 +344,7 @@ fn run() -> Result<i32> {
         startuptime::event("terminal");
     }
     kernel.boot()?;
-    if schema_only {
+    if purpose == Purpose::Chain(ChainJob::Schema) {
         println!("{}", kernel.chain_schema());
         return Ok(0);
     }
@@ -914,7 +367,7 @@ fn run() -> Result<i32> {
         // The rest of the start header: what only the runtime knows.
         kernel.eval("require('paw.logfile').header()", &[])?;
     }
-    if let Some(request) = &tool {
+    if let Purpose::Chain(ChainJob::Tool(request)) = &purpose {
         return run_tool(&args, &mut kernel, request);
     }
     let _server = serve_listeners(&args, scripted, &mut kernel)?;
@@ -930,11 +383,11 @@ fn run() -> Result<i32> {
 
 /// Run a verb of `paw chain` in the kernel, with the project of `args`
 /// open, and print what it gives.
-fn run_tool(args: &args::Run, kernel: &mut Kernel, request: &str) -> Result<i32> {
+fn run_tool(args: &args::Run, kernel: &mut Kernel, request: &ChainRequest) -> Result<i32> {
     if args.project.is_some() {
         open_and_feed(args, kernel)?;
     }
-    let (out, code) = kernel.chain_tool(request)?;
+    let (out, code) = kernel.chain_tool(&serde_json::to_string(request)?)?;
     print!("{out}");
     Ok(code)
 }
