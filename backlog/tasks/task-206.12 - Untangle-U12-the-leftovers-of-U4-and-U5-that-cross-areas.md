@@ -4,7 +4,7 @@ title: 'Untangle U12: the leftovers of U4 and U5 that cross areas'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T16:24:00Z'
-updated_date: '2026-12-16T22:43:00Z'
+updated_date: '2026-12-16T23:56:00Z'
 labels:
   - agent:builder
   - untangle
@@ -53,4 +53,6 @@ From U7 (206.7): (11) end_text and its copies in paw-core (H17 of area-crates.md
 From U6 (206.6): (13) a lint that refuses a new os.getenv('XDG_*') read in runtime/ and extensions/ (the Guard of ADR 0197). (14) area-ext-tests.md F9 second half: no rule both in notation gui.lua and tui.lua.
 
 From U3 (206.3): (15) H4 of area-crates.md: typed keys for the answers of mcp.lua (the silent zeros of f() and s() in paw-mcp format.rs); each answer needs a schema.
+
+Reviewed: items 2-14 done; 1 to 206.13, 15 to 206.14. ADR 0199 accepted (the owner of a seam gives its words a type; 0195 and 0197 amended). Owner question decided: a .json that is a safety copy opens as :recover does, without a question. Full suite 235/235.
 <!-- SECTION:NOTES:END -->
