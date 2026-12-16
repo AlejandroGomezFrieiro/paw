@@ -325,6 +325,20 @@ impl Map {
     }
 }
 
+/// How deep the walk of a scene goes: a deeper tree is cut there, so that
+/// a scene from a remote frontend cannot overflow the stack.
+const MAX_DEPTH: usize = 64;
+
+/// A node as the walk of a scene finds it: the space of its parent, and
+/// where it is and what it is cut to in units (left, top, right, bottom).
+#[derive(Clone, Copy)]
+struct Placed<'a> {
+    node: &'a Node,
+    map: Map,
+    rect: [f64; 4],
+    cut: [f64; 4],
+}
+
 fn overlap(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
 }
@@ -417,80 +431,71 @@ impl Scene {
 
     /// Every node reachable from the root, in drawing order.
     pub fn walk<'a>(&'a self, f: &mut dyn FnMut(&'a Node)) {
-        let mut seen = HashSet::new();
-        self.walk_from(&self.root, &mut seen, f);
-    }
-
-    fn walk_from<'a>(&'a self, keys: &'a [String], seen: &mut HashSet<&'a str>, f: &mut dyn FnMut(&'a Node)) {
-        for key in keys {
-            // A key named twice, or a node its own kid, is drawn once.
-            if let Some(node) = self.nodes.get(key)
-                && seen.insert(key.as_str())
-            {
-                f(node);
-                self.walk_from(&node.kids, seen, f);
-            }
-        }
+        self.visit(self.whole_scene(), &mut |placed| f(placed.node));
     }
 
     /// What is under a point in units: the last node drawn there that is a
     /// hit region, inside every group and plane it is in.
     pub fn hit(&self, at: [f32; 2]) -> Option<Hit> {
-        let at = [at[0] as f64, at[1] as f64];
-        let all = [0.0, 0.0, self.size[0] as f64, self.size[1] as f64];
-        self.hit_in(&self.root, Map::UNITS, all, at, 0)
-    }
-
-    fn hit_in(&self, keys: &[String], map: Map, cut: [f64; 4], at: [f64; 2], depth: usize) -> Option<Hit> {
-        if depth > 64 {
-            return None;
-        }
+        let at = [f64::from(at[0]), f64::from(at[1])];
         let inside = |r: [f64; 4]| at[0] >= r[0] && at[0] < r[2] && at[1] >= r[1] && at[1] < r[3];
-        for key in keys.iter().rev() {
-            let Some(node) = self.nodes.get(key) else { continue };
-            let mut cut = cut;
-            if let Some(clip) = &node.clip {
-                cut = overlap(cut, map.rect(clip));
-            }
-            let rect = overlap(map.rect(&node.rect), cut);
-            if !inside(rect) {
-                continue;
-            }
-            if !node.kids.is_empty()
-                && let Some(found) = self.hit_in(&node.kids, map.inside(node), rect, at, depth + 1)
+        let mut found = None;
+        self.visit(self.whole_scene(), &mut |placed| {
+            let shown = overlap(placed.rect, placed.cut);
+            if let Some(hit) = &placed.node.hit
+                && inside(shown)
             {
-                return Some(found);
+                let node = placed.node;
+                let space = if matches!(node.kind, Kind::Plane(_)) { placed.map.inside(node) } else { placed.map };
+                let rect = [shown[0], shown[1], shown[2] - shown[0], shown[3] - shown[1]];
+                found = Some(Hit { key: node.key.clone(), hit: hit.clone(), at: space.back(at), rect });
             }
-            if let Some(hit) = &node.hit {
-                let space = if matches!(node.kind, Kind::Plane(_)) { map.inside(node) } else { map };
-                let rect = [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]];
-                return Some(Hit { key: node.key.clone(), hit: hit.clone(), at: space.back(at), rect });
-            }
-        }
-        None
+        });
+        found
     }
 
     /// Every node reachable from the root, in drawing order, with where it
     /// is in units of the scene and what it is cut to there (each as left,
     /// top, right, bottom): what a frontend paints a role by.
     pub fn placed(&self, f: &mut Visit<'_>) {
-        let all = [0.0, 0.0, self.size[0] as f64, self.size[1] as f64];
-        self.placed_in(&self.root, Map::UNITS, all, f, 0);
+        self.visit(self.whole_scene(), &mut |placed| f(placed.node, placed.rect, placed.cut));
     }
 
-    fn placed_in(&self, keys: &[String], map: Map, cut: [f64; 4], f: &mut Visit<'_>, depth: usize) {
-        if depth > 64 {
+    fn whole_scene(&self) -> [f64; 4] {
+        [0.0, 0.0, f64::from(self.size[0]), f64::from(self.size[1])]
+    }
+
+    /// The one walk of the tree: each node reachable from the root once, in
+    /// drawing order, placed in units and cut as a terminal shows it.
+    fn visit<'a>(&'a self, cut: [f64; 4], f: &mut dyn FnMut(Placed<'a>)) {
+        let mut seen = HashSet::new();
+        self.visit_from(&self.root, Map::UNITS, cut, &mut seen, 0, f);
+    }
+
+    fn visit_from<'a>(
+        &'a self,
+        keys: &'a [String],
+        map: Map,
+        cut: [f64; 4],
+        seen: &mut HashSet<&'a str>,
+        depth: usize,
+        f: &mut dyn FnMut(Placed<'a>),
+    ) {
+        if depth > MAX_DEPTH {
             return;
         }
         for key in keys {
             let Some(node) = self.nodes.get(key) else { continue };
-            let mut cut = cut;
-            if let Some(clip) = &node.clip {
-                cut = overlap(cut, map.rect(clip));
+            if !seen.insert(key.as_str()) {
+                continue;
             }
+            let cut = match &node.clip {
+                Some(clip) => overlap(cut, map.rect(clip)),
+                None => cut,
+            };
             let rect = map.rect(&node.rect);
-            f(node, rect, cut);
-            self.placed_in(&node.kids, map.inside(node), kids_cut(node, cut, rect), f, depth + 1);
+            f(Placed { node, map, rect, cut });
+            self.visit_from(&node.kids, map.inside(node), kids_cut(node, cut, rect), seen, depth + 1, f);
         }
     }
 
@@ -549,33 +554,15 @@ impl Scene {
     /// Write the scene over `cells`, as [`Scene::to_cells`] writes it over
     /// blank cells.
     pub fn draw_on(&self, cells: &mut Cells) {
-        let all = [0.0, 0.0, cells.width as f64, cells.height as f64];
-        self.cells_in(&self.root, Map::UNITS, all, cells, 0);
-    }
-
-    fn cells_in(&self, keys: &[String], map: Map, cut: [f64; 4], cells: &mut Cells, depth: usize) {
-        if depth > 64 {
-            return;
-        }
-        for key in keys {
-            let Some(node) = self.nodes.get(key) else { continue };
-            let mut cut = cut;
-            if let Some(clip) = &node.clip {
-                cut = overlap(cut, map.rect(clip));
+        let all = [0.0, 0.0, f64::from(cells.width), f64::from(cells.height)];
+        self.visit(all, &mut |Placed { node, rect, cut, .. }| match &node.kind {
+            Kind::Run { text } => {
+                let at = whole(rect);
+                cells.text(whole(cut), at.x, at.y, text, node.style);
             }
-            let rect = map.rect(&node.rect);
-            match &node.kind {
-                Kind::Run { text } => {
-                    let at = whole(rect);
-                    cells.text(whole(cut), at.x, at.y, text, node.style);
-                }
-                Kind::Fill { ch } => cells.fill(whole(cut), whole(rect), *ch, node.style),
-                Kind::Picture(_) => {}
-                Kind::Group | Kind::Plane(_) | Kind::Role { .. } => {
-                    self.cells_in(&node.kids, map.inside(node), kids_cut(node, cut, rect), cells, depth + 1)
-                }
-            }
-        }
+            Kind::Fill { ch } => cells.fill(whole(cut), whole(rect), *ch, node.style),
+            Kind::Picture(_) | Kind::Group | Kind::Plane(_) | Kind::Role { .. } => {}
+        });
     }
 
     /// The scene's colours for `default`, as red, green and blue.
@@ -736,13 +723,17 @@ mod tests {
     }
 
     #[test]
-    fn a_roles_cells_snapped_past_its_rectangle_still_show() {
+    fn a_roles_cells_snapped_past_its_rectangle_still_show_and_are_hit() {
         // A note from 2.4 to 4.6 units, which a terminal rounds to columns
         // 2 to 4: its last cell lies past its rectangle.
         let mut scene = Scene::new([8.0, 1.0]);
         scene.push(None, Node::new("n", Kind::Role { role: "note".into(), props: json!({}) }, [2.4, 0.0, 2.2, 1.0]));
-        scene.push(Some("n"), fill("n/cells", [-0.4, 0.0, 3.0, 1.0], Some('#'), Style::default()));
+        let mut cells = fill("n/cells", [-0.4, 0.0, 3.0, 1.0], Some('#'), Style::default());
+        cells.hit = Some(json!({ "kind": "note" }));
+        scene.push(Some("n"), cells);
         assert_eq!(lines(&scene.to_cells())[0], "  ###   ");
+        let hit = scene.hit([4.8, 0.5]).map(|hit| hit.key);
+        assert_eq!(hit.as_deref(), Some("n/cells"), "the last cell that shows is a hit");
     }
 
     /// A window with one node of each kind, and each field a node may
