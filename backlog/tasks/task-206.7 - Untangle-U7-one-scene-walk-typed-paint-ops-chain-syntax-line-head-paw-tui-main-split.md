@@ -3,9 +3,10 @@ id: TASK-206.7
 title: >-
   Untangle U7: one scene walk, typed paint ops, chain-syntax line head, paw-tui
   main split
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-16T16:48:00Z'
 labels:
   - agent:builder
   - untangle

@@ -62,6 +62,17 @@ fn takes_of(clip: &Clip) -> Result<&ClipTakes> {
     clip.takes.as_deref().context("the clip has no other takes")
 }
 
+/// The place of the take numbered `number` (from 1) of `count`.
+fn place_of(number: usize, count: usize) -> Option<usize> {
+    number.checked_sub(1).filter(|&at| at < count)
+}
+
+/// The place of take `number` (from 1) of `takes`, or the error that says
+/// how many takes the clip has.
+fn take_place(takes: &ClipTakes, number: usize) -> Result<usize> {
+    place_of(number, takes.list.len()).with_context(|| format!("the clip has {} takes", takes.list.len()))
+}
+
 impl Document {
     fn clip_ref(&self, id: Id) -> Result<&Arc<Clip>> {
         self.project.clip(id).with_context(|| format!("no clip {id}"))
@@ -94,8 +105,7 @@ impl Document {
     pub fn clip_take(&self, id: Id, index: usize) -> Result<TakeData> {
         let clip = self.clip_ref(id)?;
         let takes = takes_of(clip)?;
-        let at = index.checked_sub(1).filter(|&i| i < takes.list.len());
-        let at = at.with_context(|| format!("the clip has {} takes", takes.list.len()))?;
+        let at = take_place(takes, index)?;
         let take = &takes.list[at];
         Ok(TakeData {
             name: take.name.clone(),
@@ -115,8 +125,7 @@ impl Document {
     pub fn clip_take_notes(&self, id: Id, index: usize) -> Result<&Notes> {
         let clip = self.clip_ref(id)?;
         let takes = takes_of(clip)?;
-        let at = index.checked_sub(1).filter(|&i| i < takes.list.len());
-        let at = at.with_context(|| format!("the clip has {} takes", takes.list.len()))?;
+        let at = take_place(takes, index)?;
         let content = if at == takes.active { Some(&clip.content) } else { takes.list[at].content.as_ref() };
         match content {
             Some(ClipContent::Midi { notes, .. }) => Ok(notes),
@@ -169,8 +178,7 @@ impl Document {
     /// No clip `id` or no such take, or a take with no provenance.
     pub fn clip_take_detach(&mut self, id: Id, index: usize) -> Result<String> {
         let takes = takes_of(self.clip_ref(id)?)?;
-        let at = index.checked_sub(1).filter(|&i| i < takes.list.len());
-        let at = at.with_context(|| format!("the clip has {} takes", takes.list.len()))?;
+        let at = take_place(takes, index)?;
         let take = &takes.list[at];
         let Some(made) = take.provenance.as_ref().or(take.rendered.as_ref()) else {
             bail!("take {} has no provenance: no producer made it, and no render", take.name);
@@ -206,8 +214,7 @@ impl Document {
                 clip.takes = None;
                 return Ok(());
             };
-            let active = data.active.checked_sub(1).filter(|&a| a < data.list.len());
-            let active = active.with_context(|| format!("the takes have no take {}", data.active))?;
+            let active = place_of(data.active, data.list.len()).with_context(|| format!("the takes have no take {}", data.active))?;
             let mut contents = Vec::with_capacity(data.list.len());
             for (i, take) in data.list.iter().enumerate() {
                 let content = match (&take.content, take.from) {

@@ -38,6 +38,7 @@ pub mod ripple;
 pub mod modifiers;
 pub mod nest;
 mod notes;
+mod runs;
 mod part;
 mod project;
 pub mod record;
@@ -57,6 +58,7 @@ mod stretch;
 #[cfg(any(test, feature = "test-support"))]
 pub mod props;
 pub use clips::Clips;
+pub use runs::Runs;
 pub(crate) use serde_util::is_default;
 pub use serde_util::{Factor, Velocity};
 pub use custom::{

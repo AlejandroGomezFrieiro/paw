@@ -29,6 +29,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use paw_types::TempoMap;
+use paw_types::tempo::EPS;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -184,7 +185,7 @@ pub fn placed_clip(clip: &Clip, zero: f64, from: f64, to: f64, id: Id) -> Option
         ..clip.clone()
     };
     let cut = first - start;
-    if cut > 1e-9 {
+    if cut > EPS {
         if clip.looped {
             return None;
         }
@@ -444,7 +445,7 @@ impl Project {
                 let after = now.timing(&song, None, clip.start, offset);
                 let end = before.nest_beat(clip.start + clip.length);
                 let length = after.song_beat(end) - clip.start;
-                if (length - clip.length).abs() > 1e-9 {
+                if (length - clip.length).abs() > EPS {
                     Arc::make_mut(clip).length = length;
                 }
             }
