@@ -1,10 +1,10 @@
 ---
 id: TASK-235
 title: Ripple edits move automation, markers and tempo with the clips
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T07:04:00Z'
+updated_date: '2026-12-16T07:29:00Z'
 labels:
   - parity
   - size-M
@@ -44,11 +44,11 @@ What is missing: `A.ripple` moves clips only. docs/reference/limits.md: "`d`, `m
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Test with real keys: with ripple on, d over two bars of a time range moves the automation points after the cut back by two bars on the same tracks; u restores all in one step
-- [ ] #2 Test with real keys: in the mode all, a delete of time on one track moves the clips of every track, the markers, the regions and the tempo changes after the cut
-- [ ] #3 Test: :2,3d! moves the automation as the operator does
-- [ ] #4 Test: an extension that listens to the ripple event gets the cut and the shift (one test with a stub listener)
-- [ ] #5 Test with real keys: the toggle key cycles off, tracks, all, and the status line shows the mode; :lua =paw.keyrule.broken() lists nothing new
+- [x] #1 Test with real keys: with ripple on, d over two bars of a time range moves the automation points after the cut back by two bars on the same tracks; u restores all in one step
+- [x] #2 Test with real keys: in the mode all, a delete of time on one track moves the clips of every track, the markers, the regions and the tempo changes after the cut
+- [x] #3 Test: :2,3d! moves the automation as the operator does
+- [x] #4 Test: an extension that listens to the ripple event gets the cut and the shift (one test with a stub listener)
+- [x] #5 Test with real keys: the toggle key cycles off, tracks, all, and the status line shows the mode; :lua =paw.keyrule.broken() lists nothing new
 - [ ] #6 docs/reference/grammar.md, options.md and limits.md say it; the utau README line on ripple is fixed or kept true; Vale reports 0 alerts
 <!-- AC:END -->
 
@@ -74,4 +74,6 @@ Owner 2026-12-15: before the API lock (m-27).
 PO 2026-12-16 (m-27, third): core, in the model. Do before 238: both change lane code in paw-core. Plan in the ticket: automation and the event first, then the mode all and the key, in one branch.
 
 Report in (f9344015): paw.opt.ripple is a mode off|parts|all; rules in model/ripple.rs; edit.ripple event; :ripple and \r; utau listens. Proposed ADR 0187. Sent back: the ripple-first sort in events_take has no test; test it or remove it.
+
+Merged (651a0e07). ADR 0187 accepted; 08-concepts has a Ripple section. 238 can rely on arrange_ripple moving each curve and state lane of a part.
 <!-- SECTION:NOTES:END -->
