@@ -4,7 +4,7 @@ title: 'Audio clip view: see and move warp markers'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T11:20:00Z'
+updated_date: '2026-12-16T11:23:00Z'
 labels:
   - parity
   - size-S
@@ -33,8 +33,8 @@ ordinal: 658000
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Test: after :clip.warp onsets the onsets show in the view (golden screen)
-- [ ] #2 R9, R10 of ADR 0188: the hand on a warp marker (i on it, motions move it), )w (w go to the next and previous marker, ~ in the hand trims or stretches, and = on a range of the audio clip view quantizes its slices with warp markers; one undo step each; tests with real keys
-- [ ] #3 Test with real keys: gw puts a marker at the cursor, )w goes to it, the hand (i on it, then l) moves it one grid step later, Esc keeps it, u undoes the move in one step
+- [ ] #2 R9, R10 of ADR 0188: the hand on a warp marker (i on it, motions move it), fw Fw tw ; , find the next and previous marker (a target kind as fs), ~ in the hand trims or stretches, and = on a range of the audio clip view quantizes its slices with warp markers; one undo step each; tests with real keys
+- [ ] #3 Test with real keys: gw puts a marker at the cursor, fw goes to it, the hand (i on it, then l) moves it one grid step later, Esc keeps it, u undoes the move in one step
 <!-- AC:END -->
 
 ## Definition of Done
@@ -53,4 +53,6 @@ ordinal: 658000
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): The audio clip view is an editor of the clip kind audio (paw.editor.define, bundle B7) and draws the built-in kind through the API (bundle B6). architecture-plan.md V2.10 m-14. ADR 0018. Unblocked by: B6 and B7.
+
+Owner 2026-12-16: )w is weird. Warp markers are a find target: fw Fw tw ; , (ADR 0188 decision 5).
 <!-- SECTION:NOTES:END -->
