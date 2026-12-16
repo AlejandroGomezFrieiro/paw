@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T16:48:00Z'
+updated_date: '2026-12-16T17:56:00Z'
 labels:
   - agent:builder
   - untangle
@@ -48,4 +48,6 @@ Part U2 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Starts after TASK-227.1 merges: both change the ALSA client of paw-engine (midi_out.rs).
+
+Reviewed: F4 F5 F6 F7 F13 done; ADR 0195 accepted (one non-blocking wake of a helper thread that sleeps; 0174 amended). MIDI threads wait with no timer. Render gate bit-identical. Two leftovers to U12; the flaky samples test to its own ticket. Owner: check MIDI out once on real ports.
 <!-- SECTION:NOTES:END -->

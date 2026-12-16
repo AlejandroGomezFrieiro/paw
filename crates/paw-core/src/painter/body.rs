@@ -18,6 +18,7 @@ use super::clip::{self, ClipBox, Content, EPS, Repeat, Timed};
 use super::rows::CurveGlyphs;
 use super::time::TimeAxis;
 use super::{Decline, KEEP, Look, Place, RowPainter, Sources, colour_of, group, hue, nest};
+use crate::cast;
 use crate::model::modifiers::{Builtin, ModImpl};
 use crate::model::{Clip, ClipContent, ControlKind, Id, Lane, Part, Target, Timebase};
 use crate::rows::InPlace;
@@ -470,7 +471,7 @@ fn draw(row: &BodyRow<'_>, timeline: &Timeline, session: &mut Session, sources: 
             }
             let columns = f64::from(clip_box.w);
             let (from, to) = (timeline.axis.beats(-clip_box.phase), timeline.axis.beats(columns - clip_box.phase));
-            let n = usize::try_from(clip_box.w).unwrap_or(0) * 2;
+            let n = cast::count(clip_box.w) * 2;
             clip_box.content = Content::Wave(session.clip_peaks(*id, n, Some(from), Some(to)).unwrap_or_default());
         }
     }

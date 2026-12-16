@@ -530,7 +530,7 @@ impl CursorPlace {
 }
 
 /// The rows of a window that a paint draws.
-enum Redraw {
+enum RowsAgain {
     /// Each row, and all that goes over the rows.
     All,
     /// The rows that the move of the cursor from this place changes, on
@@ -538,7 +538,7 @@ enum Redraw {
     Moved(CursorPlace),
 }
 
-impl Redraw {
+impl RowsAgain {
     /// Which of the placed `rows` of `paint` to draw. A move of the
     /// cursor changes the rows of the part that it leaves and of the part
     /// that it enters, and the rows of the curve lanes when its beat
@@ -549,7 +549,7 @@ impl Redraw {
     /// cells.
     fn drawn(&self, paint: &PaintWindow, map: &RowMap, project: &Project, rows: &[PlacedRow]) -> Drawn {
         let all = Drawn { rows: rows.to_vec(), some: false };
-        let Redraw::Moved(before) = self else { return all };
+        let RowsAgain::Moved(before) = self else { return all };
         let parts = [before.part, paint.cursor_part];
         let shows_more = !paint.ranges.is_empty() || paint.pixels || !map.time_folds.is_empty() || !map.blocks.is_empty() || !map.places.is_empty();
         let on_master = paint.master.is_some_and(|master| parts.contains(&Some(master.part)));
@@ -596,7 +596,7 @@ fn make_hues(sh: &Shared, session: &Session, look: &Look, parts: &[Id], master_c
 /// Draw the rows of `paint` on the grid, or nothing when the painter
 /// declines the window. `redraw` tells which rows: the other rows and
 /// what goes over them stay as the grid holds them.
-fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays, redraw: Redraw) -> PaintedWindow {
+fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays, redraw: RowsAgain) -> PaintedWindow {
     let declined = |decline: Decline| PaintedWindow::declined(decline.to_string());
     let map = super::rows::row_map(sh, paint.window);
     if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, paint.facts) {
@@ -976,7 +976,7 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
     (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
     (paint.cursor_lane, paint.cursor_source, paint.cursor_take, paint.cursor_beat) = (cursor_lane, cursor_source, cursor_take, cursor_beat);
     let on_grid = paint.whole == sh.screen.grid.borrow().whole.0;
-    let rows = if on_grid { Redraw::Moved(before) } else { Redraw::All };
+    let rows = if on_grid { RowsAgain::Moved(before) } else { RowsAgain::All };
     let painted = paint_window(sh, &paint, Overlays::Kept, rows);
     if painted.declined.is_none() {
         sh.screen.kept_paint.borrow_mut().insert(window, paint);
@@ -1027,7 +1027,7 @@ pub(super) fn paint_scrolled(sh: &Shared, window: WindowId, follow: bool) -> Opt
     let bottom = paint.master.map_or(paint.buffer.h, |master| master.y);
     let gap = Rect { x: ruler.x, y: paint.buffer.y + below, w: ruler.w, h: bottom - below };
     blank(sh, gap, Rect::from(paint.clip).intersect(&gap), "Normal");
-    let painted = paint_window(sh, &paint, Overlays::Scrolled, Redraw::All);
+    let painted = paint_window(sh, &paint, Overlays::Scrolled, RowsAgain::All);
     if painted.declined.is_some() {
         return None;
     }
@@ -1068,7 +1068,7 @@ functions! {
     fn arrange_paint(_, sh, window: Data<PaintWindow>, live: bool) -> PaintedWindow {
         let mut paint = window.0;
         paint.whole = sh.screen.grid.borrow().whole.0;
-        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells }, Redraw::All);
+        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells }, RowsAgain::All);
         let mut kept = sh.screen.kept_paint.borrow_mut();
         if live && painted.declined.is_none() {
             kept.insert(paint.window, paint);
@@ -1194,11 +1194,8 @@ functions! {
     fn hue_palette(_, sh, palette: Data<HuePalette>) -> () {
         let changed = sh.screen.hues.borrow_mut().set_palette(palette.0, &mut sh.screen.highlights.borrow_mut());
         if changed {
-            sh.screen.kept_cells.borrow_mut().clear();
-            sh.screen.painter.borrow_mut().forget();
-            sh.screen.roll.borrow_mut().forget();
-            sh.screen.kept_windows.borrow_mut().clear();
-            super::ask_redraw(&sh);
+            sh.screen.forget_drawn();
+            super::ask_redraw(&sh, super::Redraw::Whole);
         }
         Ok(())
     }

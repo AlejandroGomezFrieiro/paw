@@ -36,7 +36,7 @@
 #
 # - own-writes: no `std::fs::write`, `fs::rename`, `File::create`,
 #   `fs::remove_file`, `fs::copy` or `safe::write_file` in paw-core
-#   outside OwnWrites (session/files_watch/own.rs), fs_api.rs, safe.rs and
+#   outside OwnWrites (session/files_watch/own.rs), api/fs.rs, safe.rs and
 #   the tests. A write there claims its path, so that paw does not ask
 #   about its own file as a change from outside. The files that write only
 #   outside a project folder are in tools/ast-grep/writes/allowed.txt, each

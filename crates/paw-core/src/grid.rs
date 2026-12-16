@@ -231,19 +231,21 @@ impl Rows {
         }
     }
 
-    /// Whether a row of `y..y + height` is marked.
-    fn any(&self, y: i32, height: i32) -> bool {
+    /// The rows `y..y + height` that there are.
+    fn span(&self, y: i32, height: i32) -> std::ops::Range<usize> {
         let start = usize::try_from(y.max(0)).unwrap_or_default().min(self.0.len());
         let end = usize::try_from(y.saturating_add(height).max(0)).unwrap_or_default().min(self.0.len());
-        self.0[start..end].iter().any(|row| *row)
+        start..end.max(start)
+    }
+
+    /// Whether a row of `y..y + height` is marked.
+    fn any(&self, y: i32, height: i32) -> bool {
+        self.0[self.span(y, height)].iter().any(|row| *row)
     }
 
     fn mark_span(&mut self, y: i32, height: i32) {
-        let start = usize::try_from(y.max(0)).unwrap_or_default().min(self.0.len());
-        let end = usize::try_from(y.saturating_add(height).max(0)).unwrap_or_default().min(self.0.len());
-        if start < end {
-            self.0[start..end].fill(true);
-        }
+        let span = self.span(y, height);
+        self.0[span].fill(true);
     }
 }
 

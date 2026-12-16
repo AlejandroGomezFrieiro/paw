@@ -18,10 +18,11 @@ use serde::Serialize;
 
 use crate::model::graph::Role;
 use crate::model::{Clip, ClipContent, Id, MAX_DEPTH, Nest, NestId, NestPlay, Part, Project};
-use crate::tempo_api::NestTime;
+use crate::api::tempo::NestTime;
 use paw_types::TempoMap;
 use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_folded, group_of, parts_of};
 use crate::view_state::GROUP_DEPTH;
+use crate::closing::Closing;
 
 mod folds;
 mod lens;
@@ -603,17 +604,18 @@ impl RowMaps {
         Read { map, serial: self.serial, built: true }
     }
 
-    /// Forget the maps of the window `window`, which closed, in each seat.
-    pub(crate) fn forget(&mut self, window: WindowId) {
-        self.kept.retain(|&(_, of), _| of != window);
-        self.masterless.retain(|&(_, of)| of != window);
-        self.pitch.forget(window);
+}
+
+impl Closing for RowMaps {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.kept.remove(&(seat, window));
+        self.masterless.remove(&(seat, window));
+        self.pitch.forget_window(seat, window);
     }
 
-    /// Forget the maps of a seat that closed.
-    pub(crate) fn close(&mut self, seat: SeatId) {
+    fn close_seat(&mut self, seat: SeatId) {
         self.kept.retain(|&(of, _), _| of != seat);
         self.masterless.retain(|&(of, _)| of != seat);
-        self.pitch.close(seat);
+        self.pitch.close_seat(seat);
     }
 }

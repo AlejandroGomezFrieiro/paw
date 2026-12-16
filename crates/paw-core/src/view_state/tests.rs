@@ -1,4 +1,5 @@
 use super::*;
+use crate::closing::Closing;
 use super::folds::Fold;
 use super::ScopeKind;
 
@@ -210,7 +211,7 @@ fn each_seat_has_its_own_cursor_that_starts_at_the_instances() {
     states.set_cursor(at(2, 0));
     states.enter(0);
     assert_eq!(states.cursor(), at(1, 0), "the move of seat 5 did not move the instance");
-    states.close(5);
+    states.close_seat(5);
     states.enter(5);
     assert_eq!(states.cursor(), at(1, 0), "a seat that closed starts again");
 }
@@ -282,7 +283,7 @@ fn each_window_of_the_roll_in_each_seat_keeps_its_own_state() {
     assert_eq!(*states.roll(2), roll_on(7, 64, false), "the split takes the clip and the cursor, and keeps its own folds");
     states.forget_roll(1);
     assert_eq!(*states.roll(1), RollWindow::default(), "a window that closed");
-    states.close(3);
+    states.close_seat(3);
     states.enter(3);
     assert_eq!(*states.roll(1), RollWindow::default(), "a seat that closed");
     states.lua_started();

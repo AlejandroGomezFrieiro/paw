@@ -3,9 +3,10 @@ id: TASK-206.6
 title: >-
   Untangle U6: small Lua helpers, one XDG reader, interop and notation copies,
   core keys of one extension
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-16T18:32:00Z'
 labels:
   - agent:builder
   - untangle

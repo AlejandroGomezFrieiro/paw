@@ -11,6 +11,8 @@ use crate::dir_listing::{Detail, list_dir};
 
 use super::{Shared, from_lua, to_lua};
 
+mod sound;
+
 // What `paw.api.build()` gives, so that the loader of extensions refuses one
 // whose `needs` this build does not have (runtime/lua/paw/ext.lua). The Lua
 // follows the mlua feature of Cargo.toml.
@@ -56,7 +58,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // to, ms)` gives the loudest sample of each block of `ms`
         // milliseconds (default 1) between two times in seconds.
         // @return types.SoundEnvelope
-        fn sound_envelope(lua, _sh, path => String) { crate::ext_api::sound_envelope(lua, &path) }
+        fn sound_envelope(lua, _sh, path => String) { sound::sound_envelope(lua, &path) }
         // Write a WAV file: `opts` is `{ rate, channels (2), bits (16, 24,
         // or 32 for float) }`. `samples` is the interleaved samples as bytes
         // of 32-bit floats in the order of the machine (`ffi.string` of a
@@ -68,12 +70,12 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn sound_write(_, sh, (path, opts, samples) => (String, Table, LuaValue)) {
             let own = sh.session.borrow().own_writes();
             let claim = own.begin(path.into());
-            crate::ext_api::sound_write(&claim, &opts, samples)
+            sound::sound_write(&claim, &opts, samples)
         }
         // Where a program is on `PATH`, as `command -v` says; nil when it
         // is not there. A name with a `/` is checked as it is.
         // @return string
-        fn which(_, _sh, program => String) { Ok(crate::ext_api::which(&program)) }
+        fn which(_, _sh, program => String) { Ok(program_path(&program)) }
         // The space of the disk that holds a path: `{ free, total }` in
         // bytes (free: what a program that is not root can use).
         // @return types.DiskSpace
@@ -201,4 +203,22 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
     }
     Ok(())
+}
+
+/// `paw.api.which`: where a program is on `PATH`, like `command -v`.
+fn program_path(program: &str) -> Option<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let runnable = |p: &Path| {
+        p.metadata()
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    };
+    if program.contains('/') {
+        return runnable(Path::new(program)).then(|| program.to_string());
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(program))
+        .find(|p| runnable(p))
+        .map(|p| p.to_string_lossy().into_owned())
 }

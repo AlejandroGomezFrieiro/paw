@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T16:24:00Z'
+updated_date: '2026-12-16T17:53:00Z'
 labels:
   - agent:builder
   - untangle
@@ -48,4 +48,8 @@ Part U4 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: F1, F2, F4-F8 done; F3 typed snapshot deferred to U12 (Lua contract). The JSON project format is removed (ADR 0194 accepted). 3 bugs fixed with tests. Owner question about :recover <file> decided by the orchestrator: not now, the picker and paw.api.project_recover cover it.
+
+Sent back 2026-12-16: the merge check's full suite failed in 22 parts (39 tests) that still save or load a project as a .json file.
+
+Round 2: the full suite passed 235/235 on the tree merged with main; tests save and open folders (T.folder_text, T.json_copy); recent.tl now names a folder project by its folder (a bug the suite found); doctor writes to state_dir/recovery. Requeued after U5.
 <!-- SECTION:NOTES:END -->

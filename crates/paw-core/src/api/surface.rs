@@ -242,16 +242,16 @@ pub(crate) fn run_keyed(sh: &Shared, window: WindowId, action: BoxAction, line: 
         Acted::NoSurface => false,
         Acted::Still => {
             sh.surfaces.borrow_mut().touch(key_of(sh, window));
-            super::ask_move(sh);
+            super::ask_redraw(sh, super::Redraw::Move);
             true
         }
         Acted::Moved => {
-            super::ask_move(sh);
+            super::ask_redraw(sh, super::Redraw::Move);
             true
         }
         Acted::Says(text) => {
             sh.messages.borrow_mut().push(text, Level::Info, sh.clock.now());
-            super::ask_redraw_line(sh);
+            super::ask_redraw(sh, super::Redraw::Line);
             true
         }
     }
@@ -274,21 +274,14 @@ functions! {
     /// @type function(view: string, surface: types.Surface)
     fn surface_set(lua, sh, view: String, surface: Raw) -> () {
         let pushed = sh.surfaces.borrow_mut().push(&view, surface_of(lua, surface.0));
-        super::ask_redraw(&sh);
+        super::ask_redraw(&sh, super::Redraw::Whole);
         pushed.map_err(|error| mlua::Error::runtime(format!("the surface of {view}: {error}")))
-    }
-    /// The window `window` of the seat whose turn it is closed: its
-    /// surface and its view state go.
-    fn surface_window_closed(_, sh, window: WindowId) -> () {
-        let seat = sh.view_state.borrow().seat();
-        sh.surfaces.borrow_mut().close_window(seat, window);
-        Ok(())
     }
     /// The maker of the view `view` makes the surface of each of its
     /// windows again at the next frame.
     fn surface_changed(_, sh, view: String) -> () {
         sh.surfaces.borrow_mut().changed(&view);
-        super::ask_redraw(&sh);
+        super::ask_redraw(&sh, super::Redraw::Whole);
         Ok(())
     }
     /// True when `paw.surface.set` gave the view `view` a surface.
@@ -299,7 +292,7 @@ functions! {
     /// what its maker gave each window.
     fn surface_forget(_, sh, view: String) -> () {
         sh.surfaces.borrow_mut().forget(&view);
-        super::ask_redraw(&sh);
+        super::ask_redraw(&sh, super::Redraw::Whole);
         Ok(())
     }
     /// Run the command line `line` of an action over the boxes (`box.down
@@ -309,7 +302,7 @@ functions! {
     fn surface_act(_, sh, window: WindowId, line: String, count: Option<u32>) -> BoxActed {
         let acted = BoxAction::named(&line).map_or(Acted::NoSurface, |action| act(&sh, window, action, &line, count));
         if acted == Acted::Moved {
-            super::ask_move(&sh);
+            super::ask_redraw(&sh, super::Redraw::Move);
         }
         Ok(match acted {
             Acted::NoSurface => BoxActed::default(),
@@ -333,7 +326,7 @@ functions! {
     fn surface_cursor_set(_, sh, window: WindowId, id: u64) -> bool {
         let set = sh.surfaces.borrow_mut().set_cursor(key_of(&sh, window), id);
         if set {
-            super::ask_move(&sh);
+            super::ask_redraw(&sh, super::Redraw::Move);
         }
         Ok(set)
     }
@@ -348,7 +341,7 @@ functions! {
     /// Show the boxes `ids` of the window `window` as selected.
     fn surface_select(_, sh, window: WindowId, ids: Vec<u64>) -> () {
         if sh.surfaces.borrow_mut().select(key_of(&sh, window), &ids) == Acted::Moved {
-            super::ask_move(&sh);
+            super::ask_redraw(&sh, super::Redraw::Move);
         }
         Ok(())
     }

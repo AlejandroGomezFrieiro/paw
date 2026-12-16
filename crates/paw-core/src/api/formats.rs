@@ -117,7 +117,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // `getmetatable(t).__keys`. A date or a time is its text.
         // @return any, string
         fn toml_decode(lua, _sh, text => String) {
-            Ok(match crate::toml_api::decode(lua, &text)? {
+            Ok(match super::toml::decode(lua, &text)? {
                 Ok(v) => (v, LuaValue::Nil),
                 Err(why) => (LuaValue::Nil, LuaValue::String(lua.create_string(why)?)),
             })
@@ -128,7 +128,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // tables is an array of tables.
         // @return string
         fn toml_encode(_, _sh, (value, inline) => (LuaValue, Option<bool>)) {
-            crate::toml_api::encode(&value, inline.unwrap_or(false))
+            super::toml::encode(&value, inline.unwrap_or(false))
         }
         // Mark a table (a new one without `t`) as a JSON array, so that
         // `json_encode` writes it as `[]` when it is empty. Returns it.
@@ -214,7 +214,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param signatures? {types.SigSecondsPoint}
         // @return types.TempoMapInSeconds
         fn tempo_from_seconds(lua, _sh, (tempos, signatures) => (Table, Option<Table>)) {
-            crate::tempo_api::from_seconds(lua, &tempos, signatures.as_ref())
+            super::tempo::from_seconds(lua, &tempos, signatures.as_ref())
         }
     }
     Ok(())

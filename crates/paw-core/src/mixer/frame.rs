@@ -8,6 +8,7 @@ use super::live::StripPiece;
 use super::rows::{Here, RowMark};
 use super::strip::{self, Column, Facts};
 use super::{Area, Hit, HitAction, Look, Pen, StripLive, Surface, fader_row};
+use crate::cast;
 use crate::model::Id;
 
 pub(crate) use super::strip::Placed;
@@ -184,8 +185,8 @@ impl Frame<'_> {
 /// Draw the body `body` of a window of the mixer.
 pub(crate) fn paint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, frame: &Frame<'_>) -> Painted {
     let (w, h) = (body.w, body.h);
-    pen.plain(body, Rect { x: 0, y: 0, w, h });
-    pen.fill(body, Rect { x: 0, y: 0, w, h }, Some(' '), "PartHeader");
+    pen.canvas.plain(body, Rect { x: 0, y: 0, w, h });
+    pen.canvas.paint(body, Rect { x: 0, y: 0, w, h }, Some(' '), "PartHeader");
     let layout = layout(frame, w);
     let mut placed_all = Vec::new();
     let mut live = Vec::new();
@@ -198,9 +199,9 @@ pub(crate) fn paint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, f
     }
     let x = layout.master_x - 1;
     if layout.more {
-        pen.text(body, x - MORE - 1, layout.top, &look.more, Some("PartIndex"));
+        pen.canvas.text(body, x - MORE - 1, layout.top, &look.more, Some("PartIndex"));
     }
-    pen.fill(body, Rect { x, y: 0, w: 1, h }, Some(look.strip_sep), "Rule");
+    pen.canvas.paint(body, Rect { x, y: 0, w: 1, h }, Some(look.strip_sep), "Rule");
     let master = frame.master_stamp((frame.facts)(frame.master));
     let master_placed = place.column(pen, layout.master_x, &master, &mut live);
     stamps.push(master);
@@ -229,7 +230,7 @@ pub(crate) fn repaint<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area,
     let mut stamps = Vec::with_capacity(kept.stamps.len());
     for ((x, stamp), before) in strips.chain([master]).zip(&kept.stamps) {
         if stamp != *before {
-            pen.plain(body, Rect { x, y: layout.top, w: layout.sw - 1, h: body.h - layout.top });
+            pen.canvas.plain(body, Rect { x, y: layout.top, w: layout.sw - 1, h: body.h - layout.top });
             place.column(pen, x, &stamp, &mut Vec::new());
         }
         stamps.push(stamp);
@@ -290,8 +291,8 @@ fn brackets<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area, list: &[E
         let inner = to - from - 1;
         let text = format!("{}{}", look.h, entry.name);
         let have = text_width(&text);
-        let text = if have > inner { fit(&text, inner, &look.ellipsis) } else { format!("{text}{}", look.h.repeat(usize::try_from(inner - have).unwrap_or(0))) };
-        pen.text(body, from, 0, &format!("{}{text}{}", look.tl, look.tr), Some("PartIndex"));
+        let text = if have > inner { fit(&text, inner, &look.ellipsis) } else { format!("{text}{}", look.h.repeat(cast::count(inner - have))) };
+        pen.canvas.text(body, from, 0, &format!("{}{text}{}", look.tl, look.tr), Some("PartIndex"));
     }
 }
 
@@ -306,7 +307,7 @@ fn scale<S: Surface>(pen: &mut Pen<'_, S>, body: Area, block: &Placed) {
         let row = block.y + block.rows - 1 - fader_row(f64::from(mark), block.rows);
         let label = if mark > 0 { format!("+{mark}") } else { mark.to_string() };
         if last != Some(row) {
-            pen.text(body, SCALE - 1 - text_width(&label), row, &label, Some(if mark == 0 { "FaderZero" } else { "MeterScale" }));
+            pen.canvas.text(body, SCALE - 1 - text_width(&label), row, &label, Some(if mark == 0 { "FaderZero" } else { "MeterScale" }));
         }
         last = Some(row);
     }

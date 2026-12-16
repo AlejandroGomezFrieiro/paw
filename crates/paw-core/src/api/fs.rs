@@ -14,7 +14,6 @@ use mlua::{Lua, Table};
 use paw_proto::dirs::Dirs;
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
-use crate::api::guarded;
 use paw_types::names::{self, Scheme};
 use crate::session::{OwnFile, OwnWrites};
 

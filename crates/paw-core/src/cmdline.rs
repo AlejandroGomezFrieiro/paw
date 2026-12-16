@@ -16,6 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ex::{self, Names};
+use crate::closing::Closing;
 use crate::view_state::SeatId;
 
 #[cfg(test)]
@@ -512,6 +513,12 @@ fn has_pattern_command(line: &str) -> bool {
 #[derive(Debug, Default)]
 pub(crate) struct Prompts {
     open: HashMap<SeatId, Prompt>,
+}
+
+impl Closing for Prompts {
+    fn close_seat(&mut self, seat: SeatId) {
+        self.close(seat);
+    }
 }
 
 impl Prompts {

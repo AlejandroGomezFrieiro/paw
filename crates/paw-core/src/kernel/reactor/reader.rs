@@ -25,9 +25,7 @@ impl Reactor<'_> {
     pub(super) fn picker_reads(&self, seat: SeatId, key: &str) -> mlua::Result<bool> {
         let read = self.shared.pickers.borrow_mut().reading(seat).and_then(|picker| picker.read(key));
         let Some(moved) = read else { return Ok(false) };
-        let screen = &self.shared.screen;
-        screen.dirty.set(true);
-        screen.redraws.set(screen.redraws.get() + 1);
+        api::ask_redraw(self.shared, api::Redraw::Whole);
         if moved {
             self.call::<()>(Entry::PickMoved, ())?;
         }
@@ -63,9 +61,9 @@ impl Reactor<'_> {
             self.give_to_lua(seat);
             self.call::<()>(Entry::CmdlineChanged, heard.refresh)?;
         } else if line_only {
-            api::ask_redraw_line(self.shared);
+            api::ask_redraw(self.shared, api::Redraw::Line);
         } else {
-            api::ask_redraw(self.shared);
+            api::ask_redraw(self.shared, api::Redraw::Whole);
         }
         Ok(Prompted::Read)
     }
