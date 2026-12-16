@@ -6,7 +6,7 @@ created_date: '2026-12-16T16:00:00Z'
 ---
 # The time grammar, round 3: mouse and magnet with keys
 
-Superseded by architecture/decisions/0188 (2026-12-16). The ADR holds the decisions. This page keeps the reasons and the details for the build.
+Superseded by architecture/decisions/0188 (2026-12-16). The ADR holds the decisions. The page keeps the reasons and the details for the build.
 
 - Status: design, for the owner. No product code.
 - Date: 2026-12-16. Ticket: TASK-858 (m-27). Proposed ADR: 0188, updated

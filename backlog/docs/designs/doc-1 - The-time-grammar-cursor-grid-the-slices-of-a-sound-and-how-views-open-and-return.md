@@ -8,7 +8,7 @@ created_date: '2026-12-16T08:13:00Z'
 ---
 # The time grammar: cursor, grid, the slices of a sound, and how views open and return
 
-Superseded by architecture/decisions/0188 (2026-12-16). The ADR holds the decisions. This page keeps the reasons and the details for the build.
+Superseded by architecture/decisions/0188 (2026-12-16). The ADR holds the decisions. The page keeps the reasons and the details for the build.
 
 - Status: design, for the owner. No product code.
 - Date: 2026-12-16. Base: main at be997876.
