@@ -4,7 +4,7 @@ title: 'paw-model 3: split model.rs and make the crate paw-model; it builds for 
 status: Done
 assignee: []
 created_date: '2026-11-23T07:03:00Z'
-updated_date: '2026-12-16T02:28:00Z'
+updated_date: '2026-12-16T09:05:00Z'
 labels:
   - agent:builder
 milestone: m-22
@@ -34,8 +34,8 @@ Size: M to L. Split it again at the start when the move is more than one day.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 paw-model builds with cargo check --target wasm32-unknown-unknown, and nix flake check runs that check
-- [ ] #2 Rust tests of edits and undo run in paw-model without an engine
+- [x] #1 paw-model builds with cargo check --target wasm32-unknown-unknown, and nix flake check runs that check
+- [x] #2 Rust tests of edits and undo run in paw-model without an engine
 - [x] #3 The Lua suite and the Rust tests pass with no change of behavior
 - [x] #4 Docs, skills and AGENTS.md that name the moved files are searched and fixed; Vale reports 0 alerts
 <!-- AC:END -->
