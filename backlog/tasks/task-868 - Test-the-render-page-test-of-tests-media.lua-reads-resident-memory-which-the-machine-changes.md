@@ -3,9 +3,10 @@ id: TASK-868
 title: >-
   Test: the render page test of tests/media.lua reads resident memory, which the
   machine changes
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T12:16:00Z'
+updated_date: '2026-12-16T12:20:00Z'
 labels:
   - agent:worker
   - tests
