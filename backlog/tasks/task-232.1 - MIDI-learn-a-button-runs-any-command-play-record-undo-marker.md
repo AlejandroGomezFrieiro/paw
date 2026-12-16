@@ -1,10 +1,10 @@
 ---
 id: TASK-232.1
 title: 'MIDI learn: a button runs any command (play, record, undo, marker)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:12:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T09:59:00Z'
 labels:
   - parity
   - size-S
