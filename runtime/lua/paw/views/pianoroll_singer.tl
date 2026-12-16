@@ -485,7 +485,7 @@ local function type_lyrics()
       end,
       preview = function(text: string): string, string
         if text == nil then
-          paw.defer(finish, 0)
+          paw.after_turn(finish)
           return nil
         end
         return said(), nil
@@ -521,7 +521,7 @@ view.entering(
       local said = string.format(
         "took %q: %s", took, left == 0 and "none wait" or left .. (left == 1 and " waits" or " wait")
       )
-      paw.defer(function() paw.notify(said) end, 0)
+      paw.after_turn(function() paw.notify(said) end)
     end
   end
 )

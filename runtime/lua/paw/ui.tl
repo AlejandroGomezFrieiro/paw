@@ -1848,7 +1848,7 @@ function M.render_screen(buf: Buf)
   M.rects.sizes = sizes
   L.settle()
   if #resized > 0 then
-    paw.defer(function()
+    paw.after_turn(function()
       for _, id in ipairs(resized) do events.emit(win_resized, { win = id }) end
     end)
   end

@@ -10,6 +10,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local limit = require("paw.limit")
+local messages = require("paw.messages")
 local registry = require("paw.registry")
 
 local record M
@@ -42,6 +43,47 @@ function M.defer(fn: function(), ms?: number): integer
   handle = api.timer_start(ms or 0, false, function() M.waiting:remove(tostring(handle)); limit.timed(nil, fn) end)
   M.waiting:put(tostring(handle), fn)
   return handle
+end
+
+local after: {function()} = {}
+local wake: integer
+
+--- The most rounds of `paw.after_turn` in one end of a turn: a function
+--- that asks again in each round stops after this many.
+local AFTER_ROUNDS = 8
+
+--- Run `fn` once at the end of this turn: after the events of the turn
+--- are delivered and the hooks of its end ran, before the scenes go out.
+--- What `fn` changes is in the scenes of the same turn. A call while no
+--- turn is open (a view draws) runs at the end of the next turn, which
+--- starts at once. The functions run in the order of the calls, each with
+--- its own error message.
+function M.after_turn(fn: function())
+  after[#after + 1] = fn
+  if not wake then
+    wake = api.timer_start(0, false, function() wake = nil end)
+  end
+end
+
+--- The end of a turn (`close_turn`) runs the functions of
+--- `paw.after_turn`. `flush` sends the events of what they changed, so
+--- that a function of a later round sees them.
+function M.run_after_turn(flush: function())
+  for _ = 1, AFTER_ROUNDS do
+    if #after == 0 then
+      break
+    end
+    local now = after
+    after = {}
+    for _, fn in ipairs(now) do
+      messages.try(function() limit.timed(nil, fn) end)
+    end
+    flush()
+  end
+  if wake and #after == 0 then
+    api.timer_stop(wake)
+    wake = nil
+  end
 end
 
 --- Run `fn` every `ms` milliseconds. Returns a handle for `paw.cancel`.

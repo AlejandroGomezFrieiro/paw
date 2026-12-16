@@ -548,6 +548,28 @@ test("scripts can wait while timers fire", function()
   paw.cancel(every)
 end)
 
+test("paw.after_turn runs at the end of the turn, after the events of its edits, in the order of the calls", function()
+  fresh()
+  local seen = {}
+  local handler = paw.on("part.added", function() seen[#seen + 1] = "part.added" end)
+  T.after(function() paw.off(handler) end)
+  paw.after_turn(function()
+    seen[#seen + 1] = "first"
+    paw.add_part({ name = "B" })
+  end)
+  paw.after_turn(function() error("the second fails", 0) end)
+  paw.after_turn(function() seen[#seen + 1] = "third" end)
+  paw.add_part({ name = "A" })
+  eq(table.concat(seen, " "), "", "nothing runs while the turn is open")
+  T.expect_error("the second fails")
+  T.settle()
+  eq(
+    table.concat(seen, " "),
+    "part.added first third part.added",
+    "the event of the turn, then the functions, then the event of what they changed"
+  )
+end)
+
 test("a script can start more timers than Lua has stack slots, and the API still answers", function()
   fresh()
   -- Each timer used to hold its function in a slot of a stack with room
