@@ -19,6 +19,14 @@ Each command is in [Stretched and repeating clips](../reference/stretch.md).
 3. To move one marker by hand, put the cursor on the beat and type
    `:clip.warp move`.
 
+## A recording with clear hits
+
+1. Move the cursor to the clip, and type `:clip.warp onsets`. paw measures
+   the clip, and then puts a warp marker at each hit and tells you how many.
+2. To find more or fewer hits, press `<Space>.` and then `+` or `-`. Press
+   `<Esc>` to keep the result.
+3. Type `:clip.warp snap` to move each hit to the grid.
+
 ## A clip to a given length
 
 1. Make a time selection over the bars to fill.

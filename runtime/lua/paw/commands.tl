@@ -134,6 +134,7 @@ end
 local last: Adjustable
 local about: string -- what the command that runs says it worked on
 local running = 0 -- how many commands run inside each other
+local unadjustable = false -- the command that runs says that this run has no parameters
 
 M.define = command_registry.define
 M.owner = command_registry.owner
@@ -241,6 +242,7 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   local before: integer
   if running == 0 and spec.adjust then
     about = nil
+    unadjustable = false
     if not api.undo_pending() then
       before = api.undo_current()
     end
@@ -256,7 +258,7 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   if not ok then
     error(result, 0)
   end
-  if before and api.undo_pending() then
+  if before and api.undo_pending() and not unadjustable then
     last = {
       name = name,
       args = util.merge(c.args as {string: Arg}, {}) as Args,
@@ -442,6 +444,14 @@ end
 ---   paw.commands.about("48 notes")
 function M.about(text: string)
   about = text
+end
+
+--- A command that can be adjusted calls this from its handler when the form
+--- that runs has no parameters to change (`clip.warp` has them for `onsets`
+--- only). `<leader>.` does not open for this run.
+---   paw.commands.not_adjustable()
+function M.not_adjustable()
+  unadjustable = true
 end
 
 --- What the panel of `<leader>.` shows: the title, the parameters of the
