@@ -4,7 +4,7 @@ title: 'Audio clip view: see and move warp markers'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-11-23T16:17:00Z'
+updated_date: '2026-12-16T11:20:00Z'
 labels:
   - parity
   - size-S
@@ -32,8 +32,9 @@ ordinal: 658000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Test with real keys: gw puts a marker at the cursor, ]w goes to it, > moves it one grid step later, u undoes the move in one step
-- [ ] #2 Test: after :clip.warp onsets the onsets show in the view (golden screen)
+- [ ] #1 Test: after :clip.warp onsets the onsets show in the view (golden screen)
+- [ ] #2 R9, R10 of ADR 0188: the hand on a warp marker (i on it, motions move it), )w (w go to the next and previous marker, ~ in the hand trims or stretches, and = on a range of the audio clip view quantizes its slices with warp markers; one undo step each; tests with real keys
+- [ ] #3 Test with real keys: gw puts a marker at the cursor, )w goes to it, the hand (i on it, then l) moves it one grid step later, Esc keeps it, u undoes the move in one step
 <!-- AC:END -->
 
 ## Definition of Done

@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T07:54:00Z'
+updated_date: '2026-12-16T11:20:00Z'
 labels:
   - parity
   - size-M
@@ -16,7 +16,7 @@ labels:
   - agent:builder
 milestone: m-27
 dependencies:
-  - TASK-858
+  - TASK-862
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 parent_task_id: TASK-237
@@ -44,6 +44,9 @@ ordinal: 562000
 - [ ] #4 bench/ has an entry: the time of a key in the view on a clip of 10 minutes, with the spread (no speed assertion in a test)
 - [ ] #5 Test with real keys: S at the cursor splits the clip (as in the arrange view), \fi fades in to the cursor, + raises the gain of the part, and u undoes each in one step
 - [ ] #6 Design first, on the ticket before code: which surface draws the waveform (kernel scene, not a second Lua view), where the peaks come from (the cached summary, never a decode on the kernel thread), and the cost bound of a key. A new contract gets a proposed ADR
+- [ ] #7 Under ADR 0188 (C11, C12): slices come from the onsets of ADR 0186, kept for each file, with a foot field on Onset; silence from the peak summary; no second detector
+- [ ] #8 R13: the two-sided waveform (min and max per column about a centre line, linear, reverse-video lower eighths); z+ z- z= zoom the amplitude x1 to x64 and cut peaks show amber; paw.opt.waveform is bipolar or level; a test of the rendered cells
+- [ ] #9 R11: i holds the clip in the audio clip view, and the hidden sound shows dim
 <!-- AC:END -->
 
 ## Definition of Done
@@ -72,4 +75,8 @@ PO 2026-12-16 (m-27, first in order): core. Step 1 is the design; the builder re
 Design step started (no code until 95.3 lands).
 
 Design done (branch task-237.1, design doc in backlog/docs/designs; report .orchestrator/reports/TASK-237.1-design.md). Proposed ADR 0185: a kernel view 'audioclip' by the model of the roll; peaks from Session::playing_peaks; steps 1 open and see, 2 edit, 2b range, 3 hits and cost, 4 pixels. Build waits for 95.3 and for the owner's answers (shared time cursor, ] [, q, the gain parts, pixels in m-27). Ticket text: :clip.gain does not exist (the design adds it); Enter is clip.edit.
+
+Owner decision 2026-12-16: the audio clip view draws a bipolar waveform (positive and negative halves about a centre line, from min and max per column), as other DAWs do, not a one-sided level.
+
+ADR 0188 accepted 2026-12-16 (time grammar). It replaces decisions 2, 3, 6 and 7 of the proposed ADR 0185. The way out is zw, the cursor is a point, the motions are slices, phrases and finds (doc-1, doc-3).
 <!-- SECTION:NOTES:END -->

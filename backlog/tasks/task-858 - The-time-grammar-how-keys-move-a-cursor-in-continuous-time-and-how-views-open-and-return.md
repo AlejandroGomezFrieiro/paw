@@ -3,10 +3,10 @@ id: TASK-858
 title: >-
   The time grammar: how keys move a cursor in continuous time, and how views
   open and return
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T07:54:00Z'
-updated_date: '2026-12-16T08:40:00Z'
+updated_date: '2026-12-16T11:20:00Z'
 labels:
   - agent:builder
   - ux
@@ -48,4 +48,14 @@ Owner 2026-12-16, after the prototype of the audio clip view: the grammar needs 
 Owner: think of guitars, voices, pads, not only drums; soft and slow attacks, legato, breaths, sustained notes. Owner finds Ctrl-^ for return weird. Design agent spawned (Opus, xhigh).
 
 Report in: design doc-1 and spec doc-2 on branch task-858-time-grammar; proposed ADR 0188 (number clashes with the mute ADR of 238; renumber at acceptance). Compared with 858.1; a merged prototype with switches for the differences is being built.
+
+Owner 2026-12-16: not convinced by either, leans to B; wants precise movement and selection, and the mouse + snap operations of other DAWs done with the Vim grammar. Round 3 (B as base): inventory of mouse+snap operations, B checked against each, gaps fixed, prototype with B defaults and a clip-level song view.
+
+Owner decision 2026-12-16: follow the grid (the step follows the grid; grid units on tempo-locked material). One rule for each operation at the cursor: the cursor is a point, the drawn block covers one step from it, and S, marks, paste, edge moves act at the left edge of the block. Sent to round 3.
+
+Owner decision 2026-12-16: the audio clip view draws a bipolar waveform (positive and negative halves about a centre line, from min and max per column), as other DAWs do, not a one-sided level.
+
+Round 3 is done (5e22b5e, 2d2f1a2): doc-3 lists 40 mouse and snap operations (B alone: 16 exact, 13 in part, 11 not; round 3: 39 of 40), and adds targets as motions (f F t ; , with s e c), numbers on targets, typed places, the hand (i holds a clip at the point), the rule of the point, a fade curve, the two-sided waveform. ADR 0188 updated with the three owner decisions. Prototype republished (round 3, 16 tasks). Waits for the owner.
+
+ADR 0188 accepted 2026-12-16 with the owner's answers (as recommended: i holds the whole clip, i on a clip is not insert, one edge at a join with O, numbers on). ADR 0189 rejected. Build: TASK-862 (core), TASK-863 (targets and the hand), TASK-864 (fade curve), TASK-865 (curve editor), criteria added to TASK-237.1 and TASK-237.2.
 <!-- SECTION:NOTES:END -->
