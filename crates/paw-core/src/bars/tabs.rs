@@ -12,6 +12,7 @@ use paw_scene::cells::text_width;
 use super::command::Row;
 use super::status::{Line, SegmentError, StatusRow, StatusRowIn};
 
+
 /// The tab line as Lua describes it.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -102,11 +103,11 @@ mod tests {
 
     impl Row for Text {
         fn width(&self) -> i32 {
-            i32::try_from(self.cells.len()).unwrap_or(i32::MAX)
+            crate::cast::column(self.cells.len())
         }
 
         fn text(&mut self, x: i32, text: &str, _: &str) -> i32 {
-            for (at, ch) in (usize::try_from(x).unwrap_or(0)..).zip(text.chars()) {
+            for (at, ch) in (crate::cast::count(x)..).zip(text.chars()) {
                 if let Some(cell) = self.cells.get_mut(at) {
                     *cell = ch;
                 }

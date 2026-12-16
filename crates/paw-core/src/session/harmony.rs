@@ -82,13 +82,13 @@ impl Session {
     /// True when the reading agrees with the song, so that a reading of it
     /// does no work. `step` is the length of a window in beats.
     pub(crate) fn harmony_fresh(&self, step: f64) -> bool {
-        self.harmony.is_fresh(&song_of(&self.doc.project, self.engine.mirror.map.stacks(), step))
+        self.harmony.is_fresh(&song_of(&self.doc.project, self.engine.mirror.map().stacks(), step))
     }
 
     /// Bring the reading up to date with the song.
     pub(crate) fn harmony_update(&mut self, step: f64) {
         let Self { doc, engine, harmony, .. } = self;
-        let results = engine.mirror.map.stacks();
+        let results = engine.mirror.map().stacks();
         let song = song_of(&doc.project, results, step);
         let kinds = &doc.kinds.modifiers;
         harmony.update(&song, |part, clip| {

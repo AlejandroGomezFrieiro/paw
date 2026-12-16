@@ -392,7 +392,7 @@ pub fn sinc_lowpass(len: usize, cutoff: f64, beta: f64) -> Vec<f64> {
             } else {
                 (2.0 * PI64 * cutoff * x).sin() / (PI64 * x)
             };
-            sinc * kaiser(x / mid.max(1.0), beta)
+            sinc * paw_measure::kaiser(x / mid.max(1.0), beta)
         })
         .collect();
     let sum: f64 = taps.iter().sum();
@@ -400,25 +400,6 @@ pub fn sinc_lowpass(len: usize, cutoff: f64, beta: f64) -> Vec<f64> {
         *t /= sum;
     }
     taps
-}
-
-/// The Kaiser window at `x` in -1..1.
-fn kaiser(x: f64, beta: f64) -> f64 {
-    bessel_i0(beta * (1.0 - x * x).max(0.0).sqrt()) / bessel_i0(beta)
-}
-
-fn bessel_i0(x: f64) -> f64 {
-    let mut sum = 1.0;
-    let mut term = 1.0;
-    let half = x / 2.0;
-    for k in 1..50 {
-        term *= half / k as f64;
-        sum += term * term;
-        if term * term < 1e-20 * sum {
-            break;
-        }
-    }
-    sum
 }
 
 /// Polyphase interpolation by an integer factor: each input sample gives

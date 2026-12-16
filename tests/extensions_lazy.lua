@@ -146,8 +146,15 @@ test(
     paw.ext.load(root)
     local clip = paw.clip_kinds.add(paw.add_part({ name = "Film" }), "film", {})
     api.undo_checkpoint()
-    local saved = paw.inspect(api.clip_custom(clip.id).sound)
-    local path = T.scratch .. "/lazy/film.paw"
+    local function heard(sound)
+      local out = {}
+      for i, n in ipairs(sound.notes) do
+        out[i] = string.format("%s %g+%g v%d", n.pitch, n.start, n.length, n.velocity)
+      end
+      return sound.kind .. ": " .. table.concat(out, ", ")
+    end
+    local saved = heard(api.clip_custom(clip.id).sound)
+    local path = T.scratch .. "/lazy/film"
     api.project_save(path)
     paw.ext.unload("lazyfilm")
 
@@ -157,7 +164,7 @@ test(
     paw.flush()
     eq(paw.ext.loaded.lazyfilm and paw.ext.loaded.lazyfilm.loaded_by, "kind film", "the clip of its kind loaded it")
     local id = api.clip_list(api.part_list()[1])[1].id
-    eq(paw.inspect(api.clip_custom(id).sound), saved, "the clip plays what it saved")
+    eq(heard(api.clip_custom(id).sound), saved, "the clip plays what it saved")
     eq(api.undo_pending(), false, "opening is not an undo step")
   end
 )

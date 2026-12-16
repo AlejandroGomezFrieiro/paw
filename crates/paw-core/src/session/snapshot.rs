@@ -55,18 +55,6 @@ fn copy_full(to: &mut Fields, from: &Fields, key: &str) {
     }
 }
 
-/// The places of the send nodes of a part's graph, from 1, in the order of
-/// its nodes: a lane of a send names its send by this place.
-fn send_places(graph: &Value) -> HashMap<u64, usize> {
-    let nodes = graph.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    nodes
-        .iter()
-        .filter(|node| node.get("level").is_some_and(|level| !level.is_null()))
-        .filter_map(|node| node.get("id").and_then(Value::as_u64))
-        .zip(1..)
-        .collect()
-}
-
 /// The role of the head of a part's graph, `folder` for a part with no
 /// head, and the heads of the VCAs whose control wires go to its gain.
 fn head_role(graph: &Value) -> (Option<Value>, Vec<Value>) {
@@ -85,6 +73,13 @@ fn head_role(graph: &Value) -> (Option<Value>, Vec<Value>) {
 }
 
 impl Session {
+    /// The send nodes of the part `id`, in the order of its graph: a lane
+    /// of a send in a snapshot names its send by its place in this list,
+    /// from 1.
+    pub(super) fn send_nodes(&self, id: Id) -> Vec<Id> {
+        self.doc.project.part(id).map(|part| part.send_nodes().map(|(node, _)| node.get()).collect()).unwrap_or_default()
+    }
+
     /// The clip `id` as plain data (`Clip:snapshot`): what
     /// `paw.api.clip_add` takes, whether it is muted, its takes, and the
     /// notes and moves of a MIDI clip.
@@ -163,11 +158,11 @@ impl Session {
             devices.push(Value::Object(self.device_snapshot(device)?));
         }
         snap.insert("devices".into(), Value::Array(devices));
-        let clip_ids: Vec<Id> = self.clip_list_in(id, None)?.iter().map(|clip| clip.id).collect();
-        let cue_ids: Vec<Id> = self.cue_list(id)?.iter().map(|clip| clip.id).collect();
+        let clip_ids: Vec<Id> = self.doc.clips_in_order(id)?.iter().map(|clip| clip.id).collect();
+        let cue_ids: Vec<Id> = self.doc.project.part(id).map(|part| part.cues.iter().map(|clip| clip.id).collect()).unwrap_or_default();
         let clips = clip_ids.iter().chain(&cue_ids).map(|&clip| self.clip_snapshot(clip).map(Value::Object)).collect::<Result<_>>()?;
         snap.insert("clips".into(), Value::Array(clips));
-        let sends = send_places(&graph);
+        let sends: HashMap<Id, usize> = self.send_nodes(id).into_iter().zip(1..).collect();
         let mut lanes = Vec::new();
         for lane in self.lane_list(id)? {
             let lane = fields(&lane)?;

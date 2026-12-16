@@ -85,7 +85,7 @@ test(
 
 test("a project chosen in the dialog opens through the leave question", function()
   start()
-  local path = some_where() .. "/other.json"
+  local path = some_where() .. "/other"
   paw.project.save(path)
   paw.add_part({ name = "c" })
   paw.project.new()

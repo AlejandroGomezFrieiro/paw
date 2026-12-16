@@ -10,7 +10,7 @@ use chain_syntax::{
 };
 use serde_json::{Map, Value as Json};
 
-use super::values::{of_depth, of_json, of_number, switch};
+use super::values::{MACRO, of_depth, of_json, of_number, switch};
 use crate::model::DeviceInst;
 use crate::model::chain::{Branch, BuiltinSplit, Link, Node, Split, SplitKinds};
 
@@ -147,7 +147,7 @@ impl Printer<'_> {
             split.links.iter().filter(|link| link.source == source).map(|link| self.link(link)).collect()
         };
         let macros = split.macros.iter().map(|m| TextModulator {
-            kind: "macro".into(),
+            kind: MACRO.into(),
             id: Some(m.id.to_string()),
             name: Some(m.name.clone()),
             fields: vec![field("value", Value::Number(Number::with(m.value * 100.0, chain_syntax::Dimension::Percent)))],

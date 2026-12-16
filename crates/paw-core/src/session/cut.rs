@@ -15,6 +15,7 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use super::Session;
+use super::clips::{clip_of, clip_on_lane};
 use super::clip_time::{ClipTime, EPS, Moved};
 use crate::document::controls::owner_places;
 use super::snapshot::Fields;
@@ -183,8 +184,7 @@ impl Session {
     /// when the clip has nothing there. With `with_takes`, the snapshot
     /// holds the takes of the piece.
     pub(crate) fn clip_piece(&self, id: Id, span: (f64, f64), with_takes: bool, time: WindowTime) -> Result<Option<Fields>> {
-        let (part, _) = self.doc.project.find_clip(id).with_context(|| format!("no clip {id}"))?;
-        let clip = self.doc.project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let (part, clip) = clip_on_lane(&self.doc.project, id)?;
         self.piece(&self.cutting_of(clip, part)?, time, span, with_takes)
     }
 
@@ -214,7 +214,7 @@ impl Session {
         let ids: Vec<Id> = self.doc.clips_in_order(part)?.iter().map(|clip| clip.id).collect();
         for id in ids {
             let plan = {
-                let clip = self.doc.project.clip(id).with_context(|| format!("no clip {id}"))?;
+                let clip = clip_of(&self.doc.project, id)?;
                 let inside = clip.start < to - EPS && clip.start + clip.length > from + EPS && only.is_none_or(|only| only.contains(&id));
                 if !inside {
                     continue;

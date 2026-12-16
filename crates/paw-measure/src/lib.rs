@@ -20,7 +20,7 @@ mod tempo;
 #[cfg(test)]
 mod tests;
 
-pub use analysis::{Analysis, Analyzer, Band, FLOOR_DB, Run, Series, analyze};
+pub use analysis::{Analysis, Analyzer, Band, FLOOR_DB, Run, Series, analyze, kaiser};
 pub use levels::{FULL_SCALE, Levels};
 pub use onsets::{DEFAULT_SENSITIVITY, Onset, OnsetFinder};
 pub use tempo::{Tempo, TempoRange, estimate_tempo};

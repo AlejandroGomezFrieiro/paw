@@ -426,21 +426,25 @@ impl Drop for Writing {
 #[derive(Default)]
 struct Message(String);
 
+impl Message {
+    /// Put the text of `field`: the message first, each other field after
+    /// it as ` name=text`.
+    fn put(&mut self, field: &Field, text: &str) {
+        if field.name() == "message" {
+            self.0.insert_str(0, text);
+        } else {
+            let _ = write!(self.0, " {}={text}", field.name());
+        }
+    }
+}
+
 impl Visit for Message {
     fn record_str(&mut self, field: &Field, value: &str) {
-        if field.name() == "message" {
-            self.0.insert_str(0, value);
-        } else {
-            let _ = write!(self.0, " {}={value}", field.name());
-        }
+        self.put(field, value);
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        if field.name() == "message" {
-            self.0.insert_str(0, &format!("{value:?}"));
-        } else {
-            let _ = write!(self.0, " {}={value:?}", field.name());
-        }
+        self.put(field, &format!("{value:?}"));
     }
 }
 

@@ -1,6 +1,5 @@
-//! What several extensions need and the core does once: the levels of a
-//! sound file, writing one, finding a program. `api/system.rs` defines the
-//! `paw.api` functions with their documentation; the work is here.
+//! The sound files of `paw.api.sound_envelope` and `paw.api.sound_write`:
+//! the levels of a sound file, and writing one.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
@@ -94,22 +93,4 @@ pub(crate) fn sound_write(file: &OwnFile, opts: &Table, source: LuaValue) -> mlu
     }
     w.finish().map_err(|e| fail(format!("{path}: {e:#}")))?;
     Ok(samples / channels as usize)
-}
-
-/// `paw.api.which`: where a program is on `PATH`, like `command -v`.
-pub(crate) fn which(program: &str) -> Option<String> {
-    use std::os::unix::fs::PermissionsExt;
-    let runnable = |p: &Path| {
-        p.metadata()
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    };
-    if program.contains('/') {
-        return runnable(Path::new(program)).then(|| program.to_string());
-    }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(program))
-        .find(|p| runnable(p))
-        .map(|p| p.to_string_lossy().into_owned())
 }

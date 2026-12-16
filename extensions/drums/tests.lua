@@ -102,7 +102,7 @@ end)
 
 test("drums: the map is kept with the part in the project", function()
   local part = drum_part()
-  local path = T.scratch .. "/drums-map.json"
+  local path = T.scratch .. "/drums-map"
   paw.project.save(path)
   paw.project.load(path)
   local again = paw.parts()[1]
@@ -802,7 +802,7 @@ test("drums: drums.kit makes a drum part that plays the files", function()
   near(T.channel_peaks(info, 1.01, 1.09), 0.2, 0.01, "the one it did not know")
   eq(T.channel_peaks(info, 0.15, 0.45) < 0.001, true, "and nothing between")
 
-  local path = T.scratch .. "/drums-kit.json"
+  local path = T.scratch .. "/drums-kit"
   paw.project.save(path)
   paw.project.load(path)
   info = T.render({ bits = 16, ["end"] = 4, tail = 0 })

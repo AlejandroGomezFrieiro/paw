@@ -108,7 +108,7 @@ test("MIDI output: a part's port and channel are checked, saved and taken away w
   eq(t.midi_output.channel, nil, "undo takes a change of MIDI output back")
   paw.redo()
   eq(t.midi_output.channel, 10, "and redo brings it again")
-  local path = T.scratch .. "/midi_out.json"
+  local path = T.scratch .. "/midi_out"
   paw.project.save(path)
   paw.project.load(path)
   eq(paw.part("Hardware").midi_output.channel, 10, "saved and loaded")
@@ -124,6 +124,6 @@ test("MIDI output: a part's port and channel are checked, saved and taken away w
   eq(copy.midi_output, nil, "None takes it away")
   fresh()
   paw.add_part({ name = "Plain" })
-  paw.project.save(path)
-  eq(T.read_file(path):find("midi_output", 1, true), nil, "a project without it is written as before")
+  paw.project.save(path .. "-plain")
+  eq(T.folder_text(path .. "-plain"):find("midi-out", 1, true), nil, "a project without it is written as before")
 end)

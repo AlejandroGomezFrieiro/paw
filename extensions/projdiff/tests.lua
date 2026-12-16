@@ -31,9 +31,9 @@ local function start()
 end
 
 --- A project with a lead (a synth, a clip of three notes, a volume lane), a
---- bass, a tempo change and a mark, saved as `name`; returns its path.
---- With `folder`, `name` is a path, and the project is saved as a project
---- folder there.
+--- bass, a tempo change and a mark, written as the JSON copy `name`.json;
+--- returns its path. With `folder`, `name` is a path, and the project is
+--- saved as a project folder there.
 local function fixture(name, folder)
   fresh()
   local lead = paw.add_part({ name = "Lead" })
@@ -50,8 +50,8 @@ local function fixture(name, folder)
   paw.add_part({ name = "Drums" })
   paw.marks.add(8, { name = "Chorus" })
   api.undo_checkpoint()
-  local path = folder and name or (scratch .. "/" .. name .. ".json")
-  api.project_save(path)
+  if folder then api.project_save(name) end
+  local path = folder and name or T.json_copy(scratch .. "/" .. name .. ".json")
   assert(synth)
   return path
 end
@@ -84,18 +84,15 @@ local function has(text, part, what)
   if not text:find(part, 1, true) then error((what or "text") .. " lacks `" .. part .. "`:\n" .. text, 2) end
 end
 
-test(
-  "projdiff: a project file saved again is the same bytes, and the model writes it the way the merge does",
-  function()
-    load()
-    local path = fixture("stable")
-    local first = paw.fs.read(path)
-    api.project_save(path)
-    eq(paw.fs.read(path), first, "saved twice")
-    local doc = decode(path)
-    eq(api.project_file_text(doc), first, "decoded and written by the model")
-  end
-)
+test("projdiff: a JSON copy written again is the same bytes, and the model writes it the way the merge does", function()
+  load()
+  local path = fixture("stable")
+  local first = paw.fs.read(path)
+  T.json_copy(path)
+  eq(paw.fs.read(path), first, "written twice")
+  local doc = decode(path)
+  eq(api.project_file_text(doc), first, "decoded and written by the model")
+end)
 
 test(
   "projdiff: a diff names parts added, removed and renamed, devices, clips, notes, lanes, tempo and marks",
@@ -220,7 +217,7 @@ local function reopen(doc)
   local file = assert(io.open(path, "wb"))
   file:write(api.project_file_text(doc))
   file:close()
-  api.project_load(path)
+  api.project_recover(path)
   return path
 end
 
@@ -483,7 +480,7 @@ end)
 
 test("projdiff: :Pdiff compares with the saved file, an undo state and a snapshot, and folds", function()
   start()
-  local path = fixture("views")
+  local path = fixture(scratch .. "/views", true)
   api.project_load(path)
   local lead = paw.parts()[1]
   paw.cmd("Pdiff")
@@ -530,7 +527,8 @@ end)
 
 --- A song whose row Bridge places the subproject Bridge, whose part Inner
 --- places the subproject Verse; Keys of Bridge and Strings of Verse have a
---- clip of one note each. Saved as `name`; returns the path and the ids.
+--- clip of one note each. Written as the JSON copy `name`.json; returns the
+--- path and the ids.
 --- With `folder`, `name` is a path, and the project is saved as a project
 --- folder there.
 local function nested(name, folder)
@@ -559,14 +557,14 @@ local function nested(name, folder)
   api.clip_add(inner, { nest = verse, start = 0 })
   api.clip_add(row.id, { nest = bridge, start = 0 })
   api.undo_checkpoint()
-  local path = folder and name or (scratch .. "/" .. name .. ".json")
-  api.project_save(path)
+  if folder then api.project_save(name) end
+  local path = folder and name or T.json_copy(scratch .. "/" .. name .. ".json")
   return path, ids
 end
 
 test("projdiff: <Space>gd shows an edit inside a subproject under the subproject's name", function()
   start()
-  local path, ids = nested("nest-edit")
+  local path, ids = nested(scratch .. "/nest-edit", true)
   api.project_load(path)
   api.clip_add_notes(ids.keys_clip, { { pitch = 67, start = 2, length = 1 } })
   api.part_set(paw.nest.get(ids.bridge).master, { volume = -6 })
@@ -579,12 +577,12 @@ test("projdiff: <Space>gd shows an edit inside a subproject under the subproject
     text,
     table.concat({
       ('~ subproject %d "Bridge"'):format(ids.bridge),
-      "  ~ master",
-      "    ~ volume: 0 -> -6",
       ('  ~ part %d "Keys"'):format(ids.keys),
       ('    ~ clip %d "chords"'):format(ids.keys_clip),
       "      ~ notes +1",
       "        + note 2 G4 at 2, 1 long, velocity 100",
+      "  ~ master",
+      "    ~ volume: 0 -> -6",
     }, "\n"),
     "the edits, under Bridge, with its master part named so"
   )
@@ -629,7 +627,7 @@ end
 test("projdiff: Enter on a change inside a subproject goes inside it, with the cursor on the changed part", function()
   start()
   T.after(function() paw.scope.widen(true) end)
-  local path, ids = nested("nest-go")
+  local path, ids = nested(scratch .. "/nest-go", true)
   api.project_load(path)
   api.part_set(ids.keys, { volume = -6 })
   api.undo_checkpoint()
@@ -657,7 +655,7 @@ test(
       paw.ui.close()
       paw.scope.widen(true)
     end)
-    local path, ids = nested("nest-go-deep")
+    local path, ids = nested(scratch .. "/nest-go-deep", true)
     api.project_load(path)
     local row = paw.parts()[1]
     eq(row.name, "Bridge", "the song's row of the subproject")
@@ -692,7 +690,7 @@ test("projdiff: a quickfix entry of :Pdiff.qf goes inside the subproject of its 
     paw.qf.set({})
     paw.scope.widen(true)
   end)
-  local path, ids = nested("nest-qf")
+  local path, ids = nested(scratch .. "/nest-qf", true)
   api.project_load(path)
   -- Inner is the second part of Bridge: the window enters on the first.
   api.part_set(ids.inner, { volume = -6 })
@@ -731,9 +729,7 @@ test(
     local t = paw.add_part({ name = "Audio" })
     t:add_clip({ file = wav, start = 0, length = 2 })
     api.undo_checkpoint()
-    local path = dir .. "/song.json"
-    api.project_save(path)
-    eq(T.read_file(path):find('"media/tone.wav"', 1, true) ~= nil, true, "the file names its media relative to itself")
+    local path = api.project_save(dir .. "/song")
     api.project_load(path)
     paw.cmd("Pdiff")
     eq(

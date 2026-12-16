@@ -153,7 +153,7 @@ end)
 local function punched()
   fresh()
   paw.project.tempo = 120
-  paw.project.save(T.scratch .. "/preroll.json")
+  paw.project.save(T.scratch .. "/preroll")
   local mic = paw.add_part({ name = "mic" })
   mic.input, mic.armed = "1", true
   paw.cmd("punch", { "3", "4" })

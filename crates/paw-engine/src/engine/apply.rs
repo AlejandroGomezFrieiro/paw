@@ -29,7 +29,7 @@ use super::{Engine, PLAN_FADE_SECONDS};
 use super::click::Count;
 use super::clock_out::ClockOut;
 use super::device_rt::{DeviceRt, KeyBuf, OutBufs};
-use super::msg::{DeviceLoudness, Garbage, Msg};
+use super::msg::{DeviceLoudness, Msg};
 use super::schedule::Schedule;
 use super::part::{Swap, PartRt, release_held};
 
@@ -118,7 +118,7 @@ impl Engine {
             Msg::SetClockOut(ports) => self.set_clock_out(ports),
             Msg::SetMidiFilter(filter) => {
                 let old = std::mem::replace(&mut self.midi_filter, filter);
-                self.discard(Garbage::MidiFilter(old));
+                self.discard(old);
             }
             Msg::SetMonitor(monitor) => self.set_monitor(monitor),
             Msg::SetPreview(preview) => self.set_preview(preview),
@@ -127,9 +127,8 @@ impl Engine {
             Msg::SetQuality(quality) => self.quality = quality,
             Msg::SetStripMeter(mode) => self.strip_meter = mode,
             Msg::SetPool(pool) => {
-                if let Some(old) = self.set_pool(pool) {
-                    self.discard(Garbage::Pool(old));
-                }
+                let old = self.set_pool(pool);
+                self.discard_some(old);
             }
         }
     }
@@ -138,13 +137,9 @@ impl Engine {
 /// Parts, their mix and the order they are processed in.
 impl Engine {
     fn insert_part(&mut self, slot: PartSlot, part: Box<PartRt>) {
-        if let Some(entry) = self.parts.get_mut(slot.index()) {
-            if let Some(old) = entry.get_mut().replace(part) {
-                self.discard(Garbage::Part(old));
-            }
-        } else {
-            self.discard(Garbage::Part(part));
-        }
+        let entry = self.parts.get_mut(slot.index()).map(|entry| entry.get_mut());
+        let old = swap_in(entry, Some(part));
+        self.discard_some(old);
         // A new part hears no input: the one it replaced may have.
         if self.listening {
             self.note_listening();
@@ -152,13 +147,8 @@ impl Engine {
     }
 
     fn remove_part(&mut self, slot: PartSlot) {
-        if let Some(old) = self
-            .parts
-            .get_mut(slot.index())
-            .and_then(|t| t.get_mut().take())
-        {
-            self.discard(Garbage::Part(old));
-        }
+        let old = self.parts.get_mut(slot.index()).and_then(|t| t.get_mut().take());
+        self.discard_some(old);
         self.note_steps();
         if self.listening {
             self.note_listening();
@@ -167,9 +157,8 @@ impl Engine {
 
     fn set_schedule(&mut self, schedule: Box<Schedule>) {
         self.shared.latency.store(schedule.latency, Relaxed);
-        if let Some(old) = self.schedule.replace(schedule) {
-            self.discard(Garbage::Schedule(old));
-        }
+        let old = self.schedule.replace(schedule);
+        self.discard_some(old);
     }
 
     fn set_mix(&mut self, slot: PartSlot, gain: f32, pan: f32, mute: bool, quiet: bool, mono: bool) {
@@ -188,13 +177,8 @@ impl Engine {
     }
 
     fn set_local_time(&mut self, part: PartSlot, time: Option<Box<crate::LocalTime>>) {
-        let old = match self.part_mut(part) {
-            Some(t) => std::mem::replace(&mut t.local, time),
-            None => time,
-        };
-        if let Some(old) = old {
-            self.discard(Garbage::LocalTime(old));
-        }
+        let old = swap_in(self.part_mut(part).map(|t| &mut t.local), time);
+        self.discard_some(old);
     }
 
     /// A new plan for a processor. One of the same shape goes on from the
@@ -205,7 +189,7 @@ impl Engine {
         let fade = ((self.sample_rate * PLAN_FADE_SECONDS) as u32).max(1);
         let playing = self.playing;
         let Some(t) = self.parts.get_mut(slot.index()).and_then(|t| t.get_mut().as_deref_mut()) else {
-            self.discard(Garbage::Plan(plan));
+            self.discard(plan);
             return;
         };
         let mut freed = [t.spent.take(), None];
@@ -227,7 +211,7 @@ impl Engine {
             t.swap = Swap::Steady;
         }
         for old in freed.into_iter().flatten() {
-            self.discard(Garbage::Plan(old));
+            self.discard(old);
         }
     }
 }
@@ -264,15 +248,13 @@ impl Engine {
                 flagged: false,
                 loudness: loudness.0,
             }) {
-                self.discard(Garbage::Device(old.device));
-                self.discard(Garbage::Loudness(DeviceLoudness(old.loudness)));
-                if let Some(host) = old.host {
-                    self.discard(Garbage::Host(host));
-                }
+                self.discard(old.device);
+                self.discard(old.loudness);
+                self.discard_some(old.host);
             }
         } else {
-            self.discard(Garbage::Device(device));
-            self.discard(Garbage::Loudness(loudness));
+            self.discard(device);
+            self.discard(loudness.0);
         }
     }
 
@@ -283,20 +265,12 @@ impl Engine {
             .get_mut(slot.index())
             .and_then(|d| d.get_mut().take())
         {
-            self.discard(Garbage::Device(old.device));
-            self.discard(Garbage::Loudness(DeviceLoudness(old.loudness)));
-            if let Some(host) = old.host {
-                self.discard(Garbage::Host(host));
-            }
-            if let Some(key) = old.key {
-                self.discard(Garbage::Key(key));
-            }
-            if let Some(outs) = old.outs {
-                self.discard(Garbage::Outs(outs));
-            }
-            if let Some(mods) = old.mods {
-                self.discard(Garbage::ModTargets(mods));
-            }
+            self.discard(old.device);
+            self.discard(old.loudness);
+            self.discard_some(old.host);
+            self.discard_some(old.key);
+            self.discard_some(old.outs);
+            self.discard_some(old.mods);
         }
     }
 
@@ -304,47 +278,26 @@ impl Engine {
     /// that no link moves any more goes back to its base value, and one
     /// that stays keeps the base that the audio thread has.
     fn set_mod_targets(&mut self, device: DeviceSlot, targets: Option<Box<[ModTarget]>>) {
-        let Some(slot) = self.device_mut(device) else {
-            if let Some(targets) = targets {
-                self.discard(Garbage::ModTargets(targets));
-            }
-            return;
+        let old = match self.device_mut(device) {
+            Some(slot) => slot.take_mods(targets),
+            None => targets,
         };
-        let old = slot.take_mods(targets);
-        if let Some(old) = old {
-            self.discard(Garbage::ModTargets(old));
-        }
+        self.discard_some(old);
     }
 
     fn set_key(&mut self, device: DeviceSlot, key: Option<Box<KeyBuf>>) {
-        let old = match self.device_mut(device) {
-            Some(slot) => std::mem::replace(&mut slot.key, key),
-            None => key,
-        };
-        if let Some(old) = old {
-            self.discard(Garbage::Key(old));
-        }
+        let old = swap_in(self.device_mut(device).map(|slot| &mut slot.key), key);
+        self.discard_some(old);
     }
 
     fn set_outputs(&mut self, device: DeviceSlot, outs: Option<Box<OutBufs>>) {
-        let old = match self.device_mut(device) {
-            Some(slot) => std::mem::replace(&mut slot.outs, outs),
-            None => outs,
-        };
-        if let Some(old) = old {
-            self.discard(Garbage::Outs(old));
-        }
+        let old = swap_in(self.device_mut(device).map(|slot| &mut slot.outs), outs);
+        self.discard_some(old);
     }
 
     fn set_host(&mut self, device: DeviceSlot, path: Box<HostPath>) {
-        match self.device_mut(device) {
-            Some(slot) => {
-                if let Some(old) = slot.host.replace(path) {
-                    self.discard(Garbage::Host(old));
-                }
-            }
-            None => self.discard(Garbage::Host(path)),
-        }
+        let old = swap_in(self.device_mut(device).map(|slot| &mut slot.host), Some(path));
+        self.discard_some(old);
     }
 
     fn set_device_latency(&mut self, device: DeviceSlot, frames: u32) {
@@ -370,16 +323,12 @@ impl Engine {
 /// What parts play: their clips, lanes and launcher slots.
 impl Engine {
     fn set_clips(&mut self, part: PartSlot, clips: Box<ClipSet>) {
-        match self.part_mut(part) {
-            Some(t) => {
-                let old = std::mem::replace(&mut t.clips, clips);
-                // Notes that were sounding may no longer have a note-off.
-                t.flush = true;
-                t.chase = true;
-                self.discard(Garbage::Clips(old));
-            }
-            None => self.discard(Garbage::Clips(clips)),
+        let mut t = self.part_mut(part);
+        if let Some(t) = &mut t {
+            t.restart_notes();
         }
+        let old = swap_in(t.map(|t| &mut t.clips), clips);
+        self.discard(old);
     }
 
     fn edit_clips(&mut self, part: PartSlot, mut edit: Box<PieceEdit>) {
@@ -387,23 +336,19 @@ impl Engine {
             // The main thread keeps count of the room there is, so
             // an edit always fits.
             if t.clips.edit(&mut edit) {
-                // Notes that were sounding may no longer have a note-off.
-                t.flush = true;
-                t.chase = true;
+                t.restart_notes();
             }
         }
-        self.discard(Garbage::PieceEdit(edit));
+        self.discard(edit);
     }
 
     fn set_automation(&mut self, part: PartSlot, automation: Box<Automation>) {
-        match self.part_mut(part) {
-            Some(t) => {
-                let old = std::mem::replace(&mut t.automation, automation);
-                t.plan.release_macros();
-                self.discard(Garbage::Automation(old));
-            }
-            None => self.discard(Garbage::Automation(automation)),
+        let mut t = self.part_mut(part);
+        if let Some(t) = &mut t {
+            t.plan.release_macros();
         }
+        let old = swap_in(t.map(|t| &mut t.automation), automation);
+        self.discard(old);
         self.note_steps();
     }
 
@@ -428,17 +373,17 @@ impl Engine {
     }
 
     fn set_slots(&mut self, part: PartSlot, slots: Box<Slots>) {
-        match self.part_mut(part) {
+        let old = match self.part_mut(part) {
             Some(t) => {
                 let old = t.launcher.set_slots(slots);
                 if !t.launcher.follows_arrangement() {
-                    t.flush = true;
-                    t.chase = true;
+                    t.restart_notes();
                 }
-                self.discard(Garbage::Slots(old));
+                old
             }
-            None => self.discard(Garbage::Slots(slots)),
-        }
+            None => slots,
+        };
+        self.discard(old);
     }
 
     // The box is the message's: it goes back to be freed whole, not here.
@@ -459,7 +404,7 @@ impl Engine {
             }
             self.map = Some(map);
         }
-        self.discard(Garbage::Launches(launches));
+        self.discard(launches);
     }
 }
 
@@ -469,9 +414,8 @@ impl Engine {
         // The frames played so far count in the old map's time: the new
         // one counts from the beat the song is on.
         self.head.put(self.head.beat());
-        if let Some(old) = self.map.replace(map) {
-            self.discard(Garbage::TempoMap(old));
-        }
+        let old = self.map.replace(map);
+        self.discard_some(old);
     }
 
     fn set_tempo(&mut self, tempo: f64) {
@@ -571,7 +515,7 @@ impl Engine {
     fn set_take(&mut self, take: Option<Box<Take>>) {
         if let Some(old) = std::mem::replace(&mut self.take, take) {
             old.shared.close(self.head.beat());
-            self.discard(Garbage::Take(old));
+            self.discard(old);
         }
     }
 
@@ -610,9 +554,8 @@ impl Engine {
     }
 
     fn set_midi_out(&mut self, out: Option<Box<Producer<MidiOut>>>) {
-        if let Some(old) = std::mem::replace(&mut self.midi_out, out) {
-            self.discard(Garbage::MidiOut(old));
-        }
+        let old = std::mem::replace(&mut self.midi_out, out);
+        self.discard_some(old);
     }
 
     /// Other ports get the clock: the ports that ran are told to stop,
@@ -632,16 +575,14 @@ impl Engine {
     }
 
     fn set_monitor(&mut self, monitor: Option<Box<Producer<f32>>>) {
-        if let Some(old) = std::mem::replace(&mut self.monitor, monitor) {
-            self.discard(Garbage::Monitor(old));
-        }
+        let old = std::mem::replace(&mut self.monitor, monitor);
+        self.discard_some(old);
     }
 
     fn set_preview(&mut self, preview: Option<Box<Preview>>) {
         let old = std::mem::replace(&mut self.preview, preview);
-        if let Some(gone) = std::mem::replace(&mut self.preview_leaving, old) {
-            self.discard(Garbage::Preview(gone));
-        }
+        let gone = std::mem::replace(&mut self.preview_leaving, old);
+        self.discard_some(gone);
     }
 
     fn set_preview_gain(&mut self, gain: f32) {
@@ -658,5 +599,14 @@ impl Engine {
         {
             t.live.push(event);
         }
+    }
+}
+
+/// Put `new` in `place` and give back what was there, or give `new` back
+/// when there is no place for it: either way the caller discards the result.
+fn swap_in<T>(place: Option<&mut T>, new: T) -> T {
+    match place {
+        Some(place) => std::mem::replace(place, new),
+        None => new,
     }
 }

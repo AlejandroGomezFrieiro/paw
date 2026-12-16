@@ -457,53 +457,21 @@ pub(crate) fn list_apart(
     path: &Path,
     here: impl FnOnce() -> anyhow::Result<Vec<Found>>,
 ) -> anyhow::Result<Vec<Found>> {
-    use std::io::Read;
     use std::os::unix::process::ExitStatusExt;
     let Some(argv) = sandbox::host_command() else {
         return here();
     };
     // The helper's command ends in `plugin-host`; its neighbour lists a file.
-    let mut child = std::process::Command::new(&argv[0])
-        .arg("plugin-scan")
-        .arg(format)
-        .arg(path)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()?;
-    let mut out = child.stdout.take().expect("piped");
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = out.read_to_string(&mut text);
-        text
-    });
-    let started = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if started.elapsed() > LIST_LIMIT {
-            let _ = child.kill();
-            let _ = child.wait();
-            anyhow::bail!(
-                "it did not answer for {} seconds while it was looked into",
-                LIST_LIMIT.as_secs()
-            );
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
-    let text = reader.join().unwrap_or_default();
-    // The answer is the last line: plugins print what they like before it.
-    let answer = text
-        .lines()
-        .rev()
-        .find_map(|line| serde_json::from_str::<Result<Vec<Found>, String>>(line).ok());
-    match answer {
+    let mut command = std::process::Command::new(&argv[0]);
+    command.arg("plugin-scan").arg(format).arg(path);
+    let answer = paw_engine::helper::ask(&mut command, LIST_LIMIT)
+        .map_err(|err| anyhow::anyhow!("{err} while it was looked into"))?;
+    match answer.last::<Result<Vec<Found>, String>>() {
         Some(Ok(found)) => Ok(found),
         Some(Err(why)) => anyhow::bail!("{why}"),
-        None => match status.signal() {
+        None => match answer.status.signal() {
             Some(signal) => anyhow::bail!("it crashed while it was looked into (signal {signal})"),
-            None => anyhow::bail!("looking into it failed ({status})"),
+            None => anyhow::bail!("looking into it failed ({})", answer.status),
         },
     }
 }
@@ -524,15 +492,11 @@ pub fn scan_main(args: &[String], dirs: &PluginDirs) -> i32 {
     0
 }
 
-/// A file's modification time (seconds since the epoch) and size, or zeros.
+/// A file's modification time (seconds since the epoch) and size, as the
+/// list of plugins keeps them, or zeros.
 fn stamp(path: &Path) -> (u64, u64) {
-    let meta = std::fs::metadata(path).ok();
-    let modified = meta
-        .as_ref()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs());
-    (modified, meta.map_or(0, |m| m.len()))
+    let stamp = paw_engine::helper::FileStamp::of(path).unwrap_or_default();
+    (stamp.modified.as_secs(), stamp.len)
 }
 
 /// Seconds since the epoch at which a file was last modified, or 0.
@@ -620,30 +584,38 @@ impl HeldNotes {
     }
 }
 
-/// Put a block of side-chain into a plugin's side-chain channels (a mono
-/// one gets both sides at half level each), or silence them once when it is
-/// taken away. `held` says whether they hold one now; the answer is whether
-/// they do afterwards.
+/// Put the first `n` frames of a stereo pair into a plugin's channels: a
+/// mono one gets both sides at half level each. The answer is whether
+/// there was a channel to take it.
+pub(crate) fn put_pair<C: AsMut<[f32]>>(channels: &mut [C], [l, r]: [&[f32]; 2], n: usize) -> bool {
+    match channels {
+        [] => false,
+        [mono] => {
+            for (m, (l, r)) in mono.as_mut()[..n].iter_mut().zip(l.iter().zip(r)) {
+                *m = (l + r) * 0.5;
+            }
+            true
+        }
+        [left, right, ..] => {
+            left.as_mut()[..n].copy_from_slice(&l[..n]);
+            right.as_mut()[..n].copy_from_slice(&r[..n]);
+            true
+        }
+    }
+}
+
+/// Put a block of side-chain into a plugin's side-chain channels, as
+/// [`put_pair`] does, or silence them once when it is taken away. `held`
+/// says whether they hold one now; the answer is whether they do afterwards.
 pub(crate) fn put_key<C: AsMut<[f32]>>(
     channels: &mut [C],
     key: Option<[&[f32]; 2]>,
     held: bool,
     n: usize,
 ) -> bool {
-    match (key, channels) {
-        (_, []) => false,
-        (Some([l, r]), [mono]) => {
-            for (m, (l, r)) in mono.as_mut()[..n].iter_mut().zip(l.iter().zip(r)) {
-                *m = (l + r) * 0.5;
-            }
-            true
-        }
-        (Some([l, r]), [left, right, ..]) => {
-            left.as_mut()[..n].copy_from_slice(&l[..n]);
-            right.as_mut()[..n].copy_from_slice(&r[..n]);
-            true
-        }
-        (None, channels) => {
+    match key {
+        Some(pair) => put_pair(channels, pair, n),
+        None => {
             if held {
                 for ch in channels {
                     ch.as_mut().fill(0.0);

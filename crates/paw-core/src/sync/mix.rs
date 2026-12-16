@@ -57,7 +57,7 @@ impl Domain for Mix {
         let mut held: Vec<Id> =
             turn.map.played.iter().filter(|(_, played)| **played == Played::Held).map(|(id, _)| *id).collect();
         held.sort_unstable();
-        let audible = turn.asked.audible.cloned();
+        let audible = turn.asked.audible.clone();
         let same = self
             .seen
             .as_ref()

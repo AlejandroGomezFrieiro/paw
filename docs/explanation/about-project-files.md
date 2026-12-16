@@ -132,11 +132,12 @@ would need two sets of rules, e.g., which form a command writes, where the
 media goes and what version control sees. One form gives one set of rules.
 
 paw still writes a project in one JSON file for its own work, i.e., for the
-safety copies, the states of the undo history, and the snapshots that
-`extensions/projdiff` keeps. Such files are fast to write in
-one piece, and no person edits them. `:w song.json` therefore saves the
-folder `song` and tells you so. A project that an earlier version of paw
-saved in one file opens, and `:w` saves it as a folder beside the file.
+safety copies, the checkpoints, the states of the undo history, and the
+snapshots that `extensions/projdiff` keeps. Such files are fast to write in
+one piece, and no person edits them. paw doesn't open or save a project of
+yours in one file, so `:w song.json` saves the folder `song` and tells you
+so. A project that an earlier version of paw saved in one file opens as a
+copy through `paw.api.project_recover`, and `:w` then saves it as a folder.
 
 ## Safety copies
 

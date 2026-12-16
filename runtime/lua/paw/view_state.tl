@@ -25,6 +25,7 @@
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local events = require("paw.events")
 local reads = require("paw.reads")
 local type types = require("paw.types")
 
@@ -328,13 +329,6 @@ function M.row_serial(window: integer): integer
   return serials[window]
 end
 
---- Forget the row maps of the window `window`, which closed
---- (`paw.api.row_map_forget`).
-function M.forget_row_map(window: integer)
-  api.row_map_forget(window)
-  maps[window], serials[window] = nil, nil
-end
-
 --- Show the subproject `nest` in place under the return row `row`, or
 --- close the row (`nest` nil; `paw.api.in_place_set`).
 function M.set_in_place(row: integer, nest: integer)
@@ -413,5 +407,17 @@ function M.set_mode(now: types.Mode)
   wrote(api.mode_set(now))
   mode = now
 end
+
+local record WinEvent
+  win: integer
+end
+local win_closed: events.Event<WinEvent> = events.event("win.closed")
+--- A window closed for good: the kernel forgets each state that it kept of
+--- the window (`paw.api.window_closed`), and the copy forgets its row maps
+--- and its state of the piano roll.
+events.on(
+  win_closed,
+  function(e: WinEvent) api.window_closed(e.win); maps[e.win], serials[e.win], rolls[e.win] = nil, nil, nil end
+)
 
 return M

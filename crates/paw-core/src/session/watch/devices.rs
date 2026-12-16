@@ -51,6 +51,8 @@ struct Gone {
     name: String,
     /// When to look for it next, on the schedule clock.
     next_try: ScheduleTime,
+    /// Why the last try to open it again failed, as the user was told.
+    told: Option<String>,
 }
 
 /// The audio device that went away and is waited for (`engine_get().lost`).
@@ -110,13 +112,24 @@ impl Watch {
     /// The device of `info` went away at `now`: wait for it, to open it
     /// again with `wanted`. Gives whether paw goes back to it by itself.
     pub(in crate::session) fn device_lost(&mut self, info: &StreamInfo, wanted: BackendOptions, now: ScheduleTime) -> bool {
-        self.gone = Some(Gone { wanted, name: device_name(info), next_try: now + self.period });
+        self.gone = Some(Gone { wanted, name: device_name(info), next_try: now + self.period, told: None });
         self.auto
     }
 
     /// The name of the device that went, when one went.
     pub(in crate::session) fn gone_name(&self) -> Option<&str> {
         self.gone.as_ref().map(|gone| gone.name.as_str())
+    }
+
+    /// Whether the user is to hear `why`, the reason a try of the device
+    /// that went failed: once for each reason, not at each try.
+    pub(in crate::session) fn is_news(&mut self, why: &str) -> bool {
+        let Some(gone) = self.gone.as_mut() else { return false };
+        if gone.told.as_deref() == Some(why) {
+            return false;
+        }
+        gone.told = Some(why.to_owned());
+        true
     }
 
     /// Whether the device that went is tried again by itself at `now`.
@@ -275,5 +288,18 @@ mod tests {
         assert!(watch.retry_due(later), "the period is at least 10 ms, and the try moves nearer");
         watch.set(Some(false), None, ScheduleTime::ZERO);
         assert!(!watch.retry_due(later), "without auto no try is due");
+    }
+
+    /// The user hears each reason that a try of the device that went failed
+    /// once, not at each try, and again after the device is lost again.
+    #[test]
+    fn the_reason_of_a_failed_try_is_news_once() {
+        let mut watch = Watch::default();
+        assert!(!watch.is_news("busy"), "no device went: nothing to tell");
+        watch.device_lost(&info("card", "mic"), BackendOptions::default(), ScheduleTime::ZERO);
+        let told: Vec<bool> = ["busy", "busy", "gone", "busy"].into_iter().map(|why| watch.is_news(why)).collect();
+        assert_eq!(told, [true, false, true, true], "each new reason is told");
+        watch.device_lost(&info("card", "mic"), BackendOptions::default(), ScheduleTime::ZERO);
+        assert!(watch.is_news("busy"), "a device lost again starts again");
     }
 }

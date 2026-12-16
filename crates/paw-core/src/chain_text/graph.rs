@@ -10,13 +10,13 @@
 
 use anyhow::{Context as _, Result};
 use chain_syntax::{
-    Arrow, Body, Content, Context, Dimension, Document, End, Field, GraphNode, Header, Item, Lane, Node as TextNode, Number, Outside,
+    Arrow, Body, Context, Dimension, Document, End, Field, GraphNode, Header, Item, Lane, Node as TextNode, Number, Outside,
     OutsideEnd, Reference, Role as TextRole, Schema, Severity, Value, VERSION, VERSION_1, Wire as TextWire,
 };
 use serde::Serialize;
 
 use super::print::{self, field};
-use super::values::switch;
+use super::values::{is_on, switch};
 use super::producers::{self as producer_text, Producers};
 use super::lane_strips::{self as strip_text, LaneStrips};
 use super::lane_wires::{self, Asked as LaneAsked};
@@ -207,7 +207,7 @@ impl Printer<'_> {
             Role::Vca => Body::default(),
             _ => print::document(&part.name, part.chain().map(|chain| &chain.root), part.devices(), self.schema, self.kinds).root,
         };
-        each_node(&mut inserts, &mut |node| self.device_fields(node));
+        racks::each_node(&mut inserts, &mut |node| self.device_fields(node));
         if let Some(chain) = part.chain() {
             racks::print(&mut inserts, chain, &self.project.racks, self.schema, self.kinds);
         }
@@ -551,8 +551,8 @@ impl Reader<'_> {
             match (field.key.as_str(), &field.value) {
                 ("gain", Value::Number(number)) => fields.gain = number.value,
                 ("pan", Value::Number(number)) => fields.pan = number.value,
-                ("mute", Value::Text(word)) => fields.mute = word == "on",
-                ("solo", Value::Text(word)) => fields.solo = word == "on",
+                ("mute", value @ Value::Text(_)) => fields.mute = is_on(value),
+                ("solo", value @ Value::Text(_)) => fields.solo = is_on(value),
                 ("automation", Value::Text(word)) => match serde_json::from_value(serde_json::Value::String(word.clone())) {
                     Ok(mode) => fields.automation = mode,
                     Err(_) => self.error(field.span.0.line, format!("no automation mode `{word}`")),
@@ -653,18 +653,6 @@ impl Reader<'_> {
     }
 }
 
-/// Call `f` on each node of `body`, and on the nodes inside each split.
-fn each_node(body: &mut Body, f: &mut dyn FnMut(&mut TextNode)) {
-    let nodes: Vec<&mut TextNode> = match &mut body.content {
-        Content::Nodes(nodes) => nodes.iter_mut().collect(),
-        Content::Branches(branches) => branches.iter_mut().flat_map(|branch| branch.nodes.iter_mut()).collect(),
-    };
-    for node in nodes {
-        f(node);
-        each_node(&mut node.body, f);
-    }
-}
-
 /// The fields of the devices of a part graph that are not parameters, as
 /// `DEVICE_FIELDS` names them.
 const DEVICE_FIELDS: [&str; 4] = ["bypass", "offline", "key", "key_pre"];
@@ -679,7 +667,7 @@ fn pair_of(key: &str) -> Option<u32> {
 /// `inserts`, and give them with the device and the line.
 fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) -> (Vec<DeviceFields>, Vec<LineError>) {
     let (mut asked, mut errors) = (Vec::new(), Vec::new());
-    each_node(inserts, &mut |node| {
+    racks::each_node(inserts, &mut |node| {
         let line = node.trivia.span.line;
         let (taken, kept): (Vec<Field>, Vec<Field>) = std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()) || pair_of(&field.key).is_some());
         node.fields = kept;
@@ -694,7 +682,7 @@ fn take_device_fields(inserts: &mut Body, paths: &PartPaths, project: &Project) 
         }
         let mut fields = DeviceFields { device, line, bypass: false, offline: false, key: None, tap: None, key_pre: false, outputs: Default::default() };
         for field in taken {
-            let on = matches!(&field.value, Value::Text(word) if word == "on");
+            let on = is_on(&field.value);
             match (field.key.as_str(), &field.value) {
                 ("bypass", _) => fields.bypass = on,
                 ("offline", _) => fields.offline = on,
@@ -745,12 +733,12 @@ pub(crate) fn head_inserts(document: &Document, schema: &Schema) -> (Document, V
     let head = document.graph_nodes().find(|node| matches!(node.role, TextRole::Strip | TextRole::Bus | TextRole::Master));
     let mut root = head.map(|node| node.inserts.clone()).unwrap_or_default();
     let mut switches = Vec::new();
-    each_node(&mut root, &mut |node| {
+    racks::each_node(&mut root, &mut |node| {
         let (taken, kept): (Vec<Field>, Vec<Field>) =
             std::mem::take(&mut node.fields).into_iter().partition(|field| DEVICE_FIELDS.contains(&field.key.as_str()) || pair_of(&field.key).is_some());
         node.fields = kept;
         if schema.split(&node.kind).is_none() {
-            let on = |key: &str| taken.iter().any(|field| field.key == key && matches!(&field.value, Value::Text(word) if word == "on"));
+            let on = |key: &str| taken.iter().any(|field| field.key == key && is_on(&field.value));
             switches.push(DeviceSwitches { bypass: on("bypass"), offline: on("offline") });
         }
     });
@@ -772,7 +760,7 @@ fn send_fields(fields: &[Field]) -> (f64, bool) {
     for field in fields {
         match (field.key.as_str(), &field.value) {
             ("level", Value::Number(number)) => out.0 = number.value,
-            ("pre", Value::Text(word)) => out.1 = word == "on",
+            ("pre", value @ Value::Text(_)) => out.1 = is_on(value),
             _ => {}
         }
     }

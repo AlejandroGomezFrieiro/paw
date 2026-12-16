@@ -1,6 +1,7 @@
 //! Stretched, warped, shifted and looped clips: the fields that set them,
-//! warp markers, the versions of files made for them (`stretched.rs`) put
-//! in place as they are started, and their waveforms.
+//! the versions of files made for them (`stretched.rs`) put in place as
+//! they are started, the decodes of long files, and their waveforms. The
+//! warp markers are in `clips/warp.rs`.
 //!
 //! A clip's `stretch` is the ratio it plays its file at, whatever its
 //! timebase: a clip in [`Timebase::Stretch`] has it set again whenever the
@@ -15,18 +16,18 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
+#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
-use std::cell::RefCell;
+use crate::session::deadline::Deadline;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
 use crate::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_warp};
 use super::{Change as _, ClipKind, Session};
-use crate::model::{Clip, ClipContent, Id, Project, Timebase, WarpMarker};
+use crate::model::{Clip, ClipContent, Id, Project, Timebase};
 use crate::peaks::{self, Span};
 use crate::sync::{Ask, PlayedKey};
 use crate::bake::Freshness;
@@ -34,8 +35,8 @@ use crate::bake::scheduler::{Busy, Gate, Priority, Status};
 use crate::clock::Agenda;
 use crate::doorbell::Woken;
 use crate::jobs::Handle;
-use crate::events::{BakeProgress, KernelEvent as E, ModelEvent};
-use crate::stretched::{Key, SETTLE, ViewRange};
+use crate::events::{BakeProgress, KernelEvent as E};
+use crate::stretched::{Key, SETTLE};
 use crate::warp;
 
 mod bakes;
@@ -44,26 +45,6 @@ mod waveform;
 pub(crate) use bakes::{BakeRow, state_name};
 use bakes::{rank, wanted};
 use waveform::{Played, merge};
-
-/// One delivery of events to the handlers of Lua (`deliver` in
-/// runtime/lua/paw/init.lua, from the end of a turn, `paw.flush` or a
-/// handler), for as long as it lives: each exit ends it, also a panic.
-pub(crate) struct Delivery<'a>(&'a RefCell<Session>);
-
-impl<'a> Delivery<'a> {
-    pub(crate) fn begin(session: &'a RefCell<Session>) -> Self {
-        session.borrow_mut().delivery_begins();
-        Self(session)
-    }
-}
-
-impl Drop for Delivery<'_> {
-    fn drop(&mut self) {
-        if let Ok(mut session) = self.0.try_borrow_mut() {
-            session.delivery_ends();
-        }
-    }
-}
 
 /// The refusal of an audio-only field (`what` is `have ...`) on a clip that
 /// has no audio sound: for a custom clip, it says what the clip has.
@@ -91,10 +72,7 @@ const UNDO_PINS: usize = 8;
 impl Session {
     /// Make a change of how clip `id` plays ([`ClipChange::is_playing`]).
     pub(super) fn set_playing(&mut self, id: Id, change: ClipChange) -> Result<()> {
-        let clip = self
-            .doc.project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?
+        let clip = super::clips::clip_of(&self.doc.project, id)?
             .clone();
         let audio = matches!(clip.playable(), Some(ClipContent::Audio { .. }));
         let key = change.key();
@@ -173,173 +151,6 @@ impl Session {
         })
     }
 
-    /// Note on a clip's description that its version is still being made
-    /// (and plays a rough `preview` until its bake starts), and where its
-    /// warp markers are, as beats of the song.
-    pub(super) fn note_stretching(&self, clip: &Clip, view: &mut super::ClipView<'_>) {
-        let map = self.doc.project.tempo_map();
-        let key = Key::of(clip, self.engine.handle.sample_rate as u32, map, &self.sounds.sources);
-        if let Some(key) = key.as_ref() {
-            // A file with no hash in the bakes yet waits for it, as a bake
-            // waits to start: also when the hash came this turn, and the
-            // next poll of the bakes asks for the bake.
-            let status = match self.sounds.audio.renders.status(key) {
-                Status::Unknown if self.sounds.audio.upkeep.unhashed.contains(&key.file) => Status::Waiting,
-                status => status,
-            };
-            if matches!(status, Status::Waiting | Status::Held | Status::Running) {
-                // Played as far as it is made: how far that is.
-                view.stretching = Some(true);
-                view.made = Some(self.sounds.audio.renders.progress(key));
-            }
-            if matches!(status, Status::Waiting | Status::Held) {
-                view.preview = Some(true);
-            }
-            if status != Status::Ready && self.sounds.audio.upkeep.stale.contains(key) {
-                view.stale = Some(true);
-            }
-        }
-        if warp::is_bent(clip, map) {
-            view.bent = Some(true);
-        }
-        if clip.formants {
-            view.formants = Some(true);
-        }
-        if !clip.warp.is_empty() {
-            view.warp = Some(
-                clip.warp
-                    .iter()
-                    .map(|m| super::WarpView {
-                        source: m.source,
-                        target: m.target,
-                        beat: warp::beat_of(clip, map, m.source),
-                    })
-                    .collect(),
-            );
-        }
-    }
-
-    /// Put a warp marker on audio clip `id` at `beat`, pinning the moment of
-    /// its file that plays there; nothing moves. Returns its index among
-    /// the clip's markers (one already there is found again).
-    pub(crate) fn warp_add(&mut self, id: Id, beat: f64) -> Result<usize> {
-        let clip = self.audio_clip_ref(id)?;
-        if !beat.is_finite() || beat < clip.start - 1e-9 || beat > clip.start + clip.length + 1e-9 {
-            bail!("a warp marker goes inside its clip");
-        }
-        let map = self.doc.project.tempo_map().clone();
-        let source = warp::source_at(&clip, &map, beat);
-        if source < 0.0 {
-            bail!("the clip plays nothing of its file there");
-        }
-        if let Some(i) = clip.warp.iter().position(|m| (m.source - source).abs() < 1e-6) {
-            return Ok(i);
-        }
-        let target = warp::Warp::new(
-            clip.warp.iter().map(|m| (m.source, m.target)).collect(),
-            1.0,
-            1.0,
-        )
-        .forward(source);
-        let index = clip.warp.partition_point(|m| m.source < source);
-        self.doc.edit(|p| {
-            let c = p.clip_in(id)?;
-            c.warp.insert(index, WarpMarker { source, target });
-            Ok(())
-        })?;
-        Ok(index)
-    }
-
-    /// Move warp marker `index` of clip `id` to play at `beat`, stretching
-    /// the sound between it and its neighbours and nowhere else: the clip's
-    /// start and end are pinned with markers of their own when no marker is
-    /// between them and it. It goes no further than a stretch of a quarter
-    /// to four times on either side allows. Returns its index, which
-    /// pinning may have changed.
-    pub(crate) fn warp_move(&mut self, id: Id, index: usize, beat: f64) -> Result<usize> {
-        let clip = self.audio_clip_ref(id)?;
-        let Some(&marker) = clip.warp.get(index) else {
-            bail!("clip {id} has no warp marker {}", index + 1);
-        };
-        if !beat.is_finite() {
-            bail!("a beat is a number");
-        }
-        let map = self.doc.project.tempo_map().clone();
-        let Some(&ClipContent::Audio { offset, .. }) = clip.playable() else {
-            unreachable!("an audio clip")
-        };
-        let end = warp::source_at(&clip, &map, clip.start + clip.length);
-        let mut markers = clip.warp.clone();
-        let unstretched = warp::Warp::new(markers.iter().map(|m| (m.source, m.target)).collect(), 1.0, 1.0);
-        let pin = |markers: &mut Vec<WarpMarker>, source: f64| {
-            let at = markers.partition_point(|m| m.source < source);
-            markers.insert(
-                at,
-                WarpMarker {
-                    source,
-                    target: unstretched.forward(source),
-                },
-            );
-        };
-        if offset < marker.source - 1e-6 && !markers.iter().any(|m| m.source >= offset - 1e-9 && m.source < marker.source) {
-            pin(&mut markers, offset);
-        }
-        if end > marker.source + 1e-6 && !markers.iter().any(|m| m.source > marker.source && m.source <= end + 1e-9) {
-            pin(&mut markers, end);
-        }
-        let index = markers
-            .iter()
-            .position(|m| m.source == marker.source)
-            .expect("the marker moved is there");
-        let pinned = Clip {
-            warp: markers.clone(),
-            ..(*clip).clone()
-        };
-        let (lo, hi) = warp::target_range(&markers, index, clip.stretch.0);
-        let target = warp::target_for(&pinned, &map, beat).clamp(lo, hi);
-        markers[index].target = target;
-        self.doc.edit(|p| {
-            p.clip_in(id)?.warp = markers;
-            Ok(())
-        })?;
-        Ok(index)
-    }
-
-    /// Take warp marker `index` off clip `id`: the sound between its
-    /// neighbours is stretched evenly again.
-    pub(crate) fn warp_remove(&mut self, id: Id, index: usize) -> Result<()> {
-        let clip = self.audio_clip_ref(id)?;
-        if index >= clip.warp.len() {
-            bail!("clip {id} has no warp marker {}", index + 1);
-        }
-        self.doc.edit(|p| {
-            p.clip_in(id)?.warp.remove(index);
-            Ok(())
-        })
-    }
-
-    fn audio_clip_ref(&self, id: Id) -> Result<Arc<Clip>> {
-        let clip = self
-            .doc.project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?;
-        if !matches!(clip.playable(), Some(ClipContent::Audio { .. })) {
-            return Err(not_audio(clip, "have warp markers"));
-        }
-        Ok(clip.clone())
-    }
-
-    /// What the windows on screen show now: the bakes of the clips there
-    /// start before the rest (`bake_wants`), at the next poll.
-    pub(crate) fn view_ranges_set(&mut self, ranges: Vec<ViewRange>) {
-        self.sounds.audio.upkeep.views = ranges;
-    }
-
-    /// What the windows on screen show, as they told it last.
-    pub(crate) fn view_ranges(&self) -> &[ViewRange] {
-        &self.sounds.audio.upkeep.views
-    }
-
     /// What the bakes of stretched clips are wanted for: those the
     /// playhead (or, stopped, the cursor) reaches in the next seconds
     /// first, then those a window shows, then those a running render
@@ -408,7 +219,9 @@ impl Session {
         }
         let pins = self.bake_pins();
         let tidy = self.jobs().submit(Woken::BAKES, "tidy", move || store.tidy(&pins));
-        self.sounds.audio.upkeep.tidying = tidy.ok();
+        self.sounds.audio.upkeep.tidying = tidy
+            .map_err(|err| self.doc.warnings.push(format!("the bake cache is not tidied: {err:#}")))
+            .ok();
     }
 
     /// Take in a tidy that ended: when the pinned bakes alone are over
@@ -464,52 +277,6 @@ impl Session {
         self.sounds.audio.upkeep.closed_at = Some(self.doc.changes());
         self.sounds.audio.upkeep.opening = true;
         self.sounds.audio.upkeep.opening_from = None;
-    }
-
-    fn delivery_begins(&mut self) {
-        self.sounds.audio.upkeep.delivery_depth += 1;
-    }
-
-    /// True when change events wait for [`Self::take_events`].
-    pub(crate) fn has_events(&self) -> bool {
-        !self.doc.events.is_empty()
-    }
-
-    /// The events to deliver next (`paw.api.events_take`). Inside a
-    /// delivery, when they hold the `project.loaded` of the project that
-    /// opened, the changes from now until the outermost delivery ends are
-    /// part of the opening. Outside a delivery they leave no mark.
-    pub(crate) fn take_events(&mut self) -> Vec<ModelEvent> {
-        let events = std::mem::take(&mut self.doc.events);
-        let changes = self.doc.changes();
-        let upkeep = &mut self.sounds.audio.upkeep;
-        let marks = upkeep.opening && upkeep.opening_from.is_none() && upkeep.delivery_depth > 0;
-        if marks && events.iter().any(|e| matches!(e.event, E::ProjectLoaded(_))) {
-            upkeep.opening_from = upkeep.closed_at.map(|at| (changes, at));
-        }
-        events
-    }
-
-    /// When the outermost delivery ends, the changes that its handlers made
-    /// since the `project.loaded` of the project that opened fix that
-    /// project (a kind of clip that migrates its clips), and are not an
-    /// action of the user: they do not open the gate. That ends the
-    /// opening.
-    fn delivery_ends(&mut self) {
-        let changes = self.doc.changes();
-        let upkeep = &mut self.sounds.audio.upkeep;
-        upkeep.delivery_depth = upkeep.delivery_depth.saturating_sub(1);
-        if upkeep.delivery_depth > 0 {
-            return;
-        }
-        let Some((before, base)) = upkeep.opening_from.take() else {
-            return;
-        };
-        upkeep.opening = false;
-        if let Some(at) = upkeep.closed_at.as_mut() {
-            *at = (*at).max(base + changes.saturating_sub(before));
-        }
-        self.open_bakes_after_an_edit();
     }
 
     /// Open the gate when the user changed the project since it opened.
@@ -637,9 +404,9 @@ impl Session {
         }
         let map = self.doc.project.tempo_map().clone();
         let sources = &self.sounds.sources;
-        self.engine.mirror.forget(|synced| super::editing::build_again(synced, |c| {
+        self.engine.mirror.resend_clips(|c| {
             Key::of(c, rate, &map, sources).is_some_and(|k| finished.contains(&k) || hashed.contains(&k.file))
-        }));
+        });
         self.doc.dirty = true;
         self.flush();
         news
@@ -679,10 +446,8 @@ impl Session {
         if files.is_empty() {
             return false;
         }
-        self.engine.mirror.forget(|synced| {
-            super::editing::build_again(synced, |c| sound_file(c).is_some_and(|f| files.contains(&f)));
-            build_frozen_again(synced, |part| crate::model::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
-        });
+        self.engine.mirror.resend_clips(|c| sound_file(c).is_some_and(|f| files.contains(&f)));
+        self.engine.mirror.resend_frozen(|part| crate::model::freeze::frozen_file(part).is_some_and(|f| files.contains(&f)));
         self.doc.dirty = true;
         self.flush();
         true
@@ -749,10 +514,9 @@ impl Session {
     /// again for its decode at `rate` after each end of a decode: a decode
     /// of it at another rate (for the engine, say) runs first. The wait is
     /// for the end of a decode, not a sleep.
-    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the decodes of a render")]
     pub(super) fn await_decodes(&mut self, project: &Project, rate: u32, limit: Duration) -> Result<()> {
         let files = sound_files(project, |_| true);
-        let deadline = Instant::now() + limit;
+        let deadline = Deadline::after(limit);
         loop {
             let mut missing = false;
             for file in &files {
@@ -765,8 +529,7 @@ impl Session {
             if self.poll_decodes() {
                 continue;
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() || !self.sounds.audio.decodes.wait_for_an_end(Some(left)) {
+            if !deadline.left().is_some_and(|left| self.sounds.audio.decodes.wait_for_an_end(Some(left))) {
                 bail!("the long sound files are still being decoded");
             }
         }
@@ -834,18 +597,14 @@ impl Session {
             self.sounds.audio.stretched(key, self.clock.now, &mut self.doc.warnings);
         }
         self.sounds.audio.upkeep.exporting.extend(keys.iter().cloned());
-        // A wait for other threads and processes: a budget of wall time.
-        #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
-        let deadline = Instant::now() + limit;
+        let deadline = Deadline::after(limit);
         loop {
             let wants = self.bake_wants();
             self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now);
             if !self.sounds.audio.renders.making(keys.iter()) {
                 break;
             }
-            #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the bakes of an export")]
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() || !self.sounds.audio.renders.wait_for_an_end(Some(left)) {
+            if !deadline.left().is_some_and(|left| self.sounds.audio.renders.wait_for_an_end(Some(left))) {
                 bail!("the stretched clips are still being made");
             }
         }
@@ -953,20 +712,6 @@ fn minutes(seconds: f64) -> String {
     let tenths = (seconds.max(0.0) * 10.0).round();
     let minutes = (tenths / 600.0).floor();
     format!("{minutes}:{:04.1}", (tenths - minutes * 600.0) / 10.0)
-}
-
-/// Make the engine build again each part of `synced` that `frozen` takes,
-/// as `editing::build_again` does a clip: a frozen part plays its file in
-/// place of its clips, and is built again when one of them differs.
-fn build_frozen_again(synced: &mut Project, frozen: impl Fn(&crate::model::Part) -> bool) {
-    for part in std::iter::once(&mut synced.master).chain(synced.parts.iter_mut()) {
-        if frozen(part) {
-            let part = Arc::make_mut(part);
-            for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
-                *clip = Arc::new((**clip).clone());
-            }
-        }
-    }
 }
 
 #[cfg(test)]

@@ -108,7 +108,8 @@ pub(crate) struct Screen {
     pub redraws: Cell<u64>,
     /// How many of those were `ui_redraw_line`: only the line and the list.
     pub line_redraws: Cell<u64>,
-    /// How many of those were moves of a cursor alone (`ask_move`).
+    /// How many of those were moves of a cursor or scrolls alone
+    /// ([`Redraw::Move`], [`Redraw::Scroll`]).
     pub move_redraws: Cell<u64>,
     /// A frontend is showing the grid.
     pub attached: Cell<bool>,
@@ -223,15 +224,6 @@ fn parse_style(table: &Table) -> mlua::Result<Style> {
         }
     }
     Ok(style)
-}
-
-/// Forget the cells that keep their colors, so that they are drawn again
-/// with the groups of now.
-fn forget_drawn_colours(sh: &Shared) {
-    sh.screen.kept_cells.borrow_mut().clear();
-    sh.screen.painter.borrow_mut().forget();
-    sh.screen.roll.borrow_mut().forget();
-    sh.screen.kept_windows.borrow_mut().clear();
 }
 
 /// A style given as the number of a highlight group (`hl_id`), its name, a
@@ -366,25 +358,51 @@ fn view_snapshot(lua: &Lua, sh: &Shared, name: &str, width: u16, height: u16) ->
     }))
 }
 
-/// Ask for a whole frame of the screen (`paw.api.ui_redraw`).
-pub(crate) fn ask_redraw(sh: &Shared) {
-    sh.screen.dirty.set(true);
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+/// What a change asks the next frame to draw again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Redraw {
+    /// The whole screen (`paw.api.ui_redraw`).
+    Whole,
+    /// The live parts and the lines only (`paw.api.ui_redraw_line`).
+    Line,
+    /// The window with the keyboard of the seat whose turn it is, for a
+    /// move of its cursor alone: a whole frame when anything else asks
+    /// for one.
+    Move,
+    /// The windows of the arrange view of the seat whose turn it is, for a
+    /// scroll or a zoom alone (`super::scroll_frame`): a whole frame when
+    /// anything else asks for one.
+    Scroll,
 }
 
-/// Ask for the frame of a move of the cursor of the seat whose turn it
-/// is, and nothing else: a whole frame when anything else asks for one.
-pub(crate) fn ask_move(sh: &Shared) {
-    sh.screen.moved.set(Some(sh.view_state.borrow().seat()));
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
-    sh.screen.move_redraws.set(sh.screen.move_redraws.get() + 1);
+/// Ask the next frame to draw `redraw` again. Each ask counts in
+/// `redraws`, and a move or a scroll counts in `move_redraws` too.
+pub(crate) fn ask_redraw(sh: &Shared, redraw: Redraw) {
+    let screen = &sh.screen;
+    screen.redraws.set(screen.redraws.get() + 1);
+    match redraw {
+        Redraw::Whole => screen.dirty.set(true),
+        Redraw::Line => {
+            screen.live_dirty.set(true);
+            screen.line_redraws.set(screen.line_redraws.get() + 1);
+        }
+        Redraw::Move | Redraw::Scroll => {
+            let of = if redraw == Redraw::Move { &screen.moved } else { &screen.scrolled };
+            of.set(Some(sh.view_state.borrow().seat()));
+            screen.move_redraws.set(screen.move_redraws.get() + 1);
+        }
+    }
 }
 
-/// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).
-pub(crate) fn ask_redraw_line(sh: &Shared) {
-    sh.screen.live_dirty.set(true);
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
-    sh.screen.line_redraws.set(sh.screen.line_redraws.get() + 1);
+impl Screen {
+    /// Forget the cells that the kernel keeps with their colors, so that
+    /// the next frame draws them with the groups of now.
+    pub(crate) fn forget_drawn(&self) {
+        self.kept_cells.borrow_mut().clear();
+        self.painter.borrow_mut().forget();
+        self.roll.borrow_mut().forget();
+        self.kept_windows.borrow_mut().clear();
+    }
 }
 
 /// How a snapshot of a frame draws on the frame drawn last.
@@ -447,14 +465,14 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // --- screen ---
         // @return nil
         fn ui_redraw(_, sh, () => ()) {
-            ask_redraw(&sh);
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
         // Ask for the frame of a move of the cursor alone: a command that
         // only moved the cursor, in place of `ui_redraw`.
         // @return nil
         fn ui_moved(_, sh, () => ()) {
-            ask_move(&sh);
+            ask_redraw(&sh, Redraw::Move);
             Ok(())
         }
         // Whether a whole frame is asked for since the frame drawn last.
@@ -468,8 +486,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return nil
         fn ui_repaint(_, sh, () => ()) {
             sh.desk.borrow_mut().repaint(sh.screen.seat.get());
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
         // Tell paw which part of the song each window shows: a list of ranges of
@@ -492,7 +509,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // the views under it are not drawn again.
         // @return nil
         fn ui_redraw_line(_, sh, () => ()) {
-            ask_redraw_line(&sh);
+            ask_redraw(&sh, Redraw::Line);
             Ok(())
         }
         // How many of the redraws (`ui_redraws`) were `ui_redraw_line`.
@@ -724,14 +741,13 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 LuaValue::Table(table) => table.get::<Option<Table>>("cue")?.map(|cue| parse_style(&cue)).transpose()?,
                 _ => None,
             };
-            forget_drawn_colours(&sh);
+            sh.screen.forget_drawn();
             let mut highlights = sh.screen.highlights.borrow_mut();
             highlights.set_with_cue(&name, highlight, cue);
             if !full.is_nil() {
                 highlights.set_full(&name, parse(&full)?);
             }
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
         // Show the terminal the colors of `depth`: "24bit", "256", "16" or
@@ -750,9 +766,8 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let depth: Depth = depth.parse().map_err(mlua::Error::runtime)?;
             let sixteen = sh.screen.caps.borrow().get(&sh.screen.seat.get()).and_then(|caps| caps.palette);
             sh.screen.highlights.borrow_mut().set_depth(depth, sixteen, bright_backgrounds.unwrap_or(true));
-            forget_drawn_colours(&sh);
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            sh.screen.forget_drawn();
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
         // The number of the highlight group `name`, for the style of

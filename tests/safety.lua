@@ -5,9 +5,9 @@ local test, eq, fresh, render = T.test, T.eq, T.fresh, T.render
 local paw = require("paw")
 local api = paw.api
 
-test("a project saved before the safety work still opens", function()
+test("a JSON copy of a project saved before the safety work still opens", function()
   fresh()
-  paw.project.load("tests/fixtures/demo-song.json")
+  api.project_recover("tests/fixtures/demo-song.json")
   local names = {}
   for _, t in ipairs(paw.parts()) do
     names[#names + 1] = t.name
@@ -15,47 +15,29 @@ test("a project saved before the safety work still opens", function()
   eq(table.concat(names, ","), "Drums,Bass,Keys,Lead,Reverb", "its parts")
   eq(paw.project.tempo, 112, "its tempo")
   eq(#paw.parts()[1]:clips(), 8, "its clips")
-  eq(paw.project.modified, false, "and nothing is changed by opening it")
 end)
 
-test("saving keeps the previous file as .bak and leaves no temporary file", function()
-  fresh()
-  local path = T.scratch .. "/bak-song.json"
-  paw.add_part({ name = "First" })
-  paw.project.save(path)
-  eq(io.open(path .. ".bak"), nil, "a first save has nothing to keep")
-  paw.add_part({ name = "Second" })
-  paw.project.save(path)
-  local bak = T.read_file(path .. ".bak")
-  eq(
-    bak:find('"First"', 1, true) ~= nil and bak:find('"Second"', 1, true) == nil,
-    true,
-    "the .bak is the file as it was"
-  )
-  eq(T.read_file(path):find('"Second"', 1, true) ~= nil, true, "the file is the project as it is")
-  eq(io.open(path .. ".tmp"), nil, "no temporary file is left")
-end)
-
-test("a project that will not parse offers its .bak and its newest safety copy", function()
+test("a project folder that will not parse offers its newest safety copy, then its .bak", function()
   fresh()
   local autosave = paw.autosave
   local dir = T.scratch .. "/recovery-damaged"
   local old_dir = autosave.dir
   autosave.dir = dir
-  local path = T.scratch .. "/damaged.json"
+  local folder = T.scratch .. "/damaged"
+  local path = folder .. "/project.toml"
   paw.add_part({ name = "Saved once" })
-  paw.project.save(path)
+  paw.project.save(folder)
   paw.add_part({ name = "Saved twice" })
-  paw.project.save(path)
+  api.undo_checkpoint()
+  paw.project.save(folder)
   -- A safety copy of later work, from a session that ended badly.
   paw.add_part({ name = "Never saved" })
   api.project_backup(dir .. "/damaged-copy.json", { path = path, name = "damaged", time = os.time(), pid = 999999999 })
-  -- The file is cut short, as a full disk or a bad copy would leave it.
-  local text = T.read_file(path)
-  T.write_file(path, text:sub(1, math.floor(#text / 2)))
+  -- project.toml is cut short, as a full disk or a bad copy would leave it.
+  T.write_file(path, T.read_file(path):sub(1, 12))
 
   paw.project.new()
-  local ok, err = pcall(paw.project.load, path)
+  local ok, err = pcall(paw.project.load, folder)
   eq(ok, false, "the damaged file does not open")
   eq(
     tostring(err):find(":recover", 1, true) ~= nil,
@@ -79,11 +61,11 @@ test("a project that will not parse offers its .bak and its newest safety copy",
   eq(paw.project.path, path, "and opens as the damaged project's file")
   eq(paw.project.modified, true, "unsaved until saved over it")
 
-  pcall(paw.project.load, path)
+  pcall(paw.project.load, folder)
   paw.commands.exec("recover! 1")
   eq(#paw.parts(), 3, "the safety copy has the later work")
   paw.project.save()
-  eq(pcall(paw.project.load, path), true, "and once saved, the project opens again")
+  eq(pcall(paw.project.load, folder), true, "and once saved, the project opens again")
   autosave.dir = old_dir
 end)
 
@@ -105,10 +87,10 @@ local function changed_project(name)
   local dir = T.scratch .. "/" .. name .. ' "quoted"'
   os.execute("mkdir -p '" .. dir .. "'")
   paw.add_part({ name = "Saved" })
-  paw.project.save(dir .. "/song.json")
+  paw.project.save(dir .. "/song")
   paw.add_part({ name = "Unsaved" })
   api.undo_checkpoint()
-  return autosave.dir, dir .. "/song.json"
+  return autosave.dir, dir .. "/song/project.toml"
 end
 
 --- A copy of the project as it is now, as the session `pid` left it.
@@ -134,9 +116,9 @@ end
 
 test("the copy that a project was recovered from stays until the project is saved", function()
   local rows = {
-    { what = "a save that fails", keys = ":w %s/not-a-folder/song.json<CR>", error = "not%-a%-folder", kept = true },
+    { what = "a save that fails", keys = ":w %s/not-a-folder/song<CR>", error = "not%-a%-folder", kept = true },
     { what = ":q, which refuses", keys = ":q<CR>", kept = true },
-    { what = ":e of another project, which refuses", keys = ":e %s/other.json<CR>", kept = true },
+    { what = ":e of another project, which refuses", keys = ":e %s/other<CR>", kept = true },
     { what = ":saveas, canceled at its prompt", keys = ":saveas<CR><Esc>", kept = true },
     { what = "a save", keys = ":w<CR>", kept = false },
   }
@@ -206,7 +188,7 @@ test("the start offers the copies that sessions left, with the project, the time
   eq(paw.autosave.ask(true), 2, "the start in a terminal offers them")
   eq(paw.ui.float and paw.ui.float.title, "Recover", "in a picker")
   local screen = T.screen()
-  eq(screen:find('a "quoted" song  song.json  (', 1, true) ~= nil, true, "with the name, the file and its folder")
+  eq(screen:find('a "quoted" song  project.toml  (', 1, true) ~= nil, true, "with the name, the file and its folder")
   eq(screen:find("(never saved)", 1, true) ~= nil, true, "and the copy of a project never saved")
   eq(screen:find("(plugins offline)", 1, true) ~= nil, true, "each with a line to open it with plugins offline")
   T.keys("<Esc>")
@@ -338,7 +320,7 @@ test("a take's file is a valid WAV while it is recorded, and is in the safety co
     fresh()
     local dir = T.scratch .. "/take-progress"
     os.execute("mkdir -p '" .. dir .. "'")
-    paw.project.save(dir .. "/song.json")
+    paw.project.save(dir .. "/song")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
     api.undo_checkpoint()
@@ -350,7 +332,7 @@ test("a take's file is a valid WAV while it is recorded, and is in the safety co
     eq(files and #files, 1, "the take's file is named when it begins")
     -- A safety copy made now has the take in it.
     local copy = T.scratch .. "/take-copy.json"
-    api.project_backup(copy, { path = dir .. "/song.json", time = os.time(), pid = 999999999 })
+    api.project_backup(copy, { path = dir .. "/song/project.toml", time = os.time(), pid = 999999999 })
     -- The header is written again as the take grows.
     T.advance_until(
       function() return wav_sizes(files[1]) > 48000 * 4 end,
@@ -375,7 +357,7 @@ test("starting to record with little room on the disk says how many minutes are 
   with_input(function()
     fresh()
     os.execute("mkdir -p '" .. T.scratch .. "/take-disk'")
-    paw.project.save(T.scratch .. "/take-disk/song.json")
+    paw.project.save(T.scratch .. "/take-disk/song")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1/2", true
     paw.opt.record_warn_minutes = 1e12
@@ -396,7 +378,7 @@ end)
 local function two_inputs(dir)
   T.start()
   os.execute("mkdir -p '" .. T.scratch .. "/" .. dir .. "'")
-  paw.project.save(T.scratch .. "/" .. dir .. "/song.json")
+  paw.project.save(T.scratch .. "/" .. dir .. "/song")
   local mic = paw.add_part({ name = "mic" })
   local room = paw.add_part({ name = "room" })
   mic.input, mic.armed = "1", true
@@ -428,7 +410,7 @@ test("a part that loses sound while it records says where it lost it", function(
     eq(T.hover_text():find(lost, 1, true) ~= nil, true, "K on the clip says where and on what part: " .. T.hover_text())
     T.keys("<Esc>")
     paw.project.save()
-    paw.project.load(T.scratch .. "/take-lost/song.json")
+    paw.project.load(T.scratch .. "/take-lost/song")
     T.keys("gg0K")
     eq(T.hover_text():find(lost, 1, true) ~= nil, true, "and after the project opens again: " .. T.hover_text())
   end)
@@ -584,7 +566,7 @@ test("decoded audio no clip or undo step refers to is let go", function()
   api.undo_checkpoint()
   clip:remove()
   api.undo_checkpoint()
-  paw.project.load("tests/fixtures/demo-song.json")
+  api.project_recover("tests/fixtures/demo-song.json")
   eq(api.engine_get().audio_files, 0, "opening a project lets go of what the last one used")
 end)
 
@@ -716,20 +698,19 @@ test(
   end
 )
 
-test("a .bak names its media relative to the project and opens with them", function()
+test("the .bak of a project folder opens with the media of the folder", function()
   fresh()
   local dir = T.scratch .. "/bak-relative"
   os.execute("mkdir -p '" .. dir .. "/media'")
   local file = T.write_wav(dir .. "/media/riff.wav", { 0.1, 0.2, 0.3, 0.4 })
   paw.add_part({ name = "Gtr" }):add_clip({ file = file, start = 0 })
-  local path = dir .. "/song.json"
-  paw.project.save(path)
-  paw.parts()[1].volume = -3
-  paw.project.save(path)
-  eq(T.read_file(path .. ".bak"):find('"media/riff.wav"', 1, true) ~= nil, true, "the .bak holds the relative path")
-  T.write_file(path, "{ broken")
+  paw.project.save(dir)
+  paw.add_part({ name = "Bass" })
+  api.undo_checkpoint()
+  paw.project.save(dir)
+  T.write_file(dir .. "/project.toml", "{ broken")
   paw.project.new()
-  pcall(paw.project.load, path)
+  pcall(paw.project.load, dir)
   local n
   for i, c in ipairs(paw.autosave.choices()) do
     if c.as_path then n = i end
@@ -748,13 +729,13 @@ test("takes in media/ that no clip refers to are offered on open", function()
   -- A take recorded and then undone before the last save is not offered.
   T.write_file(dir .. "/media/Guitar-take1.wav", T.read_file("tests/fixtures/shape.wav"))
   os.execute("touch -d '1 hour ago' '" .. dir .. "/media/Guitar-take1.wav'")
-  paw.project.save(dir .. "/song.json")
-  os.execute("touch -d '1 minute ago' '" .. dir .. "/song.json'")
+  paw.project.save(dir)
+  os.execute("touch -d '1 minute ago' '" .. dir .. "/project.toml'")
   -- One written after it, by a session that never saved again, is.
   T.write_file(dir .. "/media/Guitar-take3.wav", T.read_file("tests/fixtures/shape.wav"))
   T.write_file(dir .. "/media/drums.wav", T.read_file("tests/fixtures/shape.wav"))
   paw.project.new()
-  paw.project.load(dir .. "/song.json")
+  paw.project.load(dir)
   paw.flush()
   local found
   for _, m in ipairs(paw.ui.messages()) do
@@ -778,8 +759,7 @@ test("takes of a project whose folder moved are not offered when the project use
   with_input(function()
     fresh()
     local dir = T.scratch .. "/take-moved"
-    os.execute("mkdir -p '" .. dir .. "'")
-    paw.project.save(dir .. "/song.json")
+    paw.project.save(dir)
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
     paw.transport.record()
@@ -788,7 +768,7 @@ test("takes of a project whose folder moved are not offered when the project use
     paw.project.save()
     paw.project.new()
     os.execute("mv '" .. dir .. "' '" .. dir .. "-moved'")
-    paw.project.load(dir .. "-moved/song.json")
+    paw.project.load(dir .. "-moved")
     paw.flush()
     eq(#paw.autosave.orphan_takes(), 0, "the take the project uses is not offered")
     local clip = paw.parts()[1]:clips()[1]

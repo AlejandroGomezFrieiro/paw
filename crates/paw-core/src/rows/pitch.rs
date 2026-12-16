@@ -14,6 +14,7 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::closing::Closing;
 use crate::model::modifiers::{Modifier, Stack};
 use crate::model::{Clip, ClipContent, Id, Part, Project};
 use crate::view_state::{FoldMode, Look, PitchFolds, RollWindow, ScopeLevel, SeatId, WindowId, parts_of};
@@ -382,11 +383,14 @@ impl PitchMaps {
         PitchRead { map, serial: self.serial, built: true }
     }
 
-    pub(crate) fn forget(&mut self, window: WindowId) {
-        self.kept.retain(|&(_, of), _| of != window);
+}
+
+impl Closing for PitchMaps {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.kept.remove(&(seat, window));
     }
 
-    pub(crate) fn close(&mut self, seat: SeatId) {
+    fn close_seat(&mut self, seat: SeatId) {
         self.kept.retain(|&(of, _), _| of != seat);
     }
 }

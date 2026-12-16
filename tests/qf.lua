@@ -312,10 +312,10 @@ test("qf: missing sound files, stopped plugins and plugin files that fail are pr
   end
   local t = paw.add_part({ name = "Drums" })
   t:add_clip({ file = T.write_wav(dir .. "/media/kick.wav", s), start = 0, length = 2, name = "kick" })
-  paw.project.save(dir .. "/song.json")
+  paw.project.save(dir .. "/song")
   os.rename(dir .. "/media/kick.wav", dir .. "/media/moved.wav")
   api.warnings()
-  paw.project.load(dir .. "/song.json")
+  paw.project.load(dir .. "/song")
   paw.flush()
   local media = qf.fed("media")
   eq(#media, 1, "the clip playing a missing file")

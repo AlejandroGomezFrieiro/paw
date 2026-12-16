@@ -94,6 +94,18 @@ pub struct Io<'a> {
     pub outputs: &'a mut [Option<[Vec<f32>; 2]>],
 }
 
+impl Io<'_> {
+    /// Give what is heard from a device that has no answer for this block
+    /// (its helper is late or has stopped): silence from an instrument,
+    /// and the input and its events untouched from an effect.
+    pub fn without_device(&mut self, instrument: bool) {
+        if instrument {
+            self.left.fill(0.0);
+            self.right.fill(0.0);
+        }
+    }
+}
+
 /// The audio a device takes and gives besides its main stereo pair.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ports {

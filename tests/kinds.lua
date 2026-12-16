@@ -81,7 +81,7 @@ test("a project with a clip kind of an extension that is gone opens and plays th
   part:add_device("synth")
   paw.clip_kinds.add(part, "beeps", {})
   eq(kept("clip"):find("beeps=ext-beeps", 1, true) ~= nil, true, "the kernel names the extension as its owner")
-  local path = T.scratch .. "/beeps.paw"
+  local path = T.scratch .. "/beeps"
   api.project_save(path)
   paw.ext.unload("ext-beeps")
   fresh()
@@ -104,7 +104,7 @@ test("a part of a kind that no extension defines shows the kind, plays, and keep
   T.settle()
   T.expect_screen("absent-kind", 80, 20, { rows = { 2, 4 }, cols = { 1, 20 } })
   eq(loudest() > 0.01, true, "it plays")
-  local path = T.scratch .. "/odd.paw"
+  local path = T.scratch .. "/odd"
   api.project_save(path)
   fresh()
   api.project_load(path)

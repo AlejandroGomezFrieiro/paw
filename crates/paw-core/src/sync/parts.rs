@@ -45,7 +45,7 @@ impl Domain for Parts {
     fn reconcile(&mut self, turn: &mut Turn<'_, '_, '_>) {
         // Frozen parts play a file, and what feeds them is held.
         let new = turn.new;
-        let mut played = crate::model::freeze::played(new, turn.asked.held_files);
+        let mut played = crate::model::freeze::played(new, &turn.asked.held_files);
         // A nest that only frozen blocks place rests, as what feeds a
         // frozen part does.
         for nest in turn.placed.resting() {

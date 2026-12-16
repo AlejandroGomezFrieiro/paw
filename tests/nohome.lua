@@ -134,7 +134,7 @@ test("nohome: an empty tab shows the start page: the transport, recent projects 
   T.after(function() paw.recent.use() end)
   local t = paw.add_part({ name = "Bass" })
   t:add_clip({ start = 0, length = 4, notes = { { pitch = 40, start = 0, length = 1 } } })
-  local path = T.scratch .. "/nohome-start.json"
+  local path = T.scratch .. "/nohome-start"
   paw.project.save(path)
   paw.project.new()
   paw.flush()
@@ -155,7 +155,7 @@ test("nohome: an empty tab shows the start page: the transport, recent projects 
   )
   eq(table.concat(paw.ui.keybar.check(), ", "), "", "its keys on the bottom line are mapped")
   keys("<CR>")
-  eq(api.project_get().path, path, "Enter opens the project under the cursor")
+  eq(api.project_get().path, path .. "/project.toml", "Enter opens the project under the cursor")
   eq(#api.part_list(), 1, "with its part")
 end)
 
@@ -205,15 +205,14 @@ test("nohome: a project keeps its tabs and windows, opens with them, and saving 
     keys(":vs roll://hook<CR>")
     keys(":tabnew mixer<CR>")
   end)
-  local path = T.scratch .. "/nohome-screen.json"
+  local path = T.scratch .. "/nohome-screen"
   api.undo_checkpoint()
   local steps = api.undo_current()
   paw.project.save(path)
   api.undo_checkpoint()
   eq(api.undo_current(), steps, "no undo step")
   eq(api.project_get().modified, false, "not modified")
-  local text = T.read_file(path)
-  eq(text:find('"screen"', 1, true) ~= nil, true, "the file keeps a screen")
+  eq(T.read_file(path .. "/screen.json") ~= nil, true, "the folder keeps a screen")
   reset()
   eq(windows(), "arrange", "another layout meanwhile")
   paw.open(path)

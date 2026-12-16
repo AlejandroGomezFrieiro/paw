@@ -13,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::closing::Closing;
 use crate::keymap::{Action, Aimed, Binding, Change, Done, Edit, Level, Mode, Native, NoteGrid, Object, Operator, Region, RegionKind, Repeat, RollMotion, RollNative, RollStep, RollTarget, Said, Target, Typing};
 use crate::rows::pitch::{PitchInputs, PitchMap, PitchRead};
 use crate::session::notes::NoteRange;
@@ -113,7 +114,7 @@ pub(crate) fn run(sh: &Shared, motion: RollMotion, count: Option<u32>, native: &
     }
     let seat = sh.view_state.borrow().seat();
     sh.keymap.borrow_mut().seats.done(seat, Done { moved: true, ..Done::default() });
-    super::ask_move(sh);
+    super::ask_redraw(sh, super::Redraw::Move);
     true
 }
 
@@ -662,8 +663,9 @@ functions! {
     /// Forget the view state of the window `window` of the piano roll,
     /// which closed, and what the painter kept of it.
     fn roll_window_forget(_, sh, window: WindowId) -> () {
+        let seat = sh.view_state.borrow().seat();
         sh.view_state.borrow_mut().forget_roll(window);
-        sh.screen.roll.borrow_mut().forget_window(window);
+        sh.screen.roll.borrow_mut().forget_window(seat, window);
         sh.screen.kept_roll.borrow_mut().remove(&window);
         Ok(())
     }

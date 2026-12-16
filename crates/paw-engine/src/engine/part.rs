@@ -174,6 +174,14 @@ pub(super) enum Swap {
 }
 
 impl PartRt {
+    /// Stop the notes that sound, and start again those that the clips hold
+    /// at the play position: after a change of the clips, a sounding note
+    /// can have no note-off any more.
+    pub(super) fn restart_notes(&mut self) {
+        self.flush = true;
+        self.chase = true;
+    }
+
     /// Fade the block of `n` frames as the swap of plans asks, and take the
     /// next plan on when the old one has faded out.
     pub(super) fn fade(&mut self, n: usize) {

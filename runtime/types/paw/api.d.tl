@@ -620,7 +620,6 @@ local record api
    roll_window_set: function(window: integer, state: types.RollWindow): integer, integer
    roll_yank: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta
    row_map: function(window: integer, known?: integer): types.RowMapRead
-   row_map_forget: function(window: integer)
    row_map_master: function(window: integer, shown: boolean, focused: boolean)
    row_returns: function(part: integer, nest?: integer): integer
    rpc_clients: function(): {integer}
@@ -649,6 +648,7 @@ local record api
    scope_revision: function(): integer
    scope_set: function(window: integer, levels: {types.ScopeLevel}): integer
    scope_start: function(window: integer, levels: {types.ScopeLevel}): integer
+   seat_closed: function(seat: integer)
    section_get: function(path: string): string
    section_list: function(folder: string): {string}
    section_set: function(path: string, bytes?: string)
@@ -699,7 +699,6 @@ local record api
    surface_pushed: function(view: string): boolean
    surface_select: function(window: integer, ids: {integer})
    surface_set: function(view: string, surface: types.Surface)
-   surface_window_closed: function(window: integer)
    tabrow_set: function(row: types.TabRowIn)
    take_peaks: function(id: integer, index: integer, n: integer, from?: number, to?: number, time?: types.WindowTime): {types.Peak}
    taken_said: function(verb: string, value: types.Meta): string
@@ -841,7 +840,6 @@ local record api
    view_scroll_forget: function(window: integer, view: integer)
    view_scroll_id: function(view: string, left: number, top: integer): integer
    view_scroll_set: function(window: integer, view: integer, left?: number, top?: integer): number, integer, integer, integer
-   view_seat_close: function(seat: integer)
    view_unload: function(owner: string): integer
    view_zoom: function(window: integer): types.VZoom
    view_zoom_set: function(window: integer, zoom: types.VZoom): integer, integer
@@ -849,6 +847,7 @@ local record api
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}
    which: function(program: string): string
+   window_closed: function(window: integer)
    wire_add: function(from: types.WireEnd, to: types.WireEnd): boolean
    wire_remove: function(from: types.WireEnd, to: types.WireEnd): boolean
    xml_decode: function(text: string, opts?: types.XmlDecodeOptions): types.XmlElement, string

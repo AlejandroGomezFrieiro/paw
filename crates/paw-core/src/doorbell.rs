@@ -16,6 +16,7 @@
 //! every few milliseconds while it waits.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -128,9 +129,66 @@ impl Doorbell {
 #[cfg(not(target_vendor = "browserpod"))]
 const WAKER: mio::Token = mio::Token(0);
 
-/// The one wait of the loop, and the doorbell that ends it.
+/// The wakes that the workers missed: news of a kind that rings, which a
+/// turn finds with no ring of its kind, after a wait that ended on the
+/// safety tick. A worker sets its flag and then rings, so the ring can
+/// still be on its way: the news is only a suspect until the next turn.
+#[derive(Default)]
+pub(crate) struct MissedWakes {
+    /// The kinds missed, each told once in the log.
+    kinds: Cell<Woken>,
+    /// How many turns found a miss (`paw.api.pending().missed_wakes`). The
+    /// suite fails on one.
+    count: Cell<u64>,
+    /// The kinds of news that the last turn found after a safety tick with
+    /// no ring yet.
+    suspected: Cell<Woken>,
+    /// The last wait ended on the safety tick, with no ring.
+    looked_on_a_tick: Cell<bool>,
+}
+
+impl MissedWakes {
+    /// The last wait of the loop ended: on the safety tick with no ring,
+    /// the next turn looks for missed wakes.
+    pub(crate) fn waited(&self, on_a_safety_tick: bool) {
+        self.looked_on_a_tick.set(on_a_safety_tick);
+    }
+
+    /// A turn took the rings `woken`, and found the news `news`. `rang`
+    /// holds the rings that came since, and `to_ring` the kinds whose jobs
+    /// did not ring yet and will (`crate::jobs`): neither is a suspect.
+    /// The suspects of the turn before that took no ring now are missed.
+    /// Gives the kinds missed for the first time.
+    pub(crate) fn note(&self, woken: Woken, news: Woken, rang: Woken, to_ring: Woken) -> Woken {
+        let missed = self.suspected.replace(Woken::empty()) & !woken & !to_ring;
+        let first = missed & !self.kinds.get();
+        if !missed.is_empty() {
+            self.count.set(self.count.get() + 1);
+            self.kinds.set(self.kinds.get() | missed);
+        }
+        if self.looked_on_a_tick.replace(false) {
+            self.suspected.set(news & Woken::RINGING & !woken & !rang & !to_ring);
+        }
+        first
+    }
+
+    /// How many turns found a miss.
+    pub(crate) fn count(&self) -> u64 {
+        self.count.get()
+    }
+
+    /// The kinds missed since the start.
+    #[cfg(test)]
+    pub(crate) fn kinds(&self) -> Woken {
+        self.kinds.get()
+    }
+}
+
+/// The one wait of the loop, the doorbell that ends it, and the wakes that
+/// the workers missed.
 pub(crate) struct Waiter {
     doorbell: Doorbell,
+    pub(crate) missed: MissedWakes,
     #[cfg(not(target_vendor = "browserpod"))]
     poll: std::cell::RefCell<(mio::Poll, mio::Events)>,
 }
@@ -153,7 +211,7 @@ impl Waiter {
             #[cfg(feature = "native")]
             registry: Some(registry),
         };
-        Ok(Self { doorbell, poll: std::cell::RefCell::new((poll, mio::Events::with_capacity(16))) })
+        Ok(Self { doorbell, missed: MissedWakes::default(), poll: std::cell::RefCell::new((poll, mio::Events::with_capacity(16))) })
     }
 
     /// Sleep until a bell rings or a watched descriptor is ready, at most
@@ -186,7 +244,7 @@ impl Waiter {
 #[cfg(target_vendor = "browserpod")]
 impl Waiter {
     pub(crate) fn new() -> std::io::Result<Self> {
-        Ok(Self { doorbell: Doorbell::default() })
+        Ok(Self { doorbell: Doorbell::default(), missed: MissedWakes::default() })
     }
 
     /// Sleep until a bit is set, at most `timeout`. In a pod a wait with a
@@ -219,6 +277,43 @@ impl Waiter {
 #[cfg(all(test, not(target_vendor = "browserpod")))]
 mod tests {
     use super::*;
+
+    /// One turn for the check of missed wakes: whether the safety tick
+    /// looked before it, the bells that rang, the news found, and the count
+    /// of missed wakes after it (`None`: no part of the rule).
+    type Turn = (bool, Woken, Woken, Option<u64>);
+
+    /// Each row is a series of turns: the count of missed wakes after each,
+    /// and the kinds still missed at the end. News of a kind that no ring
+    /// takes after the safety tick is a suspect, and a miss when the next
+    /// turn takes no ring of its kind either.
+    #[test]
+    fn each_series_of_turns_counts_its_missed_wakes() {
+        let none = Woken::empty();
+        let cases: Vec<(&str, Vec<Turn>, Woken)> = vec![
+            ("a ring with its news", vec![(true, Woken::BAKES, Woken::BAKES, Some(0))], none),
+            ("news that rings no bell", vec![(true, none, Woken::PLUGINS, None), (false, none, none, Some(0))], none),
+            (
+                "a bake that ended with no ring is a suspect, then a miss, judged once",
+                vec![(true, none, Woken::BAKES, Some(0)), (false, none, none, Some(1)), (false, none, none, Some(1))],
+                Woken::BAKES,
+            ),
+            ("news found with no tick before the turn is no miss", vec![(false, none, Woken::BAKES, None), (false, none, none, Some(0))], none),
+            ("a ring that comes after the flag and the safety tick", vec![(true, none, Woken::RENDER, Some(0)), (false, Woken::RENDER, none, Some(0))], none),
+            ("a ring of another kind does not clear a suspect", vec![(true, none, Woken::RENDER, None), (false, Woken::BAKES, none, Some(1))], Woken::RENDER),
+        ];
+        for (what, turns, missed) in cases {
+            let wakes = MissedWakes::default();
+            for (at, (tick, woken, news, want)) in turns.into_iter().enumerate() {
+                wakes.waited(tick);
+                wakes.note(woken, news, Woken::empty(), Woken::empty());
+                if let Some(want) = want {
+                    assert_eq!(wakes.count(), want, "{what}: turn {at}");
+                }
+            }
+            assert_eq!(wakes.kinds(), missed, "{what}");
+        }
+    }
 
     #[test]
     fn a_ring_from_a_thread_ends_the_wait_with_its_bit_and_a_mark_ends_the_next_wait() {

@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use super::rows::{Here, RowKind, RowMark};
 use super::{Area, HitAction, Look, Pen, Surface, db_text, fader_position, round, row_of};
+use crate::cast;
 use crate::model::Id;
 
 /// What a strip shows of its part.
@@ -171,7 +172,7 @@ impl<S: Surface> Strip<'_, '_, S> {
     fn button(&mut self, x: i32, y: i32, w: i32, text: &str, style: &str, action: HitAction) {
         let area = self.body.sub(x, y, w, 1);
         let text = fit(text, area.w, &self.look.ellipsis);
-        self.pen.text(area, 0, 0, &text, Some(style));
+        self.pen.canvas.text(area, 0, 0, &text, Some(style));
         self.hit(x, y, w, 1, action);
     }
 
@@ -186,7 +187,7 @@ impl<S: Surface> Strip<'_, '_, S> {
             self.placed.output = Some(y);
             if f.master {
                 let text = fit(&format!("{} out", look.out), w - 1, &look.ellipsis);
-                self.pen.text(self.body, x + 1, y, &text, Some("PartIndex"));
+                self.pen.canvas.text(self.body, x + 1, y, &text, Some("PartIndex"));
             } else {
                 let text = format!("{} {}", look.out, f.output.as_deref().unwrap_or("Master"));
                 self.button(x + 1, y, w - 1, &text, "PartInfo", self.action("output"));
@@ -197,7 +198,7 @@ impl<S: Surface> Strip<'_, '_, S> {
             let slots = device_rows(height);
             (self.placed.devices, self.placed.slots) = (Some(y), Some(slots));
             let count = f.devices.len();
-            for i in 1..=usize::try_from(slots).unwrap_or(0) {
+            for i in 1..=cast::count(slots) {
                 let device = f.devices.get(i - 1);
                 let insert = |index| HitAction { index: Some(index), ..self.action("insert") };
                 if device.is_some() && i == 4 && count > i {
@@ -209,7 +210,7 @@ impl<S: Surface> Strip<'_, '_, S> {
                     self.button(x + 1, y, w - 1, &device_text(look, Some(device)), style, insert(i));
                 } else {
                     let text = fit(if i == 1 { &look.dot } else { "" }, w - 1, &look.ellipsis);
-                    self.pen.text(self.body, x + 1, y, &text, Some("PartIndex"));
+                    self.pen.canvas.text(self.body, x + 1, y, &text, Some("PartIndex"));
                 }
                 y += 1;
             }
@@ -246,7 +247,7 @@ impl<S: Surface> Strip<'_, '_, S> {
         }
         self.placed.compact = Some(y);
         let text = fit(&text, self.placed.w - 1, &look.ellipsis);
-        self.pen.text(self.body, self.placed.x + 1, y, &text, Some("PartInfo"));
+        self.pen.canvas.text(self.body, self.placed.x + 1, y, &text, Some("PartInfo"));
     }
 
     /// The fader, the volume, the pan and the switches, from line `y` of a
@@ -264,7 +265,7 @@ impl<S: Surface> Strip<'_, '_, S> {
         self.hit(x, y + 1, w, 1, self.action("volume"));
         let label = self.body.sub(x + w - text_width(&vol), y + 1, text_width(&vol), 1);
         let text = fit(&vol, label.w, &look.ellipsis);
-        self.pen.text(label, 0, 0, &text, Some(if c.selected { "Bright" } else { "PartInfo" }));
+        self.pen.canvas.text(label, 0, 0, &text, Some(if c.selected { "Bright" } else { "PartInfo" }));
         let pan_w = 7.min(w - 1);
         self.pan(self.body.sub(x + 1, y + 2, pan_w, 1), f.pan);
         self.hit(x + 1, y + 2, pan_w, 1, self.action("pan"));
@@ -275,12 +276,12 @@ impl<S: Surface> Strip<'_, '_, S> {
             let (letter, style) = switch(flag);
             let at = x + 1 + i * (1 + gap);
             let area = self.body.sub(at, y + 3, 1, 1);
-            self.pen.text(area, 0, 0, letter, Some(if *on { style } else { "FlagOff" }));
+            self.pen.canvas.text(area, 0, 0, letter, Some(if *on { style } else { "FlagOff" }));
             self.hit(at, y + 3, 1, 1, HitAction { flag: Some(flag), ..self.action("flag") });
             self.placed.flags.push(flag);
         }
         if f.master {
-            self.pen.text(self.body, x + 1, y + 3, "master", Some("PartIndex"));
+            self.pen.canvas.text(self.body, x + 1, y + 3, "master", Some("PartIndex"));
         }
     }
 
@@ -288,10 +289,10 @@ impl<S: Surface> Strip<'_, '_, S> {
     /// `at`.
     fn fader(&mut self, area: Area, at: f64, selected: bool) {
         let (look, rows, mid) = (self.look, area.h, area.w / 2);
-        self.pen.fill(area, Rect { x: mid, y: 0, w: 1, h: rows }, Some(look.fader_rail), "FaderPart");
-        self.pen.text(area, mid, rows - 1 - row_of(fader_position(0.0), rows), &look.zero, Some("FaderZero"));
-        let cap = look.fader.repeat(usize::try_from(area.w).unwrap_or(0));
-        self.pen.text(area, 0, rows - 1 - row_of(at, rows), &cap, Some(if selected { "FaderSel" } else { "Fader" }));
+        self.pen.canvas.paint(area, Rect { x: mid, y: 0, w: 1, h: rows }, Some(look.fader_rail), "FaderPart");
+        self.pen.canvas.text(area, mid, rows - 1 - row_of(fader_position(0.0), rows), &look.zero, Some("FaderZero"));
+        let cap = look.fader.repeat(cast::count(area.w));
+        self.pen.canvas.text(area, 0, rows - 1 - row_of(at, rows), &cap, Some(if selected { "FaderSel" } else { "Fader" }));
     }
 
     /// The role `knob` on `area` (`paw.draw.pan`): a rail with a mark
@@ -299,9 +300,9 @@ impl<S: Surface> Strip<'_, '_, S> {
     fn pan(&mut self, area: Area, pan: f64) {
         let look = self.look;
         let at = round((pan.clamp(-1.0, 1.0) + 1.0) / 2.0 * f64::from(area.w - 1));
-        let rail = look.pan_rail.repeat(usize::try_from(area.w).unwrap_or(0));
-        self.pen.text(area, 0, 0, &rail, Some("FaderPart"));
-        self.pen.text(area, at, 0, &look.pan_mark, Some(if pan.abs() < 0.005 { "PartInfo" } else { "Bright" }));
+        let rail = look.pan_rail.repeat(cast::count(area.w));
+        self.pen.canvas.text(area, 0, 0, &rail, Some("FaderPart"));
+        self.pen.canvas.text(area, at, 0, &look.pan_mark, Some(if pan.abs() < 0.005 { "PartInfo" } else { "Bright" }));
     }
 }
 
@@ -322,15 +323,15 @@ pub(super) fn draw<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, root: Area, x:
     let full = root.h;
     let area = full - c.top;
     let body = root.sub(0, c.top, root.w, area);
-    pen.fill(body, Rect { x, y: 0, w, h: area }, Some(' '), if c.selected { "PartHeaderSel" } else { "PartHeader" });
+    pen.canvas.paint(body, Rect { x, y: 0, w, h: area }, Some(' '), if c.selected { "PartHeaderSel" } else { "PartHeader" });
     let placed = Placed { x, w, id: c.facts.id, ..Placed::default() };
     let mut strip = Strip { pen, look, c, body, placed };
     strip.hit(x, 0, w, area, strip.action("strip"));
     let chip = body.sub(x, 0, w, 1);
     let plate = if c.selected { &c.facts.plate.1 } else { &c.facts.plate.0 };
-    strip.pen.fill(chip, Rect { x: 0, y: 0, w: chip.w, h: chip.h }, Some(' '), plate);
+    strip.pen.canvas.paint(chip, Rect { x: 0, y: 0, w: chip.w, h: chip.h }, Some(' '), plate);
     let name = fit(&format!("{}{}", c.mark.unwrap_or(""), c.facts.name), chip.w - 1, &look.ellipsis);
-    strip.pen.text(chip, 1, 0, &name, None);
+    strip.pen.canvas.text(chip, 1, 0, &name, None);
     let y = strip.upper_rows(full, 1);
     strip.info_row(full, y);
     strip.lower_rows(area, above_fader(full));
@@ -363,14 +364,14 @@ pub(super) fn mark_row<S: Surface>(pen: &mut Pen<'_, S>, look: &Look, body: Area
         RowKind::Toggle => None,
     };
     if let Some(y) = line {
-        pen.fill(body, Rect { x: p.x + 1, y, w: p.w - 1, h: 1 }, None, &groups.line);
-        pen.text(body, p.x, y, &look.mark, Some(&groups.mark));
+        pen.canvas.paint(body, Rect { x: p.x + 1, y, w: p.w - 1, h: 1 }, None, &groups.line);
+        pen.canvas.text(body, p.x, y, &look.mark, Some(groups.mark.as_str()));
         return;
     }
     if row.kind == RowKind::Toggle {
         for (i, flag) in (0..).zip(&p.flags) {
             if Some(*flag) == row.field.as_deref() {
-                pen.fill(body, Rect { x: p.x + 1 + i * (1 + p.chip_gap), y: p.chips, w: 1, h: 1 }, None, &groups.switch);
+                pen.canvas.paint(body, Rect { x: p.x + 1 + i * (1 + p.chip_gap), y: p.chips, w: 1, h: 1 }, None, &groups.switch);
             }
         }
     }

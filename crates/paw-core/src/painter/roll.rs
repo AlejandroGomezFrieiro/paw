@@ -18,12 +18,14 @@ use paw_scene::description::{Rows, ViewDescription};
 use paw_types::pitch;
 use rustc_hash::FxHasher;
 
+use crate::cast;
 use crate::model::Id;
 use crate::rows::pitch::PitchRow;
 use crate::session::{Plays, RollContext};
-use crate::view_state::WindowId;
+use crate::closing::Closing;
+use crate::view_state::{SeatId, WindowId};
 
-use super::Decline;
+use super::{Decline, eighths};
 use super::time::{TimeAxis, cell};
 
 mod lane;
@@ -98,12 +100,6 @@ impl RollLook {
     }
 }
 
-/// The eight glyphs of `text`, one for each eighth of a row.
-fn eighths(text: &str) -> Result<Vec<String>, Decline> {
-    let glyphs: Vec<String> = text.chars().map(String::from).collect();
-    if glyphs.len() == 8 { Ok(glyphs) } else { Err(Decline::NoLook) }
-}
-
 /// True for the pitch of a black key.
 fn is_black(pitch: u8) -> bool {
     matches!(pitch % 12, 1 | 3 | 6 | 8 | 10)
@@ -114,7 +110,7 @@ fn is_black(pitch: u8) -> bool {
 /// the view filled them.
 fn sized(width: i32, lines: i32, rows: &[PitchRow], per: i32) -> Cells {
     let size = |n: i32| u16::try_from(n.max(0)).unwrap_or(u16::MAX);
-    let taken = i32::try_from(rows.len()).unwrap_or(i32::MAX).saturating_mul(per.max(1));
+    let taken = cast::column(rows.len()).saturating_mul(per.max(1));
     Cells::new(size(width), size(lines.min(taken)))
 }
 
@@ -399,7 +395,7 @@ impl RollKeys<'_> {
             cells.text(all, 0, line, &fit(name, w - 1, &look.ellipsis), styles("PianoC"));
         }
         if i32::from(key) == self.cursor {
-            let text = if first { format!("{} ", fit(&pitch::name(i32::from(key)), w - 1, &look.ellipsis)) } else { " ".repeat(usize::try_from(w - 1).unwrap_or(0)) };
+            let text = if first { format!("{} ", fit(&pitch::name(i32::from(key)), w - 1, &look.ellipsis)) } else { " ".repeat(cast::count(w - 1)) };
             cells.text(all, 0, line, &text, styles("PianoCursor"));
         }
     }
@@ -478,9 +474,10 @@ impl RollPainter {
     pub(crate) fn forget(&mut self) {
         self.kept.clear();
     }
+}
 
-    /// Forget the cells and the context of `window`, which closed.
-    pub(crate) fn forget_window(&mut self, window: WindowId) {
+impl Closing for RollPainter {
+    fn forget_window(&mut self, _: SeatId, window: WindowId) {
         self.kept.remove(&window);
         self.contexts.remove(&window);
         self.plays.retain(|(kept, _), _| *kept != window);

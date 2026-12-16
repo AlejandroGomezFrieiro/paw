@@ -79,7 +79,7 @@ pub(crate) fn surface_mouse(sh: &Shared, seat: SeatId, event: &SurfaceMouseIn<'_
     let moved = surfaces.has_moved(seat);
     drop(surfaces);
     if taken != MouseTaken::Lua && moved {
-        super::ask_move(sh);
+        super::ask_redraw(sh, super::Redraw::Move);
     }
     taken
 }

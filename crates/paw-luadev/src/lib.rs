@@ -21,16 +21,16 @@ mod missed;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use paw_engine::device::{DeviceFactory, DeviceFormat, DeviceInfo, Instance};
 use paw_engine::Registry;
+use paw_engine::helper::{self, FileStamp, HelperError};
 
 pub use device::{Descriptor, describe, make};
 
@@ -68,9 +68,12 @@ pub enum ScanError {
     WrongAnswer,
 }
 
-impl From<std::io::Error> for ScanError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Helper(Arc::new(err))
+impl From<HelperError> for ScanError {
+    fn from(err: HelperError) -> Self {
+        match err {
+            HelperError::Io(err) => Self::Helper(Arc::new(err)),
+            HelperError::Hung(_) => Self::Hung,
+        }
     }
 }
 
@@ -143,37 +146,10 @@ fn describe_all(paths: &[PathBuf]) -> Vec<Result<Descriptor, ScanError>> {
             .collect();
     };
     let apart = || -> Result<Vec<ScanAnswer>, ScanError> {
-        let mut child = std::process::Command::new(exe)
-            .arg("plugin-scan")
-            .arg("lua")
-            .args(paths)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()?;
-        let mut out = child.stdout.take().expect("the helper's output is piped");
-        let reader = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = out.read_to_string(&mut text);
-            text
-        });
-        let started = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            if started.elapsed() > SCAN_LIMIT {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(ScanError::Hung);
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        let text = reader.join().unwrap_or_default();
-        text.lines()
-            .rev()
-            .find_map(|line| serde_json::from_str(line).ok())
-            .ok_or(ScanError::Failed(status))
+        let mut command = std::process::Command::new(exe);
+        command.arg("plugin-scan").arg("lua").args(paths);
+        let answer = helper::ask(&mut command, SCAN_LIMIT)?;
+        answer.last().ok_or(ScanError::Failed(answer.status))
     };
     match apart() {
         Ok(found) if found.len() == paths.len() => {
@@ -182,18 +158,6 @@ fn describe_all(paths: &[PathBuf]) -> Vec<Result<Descriptor, ScanError>> {
         Ok(_) => vec![Err(ScanError::WrongAnswer); paths.len()],
         Err(err) => vec![Err(err); paths.len()],
     }
-}
-
-/// A file's modification time (in nanoseconds) and size: it is looked into
-/// again when either changes.
-fn stamp(path: &Path) -> Option<(u128, u64)> {
-    let meta = std::fs::metadata(path).ok()?;
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos());
-    Some((modified, meta.len()))
 }
 
 /// The kind a script's devices have: `lua:` and its file name without `.lua`.
@@ -208,7 +172,7 @@ struct Script {
     /// Where it was found: a script in a directory of a higher rank wins
     /// over one of the same name in a lower one.
     rank: u8,
-    stamp: (u128, u64),
+    stamp: FileStamp,
     /// What it said it was when it last loaded.
     desc: Option<Descriptor>,
     /// Why it did not load, the last time it was looked into.
@@ -303,7 +267,7 @@ pub fn remove_dir(registry: &mut Registry, dir: &Path) -> Vec<String> {
 pub fn rescan(registry: &mut Registry) -> Scanned {
     let mut scanned = Scanned::default();
     let dirs = LIBRARY.with_borrow(|lib| lib.dirs.clone());
-    let mut present: BTreeMap<PathBuf, (u8, (u128, u64))> = BTreeMap::new();
+    let mut present: BTreeMap<PathBuf, (u8, FileStamp)> = BTreeMap::new();
     for (dir, rank) in &dirs {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
@@ -311,7 +275,7 @@ pub fn rescan(registry: &mut Registry) -> Scanned {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().is_some_and(|e| e == "lua")
-                && let Some(stamp) = stamp(&path)
+                && let Some(stamp) = FileStamp::of(&path)
             {
                 present.insert(path, (*rank, stamp));
             }

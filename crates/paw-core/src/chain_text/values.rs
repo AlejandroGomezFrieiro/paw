@@ -29,7 +29,7 @@ pub(super) fn to_number(param: Option<&Param>, key: &str, value: &Value) -> Resu
             Ok(unit.from_base(number.value))
         }
         (_, Value::Number(number)) => Ok(number.value),
-        (Some(ParamValue::Switch { .. }), Value::Text(word)) => Ok(if word == "on" { 1.0 } else { 0.0 }),
+        (Some(ParamValue::Switch { .. }), Value::Text(_)) => Ok(if is_on(value) { 1.0 } else { 0.0 }),
         (Some(ParamValue::Choice { choices, .. }), Value::Text(word)) => match choices.iter().position(|choice| choice == word) {
             Some(step) => Ok(f64::from(u32::try_from(step)?)),
             None => bail!("`{key}` has no choice `{word}`"),
@@ -41,6 +41,19 @@ pub(super) fn to_number(param: Option<&Param>, key: &str, value: &Value) -> Resu
 /// `on` or `off`.
 pub(super) fn switch(on: bool) -> Value {
     Value::Text(if on { "on" } else { "off" }.into())
+}
+
+/// True for the word `on` of a switch.
+pub(super) fn is_on(value: &Value) -> bool {
+    matches!(value, Value::Text(word) if word == "on")
+}
+
+/// The kind word of a modulator line that is a macro of its split.
+pub(super) const MACRO: &str = "macro";
+
+/// True for a modulator line that is a macro, not a modulator.
+pub(super) fn is_macro(modulator: &chain_syntax::Modulator) -> bool {
+    modulator.kind == MACRO
 }
 
 /// A JSON value of a split or a modulator as the text writes it. None for
@@ -72,7 +85,7 @@ pub(super) fn of_json(param: Option<&Param>, json: &Json) -> Option<Value> {
 /// A value of the text as the JSON value that a split or a modulator keeps.
 pub(super) fn to_json(param: Option<&Param>, key: &str, value: &Value) -> Result<Json> {
     Ok(match (param.map(|param| &param.value), value) {
-        (Some(ParamValue::Switch { .. }), Value::Text(word)) => Json::Bool(word == "on"),
+        (Some(ParamValue::Switch { .. }), Value::Text(_)) => Json::Bool(is_on(value)),
         (Some(ParamValue::List { unit, .. }), Value::List(items)) => {
             let numbers = items
                 .iter()

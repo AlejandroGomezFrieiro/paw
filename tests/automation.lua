@@ -129,7 +129,7 @@ test("lanes are undone, saved and loaded", function()
   eq(#volume:points(), 3, "redone")
   volume.enabled = false
   local before = render({ tail = 0, bits = 16 })
-  local path = paw.project.save(scratch .. "/lanes.json")
+  local path = paw.project.save(scratch .. "/lanes")
   fresh()
   paw.project.load(path)
   local loaded = paw.parts()[1]
