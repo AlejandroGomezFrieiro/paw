@@ -15,8 +15,6 @@ groma:
     - scanner: rust
       file: crates/paw-core/src/session/offline.rs
       symbol: offline
-    - scanner: rust
-      file: crates/paw-core/src/freeze.rs
   group: Session operations
   technology: Rust
 description: Renders the project or stems to files, and freezes tracks to sound files.
