@@ -13,6 +13,9 @@
 #   lints and the build breaks. `cargo clippy -- -D warnings` does the job.
 # - model-names-higher-layer: no module of paw-core's model names a module
 #   of paw-core outside the model.
+# - model-side-names-higher-layer: paw-core's history, edits, attr_map,
+#   clipfile and events name no module of paw-core but the model and each
+#   other, and do not name paw_engine.
 # - audio-no-log: no log macro in paw-engine. Its code runs on the audio
 #   thread: the engine counts, and the kernel logs the counts.
 # - session-field-group: each field of paw-core's Session is a group of

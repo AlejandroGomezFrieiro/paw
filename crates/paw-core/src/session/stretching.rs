@@ -740,7 +740,7 @@ impl Session {
                 minutes(fix.seconds)
             ));
         }
-        self.doc.checkpoint(self.clock.now, crate::history::now());
+        self.doc.checkpoint(self.clock.now, crate::clock::unix_seconds());
     }
 
     /// Wait up to `limit` until each sound file that `project` plays at

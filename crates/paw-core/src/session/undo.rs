@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use super::document::Adjusting;
 use super::{FILE_VERSION, Session};
-use crate::history::{self, History, StateId};
+use crate::history::{History, StateId};
 use crate::model::{Clip, ClipContent, CustomContent, DeviceInst, Id, Lane, Note, Notes, Project, Part};
 
 /// Readable lines in a diff, at most.
@@ -122,7 +122,7 @@ impl Session {
     /// Start the undo tree again from the project as it is now
     /// ([`Document::undo_reset`](super::Document::undo_reset)).
     pub(crate) fn undo_reset(&mut self) {
-        self.doc.undo_reset(history::now());
+        self.doc.undo_reset(crate::clock::unix_seconds());
     }
 
     /// Go to any state in the tree. False when there is no such state.
@@ -285,7 +285,7 @@ impl Session {
             self.undo_file_state(id)?;
             self.doc.undo.history.get(id).unwrap().snapshot.clone()
         };
-        let time = history::now();
+        let time = crate::clock::unix_seconds();
         let file = CheckpointFile {
             version: FILE_VERSION,
             name: name.to_string(),

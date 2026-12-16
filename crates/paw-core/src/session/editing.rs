@@ -48,7 +48,7 @@ impl Session {
         }
         // A state that a plugin holds now belongs to the step that loaded it.
         self.read_back_states();
-        if self.doc.checkpoint(self.clock.now, history::now()) {
+        if self.doc.checkpoint(self.clock.now, crate::clock::unix_seconds()) {
             self.trim_audio_now_and_then();
         }
         self.correct_lengths();

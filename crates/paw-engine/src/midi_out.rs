@@ -64,35 +64,6 @@ pub fn clock_ns() -> u64 {
     EPOCH.get_or_init(Instant::now).elapsed().as_nanos() as u64
 }
 
-/// The same message on another channel, from 0; as it is with `None`.
-pub fn on_channel(kind: EventKind, ch: Option<u8>) -> EventKind {
-    let Some(to) = ch else { return kind };
-    match kind {
-        EventKind::NoteOn { key, vel, attr, .. } => EventKind::NoteOn {
-            key,
-            vel,
-            ch: to,
-            attr,
-        },
-        EventKind::NoteOff { key, .. } => EventKind::NoteOff { key, ch: to },
-        EventKind::Control { ctl, value, .. } => EventKind::Control { ctl, value, ch: to },
-        EventKind::NoteControl {
-            key, ctl, value, ..
-        } => EventKind::NoteControl {
-            key,
-            ctl,
-            value,
-            ch: to,
-        },
-        EventKind::Program { program, bank, .. } => EventKind::Program {
-            program,
-            bank,
-            ch: to,
-        },
-        EventKind::AllNotesOff => EventKind::AllNotesOff,
-    }
-}
-
 /// When a message stamped `at` on [`clock_ns`] leaves: nanoseconds from
 /// `started`, when the sequencer queue started, while the stamp is still
 /// to come at `now`; `None` for at once, when it has no stamp or its time

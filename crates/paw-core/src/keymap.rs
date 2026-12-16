@@ -36,6 +36,7 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub(crate) use crate::events::Mode;
 pub(crate) use actions::{Action, MixerMotion, Over, off_master, part_of, set_part, set_tick};
 pub(crate) use boxes::{BoxAction, only as box_only};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, TimeCell, settle};
@@ -46,26 +47,6 @@ pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
 pub(crate) type BindingId = u32;
-
-/// A mode of the keymap.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-pub(crate) enum Mode {
-    /// Normal mode.
-    #[serde(rename = "n")]
-    Normal,
-    /// Visual mode: a selection is open.
-    #[serde(rename = "x", alias = "v")]
-    Visual,
-    /// An operator waits for a motion.
-    #[serde(rename = "o")]
-    Operator,
-    /// Insert mode.
-    #[serde(rename = "i")]
-    Insert,
-    /// A prompt has the keyboard.
-    #[serde(rename = "c")]
-    Prompt,
-}
 
 /// Who made a binding. A binding of a higher origin wins over a binding
 /// of a lower origin with the same keys, mode and scope.

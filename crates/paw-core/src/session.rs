@@ -22,7 +22,7 @@ use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::history::{self, History};
+use crate::history::History;
 use crate::model::{
     Clip, ClipContent, Control, DeviceInst, Id, Lane, LaneState, NestPlay, Note, NoteAttr, Project,
     StretchMode, Target, Timebase, Part,
@@ -90,7 +90,7 @@ mod words;
 pub(crate) use words::{Notice, amount, general_number, say_pieces, taken};
 pub(crate) use clipops::ClipEdits;
 mod clip_jobs;
-pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked, ClipJobKind};
+pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked};
 mod encode;
 pub(crate) mod file_marks;
 mod file_check;
@@ -460,7 +460,7 @@ pub(crate) struct AudioChoice {
 impl Session {
     pub(crate) fn new(opts: &BackendOptions, registry: Registry, threads: Threads) -> Result<Self> {
         let (handle, stream) = start_engine(opts)?;
-        let doc = Document::new(history::now());
+        let doc = Document::new(crate::clock::unix_seconds());
         let mirror = Mirror::starting_at(doc.project.clone());
         let mut session = Self {
             doc,

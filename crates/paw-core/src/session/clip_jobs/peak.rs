@@ -47,7 +47,7 @@ fn played_peak(data: &AudioData, edits: &[AudioEdit], offset: f64, seconds: f64)
     let data = if edits.is_empty() {
         data
     } else {
-        edited = crate::edits::apply(data, edits);
+        edited = crate::stretched::edited_sound(data, edits);
         &edited
     };
     let rate = f64::from(data.sample_rate);

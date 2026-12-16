@@ -130,4 +130,33 @@ impl EventKind {
             EventKind::AllNotesOff => None,
         }
     }
+
+    /// The same message on another channel, from 0; as it is with `None`.
+    pub fn on_channel(self, ch: Option<u8>) -> EventKind {
+        let Some(to) = ch else { return self };
+        match self {
+            EventKind::NoteOn { key, vel, attr, .. } => EventKind::NoteOn {
+                key,
+                vel,
+                ch: to,
+                attr,
+            },
+            EventKind::NoteOff { key, .. } => EventKind::NoteOff { key, ch: to },
+            EventKind::Control { ctl, value, .. } => EventKind::Control { ctl, value, ch: to },
+            EventKind::NoteControl {
+                key, ctl, value, ..
+            } => EventKind::NoteControl {
+                key,
+                ctl,
+                value,
+                ch: to,
+            },
+            EventKind::Program { program, bank, .. } => EventKind::Program {
+                program,
+                bank,
+                ch: to,
+            },
+            EventKind::AllNotesOff => EventKind::AllNotesOff,
+        }
+    }
 }

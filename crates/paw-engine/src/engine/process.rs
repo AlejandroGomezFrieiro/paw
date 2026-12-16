@@ -557,7 +557,7 @@ impl Engine {
                 at: self.heard_ns + (ev.frame as f64 * ns_per_frame) as u64,
                 port: t.midi_out,
                 form: t.midi_out_form,
-                kind: crate::midi_out::on_channel(ev.kind, channel),
+                kind: ev.kind.on_channel(channel),
             };
             if out.push(message).is_err() {
                 crate::event::count_dropped();

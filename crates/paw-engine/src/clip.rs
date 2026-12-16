@@ -13,6 +13,8 @@ use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result, bail};
 use atomic_float::AtomicF64;
+use paw_types::played::{self, Switches};
+pub use paw_types::played::{MidiEv, Switch};
 use paw_types::{Attr, EventKind};
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::audio::well_known::{CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3};
@@ -23,13 +25,6 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
 use crate::samples::{DiskStore, Samples, Sink, store_name};
-
-#[derive(Clone, Copy, Debug)]
-pub struct MidiEv {
-    /// Project position in beats.
-    pub beat: f64,
-    pub kind: EventKind,
-}
 
 /// Decoded audio, a run of samples per channel, always stereo: in memory,
 /// or read from the disk as it is played (see [`crate::samples`]).
@@ -370,9 +365,7 @@ pub struct ClipSet {
     /// Where what the part's instrument is told to play changes (the
     /// keyswitches and controllers its notes' attributes are turned into),
     /// by beat: what playing from a place after it sends again first.
-    pub switches: Vec<Switch>,
-    /// The events of each switch, `Switch::events` into this.
-    pub switch_events: Vec<EventKind>,
+    pub switches: Switches,
     /// Sorted by where they start, then by their order: see [`ClipSet::with_pieces`].
     pieces: Vec<Piece>,
     /// The longest stretch a piece has been seen to span, in beats: the
@@ -508,18 +501,6 @@ pub struct PieceEdit {
     pub removed: Vec<Piece>,
 }
 
-/// On the same beat a note ends before a channel's controllers move, they
-/// move before a note starts, and a note's own controllers come after it
-/// has started.
-fn rank(e: &MidiEv) -> u8 {
-    match e.kind {
-        EventKind::NoteOff { .. } | EventKind::AllNotesOff => 0,
-        EventKind::Control { .. } | EventKind::Program { .. } => 1,
-        EventKind::NoteOn { .. } => 2,
-        EventKind::NoteControl { .. } => 3,
-    }
-}
-
 /// Where an event is in the order a part plays its events in: by beat,
 /// rank, the order of its piece (0 for the list) and its place there.
 #[derive(Clone, Copy)]
@@ -529,7 +510,7 @@ impl Stamp {
     pub(crate) const FIRST: Stamp = Stamp(f64::NEG_INFINITY, 0, 0, 0);
 
     fn of(ev: &MidiEv, order: u64, at: usize) -> Self {
-        Stamp(ev.beat, rank(ev), order, at)
+        Stamp(ev.beat, ev.rank(), order, at)
     }
 
     /// Whether it comes after `other`.
@@ -541,14 +522,6 @@ impl Stamp {
             .then(self.3.cmp(&other.3))
             .is_gt()
     }
-}
-
-/// One change of what the instrument is told to play: from `beat` on, the
-/// events `switch_events[events]` are in force.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Switch {
-    pub beat: f64,
-    pub events: std::ops::Range<usize>,
 }
 
 impl ClipSet {
@@ -582,8 +555,7 @@ impl ClipSet {
     /// note ends before a channel's controllers move, they move before a
     /// note starts, and a note's own controllers come after it has started.
     pub fn finish(&mut self) {
-        self.midi
-            .sort_by(|a, b| a.beat.total_cmp(&b.beat).then(rank(a).cmp(&rank(b))));
+        played::sort(&mut self.midi);
     }
 
     /// The pieces of a part's clips, in any order, with room for `room`
@@ -724,18 +696,6 @@ impl ClipSet {
             for (at, ev) in piece.events().enumerate().take_while(|(_, e)| e.beat < before) {
                 each(&ev, Stamp::of(&ev, piece.order, at));
             }
-        }
-    }
-
-    /// The events of the last switch before `beat`, if any.
-    pub fn switch_before(&self, beat: f64) -> &[EventKind] {
-        let at = self.switches.partition_point(|s| s.beat < beat);
-        match at.checked_sub(1).and_then(|i| self.switches.get(i)) {
-            Some(switch) => self
-                .switch_events
-                .get(switch.events.clone())
-                .unwrap_or_default(),
-            None => &[],
         }
     }
 }

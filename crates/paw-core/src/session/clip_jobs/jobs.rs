@@ -16,20 +16,13 @@ use serde_json::Value;
 use super::super::RenderOpts;
 use super::super::clipops::played_seconds;
 use super::super::files_watch::OwnFile;
+use crate::events::ClipJobKind;
 use crate::jobs::Handle;
 use crate::model::{AudioEdit, Clip, ClipContent, Id, Project};
 
 /// How many results of ended jobs wait to land at most: a caller that
 /// never lands its results does not keep each one.
 const ENDED_KEPT: usize = 64;
-
-/// What a job does with its clips.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum ClipJobKind {
-    Normalize,
-    Glue,
-}
 
 /// What a job was asked to do.
 #[derive(Clone, Copy, Debug, PartialEq)]

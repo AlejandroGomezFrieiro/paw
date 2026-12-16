@@ -39,6 +39,7 @@ mod notes;
 mod part;
 mod project;
 pub(crate) mod record;
+pub(crate) mod scope;
 pub(crate) mod provenance;
 pub(crate) mod takes;
 pub(crate) use record::lost_at_load;
@@ -79,7 +80,7 @@ pub use clip::{
 };
 pub(crate) use clip::{changed_clips, de_attr, name_notes, repeats};
 pub(crate) use check::{
-    MAX_BEATS, MAX_FRAME_RATE, MIN_FRAME_RATE, MIN_LOOP_LENGTH, check_clip_beat, check_loop_length, check_notes,
+    MAX_BEATS, MAX_FRAME_RATE, MIN_FRAME_RATE, MIN_LOOP_LENGTH, OLDER_FILE_FIX, check_clip_beat, check_loop_length, check_notes,
 };
 pub(crate) use by_key::{ById, ByKey};
 pub use stretch::StretchMode;
@@ -87,5 +88,6 @@ pub(crate) use stretch::{PITCH_RANGE, RATIO_RANGE};
 pub(crate) use source_hash::SourceHash;
 pub(crate) use audio_edit::{AudioEdit, check_audio_edits};
 pub(crate) use attr_map::AttrMap;
+pub(crate) use scope::ScopeLevel;
 
 pub(crate) type Id = u64;
