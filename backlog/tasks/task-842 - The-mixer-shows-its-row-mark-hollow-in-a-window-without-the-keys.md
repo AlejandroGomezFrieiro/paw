@@ -1,9 +1,10 @@
 ---
 id: TASK-842
 title: The mixer shows its row mark hollow in a window without the keys
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-15T21:31:00Z'
+updated_date: '2026-12-15T23:58:00Z'
 labels:
   - agent:builder
   - ui
@@ -36,3 +37,9 @@ Owner 2026-12-13: one focus rule for all windows. The arrange view and the piano
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Report in: MixerWindow.row_mark (MixerRowMark line, mark, switch) from paw.cursor_focus; tests/focus_cursor.lua counts one filled cursor with the mixer beside the arrange view; mutation row_mark(true) fails it. Full suite 232/232 shuffled. Proposed ADR 0184 (amends 0157). In the merge queue.
+<!-- SECTION:NOTES:END -->
