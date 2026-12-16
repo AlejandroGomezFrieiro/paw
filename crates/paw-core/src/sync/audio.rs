@@ -15,7 +15,7 @@ use super::decode::{self, APART, Decode, DecodeKey, Decoded, Decodes};
 use crate::bake::scheduler::{Made, Priority, Status};
 use crate::bake::{self, Store};
 use crate::clock::ScheduleTime;
-use crate::media::SourceHash;
+use crate::model::SourceHash;
 use crate::peaks::{self, Span, Summary};
 
 /// Decoded audio files, loaded once and shared between clips.

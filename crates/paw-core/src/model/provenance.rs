@@ -16,8 +16,7 @@ use paw_types::kinds::{KindId, ProducerFamily, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{Clip, ClipContent, Id, Part, Project};
-use crate::media::SourceHash;
+use super::{Clip, ClipContent, Id, Part, Project, SourceHash};
 
 /// How a producer made a derived take.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

@@ -14,7 +14,7 @@ impl PlayedKey {
     pub(super) fn of(
         clip: &Clip,
         render: Option<Key>,
-        source: Option<crate::media::SourceHash>,
+        source: Option<crate::model::SourceHash>,
         tempo: u64,
         ready: bool,
         n: usize,

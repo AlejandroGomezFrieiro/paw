@@ -16,10 +16,9 @@ use super::values::{Change as _, check_controls, check_fade, finite, patch, sort
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
     Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MediaRef, NestPlay, Note, Notes,
-    Project, Signal, Stack, Sound, StretchMode, Timebase, Timeline, WarpMarker, check_clip_beat, check_notes,
+    PITCH_RANGE, Project, RATIO_RANGE, Signal, Stack, Sound, StretchMode, Timebase, Timeline, WarpMarker,
+    check_clip_beat, check_notes,
 };
-
-use crate::stretch::{PITCH_RANGE, RATIO_RANGE};
 
 /// What a new clip holds: `midi`, `audio`, `nest` or the name of a kind
 /// that an extension defines, in Lua. A word that is no name fails with the

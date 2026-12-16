@@ -292,7 +292,7 @@ mod tests {
                 |t| {
                     let clip = Arc::make_mut(t.clips.get_mut(0).expect("a clip"));
                     if let ClipContent::Audio { edits, .. } = &mut clip.content {
-                        edits.push(crate::edits::AudioEdit::Reverse);
+                        edits.push(crate::model::AudioEdit::Reverse);
                     }
                 },
                 &["clips"],

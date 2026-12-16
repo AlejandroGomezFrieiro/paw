@@ -35,8 +35,7 @@ use super::Session;
 use crate::bake::key::{BakeJob, Digest, Operation, Output, RenderParams, Stream};
 use crate::events::{BakeRendered, KernelEvent as E};
 use crate::freeze::{self, Replaces, States};
-use crate::media::SourceHash;
-use crate::model::{ClipContent, Id};
+use crate::model::{ClipContent, Id, SourceHash};
 
 /// What `paw.api.bake_render` takes: a part, or a block of a subproject
 /// with the blocks that place it in the song, and the seconds after the

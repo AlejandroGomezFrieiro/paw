@@ -11,7 +11,8 @@ use serde_json::{Map, Value};
 use super::Document;
 use super::graph::GraphView;
 use super::values::{Given, Lazy, NoTable, finite, patch, view};
-use crate::attr_map::AttrMap;
+use crate::attr_map::Plan;
+use crate::model::AttrMap;
 use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
@@ -494,7 +495,7 @@ impl Document {
             .part(part)
             .with_context(|| format!("no part {part}"))?;
         Ok(match &part.attr_map() {
-            Some(map) => map.plan()?.delay_of(attr),
+            Some(map) => Plan::try_from(*map)?.delay_of(attr),
             None => 0.0,
         })
     }
@@ -892,7 +893,7 @@ fn attr_map_of(given: Option<Given<AttrMap>>) -> Result<Option<AttrMap>> {
     match given {
         None | Some(Given::Empty | Given::Flag(false)) => Ok(None),
         Some(Given::Table(map)) => {
-            map.plan()?;
+            Plan::try_from(&map)?;
             Ok(Some(map))
         }
         Some(Given::Word(_) | Given::Number(_) | Given::Flag(true)) => bail!("an attr_map is a table"),

@@ -10,9 +10,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 
 use super::{Body, Channels, End, Inserts, Node, Role, Strip, Vca, gain_param, moved_node, routes::ROOT_END, vca_wire};
-use crate::attr_map::AttrMap;
 use crate::model::ids::NodeId;
-use crate::model::{AutoMode, Chain, DeviceInst, Id, Part};
+use crate::model::{AttrMap, AutoMode, Chain, DeviceInst, Id, Part};
 
 impl Part {
     /// The head node of the part graph.

@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use paw_core::stretch::{self, Mode, Params};
+use paw_core::model::StretchMode as Mode;
+use paw_core::stretch::{self, Params};
 use paw_engine::{AudioData, Sink};
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::formats::probe::Hint;

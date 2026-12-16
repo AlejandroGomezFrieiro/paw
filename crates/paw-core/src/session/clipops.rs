@@ -12,8 +12,7 @@ use serde::Serialize;
 
 use super::files_watch::OwnFile;
 use super::Session;
-use crate::edits::AudioEdit;
-use crate::model::{Clip, ClipContent, Id};
+use crate::model::{AudioEdit, Clip, ClipContent, Id};
 
 /// What `paw.api.clip_reverse` gives: how many edits the clip has.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -114,7 +113,7 @@ impl Session {
             }
             AudioEdit::Pencil { at, .. } => *at += offset,
         }
-        crate::edits::check(std::slice::from_ref(&edit))?;
+        crate::model::check_audio_edits(std::slice::from_ref(&edit))?;
         self.doc.edit(|p| {
             let c = p.clip_mut(id).context("the clip went away")?;
             let ClipContent::Audio { edits, .. } = &mut c.content else {

@@ -7,7 +7,6 @@ use serde_json::{Map, Value};
 
 use super::{Clip, TPQ, decode, encode};
 use crate::model::{Control, ControlKind, Note, NoteAttr};
-use crate::props::config;
 
 /// The ticks of a beat, as the files hold them.
 const BEAT: i64 = TPQ as i64;
@@ -80,7 +79,7 @@ fn control() -> impl Strategy<Value = Control> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// Notes on ticks come back as they were written: their times, keys,
     /// velocities, attributes, `meta` and ids, in their order.

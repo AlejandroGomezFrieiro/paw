@@ -563,7 +563,7 @@ impl Project {
                     // Everything stays on its beats; the sound is stretched
                     // as much more as the clip now lasts longer.
                     let now = map.seconds_between(clip.start, clip.start + clip.length);
-                    let (lo, hi) = crate::stretch::RATIO_RANGE;
+                    let (lo, hi) = super::RATIO_RANGE;
                     let stretch = (clip.stretch.0 * now / (s1 - s0)).clamp(lo, hi);
                     if (stretch - clip.stretch.0).abs() > 1e-12 {
                         Arc::make_mut(clip).stretch = Factor(stretch);

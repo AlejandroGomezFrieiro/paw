@@ -1,17 +1,37 @@
 id: model-names-higher-layer
 language: Rust
 severity: error
-message: The model is the lowest layer of paw-core. It does not name sync, session, api or kernel.
+message: The model is the lowest layer of paw-core. It names no module of paw-core outside the model. Move the type down into the model or paw-types.
 files:
   - crates/paw-core/src/model.rs
   - crates/paw-core/src/model/**/*.rs
 rule:
   any:
-    - kind: use_declaration
-      regex: \bcrate::(\{[^}]*\b)?(sync|session|api|kernel)\b
-    - kind: scoped_identifier
-      regex: ^crate::(sync|session|api|kernel)\b
+    - any:
+        - kind: scoped_identifier
+        - kind: scoped_type_identifier
+      has:
+        field: path
+        kind: crate
       not:
-        inside:
-          kind: use_declaration
-          stopBy: end
+        has:
+          field: name
+          regex: ^model$
+    - kind: use_list
+      inside:
+        kind: scoped_use_list
+        has:
+          field: path
+          kind: crate
+      has:
+        any:
+          - kind: identifier
+          - kind: scoped_identifier
+          - kind: scoped_use_list
+          - kind: use_as_clause
+          - kind: use_wildcard
+        not:
+          regex: ^model\b
+    - kind: use_wildcard
+      has:
+        kind: crate

@@ -626,6 +626,8 @@ impl<T: Clone> History<T> {
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests {
     use super::*;
 

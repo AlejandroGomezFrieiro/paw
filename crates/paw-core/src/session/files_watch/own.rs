@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use super::hash_of;
-use crate::names::{self, Scheme};
+use paw_types::names::{self, Scheme};
 
 /// `path` from the root, as the watch names the paths it sees.
 fn absolute(path: PathBuf) -> PathBuf {

@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use paw_types::names::{self, Scheme};
 use serde::{Deserialize, Serialize};
 
 use super::graph::{Body, End, LaneWire, Local, Made, Port, PortRef, gain_param, local_word, made_of, made_word, send_id};
@@ -436,7 +437,7 @@ impl Part {
         let taken = |candidate: &str| {
             self.lanes.iter().any(|l| Some(l.id()) != own && l.name() == candidate)
         };
-        crate::names::free(taken, name, "", crate::names::Scheme::Space)
+        names::free(taken, name, "", Scheme::Space)
     }
 
     /// The end of the wire of lane `lane`, when it has one.

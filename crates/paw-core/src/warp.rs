@@ -23,8 +23,7 @@
 use anyhow::{Result, bail};
 use paw_types::TempoMap;
 
-use crate::model::{Clip, ClipContent, MAX_BEATS, Timebase, WarpMarker};
-use crate::stretch::RATIO_RANGE;
+use crate::model::{Clip, ClipContent, MAX_BEATS, RATIO_RANGE, Timebase, WarpMarker};
 
 /// An increasing map made of straight pieces, from one time to another.
 #[derive(Clone, Debug, PartialEq)]

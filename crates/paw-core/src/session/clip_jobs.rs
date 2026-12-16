@@ -306,7 +306,7 @@ mod tests {
     use super::*;
 
     use crate::doorbell::Waiter;
-    use crate::edits::AudioEdit;
+    use crate::model::AudioEdit;
     use crate::model::{ClipContent, Factor};
     use crate::session::document::{ClipOpts, PartOpts};
 

@@ -9,7 +9,6 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 
 use super::{StateEntry, Store, TreeFile, read_tree};
-use crate::props::config;
 
 /// The files of one state: paths of one to three parts, so that folders
 /// hold files and folders, and a name can be both a file and a folder.
@@ -39,7 +38,7 @@ fn made() -> impl Strategy<Value = Made> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// An undo file written and read again gives each state with its links,
     /// its words and its files.

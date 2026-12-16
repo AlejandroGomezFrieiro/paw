@@ -20,6 +20,7 @@ use paw_engine::{AudioData, AudioRegion, ClipSet, MidiEv, Piece, PieceEdit, db_t
 use super::SyncCtx;
 use super::mapper::{CueEvents, Ledger};
 use super::stacks::Results;
+use crate::attr_map::Plan;
 use crate::model::ids::NodeId;
 use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, Stack, comps, repeats};
 
@@ -512,7 +513,7 @@ fn orders_taken(clip: &Clip) -> u64 {
 /// Whether a part's events go through its attribute map: then its clips
 /// are sent as one list, which the map changes as a whole.
 fn mapped(part: &Part) -> bool {
-    part.attr_map().is_some_and(|m| m.plan().is_ok())
+    part.attr_map().is_some_and(|m| Plan::try_from(m).is_ok())
 }
 
 /// Everything a strip of a part plays: its head (`strip` is `None`), or
@@ -671,7 +672,7 @@ fn has_comp(part: &Part) -> bool {
 fn downgrade(part: &Part, set: &mut ClipSet, tempo: &paw_types::TempoMap) {
     // A map is checked when it is set; one that no longer reads (from a
     // file edited by hand) plays as if there were none.
-    if let Some(plan) = part.attr_map().and_then(|m| m.plan().ok()) {
+    if let Some(plan) = part.attr_map().and_then(|m| Plan::try_from(m).ok()) {
         crate::attr_map::downgrade(set, &plan, tempo);
     }
 }

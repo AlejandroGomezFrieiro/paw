@@ -5,9 +5,9 @@ use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 use serde_json::{Map, Value, json};
 
-use super::{Art, AttrMap, SendWhen, TypeKey, parse};
+use super::parse;
+use crate::model::attr_map::{Art, AttrMap, SendWhen, TypeKey};
 use crate::clipfile::key_name;
-use crate::props::config;
 
 /// One event of an `out` line, of each kind that a map can send.
 fn word() -> impl Strategy<Value = String> {
@@ -78,7 +78,7 @@ fn attr_map() -> impl Strategy<Value = AttrMap> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// A map saved in the project file and read again is the same map.
     #[test]

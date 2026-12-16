@@ -73,6 +73,16 @@ pub fn sealed_command(program: &str, dir: &Path) -> Command {
 /// seed of the normal run (the bytes of "paw_prop") unless
 /// `PROPTEST_RNG_SEED` gives one. A failure prints its seed and the shrunk
 /// case.
+///
+/// The nightly tier gives a new seed and more cases:
+///
+/// ```text
+/// PROPTEST_CASES=10000 PROPTEST_RNG_SEED=<n> cargo nextest run -p paw-core -E 'test(/::props::/)'
+/// ```
+///
+/// A case that fails is shrunk and written to
+/// `proptest-regressions/<module path>.txt` beside `src/`. Commit that
+/// file: each run tries its cases first.
 pub fn proptest_config() -> proptest::test_runner::Config {
     let mut config = proptest::test_runner::Config::default();
     if config.rng_seed == proptest::test_runner::RngSeed::Random {

@@ -2,6 +2,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+use crate::attr_map::Plan;
 use crate::events::{KernelEvent as E, Nothing};
 use super::document::values::patch;
 use super::*;
@@ -262,7 +263,7 @@ impl Session {
             .doc.project
             .part(part)
             .and_then(|t| t.attr_map())
-            .and_then(|m| m.plan().ok());
+            .and_then(|m| Plan::try_from(m).ok());
         let (before, ch, keep) = match &plan {
             Some(plan) => plan.live(attr),
             None => (Vec::new(), None, true),
@@ -283,7 +284,7 @@ impl Session {
             .doc.project
             .part(part)
             .and_then(|t| t.attr_map())
-            .and_then(|m| m.plan().ok())
+            .and_then(|m| Plan::try_from(m).ok())
             .map(|plan| plan.channels())
             .unwrap_or_default();
         for ch in channels {

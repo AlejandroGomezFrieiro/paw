@@ -27,11 +27,10 @@ use paw_types::TempoMap;
 use crate::bake::kept::{self, Found};
 use crate::bake::scheduler::{Bake, Made, Scheduler, Task};
 use crate::bake::{BakeJob, Freshness, Input, Operation, Output, Provenance, Store, Stream, StretchParams};
-use crate::edits::AudioEdit;
-use crate::media::{SourceHash, Sources};
+use crate::media::Sources;
+use crate::model::{AudioEdit, Clip, ClipContent, Id, SourceHash, StretchMode as Mode};
 use crate::peaks::Summary;
-use crate::model::{Clip, ClipContent, Id};
-use crate::stretch::{self, Mode, Params};
+use crate::stretch::{self, Params};
 use crate::warp::{self, Warp};
 
 pub(crate) use crate::bake::scheduler::SETTLE;

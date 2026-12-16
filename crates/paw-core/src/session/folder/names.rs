@@ -30,7 +30,7 @@ pub(crate) fn file_name(name: &str) -> String {
 /// `taken` holds lowercase names: two names that differ only in case are
 /// one file on some disks.
 pub(super) fn unique(taken: &mut BTreeSet<String>, stem: &str, ext: &str) -> String {
-    let name = crate::names::free(|n| taken.contains(&n.to_lowercase()), stem, ext, crate::names::Scheme::Dash);
+    let name = paw_types::names::free(|n| taken.contains(&n.to_lowercase()), stem, ext, paw_types::names::Scheme::Dash);
     taken.insert(name.to_lowercase());
     name
 }

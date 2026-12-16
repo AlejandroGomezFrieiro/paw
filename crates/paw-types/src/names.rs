@@ -4,7 +4,7 @@
 
 /// How the number goes into a name that is taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Scheme {
+pub enum Scheme {
     /// `a.2.wav`: the files that go to the trash.
     Dot,
     /// `a-2.wav`: uploads, the files of a project folder, stems.
@@ -16,7 +16,7 @@ pub(crate) enum Scheme {
 /// `stem` and `ext` as one name if that is free, else the first free name
 /// with a number from 2. `ext` is empty or starts with its dot. `taken`
 /// tells whether a name is taken.
-pub(crate) fn free(taken: impl Fn(&str) -> bool, stem: &str, ext: &str, scheme: Scheme) -> String {
+pub fn free(taken: impl Fn(&str) -> bool, stem: &str, ext: &str, scheme: Scheme) -> String {
     let first = format!("{stem}{ext}");
     if !taken(&first) {
         return first;
@@ -36,7 +36,7 @@ pub(crate) fn free(taken: impl Fn(&str) -> bool, stem: &str, ext: &str, scheme: 
 /// A file name as its stem and its extension with the dot: `a.wav` gives
 /// `a` and `.wav`. A name with no dot, or whose only dot is the first
 /// character, has no extension.
-pub(crate) fn split_ext(name: &str) -> (&str, &str) {
+pub fn split_ext(name: &str) -> (&str, &str) {
     match name.rfind('.') {
         Some(at) if at > 0 => name.split_at(at),
         _ => (name, ""),

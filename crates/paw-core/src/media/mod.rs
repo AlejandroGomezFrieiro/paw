@@ -8,4 +8,4 @@ mod worker;
 
 pub use sources::Sources;
 pub(crate) use sources::Changed;
-pub(crate) use table::{MediaRecord, MediaTable, SourceHash};
+pub(crate) use table::{MediaRecord, MediaTable};

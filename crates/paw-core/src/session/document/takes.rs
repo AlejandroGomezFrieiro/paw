@@ -297,7 +297,7 @@ impl Document {
 
     /// The hash of the content of the clips `inputs` now, as a derived take
     /// keeps it in its provenance.
-    pub(crate) fn clips_hash(&self, inputs: &[Id]) -> Result<crate::media::SourceHash> {
+    pub(crate) fn clips_hash(&self, inputs: &[Id]) -> Result<crate::model::SourceHash> {
         if let Some(missing) = inputs.iter().find(|id| self.project.clip(**id).is_none()) {
             bail!("no clip {missing}");
         }
