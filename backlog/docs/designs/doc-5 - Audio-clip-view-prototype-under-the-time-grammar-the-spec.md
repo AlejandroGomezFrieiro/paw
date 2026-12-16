@@ -7,7 +7,7 @@ created_date: '2026-12-16T08:12:00Z'
 
 # Audio clip view prototype under the time grammar: the spec
 
-Superseded by architecture/decisions/0188 (2026-12-16). The owner picked proposal B and its round 3. This page stays as the record of proposal A.
+Superseded by architecture/decisions/0188 (2026-12-16). The owner picked proposal B and its round 3. The page stays as the record of proposal A.
 
 Status: a spec for the orchestrator to build. Internal text
 (ASD-STE100). Date: 2026-12-16. The grammar is in the document "The

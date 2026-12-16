@@ -7,7 +7,7 @@ created_date: '2026-12-16T08:12:00Z'
 
 # The time grammar: the second proposal
 
-Superseded by architecture/decisions/0188 (2026-12-16). The owner picked proposal B and its round 3. This page stays as the record of proposal A.
+Superseded by architecture/decisions/0188 (2026-12-16). The owner picked proposal B and its round 3. The page stays as the record of proposal A.
 
 Status: design, for the owner. No product code. Internal text
 (ASD-STE100). Date: 2026-12-16. Base: main at 34d8da54.
