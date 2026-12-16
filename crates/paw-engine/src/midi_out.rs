@@ -30,7 +30,7 @@ use std::time::Instant;
 
 use anyhow::Result;
 use paw_types::{EventKind, midi_form::{Form, Wire}};
-use rtrb::Consumer;
+use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::midi::PortInfo;
 use crate::midi_thread::{ClientThread, Command, Wake};
@@ -127,30 +127,50 @@ pub fn clock_ns() -> u64 {
     u64::try_from(EPOCH.get_or_init(Instant::now).elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
-/// The wake of the thread that sends: one for the program, because the
-/// audio thread of each engine rings it ([`wake_sender`]), and the program
-/// has one sender, the sequencer client [`CLIENT`].
-static SENDER_WAKE: OnceLock<Arc<Wake>> = OnceLock::new();
-
-fn sender_wake() -> Result<Arc<Wake>> {
-    if let Some(wake) = SENDER_WAKE.get() {
-        return Ok(wake.clone());
-    }
-    let wake = Arc::new(Wake::new()?);
-    Ok(SENDER_WAKE.get_or_init(|| wake).clone())
+/// The end of a queue of MIDI out that an engine pushes into
+/// ([`EngineHandle::set_midi_output`](crate::EngineHandle::set_midi_output)),
+/// with the wake of the thread that reads the other end.
+pub struct MidiOutQueue {
+    tx: Producer<MidiOut>,
+    wake: Option<Arc<Wake>>,
 }
 
-/// Wake the thread that sends, if it sleeps: the audio thread calls it
-/// after a callback that left messages in the queue. The thread sleeps
-/// with no timer between the messages, and so costs nothing at rest.
-pub(crate) fn wake_sender() {
-    if let Some(wake) = SENDER_WAKE.get() {
-        wake.ring_if_asleep();
+impl MidiOutQueue {
+    /// A queue that no thread waits on, and its other end, for a reader
+    /// that polls (a test, a render).
+    #[must_use]
+    pub fn unwatched() -> (Self, Consumer<MidiOut>) {
+        let (tx, rx) = RingBuffer::new(MIDI_OUT_CAPACITY);
+        (Self { tx, wake: None }, rx)
+    }
+
+    /// Where the messages go in.
+    pub fn producer(&mut self) -> &mut Producer<MidiOut> {
+        &mut self.tx
+    }
+
+    /// True when messages wait in the queue.
+    #[must_use]
+    pub fn has_messages(&self) -> bool {
+        self.tx.slots() < self.tx.buffer().capacity()
+    }
+
+    /// Wake the thread that reads the queue, if it sleeps: the audio
+    /// thread calls it after a callback that left messages in the queue.
+    /// The thread sleeps with no timer between the messages, and so costs
+    /// nothing at rest.
+    pub fn wake_reader(&self) {
+        if let Some(wake) = &self.wake {
+            wake.ring_if_asleep();
+        }
     }
 }
 
 /// The running MIDI output thread. Dropping it ends every note it started.
-pub struct MidiOutputs(ClientThread<Consumer<MidiOut>>);
+pub struct MidiOutputs {
+    thread: ClientThread<Consumer<MidiOut>>,
+    wake: Arc<Wake>,
+}
 
 impl MidiOutputs {
     /// Whether this build writes to MIDI ports. A build without them (in a
@@ -160,30 +180,46 @@ impl MidiOutputs {
     pub fn start() -> Result<Self> {
         let ports = Arc::new(Mutex::new(Vec::new()));
         let client = imp::Client::open(ports.clone())?;
-        Ok(Self(ClientThread::spawn("paw-midi-out", client, ports, sender_wake()?)?))
+        let wake = Arc::new(Wake::new()?);
+        Ok(Self { thread: ClientThread::spawn("paw-midi-out", client, ports, wake.clone())?, wake })
     }
 
     /// Every port that can be sent MIDI, and ours that others read from
     /// (`own`).
     pub fn ports(&self) -> Vec<PortInfo> {
-        self.0.ports()
+        self.thread.ports()
     }
 
-    /// Send what arrives in this queue: the one an engine fills (see
-    /// [`EngineHandle::midi_output`](crate::EngineHandle::midi_output)).
-    pub fn set_queue(&self, queue: Consumer<MidiOut>) {
-        self.0.send(Command::Set(queue));
+    /// A new queue whose messages this thread sends, in place of the
+    /// queue before: give it to an engine
+    /// ([`EngineHandle::set_midi_output`](crate::EngineHandle::set_midi_output)).
+    ///
+    /// # Errors
+    ///
+    /// The thread of the output stopped.
+    pub fn queue(&self) -> Result<MidiOutQueue> {
+        let (tx, rx) = RingBuffer::new(MIDI_OUT_CAPACITY);
+        self.thread.send(Command::Set(rx))?;
+        Ok(MidiOutQueue { tx, wake: Some(self.wake.clone()) })
     }
 
     /// Make a port of this program's that other programs read MIDI from,
     /// shown to them as `paw out: <name>`; parts send to it by `name`.
-    pub fn open_port(&self, name: &str) {
-        self.0.send(Command::Open(name.to_string()));
+    ///
+    /// # Errors
+    ///
+    /// The thread of the output stopped.
+    pub fn open_port(&self, name: &str) -> Result<()> {
+        self.thread.send(Command::Open(name.to_string()))
     }
 
     /// Take away a port made by `open_port`, ending the notes sent there.
-    pub fn close_port(&self, name: &str) {
-        self.0.send(Command::Close(name.to_string()));
+    ///
+    /// # Errors
+    ///
+    /// The thread of the output stopped.
+    pub fn close_port(&self, name: &str) -> Result<()> {
+        self.thread.send(Command::Close(name.to_string()))
     }
 }
 

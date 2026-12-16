@@ -18,7 +18,7 @@ use crate::clip::{ClipSet, PieceEdit};
 use crate::device::Device;
 use crate::host::HostPath;
 use crate::launch::{Launch, Slots};
-use crate::midi_out::{ClockMessage, ClockPorts, Message, MidiOut};
+use crate::midi_out::{ClockMessage, ClockPorts, Message, MidiOut, MidiOutQueue};
 use crate::preview::Preview;
 use crate::record::Take;
 use crate::plan::GraphPlan;
@@ -543,7 +543,7 @@ impl Engine {
         // the form it played in before, end there.
         if old != 0
             && (old != port || old_form != form)
-            && let Some(out) = self.midi_out.as_deref_mut()
+            && let Some(out) = self.midi_out.as_deref_mut().map(MidiOutQueue::producer)
         {
             let _ = out.push(MidiOut {
                 at: 0,
@@ -553,7 +553,7 @@ impl Engine {
         }
     }
 
-    fn set_midi_out(&mut self, out: Option<Box<Producer<MidiOut>>>) {
+    fn set_midi_out(&mut self, out: Option<Box<MidiOutQueue>>) {
         let old = std::mem::replace(&mut self.midi_out, out);
         self.discard_some(old);
     }
@@ -565,7 +565,7 @@ impl Engine {
             return;
         }
         if self.clock_out.running()
-            && let Some(out) = self.midi_out.as_deref_mut()
+            && let Some(out) = self.midi_out.as_deref_mut().map(MidiOutQueue::producer)
         {
             for &port in self.clock_out.ports.keys() {
                 let _ = out.push(MidiOut { at: 0, port, message: Message::Clock(ClockMessage::Stop) });
