@@ -39,6 +39,10 @@ pub struct PartRt {
     pub(super) applied: [f32; 2],
     /// The same for what is sent on before the fader: 0 when muted, else 1.
     pub(super) applied_pre: f32,
+    /// The gain that the mute gives at the end of the last block: it moves
+    /// to 0 or 1 by one step each frame, from the frame where `mute`
+    /// changes.
+    pub(super) open: f32,
     /// The same for what is heard of it after the fader: 0 when quiet.
     pub(super) applied_heard: f32,
     /// Whether the part has produced a block yet. Until then a fader change
@@ -101,6 +105,7 @@ impl PartRt {
             quiet: false,
             applied: [1.0, 1.0],
             applied_pre: 1.0,
+            open: 1.0,
             applied_heard: 1.0,
             started: false,
             events: EventBuf::with_capacity(crate::event::PART_EVENTS),
@@ -144,10 +149,9 @@ impl PartRt {
         matches!(*kind, EventKind::NoteOff { key, .. } if self.held & (1 << (key & 127)) != 0)
     }
 
+    /// The gains of the fader and the pan; the mute fades on its own frame
+    /// ([`PartRt::open`]).
     pub(super) fn target_gains(&self) -> [f32; 2] {
-        if self.mute {
-            return [0.0, 0.0];
-        }
         // Equal-power pan, scaled so that centre is unity gain.
         let angle = (self.pan.clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4;
         let scale = self.gain * std::f32::consts::SQRT_2;

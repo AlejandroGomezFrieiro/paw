@@ -51,6 +51,7 @@ pub(super) fn build_automation(
             Target::Volume if vca.is_some() => continue,
             Target::Volume => AutoTarget::Volume,
             Target::Pan => AutoTarget::Pan,
+            Target::Mute => AutoTarget::Mute,
             Target::Param { device, param } => {
                 let (Some(&slot), Some(live)) = (map.devices.get(device), ctx.live.get(device))
                 else {
@@ -69,7 +70,7 @@ pub(super) fn build_automation(
             Target::Send { node, param } => AutoTarget::Send { tag: node.get(), mute: *param == SendParam::Mute },
         };
         // Shaped stretches go to the engine as the straight pieces they are played as.
-        let played = lane.played();
+        let played = if target.is_switch() { std::borrow::Cow::Borrowed(lane.points.as_slice()) } else { lane.played() };
         let points: Vec<(f64, f64)> = match range {
             Some(param) => played
                 .iter()
@@ -217,7 +218,7 @@ pub(super) fn release_targets(
     for (_, target) in old.targeted_lanes().filter(|(l, target)| is_active(l) && !active(new, target)) {
         match &target {
             // Forget what the engine was last told, so that the mix is sent again.
-            Target::Volume | Target::Pan => map.remix.push(new.id()),
+            Target::Volume | Target::Pan | Target::Mute => map.remix.push(new.id()),
             // The engine puts each macro back at its value when the lanes
             // of the part change, and a send plays at its own level when no
             // lane names it.

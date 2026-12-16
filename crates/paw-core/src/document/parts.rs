@@ -14,10 +14,11 @@ use super::values::{Given, Lazy, NoTable, finite, patch, view};
 use crate::attr_map::Plan;
 use crate::model::AttrMap;
 use crate::model::arm::{Arm, LaneInput, Records};
+use crate::model::graph::Routes;
 use crate::model::kinds::{KindId, PartFamily};
 use crate::model::{
     AutoMode, ClipLane, Clips, DeviceInst, Id, InputChannels, LaneId, MidiInput, MidiOutput, NestId, OutForm, Part,
-    PartLane, Project, Send, Target,
+    PartLane, Project, Send, SendParam, Target,
 };
 
 /// What `paw.api.part_add` takes for a new part.
@@ -48,8 +49,30 @@ pub(crate) struct PartListOpts {
     pub all: bool,
 }
 
-/// A fader or pan knob that [`Document::part_set`] moved: where it was and
-/// where it went.
+/// The value of a switch in a lane: 1 for on, 0 for off.
+fn switch_value(on: bool) -> f64 {
+    f64::from(u8::from(on))
+}
+
+/// The move of the level of one send of `part`, when its sends go to
+/// `new` by that alone: no send comes or goes, and no other field of a
+/// send changes.
+fn moved_send(project: &Project, part: &Part, new: &[Send]) -> Option<ControlMove> {
+    let routes = Routes::of(project);
+    let old = routes.sends(part);
+    if old.len() != new.len() {
+        return None;
+    }
+    let nodes = part.send_nodes().map(|(node, _)| node).filter(|node| routes.send_target(*node).is_some());
+    let mut moved = old.iter().zip(new).zip(nodes).filter(|((was, now), _)| was != now);
+    let ((was, now), node) = moved.next()?;
+    let level_only = was.target == now.target && was.pre == now.pre;
+    (level_only && moved.next().is_none())
+        .then_some(ControlMove { target: Target::Send { node, param: SendParam::Level }, before: was.level, to: now.level })
+}
+
+/// A fader, pan knob, send level or mute that [`Document::part_set`]
+/// moved: where it was and where it went.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ControlMove {
     pub target: Target,
@@ -445,12 +468,14 @@ impl Document {
         if change.holds(&self.project, part) {
             return Ok(None);
         }
-        let control = match change {
-            PartChange::Volume(to) => Some(ControlMove { target: Target::Volume, before: part.volume(), to }),
-            PartChange::Pan(to) => Some(ControlMove { target: Target::Pan, before: part.pan(), to }),
+        let control = match &change {
+            PartChange::Volume(to) => Some(ControlMove { target: Target::Volume, before: part.volume(), to: *to }),
+            PartChange::Pan(to) => Some(ControlMove { target: Target::Pan, before: part.pan(), to: *to }),
+            PartChange::Mute(on) => Some(ControlMove { target: Target::Mute, before: switch_value(part.is_muted()), to: switch_value(*on) }),
+            PartChange::Sends(sends) => moved_send(&self.project, part, sends),
             _ => None,
         };
-        let key = control.as_ref().map(|_| super::values::Change::key(&change));
+        let key = control.as_ref().filter(|c| !c.target.is_switch()).map(|_| super::values::Change::key(&change));
         let reserved = if change.may_add_lane() { [self.new_id(), self.new_id()] } else { [0, 0] };
         let mut ids = reserved.into_iter();
         self.edit(|p| change.set(p, id, &mut || ids.next().expect("a new lane takes two ids")))?;

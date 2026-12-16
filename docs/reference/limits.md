@@ -25,7 +25,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     two pitches is a sign of a chord.
 - A smooth tempo curve from a drawn stroke makes a change about each beat, and each change is a ramp to the next. The curve editor writes a smooth part as ramps of a sixteenth of a beat.
 - In the curve editor:
-  - Send levels and clip gain are not curves yet.
+  - Clip gain is not a curve yet.
   - The moves of a controller only hold. A ramp is written as many moves.
   - The graphical window draws the held and smooth parts of a lane
     straight, but they play as shaped.

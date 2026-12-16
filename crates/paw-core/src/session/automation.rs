@@ -80,6 +80,7 @@ impl Session {
         Ok(match kind {
             LaneKind::Volume => Target::Volume,
             LaneKind::Pan => Target::Pan,
+            LaneKind::Mute => Target::Mute,
             LaneKind::Param => {
                 let device = opts.device.context("parameter lanes need a `device`")?;
                 let name = opts.param.as_deref().context("parameter lanes need a `param`")?;

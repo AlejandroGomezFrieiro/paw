@@ -65,6 +65,7 @@ enum LaneTarget {
     State,
     Macro,
     Send,
+    Mute,
 }
 
 impl<'a> LaneView<'a> {
@@ -76,6 +77,7 @@ impl<'a> LaneView<'a> {
             None => (None, None, None, None),
             Some(Target::Volume) => (Some(LaneTarget::Volume), None, None, None),
             Some(Target::Pan) => (Some(LaneTarget::Pan), None, None, None),
+            Some(Target::Mute) => (Some(LaneTarget::Mute), None, None, None),
             Some(Target::Param { device, param }) => (Some(LaneTarget::Param), Some(*device), None, Some(param.clone())),
             Some(Target::State { device }) => (Some(LaneTarget::State), Some(*device), None, None),
             Some(Target::Macro { node }) => (Some(LaneTarget::Macro), None, Some(*node), None),
@@ -218,8 +220,9 @@ impl Document {
 
     /// The lane's value at a beat, or nothing when it has no points.
     pub(crate) fn lane_value_at(&self, id: Id, beat: f64) -> Result<Option<f64>> {
-        let lane = self.project.lane(id).with_context(|| format!("no lane {id}"))?;
-        Ok(paw_types::automation::value_at(&lane.played(), beat))
+        let part = self.project.find_lane(id).and_then(|part| self.project.part(part)).with_context(|| format!("no lane {id}"))?;
+        let lane = part.curve_lane(id).with_context(|| format!("no lane {id}"))?;
+        Ok(paw_types::automation::value_at(&lane.played_for(part.lane_target(id).as_ref()), beat))
     }
 
     /// Lane `id`, and what its wire moves.
@@ -294,7 +297,7 @@ fn target_range(target: Option<&Target>, base: LaneBase, states: usize, param_ra
         Some(Target::Volume | Target::Send { param: SendParam::Level, .. }) => (-120.0, 24.0),
         Some(Target::Pan) => (-1.0, 1.0),
         Some(Target::Param { device, param }) => param_range(*device, param).unwrap_or((f64::MIN, f64::MAX)),
-        Some(Target::Macro { .. } | Target::Send { param: SendParam::Mute, .. }) => (0.0, 1.0),
+        Some(Target::Macro { .. } | Target::Mute | Target::Send { param: SendParam::Mute, .. }) => (0.0, 1.0),
         Some(Target::State { .. }) | None => (f64::MIN, f64::MAX),
     }
 }
@@ -305,28 +308,33 @@ pub(crate) struct Limits {
     range: (f64, f64),
     /// The number of states of a state lane; `None` for a curve lane.
     states: Option<usize>,
+    /// The values are whole numbers: the states of a state lane, or 0 and
+    /// 1 of a switch.
+    whole: bool,
 }
 
 impl Limits {
     pub(crate) fn of(target: Option<&Target>, lane: &Lane, param_range: ParamRange) -> Self {
         let states = (lane.base == LaneBase::State).then_some(lane.states.len());
-        Self { range: target_range(target, lane.base, lane.states.len(), param_range), states }
+        let whole = states.is_some() || target.is_some_and(Target::is_switch);
+        Self { range: target_range(target, lane.base, lane.states.len(), param_range), states, whole }
     }
 
     /// The limits of a lane of `count` states.
     pub(crate) fn states(count: usize) -> Self {
-        Self { range: target_range(None, LaneBase::State, count, &|_, _| None), states: Some(count) }
+        Self { range: target_range(None, LaneBase::State, count, &|_, _| None), states: Some(count), whole: true }
     }
 
     /// Points made valid: finite, at beat 0 or later, within the range,
     /// and sorted by beat (points sharing a beat keep their order). A
-    /// state lane's points name a state by number.
+    /// state lane's points name a state by number, and a switch's are 0 or
+    /// 1.
     pub(crate) fn clean(&self, points: Vec<(f64, f64)>) -> Result<Vec<(f64, f64)>> {
         let (min, max) = self.range;
         if self.states == Some(0) && !points.is_empty() {
             bail!("the state lane has no states yet: add one first");
         }
-        let whole = self.states.is_some();
+        let whole = self.whole;
         let mut points = points
             .into_iter()
             .map(|(beat, value)| {

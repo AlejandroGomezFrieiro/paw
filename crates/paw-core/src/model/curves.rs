@@ -170,10 +170,20 @@ impl Lane {
 
     /// The points as they are played: joined by straight lines, a held
     /// stretch as a jump at the next point and a smooth one as many short
-    /// lines. The points themselves when every stretch is straight.
+    /// lines. The points themselves when every stretch is straight. Each
+    /// point of a state lane holds to the next one.
     pub(crate) fn played(&self) -> std::borrow::Cow<'_, [(f64, f64)]> {
-        // A state lane has no curve: each state holds to the next point.
-        let states = self.base == LaneBase::State;
+        self.played_holding(self.base == LaneBase::State)
+    }
+
+    /// The points as they are played when the lane moves `target`: as
+    /// [`Lane::played`], and each point of the lane of a switch holds to
+    /// the next one.
+    pub(crate) fn played_for(&self, target: Option<&Target>) -> std::borrow::Cow<'_, [(f64, f64)]> {
+        self.played_holding(self.base == LaneBase::State || target.is_some_and(Target::is_switch))
+    }
+
+    fn played_holding(&self, states: bool) -> std::borrow::Cow<'_, [(f64, f64)]> {
         if self.shapes.is_empty() && !states {
             return std::borrow::Cow::Borrowed(&self.points);
         }
@@ -245,6 +255,8 @@ pub(crate) enum Target {
     Macro { node: Id },
     /// The level or the mute of a send node of the part.
     Send { node: NodeId, param: SendParam },
+    /// The mute of the head of the part: 1 mutes the part, 0 lets it play.
+    Mute,
 }
 
 /// The parameters of a send node that a lane moves.
@@ -285,6 +297,13 @@ impl Target {
         }
     }
 
+    /// Whether the target is a switch, on or off: a lane of it holds each
+    /// point to the next one, as a state lane does, and has no curve
+    /// between.
+    pub(crate) fn is_switch(&self) -> bool {
+        matches!(self, Target::Mute | Target::Send { param: SendParam::Mute, .. })
+    }
+
     /// The base kind of a lane that moves the target.
     pub(crate) fn base(&self) -> LaneBase {
         match self {
@@ -300,6 +319,7 @@ impl Target {
         Some(match self {
             Target::Volume => PortRef { end: End::Param(part.graph.head?, gain_param()), port: None },
             Target::Pan => param(part.graph.head?, "pan"),
+            Target::Mute => param(part.graph.head?, MUTE),
             Target::Param { device, param: key } => param(NodeId::new(*device), key),
             Target::State { device } => PortRef { end: End::Node(NodeId::new(*device)), port: Some(Port::State) },
             Target::Macro { node } => param(NodeId::new(*node), MACRO_VALUE),
@@ -315,6 +335,7 @@ impl Target {
         match self {
             Target::Volume => "Volume".into(),
             Target::Pan => "Pan".into(),
+            Target::Mute => "Mute".into(),
             Target::Param { device: id, param } => format!("{} {param}", device(*id)),
             Target::State { device: id } => format!("{} state", device(*id)),
             Target::Macro { node } => {
@@ -360,6 +381,9 @@ pub(crate) fn end_of_text(part: Id, base: LaneBase, text: &str) -> Option<PortRe
     })
 }
 
+/// The key of the mute of a head, as the end of a wire names it.
+const MUTE: &str = "mute";
+
 /// The key of the state port of a device in the text of a wire.
 const STATE: &str = "state";
 
@@ -382,6 +406,7 @@ impl Part {
             return match key {
                 "gain" => Some(Target::Volume),
                 "pan" => Some(Target::Pan),
+                MUTE => Some(Target::Mute),
                 _ => None,
             };
         }

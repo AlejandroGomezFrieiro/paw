@@ -389,6 +389,7 @@ fn the_audio_thread_never_allocates() {
             AutoLane::new(AutoTarget::Pan, vec![(0.0, -1.0), (8.0, 1.0)]),
             AutoLane::new(AutoTarget::Send { tag: SEND_TAG, mute: false }, vec![(0.0, -24.0), (8.0, 0.0)]),
             AutoLane::new(AutoTarget::Send { tag: SEND_TAG, mute: true }, vec![(0.0, 0.0), (4.0, 1.0)]),
+            AutoLane::new(AutoTarget::Mute, vec![(0.0, 0.0), (2.0, 1.0), (3.0, 0.0)]),
             AutoLane::new(
                 AutoTarget::Param {
                     device: DeviceSlot((i * kinds.len()) as u32),

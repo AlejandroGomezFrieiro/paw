@@ -18,6 +18,7 @@
 use std::time::Duration;
 
 use crate::clock::ScheduleTime;
+use crate::history::StateId;
 
 use anyhow::Result;
 use paw_types::automation::value_at;
@@ -33,6 +34,11 @@ pub(super) struct Writing {
     /// The transport's `write` switch: every part latches.
     pub on: bool,
     pub latched: Vec<Latch>,
+    /// The writes of one pass of the song are one undo step: the state that
+    /// the first write made, once a later turn knows it, and whether the
+    /// pass wrote yet.
+    pass: Option<StateId>,
+    wrote: bool,
 }
 
 /// A value being written into a lane as the song plays.
@@ -151,6 +157,7 @@ impl Session {
         let target = match (target, device, param) {
             ("volume", _, _) => Target::Volume,
             ("pan", _, _) => Target::Pan,
+            ("mute", _, _) => Target::Mute,
             ("param", Some(device), Some(param)) => Target::Param { device, param },
             ("param", _, _) => anyhow::bail!("a parameter is named by its device and its key"),
             (other, _, _) => anyhow::bail!("`{other}` is not something automation moves"),
@@ -168,6 +175,7 @@ impl Session {
         match target {
             Target::Volume => Some(t.volume()),
             Target::Pan => Some(t.pan()),
+            Target::Mute => Some(f64::from(u8::from(t.is_muted()))),
             Target::Param { device, param } => {
                 self.doc.project.device(*device)?.params.get(param).copied()
             }
@@ -207,12 +215,16 @@ impl Session {
     pub(crate) fn write_automation(&mut self) {
         if !self.play.playing {
             self.writing.latched.clear();
+            self.writing.pass = None;
+            self.writing.wrote = false;
             return;
         }
         self.hold_written_parts();
         if self.writing.latched.is_empty() {
             return;
         }
+        self.join_pass();
+        let edits = self.doc.undo.edits;
         let now = self.position();
         let mut latched = std::mem::take(&mut self.writing.latched);
         latched.retain_mut(|latch| {
@@ -237,6 +249,21 @@ impl Session {
         // Whatever was moved while these were written is held too.
         latched.append(&mut self.writing.latched);
         self.writing.latched = latched;
+        self.writing.wrote |= self.doc.undo.edits != edits;
+    }
+
+    /// Make what this turn writes part of the undo step of the pass. The
+    /// turn after the first write finds the state that the write made. An
+    /// undo step between two writes starts a new pass.
+    fn join_pass(&mut self) {
+        if self.writing.wrote && self.writing.pass.is_none() {
+            self.writing.pass = Some(self.doc.undo.history.current());
+        }
+        if let Some(state) = self.writing.pass
+            && !self.doc.undo_join(state)
+        {
+            self.writing.pass = None;
+        }
     }
 
     /// The lane a latch writes into, made if the target has none yet.
@@ -250,6 +277,7 @@ impl Session {
         let (target, device, param, node) = match &latch.target {
             Target::Volume => (LaneKind::Volume, None, None, None),
             Target::Pan => (LaneKind::Pan, None, None, None),
+            Target::Mute => (LaneKind::Mute, None, None, None),
             Target::Param { device, param } => (LaneKind::Param, Some(*device), Some(param.clone()), None),
             Target::Macro { node } => (LaneKind::Macro, None, None, Some(*node)),
             Target::Send { node, param } => (LaneKind::Send, None, Some(param.key().to_owned()), Some(node.get())),

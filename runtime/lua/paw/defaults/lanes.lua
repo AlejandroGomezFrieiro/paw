@@ -100,14 +100,49 @@ paw.selection.kind("point", {
   end,
 })
 
+--- The send nodes of part `id`, each with the name of the part it sends to,
+--- in the order of the part's sends.
+local function send_nodes(id)
+  local view = api.part_get(id)
+  local nodes = {}
+  for _, node in ipairs(view.graph.nodes) do
+    if node.level ~= nil then nodes[#nodes + 1] = node end
+  end
+  table.sort(nodes, function(a, b) return a.id < b.id end)
+  for i, node in ipairs(nodes) do
+    local send = view.sends[i]
+    node.to = send and paw.part(send.target).name or "?"
+  end
+  return nodes
+end
+
+--- The key of what a lane or an item of `lane.pick` moves: two lanes with
+--- one key move the same thing.
+local function key_of(item)
+  if item.target == "param" then return item.device .. ":" .. item.param end
+  if item.target == "state" then return item.device .. ":state" end
+  if item.target == "send" then return item.node .. ":" .. item.param end
+  return item.target
+end
+
 command("lane.pick", function()
   local part = need_part()
   if not part then return end
   local have = {}
   for _, l in ipairs(api.lane_list(part.id)) do
-    have[(l.target == "param" and l.device .. ":" .. l.param) or l.target] = true
+    have[key_of(l)] = true
   end
-  local items = { { target = "volume", name = "Volume" }, { target = "pan", name = "Pan" } }
+  local items = {
+    { target = "volume", name = "Volume" },
+    { target = "pan", name = "Pan" },
+    { target = "mute", name = "Mute" },
+  }
+  for _, node in ipairs(send_nodes(part.id)) do
+    for _, param in ipairs({ "level", "mute" }) do
+      items[#items + 1] =
+        { target = "send", node = node.id, param = param, name = "Send to " .. node.to .. " › " .. param }
+    end
+  end
   for _, device in ipairs(part:devices()) do
     local d = device:get()
     items[#items + 1] = { target = "state", device = d.id, name = d.name .. " › state (presets, models, snapshots)" }
@@ -115,13 +150,14 @@ command("lane.pick", function()
       items[#items + 1] = { target = "param", device = d.id, param = p.key, name = d.name .. " › " .. p.name }
     end
   end
-  local function key_of(item)
-    if item.target == "param" then return item.device .. ":" .. item.param end
-    if item.target == "state" then return item.device .. ":state" end
-    return item.target
-  end
-  for _, l in ipairs(api.lane_list(part.id)) do
-    if l.target == "state" then have[l.device .. ":state"] = true end
+  --- The lane that moves `item`, made if there is none.
+  local function lane_for(item)
+    if item.target == "param" then return paw.device(item.device):automate(item.param).id end
+    if item.target ~= "send" then return part:automate(item.target).id end
+    for _, l in ipairs(api.lane_list(part.id)) do
+      if key_of(l) == key_of(item) then return l.id end
+    end
+    return api.lane_add(part.id, { target = "send", node = item.node, param = item.param })
   end
   paw.pick({
     title = "Automate on " .. part.name,
@@ -139,14 +175,16 @@ command("lane.pick", function()
         )
         return
       end
-      local lane = item.target == "param" and paw.device(item.device):automate(item.param) or part:automate(item.target)
+      local id = lane_for(item)
       paw.lanes.open(part)
-      cursor.set_part(part.id, lane.id)
+      cursor.set_part(part.id, id)
       paw.ui.focus("arrange")
-      paw.notify(paw.lanes.name(lane.id) .. " lane: `A` adds a point, `+` `-` `c` change it, `x` removes it")
+      paw.notify(paw.lanes.name(id) .. " lane: `A` adds a point, `+` `-` `c` change it, `x` removes it")
     end,
   })
-end, { desc = "Choose what to automate on the part (volume, pan, a device's parameter) and show its lane" })
+end, {
+  desc = "Choose what to automate on the part (volume, pan, mute, a send, a device's parameter) and show its lane",
+})
 command("lane.show", function(ctx)
   local which = ctx.args[1]
   if which == "all" or which == "none" then

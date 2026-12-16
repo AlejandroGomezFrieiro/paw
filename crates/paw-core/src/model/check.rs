@@ -363,7 +363,7 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
     let limits = match &target {
         Target::Volume | Target::Send { param: SendParam::Level, .. } => Some((-120.0, 24.0)),
         Target::Pan => Some((-1.0, 1.0)),
-        Target::Send { param: SendParam::Mute, .. } | Target::Macro { .. } => Some((0.0, 1.0)),
+        Target::Send { param: SendParam::Mute, .. } | Target::Mute | Target::Macro { .. } => Some((0.0, 1.0)),
         Target::Param { .. } => None,
         Target::State { .. } => Some((0.0, l.states.len().saturating_sub(1) as f64)),
     };

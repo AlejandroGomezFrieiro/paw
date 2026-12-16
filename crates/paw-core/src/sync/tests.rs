@@ -792,6 +792,71 @@ fn the_return_row_mixes_the_subproject() {
     assert!(wet != full, "the send reaches the song's reverb");
 }
 
+/// The left channel of 6 beats at 120 BPM (24000 frames a beat) from the
+/// start, in blocks of 512 frames.
+fn left_channel(project: &Project) -> Vec<f32> {
+    let (mut engine, mut handle, _) = engine(&[project]);
+    handle.send_while(Msg::Play, &mut engine);
+    let (mut l, mut r) = (vec![0.0; 512], vec![0.0; 512]);
+    let mut out = Vec::new();
+    while out.len() < 6 * 24000 {
+        engine.process(&mut l, &mut r);
+        out.extend_from_slice(&l);
+    }
+    handle.collect_garbage();
+    out
+}
+
+/// A send level lane moves the level of its send: a synth plays a long note
+/// into a bus by a send from before its fader, with the fader at -120 dB.
+/// The lane goes from -60 dB at beat 0 to 0 dB at beat 4, and the bus is
+/// heard as loud as the send with no lane from there on.
+#[test]
+fn a_send_level_lane_moves_the_level_of_its_send_at_its_points() {
+    let note = json!({ "id": 14, "name": "", "start": 0.0, "length": 6.0, "muted": false,
+        "content": { "kind": "midi", "notes": [{ "start": 0.0, "length": 6.0, "pitch": 60, "velocity": 100 }] } });
+    let mut plain: Project = serde_json::from_value(json!({
+        "name": "t", "tempo": 120.0, "sig_num": 4, "sig_den": 4,
+        "master": part_json(0, "Master", None, json!([]), json!([])),
+        "parts": [part_json(1, "Keys", None, instrument(false), json!([note])), part_json(2, "Bus", None, json!([]), json!([]))],
+    }))
+    .unwrap();
+    plain.part_mut(1).unwrap().set_volume(-120.0);
+    plain.set_sends(1, &[crate::model::Send { target: 2, level: 0.0, pre: true }]);
+    let mut ridden = plain.clone();
+    let keys = ridden.part_mut(1).unwrap();
+    let (node, _) = keys.send_nodes().next().expect("a send node");
+    let lane = crate::model::Lane { points: vec![(0.0, -60.0), (4.0, 0.0)], ..crate::model::Lane::new(50, crate::model::LaneBase::Curve) };
+    keys.add_lane(lane, &crate::model::Target::Send { node, param: crate::model::SendParam::Level });
+    let (dry, wet) = (left_channel(&plain), left_channel(&ridden));
+    let ratio = |frames: std::ops::Range<usize>| peak(&wet[frames.clone()]) / peak(&dry[frames]);
+    let start = ratio(2400..4800);
+    assert!((0.001..0.0013).contains(&start), "about -60 dB at the first point: {start}");
+    let middle = ratio(48000..50400);
+    assert!((0.03..0.04).contains(&middle), "about -30 dB half way: {middle}");
+    let end = ratio(108_000..132_000);
+    assert!((end - 1.0).abs() < 1e-3, "the level of the send after the last point: {end}");
+}
+
+/// A mute lane of a part reaches the engine: the synth of the part is heard
+/// before the point that mutes it and not after.
+#[test]
+fn a_mute_lane_mutes_its_part_from_its_point() {
+    let note = json!({ "id": 14, "name": "", "start": 0.0, "length": 6.0, "muted": false,
+        "content": { "kind": "midi", "notes": [{ "start": 0.0, "length": 6.0, "pitch": 60, "velocity": 100 }] } });
+    let mut project: Project = serde_json::from_value(json!({
+        "name": "t", "tempo": 120.0, "sig_num": 4, "sig_den": 4,
+        "master": part_json(0, "Master", None, json!([]), json!([])),
+        "parts": [part_json(1, "Keys", None, instrument(false), json!([note]))],
+    }))
+    .unwrap();
+    let lane = crate::model::Lane { points: vec![(0.0, 0.0), (2.0, 1.0)], ..crate::model::Lane::new(50, crate::model::LaneBase::Curve) };
+    project.part_mut(1).unwrap().add_lane(lane, &crate::model::Target::Mute);
+    let out = left_channel(&project);
+    assert!(peak(&out[24000..48000]) > 0.01, "heard before the point");
+    assert!(out[48000 + 240..].iter().all(|s| s.to_bits() == 0), "silent 5 ms after the point");
+}
+
 /// An edit inside a subproject reaches the engine and compiles one time,
 /// however many blocks play it.
 #[test]

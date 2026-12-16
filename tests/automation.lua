@@ -195,3 +195,49 @@ test("a lane point at a bar line keeps its cell where the playhead is", function
   T.expect_screen("point_on_bar_line", 60, 20, { rows = { 5, 6 }, styles = false })
   T.expect_screen("point_on_bar_line_shade", 60, 20, { rows = { 5, 6 }, cols = { 18, 28 } })
 end)
+
+--- A part Keys that sends to a part Bus at -12 dB.
+local function keys_to_bus()
+  fresh()
+  local keys = paw.add_part({ name = "Keys" })
+  local bus = paw.add_part({ name = "Bus" })
+  api.part_set(keys.id, "sends", { { target = bus.id, level = -12 } })
+  paw.cursor.set_part(keys)
+  api.undo_checkpoint()
+  return keys, bus
+end
+
+test("Space al offers the mute of the part and each send by the part it sends to", function()
+  local keys = keys_to_bus()
+  paw.keymap.feed("<leader>al")
+  local state = require("paw.pick").state()
+  eq(
+    table.concat(state.matches, "\n"),
+    "  Volume\n  Pan\n  Mute\n  Send to Bus › level\n  Send to Bus › mute",
+    "what the picker offers"
+  )
+  paw.keymap.feed("level<CR>")
+  local lane = api.lane_get(paw.cursor.lane_id())
+  eq(lane.part .. " " .. lane.target .. " " .. lane.param, keys.id .. " send level", "the cursor is on the new lane")
+end)
+
+test("in touch mode + on a send row of the mixer writes the send lane, and u takes the write back", function()
+  local keys = keys_to_bus()
+  api.engine_restart({})
+  keys.automation = "touch"
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  paw.ui.instance("mixer").row = "send1"
+  api.undo_checkpoint()
+  paw.transport.play()
+  T.until_beat(1)
+  T.keys("+++")
+  T.advance(1100)
+  T.stop()
+  paw.flush()
+  local lane = api.lane_list(keys.id)[1]
+  eq(lane and lane.target .. " " .. lane.param, "send level", "a lane of the level of the send")
+  near(api.lane_value_at(lane.id, 1.5), -9, 0.001, "written while the send moved")
+  T.keys("u")
+  eq(#api.lane_list(keys.id), 0, "one undo takes the lane back")
+end)

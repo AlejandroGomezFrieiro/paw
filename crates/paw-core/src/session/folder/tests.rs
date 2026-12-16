@@ -886,6 +886,25 @@ fn armed_lane() -> Project {
     p
 }
 
+/// Two parts: the first sends to the second, and has a lane of the level
+/// of its send and a lane of its mute.
+fn send_and_mute_lanes() -> Project {
+    use crate::model::{Lane, LaneBase, SendParam, Target};
+    let mut p = project(2, 1);
+    let (from, to) = (p.parts[0].id(), p.parts[1].id());
+    p.set_sends(from, &[crate::model::Send { target: to, level: -6.0, pre: false }]);
+    let first = p.max_id() + 1;
+    let part = with_part(&mut p, 0);
+    let (node, _) = part.send_nodes().next().expect("a send node");
+    for (id, (points, target)) in (first..).zip([
+        (vec![(0.0, -30.0), (4.0, 0.0)], Target::Send { node, param: SendParam::Level }),
+        (vec![(0.0, 0.0), (4.0, 1.0), (8.0, 0.0)], Target::Mute),
+    ]) {
+        part.add_lane(Lane { points, ..Lane::new(id, LaneBase::Curve) }, &target);
+    }
+    p
+}
+
 /// A folder part with no head that holds a part.
 fn folder_with_no_head() -> Project {
     let mut project = Project::default();
@@ -910,7 +929,7 @@ fn each_project_comes_back_from_its_folder_and_saves_the_same_bytes() {
     use crate::model::provenance::Freshness;
     type Check = fn(&Project, &Files);
     let none: Check = |_, _| {};
-    let cases: [(&str, Project, Check); 10] = [
+    let cases: [(&str, Project, Check); 11] = [
         ("the demo song with a lane of automation", demo(), |back, _| {
             assert_eq!(back.part(28).unwrap().lane_target(31), Some(crate::model::Target::Volume), "the wire of the lane");
         }),
@@ -938,6 +957,13 @@ fn each_project_comes_back_from_its_folder_and_saves_the_same_bytes() {
             assert_eq!(made.freshness(back, true), Freshness::Fresh, "the same notes after the open");
         }),
         ("a muted and armed lane", armed_lane(), none),
+        ("a send level lane and a mute lane", send_and_mute_lanes(), |back, _| {
+            use crate::model::Target;
+            let part = &back.parts[0];
+            let targets: Vec<Option<Target>> = part.curve_lanes().map(|l| part.lane_target(l.id)).collect();
+            let node = part.send_nodes().next().map(|(node, _)| node).expect("a send node");
+            assert_eq!(targets, [Some(Target::Send { node, param: crate::model::SendParam::Level }), Some(Target::Mute)], "the wires of the lanes");
+        }),
         ("a folder with no head", folder_with_no_head(), |back, _| {
             assert!(back.part(1).unwrap().is_folder(), "Drums has no head after the read");
         }),
