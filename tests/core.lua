@@ -39,18 +39,14 @@ test("a new project starts with the meters at rest, whatever sounded before", fu
 end)
 
 local function clip_light_of_first_part()
-  local meter = api.part_meter
-  api.part_meter = function() return 1.0, 1.0 end
-  local ok, err = pcall(function() paw.draw.part_peak(api.part_list()[1]) end)
-  api.part_meter = meter
-  if not ok then error(err, 0) end
+  T.metered(1.0, 1.0, function() paw.draw.part_peak(api.part_list()[1]) end)
 end
 
 local function lit(id)
-  local meter = api.part_meter
-  api.part_meter = function() return 0, 0 end
-  local _, _, hold, clipped = paw.draw.part_peak(id)
-  api.part_meter = meter
+  local hold, clipped
+  T.metered(0, 0, function()
+    hold, clipped = select(3, paw.draw.part_peak(id))
+  end)
   return clipped or hold > 0.001
 end
 

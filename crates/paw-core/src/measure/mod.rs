@@ -324,7 +324,7 @@ fn measure_span(
         // in its own block. A block is placed by its end, so that an over
         // just after a bar line is not put in the bar before.
         for ((_, slot), peak) in slots.iter().zip(peaks.iter_mut()) {
-            let (l, r) = handle.shared.meter(*slot);
+            let (l, r) = handle.shared.peak(*slot);
             let level = l.max(r);
             if level > peak.0 {
                 peak.0 = level;

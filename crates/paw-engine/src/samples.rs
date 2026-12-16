@@ -26,15 +26,31 @@ use std::io::{BufWriter, Write};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use anyhow::{Context, Result};
 use memmap2::{Advice, Mmap, MmapOptions, MmapRaw, UncheckedAdvice};
 
 use crate::clip::AudioData;
 
+/// A read-only mapping of a file of samples, with the count of the times
+/// its pages were given back: a test reads the count, because the pages
+/// that stay resident depend on the machine.
+struct Mapping {
+    map: Mmap,
+    released: AtomicU64,
+}
+
+impl Deref for Mapping {
+    type Target = Mmap;
+
+    fn deref(&self) -> &Mmap {
+        &self.map
+    }
+}
+
 /// A file of samples that a [`Sink`] wrote, mapped into memory read-only.
-fn map_file(path: &Path, frames: usize) -> std::io::Result<Arc<Mmap>> {
+fn map_file(path: &Path, frames: usize) -> std::io::Result<Arc<Mapping>> {
     let file = File::open(path)?;
     let bytes = frames * 4;
     if (file.metadata()?.len() as usize) < bytes || bytes == 0 {
@@ -46,7 +62,7 @@ fn map_file(path: &Path, frames: usize) -> std::io::Result<Arc<Mmap>> {
     // truncated or rewritten, when the cache is tidied, which leaves
     // mappings of it whole. A private read-only mapping, as before.
     let map = unsafe { MmapOptions::new().len(bytes).map_copy_read_only(&file)? };
-    Ok(Arc::new(map))
+    Ok(Arc::new(Mapping { map, released: AtomicU64::new(0) }))
 }
 
 /// Room for `bytes` that can be written, in memory, or in the file at `path`
@@ -102,7 +118,7 @@ pub struct Samples(Kind);
 #[derive(Clone)]
 enum Kind {
     Memory(Vec<f32>),
-    Disk(Arc<Mmap>),
+    Disk(Arc<Mapping>),
     /// One channel (0 or 1) of a sound being made.
     Growing(Arc<Growing>, usize),
 }
@@ -154,6 +170,16 @@ impl Samples {
         };
         // SAFETY: no page of a private read-only mapping was written, and its file never changes (`map_file`), so a page given back reads the same bytes again.
         let _ = unsafe { map.unchecked_advise(UncheckedAdvice::DontNeed) };
+        map.released.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// How many times [`release`](Self::release) gave back the pages of
+    /// these samples. Zero for samples that are not on the disk.
+    pub fn releases(&self) -> u64 {
+        match &self.0 {
+            Kind::Disk(map) => map.released.load(Ordering::Relaxed),
+            _ => 0,
+        }
     }
 }
 
@@ -691,7 +717,9 @@ mod tests {
         let sum: f32 = data.channels.iter().map(|c| c.iter().sum::<f32>()).sum();
         let read = resident_file_mb();
         assert!(read >= before + 24, "a read of all 32 MB maps them: {before} MB, then {read} MB");
+        assert_eq!(data.releases(), 0, "nothing is given back yet");
         data.release();
+        assert_eq!(data.releases(), 1, "one release is counted");
         let released = resident_file_mb();
         assert!(released + 24 <= read, "given back: {read} MB, then {released} MB");
         assert_eq!(data.channels.iter().map(|c| c.iter().sum::<f32>()).sum::<f32>(), sum, "and reads the same");

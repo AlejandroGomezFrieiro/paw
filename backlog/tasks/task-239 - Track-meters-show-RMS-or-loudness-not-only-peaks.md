@@ -1,10 +1,10 @@
 ---
 id: TASK-239
 title: Track meters show RMS or loudness, not only peaks
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-12-16T10:50:00Z'
+updated_date: '2026-12-16T12:10:00Z'
 labels:
   - parity
   - size-S
@@ -35,23 +35,23 @@ ordinal: 660000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Rust test: with the RMS mode, a generated sine at -12 dBFS peak gives -15 dB RMS +/- 0.1 on the track meter
-- [ ] #2 tests/no_alloc.rs passes in each mode
-- [ ] #3 Test with real keys: :set track_meter=rms changes the mixer meters (golden screen)
-- [ ] #4 bench/ has the cost of each mode with 64 tracks, with the spread
-- [ ] #5 docs/reference/mixer-view.md, options.md and limits.md say it; Vale reports 0 alerts
+- [x] #1 Rust test: with the RMS mode, a generated sine at -12 dBFS peak gives -15 dB RMS +/- 0.1 on the track meter
+- [x] #2 tests/no_alloc.rs passes in each mode
+- [x] #3 Test with real keys: :set track_meter=rms changes the mixer meters (golden screen)
+- [x] #4 bench/ has the cost of each mode with 64 tracks, with the spread
+- [x] #5 docs/reference/mixer-view.md, options.md and limits.md say it; Vale reports 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
-- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
-- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
-- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
-- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
-- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
-- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
-- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+- [x] #1 Each acceptance criterion is met, and the notes give its evidence
+- [x] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [x] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [x] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [x] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [x] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [x] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [x] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
 
 ## Implementation Notes
@@ -64,4 +64,6 @@ Owner 2026-12-15: before the API lock (m-27).
 PO 2026-12-16 (m-27, late): core, meters on the audio thread with no allocation, so builder. Bench first (AC4): offer LUFS only if the cost with 64 tracks allows it. Shares paw-engine with 227.1 and 238: not at the same time.
 
 Report in: paw.opt.strip_meter = peak | rms | lufs (not track_meter, by the PO note to write strip); PowerWindow shared with the meter device; bench 64 strips: peak 3.36 %, rms 3.74 %, lufs 4.67 % of one core; no_alloc in each mode. Flake check and merge next.
+
+Merged (6a46d38). The option is paw.opt.strip_meter (peak | rms | lufs), not track_meter: AC3 is met with :set strip_meter=rms. Flake check passed. Architecture 06 and 08 applied; the DAW comparison marks gap 9 done. Skill edit for the owner: lua-testing part 2 table, the helper T.metered.
 <!-- SECTION:NOTES:END -->

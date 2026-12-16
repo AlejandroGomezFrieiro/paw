@@ -25,6 +25,8 @@ pub(super) struct EngineLink {
     /// (`paw.opt.quality`). Renders do not read it: they play at full
     /// quality.
     pub quality: Quality,
+    /// What the meter of each strip reads (`paw.opt.strip_meter`).
+    pub strip_meter: StripMeter,
     /// What the engine was last started with, to start it again with a
     /// device changed.
     pub backend: BackendOptions,
@@ -442,13 +444,14 @@ impl Session {
     }
 
     /// Give the live engine the settings that the user chose: its worker
-    /// threads, the sleep of devices at rest and the quality. A new engine
+    /// threads, the sleep of devices at rest, the quality and the strip meter. A new engine
     /// starts without them.
     pub(super) fn send_settings(&mut self) {
         let pool = self.pool(None);
         self.engine.handle.send(Msg::SetPool(pool));
         self.engine.handle.send(Msg::SetSleep(self.engine.sleep));
         self.engine.handle.send(Msg::SetQuality(self.engine.quality));
+        self.engine.handle.send(Msg::SetStripMeter(self.engine.strip_meter));
     }
 
     /// Whether devices at rest (a reverb whose tail has died away, a synth
@@ -465,6 +468,13 @@ impl Session {
     pub(crate) fn set_quality(&mut self, quality: Quality) {
         self.engine.quality = quality;
         self.engine.handle.send(Msg::SetQuality(quality));
+    }
+
+    /// What the meter of each strip reads: its peak, its RMS level or its
+    /// momentary loudness.
+    pub(crate) fn set_strip_meter(&mut self, mode: StripMeter) {
+        self.engine.strip_meter = mode;
+        self.engine.handle.send(Msg::SetStripMeter(mode));
     }
 
     /// Whether devices at rest sleep, for a render that does not say.

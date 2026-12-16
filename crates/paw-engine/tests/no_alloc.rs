@@ -19,7 +19,7 @@ use paw_engine::record::{Take, TakeShared, audio_capture};
 use paw_engine::GraphPlan;
 use paw_engine::{
     AudioData, AudioRegion, AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine,
-    EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
+    EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule, StripMeter,
     SendRt, StateChange, StateLane, Switch, PartRt, PartSlot,
 };
 use paw_types::chain::{Chain, SplitKinds};
@@ -526,6 +526,10 @@ fn the_audio_thread_never_allocates() {
     assert_eq!(run(&mut engine, 20, 512, 4), 0, "playback in edit quality");
     send(&mut handle, Msg::SetQuality(Quality::Full));
     assert_eq!(run(&mut engine, 20, 512, 4), 0, "back to full quality");
+    for mode in [StripMeter::Rms, StripMeter::Lufs, StripMeter::Peak] {
+        send(&mut handle, Msg::SetStripMeter(mode));
+        assert_eq!(run(&mut engine, 20, 512, 4), 0, "strip meters in the mode {mode:?}");
+    }
 
     // The rest on several threads. The workers count as audio threads too:
     // every one of them is marked before the engine is given the pool. The

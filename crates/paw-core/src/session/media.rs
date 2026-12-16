@@ -392,6 +392,11 @@ impl Session {
             .collect()
     }
 
+    /// How many times the pages of the loaded sound `file` were given back.
+    pub(crate) fn media_releases(&self, file: &Path) -> u64 {
+        self.sounds.audio.releases(file)
+    }
+
     /// Every file the project's clips play.
     pub(crate) fn media_list(&self) -> Vec<MediaFile> {
         let dir = self.opened.path.as_deref().map(|p| tidy(&project_dir(p)));

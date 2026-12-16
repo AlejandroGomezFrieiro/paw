@@ -142,6 +142,10 @@ local defaults: {string: Value} = {
   -- plays live, such as the oversampling of a saturation. Renders, exports,
   -- stems, freezes and bounces always play at "full".
   quality = "full",
+  -- What the meters of the strips show: "peak", "rms" (the RMS level over
+  -- 300 ms) or "lufs" (the momentary loudness over 400 ms). The peak hold
+  -- and the clip light read the peak in each mode.
+  strip_meter = "peak",
   -- The grid of the time views and of the note editors: a number of
   -- beats, or text such as "1/8t", "bar" or "500ms" (paw/timegrid.tl).
   grid = 1,
@@ -246,6 +250,7 @@ local specs: {string: Spec} = {
   curve_glyphs = {values = {"sextant", "braille", "line"}},
   wave_scale = {values = {"linear", "db"}},
   quality = {values = {"full", "edit"}},
+  strip_meter = {values = {"peak", "rms", "lufs"}},
   jumpview = {values = {"left", "center"}},
   jumpmargin = {min = 0, max = 200, integer = true},
   fps = {min = 1, max = 240},

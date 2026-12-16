@@ -293,14 +293,22 @@ impl Session {
         self.live(part, EventKind::NoteOff { key, ch: 0 })
     }
 
-    /// Post-fader peak level of a part, or of a lane strip by its node id,
-    /// as linear `(left, right)`.
+    /// The reading of the meter of a part after its fader, or of a lane
+    /// strip by its node id, as linear `(left, right)`: its peak, RMS level
+    /// or momentary loudness (`paw.opt.strip_meter`).
     pub(crate) fn meter(&self, part: Id) -> (f32, f32) {
+        self.strip_slot(part).map_or((0.0, 0.0), |slot| self.engine.handle.shared.meter(slot))
+    }
+
+    /// The held peak of a part after its fader, or of a lane strip by its
+    /// node id, as linear `(left, right)`, whatever the meter reads.
+    pub(crate) fn peak(&self, part: Id) -> (f32, f32) {
+        self.strip_slot(part).map_or((0.0, 0.0), |slot| self.engine.handle.shared.peak(slot))
+    }
+
+    fn strip_slot(&self, part: Id) -> Option<paw_engine::PartSlot> {
         let map = &self.engine.mirror.map;
-        map.part_slot(part)
-            .or_else(|| map.node_slot(crate::model::ids::NodeId::new(part)))
-            .map(|slot| self.engine.handle.shared.meter(slot))
-            .unwrap_or((0.0, 0.0))
+        map.part_slot(part).or_else(|| map.node_slot(crate::model::ids::NodeId::new(part)))
     }
 }
 

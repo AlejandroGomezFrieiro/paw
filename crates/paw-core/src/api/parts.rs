@@ -95,10 +95,20 @@ functions! {
         let patch: PartPatch = patch(lua, key.0, value.0)?;
         sh.session.borrow_mut().part_patch(id, patch).lua()
     }
-    /// The peak level after the fader of a part, or of a lane strip by
-    /// the id of its node, from 0 to 1, left and right.
+    /// The level after the fader of a part, or of a lane strip by the id
+    /// of its node, from 0 to 1, left and right, as the meters show it:
+    /// the peak, the RMS level or the momentary loudness, as
+    /// `paw.opt.strip_meter` chooses. The momentary loudness is the same
+    /// on both sides, and its level in dB is the number of LUFS.
     fn part_meter(_, sh, id: Id) -> Many<(f32, f32)> {
         let (left, right) = sh.session.borrow().meter(id);
+        Ok(Many((left, right)))
+    }
+    /// The peak level after the fader of a part, or of a lane strip by the
+    /// id of its node, from 0 to 1, left and right, held and falling,
+    /// whatever `paw.opt.strip_meter` chooses.
+    fn part_peak(_, sh, id: Id) -> Many<(f32, f32)> {
+        let (left, right) = sh.session.borrow().peak(id);
         Ok(Many((left, right)))
     }
     /// The milliseconds that the attribute map of the part moves a note with

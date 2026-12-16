@@ -95,6 +95,11 @@ impl AudioData {
         }
     }
 
+    /// How many times the pages of the sound were given back.
+    pub fn releases(&self) -> u64 {
+        self.channels[0].releases()
+    }
+
     /// Give back the read pages when a reader that goes through the sound
     /// moves from frame `from` to frame `to` past a multiple of
     /// [`RELEASE_FRAMES`]: a whole read keeps only that much resident.

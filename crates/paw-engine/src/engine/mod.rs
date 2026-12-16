@@ -20,6 +20,7 @@ mod rest;
 mod schedule;
 mod shared;
 mod stats;
+mod strip_meter;
 mod part;
 mod work;
 
@@ -44,6 +45,7 @@ pub use msg::{DeviceLoudness, Msg};
 pub use rest::Waker;
 pub use schedule::{SchedEntry, Schedule, WorkClock};
 pub use shared::Shared;
+pub use strip_meter::StripMeter;
 pub use stats::{BLOCK_BUCKETS, BLOCK_STATS_FLOOR_NS, BlockStats, BlockSummary};
 pub use part::{Delay, KeyRt, MAX_DELAY, OutRt, SendRt, PartRt};
 
@@ -86,6 +88,8 @@ pub struct Engine {
     sample_rate: f64,
     /// The K-weighting and the parts of a loudness window at this rate.
     loudness: crate::plan::LoudnessSpec,
+    /// The windows of the strip meters at this rate.
+    strip_spec: strip_meter::StripSpec,
     parts: Vec<Guarded<Option<Box<PartRt>>>>,
     devices: Vec<Guarded<Option<DeviceRt>>>,
     pool: Option<Box<Pool>>,
@@ -158,6 +162,9 @@ pub struct Engine {
     /// [`Msg::SetQuality`] changes it, so an engine made for a render keeps
     /// [`Quality::Full`](crate::Quality::Full).
     quality: crate::Quality,
+    /// What the meter of each strip reads. Only [`Msg::SetStripMeter`]
+    /// changes it.
+    strip_meter: StripMeter,
     /// How near the engine is to rest, or whether it rests.
     rest: Rest,
     /// Some part hears an audio input: the engine does not rest.
@@ -193,6 +200,7 @@ impl Engine {
         let engine = Engine {
             sample_rate,
             loudness,
+            strip_spec: strip_meter::StripSpec::new(sample_rate),
             parts,
             devices: (0..MAX_DEVICES).map(|_| Guarded::new(None)).collect(),
             pool: None,
@@ -234,6 +242,7 @@ impl Engine {
             preview_leaving: None,
             sleep: true,
             quality: crate::Quality::Full,
+            strip_meter: StripMeter::Peak,
             rest: Rest::default(),
             listening: false,
             waker: waker.clone(),

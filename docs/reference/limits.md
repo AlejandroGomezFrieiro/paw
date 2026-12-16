@@ -404,9 +404,13 @@ The limits page lists what paw does not do, and the known limits of what it does
     into. The solo of a VCA makes its members the only sound. It does not
     solo what they feed.
 - Per-part loudness and spectrum in the painted mix report: the measurement
-  gives each part only its peak, so the part meters are peaks, not LUFS
-  or RMS. What an extension draws on the terminal's arrange view shows in
+  gives each part only its peak, so the report shows peaks, not LUFS or
+  RMS, whatever `paw.opt.strip_meter` the live meters show. What an extension draws on the terminal's arrange view shows in
   the window only as a band it adds too.
+- The meters of the strips in `"lufs"` mode (`paw.opt.strip_meter`) show
+  the momentary loudness only, the same on the left and the right meter.
+  The short-term and the integrated loudness of a part are in the `meter`
+  device ([Devices](devices.md)).
 - Lua devices do not have:
   - a window of their own drawn by the script. They show their parameters
     as sliders, as any device.

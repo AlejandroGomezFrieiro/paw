@@ -46,7 +46,7 @@ pub use device::{
 pub use engine::{
     BlockStats, BlockSummary, Delay, DeviceLoudness, Engine, EngineHandle, KeyBuf, KeyRt, MAX_BLOCK,
     MAX_DELAY, MAX_DEVICES, MAX_INPUTS, MAX_SLOTS, Msg, OutBufs, OutRt, Patience, QueueFull, SchedEntry,
-    Schedule, SendRt, Shared, PartRt, Waker, WorkClock, key_buf, out_bufs,
+    Schedule, SendRt, Shared, PartRt, StripMeter, Waker, WorkClock, key_buf, out_bufs,
 };
 pub use event::{Event, EventBuf, PART_EVENTS};
 pub use local_time::{LocalTime, Place};

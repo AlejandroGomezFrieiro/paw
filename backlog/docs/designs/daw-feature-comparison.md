@@ -28,7 +28,7 @@ the table says "(not verified)".
 | 6 | Audio editing tools: ripple edit, spectral view and edit, per-clip loudness (a "normalize clip") **[WRONG: paw has ripple (`paw.opt.ripple`, `:d!` `:m!` `:co!`) and `:clip.normalize`. Missing: ripple of automation, markers and tempo (TASK-235)]** | M | Core (ripple), extension (spectral) | none: propose |
 | 7 | AAF, OMF and Ardour or Cubase session import (the interchange that studios use) | M | Extension (`interop`) | none: propose |
 | 8 | Surround and wide buses (more than a stereo main pair, more than one side-chain) | L | Core | none: propose |
-| 9 | Per-track loudness and spectrum meters (peak only now) **[WRONG in part: the `meter` device on any track gives LUFS, RMS, correlation and a spectrum; mixdiag `<Space>mk` measures one track. Only the mixer track meters are peaks (TASK-239)]** | S | Core meter, extension view | none: propose |
+| 9 | Per-track loudness and spectrum meters (peak only now) **[WRONG in part: the `meter` device on any track gives LUFS, RMS, correlation and a spectrum; mixdiag `<Space>mk` measures one track. DONE 2026-12-16: the strip meters show peak, RMS or momentary LUFS with `paw.opt.strip_meter` (TASK-239)]** | S | Core meter, extension view | none: propose |
 | 10 | Clip launcher follow actions, and launching without a capture to the timeline | S | Extension (`launcher`) | none: propose (TASK-23 is near) |
 
 ### Top 5 improvements (paw has the feature, it needs work)
@@ -136,7 +136,7 @@ is named in each row.
 | Windows plugins | partial | Through yabridge; TASK-52 (bridge) planned |
 | Plugin delay compensation | done | `engine.md#delay-compensation`; Lua devices have no own latency |
 | Built-in effects | done | 14 devices: EQ, compressor, gate, reverb, delay, limiter, and more |
-| Meters, LUFS, true peak | partial | Master and `meter` device; tracks give peak only **[CHECKED: the `meter` device works on any track, so per-track LUFS exists; the mixer meters are peaks: TASK-239]** |
+| Meters, LUFS, true peak | partial | Master and `meter` device; tracks give peak only **[CHECKED: the `meter` device works on any track, so per-track LUFS exists; DONE 2026-12-16: the strip meters show peak, RMS or momentary LUFS, `paw.opt.strip_meter`, TASK-239]** |
 | Mix diagnostics | done | Extension `mixdiag` |
 | Freeze, bounce | done | `freezing.md`; TASK-214 (background freeze) planned |
 | Surround | none | Stereo main pair and one side-chain only |
@@ -356,7 +356,7 @@ Rank order by the effect on real work for a paw user.
 | 7 | Video clip kind | Ardour and REAPER have video | L | Extension on clip kinds | TASK-23 (clip kinds) and TASK-10 (media): partly; propose "video clip kind extension", low |
 | 8 | Session interchange: AAF, OMF, Ardour sessions | Ardour imports others; Non Timeline reads Ardour 1 to 3 ([wiki](https://non.tuxfamily.org/wiki/Non%20DAW)) | M each | Extension (`interop`) | Propose: "interop: Ardour session import" (low), "AAF" (low) |
 | 9 | Surround, wide buses, several side-chains | limits.md | L | Core | Propose: "Wide buses", low. Few users in paw's target |
-| 10 | Per-track LUFS and spectrum **[WRONG in part: the `meter` device gives them on any track]** | limits.md: tracks give only peak | S | Core meter | Propose: "Track meters: RMS and LUFS", low |
+| 10 | Per-track LUFS and spectrum **[WRONG in part: the `meter` device gives them on any track]** | limits.md: tracks give only peak | S | Core meter | DONE 2026-12-16 (TASK-239): strip meters show RMS or momentary LUFS |
 
 Other gaps of lower rank:
 

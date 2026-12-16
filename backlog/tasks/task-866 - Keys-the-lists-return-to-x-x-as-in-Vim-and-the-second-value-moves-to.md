@@ -1,9 +1,10 @@
 ---
 id: TASK-866
 title: 'Keys: the lists return to ]x [x as in Vim, and the second value moves to } {'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T11:34:00Z'
+updated_date: '2026-12-16T12:20:00Z'
 labels:
   - agent:builder
   - keys

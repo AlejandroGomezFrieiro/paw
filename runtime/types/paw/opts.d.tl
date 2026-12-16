@@ -114,6 +114,7 @@ local record Opts
    splitright: boolean
    stall_ms: number
    step_velocity: integer | string
+   strip_meter: string
    strum: number
    strum_dir: string
    swing: number

@@ -220,6 +220,7 @@ local record api
    engine_restart: function(opts?: types.EngineOptions)
    engine_set_quality: function(quality: string)
    engine_set_sleep: function(sleep: boolean)
+   engine_set_strip_meter: function(mode: string)
    engine_set_threads: function(threads: integer)
    env: function(): types.Env
    events_deliver: function(func: function())
@@ -398,6 +399,7 @@ local record api
    media_missing: function(): {string}
    media_new_path: function(name: string): string
    media_peaks: function(file: string, offset: number, seconds: number, n: integer): {types.Peak}
+   media_releases: function(file: string): integer
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
@@ -503,6 +505,7 @@ local record api
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)
+   part_peak: function(id: integer): number, number
    part_remove: function(id: integer)
    part_restore: function(snap: types.Meta, index?: integer, nest?: integer): integer, {string}
    part_revision: function(id: integer): integer
