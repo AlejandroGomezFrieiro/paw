@@ -81,9 +81,28 @@ time of playback in the same runs went from 4295 to 5888 ms (view) and from
 | Playback, one frame | 200 to 202 | 200 to 202 | 228 260 to 230 465 bytes in 20 s, 1 132 to 1 153 frames in 20 s |
 | Idle, 20 s | 0 to 0 | | no frame |
 
-After: to take when the redraw of only the changed rows lands (same
-commands, same song). Raw lines: `target/evidence/bench` of the worktree of
-the measurement, not kept in git.
+After: main at e61727b, which has the redraw of only the changed rows and
+the work on the frame of the playhead. One release build, the same song,
+terminal, reader and commands as the before row, three runs. The cell
+shows the smallest and the largest median of the three runs. The load
+average was 3 to 20 in the runs. Raw lines: `target/evidence/bench` of the
+worktree of the measurement, not kept in git.
+
+| Case | bytes after | frame_bytes after | Change |
+| --- | ---: | ---: | --- |
+| `j` or `k`, song stopped | 485 to 485 | 469 to 469 | bytes 496 to 485 (-2.2 %), frame 480 to 469 (-2.3 %); all samples 485 to 496 |
+| `j` or `k`, song plays | 676 to 687 | 531 to 531 | bytes 687 to 689 to 676 to 687 (about -1 %), frame 531 to 531 (0 %); all samples 555 to 3 837 |
+| Playback, one frame | 197 to 197 | 197 to 197 | 200 to 202 to 197 (-2 %); 229 021 to 229 080 bytes in 20 s (before 228 260 to 230 465), 1 161 to 1 162 frames (before 1 132 to 1 153) |
+| Idle, 20 s | 0 to 0 | | no frame, as before |
+
+The bytes stay about the same, as expected: the writer of the terminal
+already compared the new frame with the old one, so a move wrote only the
+cells that changed. The redraw of only the changed rows saves 2 % of the
+bytes of a move and 0 to 1 % while the song plays, and it does not change
+the 20 s of playback by more than the spread of the before row. The
+processor time of playback (2 633 to 2 742 ms with the view, 2 499 to
+2 574 ms without it, in 20 s) is not compared with the before row, which
+had a load of 27 to 49.
 
 Why a move writes about 480 bytes: the frame of a `j` (decoded from the
 bytes) holds two runs of cells, the row that the cursor leaves and the row
