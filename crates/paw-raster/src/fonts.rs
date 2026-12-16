@@ -12,6 +12,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use paw_scene::paint::MusicFont;
 use serde_json::Value;
 use tiny_skia::{Path, PathBuilder, PathSegment};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
@@ -46,22 +47,22 @@ const METADATA: [&str; 3] = [
     include_str!("../fonts/petaluma_metadata.json"),
 ];
 
-/// The music fonts by name, the first the default.
-pub const MUSIC: [(&str, Font); 3] = [
-    ("Leland", Font::Leland),
-    ("Bravura", Font::Bravura),
-    ("Petaluma", Font::Petaluma),
-];
+impl From<MusicFont> for Font {
+    fn from(font: MusicFont) -> Font {
+        match font {
+            MusicFont::Leland => Font::Leland,
+            MusicFont::Bravura => Font::Bravura,
+            MusicFont::Petaluma => Font::Petaluma,
+        }
+    }
+}
 
 impl Font {
     /// A music font by name, any case; the default for nothing.
     pub fn music(name: Option<&str>) -> Option<Font> {
         match name.filter(|n| !n.is_empty()) {
-            None => Some(Font::Leland),
-            Some(name) => MUSIC
-                .iter()
-                .find(|(n, _)| n.eq_ignore_ascii_case(name))
-                .map(|(_, font)| *font),
+            None => Some(Font::from(MusicFont::default())),
+            Some(name) => MusicFont::find(name).map(Font::from),
         }
     }
 

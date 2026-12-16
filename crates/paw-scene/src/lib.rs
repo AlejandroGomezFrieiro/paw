@@ -43,6 +43,7 @@ mod combining;
 pub mod description;
 pub mod layout;
 pub mod marks;
+pub mod paint;
 pub mod props;
 pub mod surface;
 
@@ -170,8 +171,8 @@ pub struct Picture {
     /// The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
     /// big, which a frontend scales to the node's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "PictureOps")))]
-    pub ops: Option<Value>,
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<Vec<Vec<Value>>>", extend("x-teal" = "PictureOps")))]
+    pub ops: Option<Vec<paint::PaintOp>>,
     /// Or the content key of a drawing too big to send each time, which a
     /// frontend asks for once (`scene.blob`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -763,7 +764,7 @@ mod tests {
             scene.nodes.insert(node.key.clone(), node);
         }
         scene.root.push("roll".into());
-        let ops = json!([{ "op": "line", "from": [0, 0], "to": [16, 8], "color": "#ffffff" }]);
+        let ops = vec![paint::PaintOp::Path { commands: "M 0 0 L 16 8".into(), stroke: Some(color::Rgba::rgb(255, 255, 255)), width: 1.0, fill: None }];
         scene.push(None, Node::new("scope", Kind::Picture(Picture { ops: Some(ops), blob: None, px: [16.0, 8.0], under: false }), [20.0, 1.0, 4.0, 2.0]));
         scene.push(None, Node::new("wave", Kind::Picture(Picture { ops: None, blob: Some("pic:1f".into()), px: [64.0, 16.0], under: true }), [20.0, 3.0, 4.0, 2.0]));
         scene

@@ -34,7 +34,9 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
+use paw_scene::paint::PaintOp;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use std::sync::Arc;
@@ -170,7 +172,7 @@ pub fn apply(grid: &mut Grid, payload: &Value) -> Result<Option<(u16, u16)>> {
         let rect = Rect { x: place(&s["x"]), y: place(&s["y"]), w: extent(&s["w"]), h: extent(&s["h"]) };
         let key = s["key"].as_str().unwrap_or("").to_string();
         let ops = match s.get("ops") {
-            Some(ops) => Arc::new(ops.clone()),
+            Some(ops) => Arc::new(Vec::<PaintOp>::deserialize(ops).with_context(|| format!("the drawing of the surface `{key}`"))?),
             // The same drawing as before.
             None => before.iter().find(|b| b.key == key).map(|b| b.ops.clone()).unwrap_or_default(),
         };
@@ -253,7 +255,7 @@ impl Frontend for RemoteFrontend {
                     out["whole"] = json!([s.whole.0, s.whole.1]);
                 }
                 if sent.is_none_or(|sent| sent.ops != s.ops) {
-                    out["ops"] = (*s.ops).clone();
+                    out["ops"] = json!(*s.ops);
                 }
                 out
             })
@@ -347,6 +349,10 @@ mod tests {
     use super::*;
     use crate::grid::{BOLD, Rect};
 
+    fn square(side: f32, fill: &str) -> PaintOp {
+        PaintOp::Rect { x: 0.0, y: 0.0, w: side, h: side, fill: fill.parse().ok(), stroke: None, width: 1.0, radius: 0.0 }
+    }
+
     fn painted() -> Grid {
         let mut grid = Grid::new(12, 3);
         let clip = grid.rect();
@@ -415,10 +421,10 @@ mod tests {
     fn a_surface_arrives_with_what_covers_it_and_keeps_its_drawing_when_none_is_sent() {
         let mut near = Grid::new(12, 3);
         let index = near.strip("notation#1", Rect { x: 2, y: 0, w: 6, h: 3 }, (10, 20), false).unwrap();
-        near.strips[index].ops = Arc::new(json!([["r", 0, 0, 5, 5, "#ffffff", "", 1, 0]]));
+        near.strips[index].ops = Arc::new(vec![square(5.0, "#ffffff")]);
         // The same view in a second window, a strip under its text.
         let index = near.strip("notation#2", Rect { x: 9, y: 0, w: 3, h: 3 }, (10, 20), true).unwrap();
-        near.strips[index].ops = Arc::new(json!([["r", 0, 0, 9, 9, "#000000", "", 1, 0]]));
+        near.strips[index].ops = Arc::new(vec![square(9.0, "#000000")]);
         near.seal_strips();
         // A menu over two cells of its middle row.
         let clip = near.rect();
@@ -435,7 +441,7 @@ mod tests {
                         "cell": [10, 20], "under": s.under, "covered": s.covered_runs(),
                     });
                     if with_ops {
-                        surface["ops"] = (*s.ops).clone();
+                        surface["ops"] = json!(*s.ops);
                     }
                     surface
                 })

@@ -1,6 +1,6 @@
 ---
 source: crates/paw-scene/src/lib.rs
-assertion_line: 762
+assertion_line: 790
 expression: wire_lines(&patch)
 ---
 {"win":"1","rev":1,"full":true,"size":[24.0,6.0],"root":["bg","part:1","roll","scope","wave"],"colors":["#d0d0d0","#101010"],"cursor":[3.0,1.0]}
@@ -13,5 +13,5 @@ expression: wire_lines(&patch)
 {"k":"roll","t":"plane","x":{"domain":"beat","from":4.0,"per":2.0},"y":{"domain":"pitch","from":65.0,"per":-1.0},"r":[2,1,16,4],"hit":{"kind":"grid"},"kids":["note:1"]}
 {"k":"note:1","t":"role","role":"note","props":{"velocity":100},"r":[5,62,1.5,1],"hit":{"id":1,"kind":"note"},"kids":["note:1/cells"]}
 {"k":"note:1/cells","t":"fill","ch":"█","r":[0,0,1.5,1]}
-{"k":"scope","t":"picture","ops":[{"color":"#ffffff","from":[0,0],"op":"line","to":[16,8]}],"px":[16.0,8.0],"under":false,"r":[20,1,4,2]}
+{"k":"scope","t":"picture","ops":[["p","M 0 0 L 16 8","#ffffff",1,""]],"px":[16.0,8.0],"under":false,"r":[20,1,4,2]}
 {"k":"wave","t":"picture","blob":"pic:1f","px":[64.0,16.0],"under":true,"r":[20,3,4,2]}

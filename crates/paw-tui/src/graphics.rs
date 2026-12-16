@@ -32,12 +32,11 @@ use std::sync::Arc;
 use paw_core::grid::{self, Color, Grid, Strip};
 use paw_raster::kitty::{Images, Place, Transfer};
 use paw_raster::tiles::{self, Cells};
-use paw_raster::{Drawing, Layers, straight_rgba};
-use serde_json::Value;
+use paw_raster::{Drawing, Layers, PaintOp, Rgba, straight_rgba};
 
 /// What is known of one surface's drawing.
 struct Shown {
-    ops: Arc<Value>,
+    ops: Arc<Vec<PaintOp>>,
     drawing: Drawing,
     /// A piece's key ([`Drawing::piece_key`]) and the hash of its pixels,
     /// or nothing for a piece with nothing in it.
@@ -104,7 +103,7 @@ impl Graphics {
             pieces: HashMap::new(),
         });
         if !Arc::ptr_eq(&shown.ops, &surface.ops) && *shown.ops != *surface.ops {
-            shown.drawing = Drawing::parse(&surface.ops);
+            shown.drawing = Drawing::new(&surface.ops);
         }
         shown.ops = surface.ops.clone();
         // Pieces cached for drawings long gone are forgotten now and then.
@@ -298,21 +297,33 @@ impl Backing {
                     }
                     if let Some((from, c)) = run.take() {
                         let (red, green, blue) = grid::rgb(c, (0, 0, 0));
-                        backs.push(serde_json::json!([
-                            "r", (ox + from) * cw, (oy + row) * ch, (col as i32 - from) * cw, ch,
-                            format!("#{red:02x}{green:02x}{blue:02x}"), "", 1, 0
-                        ]));
+                        backs.push(PaintOp::Rect {
+                            x: pixel((ox + from) * cw),
+                            y: pixel((oy + row) * ch),
+                            w: pixel((col as i32 - from) * cw),
+                            h: pixel(ch),
+                            fill: Some(Rgba::rgb(red, green, blue)),
+                            stroke: None,
+                            width: 1.0,
+                            radius: 0.0,
+                        });
                     }
                     run = colour.map(|c| (col as i32, c));
                 }
             }
             if !backs.is_empty() {
-                backs.extend(surface.ops.as_array().into_iter().flatten().cloned());
-                surface.ops = Arc::new(Value::Array(backs));
+                backs.extend(surface.ops.iter().cloned());
+                surface.ops = Arc::new(backs);
             }
         }
         Some(out)
     }
+}
+
+/// A pixel of a strip as a position of its drawing.
+#[expect(clippy::cast_precision_loss, reason = "a strip is far under 2^24 pixels, where f32 holds each whole number")]
+fn pixel(at: i32) -> f32 {
+    at as f32
 }
 
 /// The name a part of a surface is placed under.
@@ -340,26 +351,30 @@ mod tests {
     const CELL: (u16, u16) = (10, 20);
 
     /// A page of two pieces (a barline at 40 px) and a cursor 2 px wide at `cursor`.
-    fn page(cursor: i64) -> Value {
-        json!([
+    fn ops(list: serde_json::Value) -> Vec<PaintOp> {
+        serde_json::from_value(list).expect("the operations of the test")
+    }
+
+    fn page(cursor: i64) -> Vec<PaintOp> {
+        ops(json!([
             ["r", 0, 0, 80, 1, "#ffffff", "", 1, 0],
             ["r", 0, 60, 50, 1, "#ffffff", "", 1, 0],
             ["cut", 40, 0, 80],
             ["layer", "cursor"],
             ["r", cursor, 0, 2, 80, "#ff0000", "", 1, 0],
-        ])
+        ]))
     }
 
-    fn with_strips(width: u16, strips: &[(&str, Rect, &Value, bool)]) -> Grid {
+    fn with_strips(width: u16, strips: &[(&str, Rect, &[PaintOp], bool)]) -> Grid {
         let mut grid = Grid::new(width, 6);
         for (key, rect, ops, under) in strips {
             let index = grid.strip(key, *rect, CELL, *under).unwrap();
-            grid.strips[index].ops = Arc::new((*ops).clone());
+            grid.strips[index].ops = Arc::new(ops.to_vec());
         }
         grid
     }
 
-    fn notation(ops: &Value) -> Grid {
+    fn notation(ops: &[PaintOp]) -> Grid {
         with_strips(20, &[("notation#1", Rect { x: 2, y: 1, w: 8, h: 4 }, ops, false)])
     }
 
@@ -396,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_frame_places_the_pieces_of_each_strip_where_and_as_deep_as_it_is() {
-        let other = json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]);
+        let other = ops(json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]));
         let (left, right) = (Rect { x: 0, y: 1, w: 8, h: 4 }, Rect { x: 10, y: 1, w: 8, h: 4 });
         let piece = |at: (u16, u16), z| (at, (0, 0), [0, 0, 40, 80], z);
         let rows = [
@@ -436,15 +451,15 @@ mod tests {
     #[test]
     fn a_frame_sends_only_the_pieces_that_changed() {
         let scrolled = |left: i32| {
-            let ops = json!([["r", 0, 0, 2000, 80, "#ffffff", "", 1, 0], ["p", "M 0 0 L 2000 80", "#ff0000", 2, ""]]);
+            let drawing = ops(json!([["r", 0, 0, 2000, 80, "#ffffff", "", 1, 0], ["p", "M 0 0 L 2000 80", "#ff0000", 2, ""]]));
             let mut grid = Grid::new(30, 6);
             let clip = Rect { x: 0, y: 0, w: 30, h: 6 };
             let index = grid.strip_part("wave:7", Rect { x: -left, y: 1, w: 200, h: 4 }, clip, CELL, true).unwrap();
-            grid.strips[index].ops = Arc::new(ops);
+            grid.strips[index].ops = Arc::new(drawing);
             grid
         };
-        let two = |b: &Value| {
-            let page = json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]);
+        let two = |b: &[PaintOp]| {
+            let page = ops(json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]));
             let (left, right) = (Rect { x: 0, y: 0, w: 4, h: 2 }, Rect { x: 10, y: 0, w: 4, h: 2 });
             with_strips(20, &[("lanes:1/a", left, &page, false), ("lanes:1/b", right, b, false)])
         };
@@ -455,7 +470,7 @@ mod tests {
             ("a baked cursor moved: the piece it is in", notation(&drawn), notation(&page(20)), false, 1),
             ("a sprite moved", notation(&drawn), notation(&page(25)), true, 0),
             ("a second window of the view", with_strips(20, &[("notation#1", one, &drawn, false)]), windows, false, 0),
-            ("one of two strips changed", two(&json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]])), two(&json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]])), false, 1),
+            ("one of two strips changed", two(&ops(json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]))), two(&ops(json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]]))), false, 1),
             ("a strip scrolled by a piece: the piece that comes in", scrolled(0), scrolled(30), false, 1),
         ];
         for (what, first, then, layered, want) in rows {
@@ -588,10 +603,10 @@ mod tests {
         assert_eq!(shown.cells[20 + 1].bg, Color::Rgb(16, 32, 48), "outside the strip as it was");
         assert_eq!(shown.cells[2 * 20 + 4].bg, Color::Rgb(200, 0, 0));
         assert_eq!(shown.strips[0].covered_runs(), vec![[2, 1, 1]], "the cursor shows as a cell");
-        let ops = shown.strips[0].ops.as_array().unwrap().clone();
-        assert_eq!(ops[0], json!(["r", 0, 0, 130, 20, "#102030", "", 1, 0]));
-        assert_eq!(ops[1], json!(["r", 130, 0, 20, 20, "#3c3250", "", 1, 0]));
-        assert_eq!(ops[ops.len() - page(12).as_array().unwrap().len()], page(12)[0], "the drawing over them");
+        let ops = &shown.strips[0].ops;
+        assert_eq!(ops[0].to_list(), json!(["r", 0, 0, 130, 20, "#102030", "", 1, 0]));
+        assert_eq!(ops[1].to_list(), json!(["r", 130, 0, 20, 20, "#3c3250", "", 1, 0]));
+        assert_eq!(ops[ops.len() - page(12).len()], page(12)[0], "the drawing over them");
         let mut graphics = Graphics::new(Transfer::Zlib, false);
         let mut out = Vec::new();
         graphics.frame(&mut out, &shown, |_, _| false);

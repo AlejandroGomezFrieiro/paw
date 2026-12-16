@@ -91,7 +91,7 @@ pub struct Strip {
     pub under: bool,
     /// A flag for each cell, row by row.
     pub covered: Vec<bool>,
-    pub ops: std::sync::Arc<serde_json::Value>,
+    pub ops: std::sync::Arc<Vec<paw_scene::paint::PaintOp>>,
     /// Still being drawn by its view ([`Grid::seal_strips`]): what is
     /// written in its cells now is the view's own, not something over it.
     pub open: bool,

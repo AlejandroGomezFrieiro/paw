@@ -23,7 +23,7 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 use tiny_skia::{IntSize, Pixmap};
 
-use crate::Rgba;
+use crate::{PaintOp, Rgba};
 
 /// How many bytes of pixels the store keeps before it forgets the
 /// pictures used longest ago.
@@ -181,8 +181,8 @@ pub fn from_blob(blob: &Value) -> Option<Pixmap> {
 }
 
 /// The keys of the pictures a drawing (`paw.canvas` operations) names.
-pub fn keys_in(ops: &Value) -> impl Iterator<Item = &str> {
-    ops.as_array().into_iter().flatten().filter(|op| op[0] == "i").filter_map(|op| op[5].as_str())
+pub fn keys_in(ops: &[PaintOp]) -> impl Iterator<Item = &str> {
+    ops.iter().filter_map(PaintOp::picture_key)
 }
 
 /// A picture in a terminal's cells, two pixels a cell (`▀`: the top half in
@@ -214,7 +214,7 @@ pub fn half_blocks(pixmap: &Pixmap, cols: u32, rows: u32) -> Vec<[Option<Rgba>; 
         }
         // Premultiplied sums: divided by the alpha's, the straight colour.
         let c = |s: u64| ((s * 255 + sum[3] / 2) / sum[3].max(1)).min(255) as u8;
-        Some(Rgba(c(sum[0]), c(sum[1]), c(sum[2]), 255))
+        Some(Rgba::rgb(c(sum[0]), c(sum[1]), c(sum[2])))
     };
     let mut out = Vec::with_capacity((cols * rows) as usize);
     let (step_x, step_y) = (w / cols.max(1) as f32, h / (rows.max(1) * 2) as f32);
@@ -242,9 +242,9 @@ mod tests {
         let rgba = [RED, GREEN, BLUE, CLEAR].concat();
         let pixmap = decode(&rgba, None, Some((2, 2))).unwrap();
         let cells = half_blocks(&pixmap, 2, 1);
-        assert_eq!(cells, vec![[Some(Rgba(255, 0, 0, 255)), Some(Rgba(0, 0, 255, 255))], [Some(Rgba(0, 255, 0, 255)), None]]);
+        assert_eq!(cells, vec![[Some(Rgba::rgb(255, 0, 0)), Some(Rgba::rgb(0, 0, 255))], [Some(Rgba::rgb(0, 255, 0)), None]]);
         // In one cell: each half the mean of its row.
-        assert_eq!(half_blocks(&pixmap, 1, 1)[0][0], Some(Rgba(128, 128, 0, 255)));
+        assert_eq!(half_blocks(&pixmap, 1, 1)[0][0], Some(Rgba::rgb(128, 128, 0)));
     }
 
     #[test]

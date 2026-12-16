@@ -122,7 +122,8 @@ A frontend that draws the screen itself (a remote terminal) gets the grid of cel
 | `under` | with false, the cells of the strip are blank and the picture is over all of `rect`, and with true, you draw the picture after the backgrounds of the cells and before their text |
 | `covered` | a flag for each cell, row by row (`covered_runs` over the wire), for cells that something draws over the strip later (a menu, a floating view), and you do not draw the picture in them |
 
-- Draw `ops` with `paw_raster::Drawing`, or with the painter of the frontend, scale by the cell size of the frontend over `cell`, translate by `-offset * cell`, and clip to `rect`.
+- Each operation is a `PaintOp` of the crate `paw-scene` (`crates/paw-scene/src/paint.rs`), which lists the values of each one in order. paw checks the operations when a view gives them: a value of the wrong type, such as a color that isn't `#rrggbb` or `#rrggbbaa`, a font that paw doesn't have or an unknown letter, is an error that names the operation and the value.
+- Draw `ops` with `paw_raster::Drawing::new`, or with the painter of the frontend, scale by the cell size of the frontend over `cell`, translate by `-offset * cell`, and clip to `rect`.
 - With `under` true, the characters of the view (its cursor, points, labels, the playhead) are over the picture, and the backgrounds of the cells show where the picture draws nothing.
 - A frontend that paints its pictures in pieces (the terminal does, with the kitty protocol) cuts the full strip at the `cut` marks and keeps each piece by the hash of the operations in it (`Drawing::piece_key`). It does not make a piece again when the piece did not change, or only moved.
 

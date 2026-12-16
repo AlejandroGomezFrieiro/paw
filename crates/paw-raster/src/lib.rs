@@ -1,31 +1,14 @@
 //! A view's drawing (the operations `paw.canvas.paint` returns) made into
 //! pixels, the same in the terminal and in the window.
 //!
-//! The operations, positions in pixels of the drawing:
-//!
-//!   { "r", x, y, w, h, fill, stroke, stroke width, radius }
-//!   { "t", x, y, text, colour, size, bold (0 or 1), align, width }
-//!   { "p", path commands, stroke, stroke width, fill }
-//!   { "m", x, y, w, h, text, colour, background, attributes }
-//!   { "g", x, y, size, code point, colour, font }
-//!   { "i", x, y, w, h, key, sx, sy, sw, sh }
-//!   { "cut", x, top, bottom }
-//!   { "layer", name }
-//!
-//! `g` is a glyph of a SMuFL music font (Leland unless `font` names
-//! Bravura or Petaluma) with its origin at `x, y` and `size` pixels to the
-//! em (four staff spaces). `i` is a picture of pixels kept under `key`
-//! ([`pixels`]), its part `sx, sy, sw, sh` (in fractions of it: 0, 0, 1, 1
-//! for all of it) stretched over `x, y, w, h`; a picture not kept is left
-//! out. `cut` marks where the drawing may be cut into
-//! pieces, a barline, between `top` and `bottom` (the whole height without
-//! them); it draws nothing. What follows `layer` belongs to that layer
-//! until the next: everything before the first, and the layer `base`, is
-//! the page; any other layer is drawn over it, and a terminal that layers
-//! images well shows it as an image of its own above the page, so that it
-//! moves without the page being sent again.
-//!
-//! Colours are `#rrggbb` or `#rrggbbaa`; an empty string is none.
+//! The operations are [`paw_scene::paint::PaintOp`]: that module gives
+//! each one and its values. A glyph is of a SMuFL music font, `size` pixels
+//! to the em (four staff spaces). A picture of pixels is kept under its key
+//! ([`pixels`]); a picture that is not kept is left out. What follows a
+//! `layer` belongs to that layer until the next: everything before the
+//! first, and the layer `base`, is the page. Any other layer is drawn over
+//! it, and a terminal that layers images well shows it as an image of its
+//! own above the page, so that it moves without the page being sent again.
 //!
 //! `vector` writes a drawing as SVG or PDF instead of pixels (without its
 //! pictures of pixels).
@@ -44,7 +27,6 @@ pub mod vector;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use serde_json::Value;
 use tiny_skia::{
     Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pattern, Pixmap, Rect, SpreadMode,
     Stroke, Transform,
@@ -52,33 +34,14 @@ use tiny_skia::{
 
 pub use fonts::{Font, glyph_outline, smufl};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
+pub use paw_scene::color::Rgba;
+pub use paw_scene::paint::{Align, PaintOp};
 
-impl Rgba {
-    /// `#rrggbb` or `#rrggbbaa`; nothing for anything else.
-    pub fn parse(value: &Value) -> Option<Rgba> {
-        let text = value.as_str()?;
-        if !text.starts_with('#') {
-            return None;
-        }
-        let c: paw_scene::color::Rgba = text.parse().ok()?;
-        Some(Rgba(c.r, c.g, c.b, c.a))
-    }
-
-    fn paint(self) -> Paint<'static> {
-        let mut paint = Paint::default();
-        paint.set_color(Color::from_rgba8(self.0, self.1, self.2, self.3));
-        paint.anti_alias = true;
-        paint
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Align {
-    Left,
-    Center,
-    Right,
+fn paint_of(colour: Rgba) -> Paint<'static> {
+    let mut paint = Paint::default();
+    paint.set_color(Color::from_rgba8(colour.r, colour.g, colour.b, colour.a));
+    paint.anti_alias = true;
+    paint
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +102,96 @@ pub enum Op {
     },
 }
 
+impl Op {
+    /// What a frontend paints for an operation: its path and its font
+    /// found, its picture of pixels taken from the store.
+    fn of(op: &PaintOp) -> Option<Op> {
+        Some(match op {
+            PaintOp::Rect { x, y, w, h, fill, stroke, width, radius } => {
+                Op::Rect { x: *x, y: *y, w: *w, h: *h, fill: *fill, stroke: *stroke, width: *width, radius: *radius }
+            }
+            PaintOp::Text { x, y, text, colour, size, bold, align, width } => Op::Text {
+                x: *x,
+                y: *y,
+                text: text.clone(),
+                colour: *colour,
+                size: *size,
+                bold: *bold,
+                align: *align,
+                width: width.unwrap_or(f32::MAX),
+            },
+            PaintOp::Path { commands, stroke, width, fill } => Op::Path { path: path_of(commands)?, stroke: *stroke, width: *width, fill: *fill },
+            PaintOp::Mono { x, y, w, h, text, colour, background, attrs } => {
+                Op::Mono { x: *x, y: *y, w: *w, h: *h, text: text.clone(), colour: *colour, background: *background, attrs: *attrs }
+            }
+            PaintOp::Glyph { x, y, size, codepoint, colour, font } => {
+                Op::Glyph { x: *x, y: *y, size: *size, codepoint: *codepoint, colour: *colour, font: Font::from(*font) }
+            }
+            PaintOp::Image { x, y, w, h, key, src } => Op::Image { x: *x, y: *y, w: *w, h: *h, src: *src, pixmap: pixels::get(key)? },
+            PaintOp::Cut { .. } | PaintOp::Layer { .. } => return None,
+        })
+    }
+}
+
+/// A line of text where the drawing puts it: the font and the size, where
+/// the first letter starts, the baseline, and the edge that cuts it.
+pub(crate) struct TextLine<'a> {
+    pub(crate) font: Font,
+    pub(crate) text: &'a str,
+    pub(crate) left: f32,
+    pub(crate) baseline: f32,
+    pub(crate) size: f32,
+    pub(crate) right: f32,
+    pub(crate) colour: Rgba,
+}
+
+impl TextLine<'_> {
+    /// The line of a text or a mono operation.
+    pub(crate) fn of(op: &Op) -> Option<TextLine<'_>> {
+        match op {
+            Op::Text { x, y, text, colour, size, bold, align, width } => {
+                let font = if *bold { Font::SansBold } else { Font::Sans };
+                let run = measure(font, text, *size).min(*width);
+                let left = match align {
+                    Align::Left => *x,
+                    Align::Center => x - run / 2.0,
+                    Align::Right => x - run,
+                };
+                // A line's top is at `y`, as the window draws text: the baseline is an ascent below.
+                let baseline = y + font.ascent() * size;
+                Some(TextLine { font, text, left, baseline, size: *size, right: left + width, colour: *colour })
+            }
+            Op::Mono { x, y, w, h, text, colour, attrs, .. } => {
+                let font = if attrs & 1 != 0 { Font::MonoBold } else { Font::Mono };
+                let size = h / font.line_height();
+                let baseline = y + (h - font.line_height() * size) / 2.0 + font.ascent() * size;
+                Some(TextLine { font, text, left: *x, baseline, size, right: x + w, colour: *colour })
+            }
+            _ => None,
+        }
+    }
+
+    /// The outline of each letter that fits, and where it goes in the drawing.
+    pub(crate) fn glyphs(&self) -> impl Iterator<Item = (Arc<Path>, Transform)> + '_ {
+        let face = self.font.face();
+        let mut pen = self.left;
+        self.text
+            .chars()
+            .filter_map(|c| face.glyph_index(c))
+            .map_while(move |glyph| {
+                let advance = self.font.advance(glyph) * self.size;
+                // What does not fit is left out, a whole character at a time.
+                if pen + advance > self.right + 0.5 {
+                    return None;
+                }
+                let at = Transform::from_row(self.size, 0.0, 0.0, self.size, pen, self.baseline);
+                pen += advance;
+                Some((self.font.outline(glyph), at))
+            })
+            .filter_map(|(path, at)| Some((path?, at)))
+    }
+}
+
 /// A place the drawing may be cut at: `x`, between `top` and `bottom`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cut {
@@ -174,120 +227,28 @@ pub struct Drawing {
     pub cuts: Vec<Cut>,
 }
 
-fn number(value: &Value) -> f32 {
-    value.as_f64().unwrap_or(0.0) as f32
-}
-
-fn text(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        _ => String::new(),
-    }
-}
-
 impl Drawing {
-    /// The operations of a drawing as JSON (a list of lists); what is not
-    /// understood is passed over.
-    #[expect(clippy::too_many_lines, reason = "a sequence of steps in one place; the split into named steps is open work")]
-    pub fn parse(ops: &Value) -> Drawing {
+    /// A drawing of the operations of a view. A path that has no shape, and
+    /// a picture of pixels that is not kept, are left out.
+    pub fn new(ops: &[PaintOp]) -> Drawing {
         let mut drawing = Drawing::default();
         let mut over = false;
-        for op in ops.as_array().into_iter().flatten() {
-            let Some(kind) = op[0].as_str() else { continue };
-            let parsed = match kind {
-                "r" => Some(Op::Rect {
-                    x: number(&op[1]),
-                    y: number(&op[2]),
-                    w: number(&op[3]),
-                    h: number(&op[4]),
-                    fill: Rgba::parse(&op[5]),
-                    stroke: Rgba::parse(&op[6]),
-                    width: if op[7].is_null() { 1.0 } else { number(&op[7]) },
-                    radius: number(&op[8]),
-                }),
-                "t" => Some(Op::Text {
-                    x: number(&op[1]),
-                    y: number(&op[2]),
-                    text: text(&op[3]),
-                    colour: Rgba::parse(&op[4]).unwrap_or(Rgba(255, 255, 255, 255)),
-                    size: if op[5].is_null() { 12.0 } else { number(&op[5]) },
-                    bold: number(&op[6]) > 0.5,
-                    align: match op[7].as_str() {
-                        Some("center") => Align::Center,
-                        Some("right") => Align::Right,
-                        _ => Align::Left,
-                    },
-                    width: if op[8].is_null() { f32::MAX } else { number(&op[8]) },
-                }),
-                "p" => path_of(op[1].as_str().unwrap_or("")).map(|path| Op::Path {
-                    path,
-                    stroke: Rgba::parse(&op[2]),
-                    width: if op[3].is_null() { 1.0 } else { number(&op[3]) },
-                    fill: Rgba::parse(&op[4]),
-                }),
-                "m" => Some(Op::Mono {
-                    x: number(&op[1]),
-                    y: number(&op[2]),
-                    w: number(&op[3]),
-                    h: number(&op[4]),
-                    text: text(&op[5]),
-                    colour: Rgba::parse(&op[6]).unwrap_or(Rgba(255, 255, 255, 255)),
-                    background: Rgba::parse(&op[7]),
-                    attrs: number(&op[8]) as u32,
-                }),
-                "g" => {
-                    let codepoint = op[4]
-                        .as_u64()
-                        .and_then(|c| char::from_u32(c as u32))
-                        .or_else(|| op[4].as_str().and_then(|s| s.chars().next()));
-                    match (codepoint, Font::music(op[6].as_str())) {
-                        (Some(codepoint), Some(font)) => Some(Op::Glyph {
-                            x: number(&op[1]),
-                            y: number(&op[2]),
-                            size: number(&op[3]),
-                            codepoint,
-                            colour: Rgba::parse(&op[5]).unwrap_or(Rgba(255, 255, 255, 255)),
-                            font,
-                        }),
-                        _ => None,
-                    }
-                }
-                "i" => op[5].as_str().and_then(pixels::get).map(|pixmap| {
-                    let part = |i: usize, or: f32| if op[i].is_null() { or } else { number(&op[i]) };
-                    Op::Image {
-                        x: number(&op[1]),
-                        y: number(&op[2]),
-                        w: number(&op[3]),
-                        h: number(&op[4]),
-                        src: [part(6, 0.0), part(7, 0.0), part(8, 1.0), part(9, 1.0)],
-                        pixmap,
-                    }
-                }),
-                "cut" => {
-                    drawing.cuts.push(Cut {
-                        x: number(&op[1]),
-                        top: op[2].as_f64().map_or(f32::MIN, |v| v as f32),
-                        bottom: op[3].as_f64().map_or(f32::MAX, |v| v as f32),
-                    });
+        for op in ops {
+            let made = match op {
+                PaintOp::Cut { x, top, bottom } => {
+                    drawing.cuts.push(Cut { x: *x, top: top.unwrap_or(f32::MIN), bottom: bottom.unwrap_or(f32::MAX) });
                     None
                 }
-                "layer" => {
-                    over = !matches!(op[1].as_str(), Some("base") | None);
+                PaintOp::Layer { name } => {
+                    over = name.as_deref().is_some_and(|name| name != "base");
                     None
                 }
-                _ => None,
+                _ => Op::of(op),
             };
-            if let Some(parsed) = parsed {
-                let item = Item {
-                    bounds: bounds(&parsed),
-                    key: {
-                        let mut hasher = std::hash::DefaultHasher::new();
-                        op.to_string().hash(&mut hasher);
-                        hasher.finish()
-                    },
-                    op: parsed,
-                };
+            if let Some(made) = made {
+                let mut hasher = std::hash::DefaultHasher::new();
+                op.to_list().to_string().hash(&mut hasher);
+                let item = Item { bounds: bounds(&made), key: hasher.finish(), op: made };
                 if over {
                     drawing.overlay.push(item);
                 } else {
@@ -422,21 +383,10 @@ pub fn paint_with(pixmap: &mut Pixmap, items: &[Item], shift: Transform) {
             Op::Rect { x, y, w, h, fill, stroke, width, radius } => {
                 rect(pixmap, shift, *x, *y, *w, *h, *fill, *stroke, *width, *radius)
             }
-            Op::Text { x, y, text, colour, size, bold, align, width } => {
-                let font = if *bold { Font::SansBold } else { Font::Sans };
-                let run = measure(font, text, *size);
-                let left = match align {
-                    Align::Left => *x,
-                    Align::Center => x - run.min(*width) / 2.0,
-                    Align::Right => x - run.min(*width),
-                };
-                // A line's top is at `y`, as the window draws text: the baseline is an ascent below.
-                let baseline = y + font.ascent() * size;
-                draw_text(pixmap, shift, font, text, left, baseline, *size, *colour, left + width);
-            }
+            Op::Text { .. } => draw_text(pixmap, shift, &item.op),
             Op::Path { path, stroke, width, fill } => {
                 if let Some(fill) = fill {
-                    pixmap.fill_path(path, &fill.paint(), FillRule::Winding, shift, None);
+                    pixmap.fill_path(path, &paint_of(*fill), FillRule::Winding, shift, None);
                 }
                 if let Some(stroke) = stroke {
                     let style = Stroke {
@@ -445,17 +395,14 @@ pub fn paint_with(pixmap: &mut Pixmap, items: &[Item], shift: Transform) {
                         line_join: LineJoin::Miter,
                         ..Stroke::default()
                     };
-                    pixmap.stroke_path(path, &stroke.paint(), &style, shift, None);
+                    pixmap.stroke_path(path, &paint_of(*stroke), &style, shift, None);
                 }
             }
-            Op::Mono { x, y, w, h, text, colour, background, attrs } => {
+            Op::Mono { x, y, w, h, colour, background, attrs, .. } => {
                 if let Some(background) = background {
                     rect(pixmap, shift, *x, *y, *w, *h, Some(*background), None, 1.0, 0.0);
                 }
-                let font = if attrs & 1 != 0 { Font::MonoBold } else { Font::Mono };
-                let size = h / font.line_height();
-                let baseline = y + (h - font.line_height() * size) / 2.0 + font.ascent() * size;
-                draw_text(pixmap, shift, font, text, *x, baseline, size, *colour, x + w);
+                draw_text(pixmap, shift, &item.op);
                 if attrs & 8 != 0 {
                     rect(pixmap, shift, *x, y + h - 2.0, *w, 1.0, Some(*colour), None, 1.0, 0.0);
                 }
@@ -468,7 +415,7 @@ pub fn paint_with(pixmap: &mut Pixmap, items: &[Item], shift: Transform) {
                     && let Some(path) = font.outline(glyph)
                 {
                     let at = Transform::from_row(*size, 0.0, 0.0, *size, *x, *y).post_concat(shift);
-                    pixmap.fill_path(&path, &colour.paint(), FillRule::Winding, at, None);
+                    pixmap.fill_path(&path, &paint_of(*colour), FillRule::Winding, at, None);
                 }
             }
             Op::Image { x, y, w, h, src, pixmap: picture } => image(pixmap, shift, [*x, *y, *w, *h], *src, picture),
@@ -501,20 +448,20 @@ fn rect(pixmap: &mut Pixmap, shift: Transform, x: f32, y: f32, w: f32, h: f32, f
     if let Some(fill) = fill {
         if radius > 0.0 {
             if let Some(path) = rounded(area, radius) {
-                pixmap.fill_path(&path, &fill.paint(), FillRule::Winding, shift, None);
+                pixmap.fill_path(&path, &paint_of(fill), FillRule::Winding, shift, None);
             }
         } else {
-            pixmap.fill_rect(area, &fill.paint(), shift, None);
+            pixmap.fill_rect(area, &paint_of(fill), shift, None);
         }
     }
-    if let Some(stroke) = stroke.filter(|s| s.3 > 0 && width > 0.0) {
+    if let Some(stroke) = stroke.filter(|s| s.a > 0 && width > 0.0) {
         // The border is drawn inside the rectangle, as the window draws it.
         let half = width / 2.0;
         let Some(inner) = Rect::from_xywh(x + half, y + half, w - width, h - width) else { return };
         let path = if radius > 0.0 { rounded(inner, (radius - half).max(0.0)) } else { Some(PathBuilder::from_rect(inner)) };
         if let Some(path) = path {
             let style = Stroke { width, ..Stroke::default() };
-            pixmap.stroke_path(&path, &stroke.paint(), &style, shift, None);
+            pixmap.stroke_path(&path, &paint_of(stroke), &style, shift, None);
         }
     }
 }
@@ -547,23 +494,11 @@ pub fn measure(font: Font, text: &str, size: f32) -> f32 {
         .sum()
 }
 
-#[expect(clippy::too_many_arguments, reason = "one argument for each value of a text run or a shape; a struct for them is open work")]
-fn draw_text(pixmap: &mut Pixmap, shift: Transform, font: Font, text: &str, x: f32, baseline: f32, size: f32, colour: Rgba, right: f32) {
-    let face = font.face();
-    let paint = colour.paint();
-    let mut pen = x;
-    for c in text.chars() {
-        let Some(glyph) = face.glyph_index(c) else { continue };
-        let advance = font.advance(glyph) * size;
-        // What does not fit is left out, a whole character at a time.
-        if pen + advance > right + 0.5 {
-            break;
-        }
-        if let Some(path) = font.outline(glyph) {
-            let at = Transform::from_row(size, 0.0, 0.0, size, pen, baseline).post_concat(shift);
-            pixmap.fill_path(&path, &paint, FillRule::Winding, at, None);
-        }
-        pen += advance;
+fn draw_text(pixmap: &mut Pixmap, shift: Transform, op: &Op) {
+    let Some(line) = TextLine::of(op) else { return };
+    let paint = paint_of(line.colour);
+    for (path, at) in line.glyphs() {
+        pixmap.fill_path(&path, &paint, FillRule::Winding, at.post_concat(shift), None);
     }
 }
 
@@ -687,7 +622,11 @@ pub fn straight_rgba(pixmap: &Pixmap) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
+
+    fn drawing_of(ops: &Value) -> Drawing {
+        Drawing::new(&serde_json::from_value::<Vec<PaintOp>>(ops.clone()).expect("the operations of the test"))
+    }
 
     fn at(pixmap: &Pixmap, x: u32, y: u32) -> (u8, u8, u8, u8) {
         let p = pixmap.pixel(x, y).unwrap().demultiply();
@@ -696,7 +635,7 @@ mod tests {
 
     #[test]
     fn rectangles_fill_whole_pixels_exactly() {
-        let drawing = Drawing::parse(&json!([["r", 2, 3, 4, 1, "#ff0000", "", 1, 0]]));
+        let drawing = drawing_of(&json!([["r", 2, 3, 4, 1, "#ff0000", "", 1, 0]]));
         let pixmap = drawing.paint_page(10, 10).unwrap();
         assert_eq!(at(&pixmap, 2, 3), (255, 0, 0, 255));
         assert_eq!(at(&pixmap, 5, 3), (255, 0, 0, 255));
@@ -713,7 +652,7 @@ mod tests {
         assert_eq!(relative.bounds(), path.bounds());
         let curve = path_of("M0 0C 5 -5 10 5 15 0Q20 5 25-3").unwrap();
         assert!(curve.bounds().right() >= 25.0 && curve.bounds().top() < 0.0);
-        let drawing = Drawing::parse(&json!([["p", "M 0 5 L 10 5", "#00ff00", 2, ""], ["p", "M 0 0 L 4 0 L 4 4 L 0 4 Z", "", 1, "#0000ff"]]));
+        let drawing = drawing_of(&json!([["p", "M 0 5 L 10 5", "#00ff00", 2, ""], ["p", "M 0 0 L 4 0 L 4 4 L 0 4 Z", "", 1, "#0000ff"]]));
         let pixmap = drawing.paint_page(12, 12).unwrap();
         assert_eq!(at(&pixmap, 5, 5), (0, 255, 0, 255));
         assert_eq!(at(&pixmap, 2, 2), (0, 0, 255, 255));
@@ -723,21 +662,21 @@ mod tests {
     fn a_glyph_is_drawn_at_its_origin_from_the_music_font() {
         // A black notehead, 40 px to the em: 10 px a staff space, its origin
         // at the left on the middle of the head.
-        let drawing = Drawing::parse(&json!([["g", 10, 20, 40, 0xE0A4, "#ffffff"]]));
+        let drawing = drawing_of(&json!([["g", 10, 20, 40, 0xE0A4, "#ffffff"]]));
         let pixmap = drawing.paint_page(40, 40).unwrap();
         assert_eq!(at(&pixmap, 15, 20), (255, 255, 255, 255), "inside the head");
         assert_eq!(at(&pixmap, 15, 30).3, 0, "a staff space below is clear");
         assert_eq!(at(&pixmap, 5, 20).3, 0, "nothing left of the origin");
         // The same in Bravura is a different shape.
-        let other = Drawing::parse(&json!([["g", 10, 20, 40, 0xE050, "#ffffff", "Bravura"]])).paint_page(40, 40).unwrap();
-        let leland = Drawing::parse(&json!([["g", 10, 20, 40, 0xE050, "#ffffff"]])).paint_page(40, 40).unwrap();
+        let other = drawing_of(&json!([["g", 10, 20, 40, 0xE050, "#ffffff", "Bravura"]])).paint_page(40, 40).unwrap();
+        let leland = drawing_of(&json!([["g", 10, 20, 40, 0xE050, "#ffffff"]])).paint_page(40, 40).unwrap();
         assert_ne!(other.data(), leland.data());
     }
 
     #[test]
     fn text_is_drawn_in_the_window_font_and_cut_at_its_width() {
-        let wide = Drawing::parse(&json!([["t", 0, 0, "MMMM", "#ffffff", 14, 0, "left", 1000]])).paint_page(80, 20).unwrap();
-        let cut = Drawing::parse(&json!([["t", 0, 0, "MMMM", "#ffffff", 14, 0, "left", 20]])).paint_page(80, 20).unwrap();
+        let wide = drawing_of(&json!([["t", 0, 0, "MMMM", "#ffffff", 14, 0, "left", 1000]])).paint_page(80, 20).unwrap();
+        let cut = drawing_of(&json!([["t", 0, 0, "MMMM", "#ffffff", 14, 0, "left", 20]])).paint_page(80, 20).unwrap();
         let ink = |p: &Pixmap, from: u32| (from..80).flat_map(|x| (0..20).map(move |y| (x, y))).filter(|&(x, y)| at(p, x, y).3 > 0).count();
         assert!(ink(&wide, 30) > 10, "four letters reach past 30 px");
         assert_eq!(ink(&cut, 22), 0, "cut at 20 px");
@@ -746,7 +685,7 @@ mod tests {
 
     #[test]
     fn layers_after_the_page_are_the_overlay_and_cuts_draw_nothing() {
-        let drawing = Drawing::parse(&json!([
+        let drawing = drawing_of(&json!([
             ["r", 0, 0, 2, 2, "#ffffff", "", 1, 0],
             ["cut", 5, 0, 10],
             ["layer", "cursor"],
@@ -772,7 +711,7 @@ mod tests {
             ["layer", "cursor"],
             ["r", 32, 0, 1, 40, "#00ff00", "", 1, 0],
         ]);
-        let drawing = Drawing::parse(&ops);
+        let drawing = drawing_of(&ops);
         let whole = drawing.paint_all(60, 40).unwrap();
         let piece = drawing.paint_piece([24.0, 8.0, 30.0, 24.0], Layers::Both).unwrap();
         for (x, y) in [(0, 0), (6, 12), (8, 4), (29, 23)] {
@@ -783,7 +722,7 @@ mod tests {
         // The cursor moves: only the piece it is in changes, and only with the overlay.
         let mut moved = ops;
         moved[3][1] = json!(36);
-        let after = Drawing::parse(&moved);
+        let after = drawing_of(&moved);
         assert_eq!(drawing.piece_key(left, Layers::Both), after.piece_key(left, Layers::Both));
         assert_ne!(drawing.piece_key(right, Layers::Both), after.piece_key(right, Layers::Both));
         assert_eq!(drawing.piece_key(right, Layers::Page), after.piece_key(right, Layers::Page));
@@ -792,7 +731,7 @@ mod tests {
 
     #[test]
     fn half_transparent_colours_come_out_straight() {
-        let pixmap = Drawing::parse(&json!([["r", 0, 0, 1, 1, "#ff000080", "", 1, 0]])).paint_page(1, 1).unwrap();
+        let pixmap = drawing_of(&json!([["r", 0, 0, 1, 1, "#ff000080", "", 1, 0]])).paint_page(1, 1).unwrap();
         let rgba = straight_rgba(&pixmap);
         assert_eq!(rgba[0], 255);
         assert_eq!(rgba[3], 128);

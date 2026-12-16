@@ -24,6 +24,7 @@ use mlua::serde::DeserializeOptions;
 use mlua::{Lua, LuaSerdeExt, Table, Value as LuaValue};
 use paw_scene::cells::{Rect, Style};
 use paw_scene::color::Rgba;
+use paw_scene::paint::PaintOp;
 use paw_scene::{Axis, Kind, Map, Node, Picture, Plane, Scene};
 use serde::Deserialize;
 use serde_json::Value;
@@ -74,7 +75,7 @@ pub(crate) struct Scenes {
     /// What each connection was last sent of each window's scene.
     kept: HashMap<(u64, String), Scene>,
     /// Drawings sent by content key, for each connection.
-    blobs: HashMap<u64, HashMap<String, Value>>,
+    blobs: HashMap<u64, HashMap<String, Vec<PaintOp>>>,
     /// The roles each connection draws itself: their cells are not sent.
     roles: HashMap<u64, HashSet<String>>,
 }
@@ -257,7 +258,7 @@ impl Scenes {
                 for key in paw_raster::pixels::keys_in(&ops) {
                     paw_raster::pixels::get(key);
                 }
-                let text = ops.to_string();
+                let text = serde_json::to_string(&ops).unwrap_or_default();
                 if text.len() <= BLOB_SIZE {
                     picture.ops = Some(ops);
                     continue;
@@ -331,7 +332,7 @@ impl Area {
 
 #[derive(Deserialize)]
 struct PictureOpts {
-    ops: Value,
+    ops: Vec<PaintOp>,
     /// The size in pixels it was drawn at.
     px: [f32; 2],
     #[serde(default)]
@@ -695,7 +696,7 @@ mod tests {
     #[test]
     fn a_big_drawing_goes_by_its_content_key_and_is_dropped_with_its_scene() {
         let mut s = building(10.0, 4.0);
-        let ops = Value::Array((0..2000).map(|i| serde_json::json!(["r", i, 0, 1, 1, "#ffffff", "", 1, 0])).collect());
+        let ops: Vec<PaintOp> = (0..2000).map(|i| PaintOp::Rect { x: i as f32, y: 0.0, w: 1.0, h: 1.0, fill: Some(Rgba::rgb(255, 255, 255)), stroke: None, width: 1.0, radius: 0.0 }).collect();
         let picture = Picture { ops: Some(ops.clone()), blob: None, px: [80.0, 68.0], under: false };
         s.building.as_mut().unwrap().scene.push(None, Node::new("p0,0", Kind::Picture(picture), [0.0, 0.0, 10.0, 4.0]));
         let patch: Patch = serde_json::from_str(&s.end(2, "w").unwrap()).unwrap();

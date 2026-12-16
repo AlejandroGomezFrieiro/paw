@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
+use paw_scene::paint::PaintOp;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::colour_depth::Depth;
@@ -19,6 +21,22 @@ use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
 
 use super::{LuaText, Shared, cell, from_lua, to_lua};
+
+/// A page of `canvas_export`: its drawing and its size in pixels.
+#[derive(Deserialize)]
+#[serde(default)]
+struct CanvasPage {
+    ops: Vec<PaintOp>,
+    width: f32,
+    height: f32,
+}
+
+/// A page with no size given is one pixel each way.
+impl Default for CanvasPage {
+    fn default() -> CanvasPage {
+        CanvasPage { ops: Vec::new(), width: 1.0, height: 1.0 }
+    }
+}
 
 /// The screen of the seat whose turn it is, and what each terminal that
 /// shows it can do.
@@ -573,7 +591,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @return nil
         // @param ops {types.CanvasOp}
         fn grid_surface_ops(lua, sh, (index, ops) => (usize, LuaValue)) {
-            let ops: Value = lua.from_value(ops)?;
+            let ops: Vec<PaintOp> = lua.from_value(ops)?;
             if let Some(surface) = sh.screen.grid.borrow_mut().strips.get_mut(index.wrapping_sub(1)) {
                 surface.ops = Arc::new(ops);
             }
@@ -671,13 +689,10 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         // @param pages {types.CanvasPage}
         // @return nil
         fn canvas_export(lua, _sh, (path, format, pages, scale) => (String, String, LuaValue, Option<f32>)) {
-            let pages: Vec<Value> = lua.from_value(pages)?;
+            let pages: Vec<CanvasPage> = lua.from_value(pages)?;
             let drawn: Vec<(paw_raster::Drawing, f32, f32)> = pages
                 .iter()
-                .map(|p| {
-                    let size = |k: &str| p[k].as_f64().unwrap_or(1.0).max(1.0) as f32;
-                    (paw_raster::Drawing::parse(&p["ops"]), size("width"), size("height"))
-                })
+                .map(|p| (paw_raster::Drawing::new(&p.ops), p.width.max(1.0), p.height.max(1.0)))
                 .collect();
             let Some((first, width, height)) = drawn.first() else {
                 return Err(mlua::Error::runtime("nothing to write"));
@@ -827,7 +842,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             if area.w <= 0 || area.h <= 0 {
                 return Ok(true);
             }
-            let colour = |c: Option<paw_raster::Rgba>| c.map_or(Color::Default, |c| Color::Rgb(c.0, c.1, c.2));
+            let colour = |c: Option<paw_raster::Rgba>| c.map_or(Color::Default, |c| Color::Rgb(c.r, c.g, c.b));
             let highlights = sh.screen.highlights.borrow();
             let shown = |c: Color| if highlights.full_colour { c } else { highlights.depth().colour(c) };
             let halves = paw_raster::pixels::half_blocks(&pixmap, area.w as u32, area.h as u32);

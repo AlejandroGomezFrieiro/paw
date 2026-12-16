@@ -661,8 +661,9 @@ end
 
 --- A glyph of a music font (SMuFL) with its origin at `x, y`: `size` is
 --- the font's em in pixels (four staff spaces), `codepoint` the glyph's,
---- `colour` as for the rest, `font` the font's name (Leland when nil). Left
---- out when it is wholly outside the painter, by its em.
+--- `colour` as for the rest, `font` the font's name: Leland when nil,
+--- Bravura or Petaluma, and an error for any other. Left out when it is
+--- wholly outside the painter, by its em.
 function Painter:glyph(x: number, y: number, size: number, codepoint: integer, colour: string, font?: string)
   local x0, y0 = self:origin_x() + x, self:origin_y() + y
   if

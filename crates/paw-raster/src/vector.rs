@@ -11,8 +11,7 @@ use std::io::Write as _;
 
 use tiny_skia::{Path, PathSegment, Transform};
 
-use crate::fonts::Font;
-use crate::{Align, Drawing, Item, Op, Rgba, measure};
+use crate::{Drawing, Item, Op, Rgba, TextLine};
 
 /// A shape to draw: path segments already where they go, with how to fill
 /// and stroke them.
@@ -48,23 +47,10 @@ fn rect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<Path> {
     }
 }
 
-/// A line of text as the shapes of its letters, cut at `right`.
-#[expect(clippy::too_many_arguments, reason = "one argument for each value of a text run or a shape; a struct for them is open work")]
-fn text_shapes(out: &mut Vec<Shape>, font: Font, text: &str, x: f32, baseline: f32, size: f32, colour: Rgba, right: f32) {
-    let face = font.face();
-    let mut pen = x;
-    for c in text.chars() {
-        let Some(glyph) = face.glyph_index(c) else { continue };
-        let advance = font.advance(glyph) * size;
-        if pen + advance > right + 0.5 {
-            break;
-        }
-        if let Some(path) = font.outline(glyph) {
-            let at = Transform::from_row(size, 0.0, 0.0, size, pen, baseline);
-            out.push(Shape { segments: moved(&path, at), fill: Some(colour), stroke: None });
-        }
-        pen += advance;
-    }
+/// A line of text as the shapes of its letters.
+fn text_shapes(out: &mut Vec<Shape>, op: &Op) {
+    let Some(line) = TextLine::of(op) else { return };
+    out.extend(line.glyphs().map(|(path, at)| Shape { segments: moved(&path, at), fill: Some(line.colour), stroke: None }));
 }
 
 fn shapes(items: &[Item]) -> Vec<Shape> {
@@ -75,36 +61,23 @@ fn shapes(items: &[Item]) -> Vec<Shape> {
                 if let Some(path) = rect_path(*x, *y, *w, *h, *radius) {
                     out.push(Shape { segments: moved(&path, Transform::identity()), fill: *fill, stroke: None });
                 }
-                if let Some(stroke) = stroke.filter(|s| s.3 > 0 && *width > 0.0) {
+                if let Some(stroke) = stroke.filter(|s| s.a > 0 && *width > 0.0) {
                     let half = width / 2.0;
                     if let Some(path) = rect_path(x + half, y + half, w - width, h - width, (radius - half).max(0.0)) {
                         out.push(Shape { segments: moved(&path, Transform::identity()), fill: None, stroke: Some((stroke, *width)) });
                     }
                 }
             }
-            Op::Text { x, y, text, colour, size, bold, align, width } => {
-                let font = if *bold { Font::SansBold } else { Font::Sans };
-                let run = measure(font, text, *size);
-                let left = match align {
-                    Align::Left => *x,
-                    Align::Center => x - run.min(*width) / 2.0,
-                    Align::Right => x - run.min(*width),
-                };
-                let baseline = y + font.ascent() * size;
-                text_shapes(&mut out, font, text, left, baseline, *size, *colour, left + width);
-            }
+            Op::Text { .. } => text_shapes(&mut out, &item.op),
             Op::Path { path, stroke, width, fill } => {
                 let segments = moved(path, Transform::identity());
                 out.push(Shape { segments, fill: *fill, stroke: stroke.map(|s| (s, *width)) });
             }
-            Op::Mono { x, y, w, h, text, colour, background, attrs } => {
+            Op::Mono { x, y, w, h, background, .. } => {
                 if let (Some(background), Some(path)) = (background, rect_path(*x, *y, *w, *h, 0.0)) {
                     out.push(Shape { segments: moved(&path, Transform::identity()), fill: Some(*background), stroke: None });
                 }
-                let font = if attrs & 1 != 0 { Font::MonoBold } else { Font::Mono };
-                let size = h / font.line_height();
-                let baseline = y + (h - font.line_height() * size) / 2.0 + font.ascent() * size;
-                text_shapes(&mut out, font, text, *x, baseline, size, *colour, x + w);
+                text_shapes(&mut out, &item.op);
             }
             Op::Glyph { x, y, size, codepoint, colour, font } => {
                 if let Some(glyph) = font.face().glyph_index(*codepoint)
@@ -157,17 +130,17 @@ pub fn svg(drawing: &Drawing, width: f32, height: f32) -> String {
         let mut attrs = String::new();
         match shape.fill {
             Some(c) => {
-                let _ = write!(attrs, r#" fill="{}""#, paw_scene::color::Rgba::rgb(c.0, c.1, c.2));
-                if c.3 < 255 {
-                    let _ = write!(attrs, r#" fill-opacity="{}""#, num(c.3 as f32 / 255.0));
+                let _ = write!(attrs, r#" fill="{}""#, Rgba::rgb(c.r, c.g, c.b));
+                if c.a < 255 {
+                    let _ = write!(attrs, r#" fill-opacity="{}""#, num(f32::from(c.a) / 255.0));
                 }
             }
             None => attrs.push_str(r#" fill="none""#),
         }
         if let Some((c, w)) = shape.stroke {
-            let _ = write!(attrs, r#" stroke="{}" stroke-width="{}""#, paw_scene::color::Rgba::rgb(c.0, c.1, c.2), num(w));
-            if c.3 < 255 {
-                let _ = write!(attrs, r#" stroke-opacity="{}""#, num(c.3 as f32 / 255.0));
+            let _ = write!(attrs, r#" stroke="{}" stroke-width="{}""#, Rgba::rgb(c.r, c.g, c.b), num(w));
+            if c.a < 255 {
+                let _ = write!(attrs, r#" stroke-opacity="{}""#, num(f32::from(c.a) / 255.0));
             }
         }
         let _ = writeln!(out, r#"<path d="{d}"{attrs}/>"#);
@@ -190,12 +163,12 @@ pub fn pdf(pages: &[(Drawing, f32, f32)], scale: f32) -> Vec<u8> {
         for shape in all(drawing) {
             let mut alpha = 255u8;
             if let Some(f) = shape.fill {
-                let _ = writeln!(c, "{} {} {} rg", num(f.0 as f32 / 255.0), num(f.1 as f32 / 255.0), num(f.2 as f32 / 255.0));
-                alpha = alpha.min(f.3);
+                let _ = writeln!(c, "{} {} {} rg", num(f32::from(f.r) / 255.0), num(f32::from(f.g) / 255.0), num(f32::from(f.b) / 255.0));
+                alpha = alpha.min(f.a);
             }
             if let Some((s, w)) = shape.stroke {
-                let _ = writeln!(c, "{} {} {} RG {} w", num(s.0 as f32 / 255.0), num(s.1 as f32 / 255.0), num(s.2 as f32 / 255.0), num(w));
-                alpha = alpha.min(s.3);
+                let _ = writeln!(c, "{} {} {} RG {} w", num(f32::from(s.r) / 255.0), num(f32::from(s.g) / 255.0), num(f32::from(s.b) / 255.0), num(w));
+                alpha = alpha.min(s.a);
             }
             if alpha < 255 {
                 let at = alphas.iter().position(|a| *a == alpha).unwrap_or_else(|| {
@@ -294,11 +267,15 @@ pub fn pdf(pages: &[(Drawing, f32, f32)], scale: f32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
+
+    fn drawing_of(ops: &Value) -> Drawing {
+        Drawing::new(&serde_json::from_value::<Vec<crate::PaintOp>>(ops.clone()).expect("the operations of the test"))
+    }
 
     #[test]
     fn an_svg_has_a_path_for_each_shape_as_the_golden_file_has_it() {
-        let drawing = Drawing::parse(&json!([
+        let drawing = drawing_of(&json!([
             ["r", 2, 3, 4, 5, "#ff0000", "", 1, 0],
             ["g", 10, 20, 40, 0xE0A4, "#000000"],
             ["t", 0, 30, "Hi", "#00000080", 14, 0, "left", 100],
@@ -309,8 +286,8 @@ mod tests {
 
     #[test]
     fn pdf_is_a_document_of_its_pages_with_compressed_content() {
-        let one = Drawing::parse(&json!([["r", 0, 0, 10, 10, "#ff000080", "", 1, 0]]));
-        let two = Drawing::parse(&json!([["g", 10, 20, 40, 0xE050, "#000000"]]));
+        let one = drawing_of(&json!([["r", 0, 0, 10, 10, "#ff000080", "", 1, 0]]));
+        let two = drawing_of(&json!([["g", 10, 20, 40, 0xE050, "#000000"]]));
         let bytes = pdf(&[(one, 800.0, 1100.0), (two, 800.0, 1100.0)], 0.75);
         let find = |what: &str, from: usize| {
             bytes[from..].windows(what.len()).position(|w| w == what.as_bytes()).map(|p| p + from)
