@@ -224,7 +224,7 @@ fn a_part_that_plays_a_file_is_sent_again_once_the_file_is_replayed() {
     crate::model::freeze::freeze_on(frozen, 90, &file, crate::model::freeze::Replaces::Part, (0.0, 4.0));
     project.parts.push(Arc::new(held));
     let mut map = Mapper::new();
-    map.held_files.insert(2, other.clone());
+    map.settings.held_files.insert(2, other.clone());
     let empty = Project::default();
     let mut syncs = Syncs::default();
     let mut sends = |map: &mut Mapper, old: &Project| {
@@ -283,7 +283,7 @@ fn follows(follow: Follow) -> bool {
     let mut project = Project::default();
     project.parts = vec![Arc::new(Part::new(1)), Arc::new(armed)];
     let mut map = Mapper::new();
-    map.follow = follow;
+    map.settings.follow = follow;
     let mut sent = Vec::new();
     Syncs::default().sync(&Project::default(), &project, &mut map, &mut |msg| sent.push(msg));
     let slot = map.ledger.parts[&1];

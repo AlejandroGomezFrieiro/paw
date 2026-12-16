@@ -5,10 +5,10 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 
 use super::clip_time::Seconds;
-use super::{ClipTime, MAX_PEAKS, Session, finite, sounds::Sounds};
+use super::{ClipTime, Session, finite, sounds::Sounds};
 use crate::model::{Clip, ClipContent, Id};
 use crate::rows::{WindowTime, window_seconds};
 use crate::sync::Ask;
@@ -219,11 +219,9 @@ impl Session {
     /// No clip has the id, there are too many points, `from` or `to` is
     /// not finite, or the take that plays has no waveform ([`Session::clip_peaks`]).
     pub(crate) fn take_peaks(&mut self, id: Id, index: usize, n: usize, from: Option<f64>, to: Option<f64>, window: WindowTime) -> Result<Vec<[f32; 3]>> {
-        if n > MAX_PEAKS {
-            bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
-        }
+        check_peak_count(n)?;
         let project = &self.doc.project;
-        let clip = project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let clip = super::clips::clip_of(project, id)?;
         if clip.takes.as_ref().is_none_or(|takes| takes.active + 1 == index) {
             return self.clip_peaks(id, n, from, to);
         }
@@ -281,6 +279,17 @@ fn points(count: usize) -> f64 {
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a count of points, at most the points of a waveform")]
 fn whole(value: f64) -> usize {
     value.max(0.0) as usize
+}
+
+/// More points than any screen has columns.
+const MAX_PEAKS: usize = 1 << 16;
+
+/// Refuse a waveform of more than [`MAX_PEAKS`] points.
+pub(super) fn check_peak_count(n: usize) -> anyhow::Result<()> {
+    if n > MAX_PEAKS {
+        anyhow::bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

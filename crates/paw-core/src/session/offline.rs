@@ -9,7 +9,6 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use anyhow::Result;
 use paw_engine::{Engine, EngineHandle, PartSlot};
@@ -41,7 +40,7 @@ impl Session {
     /// (all of them when it is empty), as a render of them hears it. Waits
     /// first for the loads of plugins, as a render does.
     pub(crate) fn offline(&mut self, opts: &RenderOpts) -> Result<Offline> {
-        self.await_loads(Duration::from_secs(60))?;
+        self.await_loads(super::deadline::LOAD_WAIT)?;
         self.capture_states();
         let project = self.doc.project.clone();
         let tempo = project.tempo;

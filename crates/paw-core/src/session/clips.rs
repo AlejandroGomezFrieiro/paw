@@ -1,9 +1,29 @@
 //! Clips: their fields, notes, controls and audio.
 
-#![expect(clippy::unwrap_used, reason = "debt: pay down")]
-
 use super::*;
 use document::ClipChange;
+
+mod warp;
+
+/// The clip `id` of `project`, on a lane or cued.
+///
+/// # Errors
+///
+/// The project has no clip `id`.
+pub(crate) fn clip_of(project: &Project, id: Id) -> Result<&Arc<Clip>> {
+    project.clip(id).with_context(|| format!("no clip {id}"))
+}
+
+/// The clip `id` on a lane of `project`, and the part that holds it.
+///
+/// # Errors
+///
+/// No lane of the project holds the clip `id`.
+pub(crate) fn clip_on_lane(project: &Project, id: Id) -> Result<(Id, &Arc<Clip>)> {
+    let (part, index) = project.find_clip(id).with_context(|| format!("no clip {id}"))?;
+    let clip = project.part(part).and_then(|p| p.clips.get(index)).with_context(|| format!("no clip {id}"))?;
+    Ok((part, clip))
+}
 
 /// A MIDI clip with the notes of it that a query found, and the place of
 /// each note in the clip, from 1 (`paw.api.note_find`).
@@ -14,44 +34,7 @@ pub(crate) struct FoundNotes<'a> {
     pub places: Vec<usize>,
 }
 
-/// What the row of a part shows of a clip besides the clip's own fields.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct ClipShown {
-    /// Its file is not there.
-    pub offline: bool,
-    /// Its sound is still made after a change of its stretch.
-    pub stretching: bool,
-    /// It is an instance of a link.
-    pub linked: bool,
-    /// The beat of the song of each warp marker.
-    pub warps: Vec<f64>,
-    /// Where it plays sound that its recording lost: beats of the song, a
-    /// start and an end.
-    pub lost: Vec<(f64, f64)>,
-}
-
 impl Session {
-    pub(crate) fn clip_view(&self, id: Id) -> Result<ClipView<'_>> {
-        if let Some((part, index)) = self.doc.project.find_cue_clip(id) {
-            let cue = &self.doc.project.part(part).unwrap().cues[index];
-            let mut view = clip_json(cue, part, self.files_there.after(self.doc.changes(), self.clock.now));
-            view.cue = Some(true);
-            view.link = self.doc.project.link_name(cue);
-            return Ok(view);
-        }
-        let (part, _) = self
-            .doc.project
-            .find_clip(id)
-            .with_context(|| format!("no clip {id}"))?;
-        let clip = self.doc.project.clip(id).unwrap();
-        let mut view = clip_json(clip, part, self.files_there.after(self.doc.changes(), self.clock.now));
-        self.note_stretching(clip, &mut view);
-        self.note_lost(clip, &mut view);
-        view.link = self.doc.project.link_name(clip);
-        view.link_count = clip.link.as_ref().map(|link| self.doc.project.link_count(link.of));
-        Ok(view)
-    }
-
     /// The clips on a part that overlap `span` (`from`, `to` in beats; all
     /// of them with `None`), in timeline order, without their notes.
     pub(crate) fn clip_list_in(&self, part: Id, span: Option<(f64, f64)>) -> Result<Vec<ClipView<'_>>> {
@@ -96,28 +79,6 @@ impl Session {
             .collect();
         clips.sort_by(|a, b| a.start.total_cmp(&b.start));
         clips
-    }
-
-    /// What the row of `part` shows of the clip `c` besides its own
-    /// fields, read as `clip_list` reads it.
-    pub(crate) fn clip_shown(&self, c: &Clip, part: Id) -> ClipShown {
-        let view = self.listed_view(c, part);
-        ClipShown {
-            offline: view.offline == Some(true),
-            stretching: view.stretching == Some(true),
-            linked: view.link.is_some(),
-            warps: view.warp.iter().flatten().map(|warp| warp.beat).collect(),
-            lost: view.lost.iter().flatten().map(|lost| (lost.beat, lost.beat_end)).collect(),
-        }
-    }
-
-    /// A clip of the part `part` as `clip_list` gives it.
-    pub(super) fn listed_view<'a>(&'a self, c: &'a Clip, part: Id) -> ClipView<'a> {
-        let mut view = clip_json(c, part, self.files_there.after(self.doc.changes(), self.clock.now));
-        view.link = self.doc.project.link_name(c);
-        self.note_stretching(c, &mut view);
-        self.note_lost(c, &mut view);
-        view
     }
 
     /// Add a clip to `part` ([`Document::clip_add`]). A `.midi2` clip
@@ -169,15 +130,10 @@ impl Session {
         from: Option<f64>,
         to: Option<f64>,
     ) -> Result<Vec<[f32; 3]>> {
-        if n > MAX_PEAKS {
-            bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
-        }
+        super::take_peaks::check_peak_count(n)?;
         let from = from.map(|b| finite("from", b)).transpose()?;
         let to = to.map(|b| finite("to", b)).transpose()?;
-        let clip = self
-            .doc.project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?
+        let clip = clip_of(&self.doc.project, id)?
             .clone();
         let ClipContent::Audio { gain, .. } = &clip.content else {
             bail!(
@@ -204,9 +160,7 @@ impl Session {
         seconds: f64,
         n: usize,
     ) -> Result<Vec<[f32; 3]>> {
-        if n > MAX_PEAKS {
-            bail!("a waveform has at most {MAX_PEAKS} points, not {n}");
-        }
+        super::take_peaks::check_peak_count(n)?;
         let (offset, seconds) = (finite("offset", offset)?, finite("seconds", seconds)?);
         let ask = self.decode_ask();
         super::take_peaks::file_peaks(&mut self.sounds, file, (offset, seconds, n), ask)
@@ -216,10 +170,7 @@ impl Session {
     /// clip starts playing it: as long as the clip can be made.
     pub(crate) fn clip_source_length(&mut self, id: Id) -> Result<f64> {
         let map = self.doc.project.tempo_map().clone();
-        let clip = self
-            .doc.project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?;
+        let clip = clip_of(&self.doc.project, id)?;
         let ClipContent::Audio { file, .. } = &clip.content else {
             bail!("clip {id} is not an audio clip");
         };
@@ -233,7 +184,7 @@ impl Session {
     /// plays them to its end.
     pub(crate) fn clip_notes_reach(&self, id: Id) -> Result<f64> {
         let project = &self.doc.project;
-        let clip = project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let clip = clip_of(project, id)?;
         let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
         Ok(part.map_or(clip.length, |part| crate::model::comps::notes_reach(&part.clips, clip)))
     }
@@ -277,8 +228,6 @@ impl Session {
 /// the end of a file of `seconds`, through its warp and the tempo map:
 /// `None` for a clip that is not audio.
 pub(super) fn beats_to_end(clip: &Clip, map: &paw_types::TempoMap, seconds: f64) -> Option<f64> {
-    let ClipContent::Audio { offset, .. } = &clip.content else { return None };
-    let warp = crate::warp::of(clip, map).unwrap_or_else(|| crate::warp::Warp::even(1.0));
-    let played = (warp.forward(seconds) - warp.forward(*offset)).max(0.0);
-    Some(map.beat(map.seconds(clip.start) + played) - clip.start)
+    let ClipContent::Audio { .. } = &clip.content else { return None };
+    Some((crate::warp::beat_of(clip, map, seconds) - clip.start).max(0.0))
 }

@@ -71,13 +71,13 @@ pub(in crate::session) struct MidiIo {
     sink: MidiSink,
     /// The ports to open, by id or name, or `None` for all of them.
     select: Option<Vec<String>>,
-    /// Ports of our own for other programs to send MIDI to, by name.
-    own: Vec<String>,
+    /// Ports of our own for other programs to send MIDI to.
+    own: OwnPorts,
     without_audio: bool,
     /// MIDI output, open when MIDI input is, and ports of our own for other
     /// programs to read from.
     out: Option<MidiOutputs>,
-    out_own: Vec<String>,
+    out_own: OwnPorts,
     /// MIDI ports to list on the null backend, which opens none, so that
     /// scripts and tests can choose among them.
     test_ports: Vec<String>,
@@ -88,11 +88,41 @@ pub(in crate::session) struct MidiIo {
 }
 
 /// A name that a port of paw's own can have.
-fn port_name_ok(name: &str) -> Result<()> {
-    if name.is_empty() || name.contains('\0') {
-        bail!("a MIDI port needs a name");
+/// The names of the ports of paw's own of one direction, in the order
+/// they were made. They stay through engine restarts.
+#[derive(Default)]
+struct OwnPorts(Vec<String>);
+
+impl OwnPorts {
+    /// Add the port `name`. Gives true when it is new, so that the caller
+    /// opens it.
+    ///
+    /// # Errors
+    ///
+    /// An empty name, or a name with a zero byte.
+    fn add(&mut self, name: &str) -> Result<bool> {
+        if name.is_empty() || name.contains('\0') {
+            bail!("a MIDI port needs a name");
+        }
+        let new = !self.0.iter().any(|known| known == name);
+        if new {
+            self.0.push(name.to_string());
+        }
+        Ok(new)
     }
-    Ok(())
+
+    /// Take away the port `name`. Gives true when there was one.
+    fn remove(&mut self, name: &str) -> bool {
+        let Some(at) = self.0.iter().position(|known| known == name) else {
+            return false;
+        };
+        self.0.remove(at);
+        true
+    }
+
+    fn iter(&self) -> std::slice::Iter<'_, String> {
+        self.0.iter()
+    }
 }
 
 impl MidiIo {
@@ -126,7 +156,7 @@ impl MidiIo {
             return Ok(());
         }
         let midi = MidiInputs::start(self.sink.clone(), self.select.clone())?;
-        for name in &self.own {
+        for name in self.own.iter() {
             midi.open_port(name);
         }
         self.inputs = Some(midi);
@@ -145,7 +175,7 @@ impl MidiIo {
         }
         if self.out.is_none() {
             let out = MidiOutputs::start()?;
-            for name in &self.out_own {
+            for name in self.out_own.iter() {
                 out.open_port(name);
             }
             self.out = Some(out);
@@ -219,12 +249,10 @@ impl MidiIo {
     ///
     /// An empty name, or a name with a zero byte.
     pub(in crate::session) fn open_port(&mut self, name: &str) -> Result<()> {
-        port_name_ok(name)?;
-        if !self.own.iter().any(|known| known == name) {
-            self.own.push(name.to_string());
-            if let Some(midi) = &self.inputs {
-                midi.open_port(name);
-            }
+        if self.own.add(name)?
+            && let Some(midi) = &self.inputs
+        {
+            midi.open_port(name);
         }
         Ok(())
     }
@@ -232,14 +260,11 @@ impl MidiIo {
     /// Take away the input port of paw's own named `name`. True if there
     /// was one.
     pub(in crate::session) fn close_port(&mut self, name: &str) -> bool {
-        let Some(at) = self.own.iter().position(|known| known == name) else {
-            return false;
-        };
-        self.own.remove(at);
-        if let Some(midi) = &self.inputs {
+        let removed = self.own.remove(name);
+        if removed && let Some(midi) = &self.inputs {
             midi.close_port(name);
         }
-        true
+        removed
     }
 
     /// Make an output port of paw's own named `name`, kept through engine
@@ -249,12 +274,10 @@ impl MidiIo {
     ///
     /// An empty name, or a name with a zero byte.
     pub(in crate::session) fn open_output(&mut self, name: &str) -> Result<()> {
-        port_name_ok(name)?;
-        if !self.out_own.iter().any(|known| known == name) {
-            self.out_own.push(name.to_string());
-            if let Some(out) = &self.out {
-                out.open_port(name);
-            }
+        if self.out_own.add(name)?
+            && let Some(out) = &self.out
+        {
+            out.open_port(name);
         }
         Ok(())
     }
@@ -262,14 +285,11 @@ impl MidiIo {
     /// Take away the output port of paw's own named `name`. True if there
     /// was one.
     pub(in crate::session) fn close_output(&mut self, name: &str) -> bool {
-        let Some(at) = self.out_own.iter().position(|known| known == name) else {
-            return false;
-        };
-        self.out_own.remove(at);
-        if let Some(out) = &self.out {
+        let removed = self.out_own.remove(name);
+        if removed && let Some(out) = &self.out {
             out.close_port(name);
         }
-        true
+        removed
     }
 
     /// Open only the input ports matching `which`, or every port with

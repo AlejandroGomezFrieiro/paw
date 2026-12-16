@@ -249,7 +249,7 @@ impl Session {
     pub(crate) fn live(&mut self, part: Id, event: EventKind) -> Result<()> {
         self.flush();
         let slot = self
-            .engine.mirror.map
+            .engine.mirror.map()
             .part_slot(part)
             .with_context(|| format!("no part {part}"))?;
         self.engine.handle.send(Msg::Live { part: slot, event });
@@ -307,7 +307,7 @@ impl Session {
     }
 
     fn strip_slot(&self, part: Id) -> Option<paw_engine::PartSlot> {
-        let map = &self.engine.mirror.map;
+        let map = self.engine.mirror.map();
         map.part_slot(part).or_else(|| map.node_slot(crate::model::ids::NodeId::new(part)))
     }
 }

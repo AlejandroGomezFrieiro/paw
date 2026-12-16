@@ -13,7 +13,7 @@ use paw_engine::{Msg, PartSlot};
 
 use crate::model::project_graph::ProjectGraph;
 use super::items::PartIndex;
-use super::mapper::{Follow, Ledger};
+use super::mapper::{Ledger, Settings};
 use super::{ModelEvent, SyncCtx, inputs, latency, mix, nests, parts, plans, removals, routing, schedule, slots, song};
 use crate::events::KernelEvent as E;
 use crate::model::ids::NodeId;
@@ -69,14 +69,6 @@ pub(super) const ORDER: [Step; 14] = [
     |d| &mut d.removals,
 ];
 
-/// What the session sets beside the project, that the domains read.
-pub(super) struct Asked<'m> {
-    pub held_files: &'m HashMap<Id, std::path::PathBuf>,
-    pub audible: Option<&'m HashSet<Id>>,
-    pub follow: Follow,
-    pub measured: &'m HashSet<Id>,
-}
-
 /// One sync: the two snapshots, the composed graph, the shared slots, and
 /// what the domains tell the domains after them.
 pub(super) struct Turn<'p, 'm, 'c> {
@@ -94,7 +86,8 @@ pub(super) struct Turn<'p, 'm, 'c> {
     pub composed_before: bool,
     /// Each device of the old snapshot, with the part it was on.
     pub old_devices: HashMap<Id, (Id, &'p Arc<DeviceInst>)>,
-    pub asked: Asked<'m>,
+    /// What the session sets beside the project.
+    pub asked: &'m Settings,
     pub map: &'m mut Ledger,
     pub ctx: &'m mut SyncCtx<'c>,
     pub send: &'m mut dyn FnMut(Msg),

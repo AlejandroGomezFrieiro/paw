@@ -69,10 +69,10 @@ pub use self::mapper::Mapper;
 pub use self::mirror::Mirror;
 pub(crate) use self::mirror::{SyncTarget, World};
 pub(crate) use self::stacks::{Generations, Reading, Results};
-pub(crate) use self::mapper::Follow;
+pub(crate) use self::mapper::{Follow, Settings};
 pub use crate::events::ModelEvent;
 
-use self::domains::{Asked, ORDER, Told, Turn};
+use self::domains::{ORDER, Told, Turn};
 use crate::events::KernelEvent as E;
 use crate::model::nest::Placed;
 use crate::model::{Id, Part, Project};
@@ -166,7 +166,7 @@ pub fn sync(
     events: &mut Vec<ModelEvent>,
 ) {
     let before = events.len();
-    let Mapper { held_files, audible, follow, measured, ledger, domains } = map;
+    let Mapper { settings, ledger, domains } = map;
     let composed_before = ledger.graph.is_some();
     let graph = crate::model::project_graph::compose(new, ledger.graph.as_ref());
     // Nest parts play their clips placed in the song (`nests.rs`).
@@ -183,7 +183,7 @@ pub fn sync(
         old_parts: old.all_parts().map(|t| (t.id(), t)).collect(),
         composed_before,
         old_devices: old.all_parts().flat_map(|t| t.devices().iter().map(move |d| (d.id, (t.id(), d)))).collect(),
-        asked: Asked { held_files, audible: audible.as_ref(), follow: *follow, measured },
+        asked: settings,
         map: ledger,
         ctx,
         send,

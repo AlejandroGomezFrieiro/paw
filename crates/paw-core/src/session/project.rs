@@ -11,6 +11,66 @@ pub(super) mod safety_copy;
 pub(crate) use safety_copy::{Generations, Listing as SafetyCopyListing, RecoveryNote, list as list_safety_copies, process_started, read_note as recovery_note, session_token};
 pub(super) use safety_copy::bytes as safety_copy_bytes;
 
+pub(super) const FILE_VERSION: u32 = 1;
+
+/// A project as paw writes it in one JSON file for its own copies: a safety
+/// copy, and the text of [`project_file_text`]. A project of the user is
+/// always a folder (`folder.rs`).
+#[derive(Serialize, Deserialize)]
+pub(super) struct ProjectFile {
+    version: u32,
+    project: Project,
+    #[serde(default)]
+    transport: Transport,
+    /// The tabs and windows the project opens with, as the frontends' Lua
+    /// keeps them: not part of the song, and not an edit to undo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    screen: Option<Value>,
+}
+
+/// A project of a JSON copy, put right and checked as each project is
+/// before it opens.
+pub(super) struct Checked {
+    pub project: Project,
+    /// What was put right, for the user to read.
+    pub problems: Vec<String>,
+}
+
+impl Checked {
+    /// Put right and check `project`, which the copy `file` keeps in the
+    /// version `version` of the format: takes that are not valid go, routes
+    /// that cannot be go, a letter of a mark used twice goes, then the model
+    /// must be valid.
+    ///
+    /// # Errors
+    ///
+    /// A copy of a newer version, or a project that is not valid.
+    pub(super) fn of(mut project: Project, version: u32, file: &str) -> Result<Self> {
+        if version > FILE_VERSION {
+            bail!("{file} was saved by a newer version");
+        }
+        let mut problems = project.drop_bad_takes();
+        problems.extend(project.take_route_problems());
+        problems.extend(project.take_double_letters());
+        project.validate().with_context(|| format!("{file} cannot be opened"))?;
+        Ok(Self { project, problems })
+    }
+}
+
+/// The text of a project file for a project given as data, such as one
+/// merged from three in a script. It goes through the model and its checks,
+/// so that it has the form and the key order of each JSON copy (two writers
+/// that agree make small diffs). A project that a check would change is
+/// refused with what the check found, so that the text opens as it is.
+pub(crate) fn project_file_text(value: Value) -> Result<String> {
+    let file: ProjectFile = serde_json::from_value(value).context("not a project file")?;
+    let checked = Checked::of(file.project, file.version, "the project")?;
+    if !checked.problems.is_empty() {
+        bail!("{}", checked.problems.join("; "));
+    }
+    Ok(serde_json::to_string_pretty(&ProjectFile { project: checked.project, ..file })?)
+}
+
 impl Session {
     /// The project's fields as a table ([`Document::project_view`]).
     pub(crate) fn project_view(&self) -> ProjectView<'_> {
@@ -132,7 +192,7 @@ impl Session {
         // are the files that played its parts. A held id could name a
         // part of the new project.
         self.audition.end_trial();
-        self.engine.mirror.map.held_files.clear();
+        self.engine.mirror.settings_mut().held_files.clear();
         self.stop();
         // A take that closes belongs to this project, not the next one.
         self.finish_takes_now();
@@ -214,20 +274,12 @@ impl Session {
         if let Some(what) = value.get("project").and_then(folder::older::in_project) {
             return Err(folder::older::refused(path, &what));
         }
-        let mut file: ProjectFile =
+        let file: ProjectFile =
             serde_json::from_value(value).with_context(|| format!("parsing {}", path.display()))?;
-        if file.version > FILE_VERSION {
-            bail!("{} was saved by a newer version", path.display());
-        }
-        let mut doubled = file.project.drop_bad_takes();
-        doubled.extend(file.project.take_route_problems());
-        doubled.extend(file.project.take_double_letters());
-        file.project
-            .validate()
-            .with_context(|| format!("{} cannot be loaded", path.display()))?;
-        let moved = self.find_media(&mut file.project, path);
-        self.replace_project(file.project, file.transport, Some(path.to_path_buf()));
-        self.doc.warnings.extend(doubled);
+        let Checked { mut project, problems } = Checked::of(file.project, file.version, &path.display().to_string())?;
+        let moved = self.find_media(&mut project, path);
+        self.replace_project(project, file.transport, Some(path.to_path_buf()));
+        self.doc.warnings.extend(problems);
         self.opened.screen = file.screen;
         // Files found elsewhere are a change the file does not have yet.
         self.doc.undo.touched |= moved;
@@ -274,25 +326,17 @@ impl Session {
         if let Some(what) = value.get("project").and_then(folder::older::in_project) {
             return Err(folder::older::refused(path, &what));
         }
-        let mut file: ProjectFile =
+        let file: ProjectFile =
             serde_json::from_value(value).with_context(|| format!("parsing {}", path.display()))?;
-        if file.version > FILE_VERSION {
-            bail!("{} was saved by a newer version", path.display());
-        }
-        let mut doubled = file.project.drop_bad_takes();
-        doubled.extend(file.project.take_route_problems());
-        doubled.extend(file.project.take_double_letters());
-        file.project
-            .validate()
-            .with_context(|| format!("{} cannot be recovered", path.display()))?;
+        let Checked { mut project, problems } = Checked::of(file.project, file.version, &path.display().to_string())?;
         let original = as_path.map(Path::to_path_buf).or_else(|| note.path.clone());
         // A `.bak` names files relative to the project, as the project does;
         // and either may have moved with the project's folder.
         if let Some(original) = &original {
-            self.find_media(&mut file.project, original);
+            self.find_media(&mut project, original);
         }
-        self.replace_project(file.project, file.transport, original);
-        self.doc.warnings.extend(doubled);
+        self.replace_project(project, file.transport, original);
+        self.doc.warnings.extend(problems);
         self.restore_take(&take);
         // It differs from what is on disk, if anything is.
         self.doc.undo.touched = true;
@@ -558,4 +602,28 @@ mod tests {
         assert_eq!(beats(&session), [10.0, 8.0], "10 seconds at 60 bpm is beat 10");
         assert_eq!(session.doc.project.markings.marks[0].seconds, Some(10.0));
     }
+
+    /// A folder opened from the `.bak` of its project file refuses a
+    /// transport that does not read, as the folder itself does. The `.bak`
+    /// opened before with the default transport in its place, and said
+    /// nothing.
+    #[test]
+    fn a_bak_whose_transport_does_not_read_is_refused_as_its_folder_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("song");
+        let mut session = null_session();
+        session.project_save(Some(&song)).unwrap();
+        let text = std::fs::read_to_string(song.join("project.toml")).unwrap();
+        let broken = text.replace("loop_end = ", "loop_end = \"late\"\nloop_beat = ");
+        assert_ne!(broken, text, "the project file has a transport");
+        std::fs::write(song.join("project.toml"), &broken).unwrap();
+        std::fs::write(song.join("project.toml.bak"), &broken).unwrap();
+
+        let opened = session.project_load(&song).unwrap_err();
+        let recovered = session.project_recover(&song.join("project.toml.bak"), None).unwrap_err();
+
+        assert_eq!(format!("{opened:#}").split(": ").next(), Some("project.toml"), "{opened:#}");
+        assert_eq!(format!("{recovered:#}"), format!("{opened:#}"), "the .bak is refused as the folder is");
+    }
+
 }

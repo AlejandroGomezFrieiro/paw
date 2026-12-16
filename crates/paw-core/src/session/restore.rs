@@ -52,19 +52,6 @@ fn one<T: DeserializeOwned>(key: &str, value: &Value) -> Result<T> {
     Ok(serde_json::from_value(json!({ key: value }))?)
 }
 
-/// The places of the send nodes of the part `view` (a `part_get` view), as
-/// a lane of a send names them: the node of place N is at index N - 1.
-fn send_nodes(view: &Fields) -> Vec<Id> {
-    let nodes = view.get("graph").and_then(|graph| graph.get("nodes")).and_then(Value::as_array);
-    nodes
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
-        .filter(|node| node.get("level").is_some_and(|level| !level.is_null()))
-        .filter_map(|node| node.get("id").and_then(Value::as_u64))
-        .collect()
-}
-
 impl Session {
     /// True when the project has the part `id`.
     fn part_exists(&self, id: Option<Id>) -> bool {
@@ -192,8 +179,7 @@ impl Session {
         for clip in snap.get("clips").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() {
             self.clip_restore(clip.as_object().context("a clip snapshot is a table")?, id)?;
         }
-        let view = serde_json::to_value(self.doc.part_view(id)?)?;
-        let sends = send_nodes(view.as_object().context("a part view is a table")?);
+        let sends = self.send_nodes(id);
         for lane in snap.get("lanes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() {
             self.restore_lane(id, lane, &devices, &sends)?;
         }

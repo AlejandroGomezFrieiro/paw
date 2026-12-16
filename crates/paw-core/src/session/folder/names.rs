@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 /// A name made of letters, digits, `-`, `_` and `.`, for a file or a
-/// folder, that does not start with a dot.
+/// folder, that does not start with a dot. Each name that paw makes from
+/// a name of the user comes from here, so that the files of one project
+/// folder obey one rule.
 pub(crate) fn file_name(name: &str) -> String {
     let safe: String = name
         .trim()
@@ -77,6 +79,12 @@ impl Home {
             tidy(&dir.join(file))
         }
     }
+}
+
+/// The folder that holds `file`, or the empty path for a file with no
+/// folder.
+pub(crate) fn dir_of(file: &Path) -> PathBuf {
+    file.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
 /// `path` without its `.` parts, and with each `..` part that follows a

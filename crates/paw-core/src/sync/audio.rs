@@ -543,12 +543,13 @@ impl AudioCache {
     }
 
     /// Put an overview into the bake cache. A cache that cannot be written
-    /// only costs time.
+    /// only costs time, so the error goes to the log and not to the user.
     fn keep(store: &Store, job: &bake::BakeJob, key: &bake::EntryKey, summary: &Summary) {
         if let Ok(bake::Write::Make(entry)) = store.writer(job, key)
             && summary.write(&entry.file(peaks::FILE)).is_ok()
+            && let Err(err) = entry.commit()
         {
-            let _ = entry.commit();
+            tracing::debug!(target: "bake", "an overview is not kept in the bake cache: {err:#}");
         }
     }
 
