@@ -74,6 +74,8 @@ mod nests;
 mod read;
 mod renumber;
 #[cfg(test)]
+mod corpus;
+#[cfg(test)]
 mod props;
 #[cfg(test)]
 mod tests;

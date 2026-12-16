@@ -19,8 +19,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Session;
-use super::document::ClipChange;
-use super::document::notes::NotesEdit;
+use crate::document::ClipChange;
+use crate::document::notes::NotesEdit;
 use super::paste::{LastPaste, PastedOn, pieces_span};
 use super::words::{NOTHING_TO_PASTE, Notice, not_notes, notes_pasted, say_pieces};
 use crate::model::{Control, Id, Note, NoteAttr, Velocity, de_attr};
@@ -441,15 +441,15 @@ impl Session {
         for clip in clips {
             let Ok(stored) = u8::try_from(pitch - i64::from(clip.shift)) else { continue };
             let Some((place, note)) = self.doc.clip_note_at(clip.clip, stored, beat - clip.offset)? else { continue };
-            let mut set = super::document::notes::NoteChange::default();
+            let mut set = crate::document::notes::NoteChange::default();
             match change {
                 NoteValue::Pitch(by) => {
                     let higher = u8::try_from((i64::from(note.pitch) + i64::from(by)).clamp(0, 127)).unwrap_or(127);
-                    set.pitch = super::document::values::Patch::Set(higher);
+                    set.pitch = crate::document::values::Patch::Set(higher);
                 }
                 NoteValue::Velocity(by) => {
                     let louder = u8::try_from((i64::from(note.velocity.0) + i64::from(by)).clamp(1, 127)).unwrap_or(127);
-                    set.velocity = super::document::values::Patch::Set(Velocity(louder));
+                    set.velocity = crate::document::values::Patch::Set(Velocity(louder));
                 }
             }
             self.doc.clip_note_set(clip.clip, place, &set)?;

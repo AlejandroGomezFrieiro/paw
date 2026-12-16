@@ -288,7 +288,7 @@ mod tests {
     use paw_engine::backend::BackendChoice;
 
     use super::*;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
     use crate::session::{ClipOpts, RenderOpts, Session};
 
     const LATER: Duration = Duration::from_secs(1);

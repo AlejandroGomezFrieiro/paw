@@ -30,7 +30,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::document::Adjusting;
+use crate::document::Adjusting;
 use super::{FILE_VERSION, Session};
 use crate::history::{History, StateId};
 use crate::model::{Clip, ClipContent, CustomContent, DeviceInst, Id, Lane, Note, Notes, Project, Part};

@@ -15,9 +15,10 @@
 //! `Instant::now` in this crate (`clippy.toml`), and each budget site says
 //! why it reads the wall.
 
-use std::ops::{Add, Sub};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+pub use paw_types::schedule::ScheduleTime;
 
 /// The wall time in seconds since the Unix epoch: the time of an undo
 /// state, which the user reads as a date. It decides nothing.
@@ -25,56 +26,6 @@ pub(crate) fn unix_seconds() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64())
-}
-
-/// A time on the schedule clock: how long after the start of the process.
-/// Only a [`Clock`] makes one from the time of the machine, so a budget
-/// time cannot go in by mistake.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ScheduleTime(Duration);
-
-impl ScheduleTime {
-    /// The start of the clock.
-    pub const ZERO: Self = Self(Duration::ZERO);
-
-    /// The time `since` after the start of the clock. For a test, and for
-    /// a time that the code has as a count (a block of the stepped engine).
-    pub const fn from_start(since: Duration) -> Self {
-        Self(since)
-    }
-
-    /// How long after the start of the clock.
-    pub const fn since_start(self) -> Duration {
-        self.0
-    }
-
-    /// How long after `earlier`; zero when `earlier` is later.
-    pub fn since(self, earlier: Self) -> Duration {
-        self.0.saturating_sub(earlier.0)
-    }
-
-    /// The time in milliseconds after the start of the clock, as Lua reads
-    /// it (`paw.api.now`).
-    pub fn as_ms(self) -> f64 {
-        self.0.as_secs_f64() * 1000.0
-    }
-}
-
-impl Add<Duration> for ScheduleTime {
-    type Output = Self;
-
-    fn add(self, by: Duration) -> Self {
-        Self(self.0.saturating_add(by))
-    }
-}
-
-impl Sub for ScheduleTime {
-    type Output = Duration;
-
-    /// How long after `earlier`; zero when `earlier` is later.
-    fn sub(self, earlier: Self) -> Duration {
-        self.since(earlier)
-    }
 }
 
 /// The schedule clock of the process.
@@ -112,7 +63,7 @@ impl Clock {
 
     /// The time now.
     pub fn now(&self) -> ScheduleTime {
-        ScheduleTime(match self {
+        ScheduleTime::from_start(match self {
             Self::Wall { started } => started.elapsed(),
             Self::Manual { nanos } => Duration::from_nanos(nanos.load(Ordering::Relaxed)),
         })
@@ -124,7 +75,7 @@ impl Clock {
         let Self::Manual { nanos } = self else {
             return Err(NotManual);
         };
-        let at = u64::try_from(at.0.as_nanos()).unwrap_or(u64::MAX);
+        let at = u64::try_from(at.since_start().as_nanos()).unwrap_or(u64::MAX);
         nanos.fetch_max(at, Ordering::Relaxed);
         Ok(())
     }

@@ -72,6 +72,11 @@ impl SplitLink for NoLink {
 /// The most branches a split can have.
 pub const MAX_BRANCHES: usize = 16;
 
+/// Most output pairs a device is heard on, its main one included. The
+/// model refuses a route of a further pair past it, and the engine gives a
+/// device no more pairs.
+pub const MAX_PAIRS: usize = 16;
+
 /// A chain of devices and splits.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(bound(serialize = "L: Serialize", deserialize = "L: Deserialize<'de>"))]

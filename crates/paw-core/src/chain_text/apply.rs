@@ -14,20 +14,11 @@ use serde_json::{Map, Value as Json};
 
 use super::values::{of_number, to_depth, to_json, to_number};
 use crate::model::DeviceInst;
-use crate::model::chain::{Branch, Chain, Link, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
+use crate::model::chain::{Branch, Chain, Link, Plan, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
 use crate::model::linked::Defs;
 use crate::model::racks::RackDef;
 use crate::model::serde_util::Factor;
-
-/// What an apply changes: the new chain, the devices it adds, the new
-/// values of the devices that stay, and each change in words.
-pub(crate) struct Plan {
-    pub chain: Chain,
-    pub added: Vec<DeviceInst>,
-    pub params: Vec<(u64, BTreeMap<String, f64>)>,
-    pub changes: Vec<String>,
-}
 
 /// What the plan reads of paw.
 pub(crate) struct Inputs<'a> {

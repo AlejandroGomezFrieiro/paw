@@ -1,5 +1,5 @@
 //! Opening and saving the project, and the project file. The project's
-//! own fields are in `session/document/project.rs`.
+//! own fields are in `document/project.rs`.
 
 use crate::events::{KernelEvent as E, Loaded, Saved};
 use super::*;
@@ -413,7 +413,7 @@ mod tests {
     use super::*;
     use crate::bake::scheduler::Gate;
     use crate::session::Delivery;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
 
     fn gate_open(session: &RefCell<Session>) -> bool {
         let mut session = session.borrow_mut();

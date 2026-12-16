@@ -74,7 +74,7 @@ local record types is base.Types, schema.Types
     cc: integer
   end
 
-  -- The project and its parts (session/document/project.rs and parts.rs)
+  -- The project and its parts (document/project.rs and parts.rs)
 
   --- A subproject (`Document::nest_view`): `length` in beats, `master` its
   --- master part, `parts` its other parts in order, `used` whether the
@@ -98,7 +98,7 @@ local record types is base.Types, schema.Types
     used: boolean
   end
 
-  -- Devices (session/devices.rs, session/document/devices.rs) ----
+  -- Devices (session/devices.rs, document/devices.rs) ----
 
   --- The owner of a chain, as a handle of `paw.chain` (`OwnerRef` in
   --- model/owner.rs): a part, `{ part = id }`.
@@ -482,7 +482,7 @@ local record types is base.Types, schema.Types
     signals: {Signal}
   end
 
-  -- Automation (session/document/automation.rs) ------------------------------
+  -- Automation (document/automation.rs) ------------------------------
 
   --- An automation point: `{ beat, value }`.
   type LanePoint = {number, number}

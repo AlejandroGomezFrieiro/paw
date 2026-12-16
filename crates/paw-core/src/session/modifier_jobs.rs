@@ -100,7 +100,7 @@ impl Session {
     /// Render the first `count` entries of the stack of the clip `id`
     /// ([`Document::clip_render`](super::Document::clip_render)), with the
     /// kept result of each entry of an extension kind.
-    pub(crate) fn clip_render(&mut self, id: Id, count: Option<usize>) -> anyhow::Result<super::document::Rendered> {
+    pub(crate) fn clip_render(&mut self, id: Id, count: Option<usize>) -> anyhow::Result<crate::document::Rendered> {
         let stacks = self.engine.mirror.map.stacks();
         self.doc.clip_render(id, count, &|key| stacks.kept(key))
     }
@@ -156,7 +156,7 @@ mod tests {
 
     use super::*;
     use crate::session::ClipOpts;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
 
     /// A session on the null backend with the extension kind `octaver` and
     /// a clip (C4) whose stack holds it, synced: one job waits.

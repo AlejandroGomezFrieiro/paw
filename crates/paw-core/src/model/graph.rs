@@ -22,7 +22,7 @@
 //! ([`Project::mark_roots`](super::Project::mark_roots)). A side-chain and
 //! a further output of a device are fields of the device in the inserts,
 //! and a lane feeds the head of its part with no wire, unless it has a
-//! strip of its own (`graph/lane_strips.rs`). `sync/compose.rs` composes the project graph from
+//! strip of its own (`graph/lane_strips.rs`). `project_graph.rs` composes the project graph from
 //! the part graphs. `graph/validate.rs` holds the rules of the wires.
 
 use std::collections::BTreeMap;

@@ -9,6 +9,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
+use serde::de::{DeserializeOwned, IntoDeserializer, value};
 use serde::{Deserialize, Serialize};
 
 pub(crate) use paw_types::serde_util::is_default;
@@ -45,6 +46,14 @@ impl Velocity {
     }
 }
 
+/// The variant of `T` that `word` names, or `None` for a word that `T`
+/// does not have: a word of a script read as an enum that serde knows,
+/// such as a field that `paw.api` sets by name. The serde names of the enum
+/// are the words, so the words and the saved names stay the same.
+pub(crate) fn from_word<T: DeserializeOwned>(word: &str) -> Option<T> {
+    T::deserialize(IntoDeserializer::<value::Error>::into_deserializer(word)).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -72,3 +81,4 @@ mod tests {
         assert_eq!(super::Velocity(127).unit(), 1.0);
     }
 }
+

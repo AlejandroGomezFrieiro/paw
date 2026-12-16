@@ -1,10 +1,10 @@
 ---
 id: TASK-235
 title: Ripple edits move automation, markers and tempo with the clips
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T05:50:00Z'
 labels:
   - parity
   - size-M

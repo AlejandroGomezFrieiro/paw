@@ -272,7 +272,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::session::ClipOpts;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
 
     /// A synced session on the null backend with one clip `riff`: C4 at 0
     /// (id 1), E4 at 1.1 (id 2) and G9 at 2 (id 3), with `modifiers`.
