@@ -138,7 +138,7 @@ or `parts.rs`, takes Rust types and gives a Rust type, and serde converts both. 
 `schemars`, and `paw.api.api_functions()` gives the description. The tool
 writes the Teal type of each argument and result from it, and the `///`
 doc comment of the function is its text in the reference. A function's
-result type is a record of `runtime/lua/paw/types/schema.tl`, so the
+result type is a record of `runtime/types/paw/types/schema.d.tl`, so the
 record and the table that Lua gets come from the same Rust type.
 
 The other functions are still described by comments. The tool reads the
@@ -175,7 +175,7 @@ The kernel also gives a JSON Schema of some of its data, with
 `paw.api.api_schema()`. The crate `schemars` makes the schema from the Rust
 types that read and write the data, for example a clip as `clip_get` gives
 it and the changes that `clip_set` takes. The tool writes a record or an
-`enum` for each type of the schema in `runtime/lua/paw/types/schema.tl`,
+`enum` for each type of the schema in `runtime/types/paw/types/schema.d.tl`,
 and `types.tl` gives each of them as `types.Name`, beside the records that
 people write. A field that has a type that people write, such as `Meta`,
 names it with the keyword `x-teal` in its schema. Such a type is in

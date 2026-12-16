@@ -47,8 +47,23 @@ local record Listen
   channel: integer
 end
 
+local type Source = contracts.StepSource
+--- A control and what it does, as `paw.step.bindings()` gives it:
+--- `action`, or what `StepDo` says. `saved` when it is in the file of
+--- the controls (`:step.learn`, or the default of the pedal), not from
+--- Lua.
+local record Binding
+  source: Source
+  action: string
+  keys: string
+  down: string
+  held: string
+  saved: boolean
+end
+
 local record M
   type Listen = Listen
+  type Binding = Binding
   --- Where the controls are kept: `state_dir/step-controls.json`; nil
   --- with --clean (`M.use`).
   file: string
@@ -78,8 +93,6 @@ local sounding: integer
 
 -- Controls of the controller --------------------------------------------------
 
-local type Source = contracts.StepSource
-local type Binding = contracts.StepBinding
 local type Action = contracts.StepAction
 
 -- The actions of a target, in the order `Tab` gives them.
@@ -176,7 +189,7 @@ end
 
 --- What a control does, in words: "rest", "keys =8t", "rest, tie while
 --- keys are held".
-function M.action_text(b: contracts.StepBinding): string
+function M.action_text(b: Binding): string
   if b.keys then
     return "keys " .. b.keys
   elseif b.action then
@@ -383,7 +396,7 @@ function M.unbind(source: contracts.StepSource): boolean
 end
 
 --- The controls, each `{ source, action, keys, down, held, saved }`.
-function M.bindings(): {contracts.StepBinding}
+function M.bindings(): {Binding}
   local out: {Binding} = {}
   for i, b in ipairs(bindings) do
     local s = b.source

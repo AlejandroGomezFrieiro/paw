@@ -101,6 +101,30 @@ local record Overlay
   stamp: string
   paint: function(inside: Buf)
 end
+local record PromptState
+  prompt: string
+  before: string
+  after: string
+  selected: boolean
+  matches: {contracts.PromptCandidate}
+  match: integer
+  note: string
+  note_level: string
+  anchored: boolean
+  history: string
+  ghost: string
+end
+local record FloatOptions
+  title: string
+  width: integer
+  height: integer
+  top: boolean
+  near_cursor: boolean
+end
+local record Hover
+  title: string
+  lines: {contracts.PageLine}
+end
 local type Keybar = KeybarModule
 local record ViewFocused
   view: string
@@ -110,6 +134,9 @@ local record DesktopFocus
   focused: boolean
 end
 local record M
+  type PromptState = PromptState
+  type FloatOptions = FloatOptions
+  type Hover = Hover
   type DesktopFocus = DesktopFocus
   type ViewFocused = ViewFocused
   type Bar = Bar
@@ -133,9 +160,9 @@ local record M
   grabber: function(key: string, pasted?: boolean)
   grab_keys: function(grabber: function(key: string, pasted?: boolean))
   release_keys: function()
-  prompt: function(): contracts.PromptState
+  prompt: function(): PromptState
   float: contracts.Float
-  hovered: contracts.Hover
+  hovered: Hover
   hover_close: function()
   instance: function(name: string): View
   rects: Arrangement
@@ -206,7 +233,7 @@ local record M
   render: function(buf: Buf)
   render_view: function(name: string, buf: Buf)
   render_scene: function(name: string, w: number, h: number, cell: types.Size, win?: Node)
-  open: function(name: string, opts?: contracts.FloatOptions)
+  open: function(name: string, opts?: FloatOptions)
   box_pressed: function(win: integer, id: integer, event: MouseEvent)
   mouse: function(event: MouseEvent)
   hl: function(name: string, def: string | types.CellStyle)

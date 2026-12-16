@@ -1005,24 +1005,6 @@ local record contracts
     desc: string
   end
 
-  --- The prompt that is open (`paw.ui.prompt`): what it asks, the text
-  --- before and after the caret, the candidates and the chosen one, the
-  --- words of its preview with their level, whether it is drawn beside
-  --- what it is about, the name of its history and its ghost text.
-  record PromptState
-    prompt: string
-    before: string
-    after: string
-    selected: boolean
-    matches: {PromptCandidate}
-    match: integer
-    note: string
-    note_level: string
-    anchored: boolean
-    history: string
-    ghost: string
-  end
-
   --- Where `paw.ui.menu` opens: a cell of the screen.
   record MenuOptions
     x: number
@@ -1051,24 +1033,6 @@ local record contracts
     top: boolean
     near_cursor: boolean
     back: string
-  end
-
-  --- What `paw.ui.open` takes. The float is in the middle of the screen,
-  --- at the top with `top`, and under or over the cursor of the focused
-  --- window with `near_cursor`.
-  record FloatOptions
-    title: string
-    width: integer
-    height: integer
-    top: boolean
-    near_cursor: boolean
-  end
-
-  --- What `paw.ui.hover` shows: a small float next to the cursor that
-  --- does not take the keys. The next key closes it.
-  record Hover
-    title: string
-    lines: {PageLine}
   end
 
   -- Buffer types -----------------------------------------------------------------
@@ -2113,19 +2077,6 @@ local record contracts
     held: string
   end
 
-  --- A control and what it does, as `paw.step.bindings()` gives it:
-  --- `action`, or what `StepDo` says. `saved` when it is in the file of
-  --- the controls (`:step.learn`, or the default of the pedal), not from
-  --- Lua.
-  record StepBinding
-    source: StepSource
-    action: string
-    keys: string
-    down: string
-    held: string
-    saved: boolean
-  end
-
   -- Pickers ----------------------------------------------------------------------
 
   --- What `audition(item)` gives: a label, and with `loading()` whether
@@ -2198,13 +2149,6 @@ local record contracts
     audition_key: string
     audition_default: boolean
     audition_delay: function(item: T, ms: number): number
-  end
-
-  --- An item of a picker that is a plain line.
-  record PickLine
-    text: string
-    desc: string
-    name: string
   end
 
   -- Queries and grep -------------------------------------------------------------
@@ -2534,9 +2478,6 @@ local record contracts
 
   --- A part as `paw.part(id)` gives it (`paw.Part`).
   type PartHandle = objects.Part
-
-  --- A device as `paw.device(id)` gives it (`paw.Device`).
-  type DeviceHandle = objects.Device
 
   --- A kind of part (`paw.kinds.define("part", ...)`). `title` and `letter`
   --- say how it is offered and shown. `create` makes an ordinary part

@@ -203,11 +203,47 @@ local record Overlay
   paint: function(inside: Buf)
 end
 
+--- The prompt that is open (`paw.ui.prompt`): what it asks, the text
+--- before and after the caret, the candidates and the chosen one, the
+--- words of its preview with their level, whether it is drawn beside
+--- what it is about, the name of its history and its ghost text.
+local record PromptState
+  prompt: string
+  before: string
+  after: string
+  selected: boolean
+  matches: {contracts.PromptCandidate}
+  match: integer
+  note: string
+  note_level: string
+  anchored: boolean
+  history: string
+  ghost: string
+end
+
+--- What `paw.ui.open` takes. The float is in the middle of the screen,
+--- at the top with `top`, and under or over the cursor of the focused
+--- window with `near_cursor`.
+local record FloatOptions
+  title: string
+  width: integer
+  height: integer
+  top: boolean
+  near_cursor: boolean
+end
+
+--- What `paw.ui.hover` shows: a small float next to the cursor that
+--- does not take the keys. The next key closes it.
+local record Hover
+  title: string
+  lines: {contracts.PageLine}
+end
+
 --- The state of each seat's screen.
 local record SeatState
   focused: string
   float: contracts.Float
-  hovered: contracts.Hover
+  hovered: Hover
   grabber: function(key: string, pasted?: boolean)
   rects: Arrangement
   tabs: {Tab}
@@ -243,6 +279,9 @@ local view_focused: events.Event<ViewFocused> = events.event("view.focused")
 local win_resized: events.Event<WinResized> = events.event("win.resized")
 
 local record M
+  type PromptState = PromptState
+  type FloatOptions = FloatOptions
+  type Hover = Hover
   type DesktopFocus = DesktopFocus
   type ViewFocused = ViewFocused
   type Bar = Bar
@@ -283,12 +322,12 @@ local record M
   --- and the one it took over from comes back. Does nothing when the
   --- calling extension holds no grabber.
   release_keys: function()
-  prompt: function(): contracts.PromptState
+  prompt: function(): PromptState
   --- The floating view, if one is open.
   float: contracts.Float
   --- The float that `paw.ui.hover` shows next to the cursor, if one is
   --- open. It does not take the keys: the next key closes it.
-  hovered: contracts.Hover
+  hovered: Hover
   hover_close: function()
   --- The state of a view in its window with the keyboard (below).
   instance: function(name: string): View
@@ -1875,7 +1914,7 @@ end
 --- Open a view in a float over the other views. It takes the keyboard
 --- until `paw.ui.close()`.
 ---   paw.ui.open("help", { title = "Keys", width = 80, height = 30 })
-function M.open(name: string, opts?: contracts.FloatOptions)
+function M.open(name: string, opts?: FloatOptions)
   if not M.views:get(name) then error("no view `" .. tostring(name) .. "`", 2) end
   opts = opts or {}
   M.float = {
@@ -2134,9 +2173,9 @@ end
 --- The prompt that is open (`paw.ui.input`, or the command line), for a
 --- view that draws its own: what it asks, the text before and after the
 --- caret, its candidates and its preview. Nil when no prompt is open.
-function M.prompt(): contracts.PromptState
+function M.prompt(): PromptState
   local record Cmdline
-    state: function(): contracts.PromptState
+    state: function(): PromptState
   end
   return (require as function(string): Cmdline)("paw.views.cmdline").state()
 end
@@ -2266,7 +2305,7 @@ end
 
 --- The size of the hover: as wide as its longest line and 4 columns,
 --- at most `HOVER_WIDTH` and `width`; and its rows.
-local function hover_size(hover: contracts.Hover, width: integer): integer, {contracts.PageLine}
+local function hover_size(hover: Hover, width: integer): integer, {contracts.PageLine}
   local longest = api.str_width(hover.title or "") + 4
   for _, line in ipairs(hover.lines) do
     longest = math.max(longest, api.str_width(line.text))
