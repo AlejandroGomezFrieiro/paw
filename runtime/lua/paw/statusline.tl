@@ -597,6 +597,9 @@ spec(
       if t.metronome then
         on[#on + 1] = {"click", "StatusOn"}
       end
+      if #(t.clock_out or {}) > 0 then
+        on[#on + 1] = {"clock out", "StatusOn"}
+      end
       if t.punch_enabled and t.punch_end > t.punch_start then
         local from = paw.time.bar_of(t.punch_start)
         local to = math.max(from, paw.time.bar_of(t.punch_end - 1e-9))

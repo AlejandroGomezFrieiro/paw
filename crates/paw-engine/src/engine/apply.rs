@@ -18,7 +18,7 @@ use crate::clip::{ClipSet, PieceEdit};
 use crate::device::Device;
 use crate::host::HostPath;
 use crate::launch::{Launch, Slots};
-use crate::midi_out::MidiOut;
+use crate::midi_out::{ClockMessage, ClockPorts, Message, MidiOut};
 use crate::preview::Preview;
 use crate::record::Take;
 use crate::plan::GraphPlan;
@@ -27,6 +27,7 @@ use crate::slot::{DeviceSlot, ProcessorSlot, PartSlot};
 
 use super::{Engine, PLAN_FADE_SECONDS};
 use super::click::Count;
+use super::clock_out::ClockOut;
 use super::device_rt::{DeviceRt, KeyBuf, OutBufs};
 use super::msg::{DeviceLoudness, Garbage, Msg};
 use super::schedule::Schedule;
@@ -114,6 +115,7 @@ impl Engine {
                 form,
             } => self.set_midi_output(part, port, channel, form),
             Msg::SetMidiOut(out) => self.set_midi_out(out),
+            Msg::SetClockOut(ports) => self.set_clock_out(ports),
             Msg::SetMidiFilter(filter) => {
                 let old = std::mem::replace(&mut self.midi_filter, filter);
                 self.discard(Garbage::MidiFilter(old));
@@ -602,8 +604,7 @@ impl Engine {
             let _ = out.push(MidiOut {
                 at: 0,
                 port: old,
-                form: old_form,
-                kind: EventKind::AllNotesOff,
+                message: Message::Event { form: old_form, kind: EventKind::AllNotesOff },
             });
         }
     }
@@ -612,6 +613,22 @@ impl Engine {
         if let Some(old) = std::mem::replace(&mut self.midi_out, out) {
             self.discard(Garbage::MidiOut(old));
         }
+    }
+
+    /// Other ports get the clock: the ports that ran are told to stop,
+    /// and the new ones start with the next block that plays.
+    fn set_clock_out(&mut self, ports: ClockPorts) {
+        if ports == self.clock_out.ports {
+            return;
+        }
+        if self.clock_out.running()
+            && let Some(out) = self.midi_out.as_deref_mut()
+        {
+            for &port in self.clock_out.ports.keys() {
+                let _ = out.push(MidiOut { at: 0, port, message: Message::Clock(ClockMessage::Stop) });
+            }
+        }
+        self.clock_out = ClockOut::new(ports, self.seeks);
     }
 
     fn set_monitor(&mut self, monitor: Option<Box<Producer<f32>>>) {

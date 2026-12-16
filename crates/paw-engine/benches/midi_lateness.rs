@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use paw_engine::midi::{MidiInputs, MidiTarget, port_key};
-use paw_engine::midi_out::{MidiOut, MidiOutputs, clock_ns};
+use paw_engine::midi_out::{Message, MidiOut, MidiOutputs, clock_ns};
 use paw_types::{Attr, EventKind, midi_form::Form};
 
 const PORT: &str = "Lateness";
@@ -68,7 +68,7 @@ fn main() {
             (at, EventKind::NoteOn { key: 60, vel: 0.8, ch: 0, attr: Attr::NONE }),
             (at + APART_NS / 2, EventKind::NoteOff { key: 60, ch: 0 }),
         ] {
-            tx.push(MidiOut { at, port, form: Form::Auto, kind }).expect("room in the queue");
+            tx.push(MidiOut { at, port, message: Message::Event { form: Form::Auto, kind } }).expect("room in the queue");
         }
     }
     let deadline = Instant::now() + Duration::from_nanos(AHEAD_NS + notes * APART_NS) * 2;
