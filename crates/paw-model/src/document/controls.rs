@@ -8,17 +8,14 @@ pub mod reads;
 
 use std::collections::HashSet;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
+use paw_types::tempo::NEAR;
 use serde::Deserialize;
 
 use super::Document;
 use super::carry::owners;
 use super::values::check_controls;
-use crate::model::{ClipContent, Control, ControlKind, Id, Note, Notes, Project};
-
-/// The ends of a range are found to a millionth of a beat, far under a
-/// tick: a time in Lua as text (a triplet) is a little off its true value.
-const EPS: f64 = 1e-6;
+use crate::model::{Control, ControlKind, Id, Note, Notes};
 
 /// A type of move, as Lua names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -74,7 +71,7 @@ pub struct ControlRange {
 
 impl ControlRange {
     fn within(&self, c: &Control) -> bool {
-        self.from.is_none_or(|from| c.start >= from - EPS) && self.to.is_none_or(|to| c.start < to - EPS)
+        self.from.is_none_or(|from| c.start >= from - NEAR) && self.to.is_none_or(|to| c.start < to - NEAR)
     }
 
     fn matches(&self, c: &Control) -> bool {
@@ -87,9 +84,9 @@ impl ControlRange {
     /// The places from the first move at `from` or after it up to the
     /// first at `to` or after it: the moves are in the order of their start.
     fn window(&self, controls: &[Control]) -> (usize, usize) {
-        let first = self.from.map_or(0, |from| controls.partition_point(|c| c.start < from - EPS));
+        let first = self.from.map_or(0, |from| controls.partition_point(|c| c.start < from - NEAR));
         let to = self.to.unwrap_or(f64::INFINITY);
-        (first, first + controls[first..].partition_point(|c| c.start < to - EPS))
+        (first, first + controls[first..].partition_point(|c| c.start < to - NEAR))
     }
 
     /// The places in `controls` of the moves in the range.
@@ -135,14 +132,6 @@ fn replace(notes: &Notes, controls: &mut Vec<Control>, range: &ControlRange, new
     Ok(())
 }
 
-fn midi_mut(project: &mut Project, id: Id) -> Result<(&Notes, &mut Vec<Control>)> {
-    match &mut project.clip_mut(id).with_context(|| format!("no clip {id}"))?.content {
-        ClipContent::Midi { notes, controls } => Ok((notes, controls)),
-        ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-        other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-    }
-}
-
 /// The owner of each move of `controls` among `notes`, both in any order,
 /// by the rule of [`owners`]: the place of the note in `notes` from 1, or
 /// 0 for a move of no note. A list in no clip (a take that does not play)
@@ -185,7 +174,7 @@ impl Document {
     pub fn clip_replace_controls(&mut self, id: Id, range: &ControlRange, new: Vec<Control>) -> Result<()> {
         let new = check_controls(new)?;
         self.edit(|p| {
-            let (notes, controls) = midi_mut(p, id)?;
+            let (notes, controls) = p.midi_in(id)?;
             replace(notes, controls, range, new)
         })
     }

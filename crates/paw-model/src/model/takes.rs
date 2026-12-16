@@ -15,13 +15,11 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use paw_types::tempo::EPS;
 use serde::{Deserialize, Serialize};
 
 use super::provenance::Provenance;
 use super::{Clip, ClipContent, Control, Note, Notes};
-
-/// Beats under which two starts count as the same beat.
-const SAME_BEAT: f64 = 1e-9;
 
 /// The takes of a clip. Always two or more: a clip with one take has none.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -198,7 +196,7 @@ impl ClipTakes {
 /// Whether every note lies within a clip `length` beats long: notes hidden
 /// past an edge would show if the clip were joined to another.
 pub(crate) fn notes_within(notes: &Notes, length: f64) -> bool {
-    notes.iter().all(|n| n.start >= -SAME_BEAT && n.start < length - SAME_BEAT)
+    notes.iter().all(|n| n.start >= -EPS && n.start < length - EPS)
 }
 
 fn moved<'a>(notes: impl Iterator<Item = &'a Note>, by: f64) -> Vec<Note> {
@@ -212,7 +210,7 @@ fn moved_control(control: &Control, by: f64) -> Control {
 /// The notes that start from `from` to `to` (beats of the clip), each whole,
 /// and the moves that belong there, all counted from `from`.
 fn cut_notes(notes: &Notes, controls: &[Control], from: f64, to: f64) -> (Vec<Note>, Vec<Control>) {
-    let inside = |at: f64| at >= from - SAME_BEAT && at < to - SAME_BEAT;
+    let inside = |at: f64| at >= from - EPS && at < to - EPS;
     let kept = notes.iter().filter(|n| inside(n.start)).map(|n| Note { start: n.start - from, ..n.clone() }).collect();
     let owners: std::collections::HashMap<usize, f64> =
         super::owners(notes, controls).into_iter().map(|(place, note)| (place, note.start)).collect();

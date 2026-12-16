@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{
-    ById, ByKey, Clip, ClipContent, DeviceInst, Factor, Id, Lane, Markings, Nest, NestId, NotesDef,
+    ById, ByKey, Clip, ClipContent, Control, DeviceInst, Factor, Id, Lane, Markings, Nest, NestId, Notes, NotesDef,
     Part, RackDef, Timebase, changed_clips, is_default, linked, name_notes, nest, sections,
 };
 
@@ -59,6 +59,14 @@ impl schemars::JsonSchema for Project {
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({ "x-teal": "ProjectData" })
+    }
+}
+
+/// The error for clip `id` that holds `content`, not notes.
+fn not_midi(id: Id, content: &ClipContent) -> anyhow::Error {
+    match content {
+        ClipContent::Audio { .. } => anyhow::anyhow!("clip {id} is an audio clip"),
+        other => anyhow::anyhow!("clip {id} is a clip of the kind `{}`", other.kind()),
     }
 }
 
@@ -404,6 +412,24 @@ impl Project {
     /// Clip `id`, to change, or the error "no clip `id`".
     pub fn clip_in(&mut self, id: Id) -> anyhow::Result<&mut Clip> {
         self.clip_mut(id).ok_or_else(|| anyhow::anyhow!("no clip {id}"))
+    }
+
+    /// The notes and moves of MIDI clip `id`, or the error that says what
+    /// clip `id` is instead.
+    pub fn midi(&self, id: Id) -> anyhow::Result<(&Notes, &[Control])> {
+        match &self.clip(id).ok_or_else(|| anyhow::anyhow!("no clip {id}"))?.content {
+            ClipContent::Midi { notes, controls } => Ok((notes, controls)),
+            other => Err(not_midi(id, other)),
+        }
+    }
+
+    /// The notes and moves of MIDI clip `id`, to change, or the error that
+    /// says what clip `id` is instead.
+    pub fn midi_in(&mut self, id: Id) -> anyhow::Result<(&mut Notes, &mut Vec<Control>)> {
+        match &mut self.clip_in(id)?.content {
+            ClipContent::Midi { notes, controls } => Ok((notes, controls)),
+            other => Err(not_midi(id, other)),
+        }
     }
 
     /// Device `id`, to change, or the error "no device `id`".

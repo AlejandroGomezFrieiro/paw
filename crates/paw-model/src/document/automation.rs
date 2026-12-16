@@ -112,10 +112,15 @@ patch! {
 }
 
 impl Document {
+    /// Curve lane `id` and the part that holds it, or the error "no lane `id`".
+    fn curve_lane_of(&self, id: Id) -> Result<(&Arc<Part>, &Arc<Lane>)> {
+        let part = self.project.find_lane(id).and_then(|part| self.project.part(part));
+        part.and_then(|part| Some((part, part.curve_lane(id)?))).with_context(|| format!("no lane {id}"))
+    }
+
     /// A lane as a table, without its points.
     pub fn lane_view<'a>(&'a self, id: Id, param_range: ParamRange) -> Result<LaneView<'a>> {
-        let part = self.project.find_lane(id).and_then(|part| self.project.part(part)).with_context(|| format!("no lane {id}"))?;
-        let lane = part.curve_lane(id).with_context(|| format!("no lane {id}"))?;
+        let (part, lane) = self.curve_lane_of(id)?;
         Ok(LaneView::of(lane, part, param_range))
     }
 
@@ -220,15 +225,13 @@ impl Document {
 
     /// The lane's value at a beat, or nothing when it has no points.
     pub fn lane_value_at(&self, id: Id, beat: f64) -> Result<Option<f64>> {
-        let part = self.project.find_lane(id).and_then(|part| self.project.part(part)).with_context(|| format!("no lane {id}"))?;
-        let lane = part.curve_lane(id).with_context(|| format!("no lane {id}"))?;
+        let (part, lane) = self.curve_lane_of(id)?;
         Ok(paw_types::automation::value_at(&lane.played_for(part.lane_target(id).as_ref()), beat))
     }
 
     /// Lane `id`, and what its wire moves.
     pub(crate) fn lane_and_target(&self, id: Id) -> Result<(Lane, Option<Target>)> {
-        let part = self.project.find_lane(id).and_then(|part| self.project.part(part)).with_context(|| format!("no lane {id}"))?;
-        let lane = part.curve_lane(id).with_context(|| format!("no lane {id}"))?;
+        let (part, lane) = self.curve_lane_of(id)?;
         Ok(((**lane).clone(), part.lane_target(id)))
     }
 

@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use paw_types::TempoMap;
+use paw_types::tempo::EPS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -181,7 +182,6 @@ impl Markings {
     /// starts and ends in it. A held time moves by `seconds`, the time of
     /// `from`.
     pub(crate) fn over(&self, from: f64, to: f64, seconds: f64) -> Self {
-        const EPS: f64 = 1e-9;
         let inside = |beat: f64| beat >= from - EPS && beat < to - EPS;
         Self {
             marks: self

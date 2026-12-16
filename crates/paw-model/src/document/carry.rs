@@ -14,8 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) use crate::model::owners;
 use crate::model::{Control, Note, Notes};
-
-const EPS: f64 = 1e-9;
+use paw_types::tempo::EPS;
 
 /// Whether no note changed its id, start or key, and none came or went.
 fn same_places(before: &Notes, after: &Notes) -> bool {

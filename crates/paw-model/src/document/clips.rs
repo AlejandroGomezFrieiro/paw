@@ -388,29 +388,11 @@ impl Document {
         })
     }
     pub fn clip_notes(&self, id: Id) -> Result<&Notes> {
-        match &self
-            .project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?
-            .content
-        {
-            ClipContent::Midi { notes, .. } => Ok(notes),
-            ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-            other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-        }
+        Ok(self.project.midi(id)?.0)
     }
     /// The controller, pitch wheel and pressure moves of a MIDI clip.
     pub fn clip_controls(&self, id: Id) -> Result<&[Control]> {
-        match &self
-            .project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?
-            .content
-        {
-            ClipContent::Midi { controls, .. } => Ok(controls),
-            ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-            other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-        }
+        Ok(self.project.midi(id)?.1)
     }
     pub fn clip_set_controls(&mut self, id: Id, new: Vec<Control>) -> Result<()> {
         let new = check_controls(new)?;

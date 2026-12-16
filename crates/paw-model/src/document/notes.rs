@@ -13,6 +13,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, bail};
+use paw_types::tempo::EPS;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -20,7 +21,7 @@ use super::Document;
 use super::carry::carry;
 use super::values::Patch;
 use crate::model::check_notes;
-use crate::model::{ClipContent, Control, Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
+use crate::model::{Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
 
 /// What to change about a note. Fields left out stay as they are.
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
@@ -173,7 +174,7 @@ impl NoteColumns {
                 Some(&slot) => slot,
                 None => {
                     let found = ClipChanges { id, changed: Vec::new() };
-                    clips.push((found, notes_of(project, id)?));
+                    clips.push((found, project.midi(id)?.0));
                     slot_of.insert(id, clips.len() - 1);
                     clips.len() - 1
                 }
@@ -237,55 +238,17 @@ fn order(a: &Note, b: &Note) -> Ordering {
     a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch))
 }
 
-/// A cursor on `beat` is on a note from its start up to, not including, its end.
-const EPS: f64 = 1e-9;
-
-fn notes_of(project: &Project, id: Id) -> Result<&Notes> {
-    match &project
-        .clip(id)
-        .with_context(|| format!("no clip {id}"))?
-        .content
-    {
-        ClipContent::Midi { notes, .. } => Ok(notes),
-        ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-        other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-    }
-}
-
-fn notes_mut(project: &mut Project, id: Id) -> Result<&mut Notes> {
-    match &mut project
-        .clip_mut(id)
-        .with_context(|| format!("no clip {id}"))?
-        .content
-    {
-        ClipContent::Midi { notes, .. } => Ok(notes),
-        ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-        other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-    }
-}
 
 /// Change the notes of clip `id` with `change`. The moves that belong to
 /// one note (a key and a start in it) go with it (`carry`).
 pub(super) fn edit_notes<R>(project: &mut Project, id: Id, change: impl FnOnce(&mut Notes) -> Result<R>) -> Result<R> {
-    let (notes, controls) = midi_mut(project, id)?;
+    let (notes, controls) = project.midi_in(id)?;
     let before = controls.iter().any(|c| c.key.is_some()).then(|| notes.clone());
     let result = change(notes)?;
     if let Some(before) = before {
         carry(&before, notes, controls);
     }
     Ok(result)
-}
-
-fn midi_mut(project: &mut Project, id: Id) -> Result<(&mut Notes, &mut Vec<Control>)> {
-    match &mut project
-        .clip_mut(id)
-        .with_context(|| format!("no clip {id}"))?
-        .content
-    {
-        ClipContent::Midi { notes, controls } => Ok((notes, controls)),
-        ClipContent::Audio { .. } => bail!("clip {id} is an audio clip"),
-        other => bail!("clip {id} is a clip of the kind `{}`", other.kind()),
-    }
 }
 
 fn no_note(id: Id, index: usize, count: usize) -> anyhow::Error {
@@ -306,7 +269,7 @@ impl Document {
         // Named here, as `name_notes` would name it (the next free id), with
         // one look at the ids and nothing made: adding notes one by one to a
         // clip of many thousands stays quick.
-        let notes = notes_of(&self.project, id)?;
+        let notes = self.project.midi(id)?.0;
         let (mut last, mut taken) = (0, false);
         for other in notes {
             last = last.max(other.id);
@@ -315,13 +278,13 @@ impl Document {
         if note.id == 0 || taken {
             note.id = last + 1;
         }
-        self.edit_named(|p| Ok(insert(notes_mut(p, id)?, note)))
+        self.edit_named(|p| Ok(insert(p.midi_in(id)?.0, note)))
     }
 
     /// Change one note, and say where it is afterwards: a note that starts
     /// at another time, or moves to another pitch, changes place.
     pub fn clip_note_set(&mut self, id: Id, index: usize, change: &NoteChange) -> Result<usize> {
-        let notes = notes_of(&self.project, id)?;
+        let notes = self.project.midi(id)?.0;
         let before = notes
             .get(index)
             .ok_or_else(|| no_note(id, index, notes.len()))?;
@@ -343,7 +306,7 @@ impl Document {
     }
 
     pub fn clip_note_remove(&mut self, id: Id, index: usize) -> Result<()> {
-        let count = notes_of(&self.project, id)?.len();
+        let count = self.project.midi(id)?.0.len();
         if index >= count {
             return Err(no_note(id, index, count));
         }
@@ -357,7 +320,7 @@ impl Document {
 
     /// Change, remove and add several notes as one edit.
     pub fn clip_notes_edit(&mut self, id: Id, edit: NotesEdit) -> Result<()> {
-        let notes = notes_of(&self.project, id)?;
+        let notes = self.project.midi(id)?.0;
         let count = notes.len();
         let mut changed = Vec::with_capacity(edit.set.len());
         for change in &edit.set {
@@ -411,7 +374,8 @@ impl Document {
 
     /// The first note on `pitch` sounding at `beat`, and its place.
     pub fn clip_note_at(&self, id: Id, pitch: u8, beat: f64) -> Result<Option<(usize, &Note)>> {
-        Ok(notes_of(&self.project, id)?
+        let (notes, _) = self.project.midi(id)?;
+        Ok(notes
             .iter()
             .enumerate()
             // Notes are in the order they start: nothing later can be under the beat.
@@ -424,7 +388,8 @@ impl Document {
         let (low, high) = (range.low.unwrap_or(0), range.high.unwrap_or(u8::MAX));
         let from = range.from.unwrap_or(f64::NEG_INFINITY);
         let to = range.to.unwrap_or(f64::INFINITY);
-        Ok(notes_of(&self.project, id)?
+        let (notes, _) = self.project.midi(id)?;
+        Ok(notes
             .iter()
             .enumerate()
             .take_while(|(_, n)| n.start < to)
@@ -462,8 +427,10 @@ mod tests {
 
     /// Each note of clip 3 as (id, start, pitch, velocity).
     fn notes(project: &Project) -> Vec<(u64, f64, u8, u8)> {
-        notes_of(project, 3)
+        project
+            .midi(3)
             .unwrap()
+            .0
             .iter()
             .map(|n| (n.id, n.start, n.pitch, n.velocity.0))
             .collect()

@@ -29,6 +29,7 @@ use super::arm::Arm;
 use super::kinds::{ClipFamily, KindId};
 use paw_types::stream::Props;
 use super::serde_util::is_default;
+use super::runs::same_shared;
 use super::{ById, Clip, Id, IdField, IdKind, Lane, LaneId, Part, Project, Stack, TakeId};
 
 /// A lane of a part, of any kind: a clip lane, or a curve or state lane.
@@ -273,13 +274,13 @@ impl Part {
     /// Whether the clip lanes of the part are the ones of `before`, the
     /// same part in an earlier state: shared, in the same order.
     pub(crate) fn same_clip_lanes(&self, before: &Part) -> bool {
-        self.clip_lanes().count() == before.clip_lanes().count() && self.clip_lanes().zip(before.clip_lanes()).all(|(a, b)| Arc::ptr_eq(a, b))
+        same_shared(self.clip_lanes(), before.clip_lanes())
     }
 
     /// Whether the curve and state lanes of the part are the ones of
     /// `before`: shared, in the same order.
     pub fn same_curve_lanes(&self, before: &Part) -> bool {
-        self.curve_lanes().count() == before.curve_lanes().count() && self.curve_lanes().zip(before.curve_lanes()).all(|(a, b)| Arc::ptr_eq(a, b))
+        same_shared(self.curve_lanes(), before.curve_lanes())
     }
 
     /// Whether the lanes of the part are the ones of `before`: shared, in

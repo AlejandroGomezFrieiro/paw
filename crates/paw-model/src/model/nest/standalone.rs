@@ -12,16 +12,13 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use paw_types::{SigPoint, TempoMap, TempoPoint};
+use paw_types::{SigPoint, TempoMap, TempoPoint, tempo::EPS};
 use serde_json::{Map, Value};
 
 use super::time::song_tempos_from;
 use super::{Nest, NestId, NestMeter, NestTempo, placed_clip, placed_lane};
 use crate::model::graph::Routes;
 use crate::model::{ClipContent, Id, Project, Part, Send};
-
-/// Two beats closer than this are one.
-const EPS: f64 = 1e-9;
 
 /// A project made of a part of another, and what changed on the way.
 #[derive(Debug)]

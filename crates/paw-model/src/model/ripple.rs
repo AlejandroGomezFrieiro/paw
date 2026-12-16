@@ -4,12 +4,9 @@
 //! (curve and state lanes, tempo and signature changes, key changes),
 //! marks, and regions. The session moves the clips (`session/cut.rs`).
 
-use paw_types::{SigPoint, TempoMap, TempoPoint};
+use paw_types::{SigPoint, TempoMap, TempoPoint, tempo::EPS};
 
 use super::{Lane, Markings, Nest, NestMeter, NestTempo, Project};
-
-/// The distance under which two beats are one place.
-const EPS: f64 = 1e-9;
 
 /// A stretch of time that goes or comes. Each thing at or after `from`
 /// moves by `by` beats. When `by` is below 0, the time from `from + by` to
