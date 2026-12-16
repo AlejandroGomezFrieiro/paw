@@ -957,11 +957,44 @@ end, {
   desc = "How an audio clip is stretched: `clip.stretch_mode tonal` (held notes), `percussive` (drums, speech), `auto`",
   complete = { "auto", "tonal", "percussive" },
 })
+local function warp_onsets(clip, ctx)
+  local onsets = require("paw.onset_markers")
+  local sensitivity = tonumber(ctx.args.sensitivity) or tonumber(ctx.args[2]) or onsets.DEFAULT
+  if sensitivity < 0 or sensitivity > 1 then
+    return paw.notify("the sensitivity goes from 0 to 1, not " .. sensitivity, "warn")
+  end
+  ctx.args = { sensitivity = sensitivity }
+  ctx.clip_id = clip.id
+  local data, file_at = paw.api.clip_get(clip.id), paw.stretch.file_at
+  local found = onsets.kept(data, file_at)
+  if not found then
+    paw.commands.not_adjustable()
+    onsets.measure(
+      data,
+      file_at,
+      function() paw.commands.run("clip.warp", { sensitivity = sensitivity }, { clip_id = clip.id }) end
+    )
+    return paw.notify("measuring the hits of " .. clip.name .. "...")
+  end
+  local count
+  if not stretch_run(function() count = onsets.place(data, found, sensitivity, file_at) end) then return end
+  if #found.onsets == 0 then
+    paw.commands.not_adjustable()
+    return paw.notify(clip.name .. " has no hits to put markers at", "warn")
+  elseif count == 0 then
+    paw.commands.not_adjustable()
+    return paw.notify("the hits of " .. clip.name .. " have warp markers already", "warn")
+  end
+  paw.commands.about(string.format("%d warp markers", count))
+  paw.notify(string.format("%d warp markers at the hits of %s (sensitivity %g)", count, clip.name, sensitivity))
+end
 command("clip.warp", function(ctx)
-  local clip = need_clip()
+  local clip = ctx.clip_id and paw.clip(ctx.clip_id) or need_clip()
   if not clip then return end
   if clip.kind ~= "audio" then return paw.notify("only audio clips have warp markers", "warn") end
-  local word, beat = ctx.args[1] or "add", cursor.beat
+  local word, beat = ctx.args[1] or (ctx.args.sensitivity and "onsets") or "add", cursor.beat
+  if word == "onsets" then return warp_onsets(clip, ctx) end
+  paw.commands.not_adjustable()
   local index = tonumber(ctx.args[2])
   local function say(i)
     local m = api.clip_get(clip.id).warp[i]
@@ -985,11 +1018,12 @@ command("clip.warp", function(ctx)
   elseif word == "clear" then
     if stretch_run(function() clip.warp = {} end) then paw.notify(clip.name .. " has no warp markers now") end
   else
-    paw.notify("clip.warp add, remove, move, snap or clear", "warn")
+    paw.notify("clip.warp add, remove, move, snap, onsets or clear", "warn")
   end
 end, {
-  desc = "Warp markers: `clip.warp` pins the sound at the cursor; `clip.warp move` pulls the nearest marker to the cursor (`move 2`: marker 2, `move 2 8.5`: to beat 8.5); `clip.warp remove`, `snap` (all onto the grid), `clear`",
-  complete = { "add", "remove", "move", "snap", "clear" },
+  desc = "Warp markers: `clip.warp` pins the sound at the cursor; `clip.warp move` pulls the nearest marker to the cursor (`move 2`: marker 2, `move 2 8.5`: to beat 8.5); `clip.warp remove`, `snap` (all onto the grid), `clear`; `clip.warp onsets 0.7` puts a marker at each hit of the clip (sensitivity 0 to 1, 0.5 if left out)",
+  complete = { "add", "remove", "move", "snap", "onsets", "clear" },
+  adjust = { { name = "sensitivity", min = 0, max = 1, step = 0.1, default = 0.5 } },
 })
 command("clip.formants", function(ctx)
   local clip = need_clip()

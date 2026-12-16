@@ -1,10 +1,10 @@
 ---
 id: TASK-234.2
 title: Warp markers at the onsets of a clip, in one command
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T05:57:00Z'
+updated_date: '2026-12-16T06:52:00Z'
 labels:
   - parity
   - size-S
@@ -33,9 +33,9 @@ ordinal: 559000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Test with real keys: :clip.warp onsets on a generated drum clip puts one marker per hit, and u removes all of them in one step
-- [ ] #2 Test with real keys: <Space>. then + changes the sensitivity and the count of markers changes; Esc keeps the last result
-- [ ] #3 The message gives the count of markers; a clip with no onset gives a clear message
+- [x] #1 Test with real keys: :clip.warp onsets on a generated drum clip puts one marker per hit, and u removes all of them in one step
+- [x] #2 Test with real keys: <Space>. then + changes the sensitivity and the count of markers changes; Esc keeps the last result
+- [x] #3 The message gives the count of markers; a clip with no onset gives a clear message
 <!-- AC:END -->
 
 ## Definition of Done
@@ -56,4 +56,10 @@ ordinal: 559000
 Owner 2026-12-15: before the API lock (m-27).
 
 PO 2026-12-16 (m-27, after 234.1): core, extends :clip.warp. Worker: it follows the pattern of :clip.warp and the adjust panel.
+
+Report in: :clip.warp onsets [sensitivity] in runtime/lua/paw/onset_markers.tl; adjust filters by strength with no new job; paw.commands.not_adjustable() added. Sent back: K on the clip, a count as the sensitivity, a test of the 'not loud enough' message, and prune-tests.
+
+Fix round in (bf5af91): K says the count of warp markers and the sensitivity that placed them (clip.meta.warp_onsets, same undo step). A count before : is an Ex range, so the sensitivity is an argument or a counted step in the adjust panel (4+ adds 0.4); documented in stretch.md. The 'not loud enough' branch could not happen and is removed; a second run says the hits have markers already. In the merge queue.
+
+Merged.
 <!-- SECTION:NOTES:END -->

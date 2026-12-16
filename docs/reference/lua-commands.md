@@ -46,7 +46,7 @@ paw.command("shift", fn, { adjust = { { name = "grid" }, { name = "strength", mi
 
 The command reads its parameters with `paw.commands.params(ctx)`. It gives a table by name, from `name=value` words or from positional words in the order of the list, and a parameter that nobody gave is not in it. A command with `raw = true` gets its text, and `params` reads the same words from it.
 
-`:adjust` runs the last command that has `adjust` again, in place of its undo step. See [Ex commands](ex.md#adjusting-the-last-command). `paw.commands.adjust(args)` does the same from Lua. paw records the command only when it ran outside of another command and changed the project.
+`:adjust` runs the last command that has `adjust` again, in place of its undo step. See [Ex commands](ex.md#adjusting-the-last-command). `paw.commands.adjust(args)` does the same from Lua. paw records the command only when it ran outside of another command and changed the project. A command with several forms calls `paw.commands.not_adjustable()` in a form that has no parameters, so that `<Space>.` does not open for that run.
 
 ### Ranges
 

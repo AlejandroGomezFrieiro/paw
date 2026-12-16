@@ -181,6 +181,8 @@ local function under_cursor(full)
     elseif c.kind == "audio" then
       lines[#lines + 1] = string.format("  %s%s", paw.util.basename(c.file), lane_words(part.id, c))
       lines[#lines + 1] = string.format("  from %.3f s into the file, gain %+.1f dB", c.offset, c.gain)
+      local warps = require("paw.onset_markers").describe(c)
+      if warps then lines[#lines + 1] = "  " .. warps end
       for _, lost in ipairs(c.lost or {}) do
         lines[#lines + 1] = {
           text = string.format(

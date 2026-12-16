@@ -136,6 +136,7 @@ paw.nest
 paw.render
 paw.freeze_block
 paw.freeze
+paw.onset_markers
 paw.bounce
 paw.audio
 paw.lane_arm
