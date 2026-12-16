@@ -1,9 +1,10 @@
 ---
 id: TASK-870
 title: 'Test: the Rust page-release test of paw-engine samples reads resident memory'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T17:56:00Z'
+updated_date: '2026-12-16T22:34:00Z'
 labels:
   - agent:worker
   - tests
