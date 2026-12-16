@@ -115,11 +115,8 @@ fn mode_word(mode: AutoMode) -> String {
 fn lane_streams(session: &Session, part: &Part) -> Vec<(String, String)> {
     part.clip_lanes()
         .filter_map(|lane| {
-            let stream = session.doc.kinds.gives(&lane.kind).map(str::to_owned).or_else(|| {
-                let kind = lane.kind.as_str();
-                matches!(kind, "midi" | "audio").then(|| kind.to_owned())
-            })?;
-            Some((lane.name.clone(), stream))
+            let stream = session.doc.kinds.gives(&lane.kind)?;
+            Some((lane.name.clone(), stream.to_owned()))
         })
         .collect()
 }

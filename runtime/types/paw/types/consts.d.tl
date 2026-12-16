@@ -7,6 +7,12 @@ local record consts
     "seconds"
   end
 
+  record CoreClip
+    gives: string
+    name: string
+    title: string
+  end
+
   record CoreStream
     control: boolean
     name: string
@@ -24,6 +30,8 @@ local record consts
   RANGE_EPS: number
 
   STREAMS: {CoreStream}
+
+  CLIPS: {CoreClip}
 
   MAX_CLOCK_PORTS: integer
 end

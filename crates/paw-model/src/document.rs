@@ -88,7 +88,7 @@ pub use values::{finite, sorted};
 pub use values::{Change, Settable};
 pub use chain::{Place, WrapOpts};
 pub use takes::{TakeData, TakesData};
-pub use kinds::{CORE_STREAMS, CoreStream, KindBook, KindInfo};
+pub use kinds::{CORE_CLIPS, CORE_STREAMS, CoreClip, CoreStream, KindBook, KindInfo};
 
 /// The project, its undo tree, and what its edits report.
 pub struct Document {
