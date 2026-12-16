@@ -51,6 +51,8 @@ pub struct PartRt {
     pub(super) events: EventBuf,
     pub(super) live: Vec<EventKind>,
     pub(super) peak: [f32; 2],
+    /// What the meter reads in the modes other than the peak.
+    pub(super) levels: super::strip_meter::StripLevels,
     /// First input channel and how many channels (0, 1 or 2) the part takes.
     pub(super) input_first: usize,
     pub(super) input_channels: usize,
@@ -111,6 +113,7 @@ impl PartRt {
             events: EventBuf::with_capacity(crate::event::PART_EVENTS),
             live: Vec::with_capacity(256),
             peak: [0.0; 2],
+            levels: Default::default(),
             input_first: 0,
             input_channels: 0,
             monitor: false,

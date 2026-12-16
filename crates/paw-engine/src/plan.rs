@@ -190,9 +190,9 @@ pub const INPUT_TAG: u64 = u64::MAX;
 /// The tag of the meter of a plan's output: what comes out of the chain.
 pub const OUTPUT_TAG: u64 = u64::MAX - 1;
 
-/// How many parts a loudness window has: each holds an equal share of
+/// How many parts a window of mean power has: each holds an equal share of
 /// its time.
-const LOUDNESS_BUCKETS: usize = 12;
+const WINDOW_BUCKETS: usize = 12;
 
 /// The loudness that a silent window reads, in LUFS: the absolute gate of
 /// BS.1770. A window never reads less.
@@ -211,13 +211,70 @@ pub(crate) fn fallen(held: f32, fall: f32) -> f32 {
     if fell < METER_FLOOR { 0.0 } else { fell }
 }
 
-/// What each loudness window of a block shares: the frames of one part of
-/// the window, and the K-weighting filter of the sample rate.
+/// The frames of each of the 12 parts of a window of mean power, at a
+/// sample rate.
 #[derive(Clone, Copy)]
-pub(crate) struct LoudnessSpec {
+pub(crate) struct WindowSpec {
     /// The frames of one of the 12 parts of the window.
     bucket: f64,
     rate: f64,
+}
+
+impl WindowSpec {
+    /// The spec of a window of `seconds` at the sample rate `rate`, which
+    /// is above 0 ([`crate::Engine::new`] refuses another).
+    pub(crate) fn new(rate: f64, seconds: f64) -> Self {
+        Self { bucket: (rate * seconds / WINDOW_BUCKETS as f64).max(1.0), rate }
+    }
+}
+
+/// The mean power of a signal over about the last seconds of a
+/// [`WindowSpec`], from the sums of its blocks. The window moves on by a
+/// twelfth of its time at once, so it holds between eleven and twelve
+/// twelfths of the time. On the audio thread: it allocates nothing.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PowerWindow {
+    /// The power of each frame added up, in each part of the window.
+    sums: [f64; WINDOW_BUCKETS],
+    frames: [u32; WINDOW_BUCKETS],
+    at: usize,
+    /// Each part has been filled once: the window holds its whole time.
+    full: bool,
+}
+
+impl PowerWindow {
+    /// The seconds of sound that the window holds: its whole time once it
+    /// went round, though it then holds 11 to 12 of its 12 parts.
+    pub(crate) fn seconds(&self, spec: &WindowSpec) -> f32 {
+        let frames = if self.full {
+            spec.bucket * WINDOW_BUCKETS as f64
+        } else {
+            f64::from(self.frames.iter().sum::<u32>())
+        };
+        (frames / spec.rate) as f32
+    }
+
+    /// Add the power `sum` of `frames` frames, and give the mean power of
+    /// the window.
+    pub(crate) fn add(&mut self, sum: f64, frames: u32, spec: &WindowSpec) -> f64 {
+        if f64::from(self.frames[self.at]) >= spec.bucket {
+            self.at = (self.at + 1) % WINDOW_BUCKETS;
+            self.full |= self.at == 0;
+            self.sums[self.at] = 0.0;
+            self.frames[self.at] = 0;
+        }
+        self.sums[self.at] += sum;
+        self.frames[self.at] += frames;
+        let frames: u32 = self.frames.iter().sum();
+        self.sums.iter().sum::<f64>() / f64::from(frames.max(1))
+    }
+}
+
+/// What each loudness window of a block shares: the parts of the window,
+/// and the K-weighting filter of the sample rate.
+#[derive(Clone, Copy)]
+pub(crate) struct LoudnessSpec {
+    window: WindowSpec,
     k: [Biquad; 2],
 }
 
@@ -225,28 +282,22 @@ impl LoudnessSpec {
     /// The spec of a window of `seconds` at the sample rate `rate`, which
     /// is above 0 ([`crate::Engine::new`] refuses another).
     pub(crate) fn new(rate: f64, seconds: f64) -> Self {
-        Self { bucket: (rate * seconds / LOUDNESS_BUCKETS as f64).max(1.0), rate, k: k_weighting(rate) }
+        Self { window: WindowSpec::new(rate, seconds), k: k_weighting(rate) }
     }
 }
 
-/// The short-term loudness of EBU R 128 of a signal: the K-weighted power
-/// of both channels summed (BS.1770), over about the last 3 s that it
-/// played, from its blocks. The window moves on by a twelfth of its time at
-/// once, so it holds between eleven and twelve twelfths of the time. On the
-/// audio thread: it allocates nothing.
+/// The loudness of BS.1770 of a signal: the K-weighted power of both
+/// channels summed, over the time of its [`LoudnessSpec`] (3 s for the
+/// short-term loudness of EBU R 128, 0.4 s for the momentary loudness), from
+/// its blocks. On the audio thread: it allocates nothing.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct LoudnessWindow {
-    /// The K-weighted power of each frame added up, in each part of the window.
-    sums: [f64; LOUDNESS_BUCKETS],
-    frames: [u32; LOUDNESS_BUCKETS],
-    at: usize,
+    power: PowerWindow,
     /// The state of the two stages of the K-weighting of each channel.
     k: [[Biquad; 2]; 2],
     /// It measured the last block: what it holds goes on. A window that
     /// starts to measure again starts empty.
     measuring: bool,
-    /// Each part has been filled once: the window holds its whole time.
-    full: bool,
 }
 
 impl LoudnessWindow {
@@ -259,12 +310,7 @@ impl LoudnessWindow {
     /// The seconds of sound that the window holds: its whole time once it
     /// went round, though it then holds 11 to 12 of its 12 parts.
     pub(crate) fn seconds(&self, spec: &LoudnessSpec) -> f32 {
-        let frames = if self.full {
-            spec.bucket * LOUDNESS_BUCKETS as f64
-        } else {
-            f64::from(self.frames.iter().sum::<u32>())
-        };
-        (frames / spec.rate) as f32
+        self.power.seconds(&spec.window)
     }
 
     fn start(&mut self) {
@@ -305,16 +351,7 @@ impl LoudnessWindow {
     }
 
     fn add_power(&mut self, sum: f64, frames: u32, spec: &LoudnessSpec) -> f32 {
-        if f64::from(self.frames[self.at]) >= spec.bucket {
-            self.at = (self.at + 1) % LOUDNESS_BUCKETS;
-            self.full |= self.at == 0;
-            self.sums[self.at] = 0.0;
-            self.frames[self.at] = 0;
-        }
-        self.sums[self.at] += sum;
-        self.frames[self.at] += frames;
-        let frames: u32 = self.frames.iter().sum();
-        let power = self.sums.iter().sum::<f64>() / f64::from(frames.max(1));
+        let power = self.power.add(sum, frames, &spec.window);
         if power <= 0.0 {
             return LOUDNESS_FLOOR;
         }

@@ -353,6 +353,8 @@ impl Engine {
             sleep: self.sleep,
             meter_fall: (-(n as f32) / (sr as f32 * METER_FALL_SECONDS)).exp(),
             loudness: self.loudness,
+            strip_meter: self.strip_meter,
+            strip_spec: self.strip_spec,
             capturing: playing && self.take.as_ref().is_some_and(|take| take.captures_at(start)),
         }
     }

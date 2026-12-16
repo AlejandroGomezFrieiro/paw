@@ -43,6 +43,9 @@ pub(super) struct Block<'a> {
     pub(super) meter_fall: f32,
     /// The parts and the K-weighting of each loudness window of 3 s.
     pub(super) loudness: crate::plan::LoudnessSpec,
+    /// What the meter of each strip reads, and its windows.
+    pub(super) strip_meter: super::StripMeter,
+    pub(super) strip_spec: super::strip_meter::StripSpec,
     /// A take captures in this block: an armed part with an audio input
     /// plays its input only, not its clips, as a tape machine does.
     pub(super) capturing: bool,
@@ -393,11 +396,17 @@ pub(super) fn fader(t: &mut PartRt, slot: PartSlot, block: &Block, shared: &Shar
         // A part silenced by a solo shows nothing, as it is heard.
         let peak = if t.quiet { 0.0 } else { peak };
         t.peak[ch] = peak.max(crate::plan::fallen(t.peak[ch], block.meter_fall));
-        if let Some(meter) = shared.meters.get(slot.index()) {
-            meter[ch].store(t.peak[ch], Relaxed);
-        }
     }
     t.started = true;
+    let level = if t.quiet {
+        t.levels.clear();
+        None
+    } else {
+        t.levels.measure(block.strip_meter, &left[..n], &right[..n], &block.strip_spec)
+    };
+    if let Some(meter) = shared.meters.get(slot.index()) {
+        meter.store(t.peak, level.unwrap_or(t.peak));
+    }
 }
 
 /// How long a mute takes to fade a part out or in: from the frame where it

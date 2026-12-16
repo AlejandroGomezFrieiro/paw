@@ -232,6 +232,9 @@ pub enum Msg {
     /// (see [`Quality`](crate::Quality)). Only the live engine takes it: an
     /// engine made for a render stays at full quality.
     SetQuality(crate::Quality),
+    /// What the meter of each strip reads, from the next block on (see
+    /// [`StripMeter`](crate::StripMeter)).
+    SetStripMeter(crate::StripMeter),
 }
 
 /// The window that measures the loudness of a device's output. The thread
