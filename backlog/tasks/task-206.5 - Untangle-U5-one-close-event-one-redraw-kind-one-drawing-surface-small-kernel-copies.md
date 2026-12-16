@@ -3,10 +3,10 @@ id: TASK-206.5
 title: >-
   Untangle U5: one close event, one redraw kind, one drawing surface, small
   kernel copies
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T16:24:00Z'
+updated_date: '2026-12-16T18:22:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,9 +27,9 @@ Part U5 of the untangle run. The decision log and the area lists are in .orchest
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
-- [ ] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
-- [ ] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
+- [x] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
+- [x] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -48,4 +48,6 @@ Part U5 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: F1-F7, F9 done; ADR 0193 accepted (one close event; 0151 and 0158 amended); 4 leaks fixed. Leftovers in U12. The ruler bars.rs already uses TempoMap.
+
+Merged (d1759b7). Flake check passed.
 <!-- SECTION:NOTES:END -->

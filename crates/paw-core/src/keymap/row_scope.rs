@@ -12,7 +12,8 @@ use serde::Deserialize;
 use super::actions::{on_row, part_of};
 use crate::model::{Id, Project};
 use crate::rows::{RowKind, RowMap};
-use crate::view_state::{Cursor, WindowId};
+use crate::closing::Closing;
+use crate::view_state::{Cursor, SeatId, WindowId};
 
 /// The scope of the keys of an automation lane row.
 const LANE: &str = "arrange.lane";
@@ -33,15 +34,16 @@ pub(crate) struct HeadScope {
 #[derive(Debug, Default)]
 pub(crate) struct HeadScopes(HashMap<WindowId, HashMap<Id, String>>);
 
+impl Closing for HeadScopes {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.0.forget_window(seat, window);
+    }
+}
+
 impl HeadScopes {
     /// Keep `scopes` as the scopes of the heads of the window `window`.
     pub(crate) fn tell(&mut self, window: WindowId, scopes: Vec<HeadScope>) {
         self.0.insert(window, scopes.into_iter().map(|head| (head.part, head.scope)).collect());
-    }
-
-    /// Forget the scopes of the window `window`, which closed.
-    pub(crate) fn forget(&mut self, window: WindowId) {
-        self.0.remove(&window);
     }
 
     fn of(&self, window: WindowId, part: Id) -> Option<&str> {
@@ -132,7 +134,7 @@ mod tests {
     }
 
     #[test]
-    fn a_window_tells_its_scopes_again_and_forgets_them() {
+    fn a_window_tells_its_scopes_again() {
         let mut heads = HeadScopes::default();
         let scope = |part, name: &str| vec![HeadScope { part, scope: name.into() }];
         heads.tell(WINDOW, scope(10, "arrange.head.a"));
@@ -140,8 +142,6 @@ mod tests {
         heads.tell(WINDOW, scope(11, "arrange.head.c"));
         assert_eq!(heads.of(WINDOW, 10), None, "a new list replaces the old one");
         assert_eq!(heads.of(WINDOW, 11), Some("arrange.head.c"));
-        heads.forget(WINDOW);
-        assert_eq!(heads.of(WINDOW, 11), None, "a closed window has none");
         assert_eq!(heads.of(2, 10), Some("arrange.head.b"), "another window keeps its own");
     }
 }

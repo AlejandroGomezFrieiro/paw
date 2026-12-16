@@ -65,8 +65,8 @@ test(
       },
       {
         name = ":edit",
-        refuse = keys(":edit other.json"),
-        file = "other.json",
+        refuse = keys(":edit other"),
+        file = "other",
         force = function(path) T.keys(":edit! " .. path .. "<CR>") end,
         parts = 1,
       },
@@ -118,7 +118,7 @@ test(
       end
     end
     imported()
-    paw.project.save(T.scratch .. "/guard-saved.json")
+    paw.project.save(T.scratch .. "/guard-saved")
     eq(paw.project.unsaved(), false, "saved")
     T.keys(":new<CR>")
     eq(#paw.parts(), 0, "a saved project is replaced without asking")

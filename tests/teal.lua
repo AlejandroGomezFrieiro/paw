@@ -87,7 +87,7 @@ test(
     -- Lua gives the descriptor or the name; the payload is the kernel's.
     local path
     local id = paw.on(require("paw.events.kernel").project_saved, function(p) path = p.path end)
-    paw.project.save(T.scratch .. "/teal/saved.json")
+    paw.project.save(T.scratch .. "/teal/saved")
     paw.flush()
     paw.off(id)
     eq(path and path:match("saved") ~= nil, true, "the payload of project.saved")

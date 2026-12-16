@@ -22,16 +22,16 @@ local record rust
   API_DIR: string
   --- The other files that add functions to `paw.api`, each with
   --- `api.set("name", lua.create_function(guarded!("name", |lua, args:
-  --- Types| ...)))` (or tempo_api.rs's `reader!` and `nest_reader!`, whose
+  --- Types| ...)))` (or api/tempo.rs's `reader!` and `nest_reader!`, whose
   --- closures leave out the first argument, `clip`) under its `//` comment.
   KERNEL_FILES: {string}
 end
 
 rust.API_DIR = "crates/paw-core/src/api"
 rust.KERNEL_FILES = {
-  "crates/paw-core/src/fs_api.rs",
-  "crates/paw-core/src/tempo_api.rs",
-  "crates/paw-core/src/luadev_api.rs",
+  "crates/paw-core/src/api/fs.rs",
+  "crates/paw-core/src/api/tempo.rs",
+  "crates/paw-core/src/api/luadev.rs",
   "crates/paw-core/src/scene.rs",
   "crates/paw-core/src/measure/mod.rs",
 }
@@ -203,8 +203,14 @@ function rust.api_files(): {string}
       files[#files + 1] = rust.API_DIR .. "/" .. entry.name
     end
   end
+  local listed: {string: boolean} = {}
+  for _, path in ipairs(files) do
+    listed[path] = true
+  end
   for _, path in ipairs(rust.KERNEL_FILES) do
-    files[#files + 1] = path
+    if not listed[path] then
+      files[#files + 1] = path
+    end
   end
   return files
 end

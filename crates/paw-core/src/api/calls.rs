@@ -39,7 +39,8 @@ pub(crate) struct EventInput {
     /// "down", "up", "drag", "move", "scroll_up", "scroll_down",
     /// "scroll_left", "scroll_right", "paste", "focus_lost", "focus_gained"
     /// or "resize".
-    pub kind: String,
+    #[schemars(with = "String")]
+    pub kind: EventKind,
     /// "left", "middle" or "right", or "" for a move or a scroll.
     #[serde(default)]
     pub button: String,
@@ -63,14 +64,30 @@ pub(crate) struct EventInput {
     pub height: u16,
 }
 
+/// The kind of an [`EventInput`]: a paste, a change of the focus, a
+/// resize, or else the kind of an event of the mouse.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EventKind {
+    Paste,
+    FocusLost,
+    FocusGained,
+    Resize,
+    #[serde(untagged)]
+    Mouse(String),
+}
+
 impl From<Typed> for InputEvent {
     fn from(typed: Typed) -> Self {
         match typed {
             Typed::Key(key) => InputEvent::Key(key),
-            Typed::Event(EventInput { kind, text, .. }) if kind == "paste" => InputEvent::Paste(text),
-            Typed::Event(EventInput { kind, .. }) if kind == "focus_lost" || kind == "focus_gained" => InputEvent::Focus(kind == "focus_gained"),
-            Typed::Event(EventInput { kind, width, height, .. }) if kind == "resize" => InputEvent::Resize(width, height),
-            Typed::Event(EventInput { kind, button, x, y, mods, .. }) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
+            Typed::Event(EventInput { kind, text, button, x, y, mods, width, height }) => match kind {
+                EventKind::Paste => InputEvent::Paste(text),
+                EventKind::FocusLost => InputEvent::Focus(false),
+                EventKind::FocusGained => InputEvent::Focus(true),
+                EventKind::Resize => InputEvent::Resize(width, height),
+                EventKind::Mouse(kind) => InputEvent::Mouse { kind, button, x, y, mods, pixel: None },
+            },
         }
     }
 }

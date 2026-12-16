@@ -6,6 +6,7 @@ local kernel = require("paw.events.kernel")
 local producers = require("paw.producers")
 local songmaster = require("paw.songmaster")
 local freeze_block = require("paw.freeze_block")
+local messages = require("paw.messages")
 local type contracts = require("paw.contracts")
 local type partial = require("paw.partial")
 local type types = require("paw.types")
@@ -181,7 +182,7 @@ local function apply(key: string, b: Baking)
   api.undo_checkpoint()
   local ok, state = pcall(api.freeze_apply, key) as (boolean, string)
   if not ok then
-    paw.notify("could not freeze " .. b.name .. ": " .. tostring(state), "error")
+    paw.notify("could not freeze " .. b.name .. ": " .. messages.failure(state), "error")
     return
   elseif state == "gone" then
     return

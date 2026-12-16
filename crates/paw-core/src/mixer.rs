@@ -15,12 +15,13 @@ mod strip;
 mod tests;
 pub(crate) mod title;
 
-use paw_scene::cells::{Cells, Rect, Style};
+use paw_scene::cells::Rect;
 use paw_scene::description::{Content, ViewDescription};
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::grid::Grid;
+pub(crate) use crate::painter::canvas::{Area, Surface};
+use crate::painter::canvas::Canvas;
 use crate::model::Id;
 
 pub(crate) use frame::{Frame, Kept, Placed, paint, repaint};
@@ -158,85 +159,15 @@ pub(crate) struct Hit {
     pub action: HitAction,
 }
 
-/// Cells that the painter draws on: the grid of the screen, or the cells
-/// of a test.
-pub(crate) trait Surface {
-    fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) -> i32;
-    fn fill(&mut self, clip: Rect, area: Rect, ch: Option<char>, style: Style);
-}
-
-impl Surface for Grid {
-    fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) -> i32 {
-        Grid::text(self, clip, x, y, text, style)
-    }
-
-    fn fill(&mut self, clip: Rect, area: Rect, ch: Option<char>, style: Style) {
-        Grid::fill(self, clip, area, ch, style);
-    }
-}
-
-impl Surface for Cells {
-    fn text(&mut self, clip: Rect, x: i32, y: i32, text: &str, style: Style) -> i32 {
-        Cells::text(self, clip, x, y, text, style)
-    }
-
-    fn fill(&mut self, clip: Rect, area: Rect, ch: Option<char>, style: Style) {
-        Cells::fill(self, clip, area, ch, style);
-    }
-}
-
-/// A rectangle of the surface as `buf:sub` makes it: where it starts, its
-/// size, and the cells that a write in it can change.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Area {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-    pub clip: Rect,
-}
-
-impl Area {
-    /// The part of the area at `x, y`, `w` by `h`, clipped to it.
-    fn sub(&self, x: i32, y: i32, w: i32, h: i32) -> Area {
-        let (x, y, w, h) = (self.x + x, self.y + y, w.max(0), h.max(0));
-        Area { x, y, w, h, clip: Rect { x, y, w, h }.intersect(&self.clip) }
-    }
-}
-
-/// A surface with the styles of the highlight groups by name: it writes
-/// as the Lua buffers do, and keeps the hit regions.
+/// A canvas that keeps the hit regions of what it draws.
 pub(crate) struct Pen<'a, S: Surface> {
-    pub surface: &'a mut S,
-    pub styles: &'a dyn Fn(&str) -> Style,
+    pub canvas: Canvas<'a, S>,
     /// The hits in the coordinates of `origin`.
     pub hits: Vec<Hit>,
     pub origin: (i32, i32),
 }
 
 impl<S: Surface> Pen<'_, S> {
-    /// Write `text` at `x, y` of `area` in the style of `group`, or with
-    /// the style of each cell kept with none. Gives the columns it takes.
-    fn text(&mut self, area: Area, x: i32, y: i32, text: &str, group: Option<&str>) -> i32 {
-        let style = group.map_or_else(Style::default, |group| (self.styles)(group));
-        self.surface.text(area.clip, area.x + x, area.y + y, text, style)
-    }
-
-    /// Fill a rectangle of `area` with `glyph` in the style of `group`. A
-    /// glyph of none keeps the characters.
-    fn fill(&mut self, area: Area, rect: Rect, glyph: Option<char>, group: &str) {
-        let style = (self.styles)(group);
-        self.surface.fill(area.clip, Rect { x: area.x + rect.x, y: area.y + rect.y, ..rect }, glyph, style);
-    }
-
-    /// Take the attributes off the cells of `rect` of `area`, as the cells
-    /// of a frame drawn whole have none. A frame that draws over the one
-    /// before (a move of the cursor) must not keep them.
-    fn plain(&mut self, area: Area, rect: Rect) {
-        let style = Style { off: u8::MAX, ..Style::default() };
-        self.surface.fill(area.clip, Rect { x: area.x + rect.x, y: area.y + rect.y, ..rect }, None, style);
-    }
-
     /// A hit region at `x, y` of `area`.
     fn hit(&mut self, area: Area, rect: Rect, action: HitAction) {
         let (x, y) = (area.x + rect.x - self.origin.0, area.y + rect.y - self.origin.1);

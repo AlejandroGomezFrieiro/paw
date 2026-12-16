@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 
 use super::time::TimeAxis;
 
+use crate::cast;
+
 pub(crate) use bars::{BarsRow, BeatsRow, Clock};
 
 /// How near a beat can be to the end of the scope and still be at it.
@@ -457,10 +459,10 @@ impl Composition {
     /// label that shows in place of its sign. The cap of the playhead keeps
     /// off them.
     pub(crate) fn label_spans(&self, y: i32) -> Vec<[i32; 2]> {
-        let mut shown: Vec<Option<&Placed>> = vec![None; usize::try_from(self.width).unwrap_or(0)];
+        let mut shown: Vec<Option<&Placed>> = vec![None; cast::count(self.width)];
         for placed in self.placed.iter().filter(|placed| placed.y == y && self.marks[placed.mark].to.is_none() && (placed.sign || placed.label.is_some())) {
             for x in placed.x0.max(0)..placed.x1.min(self.width) {
-                let cell = &mut shown[usize::try_from(x).unwrap_or(0)];
+                let cell = &mut shown[cast::count(x)];
                 cell.get_or_insert(placed);
             }
         }

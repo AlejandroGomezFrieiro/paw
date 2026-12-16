@@ -16,6 +16,7 @@ use paw_scene::cells::Cells;
 use paw_scene::surface::{BoxIndex, Lowered, Motion, Only, Surface, reveal};
 
 use crate::grid::{Highlights, Rect, Style};
+use crate::closing::Closing;
 use crate::view_state::{SeatId, WindowId};
 
 /// A window of a seat.
@@ -505,26 +506,29 @@ impl Surfaces {
         (!covered).then_some(&list[at])
     }
 
-    /// The window `window` of `seat` closed: its surface and its view
-    /// state go.
-    pub(crate) fn close_window(&mut self, seat: SeatId, window: WindowId) {
-        let key = SurfaceKey { seat, window };
-        self.windows.remove(&key);
-        self.moved.remove(&key);
-        self.forget_layer(key);
-    }
-
     /// True when the last whole frame of `seat` has a box over its
     /// windows: a frame of a move cannot take it away.
     pub(crate) fn overlaid(&self, seat: SeatId) -> bool {
         self.shown.get(&seat).is_some_and(|list| list.iter().any(|shown| shown.overlay))
     }
 
-    /// A seat that closed takes its windows away.
-    pub(crate) fn close_seat(&mut self, seat: SeatId) {
+}
+
+impl Closing for Surfaces {
+    /// The surface of the window and its view state go.
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        let key = SurfaceKey { seat, window };
+        self.windows.remove(&key);
+        self.moved.remove(&key);
+        self.cursors.remove(&key);
+        self.animations.forget_window(seat, window);
+    }
+
+    fn close_seat(&mut self, seat: SeatId) {
         self.windows.retain(|key, _| key.seat != seat);
         self.shown.remove(&seat);
         self.moved.retain(|key| key.seat != seat);
+        self.cursors.retain(|key| key.seat != seat);
         self.pointers.close_seat(seat);
         self.animations.close_seat(seat);
     }

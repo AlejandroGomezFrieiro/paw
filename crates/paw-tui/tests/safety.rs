@@ -39,7 +39,7 @@ local dir = ...
 api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
 local mic = paw.add_part({ name = "mic" })
 mic.input, mic.armed = "1", true
-paw.project.save(dir .. "/song.json")
+paw.project.save(dir .. "/song")
 "#;
 
 #[test]
@@ -262,7 +262,7 @@ local dir = ...
 paw.api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
 local mic = paw.add_part({ name = "mic" })
 mic.input, mic.armed = "1", true
-paw.project.save(dir .. "/proj/song.json")
+paw.project.save(dir .. "/proj/song")
 paw.opt.autosave = 60
 "#;
     crash(&dir, &format!("{script}{TAKE_ON_DISK}"));
@@ -285,7 +285,7 @@ paw.flush()
 for _, m in ipairs(paw.ui.messages()) do print("message", m.text) end
 print("orphans", #paw.autosave.orphan_takes())
 for i, c in ipairs(paw.autosave.choices()) do
-  if not c.take and c.path == dir .. "/proj/song.json" then
+  if not c.take and c.path == dir .. "/proj/song/project.toml" then
     paw.commands.exec("recover " .. i)
     break
   end
@@ -294,7 +294,7 @@ local clips = paw.parts()[1]:clips()
 print("part", paw.parts()[1].name, #clips)
 print("beats", clips[1] and clips[1].length or 0)
 "#,
-        &dir.join("proj/song.json"),
+        &dir.join("proj/song"),
     );
     assert!(in_place.contains("orphans\t1"), "the take file is offered:\n{in_place}");
     assert!(in_place.contains("recorded take in media/"), "and named on opening:\n{in_place}");
@@ -314,7 +314,7 @@ local mic = paw.parts()[1]
 print("part", mic.name, #mic:clips())
 print("beats", mic:clips()[1] and mic:clips()[1].length or 0)
 "#,
-        &dir.join("moved/song.json"),
+        &dir.join("moved/song"),
     );
     assert!(moved.contains("orphans\t1"), "the take is offered in the moved folder:\n{moved}");
     assert!(moved.contains("part\tmic\t1"), "and lands on its part:\n{moved}");
@@ -402,7 +402,7 @@ local dir = ...
 paw.api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
 local mic = paw.add_part({ name = "mic" })
 mic.input, mic.armed = "1", true
-paw.project.save(dir .. "/proj/song.json")
+paw.project.save(dir .. "/proj/song")
 paw.add_part({ name = "Unsaved idea" })
 paw.api.undo_checkpoint()
 "#;

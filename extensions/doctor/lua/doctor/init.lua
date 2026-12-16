@@ -221,13 +221,25 @@ end
 --- Put the person's project away, with its undo history, and open an empty
 --- one to work in. The project is only ever put away, never changed: the
 --- checks add and remove parts in the scratch project, and `finish` brings
---- the person's back exactly as it was. A copy of it is written to the
---- doctor's directory meanwhile, in case the program dies in between.
+--- the person's back exactly as it was. A safety copy of it is written to
+--- the folder of safety copies meanwhile, so that `:recover` offers it if
+--- the program dies in between.
 function M.open_scratch(run)
   if run.shelved then return end
   mkdir(M.dir())
-  run.copy = M.dir() .. "/open-project.json"
-  api.project_backup(run.copy, { why = "the project that was open while :doctor ran" })
+  local project, env = api.project_get(), api.env()
+  local recovery = env.state_dir .. "/recovery"
+  mkdir(recovery)
+  run.copy = recovery .. "/doctor-open-project.json"
+  api.project_backup(run.copy, {
+    path = project.path,
+    name = project.name,
+    time = os.time(),
+    pid = env.pid,
+    session = env.session,
+    started = env.started,
+    why = "the project that was open while :doctor ran",
+  })
   api.project_shelve()
   run.shelved = true
 end

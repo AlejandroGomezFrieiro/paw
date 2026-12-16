@@ -238,7 +238,7 @@ end)
 
 test("project.saving may refuse a save, and project.saved comes after one", function()
   T.fresh()
-  local path = T.scratch .. "/hooks-save.json"
+  local path = T.scratch .. "/hooks-save"
   local refuse = true
   local saving = hear("project.saving", function()
     if refuse then return false, "not yet" end

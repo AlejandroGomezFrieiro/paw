@@ -77,6 +77,30 @@ test(":unfreeze while the freeze bakes cancels it, and a part removed then drops
   eq(#freezes(), 0, "nothing bakes")
 end)
 
+test("a part that cannot be frozen any more when its bake ends says why, and nothing is frozen", function()
+  start()
+  local kick = synth("Kick")
+  synth("Snare")
+  paw.ui.focus("arrange")
+  paw.cursor.set_part(kick)
+  keys("V<Down>:group.sum Drums<CR>")
+  local drums = paw.part("Drums")
+  paw.cursor.set_part(drums)
+  keys(":group.bus<CR>")
+  api.undo_checkpoint()
+  keys(":freeze<CR>")
+  keys("u")
+  T.settle()
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "could not freeze Drums: the freeze cannot be put in place: Drums is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus with `:group.bus` first",
+    "said why"
+  )
+  eq(paw.freeze.state(drums), nil, "nothing is frozen")
+  eq(#drums:clips(), 0, "no frozen clip lands on the folder")
+  eq(#freezes(), 0, "nothing bakes")
+end)
+
 test("a freeze of the same content again is kept in the bake cache under the key of its job", function()
   start()
   local t = synth("Lead")

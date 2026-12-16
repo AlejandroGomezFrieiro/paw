@@ -46,7 +46,7 @@ and it stops the kernel when the server stops. Arguments after `--` go to
 `paw`:
 
 ```sh
-target/release/paw-mcp --spawn song.json -- --audio null
+target/release/paw-mcp --spawn song -- --audio null
 ```
 
 ### How to add the server to Claude Code
@@ -214,8 +214,8 @@ session only through the typed tools:
   undo, but only when there are no unsaved changes, or when it gives
   `discard`.
 - It writes files only under `--root`, which means renders (which replace a
-  file with the same name) and saved projects (`.json`, with a `media`
-  folder beside it when the project has recordings).
+  file with the same name) and saved projects (a project folder, with a
+  `media` folder in it when the project has recordings).
 
 It cannot run code, commands or keys, and it cannot quit the kernel. The
 server checks paths after it resolves `..` and symbolic links.

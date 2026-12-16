@@ -13,22 +13,26 @@
 //! [`DeviceFactory::starts_apart`]: paw_engine::DeviceFactory::starts_apart
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
+use crate::session::deadline::Deadline;
 use crate::events::{DeviceReady, DeviceTrouble, Item, KernelEvent as E};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::MAX_BLOCK;
 use paw_engine::Bell;
-use paw_engine::device::{Spawner, StartTest, Starting, test_deadline};
+use paw_engine::device::{Spawner, Starting};
 
 use super::Session;
 use crate::doorbell::Woken;
 use crate::jobs::Jobs;
 use crate::model::Id;
 use crate::sync::install;
+
+mod load_test;
+use load_test::LoadTest;
 
 /// How many plugins are made at the same time.
 const AT_ONCE: usize = 4;
@@ -43,17 +47,6 @@ pub(super) enum Load {
     Starting(Box<dyn Starting>),
     /// It could not be made, for this reason.
     Failed(String),
-}
-
-/// What a test asked of one device while it loads (`sandbox.hold`,
-/// `sandbox.hang`, `sandbox.deadline`).
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct LoadTest {
-    /// Kept back when it is made, until `sandbox.release`: it stays a
-    /// stand-in, and is no work in flight for [`Session::work`].
-    held: bool,
-    /// Given to the factory when the device starts.
-    start: StartTest,
 }
 
 #[derive(Default)]
@@ -78,7 +71,7 @@ impl Loads {
 
     /// Whether a test holds the device back (`sandbox.hold`).
     fn held(&self, id: Id) -> bool {
-        self.tests.get(&id).is_some_and(|test| test.held)
+        self.tests.get(&id).is_some_and(LoadTest::held)
     }
 
     /// Why the device could not be made, if that is what happened to it.
@@ -104,10 +97,12 @@ impl Loads {
     /// How many devices wait or are being made, and are not held by a
     /// test: the work that the session still does by itself.
     pub(crate) fn in_flight(&self) -> usize {
-        self.devices
-            .iter()
-            .filter(|(id, load)| !matches!(load, Load::Failed(_)) && !self.held(**id))
-            .count()
+        self.unheld().filter(|(_, load)| !matches!(load, Load::Failed(_))).count()
+    }
+
+    /// The loads that no test holds back, by id.
+    fn unheld(&self) -> impl Iterator<Item = (Id, &Load)> {
+        self.devices.iter().filter(|(id, _)| !self.held(**id)).map(|(id, load)| (*id, load))
     }
 }
 
@@ -117,20 +112,20 @@ impl Session {
     /// they ask otherwise. Returns what it was.
     pub(crate) fn set_load_apart(&mut self, on: bool) -> bool {
         self.flush();
-        self.engine.mirror.map.set_defer(on);
+        self.engine.mirror.set_defer(on);
         std::mem::replace(&mut self.loads.on, on)
     }
 
     /// Take note of the devices the last sync gave stand-ins, and forget
     /// those that are no longer in the engine. Called after every sync.
     pub(super) fn note_deferred(&mut self) {
-        for id in self.engine.mirror.map.take_deferred() {
+        for id in self.engine.mirror.take_deferred() {
             // A device made again (restarted, or undone and done again)
             // starts over: dropping what was under way ends its helper.
             self.loads.devices.insert(id, Load::Queued);
             self.loads.tests.remove(&id);
         }
-        let map = &self.engine.mirror.map;
+        let map = self.engine.mirror.map();
         self.loads
             .devices
             .retain(|id, _| map.device_slots().contains_key(id));
@@ -138,49 +133,11 @@ impl Session {
         self.loads.tests.retain(|id, _| loads.contains_key(id));
     }
 
-    /// A test command for a device that is loading, which the session
-    /// answers itself: none for another device or command. `sandbox.hold`
-    /// keeps the device back when it is made, until `sandbox.release`.
-    /// `sandbox.hang` and `sandbox.deadline <ms>` are for a device that has
-    /// not started yet (it starts in the next turn): it is not made, and
-    /// it is given up on after the deadline.
-    pub(super) fn load_test(&mut self, id: Id, method: &str, data: &[u8]) -> Option<Result<Vec<u8>>> {
-        const COMMANDS: [&str; 4] = ["sandbox.hold", "sandbox.release", "sandbox.hang", "sandbox.deadline"];
-        if !self.loads.loading(id) || !COMMANDS.contains(&method) {
-            return None;
-        }
-        let queued = matches!(self.loads.devices.get(&id), Some(Load::Queued));
-        let test = self.loads.tests.entry(id).or_default();
-        let answer = match method {
-            "sandbox.hold" => {
-                test.held = true;
-                Ok(())
-            }
-            "sandbox.release" => {
-                test.held = false;
-                Ok(())
-            }
-            "sandbox.hang" | "sandbox.deadline" if !queued => {
-                Err(anyhow::anyhow!("{method}: the device is being made already"))
-            }
-            "sandbox.hang" => {
-                test.start.hang = data != b"0";
-                Ok(())
-            }
-            _ => test_deadline(data).map(|deadline| test.start.deadline = deadline),
-        };
-        Some(answer.map(|()| Vec::new()))
-    }
-
     /// The first device under way that no test holds: the load that
     /// [`await_loads`](Self::await_loads) waits for next. A queued device
     /// starts in [`poll_loads`](Self::poll_loads) when a load before it ends.
     fn next_load_to_wait_for(&self) -> Option<Id> {
-        self.loads
-            .devices
-            .iter()
-            .find(|(id, load)| matches!(load, Load::Starting(_)) && !self.loads.held(**id))
-            .map(|(id, _)| *id)
+        self.loads.unheld().find(|(_, load)| matches!(load, Load::Starting(_))).map(|(id, _)| id)
     }
 
     /// Start what is waiting, while there is room, and put in place what
@@ -195,7 +152,7 @@ impl Session {
         let mut failed = Vec::new();
         for (id, load) in self.loads.devices.iter_mut() {
             // One that a test holds stays a stand-in, made or not.
-            if self.loads.tests.get(id).is_some_and(|test| test.held) {
+            if self.loads.tests.get(id).is_some_and(LoadTest::held) {
                 continue;
             }
             if let Load::Starting(starting) = load
@@ -239,7 +196,7 @@ impl Session {
             let Some(device) = self.doc.project.device(id).cloned() else {
                 continue;
             };
-            if let Some(&slot) = self.engine.mirror.map.device_slots().get(&id) {
+            if let Some(&slot) = self.engine.mirror.map().device_slots().get(&id) {
                 let target = self.live_target();
                 let mut sent = Vec::new();
                 install(&device, instance, slot, &mut self.sync_ctx(None, target), &mut |msg| sent.push(msg));
@@ -249,7 +206,7 @@ impl Session {
             }
             let part = self.doc.project.find_device(id).map(|(part, _)| part);
             if let Some(part) = part {
-                self.engine.mirror.map.deliver_clips_to(part);
+                self.engine.mirror.deliver_clips_to(part);
             }
             let name = self.device_name(&device.kind);
             self.doc.emit(E::DeviceReady(DeviceReady { id, part, name }));
@@ -282,7 +239,7 @@ impl Session {
             (_, Some(Err(err))) => format!("its saved state is not base64: {err}"),
             (Some(factory), state) => {
                 let state = state.and_then(Result::ok);
-                let test = self.loads.tests.get(&id).map(|test| test.start).unwrap_or_default();
+                let test = self.loads.tests.get(&id).map(LoadTest::start).unwrap_or_default();
                 let jobs = LoadJobs { jobs: self.clock.jobs.clone(), ready: self.clock.bell.bell(Woken::LOADS) };
                 match factory.start(self.engine.handle.sample_rate as f32, MAX_BLOCK, state, test, &jobs) {
                     Some(starting) => {
@@ -309,17 +266,15 @@ impl Session {
     /// the plugin itself (its parameters, its state, its window). The wait
     /// is for the load's answer, at most [`LONGEST`]. A device that a test
     /// holds is not waited for.
-    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for a plugin load on another thread")]
     pub(super) fn await_device(&mut self, id: Id) {
-        let deadline = Instant::now() + LONGEST;
+        let deadline = Deadline::after(LONGEST);
         while self.loads.loading(id) && !self.loads.held(id) {
             if matches!(self.loads.devices.get(&id), Some(Load::Queued))
                 && let Some(why) = self.start_load(id)
             {
                 self.doc.warnings.push(why);
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() || !self.wait_for_load(id, left) {
+            if !deadline.left().is_some_and(|left| self.wait_for_load(id, left)) {
                 return;
             }
             self.poll_loads();
@@ -339,15 +294,13 @@ impl Session {
     /// not ready, if one is not. For rendering, which needs them all. The
     /// wait is for the answer of each load in turn. A device that a test
     /// holds is not waited for: it is still loading.
-    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for the plugin loads on other threads")]
     pub(crate) fn await_loads(&mut self, limit: Duration) -> Result<()> {
         self.flush();
-        let deadline = Instant::now() + limit;
+        let deadline = Deadline::after(limit);
         loop {
             self.poll_loads();
             let Some(id) = self.next_load_to_wait_for() else { break };
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() || !self.wait_for_load(id, left) {
+            if !deadline.left().is_some_and(|left| self.wait_for_load(id, left)) {
                 break;
             }
         }

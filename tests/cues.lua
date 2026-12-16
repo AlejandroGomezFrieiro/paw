@@ -43,7 +43,7 @@ test("cues: a clip off the timeline is kept apart, starts at 0, and is saved and
   api.clip_set(copy, "part", other.id)
   eq(#api.cue_list(other.id), 1, "moved to another part")
   api.undo_checkpoint()
-  local path = T.scratch .. "/cues.paw"
+  local path = T.scratch .. "/cues"
   api.project_save(path)
   paw.project.new()
   api.project_load(path)

@@ -90,7 +90,7 @@ test("R records from the cursor, as <Space><Space> plays from it", function()
   T.after(function() api.engine_restart({}) end)
   T.after(function() paw.opt.count_in = 0 end)
   paw.opt.count_in = 0
-  paw.project.save(T.scratch .. "/rfromcursor.json")
+  paw.project.save(T.scratch .. "/rfromcursor")
   local gtr = paw.add_part({ name = "Guitar" })
   paw.cursor.set_part(gtr)
   keys("Isignal 1<CR>")
@@ -606,7 +606,7 @@ test("MIDI overdub: with midi_record merge a take joins the clip under it, in on
     paw.opt.midi_record, paw.opt.count_in = was[1], was[2]
   end)
   paw.opt.count_in = 0
-  paw.project.save(T.scratch .. "/overdub.json")
+  paw.project.save(T.scratch .. "/overdub")
   local t = paw.add_part({ name = "Keys" })
   paw.cursor.set_part(t)
   keys("aSynth<CR>")

@@ -890,6 +890,37 @@ local function write_file(path, data)
   file:close()
 end
 
+--- The text of each file under the folder `dir`, in the order of their
+--- paths: what a save wrote in a project folder, for a test that looks
+--- for a field in it.
+local function folder_text(dir)
+  local out = {}
+  local function walk(at)
+    local entries = paw.api.read_dir(at)
+    table.sort(entries, function(a, b) return a.name < b.name end)
+    for _, e in ipairs(entries) do
+      local path = at .. "/" .. e.name
+      if e.is_dir then
+        walk(path)
+      else
+        out[#out + 1] = read_file(path) or ""
+      end
+    end
+  end
+  walk(dir)
+  return table.concat(out, "\n")
+end
+
+--- Write the project now to `path` as a JSON copy, as a safety copy holds
+--- it, for a test that changes its text and opens it with
+--- `paw.api.project_recover`. An edit not yet in an undo step becomes one.
+--- Gives `path`.
+local function json_copy(path)
+  paw.api.undo_checkpoint()
+  write_file(path, paw.api.project_file_text({ version = 1, project = paw.api.undo_project() }))
+  return path
+end
+
 -- Helpers of the modal editing tests ------------------------------------------
 
 --- A part with a synth and three clips of four beats, a note on every beat.
@@ -1171,6 +1202,8 @@ local T = {
   steady_wav = steady_wav,
   samples = samples,
   write_file = write_file,
+  json_copy = json_copy,
+  folder_text = folder_text,
   frequency = frequency,
   channel_peaks = channel_peaks,
   three_clips = three_clips,

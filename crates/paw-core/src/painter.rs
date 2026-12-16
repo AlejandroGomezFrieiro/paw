@@ -8,7 +8,7 @@
 //! that it cannot draw yet: then Lua draws the whole window.
 
 mod body;
-mod canvas;
+pub(crate) mod canvas;
 mod clip;
 mod clip_lanes;
 mod folds;
@@ -42,7 +42,8 @@ use thiserror::Error;
 use crate::model::{Id, Part, Project};
 use crate::model::graph::{Role, Routes};
 use crate::session::Session;
-use crate::view_state::{WindowId, group_of};
+use crate::closing::Closing;
+use crate::view_state::{SeatId, WindowId, group_of};
 
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
@@ -247,8 +248,9 @@ fn one(text: &str) -> Result<char, Decline> {
     }
 }
 
-/// The eight blocks of `text`, one character each.
-fn eighths(text: &str) -> Result<Vec<String>, Decline> {
+/// The eight blocks of `text`, one character each: one for each eighth
+/// of a cell.
+pub(super) fn eighths(text: &str) -> Result<Vec<String>, Decline> {
     let blocks: Vec<String> = text.chars().map(String::from).collect();
     if blocks.len() == 8 { Ok(blocks) } else { Err(Decline::NoLook) }
 }
@@ -397,6 +399,14 @@ pub(crate) struct RowPainter {
     pub bodies_drawn: u64,
     /// How many rows of windows it gave, from the kept rows or drawn.
     pub rows_given: u64,
+}
+
+impl Closing for RowPainter {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.kept.retain(|place, _| place.window != window);
+        self.bodies.retain(|place, _| place.window != window);
+        self.lua.forget_window(seat, window);
+    }
 }
 
 impl RowPainter {

@@ -241,14 +241,13 @@ impl Io {
     /// other processes that still run. A piped process that answered and
     /// waits for more input is not waited for.
     pub(crate) fn awaited(&mut self) -> usize {
-        let pipes = self
-            .pipes
-            .values()
-            .filter(|pipe| {
-                let output = pipe.output.lock().unwrap();
-                output.unnamed() || (!output.closed && (output.asked || !pipe.written || pipe.input.is_none()))
-            })
-            .count();
+        self.count_running(|pipe, output| output.unnamed() || (!output.closed && (output.asked || !pipe.written || pipe.input.is_none())))
+    }
+
+    /// The piped processes that `counts`, and the processes started
+    /// without pipes that still run.
+    fn count_running(&mut self, counts: impl Fn(&Pipe, &Output) -> bool) -> usize {
+        let pipes = self.pipes.values().filter(|pipe| counts(pipe, &pipe.output.lock().unwrap())).count();
         pipes + self.running_unpiped()
     }
 
@@ -272,15 +271,7 @@ impl Io {
     /// has not named yet, and the other processes that still run (a
     /// download that writes to a file).
     pub(crate) fn working(&mut self) -> usize {
-        let open_pipes = self
-            .pipes
-            .values()
-            .filter(|pipe| {
-                let output = pipe.output.lock().unwrap();
-                !output.closed || output.unnamed()
-            })
-            .count();
-        open_pipes + self.running_unpiped()
+        self.count_running(|_, output| !output.closed || output.unnamed())
     }
 
     /// Up to `max` bytes a piped process has written: empty when nothing is

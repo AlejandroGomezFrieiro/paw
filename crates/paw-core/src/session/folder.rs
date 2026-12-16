@@ -89,7 +89,7 @@ pub(crate) use commit::{Committed, commit, files_to_save, is_on_disk, unused_pla
 pub(crate) use kinds::*;
 pub(crate) use layout::{Layout, PartCache, SaveFolder, chain_file_bytes, layout, layout_cached};
 pub use names::Home;
-pub(crate) use names::{file_name, tidy};
+pub(crate) use names::{dir_of, file_name, tidy};
 pub(super) use nests::read_nested;
 pub use read::{Read, read_from};
 pub(crate) use read::{OutsidePart, read, read_chain_file, read_part_folder, read_with};

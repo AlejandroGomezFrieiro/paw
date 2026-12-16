@@ -108,7 +108,7 @@ test("sections: stored in the project, through undo, save and load", function()
   paw.flush()
   eq(names(S), "Intro@0 Verse 1@8 Chorus@16", "redone")
   T.fails(function() S.add("Again", 8) end, "starts there already", "two sections at a beat")
-  local path = T.scratch .. "/sections.json"
+  local path = T.scratch .. "/sections"
   paw.project.save(path)
   paw.project.new()
   paw.flush()

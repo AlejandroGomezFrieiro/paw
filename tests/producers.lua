@@ -177,7 +177,7 @@ test("opening a project with a stale derived take starts no job, and the take pl
   derive(melody, lyrics)
   api.clip_set_notes(lyrics.id, { { pitch = 65, start = 0, length = 1 } })
   eq(paw.takes.freshness(melody), "stale", "stale before the save")
-  local path = T.scratch .. "/stale-derived.paw"
+  local path = T.scratch .. "/stale-derived"
   api.project_save(path)
   local before = runs
   T.fresh()

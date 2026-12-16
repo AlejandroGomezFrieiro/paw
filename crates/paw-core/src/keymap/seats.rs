@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding, HeadScopes, RowAt, BindingId, Bindings, Done, Edit, Grammar, Mode, Operator, RegisterCommand, Registers, Target};
 use crate::session::{LastPaste, RippleMode};
+use crate::closing::Closing;
 use crate::view_state::{SeatId, WindowId};
 
 /// What Lua alone knows of the focused view of a seat, when the kernel
@@ -383,10 +384,12 @@ impl Seats {
             None => self.pasted.remove(&seat),
         };
     }
+}
 
-    /// Forget what a seat that closed typed, what Lua said of it, its
-    /// window, its registers and its last paste.
-    pub(crate) fn close(&mut self, seat: SeatId) {
+impl Closing for Seats {
+    /// Forget what the seat typed, what Lua said of it, its window, its
+    /// registers and its last paste.
+    fn close_seat(&mut self, seat: SeatId) {
         self.pasted.remove(&seat);
         self.native.remove(&seat);
         self.windows.remove(&seat);

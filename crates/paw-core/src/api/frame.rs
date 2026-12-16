@@ -1,66 +1,26 @@
 //! `paw.api`: the frame. The kernel lays the windows of the screen out
 //! (`paw_scene::layout`) and puts them together (`crate::compose`).
 
-use std::borrow::Cow;
-
-use mlua::{FromLua, Function, Lua, Value as LuaValue};
+use mlua::Lua;
 use paw_scene::layout::{self, LayoutNode, Placement, ScreenLayout};
-use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 use crate::compose::{Composed, Frame, FrameGlyphs, FrameViews, FrameWindow, KeptUse, Window};
 
-use super::typed::Data;
+use super::typed::{Data, lua_function};
 use super::{Entry, Shared, call_kernel};
 
-/// The function that gives the rows that the view of a window needs at a
-/// width: it takes the number of the window's node and the width
-/// (`types.FitRows`).
-pub(crate) struct FitRows(Function);
+lua_function!(
+    /// The function that gives the rows that the view of a window needs at a
+    /// width: it takes the number of the window's node and the width.
+    FitRows
+);
 
-impl FromLua for FitRows {
-    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
-        Function::from_lua(value, lua).map(Self)
-    }
-}
-
-impl JsonSchema for FitRows {
-    fn inline_schema() -> bool {
-        true
-    }
-
-    fn schema_name() -> Cow<'static, str> {
-        "FitRows".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schemars::json_schema!({ "x-teal": "FitRows" })
-    }
-}
-
-/// The function that gives the stamp of a window with a late stamp, after
-/// the windows before it are composed: it takes the number of the window
-/// in the frame, from 1 (`types.StampOf`).
-pub(crate) struct StampOf(Function);
-
-impl FromLua for StampOf {
-    fn from_lua(value: LuaValue, lua: &Lua) -> mlua::Result<Self> {
-        Function::from_lua(value, lua).map(Self)
-    }
-}
-
-impl JsonSchema for StampOf {
-    fn inline_schema() -> bool {
-        true
-    }
-
-    fn schema_name() -> Cow<'static, str> {
-        "StampOf".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schemars::json_schema!({ "x-teal": "StampOf" })
-    }
-}
+lua_function!(
+    /// The function that gives the stamp of a window with a late stamp, after
+    /// the windows before it are composed: it takes the number of the window
+    /// in the frame, from 1.
+    StampOf
+);
 
 /// The views of the screen, as the composition asks them: through
 /// `paw._kernel.render_view` and `stamp_of`.

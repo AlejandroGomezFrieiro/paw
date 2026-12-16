@@ -82,7 +82,7 @@ conflicts in those files.
 | `:Pdiff HEAD~2` | | the project folder at that revision of git with the project now |
 | `:Pdiff #7` | | undo state 7 (the numbers of the undo tree) with the project now |
 | `:Pdiff snap:name` | | a snapshot with the project now |
-| `:Pdiff other` | | another project folder with the project now, or a project in one JSON file (`other.json`) |
+| `:Pdiff other` | | another project folder with the project now, or a JSON copy of a project (`other.json`) |
 | `:Pdiff a b` | | the first with the second (any of the above, and `now` is the project now) |
 | `:Pdiff.qf …` | | the same, as a quickfix list, one entry for each change |
 | `:Psnapshot name` | `<leader>gs` | keeps the project as it is, to compare later |

@@ -3,9 +3,10 @@ id: TASK-206.6
 title: >-
   Untangle U6: small Lua helpers, one XDG reader, interop and notation copies,
   core keys of one extension
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-16T19:25:00Z'
 labels:
   - agent:builder
   - untangle
@@ -42,3 +43,9 @@ Part U6 of the untangle run. The decision log and the area lists are in .orchest
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: rt F6 F9, et F3 F4 F5 F6 F10 done; et F9 deferred (U12). ADR 0197 accepted (paw.after_turn, env().cache_dir, paw.fs.ensure_dir and write_text). Full suite 235/235 after merging main. Core keys of one extension moved out (rule 5): without the articulations extension, the pencil has no a (orchestrator agrees). Groma pages of musicops scale.lua and articulations toml.lua need a rescan after the merge.
+<!-- SECTION:NOTES:END -->

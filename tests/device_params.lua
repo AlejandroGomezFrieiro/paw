@@ -132,8 +132,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
       part.id,
       { target = "param", device = fx.id, param = "input_gain", points = { { 0, gain.min }, { 4, gain.max } } }
     )
-    local path = T.scratch .. "/ids-" .. format .. ".json"
-    paw.project.save(path)
+    local path = T.json_copy(T.scratch .. "/ids-" .. format .. ".json")
     local text = T.read_file(path)
     eq(
       text:find('"input_gain": "' .. gain.id .. '"', 1, true) ~= nil,
@@ -144,7 +143,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     -- project knows it by another key, which only the id ties to it.
     T.write_file(path, (text:gsub('([".])input_gain"', '%1in_level"')))
     fresh()
-    paw.project.load(path)
+    api.project_recover(path)
     local loaded = paw.parts()[1]:devices()[1]
     local p = api.device_param(loaded.id, gain.id)
     eq(p.key, "in_level", "the parameter takes the key the project knows it by")

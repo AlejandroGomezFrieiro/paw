@@ -9,9 +9,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::messages::Message;
-use paw_scene::cells::text_width;
+use paw_scene::cells::{fit, text_width};
 
-use super::status::fit_text;
 
 /// A key and what it does, on the key bar.
 pub(crate) type KeyHint = (String, String);
@@ -123,7 +122,7 @@ impl CommandRow {
         let style = message.level.style();
         if self.insert && self.keybar && !self.keys.is_empty() {
             let share = w * 2 / 5;
-            let shown = if text_width(first) > share { fit_text(first, share, &self.ellipsis) } else { first.to_owned() };
+            let shown = if text_width(first) > share { fit(first, share, &self.ellipsis) } else { first.to_owned() };
             let used = text_width(&shown);
             row.text(w - used - 1, &shown, style);
             draw_keys(row, 1, &self.keys, w - used - 4, &self.dot);
@@ -135,7 +134,7 @@ impl CommandRow {
             String::new()
         };
         let room = (w - text_width(&more) - 1).max(10);
-        let text = if text_width(first) > room { fit_text(first, room, &self.ellipsis) } else { first.to_owned() };
+        let text = if text_width(first) > room { fit(first, room, &self.ellipsis) } else { first.to_owned() };
         let used = row.text(0, &text, style);
         if !more.is_empty() {
             row.text(used, &more, "Dim");
@@ -166,11 +165,11 @@ mod tests {
 
     impl Row for Text {
         fn width(&self) -> i32 {
-            i32::try_from(self.cells.len()).unwrap_or(i32::MAX)
+            crate::cast::column(self.cells.len())
         }
 
         fn text(&mut self, x: i32, text: &str, style: &str) -> i32 {
-            for (at, ch) in (usize::try_from(x).unwrap_or(0)..).zip(text.chars()) {
+            for (at, ch) in (crate::cast::count(x)..).zip(text.chars()) {
                 if let Some(cell) = self.cells.get_mut(at) {
                     *cell = ch;
                     self.styles[at] = style.to_owned();

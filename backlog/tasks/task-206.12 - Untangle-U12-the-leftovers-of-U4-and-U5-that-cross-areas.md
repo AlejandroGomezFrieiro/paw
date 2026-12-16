@@ -4,7 +4,7 @@ title: 'Untangle U12: the leftovers of U4 and U5 that cross areas'
 status: To Do
 assignee: []
 created_date: '2026-12-16T16:24:00Z'
-updated_date: '2026-12-16T16:24:00Z'
+updated_date: '2026-12-16T19:25:00Z'
 labels:
   - agent:builder
   - untangle
@@ -42,3 +42,13 @@ Wave 2 part of the untangle run, after U4 (206.4) and U5 (206.5) merge. The repo
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From U2 (206.2): (9) the commands of MidiInputs and MidiOutputs return Result, and paw-core warns on an error (session/midi_in/ports.rs, session/midi_out.rs). (10) EngineHandle::midi_output() returns a queue type that carries the wake of the output thread, so the process-wide OnceLock of the wake goes (ADR 0195).
+
+From U7 (206.7): (11) end_text and its copies in paw-core (H17 of area-crates.md). (12) The three debt lines of chain-syntax that are not casts: match_same_arms, too_many_lines, redundant_clone.
+
+From U6 (206.6): (13) a lint that refuses a new os.getenv('XDG_*') read in runtime/ and extensions/ (the Guard of ADR 0197). (14) area-ext-tests.md F9 second half: no rule both in notation gui.lua and tui.lua.
+<!-- SECTION:NOTES:END -->

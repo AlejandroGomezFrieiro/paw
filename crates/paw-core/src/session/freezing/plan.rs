@@ -92,7 +92,7 @@ impl Plan {
             opts: RenderOpts { freeze: Some(part), start: 0.0, tail, bits: 32, master: false, ..RenderOpts::default() },
             start: 0.0,
             length: map.beat(map.seconds(end) + tail),
-            name: format!("{}-frozen", file_word(&t.name)),
+            name: format!("{}-frozen", crate::session::folder::file_name(&t.name)),
             params,
         })
     }
@@ -132,7 +132,7 @@ impl Plan {
             },
             start: clip.start,
             length: place(tail_end) - clip.start,
-            name: file_word(&name),
+            name: crate::session::folder::file_name(&name),
             params,
         })
     }
@@ -169,9 +169,4 @@ pub(in crate::session) fn compare(project: &Project, registry: &Registry, row: I
     let now = Plan::of(project, registry, replaces, row, &through, tail).and_then(|plan| plan.stamps(project, registry, &plan.opts.through)).ok();
     let changed = key.as_ref().zip(now.as_ref()).map(|(key, now)| key.changed(now)).unwrap_or_default();
     FreezeState { file: None, path: through, key, now, changed }
-}
-
-/// A name in a file name: letters, digits, `-` and `_`; `_` for the rest.
-fn file_word(name: &str) -> String {
-    name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
 }

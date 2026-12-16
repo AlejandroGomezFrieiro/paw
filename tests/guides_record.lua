@@ -26,7 +26,7 @@ local function studio(name)
     paw.transport.metronome = false
   end)
   paw.project.tempo = 120
-  paw.project.save(T.scratch .. "/" .. name .. ".json")
+  paw.project.save(T.scratch .. "/" .. name)
 end
 
 --- The bottom lines of the terminal screen.
@@ -71,7 +71,7 @@ test("guide: record a guitar or a bass through an audio interface", function()
   eq(#clips, 1, "the take is a clip on the part")
   eq(clips[1].kind, "audio", "of audio")
   eq(file_exists(clips[1]:get().file), true, "in a file")
-  eq(clips[1]:get().file:find(T.scratch .. "/media/", 1, true) == 1, true, "in media next to the project")
+  eq(clips[1]:get().file:find(T.scratch .. "/guitar/media/", 1, true) == 1, true, "in the media folder of the project")
 end)
 
 test("guide: record vocals with a count-in and a click", function()

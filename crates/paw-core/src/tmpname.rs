@@ -20,7 +20,7 @@ fn make_in(folder: &Path, count: u64) -> std::io::Result<PathBuf> {
     let mut taken = std::io::Error::other("every name is taken");
     for attempt in 0..TMPNAME_TRIES {
         let path = folder.join(format!("paw-{pid}-{count}-{attempt}"));
-        match crate::fs_api::create_exclusive(&path) {
+        match crate::api::fs::create_exclusive(&path) {
             Ok(()) => return Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => taken = e,
             Err(e) => return Err(e),

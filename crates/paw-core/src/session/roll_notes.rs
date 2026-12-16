@@ -19,6 +19,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Session;
+use super::clips::clip_of;
 use crate::document::ClipChange;
 use crate::document::notes::NotesEdit;
 use super::paste::{LastPaste, PastedOn, pieces_span};
@@ -607,7 +608,7 @@ impl Session {
     fn clip_length(&self, clip: Id, lengths: &HashMap<Id, f64>) -> Result<f64> {
         match lengths.get(&clip) {
             Some(length) => Ok(*length),
-            None => Ok(self.doc.project.clip(clip).with_context(|| format!("no clip {clip}"))?.length),
+            None => Ok(clip_of(&self.doc.project, clip)?.length),
         }
     }
 
@@ -627,7 +628,7 @@ impl Session {
             })
             .map(|(place, _)| place)
             .collect();
-        let length = self.doc.project.clip(clip.clip).with_context(|| format!("no clip {}", clip.clip))?.length;
+        let length = clip_of(&self.doc.project, clip.clip)?.length;
         if finish > length + EPS {
             self.doc.clip_set(clip.clip, ClipChange::Length(grown(finish, step)))?;
         }

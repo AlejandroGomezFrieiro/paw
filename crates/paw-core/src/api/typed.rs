@@ -238,6 +238,37 @@ macro_rules! hand_record {
 }
 pub(crate) use hand_record;
 
+/// `lua_function!(/// what it does, FitRows)`: a function of Lua that a
+/// function of `paw.api` takes, with the Teal function type of the same
+/// name (`types.FitRows`).
+macro_rules! lua_function {
+    ($(#[doc = $doc:literal])+ $name:ident) => {
+        $(#[doc = $doc])+
+        pub(crate) struct $name(mlua::Function);
+
+        impl mlua::FromLua for $name {
+            fn from_lua(value: mlua::Value, lua: &mlua::Lua) -> mlua::Result<Self> {
+                <mlua::Function as mlua::FromLua>::from_lua(value, lua).map(Self)
+            }
+        }
+
+        impl schemars::JsonSchema for $name {
+            fn inline_schema() -> bool {
+                true
+            }
+
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "x-teal": stringify!($name) })
+            }
+        }
+    };
+}
+pub(crate) use lua_function;
+
 /// `hand_value!(Screen, "ProjectScreen")`: a JSON value that paw keeps for
 /// Lua and does not read, with the Teal record that runtime/lua/paw/types.tl
 /// writes by hand (`types.ProjectScreen`).

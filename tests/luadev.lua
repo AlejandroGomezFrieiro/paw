@@ -196,7 +196,7 @@ test("a Lua device's parameters automate, are learnt and are saved", function()
   near(api.device_get(fx.id).params.gain, 12, 1e-6, "the controller moves it")
   paw.learn.clear()
 
-  local path = T.scratch .. "/luadev-saved.json"
+  local path = T.scratch .. "/luadev-saved"
   fx:set("gain", -9)
   paw.project.save(path)
   paw.project.load(path)

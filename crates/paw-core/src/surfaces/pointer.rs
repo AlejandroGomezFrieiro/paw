@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::closing::Closing;
 use crate::view_state::SeatId;
 
 use super::{Acted, SurfaceKey, Surfaces};
@@ -115,9 +116,8 @@ impl Surfaces {
     }
 }
 
-impl Pointers {
-    /// A seat that closed takes its pointer away.
-    pub(super) fn close_seat(&mut self, seat: SeatId) {
+impl Closing for Pointers {
+    fn close_seat(&mut self, seat: SeatId) {
         self.held.remove(&seat);
         self.hovered.remove(&seat);
     }
