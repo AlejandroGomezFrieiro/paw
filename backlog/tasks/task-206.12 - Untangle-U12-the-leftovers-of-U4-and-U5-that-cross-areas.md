@@ -1,10 +1,10 @@
 ---
 id: TASK-206.12
 title: 'Untangle U12: the leftovers of U4 and U5 that cross areas'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T16:24:00Z'
-updated_date: '2026-12-16T20:26:00Z'
+updated_date: '2026-12-16T22:43:00Z'
 labels:
   - agent:builder
   - untangle
