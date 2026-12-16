@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T14:05:00Z'
+updated_date: '2026-12-16T15:05:00Z'
 labels:
   - agent:builder
   - untangle
@@ -43,3 +43,9 @@ Part U1 of the untangle run. The decision log and the area lists are in .orchest
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed 2026-12-16: Runs<T, RUN> is the one copy-on-write list (Clips alias, Notes wrapper without DerefMut); one beat tolerance paw_types::tempo::EPS plus NEAR for text beats; two bugs fixed with tests (tempo_set/remove tolerance mismatch; the mcp meter dropped signature changes past 31). No contract change. The bars.rs copy in paw-core goes to U5. Flake check and merge queued after 227.1.
+<!-- SECTION:NOTES:END -->

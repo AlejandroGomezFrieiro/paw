@@ -4,7 +4,7 @@ title: Send MIDI clock and song position to a MIDI port
 status: In Progress
 assignee: []
 created_date: '2026-11-23T07:11:00Z'
-updated_date: '2026-12-16T13:31:00Z'
+updated_date: '2026-12-16T14:22:00Z'
 labels:
   - parity
   - size-M
@@ -65,4 +65,6 @@ ordinal: 551000
 Owner 2026-12-15: before the API lock (m-27).
 
 PO 2026-12-16 (m-27, last): core, audio thread. Not at the same time as 239 or 238 (paw-engine).
+
+Reviewed: ADR 0192 accepted (a jump while playing sends Stop, SPP, Continue: a receiver ignores SPP while it runs). Architecture 06 and 08 applied. Flake check and merge running.
 <!-- SECTION:NOTES:END -->
