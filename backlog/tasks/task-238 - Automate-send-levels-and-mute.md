@@ -1,10 +1,10 @@
 ---
 id: TASK-238
 title: Automate send levels and mute
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T07:35:00Z'
 labels:
   - parity
   - size-M
