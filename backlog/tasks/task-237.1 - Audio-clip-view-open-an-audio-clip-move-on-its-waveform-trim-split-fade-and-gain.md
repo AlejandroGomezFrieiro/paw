@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T02:02:00Z'
 labels:
   - parity
   - size-M
@@ -67,4 +67,8 @@ Owner 2026-12-15: before the API lock (m-27).
 Start with a design that fits the clip view and the kernel painter.
 
 PO 2026-12-16 (m-27, first in order): core. Step 1 is the design; the builder reports it before the code and plans the rest in one branch. Start after 95.3 merges, or the design alone while 95.3 runs. 237.2 and 237.3 stay out of m-27.
+
+Design step started (no code until 95.3 lands).
+
+Design done (branch task-237.1, design doc in backlog/docs/designs; report .orchestrator/reports/TASK-237.1-design.md). Proposed ADR 0185: a kernel view 'audioclip' by the model of the roll; peaks from Session::playing_peaks; steps 1 open and see, 2 edit, 2b range, 3 hits and cost, 4 pixels. Build waits for 95.3 and for the owner's answers (shared time cursor, ] [, q, the gain parts, pixels in m-27). Ticket text: :clip.gain does not exist (the design adds it); Enter is clip.edit.
 <!-- SECTION:NOTES:END -->
