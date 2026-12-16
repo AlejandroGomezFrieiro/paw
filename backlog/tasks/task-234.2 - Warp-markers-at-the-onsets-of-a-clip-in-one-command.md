@@ -4,12 +4,13 @@ title: Warp markers at the onsets of a clip, in one command
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-S
   - media
   - ux
+  - agent:worker
 milestone: m-27
 dependencies:
   - TASK-234.1
@@ -53,4 +54,6 @@ ordinal: 559000
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, after 234.1): core, extends :clip.warp. Worker: it follows the pattern of :clip.warp and the adjust panel.
 <!-- SECTION:NOTES:END -->

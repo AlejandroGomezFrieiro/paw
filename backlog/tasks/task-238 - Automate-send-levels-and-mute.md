@@ -4,15 +4,15 @@ title: Automate send levels and mute
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:14:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-M
   - automation
-  - blocked-by-plan
+  - agent:builder
 milestone: m-27
 dependencies:
-  - TASK-315
+  - TASK-235
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 priority: medium
@@ -45,6 +45,7 @@ ordinal: 563000
 - [ ] #3 Rust test: a mute lane mutes the track from its point and unmutes at the next point, at the frame
 - [ ] #4 Test: a project with the new lanes saves, loads and saves the same bytes
 - [ ] #5 docs/reference/automation.md, curve-editor.md and limits.md say it; Vale reports 0 alerts
+- [ ] #6 After 235: a ripple moves the points of a send level lane and of a mute lane as it moves the other lanes (one test with real keys)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -65,4 +66,6 @@ ordinal: 563000
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Automation becomes lanes of kind curve that feed a node parameter (ADR 0027); a send is a node. Rewrite the criteria for curve lanes on a send node when CV starts. architecture-plan.md V2.14. Unblocked by: CV.
 
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, fourth): core, saved type and engine. Depends on 235 (same lane files). Send level first, then mute, in one branch.
 <!-- SECTION:NOTES:END -->

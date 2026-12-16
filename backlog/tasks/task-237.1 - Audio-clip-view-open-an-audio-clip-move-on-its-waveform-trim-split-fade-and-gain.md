@@ -6,20 +6,20 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-M
   - media
   - views
   - ux
-  - blocked-by-plan
+  - agent:builder
 milestone: m-27
 dependencies: []
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 parent_task_id: TASK-237
-priority: medium
+priority: high
 ordinal: 562000
 ---
 
@@ -42,6 +42,7 @@ ordinal: 562000
 - [ ] #3 :lua =paw.keyrule.broken() lists nothing new
 - [ ] #4 bench/ has an entry: the time of a key in the view on a clip of 10 minutes, with the spread (no speed assertion in a test)
 - [ ] #5 Test with real keys: S at the cursor splits the clip (as in the arrange view), \fi fades in to the cursor, + raises the gain of the part, and u undoes each in one step
+- [ ] #6 Design first, on the ticket before code: which surface draws the waveform (kernel scene, not a second Lua view), where the peaks come from (the cached summary, never a decode on the kernel thread), and the cost bound of a key. A new contract gets a proposed ADR
 <!-- AC:END -->
 
 ## Definition of Done
@@ -64,4 +65,6 @@ PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): The audio clip view i
 Owner 2026-12-15: before the API lock (m-27).
 
 Start with a design that fits the clip view and the kernel painter.
+
+PO 2026-12-16 (m-27, first in order): core. Step 1 is the design; the builder reports it before the code and plans the rest in one branch. Start after 95.3 merges, or the design alone while 95.3 runs. 237.2 and 237.3 stay out of m-27.
 <!-- SECTION:NOTES:END -->

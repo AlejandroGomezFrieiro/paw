@@ -1,10 +1,10 @@
 ---
 id: TASK-95.3
 title: 'paw-model 3: split model.rs and make the crate paw-model; it builds for wasm32'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:03:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-16T01:43:00Z'
 labels:
   - agent:builder
 milestone: m-22

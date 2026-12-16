@@ -4,6 +4,7 @@ title: Enter on a clip opens the piano roll in under 20 M instructions (the rest
 status: To Do
 assignee: []
 created_date: '2026-12-15T22:54:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - agent:builder
   - performance
@@ -38,3 +39,9 @@ The first pass cut Enter on a clip from 31.2 M to 25.2 M instructions (release k
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-12-16: stays after the API lock (m-25 speed). Its deps 843, 844 and 845 are in m-18: move them to m-25 when this starts.
+<!-- SECTION:NOTES:END -->

@@ -4,12 +4,12 @@ title: Ripple edits move automation, markers and tempo with the clips
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-M
   - editing
-  - blocked-by-plan
+  - agent:builder
 milestone: m-27
 dependencies:
   - TASK-315
@@ -70,4 +70,6 @@ What is missing: `A.ripple` moves clips only. docs/reference/limits.md: "`d`, `m
 PO 2026-11-23 (cleanup for plan V2, architecture-plan.md): Wait for CV (curve lanes). After LA and CV, automation is a lane of kind curve, so a ripple moves every lane of a part in one rule; the automation part of this ticket would be built twice now. The markers, tempo and ripple-of-all parts can go with it then. ADR 0026, 0027. Unblocked by: CV.
 
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, third): core, in the model. Do before 238: both change lane code in paw-core. Plan in the ticket: automation and the event first, then the mode all and the key, in one branch.
 <!-- SECTION:NOTES:END -->

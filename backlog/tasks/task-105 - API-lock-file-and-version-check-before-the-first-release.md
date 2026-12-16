@@ -4,7 +4,7 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-12-15T06:53:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - extensions
   - release
@@ -13,6 +13,14 @@ labels:
 milestone: m-24
 dependencies:
   - TASK-132
+  - TASK-237.1
+  - TASK-234.2
+  - TASK-235
+  - TASK-238
+  - TASK-239
+  - TASK-236
+  - TASK-227.1
+  - TASK-232.1
 priority: low
 ordinal: 626000
 ---
@@ -66,4 +74,6 @@ Before the lock: decide the status of paw.dsp, paw.lsp.*, paw.util, paw.xml, paw
 Milestone moved from m-10 to m-24: the title says the lock file is needed before the first release, so it gates the release. The owner can move it to m-18 if the lock may wait.
 
 12-15 PO: runs after TASK-95.3 (m-22) and before TASK-42. Size S.
+
+PO 2026-12-16: the API lock comes after m-27 (owner 2026-12-15). Dependencies added: the tickets of m-27 may add paw.* functions, options and lane targets, and the lock must see them.
 <!-- SECTION:NOTES:END -->

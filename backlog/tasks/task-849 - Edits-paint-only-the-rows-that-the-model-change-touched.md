@@ -4,11 +4,13 @@ title: Edits paint only the rows that the model change touched
 status: To Do
 assignee: []
 created_date: '2026-12-16T00:24:00Z'
+updated_date: '2026-12-16T01:46:00Z'
 labels:
   - agent:builder
   - performance
 milestone: m-25
-dependencies: []
+dependencies:
+  - TASK-847
 priority: medium
 ordinal: 1104000
 ---
