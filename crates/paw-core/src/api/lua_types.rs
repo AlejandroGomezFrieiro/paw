@@ -250,3 +250,31 @@ pub(crate) fn millis(ms: f64) -> Duration {
 pub(crate) fn as_ms(d: Duration) -> f64 {
     d.as_nanos() as f64 / 1e6
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_huge_time_or_cell_is_kept_in_range() {
+        assert_eq!(millis(1e300), Duration::from_secs(3_155_760_000), "a century");
+        assert_eq!(millis(f64::NAN), Duration::ZERO);
+        assert_eq!(millis(-5.0), Duration::ZERO);
+        assert_eq!(millis(1500.0), Duration::from_millis(1500));
+        assert_eq!(cell(1e300), i32::MAX / 4);
+        assert_eq!(cell(-1e300), -(i32::MAX / 4));
+        assert_eq!(cell(f64::NAN), 0);
+        assert_eq!(cell(2.7), 2);
+    }
+
+    #[test]
+    fn whole_milliseconds_stay_whole_both_ways() {
+        // A throttle of 50 ms checks `now - last < 50` at 32451 and 32501 ms:
+        // both must be exact, or the second note is not heard.
+        for ms in [300u64, 1001, 32_451, 32_501] {
+            assert_eq!(millis(ms as f64), Duration::from_millis(ms), "{ms} ms to a duration");
+            assert_eq!(as_ms(Duration::from_millis(ms)), ms as f64, "{ms} ms from a duration");
+        }
+        assert_eq!(as_ms(Duration::from_millis(32_501)) - as_ms(Duration::from_millis(32_451)), 50.0);
+    }
+}
