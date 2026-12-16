@@ -1,10 +1,10 @@
 ---
 id: TASK-234.1
 title: paw-measure finds onsets and a tempo in a sound
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T03:51:00Z'
 labels:
   - parity
   - size-M
