@@ -4,7 +4,7 @@ title: 'Untangle U12: the leftovers of U4 and U5 that cross areas'
 status: To Do
 assignee: []
 created_date: '2026-12-16T16:24:00Z'
-updated_date: '2026-12-16T19:25:00Z'
+updated_date: '2026-12-16T20:26:00Z'
 labels:
   - agent:builder
   - untangle
@@ -51,4 +51,6 @@ From U2 (206.2): (9) the commands of MidiInputs and MidiOutputs return Result, a
 From U7 (206.7): (11) end_text and its copies in paw-core (H17 of area-crates.md). (12) The three debt lines of chain-syntax that are not casts: match_same_arms, too_many_lines, redundant_clone.
 
 From U6 (206.6): (13) a lint that refuses a new os.getenv('XDG_*') read in runtime/ and extensions/ (the Guard of ADR 0197). (14) area-ext-tests.md F9 second half: no rule both in notation gui.lua and tui.lua.
+
+From U3 (206.3): (15) H4 of area-crates.md: typed keys for the answers of mcp.lua (the silent zeros of f() and s() in paw-mcp format.rs); each answer needs a schema.
 <!-- SECTION:NOTES:END -->
