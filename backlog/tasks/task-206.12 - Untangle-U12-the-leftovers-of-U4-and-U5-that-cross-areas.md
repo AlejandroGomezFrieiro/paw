@@ -4,7 +4,7 @@ title: 'Untangle U12: the leftovers of U4 and U5 that cross areas'
 status: To Do
 assignee: []
 created_date: '2026-12-16T16:24:00Z'
-updated_date: '2026-12-16T17:56:00Z'
+updated_date: '2026-12-16T18:12:00Z'
 labels:
   - agent:builder
   - untangle
@@ -47,4 +47,6 @@ Wave 2 part of the untangle run, after U4 (206.4) and U5 (206.5) merge. The repo
 
 <!-- SECTION:NOTES:BEGIN -->
 From U2 (206.2): (9) the commands of MidiInputs and MidiOutputs return Result, and paw-core warns on an error (session/midi_in/ports.rs, session/midi_out.rs). (10) EngineHandle::midi_output() returns a queue type that carries the wake of the output thread, so the process-wide OnceLock of the wake goes (ADR 0195).
+
+From U7 (206.7): (11) end_text and its copies in paw-core (H17 of area-crates.md). (12) The three debt lines of chain-syntax that are not casts: match_same_arms, too_many_lines, redundant_clone.
 <!-- SECTION:NOTES:END -->
