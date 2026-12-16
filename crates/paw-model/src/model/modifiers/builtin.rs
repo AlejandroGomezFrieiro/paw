@@ -94,6 +94,12 @@ impl BuiltinKind {
         self.fields()[0].name
     }
 
+    /// The built-in kind of the name `word`, or `None` for the name of
+    /// an extension kind.
+    pub fn named(word: &str) -> Option<Self> {
+        <Self as strum::VariantArray>::VARIANTS.iter().copied().find(|kind| kind.word() == word)
+    }
+
     pub fn kind(self) -> ModKind {
         self.word().parse().expect("a built-in kind has a valid name")
     }
