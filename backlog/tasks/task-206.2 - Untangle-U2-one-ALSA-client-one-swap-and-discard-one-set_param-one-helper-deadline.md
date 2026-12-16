@@ -3,10 +3,10 @@ id: TASK-206.2
 title: >-
   Untangle U2: one ALSA client, one swap-and-discard, one set_param, one helper
   deadline
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
-updated_date: '2026-12-16T17:56:00Z'
+updated_date: '2026-12-16T19:57:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,9 +27,9 @@ Part U2 of the untangle run. The decision log and the area lists are in .orchest
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
-- [ ] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
-- [ ] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it; each Groma duplicate of the part is fixed or given a reason
+- [x] #2 The full checks of the merge pass (suite, Rust tests, flake check); paw-gui is not changed (say if its build breaks)
+- [x] #3 The docs and architecture lines that name a moved file or a changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -50,4 +50,6 @@ Part U2 of the untangle run. The decision log and the area lists are in .orchest
 Starts after TASK-227.1 merges: both change the ALSA client of paw-engine (midi_out.rs).
 
 Reviewed: F4 F5 F6 F7 F13 done; ADR 0195 accepted (one non-blocking wake of a helper thread that sleeps; 0174 amended). MIDI threads wait with no timer. Render gate bit-identical. Two leftovers to U12; the flaky samples test to its own ticket. Owner: check MIDI out once on real ports.
+
+Merged (5538fa4). Flake check and full suite passed.
 <!-- SECTION:NOTES:END -->
