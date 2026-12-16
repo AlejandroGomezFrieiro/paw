@@ -9,12 +9,14 @@ use paw_engine::{
 
 use crate::common::{SR, send};
 
+/// The sample rate of the sine, the same as [`SR`]: one second of frames.
+const RATE: u16 = 48_000;
+
 /// One second of a 997 Hz sine at `peak`, on both channels.
 fn sine(peak: f32) -> Arc<AudioData> {
-    let frames: Vec<f32> = (0..SR as usize)
-        .map(|i| peak * (std::f64::consts::TAU * 997.0 * i as f64 / SR).sin() as f32)
-        .collect();
-    Arc::new(AudioData { sample_rate: SR as u32, channels: [frames.clone().into(), frames.into()] })
+    let step = std::f32::consts::TAU * 997.0 / f32::from(RATE);
+    let frames: Vec<f32> = (0..RATE).map(|i| peak * (step * f32::from(i)).sin()).collect();
+    Arc::new(AudioData { sample_rate: u32::from(RATE), channels: [frames.clone().into(), frames.into()] })
 }
 
 /// One part that plays `data` for 4 beats at 120 BPM, with its meter in `mode`.
@@ -54,7 +56,7 @@ fn db((left, right): (f32, f32)) -> [f64; 2] {
 }
 
 #[test]
-fn a_sine_at_minus_12_dbfs_reads_its_peak_rms_or_loudness_and_holds_its_peak() {
+fn each_mode_of_the_strip_meter_reads_a_sine_at_minus_12_dbfs_over_its_held_peak() {
     let rows = [(StripMeter::Peak, -12.0), (StripMeter::Rms, -15.0), (StripMeter::Lufs, -12.0)];
     for (mode, want) in rows {
         let (mut engine, handle) = engine(sine(paw_engine::db_to_gain(-12.0)), mode);
