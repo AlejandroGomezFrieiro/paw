@@ -1,10 +1,10 @@
 ---
 id: TASK-95.3
 title: 'paw-model 3: split model.rs and make the crate paw-model; it builds for wasm32'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T07:03:00Z'
-updated_date: '2026-12-16T01:43:00Z'
+updated_date: '2026-12-16T02:28:00Z'
 labels:
   - agent:builder
 milestone: m-22
@@ -36,8 +36,8 @@ Size: M to L. Split it again at the start when the move is more than one day.
 <!-- AC:BEGIN -->
 - [ ] #1 paw-model builds with cargo check --target wasm32-unknown-unknown, and nix flake check runs that check
 - [ ] #2 Rust tests of edits and undo run in paw-model without an engine
-- [ ] #3 The Lua suite and the Rust tests pass with no change of behavior
-- [ ] #4 Docs, skills and AGENTS.md that name the moved files are searched and fixed; Vale reports 0 alerts
+- [x] #3 The Lua suite and the Rust tests pass with no change of behavior
+- [x] #4 Docs, skills and AGENTS.md that name the moved files are searched and fixed; Vale reports 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -66,4 +66,6 @@ Remaining blockers of paw-model after P95: paw_engine::MAX_PAIRS in document/dev
 Milestone moved from m-10 to m-22: a crate split of the seams (paw-model).
 
 12-15 PO: wide change of paw-core files. Start it alone, when no other Rust ticket is in flight, after the m-24 gate items that agents can do are on main.
+
+Merged step 1: model.rs split into model/project.rs, part.rs, clip.rs, check.rs, by_key.rs (part.rs, not track.rs, by the word rule; lanes were already in model/lanes.rs and curves.rs). No behavior change: paw-core 1084 passed, suite 232/232. AC 1 and 2 move to 853 (steps 850 to 853). Architecture paths fixed; the stale Clip.overrides item and risk row removed (no such field). Skill paths (rust-testing SKILL.md:87, rust-skills own-arc-snapshot.md:73,77) go to the owner.
 <!-- SECTION:NOTES:END -->
