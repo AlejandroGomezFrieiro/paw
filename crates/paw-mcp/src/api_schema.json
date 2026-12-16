@@ -14973,6 +14973,14 @@
       },
       "ops": {
         "description": "The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`\nbig, which a frontend scales to the node's.",
+        "items": {
+          "items": true,
+          "type": "array"
+        },
+        "type": [
+          "array",
+          "null"
+        ],
         "x-teal": "PictureOps"
       },
       "px": {
