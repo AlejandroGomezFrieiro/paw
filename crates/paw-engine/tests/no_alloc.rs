@@ -479,6 +479,9 @@ fn the_audio_thread_never_allocates() {
     // MIDI output goes into a queue nobody reads here: once it is full,
     // what does not fit is counted and dropped.
     let _midi_out = handle.midi_output();
+    // The song's clock goes to two ports: ticks, starts, stops and jumps.
+    let clock_ports = paw_engine::midi_out::ClockPorts::new(&[201, 202]).expect("two ports");
+    send(&mut handle, Msg::SetClockOut(clock_ports));
     // So does a copy of the output for a listener elsewhere; and one
     // replaced by another is let go of off the audio thread.
     let _first = handle.monitor(0.05);
@@ -604,6 +607,10 @@ fn the_audio_thread_never_allocates() {
         if round == 7 {
             send(&mut handle, Msg::Stop);
             send(&mut handle, Msg::Play);
+        }
+        if round == 3 {
+            let other = paw_engine::midi_out::ClockPorts::new(&[203]).expect("one port");
+            send(&mut handle, Msg::SetClockOut(other));
         }
         assert_eq!(run(&mut engine, 30, 512, 4), 0, "launching clips");
         handle.collect_garbage();

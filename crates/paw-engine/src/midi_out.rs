@@ -47,14 +47,81 @@ pub const CLIENT: &str = "paw out";
 pub const MIDI_OUT_CAPACITY: usize = 4096;
 
 /// A message for a port: when it is to be heard, on [`clock_ns`]; the
-/// port's [`port_key`](crate::midi::port_key); the form the route sends
-/// in; and the message, on the channel it goes out on.
+/// port's [`port_key`](crate::midi::port_key); and what goes there.
 #[derive(Clone, Copy, Debug)]
 pub struct MidiOut {
     pub at: u64,
     pub port: u32,
-    pub form: Form,
-    pub kind: EventKind,
+    pub message: Message,
+}
+
+/// What goes to a port.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Message {
+    /// What a part plays, on the channel it goes out on, in the form that
+    /// the part's route sends in.
+    Event { form: Form, kind: EventKind },
+    /// A message of the song's clock, for gear that plays in time.
+    Clock(ClockMessage),
+}
+
+/// The MIDI 1.0 system messages that keep other gear in time with the
+/// song. They have no channel and no form: each port gets the same bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockMessage {
+    /// 24 for each quarter note while the song plays (0xF8).
+    Tick,
+    /// Play from the start of the song (0xFA).
+    Start,
+    /// Play from the last song position (0xFB).
+    Continue,
+    /// Stop (0xFC).
+    Stop,
+    /// Where the song continues, in sixteenth notes from its start (0xF2):
+    /// 14 bits, up to 16383.
+    SongPosition(u16),
+}
+
+impl ClockMessage {
+    /// The bytes of the message as they leave.
+    pub fn wire(self) -> Wire {
+        match self {
+            Self::Tick => Wire::Midi1([0xF8, 0, 0], 1),
+            Self::Start => Wire::Midi1([0xFA, 0, 0], 1),
+            Self::Continue => Wire::Midi1([0xFB, 0, 0], 1),
+            Self::Stop => Wire::Midi1([0xFC, 0, 0], 1),
+            Self::SongPosition(at) => {
+                Wire::Midi1([0xF2, (at & 0x7F) as u8, ((at >> 7) & 0x7F) as u8], 3)
+            }
+        }
+    }
+}
+
+/// The most ports that get the song's clock.
+pub const MAX_CLOCK_PORTS: usize = 8;
+
+/// The ports that get the song's clock, by their
+/// [`port_key`](crate::midi::port_key): a fixed list, so that the audio
+/// thread takes it with no allocation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClockPorts {
+    keys: [u32; MAX_CLOCK_PORTS],
+    len: usize,
+}
+
+impl ClockPorts {
+    /// The ports with these keys, or `None` for more than
+    /// [`MAX_CLOCK_PORTS`].
+    pub fn new(keys: &[u32]) -> Option<Self> {
+        let mut ports = Self::default();
+        ports.keys.get_mut(..keys.len())?.copy_from_slice(keys);
+        ports.len = keys.len();
+        Some(ports)
+    }
+
+    pub fn keys(&self) -> &[u32] {
+        &self.keys[..self.len]
+    }
 }
 
 /// Nanoseconds on a clock shared by the audio thread and the sender: a
@@ -228,22 +295,24 @@ impl Router {
         let Some(route) = self.route(message.port) else {
             return;
         };
-        if message.kind == EventKind::AllNotesOff {
-            return self.release(message.port, Some(message.at), out);
-        }
+        let (form, kind) = match message.message {
+            Message::Clock(clock) => return out.output(route, clock.wire(), Some(message.at)),
+            Message::Event { kind: EventKind::AllNotesOff, .. } => {
+                return self.release(message.port, Some(message.at), out);
+            }
+            Message::Event { form, kind } => (form, kind),
+        };
         let converter = self
             .converters
-            .entry((message.port, message.form))
-            .or_insert_with(|| Converter::new(message.form, route.ump));
+            .entry((message.port, form))
+            .or_insert_with(|| Converter::new(form, route.ump));
         // The port's program changed its mind about packets: what the
         // old way left sounding is ended that way first.
         if converter.ump() != route.ump {
             converter.release(&mut |wire| out.output(route, wire, None));
-            *converter = Converter::new(message.form, route.ump);
+            *converter = Converter::new(form, route.ump);
         }
-        converter.convert(message.kind, &mut |wire| {
-            out.output(route, wire, Some(message.at))
-        });
+        converter.convert(kind, &mut |wire| out.output(route, wire, Some(message.at)));
     }
 
     /// End every note held on a port, at a time or now, with an All
@@ -456,6 +525,21 @@ mod imp {
                     ump.__bindgen_anon_1.ump = [words[0], words[1], 0, 0];
                 }
                 Wire::Ump(_) => return,
+                Wire::Midi1(bytes, _) if bytes[0] >= 0xF0 => {
+                    let (type_, data) = match bytes[0] {
+                        0xF8 => (SND_SEQ_EVENT_CLOCK, empty()),
+                        0xFA => (SND_SEQ_EVENT_START, empty()),
+                        0xFB => (SND_SEQ_EVENT_CONTINUE, empty()),
+                        0xFC => (SND_SEQ_EVENT_STOP, empty()),
+                        0xF2 => (
+                            SND_SEQ_EVENT_SONGPOS,
+                            control(0, 0, bytes[1] as i32 | (bytes[2] as i32) << 7),
+                        ),
+                        _ => return,
+                    };
+                    ev.type_ = type_ as u8;
+                    ev.data = data;
+                }
                 Wire::Midi1(bytes, _) => {
                     let ch = bytes[0] & 15;
                     let (type_, data) = match bytes[0] & 0xF0 {
@@ -672,6 +756,11 @@ mod imp {
         data
     }
 
+    fn empty() -> snd_seq_event_data_t {
+        // SAFETY: as in `note`.
+        unsafe { std::mem::zeroed() }
+    }
+
     fn control(channel: u8, param: u32, value: i32) -> snd_seq_event_data_t {
         // SAFETY: as in `note`.
         let mut data: snd_seq_event_data_t = unsafe { std::mem::zeroed() };
@@ -739,7 +828,7 @@ mod tests {
     }
 
     fn message(port: &str, form: Form, at: u64, kind: EventKind) -> MidiOut {
-        MidiOut { at, port: port_key(port), form, kind }
+        MidiOut { at, port: port_key(port), message: Message::Event { form, kind } }
     }
 
     fn on(key: u8) -> EventKind {
@@ -844,5 +933,40 @@ mod tests {
             ],
             "a stop ends what still sounds, at once"
         );
+    }
+
+    #[test]
+    fn the_clock_leaves_as_its_bytes_at_its_stamp_and_leaves_the_notes_alone() {
+        let (mut router, mut sent) = (Router::new(true, 0), Sent::default());
+        router.dests.insert(port_key("Synth: in"), (SYNTH, true));
+        router.send(message("Synth: in", Form::Auto, 1_000, on(60)), &mut sent);
+        sent.0.clear();
+        let clock = [
+            ClockMessage::SongPosition(0x3FFF),
+            ClockMessage::SongPosition(200),
+            ClockMessage::Continue,
+            ClockMessage::Tick,
+            ClockMessage::Stop,
+            ClockMessage::Start,
+        ];
+        for (at, clock) in (2_000..).zip(clock) {
+            router.send(MidiOut { at, port: port_key("Synth: in"), message: Message::Clock(clock) }, &mut sent);
+        }
+        let out: Vec<(Wire, Option<u64>)> = sent.0.iter().map(|(_, wire, at)| (*wire, *at)).collect();
+        assert_eq!(
+            out,
+            [
+                (Wire::Midi1([0xF2, 0x7F, 0x7F], 3), Some(2_000)),
+                (Wire::Midi1([0xF2, 0x48, 0x01], 3), Some(2_001)),
+                (Wire::Midi1([0xFB, 0, 0], 1), Some(2_002)),
+                (Wire::Midi1([0xF8, 0, 0], 1), Some(2_003)),
+                (Wire::Midi1([0xFC, 0, 0], 1), Some(2_004)),
+                (Wire::Midi1([0xFA, 0, 0], 1), Some(2_005)),
+            ],
+            "MIDI 1.0 bytes to a port that takes packets too, the position in two 7-bit bytes"
+        );
+        sent.0.clear();
+        router.release_all(&mut sent);
+        assert_eq!(sent.0.len(), 2, "the note still sounds after the clock's Stop, until it is ended: {:?}", sent.0);
     }
 }

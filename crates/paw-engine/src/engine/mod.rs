@@ -9,6 +9,7 @@
 mod apply;
 mod click;
 mod clock;
+mod clock_out;
 mod device_rt;
 mod graph;
 mod guarded;
@@ -52,6 +53,7 @@ pub use part::{Delay, KeyRt, MAX_DELAY, OutRt, SendRt, PartRt};
 pub(crate) use regions::mix_audio_constant;
 
 use click::{CLICK_FRAMES, Click, Count};
+use clock_out::ClockOut;
 use device_rt::DeviceRt;
 use guarded::Guarded;
 use msg::Garbage;
@@ -143,6 +145,8 @@ pub struct Engine {
     count: Option<Count>,
     /// Where parts' MIDI output goes, when something sends it on.
     midi_out: Option<Box<Producer<MidiOut>>>,
+    /// The ports that get the song's clock, through `midi_out`.
+    clock_out: ClockOut,
     /// Where a copy of the output goes, while someone listens elsewhere.
     monitor: Option<Box<Producer<f32>>>,
     /// When the block being made is heard, on [`midi_out::clock_ns`].
@@ -235,6 +239,7 @@ impl Engine {
             midi_filter: Box::default(),
             count: None,
             midi_out: None,
+            clock_out: ClockOut::default(),
             monitor: None,
             heard_ns: 0,
             launching: false,

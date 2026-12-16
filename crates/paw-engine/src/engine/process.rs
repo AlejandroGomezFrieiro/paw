@@ -9,12 +9,13 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use paw_types::TempoMap;
 
 use crate::device::ProcessCtx;
-use crate::midi_out::MidiOut;
+use crate::midi_out::{Message, MidiOut};
 use crate::record::PUNCH_EPS;
 use crate::slot::PartSlot;
 
 use super::click::{CLICK_FRAMES, Count};
 use super::clock::Clock;
+use super::clock_out::ClockBlock;
 use super::device_rt::DeviceRt;
 use super::guarded::Guarded;
 use super::msg::Garbage;
@@ -93,6 +94,7 @@ impl Engine {
             self.load_input(input, channels, done, n);
             self.capture(n, cut.start);
             self.stamp_midi_out(callback_ns, done);
+            self.send_clock(&cut);
             self.click_at = done;
             let counts = self.counts();
             let (out_l, out_r) = (&mut left[done..done + n], &mut right[done..done + n]);
@@ -209,6 +211,38 @@ impl Engine {
         }
     }
 
+    /// The song's clock for the ports that get it, as late as the block
+    /// is heard.
+    fn send_clock(&mut self, cut: &Cut) {
+        let Some(out) = self.midi_out.as_deref_mut() else {
+            return;
+        };
+        let ports = self.clock_out.ports;
+        if ports.keys().is_empty() {
+            return;
+        }
+        let block = ClockBlock {
+            clock: self
+                .map
+                .as_deref()
+                .filter(|_| self.playing)
+                .map(|map| Clock::new(map, &self.head, self.sample_rate)),
+            start: cut.start,
+            end: cut.end,
+            seeks: self.seeks,
+        };
+        let ns_per_frame = 1e9 / self.sample_rate;
+        let heard = self.heard_ns;
+        self.clock_out.block(&block, |frame, clock| {
+            let at = heard + (frame as f64 * ns_per_frame) as u64;
+            for &port in ports.keys() {
+                if out.push(MidiOut { at, port, message: Message::Clock(clock) }).is_err() {
+                    crate::event::count_dropped();
+                }
+            }
+        });
+    }
+
     /// After a block: the count-in counts it, a take notes the loop's
     /// wrap, and the play position moves on.
     fn end_block(&mut self, cut: &Cut) {
@@ -228,6 +262,7 @@ impl Engine {
         if self.playing {
             if wrap {
                 self.head.put(self.loop_start);
+                self.clock_out.wrap();
             } else {
                 self.head.advance(cut.n, cut.end);
             }
@@ -558,8 +593,7 @@ impl Engine {
             let message = MidiOut {
                 at: self.heard_ns + (ev.frame as f64 * ns_per_frame) as u64,
                 port: t.midi_out,
-                form: t.midi_out_form,
-                kind: ev.kind.on_channel(channel),
+                message: Message::Event { form: t.midi_out_form, kind: ev.kind.on_channel(channel) },
             };
             if out.push(message).is_err() {
                 crate::event::count_dropped();

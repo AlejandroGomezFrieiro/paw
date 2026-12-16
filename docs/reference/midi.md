@@ -190,6 +190,21 @@ With `mpe`:
 - Renders send nothing.
 - paw opens the ports when it opens MIDI input (with an audio device, or `engine_restart({ midi = true })`).
 
+### Clock
+
+paw sends the clock of the song to the ports in `paw.opt.clock_out`, so that a drum machine, an arpeggiator or a sequencer plays in time with the song. The option is a list of port names, as `paw.midi.outputs()` gives them, and holds up to 8 ports. It is empty by default, and the status line shows `clock out` while it holds a port.
+
+| When | What each port gets |
+| --- | --- |
+| The song plays | 24 clock ticks (0xF8) for each quarter note, each on the beat that the tempo map gives it, so the ticks follow tempo changes and ramps |
+| Play from the start of the song | Start (0xFA) |
+| Play from another place | The song position (0xF2) of the next sixteenth note, then Continue (0xFB), and the ticks start on that sixteenth |
+| Stop | Stop (0xFC) |
+| A jump or a turn of the loop while the song plays | Stop, the song position and Continue, or Stop and Start when the song goes back to its start |
+| A jump while the song is stopped | The song position |
+
+The ticks have the same time stamps as the notes on their beats, with the latency of the output and the delay of the plugins. A count-in sends no ticks, and paw sends no ticks while the song is stopped. The song position counts sixteenth notes up to 16383, which is bar 4096 in 4/4.
+
 ### Ports of paw
 
 `paw.midi.open_output("To Surge")` makes an output port of paw that other programs read from (`paw out: To Surge`), and a part that sends to `To Surge` plays them. `paw.midi.close_output` removes the port.

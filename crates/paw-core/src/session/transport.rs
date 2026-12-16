@@ -44,6 +44,11 @@ pub(crate) struct Transport {
     pub click_accent: bool,
     #[serde(skip)]
     pub click_output: u32,
+    /// The MIDI ports that get the song's clock, by name, at most
+    /// [`MAX_CLOCK_PORTS`](paw_engine::midi_out::MAX_CLOCK_PORTS). Set
+    /// from `paw.opt.clock_out`, so not saved with a project.
+    #[serde(skip)]
+    pub clock_out: Vec<String>,
 }
 
 impl Default for Transport {
@@ -63,6 +68,7 @@ impl Default for Transport {
             click_level: 0.0,
             click_accent: true,
             click_output: 0,
+            clock_out: Vec::new(),
         }
     }
 }
@@ -93,6 +99,9 @@ impl Session {
             accent: t.click_accent,
             output: t.click_output as u16,
         });
+        let keys: Vec<u32> = t.clock_out.iter().map(|name| paw_engine::midi::port_key(name)).collect();
+        let ports = paw_engine::midi_out::ClockPorts::new(&keys).unwrap_or_default();
+        self.engine.handle.send(Msg::SetClockOut(ports));
     }
 
     /// The range punching records, in beats, if punch is on and has a range.

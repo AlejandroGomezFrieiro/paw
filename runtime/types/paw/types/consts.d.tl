@@ -24,6 +24,8 @@ local record consts
   RANGE_EPS: number
 
   STREAMS: {CoreStream}
+
+  MAX_CLOCK_PORTS: integer
 end
 
 return consts
