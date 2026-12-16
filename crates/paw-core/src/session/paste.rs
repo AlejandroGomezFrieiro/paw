@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
-use super::Session;
+use super::{RippleMode, Session, Timeline};
 use super::clip_time::EPS;
 use super::cut::number;
 use crate::rows::{Lens, RowMap, WindowTime, lens, no_block, skipped_words};
@@ -27,8 +27,8 @@ pub(crate) struct PastePlace<'a> {
     pub on_master: bool,
     /// The beat of the cursor.
     pub beat: f64,
-    /// `paw.opt.ripple`: a stretch of time pushes what follows along.
-    pub ripple: bool,
+    /// `paw.opt.ripple`: what a stretch of time pushes along.
+    pub ripple: RippleMode,
     /// Where the last paste of the seat ended.
     pub last: Option<LastPaste>,
 }
@@ -236,6 +236,7 @@ impl Session {
             return Ok(false);
         }
         let length = value.get("length").and_then(Value::as_f64).unwrap_or(0.0);
+        let mut rippled = Vec::new();
         for (i, clips) in (0..).zip(rows) {
             let Some(part) = part_at(row + i) else { continue };
             let Some(lens) = place.lens(&self.doc.project, part) else {
@@ -243,14 +244,17 @@ impl Session {
                 continue;
             };
             let at = at - lens.shift;
-            if place.ripple {
+            if place.ripple.is_on() {
                 self.arrange_clear(part, (at, at), None, lens.time)?;
                 self.arrange_ripple(part, at, length)?;
+                rippled.push(part);
             } else {
                 self.arrange_clear(part, (at, at + length), None, lens.time)?;
             }
             self.paste_clips(clips.as_array().map(Vec::as_slice).unwrap_or_default(), at, part)?;
         }
+        let timeline = Timeline { nest: place.map.nest.map(NestId), time: place.map.time };
+        self.ripple_timeline(place.ripple, timeline, &rippled, at, length)?;
         Ok(true)
     }
 

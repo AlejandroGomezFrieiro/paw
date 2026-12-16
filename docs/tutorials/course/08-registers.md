@@ -20,7 +20,7 @@ The Lead part has a short hook, and the Bass part has two clips, A and B.
 
 ## If you know Vim
 
-Registers, `"0`, `"_`, `qq`…`q`, `@q`, `@@` and `@:` come from Vim. A register contains clips, parts, notes or a device instead of text. Pasted time replaces the items that were there, and `:lua paw.opt.ripple = true` moves the old items later instead.
+Registers, `"0`, `"_`, `qq`…`q`, `@q`, `@@` and `@:` come from Vim. A register contains clips, parts, notes or a device instead of text. Pasted time replaces the items that were there, and after `:ripple parts` it moves the old items later instead.
 
 ## Steps
 

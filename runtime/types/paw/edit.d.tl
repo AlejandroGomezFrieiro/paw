@@ -39,6 +39,8 @@ local record A
   copy: function(part: integer, from: number, to: number): {ClipSnapshot}
   clear: function(part: integer, from: number, to: number, only?: {integer: boolean})
   ripple: function(part: integer, from: number, by: number)
+  ripple_mode: function(): types.RippleMode
+  ripple_timeline: function(parts: {integer}, from: number, by: number, mode?: types.RippleMode): boolean
   clips: function(region: Region, only?: {integer: boolean}): {types.Clip}
   yank: function(region: Region, only?: {integer: boolean}): Yanked
   delete: function(region: Region, only?: {integer: boolean}): Yanked

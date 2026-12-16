@@ -143,7 +143,7 @@ function M.shape(): types.Native
     window = win and win.id or text_window or rows and rows.id or M.roll_window(),
     mixer = mixer,
     cell = win and cursor_cell() or nil,
-    ripple = opt.ripple,
+    ripple = opt.ripple as types.RippleMode,
     clip_length = opt.clip_length,
   }
 end

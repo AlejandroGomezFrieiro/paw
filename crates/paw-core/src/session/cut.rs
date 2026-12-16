@@ -282,17 +282,6 @@ impl Session {
         }
         Ok(())
     }
-
-    /// Move each clip of `part` that starts at or after `from` by `by`
-    /// beats, not before the start of the song (`paw.edit.arrange.ripple`).
-    pub(crate) fn arrange_ripple(&mut self, part: Id, from: f64, by: f64) -> Result<()> {
-        let moving: Vec<(Id, f64)> =
-            self.doc.clips_in_order(part)?.iter().filter(|clip| clip.start >= from - EPS).map(|clip| (clip.id, clip.start)).collect();
-        for (id, start) in moving {
-            self.clip_patch(id, serde_json::from_value(json!({ "start": (start + by).max(0.0) }))?)?;
-        }
-        Ok(())
-    }
 }
 
 /// What a cut leaves of one clip, made before the project changes.

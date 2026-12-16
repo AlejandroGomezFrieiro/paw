@@ -429,6 +429,12 @@ local record schema
     "ignore"
   end
 
+  enum RippleMode
+    "off"
+    "parts"
+    "all"
+  end
+
   enum Role
     "master"
     "vca"
@@ -1975,7 +1981,7 @@ local record schema
     clip_length: number
     hint_delay: number
     mixer: MixerNative
-    ripple: boolean
+    ripple: RippleMode
     roll: RollNative
     scopes: {string}
     surface: boolean
@@ -2403,7 +2409,7 @@ local record schema
     beat: number
     on_master: boolean
     part: integer
-    ripple: boolean
+    ripple: RippleMode
     window: integer
   end
 
@@ -3770,6 +3776,7 @@ local record schema
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type Repeat = Repeat
+    type RippleMode = RippleMode
     type Role = Role
     type RollStackLook = RollStackLook
     type RollUnit = RollUnit

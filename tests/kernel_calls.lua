@@ -2348,13 +2348,19 @@ end
 for _, case in ipairs({
   { before = "w", keys = "x", clips = "two@12+2", said = "deleted the clip one" },
   { before = "w", keys = "dw", clips = "two@12+2", said = "deleted 8 beats" },
-  { before = "w", keys = "x", clips = "two@8+2", ripple = true, what = "x with ripple pulls what follows" },
+  { before = "w", keys = "x", clips = "two@8+2", ripple = "parts", what = "x with ripple pulls what follows" },
   { before = "w", keys = "yw", clips = "one@4+4 two@12+2", said = "yanked 8 beats", no_step = true },
   { before = "w", keys = "cw", clips = "one@4+8 two@12+2", mode = "i", what = "cw leaves a clip to fill" },
   { before = "wcw<Esc><C-w>p", keys = ".", clips = "one@4+8 two@12+2", mode = "i", what = ". after cw changes again" },
   { before = "ggdd", keys = "p", parts = "B A C", said = "pasted 1 part", what = "p after dd puts the part below" },
   { before = "wx", keys = "p", clips = "one@4+4 two@12+2", said = "pasted 4 beats" },
-  { before = "wx", keys = "p", clips = "one@4+4 two@12+2", ripple = true, what = "p with ripple pushes what follows" },
+  {
+    before = "wx",
+    keys = "p",
+    clips = "one@4+4 two@12+2",
+    ripple = "parts",
+    what = "p with ripple pushes what follows",
+  },
   { before = "wx", keys = "2p", clips = "one@4+4 one@8+4 two@12+2", said = "pasted 8 beats" },
   { before = "wxp", keys = ".", clips = "one@4+4 one@8+4 two@12+2", what = ". after p goes on after it" },
   { before = "wyw", keys = "P", clips = "one@4+4 two@12+2", said = "pasted 8 beats" },
@@ -2363,7 +2369,7 @@ for _, case in ipairs({
   local what = case.what or case.keys
   test("an edit of time in the arrange view runs in the kernel as one undo step: " .. what, function()
     T.start({
-      opts = { ripple = case.ripple or false },
+      opts = { ripple = case.ripple or "off" },
       parts = {
         { name = "A", clips = { { name = "one", start = 4, length = 4 }, { name = "two", start = 12, length = 2 } } },
         { name = "B" },

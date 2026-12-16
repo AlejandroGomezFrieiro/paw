@@ -1551,6 +1551,12 @@ local function bang(ctx: Context): boolean
   return (ctx.name or ""):sub(-1) == "!"
 end
 
+--- The ripple of a command with `!`: of the whole timeline when
+--- `paw.opt.ripple` is "all", else of the parts of the range.
+local function bang_ripple(): types.RippleMode
+  return paw.edit.arrange.ripple_mode() == "all" and "all" or "parts"
+end
+
 local function arg_text(ctx: Context): string
   return tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
 end
@@ -1665,6 +1671,9 @@ local function delete_or_yank(ctx: Context, yank_only: boolean)
       if bang(ctx) then
         paw.edit.arrange.ripple(id, r.to, r.from - r.to)
       end
+    end
+    if bang(ctx) then
+      paw.edit.arrange.ripple_timeline(parts, r.to, r.from - r.to, bang_ripple())
     end
   end
   paw.notify(string.format("%s %s", yank_only and "yanked" or (bang(ctx) and "took out" or "emptied"), M.describe(r)))
@@ -1787,7 +1796,8 @@ local function copy_or_move(ctx: Context, move: boolean)
       string.format("%s %s to %s", move and "moved" or "copied", plural(#items, "note"), paw.time.format(at))
     )
   end
-  for _, id in ipairs(time_parts(r)) do
+  local parts = time_parts(r)
+  for _, id in ipairs(parts) do
     local snaps = paw.edit.arrange.copy(id, r.from, r.to)
     local target = at
     if move then
@@ -1809,6 +1819,9 @@ local function copy_or_move(ctx: Context, move: boolean)
       snap.start = target + snap.start
       paw.restore_clip(snap, id)
     end
+  end
+  if bang(ctx) and not move then
+    paw.edit.arrange.ripple_timeline(parts, at, len, bang_ripple())
   end
   paw.notify(string.format("%s %s to %s", move and "moved" or "copied", M.describe(r), paw.time.format(at)))
 end

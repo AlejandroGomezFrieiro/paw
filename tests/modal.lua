@@ -88,13 +88,13 @@ test("yank and paste work on clips, stretches of time and whole parts", function
     "and it is pasted on both"
   )
 
-  paw.opt.ripple = true
+  paw.opt.ripple = "parts"
   paw.cursor.set_beat(0)
   keys("dic")
   eq(layout(paw.parts()[1]), "b@0+4 c@4+4 b@12+4", "with ripple, deleting closes the gap")
   keys("P")
   eq(layout(paw.parts()[1]), "a@0+4 b@4+4 c@8+4 b@16+4", "and pasting makes room")
-  paw.opt.ripple = false
+  paw.opt.ripple = "off"
 end)
 
 test("visual mode selects time, parts, and what a text object names", function()

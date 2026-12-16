@@ -216,9 +216,27 @@ function A.clear(part: integer, from: number, to: number, only?: {integer: boole
   api.arrange_clear(part, from, to, ids, paw.time.window())
 end
 
---- Move every clip of a part that starts at or after `from`.
+--- Move every clip of a part that starts at or after `from` by `by` beats,
+--- and the points of its automation lanes. With `by` below 0, the points
+--- from `from + by` up to `from` go, and the last of them moves to
+--- `from + by`, so that the value after the cut stays.
 function A.ripple(part: integer, from: number, by: number)
   api.arrange_ripple(part, from, by)
+end
+
+--- `paw.opt.ripple` as a mode: "off", "parts" or "all".
+function A.ripple_mode(): types.RippleMode
+  return options.opt.ripple as types.RippleMode
+end
+
+--- After `A.ripple` moved the parts `parts` of an edit, move the rest of
+--- the timeline of the window as `mode` (else `paw.opt.ripple`) says. With
+--- "all", or when `parts` are every part of the timeline, the other parts,
+--- the marks, the regions, the tempo changes and the time signatures move
+--- too. Gives whether they moved.
+function A.ripple_timeline(parts: {integer}, from: number, by: number, mode?: types.RippleMode): boolean
+  local win = paw.scope and paw.scope.window()
+  return api.arrange_ripple_timeline(win and win.id or 0, parts, from, by, mode or A.ripple_mode())
 end
 
 --- The clips of a part that start inside a region, or all of them for
@@ -299,10 +317,12 @@ function A.yank(region: Region, only?: {integer: boolean}): Yanked
 end
 
 --- Remove a region and return what it held. Whole parts go; a stretch of
---- time leaves a gap, or with `paw.opt.ripple` what follows moves up. With
+--- time leaves a gap, or with `paw.opt.ripple` what follows moves up
+--- (`A.ripple`, `A.ripple_timeline`). With
 --- `only`, the clips of that set go.
 function A.delete(region: Region, only?: {integer: boolean}): Yanked
   local value = A.yank(region, only)
+  local rippled: {integer} = {}
   for _, id in ipairs(A.parts(region)) do
     local inside = in_part(id, region)
     if only then
@@ -313,10 +333,14 @@ function A.delete(region: Region, only?: {integer: boolean}): Yanked
       api.part_remove(id)
     else
       A.clear(id, inside.c0, inside.c1)
-      if options.opt.ripple then
+      if A.ripple_mode() ~= "off" then
         A.ripple(id, inside.c1, inside.c0 - inside.c1)
+        rippled[#rippled + 1] = id
       end
     end
+  end
+  if #rippled > 0 then
+    A.ripple_timeline(rippled, region.c1, region.c0 - region.c1)
   end
   return value
 end
@@ -336,7 +360,7 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
     part = not cursor.on_master() and cursor.part_id() or nil,
     on_master = cursor.on_master(),
     beat = cursor.beat,
-    ripple = options.opt.ripple,
+    ripple = A.ripple_mode(),
   }
   local pasted = api.arrange_paste(value as types.Meta, before or false, count or 1, spot)
   if pasted.part then

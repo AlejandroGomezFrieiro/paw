@@ -38,7 +38,7 @@ local function song()
     paw.ui.close()
   end
   paw.ui.focus("arrange")
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple, paw.opt.roll_context = 1, 0.25, false, "all"
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple, paw.opt.roll_context = 1, 0.25, "off", "all"
   local keys_t = paw.add_part({ name = "Keys" })
   local bass_t = paw.add_part({ name = "Bass" })
   local pad_t = paw.add_part({ name = "Pad" })

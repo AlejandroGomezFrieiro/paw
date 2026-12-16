@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::keymap::{Binding, Change, Done, Edit, Level, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
 use crate::model::{Id, NestId, Project};
 use crate::rows::{Lens, RowMap, WindowTime, no_block, skipped_words};
-use crate::session::{ClipOpts, ClipTime, EPS, Fields, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, clip_shown, taken as taken_words};
+use crate::session::{RippleMode, Timeline, ClipOpts, ClipTime, EPS, Fields, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, clip_shown, taken as taken_words};
 use crate::view_state::WindowId;
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
 
@@ -46,7 +46,7 @@ struct PasteSpot {
     beat: f64,
     /// `paw.opt.ripple`.
     #[serde(default)]
-    ripple: bool,
+    ripple: RippleMode,
 }
 
 /// A message of an edit, and whether it is a warning.
@@ -113,9 +113,22 @@ functions! {
         sh.session.borrow_mut().arrange_clear(part, (from, to), only.as_ref(), time.map(|t| t.0).unwrap_or_default()).lua()
     }
     /// Move each clip of part `part` that starts at or after beat `from` by
-    /// `by` beats, not before the start of the song.
+    /// `by` beats, not before the start of the song, and the points of its
+    /// curve and state lanes after `from`. With `by` below 0, the points
+    /// from `from + by` to `from` go, but the last of them moves to
+    /// `from + by`.
     fn arrange_ripple(_, sh, part: Id, from: f64, by: f64) -> () {
         sh.session.borrow_mut().arrange_ripple(part, from, by).lua()
+    }
+    /// After the parts `parts` of an edit in window `window` moved by
+    /// `from` and `by` (`arrange_ripple`), move the rest of the timeline of
+    /// the window as the mode of `paw.opt.ripple` says: the other parts,
+    /// the marks, the regions and the tempo map. Gives whether it moved.
+    /// @type function(window: integer, parts: {integer}, from: number, by: number, mode: types.RippleMode): boolean
+    fn arrange_ripple_timeline(_, sh, window: WindowId, parts: Vec<Id>, from: f64, by: f64, mode: Data<RippleMode>) -> bool {
+        let map = super::rows::row_map(&sh, window);
+        let timeline = Timeline { nest: map.nest.map(NestId), time: map.time };
+        sh.session.borrow_mut().ripple_timeline(mode.0, timeline, &parts, from, by).lua()
     }
     /// Put the register value `value` at the cursor that `spot` gives,
     /// `count` times one after another (`paw.edit.arrange.paste`). Parts go
@@ -359,7 +372,7 @@ impl Plan {
 
 /// Copy the stretch of `plan` on each of its parts into a register value,
 /// and with `removes` take it out: what follows moves up with `ripple`.
-fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: bool) -> anyhow::Result<Taken> {
+fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: RippleMode, timeline: Timeline) -> anyhow::Result<Taken> {
     let mut rows = Vec::with_capacity(plan.parts.len());
     for &(part, at) in &plan.parts {
         rows.push(match at {
@@ -369,13 +382,16 @@ fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: bool) ->
     }
     let first = rows.first().and_then(|row| row.first()).and_then(|clip| clip.get("name")).and_then(Value::as_str).map(str::to_owned);
     if removes {
+        let mut rippled = Vec::new();
         for &(part, at) in &plan.parts {
             let Some((span, time)) = at else { continue };
             session.arrange_clear(part, span, None, time)?;
-            if ripple {
+            if ripple.is_on() {
                 session.arrange_ripple(part, span.1, span.0 - span.1)?;
+                rippled.push(part);
             }
         }
+        session.ripple_timeline(ripple, timeline, &rippled, plan.span.1, plan.span.0 - plan.span.1)?;
     }
     Ok(Taken { value: json!({ "kind": "range", "length": plan.span.1 - plan.span.0, "rows": rows }), first })
 }
@@ -434,7 +450,8 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shap
     }
     let taken = {
         let mut session = sh.session.borrow_mut();
-        let result = take_time(&mut session, &plan, builtin.removes(), shape.native.ripple);
+        let timeline = Timeline { nest: map.nest.map(NestId), time: map.time };
+        let result = take_time(&mut session, &plan, builtin.removes(), shape.native.ripple, timeline);
         if builtin.removes() {
             let clip = names_clip.then(|| result.as_ref().ok().and_then(|taken| taken.first.clone())).flatten().filter(|name| !name.is_empty());
             session.doc.undo_label(None);

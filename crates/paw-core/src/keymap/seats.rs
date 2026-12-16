@@ -23,7 +23,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding, HeadScopes, RowAt, BindingId, Bindings, Done, Edit, Grammar, Mode, Operator, RegisterCommand, Registers, Target};
-use crate::session::LastPaste;
+use crate::session::{LastPaste, RippleMode};
 use crate::view_state::{SeatId, WindowId};
 
 /// What Lua alone knows of the focused view of a seat, when the kernel
@@ -49,10 +49,10 @@ pub(crate) struct Native {
     /// The window whose scope the view shows: the places of its jump list
     /// keep the scope, and a scroll by bars scrolls it.
     pub window: WindowId,
-    /// `paw.opt.ripple`: a stretch of time that goes or comes pushes what
-    /// follows along.
+    /// `paw.opt.ripple`: what a stretch of time that goes or comes pushes
+    /// along.
     #[serde(default)]
-    pub ripple: bool,
+    pub ripple: RippleMode,
     /// `paw.opt.clip_length`: the length of the clip that `c` makes on a
     /// region with no length, in beats.
     #[serde(default)]

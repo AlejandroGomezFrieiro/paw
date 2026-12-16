@@ -29,7 +29,7 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 | `paw.opt.swing` | `50` | Swing in percent, from 50 to 75: every second line of the grid in a bar moves later. 50 is no swing, and 75 moves the line half a step. |
 | `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `)f` and `(f` use. |
 | `paw.opt.snap` | `true` | The pointer puts things on the grid: a click goes to the grid line of its cell, a dragged clip moves by grid steps, and a dragged edge goes to the nearest line. Notes drawn in the piano roll go on its grid. Shift during a drag is off the grid. |
-| `paw.opt.ripple` | `false` | When `true`, deleting time closes the gap, and pasting moves the music after it. |
+| `paw.opt.ripple` | `"off"` | What deleting time closes up and pasting time pushes along. `"parts"` moves the clips and the automation after the edit on the parts of the edit. `"all"` moves every part, the marks, the regions, the tempo changes and the time signatures. An edit on every part moves all of them with `"parts"` too. `\r` and `:ripple` change it, and the status line shows `ripple` or `ripple all` while it's on. |
 | `paw.opt.clip_length` | `4` | The length of a new MIDI clip, in beats. |
 | `paw.opt.velocity` | `100` | The velocity of notes entered by hand, 1 to 127. |
 | `paw.opt.step_velocity` | `"key"` | The velocity of the notes that step input enters in the piano roll: `"key"`, the velocity of each key, or a number from 1 to 127. |

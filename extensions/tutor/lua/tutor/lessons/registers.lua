@@ -55,7 +55,7 @@ the last macro again, and `5@q` plays it five times.]],
   vim = [[
 Registers, `"0`, `"_`, `qq`…`q`, `@q`, `@@` and `@:` come from Vim. A
 register contains clips, parts, notes or a device instead of text. Pasted
-time replaces the items that were there, and `:lua paw.opt.ripple = true`
+time replaces the items that were there, and after `:ripple parts` it
 moves the old items later instead.]],
   setup = function(look)
     paw.project.tempo = 100

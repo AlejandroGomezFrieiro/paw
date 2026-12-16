@@ -33,6 +33,7 @@ pub use paw_types::kinds;
 pub mod linked;
 mod links;
 pub(crate) mod marks;
+pub(crate) mod ripple;
 pub mod modifiers;
 pub(crate) mod nest;
 mod notes;
