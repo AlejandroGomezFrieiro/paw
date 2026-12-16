@@ -44,7 +44,9 @@ end
 
 local function lit(id)
   local hold, clipped
-  T.metered(0, 0, function() hold, clipped = select(3, paw.draw.part_peak(id)) end)
+  T.metered(0, 0, function()
+    hold, clipped = select(3, paw.draw.part_peak(id))
+  end)
   return clipped or hold > 0.001
 end
 
