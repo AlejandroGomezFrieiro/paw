@@ -70,9 +70,13 @@ pub use project::Project;
 pub(crate) use project::{SigChange, TempoChange};
 pub use part::{InputChannels, Part};
 pub(crate) use part::{AutoMode, DeviceInst, MidiInput, MidiOutput, OutForm, Quantize, Send};
-pub use clip::{Clip, ClipContent, Control, ControlKind, LostSound, Note, NoteAttr, Timebase, WarpMarker};
+pub use clip::{
+    Clip, ClipContent, Control, ControlKind, LostSound, Note, NoteAttr, Timebase, WarpMarker,
+};
 pub(crate) use clip::{changed_clips, de_attr, name_notes, repeats};
-pub(crate) use check::{MAX_BEATS, MAX_FRAME_RATE, MIN_FRAME_RATE, MIN_LOOP_LENGTH, check_clip_beat, check_loop_length, check_notes};
+pub(crate) use check::{
+    MAX_BEATS, MAX_FRAME_RATE, MIN_FRAME_RATE, MIN_LOOP_LENGTH, check_clip_beat, check_loop_length, check_notes,
+};
 pub(crate) use by_key::{ById, ByKey};
 pub(crate) use crate::stretch::Mode as StretchMode;
 
