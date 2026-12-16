@@ -90,7 +90,7 @@ local ROWS = {
   { notes = ONE, keys = "a2k<Esc>", said = "changed 1 note: pitch +2", want = "62 0+1" },
   { notes = "60 0+1, 62 0.5+1", keys = "a2k", said = "D4 has a note there: nothing moved" },
   { notes = ONE, keys = "a><Esc>", said = "changed 1 note: moved +1 step", want = "60 0.25+1" },
-  { notes = ONE, keys = "a]<Esc>", said = "changed 1 note: velocity +10", want = ONE, vel = "110" },
+  { notes = ONE, keys = "a}<Esc>", said = "changed 1 note: velocity +10", want = ONE, vel = "110" },
   { notes = ONE, keys = "alh<BS><Esc>", said = "changed 1 note: end +1 step", want = "60 0+1.25" },
   { notes = ONE, keys = "a3lk<C-u>", pill = "GRAB", said = "put back: the held notes are as they were" },
   { notes = ONE, keys = "a3lk<C-u>l<Esc>", said = "changed 1 note: end +1 step", want = "60 0+1.25" },

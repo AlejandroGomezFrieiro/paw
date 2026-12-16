@@ -16,7 +16,7 @@ The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens th
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Transposes the note. A count first gives the semitones. |
 | `Alt-l` `Alt-h` | Moves the end of the note to the next line of the grid, or the line before. |
 | `H` `L` | Moves the note a grid step earlier or later, and keeps its distance from the grid. The cursor goes with it. |
-| `]` `[` | Changes the velocity of the note, by 10. |
+| `}` `{` | Changes the velocity of the note, by 10. |
 | `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, its velocity, and its own pitch bend in cents. |
 | `gh` | Plays the pitch. |
 | `E` | Shows the clip in the event list, in the same window, which lists the notes and controller moves of the clip and lets you change them in place. `Ctrl-^` shows the piano roll again. See [The event list](midi.md#the-event-list). |
@@ -137,12 +137,12 @@ The lane of a parameter edits the automation lane of the part for that parameter
 | `h` `l` | The note before or after. The notes of a chord come one by one, from the lowest. | A step of the grid. |
 | `w` `b` `e` | The next note that starts later, or the one that starts before. | The next point, the one before, the end. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The note louder or softer by 1, or by the count. In visual mode, each chosen note. | The value of the point. |
-| `[` `]`, `<` `>`, `~`, `g~` | | The keys of the [curve editor](curve-editor.md): the bend of the curve, the point later or earlier, its shape, a wave over a motion. |
+| `{` `}`, `<` `>`, `~`, `g~` | | The keys of the [curve editor](curve-editor.md): the bend of the curve, the point later or earlier, its shape, a wave over a motion. |
 | `c` | Types the velocity. | Types the value of the point. |
 | `o` `A` `i` `x` | | Adds a point at the value of the cursor, adds a point on the curve, draws, removes the point. |
 | `K` | The note and its velocity, and each note of its chord. | The value at the cursor, the point there, and how many moves the clip has. |
 | `z+` `z-` | The lane taller or shorter, from 1 to 12 rows. | The same. |
-| `)e` `(e` | | The lane shows the next or the previous curve of its kind that the window doesn't show yet: the next controller, or the next parameter of the devices of the part. With a count, that many on. |
+| `]e` `[e` | | The lane shows the next or the previous curve of its kind that the window doesn't show yet: the next controller, or the next parameter of the devices of the part. With a count, that many on. |
 | `Ctrl-w f` | | Opens the curve of the lane in a window of its own. |
 
 The velocity lane draws the tallest bar in each column, and the bar of the note under the cursor in front of the others, so each note of a chord shows its own velocity when the cursor is on it. The program and takes lanes only show their data.
@@ -203,7 +203,7 @@ To open several clips, select them in the arrange view (`v` over them, or the po
 | `ga` | Makes the clip of the note of a different part under the cursor the active clip, in place of the old one. |
 | `gE` | Edits the clip of that note too, or stops the edit of it. |
 | `gn` `gN` | Makes the next or the previous edited clip active. |
-| `Tab` `Shift-Tab` | Make the next or the previous part shown the edited part (its clip at the cursor), and go round. The notes of the old clip then show behind. With no part shown, `Tab` goes to the next view. With `paw.opt.keys = "classic"`, `)t` `(t` do the same. |
+| `Tab` `Shift-Tab` | Make the next or the previous part shown the edited part (its clip at the cursor), and go round. The notes of the old clip then show behind. With no part shown, `Tab` goes to the next view. With `paw.opt.keys = "classic"`, `]t` `[t` do the same. |
 | `:roll.only` | Edits one clip again. |
 
 A click on a note behind makes its clip the active clip. In `:roll.parts`, `Enter` on a clip adds it or removes it, and `Ctrl-a` makes it active.
@@ -222,7 +222,7 @@ The piano roll edits the takes of a clip (see [Takes](takes.md)). The title name
 
 | Keys | Effect |
 | --- | --- |
-| `)t` `(t` | Play the next or the previous take of the clip, round. In a comp, they change the take of the piece under the cursor, and pieces side by side that then play the same take join. Each is one undo step. |
+| `]t` `[t` | Play the next or the previous take of the clip, round. In a comp, they change the take of the piece under the cursor, and pieces side by side that then play the same take join. Each is one undo step. |
 | `\t` | Shows a take behind the notes as ghosts, `┄`, and the title adds `┄ take 1`. A count chooses the take, for example `1\t`, and with no count a list of the takes opens. The same take again hides the ghosts. |
 | `\c` | Plays the take of the ghosts over the selection, in visual mode, or over the bar at the cursor, in normal mode. paw cuts the clip at the ends and the message line says what plays, for example `comp: 2.1.00 to 3.1.00 from take 1`. One undo step. |
 | `\s` | On a derived take, opens the first clip that its producer read. |
@@ -259,11 +259,11 @@ A new window on a sung clip shows the phoneme row, the velocity lane, the note l
 | `\L` | Opens the lyric sheet of the clip. |
 | `gR` | The singer sings the clip again. For a producer, paw makes the lane of its store wire again, as `:lane.derive` does. |
 | `gh` | The singer of a kind of part sings the note under the cursor. With another singer, or with no note there, you hear the pitch under the cursor. |
-| `)p` `(p` | Give the keys to the phoneme row, with the first phoneme of the note under the cursor lit, or its last. |
+| `]p` `[p` | Give the keys to the phoneme row, with the first phoneme of the note under the cursor lit, or its last. |
 | `~` | Switches the control that the singer of a kind of part names as its switch, for example the vibrato of the note under the cursor. |
 | `\S` | Chooses the voice of the part, when the singer of its kind offers a choice. |
 
-The keys `gh`, `)p`, `(p`, `~` and `\S` belong to the key scope `pianoroll.sung`, which holds while the clip has a singer. A kind of part also has the key scope `pianoroll.kind.<name>`, which holds while the clip is on a part of that kind, so an extension can map keys for its kind alone. Both come before the keys of the roll.
+The keys `gh`, `]p`, `[p`, `~` and `\S` belong to the key scope `pianoroll.sung`, which holds while the clip has a singer. A kind of part also has the key scope `pianoroll.kind.<name>`, which holds while the clip is on a part of that kind, so an extension can map keys for its kind alone. Both come before the keys of the roll.
 
 A singer of a kind of part adds more to the roll:
 
@@ -275,7 +275,7 @@ In the phoneme row, each phoneme shows where it starts, and the phoneme under th
 
 | Keys | Effect |
 | --- | --- |
-| `)p` `(p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
+| `]p` `[p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5/480 of a beat later or earlier, or by the count. That's about 5 ms at 120 beats a minute. |
 | `c` | Types the phoneme. Words with spaces between them become phonemes of their own. |
 | `x` | Gives back the phoneme that the singer sings for the lyric. |
@@ -342,7 +342,7 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `Ctrl-n` `Ctrl-p` | Suggest what comes next, in place of the note. After a chord, the suggestions are the chords of the key that often follow it, and after a note, they are the notes of the key near it. The next key that edits takes the suggestion, and `Enter` takes it and stays. |
 | `Ctrl-e` | Puts back the note from before the suggestions. |
 | `m` and a kind | Puts a mark of the song at the note (see [Marks of the song](#marks-of-the-song)). |
-| `[` `]` | Change the velocity of the note and of the notes after it. |
+| `{` `}` | Change the velocity of the note and of the notes after it. |
 | `Enter` | Keeps the note, and draws the next one where it ends (legato). The next note has one note length of the roll, like a note of `i`, so `i` `Enter` `4l` gives a second note of five steps. When a note starts there, the pencil takes it. |
 | `Space` | Keeps the note, and draws the next one a step after it ends, with a rest between (`3 Space` three steps). A step is the note length of the roll, or a grid step when it has none. |
 | `.` | Keeps the note or the chord, and draws it again after it. A count goes first: `3.`. |
@@ -387,7 +387,7 @@ Grab mode has the keys of insert mode, and these keys work in their own way.
 | `l` `h` | Move the held edge of every held note to the next line of the grid, or the line before. A held note keeps one grid step, or its own length when that is shorter. |
 | `z[` `z]` | Make the grid finer or coarser, which is the step of `l` `h` `>` `<`. |
 | `k` `j`, `+` `-` | Move every held note a semitone. When one of them would meet a note at its new pitch, no note moves, and paw names that pitch. |
-| `[` `]` | Change the velocity of the held notes. The velocity of new notes stays as it is. |
+| `{` `}` | Change the velocity of the held notes. The velocity of new notes stays as it is. |
 | `x` | Removes the held notes when insert mode ends, and the pencil draws again (`INSERT`). |
 | `Backspace`, `Ctrl-w` | Take back the last key. |
 | `Ctrl-u` | Puts every held note back as it was, and the notes stay held. |
@@ -430,7 +430,7 @@ The chord replaces the note, and all of its notes are the note that you draw, so
 
 ### Marks of the song
 
-The pencil's `m` and a kind puts a mark, a key change, a tempo or a region. In normal mode, `ma`, `'a` and `)'` work in the piano roll as in the arrange view: a mark is a beat of the song, so `'a` in the roll goes to the same beat as in the arrange view (see [Marks and regions](marks.md)).
+The pencil's `m` and a kind puts a mark, a key change, a tempo or a region. In normal mode, `ma`, `'a` and `]'` work in the piano roll as in the arrange view: a mark is a beat of the song, so `'a` in the roll goes to the same beat as in the arrange view (see [Marks and regions](marks.md)).
 
 `m` and a kind puts a mark of the song where the note starts, and paw asks for its value. The marks are in the undo step of the insert.
 

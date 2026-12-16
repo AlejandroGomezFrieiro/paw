@@ -377,10 +377,10 @@ end
 gmap("p", paste(false), "Paste after the cursor")
 gmap("P", paste(true), "Paste at the cursor")
 -- How hard. A hit has no pitch to change, so its velocity is its main value
--- (`+` `-`, `Ctrl-a` `Ctrl-x`) and, as in the piano roll, its second (`]`
--- `[`).
+-- (`+` `-`, `Ctrl-a` `Ctrl-x`) and, as in the piano roll, its second (`}`
+-- `{`).
 local roles =
-  { ["+"] = "main+", ["<C-a>"] = "main+", ["]"] = "second+", ["-"] = "main-", ["<C-x>"] = "main-", ["["] = "second-" }
+  { ["+"] = "main+", ["<C-a>"] = "main+", ["}"] = "second+", ["-"] = "main-", ["<C-x>"] = "main-", ["{"] = "second-" }
 for lhs, role in pairs(roles) do
   local sign = role:sub(-1) == "+" and 1 or -1
   gmap(
@@ -428,7 +428,7 @@ local function vx(lhs, fn, desc)
   })
 end
 vx("x", function(clip, rows, region, ctx) keymap.setreg(E.delete(clip, rows, region), ctx.register) end, "Delete hits")
-for lhs, sign in pairs({ ["+"] = 1, ["]"] = 1, ["<C-a>"] = 1, ["-"] = -1, ["["] = -1, ["<C-x>"] = -1 }) do
+for lhs, sign in pairs({ ["+"] = 1, ["}"] = 1, ["<C-a>"] = 1, ["-"] = -1, ["{"] = -1, ["<C-x>"] = -1 }) do
   vx(lhs, function(clip, rows, region, ctx)
     local by = sign * 16 * (ctx.count or 1)
     E.each(clip, rows, region, function(n) n.velocity = drums.clamp_velocity(n.velocity + by) end)

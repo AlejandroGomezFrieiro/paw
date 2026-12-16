@@ -959,10 +959,10 @@ for _, case in ipairs({
   { keys = "-", said = "Bass volume -1.0 dB", what = "- says the new volume" },
   { keys = "<C-a>", said = "Bass volume +1.0 dB", what = "Ctrl-a says the new volume" },
   { keys = "<C-x>", said = "Bass volume -1.0 dB", what = "Ctrl-x says the new volume" },
-  { keys = "]", said = "Bass pan +0.10", what = "] says the new pan" },
-  { keys = "2[", said = "Bass pan -0.20", what = "[ with a count says the new pan" },
+  { keys = "}", said = "Bass pan +0.10", what = "} says the new pan" },
+  { keys = "2{", said = "Bass pan -0.20", what = "{ with a count says the new pan" },
   { keys = "Vj+", said = "2 parts volume up 1 dB", what = "+ on two parts says the change" },
-  { keys = "Vj]", said = "2 parts pan right 0.1", what = "] on two parts says the change" },
+  { keys = "Vj}", said = "2 parts pan right 0.1", what = "} on two parts says the change" },
 }) do
   test("the value key says what it set, and u says the same words: " .. case.what, function()
     T.start({ parts = { { name = "Bass" }, { name = "Keys" } }, cursor = { part = 1, beat = 0 } })

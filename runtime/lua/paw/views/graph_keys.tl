@@ -117,8 +117,8 @@ local function step_wire(by: integer)
     view:go(lines[(from + by - 1) % #lines + 1].box)
   end
 end
-motion(")w", function() step_wire(1) end, "The next wire of the node")
-motion("(w", function() step_wire(-1) end, "The wire before of the node")
+motion("]w", function() step_wire(1) end, "The next wire of the node")
+motion("[w", function() step_wire(-1) end, "The wire before of the node")
 
 --- The node whose value `+ -` change: the send of a wire, else the node.
 local function valued(): Item
@@ -190,8 +190,8 @@ map(
   "Lower the gain, or the level of a send, by 1 dB",
   {role = "main-"}
 )
-map("]", function(ctx: KeyContext) pan(ctx, 1) end, "Pan to the right", {role = "second+"})
-map("[", function(ctx: KeyContext) pan(ctx, -1) end, "Pan to the left", {role = "second-"})
+map("}", function(ctx: KeyContext) pan(ctx, 1) end, "Pan to the right", {role = "second+"})
+map("{", function(ctx: KeyContext) pan(ctx, -1) end, "Pan to the left", {role = "second-"})
 map(
   "~",
   function()
@@ -228,7 +228,7 @@ local function remove()
     if item and item.kind == "head" then
       return paw.notify(item.name .. " is the head of its part: delete the part in the arrange view", "warn")
     end
-    return paw.notify("no wire here: )w puts the cursor on a wire", "warn")
+    return paw.notify("no wire here: ]w puts the cursor on a wire", "warn")
   end
   local ok, message = graph.disconnect(line.from_end, line.to_end)
   if not ok and line.default then

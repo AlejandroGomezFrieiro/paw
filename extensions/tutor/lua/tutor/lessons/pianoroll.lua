@@ -23,7 +23,7 @@ notes. `0` and `$` go to the start and the end of the clip.
 In normal mode, `<CR>` adds or removes a note, and `gh` plays the pitch.
 `+` and `-` (or `<C-a>` and `<C-x>`) change the pitch of the note under the
 cursor. `<A-h>` and `<A-l>` change its length, and `H` and `L` move it.
-Moreover, `[` and `]` change its velocity.
+Moreover, `{` and `}` change its velocity.
 
 Insert mode (`i`, or `a` after the note) draws a note from the cursor, or
 grabs the note under the cursor (the pill says GRAB). A new note is one

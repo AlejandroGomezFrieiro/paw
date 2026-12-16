@@ -288,7 +288,7 @@ test("a vocal clip in the piano roll shows the phonemes that the engine sang, an
   local sang, waits = second()
   eq(#sang > 0 and not waits, true, "the roll shows the phonemes of the engine")
   local last = sang[#sang]
-  paw.keymap.feed(")p" .. string.rep(")p", #sang - 1) .. "+")
+  paw.keymap.feed("]p" .. string.rep("]p", #sang - 1) .. "+")
   eq(clip:notes()[2].meta.utau.phonemes[#sang].tick, last.tick + paw.timegrid.TPQ / 96, "the roll keeps 5 ticks later")
   eq(utau.finish(120), true, "the engine sang it again")
   local now = second()

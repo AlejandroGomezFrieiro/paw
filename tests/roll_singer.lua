@@ -130,8 +130,8 @@ local KEYS = {
   { "\\S", { "choose" } },
   { "gR", { "sing again" }, "Alto sings Words again" },
   { "gh", { "sing la" }, "Alto sings la" },
-  { ")p", {}, nil, 1 },
-  { "(p", {}, nil, 2 },
+  { "]p", {}, nil, 1 },
+  { "[p", {}, nil, 2 },
 }
 
 for _, row in ipairs(KEYS) do
@@ -158,7 +158,7 @@ end)
 
 test("sung kind: + on a phoneme moves its start 5/480 of a beat, one undo step", function()
   local _, clip = choir()
-  T.keys(")p)p+")
+  T.keys("]p]p+")
   eq(paw.ui.message.text, "phoneme a +5 ms", "it says where the vowel starts, in ms at the tempo")
   eq(kept(clip, 4).phonemes[2].tick, TPQ / 96, "the vowel starts 5/480 of a beat later")
   T.keys("u")

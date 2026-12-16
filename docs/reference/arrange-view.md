@@ -32,7 +32,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `:part.add vocal` | Adds a part of the named kind. |
 | `M` `s` `r` | Mutes, solos, arms the part. `r` arms each lane of the part that records, and a part with no such lane gets a MIDI lane named Notes. On a clip lane row, the keys act on the lane, as [Clip lanes as rows](#clip-lanes-as-rows) gives. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Changes the volume of the part. A count first gives the dB. |
-| `]` `[` | Changes the pan of the part. |
+| `}` `{` | Changes the pan of the part. |
 | `grv` `grp` | Types the volume (dB) or the pan (`L30`, `R25`, `C`, -100 to 100). |
 | `grt` | Types the tempo. |
 | `I` | Selects the next input (audio, MIDI port and channel). |
@@ -76,13 +76,13 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `zt` | Shows or hides the take lanes of the part. `za` on a clip with takes that is in no fold or region does the same. |
 | `zT` | Shows or hides the tempo lane under the ruler. |
 | `:tempo.move 9` | Moves the tempo change at the cursor to bar 9. |
-| `)t` `(t` | Selects the next or the previous take of the clip. In visual mode, of each selected clip with takes. |
+| `]t` `[t` | Selects the next or the previous take of the clip. In visual mode, of each selected clip with takes. |
 | `zi` `zo` | Zooms in and out. |
 | `z+` `z-` `z=` | Taller rows, shorter rows, rows that fit the window again. See [Vertical zoom](#vertical-zoom). |
 | `zs` `zz` `ze` | Puts the cursor at the left, in the middle or at the right of the timeline. |
 | `zh` `zl` | Scrolls a bar left or right. |
 | `z[` `z]` | Makes the grid finer or coarser. |
-| `zn{motion}` `znn` `zw` `zW` `)z` `(z` | Enter a scope in this window (`znag` the group, `znar` the region, `znn` the innermost at the cursor). Go up one level, up to the song. Go to the scope beside. See [Scopes](narrowing.md). |
+| `zn{motion}` `znn` `zw` `zW` `]z` `[z` | Enter a scope in this window (`znag` the group, `znar` the region, `znn` the innermost at the cursor). Go up one level, up to the song. Go to the scope beside. See [Scopes](narrowing.md). |
 | `<Space>tv` | Makes a VCA over the selected parts. |
 | `<Space>ta` | Puts the selected parts under a VCA. |
 | `<Space>tr` | Removes the selected parts from their VCAs. |
@@ -298,7 +298,7 @@ Each key that changes the stack is one undo step, and the message says what it d
 | `j` `k`, `gg` `G` | Next and previous row, first and last row. |
 | `w` `b` `e` | Next entry, the heading of this entry or the entry before, the last value of this entry. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Raise or lower the value of the row by a step for each of the count. On a heading, the main value of the entry. |
-| `]` `[` | Raise or lower the second value of the entry, for example the grid of `quantize`. |
+| `}` `{` | Raise or lower the second value of the entry, for example the grid of `quantize`. |
 | `c` | Type the value of the row, in the words of the recipe, as `1/8t` or `75%`. |
 | `x` | Remove the entry. On a value, put it back at its default. |
 | `a` | Add a modifier after the entry: choose its kind from a list. `Enter` on `+ add a modifier` adds one at the end. |
@@ -346,4 +346,4 @@ The head of a lane shows its take on the first row (`↳ take 2`, and `▶ take 
 
 The release can be anywhere on the screen, because a drag belongs to the view where it started.
 
-With the keys, `j` and `k` go onto the take lanes as onto other rows. On a lane, `]` `[` change the take that plays in the piece under the cursor, and `\c` plays the take of the lane over the selection, or in the piece under the cursor with no selection. `za` on a lane hides the lanes. See [Takes](takes.md#take-lanes).
+With the keys, `j` and `k` go onto the take lanes as onto other rows. On a lane, `}` `{` change the take that plays in the piece under the cursor, and `\c` plays the take of the lane over the selection, or in the piece under the cursor with no selection. `za` on a lane hides the lanes. See [Takes](takes.md#take-lanes).

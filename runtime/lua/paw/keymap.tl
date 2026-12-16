@@ -965,9 +965,9 @@ end
 --- longer mappings run at once, without the wait for more keys: the longer
 --- mappings cannot be typed where it is mapped, as with Vim's `<nowait>`.
 ---
---- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
---- does so, so `[` and `]` never wait, and `]]` is two steps. The lists go
---- on `)x` and `(x` (`)q`, `(t`). A key `]x` cannot be typed.
+--- Each key with `role` "second+" or "second-" (the `{` and `}` of a view)
+--- does so, so `{` and `}` never wait, and `}}` is two steps. The lists go
+--- on `]x` and `[x`, as in Vim (`]q`, `[t`). A key `}x` cannot be typed.
 function M.set(lhs: string, rhs: Rhs, opts?: MapOptions)
   opts = opts or {}
   local default: {Mode} = opts.motion and {"n", "x", "o"} or {"n"}

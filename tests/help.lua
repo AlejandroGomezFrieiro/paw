@@ -569,7 +569,7 @@ test(":helpgrep puts every line that holds the words in the quickfix list and go
   eq(line and line:lower():find("timebind", 1, true) ~= nil, true, "the cursor on the first")
   paw.cmd("cnext")
   local _, second = here()
-  eq(second:lower():find("timebind", 1, true) ~= nil, true, ")q goes on to the next")
+  eq(second:lower():find("timebind", 1, true) ~= nil, true, "]q goes on to the next")
 end)
 
 test(":helpgrep makes no page into lines until a result opens", function()
@@ -651,7 +651,7 @@ test("a :helpgrep result opens its page on the row and column of the words", fun
       local name, line, cursor = here()
       got[i] = tonumber(paw.qf.where(entries[i]):match(":(%d+)$"))
       at[#at + 1] = name == "help://helpgrepdemo.md" and starts_at(line, cursor.col, row.words) and cursor.row
-      T.keys(")q")
+      T.keys("]q")
     end
     eq(got, row.lines, row.what .. ": the lines of the source")
     local distinct = {}

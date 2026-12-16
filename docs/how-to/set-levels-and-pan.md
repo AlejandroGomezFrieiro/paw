@@ -17,7 +17,7 @@ master below full scale. Each key is in
    - To type a level, press `grv`, type `-6` and press `Enter`. The fader
      goes to -6 dB.
 3. Set the pan:
-   - Press `]` to pan to the right, and `[` to pan to the left. Each press
+   - Press `}` to pan to the right, and `{` to pan to the left. Each press
      moves the pan by a tenth.
    - To type a pan, press `grp`, type `L30`, `R25` or `C`, and press
      `Enter`.
@@ -27,7 +27,7 @@ In the `grv` prompt, a number is the level, so `-6` is -6 dB and `+2` is
 `-=3` lowers the fader by 3 dB, and `+=2` raises it by 2 dB. Each prompt
 that asks for a value has the same rule.
 
-The same keys work on a part in the arrange view: `+`, `-`, `]`, `[`,
+The same keys work on a part in the arrange view: `+`, `-`, `}`, `{`,
 `grv` and `grp`.
 
 In the graphical window, drag the fader or the pan of a strip, and a

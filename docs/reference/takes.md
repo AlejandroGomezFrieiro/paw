@@ -15,7 +15,7 @@ A clip with takes shows a mark after its name, for example
 `take 1 ‹2/3›`. The first number is the take that plays, and the second
 number is how many takes the clip has. When the clip is too short for the
 name and the mark, the mark gives only the take that plays, after the first
-letters of the name, for example `tak…‹2›`, so `)t` and `(t` show a change
+letters of the name, for example `tak…‹2›`, so `]t` and `[t` show a change
 on the clip. When the clip has room for fewer than four letters of the name
 and that mark, it shows only the name. The graphical window shows the same
 text.
@@ -24,7 +24,7 @@ text.
 
 | Keys, command | Effect |
 | --- | --- |
-| `)t` `(t`, `:take next`, `:take prev` | Make the next take of the clip active, or the take before. |
+| `]t` `[t`, `:take next`, `:take prev` | Make the next take of the clip active, or the take before. |
 | `:take 2` | Play the second take. |
 | `:take.list` | Select a take from a list. |
 | `:take.new` | Keep what the clip plays as a take, and continue in a copy of it. |
@@ -32,18 +32,18 @@ text.
 | `:take.keep` | Delete all the takes but the active take. |
 | `:take.explode` | Put each other take as a clip on a new part of its own. |
 | `za` on a clip with takes, `zt`, `:take.lanes` | Show the takes of the part as lanes below its clips, or hide them. `za` on a take lane hides them. In a fold or a region, `za` folds that, as before. |
-| `]` `[` on a take lane | Make the next take of the clip under the cursor active, or the take before. |
+| `}` `{` on a take lane | Make the next take of the clip under the cursor active, or the take before. |
 | `\c` on a take lane, `:take.comp` | Play the take of the lane over the selection, or in the piece under the cursor. |
 | `K` | On a clip with takes, tell the take that plays, its seed, and the pieces of the comp. |
 
 ## Takes in a selection
 
-In visual mode, `)t` `(t`, `:take next`, `:take prev`, `:take 2`, `:take.list`, `:take.remove` and `:take.keep` act on each clip with takes that the selection reaches, and skip the clips without takes. The selection can be made with `v`, `V` or `Ctrl-v`, can span several parts, and can start on a take lane. Visual mode ends after the command, and one `u` undoes the whole action. The message counts the clips, for example `kept the playing take of 5 clips`.
+In visual mode, `]t` `[t`, `:take next`, `:take prev`, `:take 2`, `:take.list`, `:take.remove` and `:take.keep` act on each clip with takes that the selection reaches, and skip the clips without takes. The selection can be made with `v`, `V` or `Ctrl-v`, can span several parts, and can start on a take lane. Visual mode ends after the command, and one `u` undoes the whole action. The message counts the clips, for example `kept the playing take of 5 clips`.
 
 - `:take 2` and `:take.list` give the take number to each clip. A clip that has no such take keeps its take, and the message counts these clips.
 - With a selection from `v` or `Ctrl-v`, `:take 2` comps take 2 over the selected stretch on each part of the selection, as it does on one part.
 
-In the piano roll, `)t` `(t`, `\t` and `\c` change and comp the takes of the clip that it edits (see [Takes and comps](piano-roll.md#takes-and-comps)).
+In the piano roll, `]t` `[t`, `\t` and `\c` change and comp the takes of the clip that it edits (see [Takes and comps](piano-roll.md#takes-and-comps)).
 
 In the graphical window, the menu of a clip has a Takes entry with the actions in the table above.
 
@@ -240,7 +240,7 @@ graphical window do the same.
   the clip. The head of a lane shows its take, and how many of the pieces
   that have the take play it. With the mouse you drag across a lane.
 - `j` and `k` go onto the lanes as onto other rows, and the head of the lane
-  that the cursor is on is lit. On a lane, `]` and `[` change the take that
+  that the cursor is on is lit. On a lane, `}` and `{` change the take that
   plays in the piece under the cursor. `v`, a motion and `\c` play the take
   of the lane over the selection, and `\c` with no selection plays it in the
   piece under the cursor. Each is one undo step, and the message line says

@@ -129,8 +129,8 @@ dmap("<C-x>", adjust(-1), "Lower the parameter a step for each of the count", { 
 local function second(sign)
   return function(ctx) panel:second(sign * 5 * (ctx.count or 1)) end
 end
-dmap("]", second(1), "Deepen the link of the row, or the one link of the parameter, by 5 %", { role = "second+" })
-dmap("[", second(-1), "Make the link of the row, or the one link of the parameter, 5 % shallower", { role = "second-" })
+dmap("}", second(1), "Deepen the link of the row, or the one link of the parameter, by 5 %", { role = "second+" })
+dmap("{", second(-1), "Make the link of the row, or the one link of the parameter, 5 % shallower", { role = "second-" })
 --- The split that holds the device `id` in the chain of `part`, or nil.
 local function home_of(part, id)
   local chain = api.chain_get({ part = part })
@@ -204,8 +204,8 @@ dmap("<CR>", function()
   if not row then return end
   paw.cmd(row.param and "curve.open" or "device.editor")
 end, "Edit the parameter's curve; on a device, show or hide its window")
-dmap(")p", "preset.next", "Next preset")
-dmap("(p", "preset.prev", "Previous preset")
+dmap("]p", "preset.next", "Next preset")
+dmap("[p", "preset.prev", "Previous preset")
 dmap("<leader>dw", "preset.save", "Save the device's settings as a preset")
 dmap("<leader>dW", "preset.default", "New ones start from this preset")
 dmap("a", "device.add", "Add a device")

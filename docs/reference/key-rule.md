@@ -8,7 +8,7 @@ Buffers of text (`:e paw://parts`) keep the keys of Vim for text, so `Ctrl-a` ad
 
 The rule is for normal mode, visual mode and the motions after an operator. In insert mode, keys insert, in the same way that letters insert text in Vim. In the arrange view, `m` inserts a MIDI clip (see [Insert mode](insert-mode.md)), and in the piano roll, `l` makes the note longer. Grab mode is a kind of insert mode in the piano roll, so its keys change notes too: `l` moves the edge of the held notes, and `k` `j` move their pitch. In visual mode, `I` and `A` start grab mode, as `i` and `a` start it in normal mode (see [Grab mode](piano-roll.md#grab-mode-hold-the-notes-that-are-there)).
 
-In every view, `[` and `]` change the second value at once, and `)` or `(` with a letter goes to the next or the previous item of a list, such as `)q` for the next entry of the quickfix list.
+In every view, `}` and `{` change the second value at once, and `]` or `[` with a letter goes to the next or the previous item of a list, as in Vim, such as `]q` for the next entry of the quickfix list.
 
 [About the key rule](../explanation/about-the-key-rule.md) gives the reasons for the rule.
 
@@ -18,7 +18,7 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | --- | --- |
 | `h` `j` `k` `l` and the arrows, `w` `b` `e` `0` `^` `$` `gg` `G`, with counts | Motions only. `e` goes to the last cell of the clip or the note, and `E` (not in the piano roll) to the last cell of the bar. After an operator, they take the whole clip, note or bar. They work after an operator and in visual mode. `h` `l` go along the columns of the view, `j` `k` along its rows. In the mixer, `h` `l` go from column to column (a folded group is one column), and `j` `k` along the rows of a column. In the devices view, `h` `l` go along the chain and `j` `k` across the branches of a split. In the inspector, `j` `k` go over the devices and their parameters, `w` `b` from device to device, and `e` to the last parameter of a device. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The main value of what is under the cursor, up and down. A count first gives how much: `6 Ctrl-x` is 6 dB down on a fader, six semitones down on a note. On a selection, the value of all of it. |
-| `]` `[` | The second value, up and down. They act at once and never wait, because no key starts with them: `]]` is two steps. |
+| `}` `{` | The second value, up and down. They act at once and never wait, because no key starts with them: `}}` is two steps. |
 | `>` `<` | The time operators: later and earlier (`>>`, `>ic`, `3>` on a selection). In the devices view, later and earlier in the order of the signal. Never pan. |
 | `K` | Describes what is under the cursor. `gK` gives what the diagnostics and language servers say about it. |
 | `ge` | The plugin window of what is under the cursor (an insert in the mixer, a device in the devices view or the inspector), else of the part. |
@@ -32,14 +32,14 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | `A` | Automate the main value: a point at the cursor on the volume of the part, the parameter, the lane. |
 | `c` | Change what is under the cursor: an operator over clips and notes. On a lane point or a parameter, type its value. On a device, choose a preset. |
 | `~` | Switch a property of what is under the cursor: the mute of a clip, the shape of a part of a curve, the vibrato of a note. |
-| `)x` `(x` | The next and the previous item of a list, with a count, and as a motion after an operator where the list is of things in time (`d)c`): `)d` diagnostics, `)q` the quickfix list (`)Q` `(Q` its ends), `)l` the location list, `)t` takes, `)p` presets (phonemes in the phoneme row of the piano roll, where `x` gives back the phoneme that the producer sings), `)c` chords (piano roll) and clips of the same kind (arrange view), `)e` curves (a lane of the piano roll), `)'` marks (`` )` `` on their part too), `)r` regions, `)z` scopes (arrange view), `)f` phrases (piano roll, score). `(` and `)` alone are no key. |
-| `m` `Backspace` `,` `)m` `(m` `s` `g/` `g!` `Alt-s` `Alt-S` in visual mode | The members of a selection: `m` adds the thing under the cursor or keeps the range that grows, `Backspace` takes out the primary member, `,` keeps only it, `)m` and `(m` go from member to member. `s` selects the things in it that a query finds, `g/` and `g!` keep the members that a query finds or does not, and `Alt-s` and `Alt-S` split its ranges. These keys change the selection and no music, and each view with things to select has them: the arrange view, the piano roll, the devices view, the mixer, and the views of extensions that declare a kind with `paw.selection.kind`. See [Sets in each view](grammar.md#sets-in-each-view). |
+| `]x` `[x` | The next and the previous item of a list, with a count, and as a motion after an operator where the list is of things in time (`d]c`): `]d` diagnostics, `]q` the quickfix list (`]Q` `[Q` its ends), `]l` the location list, `]t` takes, `]p` presets (phonemes in the phoneme row of the piano roll, where `x` gives back the phoneme that the producer sings), `]c` chords (piano roll) and clips of the same kind (arrange view), `]e` curves (a lane of the piano roll), `]'` marks (`` ]` `` on their part too), `]r` regions, `]z` scopes (arrange view), `]f` phrases (piano roll, score). No key starts with `(` or `)`, and `[` or `]` alone is no key. |
+| `m` `Backspace` `,` `]m` `[m` `s` `g/` `g!` `Alt-s` `Alt-S` in visual mode | The members of a selection: `m` adds the thing under the cursor or keeps the range that grows, `Backspace` takes out the primary member, `,` keeps only it, `]m` and `[m` go from member to member. `s` selects the things in it that a query finds, `g/` and `g!` keep the members that a query finds or does not, and `Alt-s` and `Alt-S` split its ranges. These keys change the selection and no music, and each view with things to select has them: the arrange view, the piano roll, the devices view, the mixer, and the views of extensions that declare a kind with `paw.selection.kind`. See [Sets in each view](grammar.md#sets-in-each-view). |
 | `.` `@a` in visual mode | Repeat a change and play a macro at each member of the selection. They are the keys of normal mode, run on the selection. See [Repeat and macros](grammar.md#repeat-and-macros). |
 | `Ctrl-d` `Ctrl-u` | A big step along `j` `k`: four parts, an octave (piano roll, score), ten steps of a curve. |
 
 ## The main and the second value
 
-| View, under the cursor | Main: `+` `-` `Ctrl-a` `Ctrl-x` | Second: `]` `[` |
+| View, under the cursor | Main: `+` `-` `Ctrl-a` `Ctrl-x` | Second: `}` `{` |
 | --- | --- | --- |
 | Arrange view, a part (and `V` over parts) | the volume, a dB | the pan, a tenth |
 | Arrange view, a selection of clips (`v`, `Ctrl-v`) | the pitch of their notes, a semitone | |
@@ -51,7 +51,7 @@ In every view, `[` and `]` change the second value at once, and `)` or `(` with 
 | Inspector, a parameter | 1/100 of its range. On the row of a device, its wet mix. On a link, its depth, 1 % | the depth of a link, 5 % |
 | Piano roll | the pitch of the note, a semitone | its velocity, by 10 |
 | Piano roll, the phoneme row | the start of the phoneme, 5/480 of a beat | |
-| Score (notation) | the pitch of the note: sharpen, flatten | |
+| Score (notation) | the pitch of the note: sharpen, flatten | the pitch of the note, an octave |
 | Drum grid | the velocity of the hit, by 16 | the same: a hit has no pitch |
 | Curve editor | the value of the point | the bend of the smooth part after it |
 | Piano roll, on a vocal clip, on a phoneme | the start of the phoneme | |
@@ -88,12 +88,12 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 | Everywhere | `gC` count a bar in | `gM` |
 | Lane row | `gc` the curve | `gC` or `Enter`. `gc` turns the lane off or on |
 | Mixer | `j` `k` the fader | `+` `-`. `j` `k` move along the strip |
-| Mixer | `<` `>` pan | `[` `]` |
+| Mixer | `<` `>` pan | `{` `}` |
 | Mixer | `gg` `G` first and last part | first and last row. `0` `$` first and last strip |
 | Inspector | `h` `l`, `H` `L` the parameter | `+` `-`, with a count |
 | Inspector | `b` bypass | `gc` |
 | Inspector | `e`, `Enter` the plugin window | `ge`. `Enter` on a parameter opens its curve |
-| Inspector | `s`, `<` `>`, `w`, `W` presets | `c` on a device, `(p` `)p`, `<Space>dw`, `<Space>dW`. `s` solos |
+| Inspector | `s`, `<` `>`, `w`, `W` presets | `c` on a device, `[p` `]p`, `<Space>dw`, `<Space>dW`. `s` solos |
 | Inspector | `K` side-chain | `gS` |
 | Inspector | `gc` the curve | `gC`, `Enter` |
 | Piano roll | `J` `K` an octave | `Ctrl-d` `Ctrl-u` |
@@ -102,7 +102,7 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 | Piano roll, drum grid, virtual inputs | `Esc` back to the window before, after it ends a take | `Ctrl-w p`. `Esc` stays |
 | Doctor | `Esc` closes the page when nothing runs | `q`. `Esc` stops a run |
 | Curve editor | `J` `K` ten steps | `Ctrl-d` `Ctrl-u` |
-| Curve editor | `s` shape, `<` `>` bend | `~`, `[` `]`. `<` `>` move points in time |
+| Curve editor | `s` shape, `<` `>` bend | `~`, `{` `}`. `<` `>` move points in time |
 | Curve editor | `gn` a wave, `gw` its own window | `g~`, `Ctrl-w f` |
 | Session | `s` `S` stop, `b` `B` back, `e` notes | `S` `gS`, `B` `gB`, `i`. `s` solos |
 | Virtual inputs | `h` `l`, `H` `L` the setting | `+` `-`, with a count |

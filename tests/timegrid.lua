@@ -104,13 +104,13 @@ test("timegrid: lines are whole ticks, sorted and unique, and next and prev go t
       eq(is_line[before] or before == g.lo, true, what .. ": prev(" .. t .. ") is a line")
       eq(after > t or t >= g.hi, true, what .. ": next(" .. t .. ") is later")
       eq(before < t or t <= g.lo, true, what .. ": prev(" .. t .. ") is earlier")
-      eq(g:next(before) >= t, true, what .. ": next(prev(" .. t .. "))")
-      eq(g:prev(after) <= t, true, what .. ": prev(next(" .. t .. "))")
+      eq(g:next(before) >= t, true, what .. ": next(prev(" .. t .. "]]")
+      eq(g:prev(after) <= t, true, what .. ": prev(next(" .. t .. "]]")
       local line = g:floor(t)
       eq(is_line[line] and line <= t, true, what .. ": floor(" .. t .. ") is the line before or at it")
       eq(g:off(t), t - line, what .. ": off(" .. t .. ")")
       if t > g.lo and t < g.hi and line == t then
-        eq(g:prev(g:next(t)), t, what .. ": prev(next(" .. t .. ")) on the grid")
+        eq(g:prev(g:next(t)), t, what .. ": prev(next(" .. t .. "]] on the grid")
       end
       local near, from, to = g:nearest(t), g:cell(t)
       eq(from <= t and (t < to or t >= g.hi), true, what .. ": the cell of " .. t .. " holds it")

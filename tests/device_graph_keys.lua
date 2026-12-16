@@ -279,7 +279,7 @@ test("the value keys change the wet mix of a device and the gain of a branch", f
   open(t)
   keys("3-")
   eq(api.device_get(api.part_get(t.id).devices[1]).params.fx_wet, 85, "3- lowers the wet mix 15 %")
-  keys("]")
+  keys("}")
   eq(api.device_get(api.part_get(t.id).devices[1]).params.fx_gain, 1, "] raises the output gain 1 dB")
   keys("zRllj+")
   local branch = paw.chain.get({ part = t.id }).root.branches[1].nodes[2].split.branches[2]
@@ -983,7 +983,7 @@ test("gm at the top level makes a macro of the chain and links the device, one u
   eq(#((root_of(t) or {}).macros or {}), 0, "one u takes the macro and the link back")
 end)
 
-test(":mod adds an LFO, gm links it, ] in the inspector deepens the link, and :mod.bake writes it to a lane", function()
+test(":mod adds an LFO, gm links it, } in the inspector deepens the link, and :mod.bake writes it to a lane", function()
   T.start()
   local t = part_with("Pad", { "saturation" })
   open(t)
@@ -997,7 +997,7 @@ test(":mod adds an LFO, gm links it, ] in the inspector deepens the link, and :m
   local p = own_param(device)
   paw.ui.focus("inspector")
   keys("ggj")
-  keys("]")
+  keys("}")
   T.near(root_of(t).links[1].depth, 0.30, 1e-9, "] on the row of the parameter deepens its one link by 5 %")
   keys("u")
   T.near(root_of(t).links[1].depth, 0.25, 1e-9, "one u takes the depth back")

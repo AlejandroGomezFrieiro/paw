@@ -120,7 +120,7 @@ local DRAWN = {
   { keys = "ilJ<Esc>", want = "48@0+0.5" },
   { keys = "ilK<C-x><Esc>", want = "71@0+0.5" },
   { keys = "ilrarf#<Esc>", want = "54@0+0.5" },
-  { keys = "il]<Esc>", want = "60@0+0.5", velocity = 110 },
+  { keys = "il}<Esc>", want = "60@0+0.5", velocity = 110 },
   { keys = "il<CR>2+l<Space>2+3l<Esc>", want = "60@0+0.5 62@0.5+0.5 64@1.25+1" },
   { at = { 72, 3 }, keys = "$il<CR>2+<BS>l<Esc>", want = "72@4+0.75", length = 8 },
   { at = { 60, 3 }, keys = "il<CR>2+3l<Space>+l<Esc>", want = "60@3+0.5 62@3.5+1 63@4.75+0.5", length = 8 },

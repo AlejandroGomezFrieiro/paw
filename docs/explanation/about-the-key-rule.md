@@ -29,7 +29,7 @@ region, and only the arrow keys move.
 ## One key for the main value
 
 `+` `-` and `Ctrl-a` `Ctrl-x` change the main value of what is under the
-cursor, and `]` `[` change the second value, so you do not have to remember
+cursor, and `}` `{` change the second value, so you do not have to remember
 a key for each control. The notes of the piano roll already used `+` `-`
 and `Ctrl-a` `Ctrl-x` for the pitch. The length of a note went to `Alt-h`
 `Alt-l`, which already shortened and lengthened a clip.
@@ -50,7 +50,7 @@ because `J` `K` are not motions. `K` describes, and
 Insert mode in the piano roll is a pencil, and the rule does not cover the
 keys of insert mode. There, the keys keep their meaning as far as they can:
 
-- `+` `-` change the pitch, which is the main value, and `[` `]` change the
+- `+` `-` change the pitch, which is the main value, and `{` `}` change the
   velocity, which is the second value. `<` `>` move the note in time.
 - `h` `l` move the edge of the note under the cursor, so the note follows
   the cursor, and `j` `k` move the note down and up a semitone, as the
@@ -78,7 +78,7 @@ devices view, and the virtual inputs look for ports with `gR`.
 
 `s` is solo wherever there is a part, so the session view stops the clip
 of a part with `S` (`gS` every clip). The presets of the devices view are
-`c` on a device (choose), `)p` `(p` (step), `<Space>dw` (save, as `:w`
+`c` on a device (choose), `]p` `[p` (step), `<Space>dw` (save, as `:w`
 writes) and `<Space>dW` (the default).
 
 The session view makes a clip with `o`. It
@@ -109,20 +109,24 @@ default.
 
 ### Sections, windows and the local leader
 
-`))` `((` go between sections, and `)s` `(s` stay the parts of a group.
-`)p` `(p` go through the phonemes of a sung clip in the piano roll, and `)f` `(f` go by
+`]]` `[[` go between sections, and `]s` `[s` stay the parts of a group.
+`]p` `[p` go through the phonemes of a sung clip in the piano roll, and `]f` `[f` go by
 phrase in a score.
 
-### Lists on `(` and `)`
+### Lists on `]` and `[`, the second value on `}` and `{`
 
-In Vim, `]q` and `[q` go through the quickfix list. paw kept that form for
-its lists at first, but `[` and `]` also change the second value, so each
-`]` had to wait a moment to see whether a letter came after it, or run and
-then take its change back. Neither is good for a key that you press three
-times in a row to pan a part. So every list moved to `)` and `(` with a
-letter (`)q`, `)t`, `)z`), and no key starts with `[` or `]`. They act at
-once in every view. The grid moved to `z]` and `z[`, beside the zoom keys
-`zi` and `zo`.
+In Vim, `]q` and `[q` go through the quickfix list, and `]c` goes to the
+next change. paw keeps these keys for its lists, so that what your fingers
+know from Vim works in paw too. For a time, `[` and `]` changed the second
+value and the lists were on `)` and `(`, but that broke the habits of Vim,
+and paw gave `[` and `]` back to the lists.
+
+The second value is on `}` and `{`. A key that changes a value must act at
+once, because you press it three times in a row to pan a part. If a longer
+key started with it, it would have to wait a moment to see whether a letter
+came after it. No key starts with `}` or `{`, so they never wait. In the
+score, they move a note an octave, which is its second value. The grid is
+`z]` and `z[`, beside the zoom keys `zi` and `zo`.
 
 A view in a window of its own is `Ctrl-w f`, for a curve and for a text
 buffer. The keys of an extension for one view are on the local leader

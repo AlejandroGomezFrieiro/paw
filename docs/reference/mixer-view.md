@@ -33,7 +33,7 @@ The mixer shows a column for each part, and `<Space>mm` opens it. A column is th
 | `gg` `G` | Go to the top and the bottom row. |
 | `w` `b` | Go to the next and the previous kind of row. |
 | `+` `-` | Change the row: a dB on the fader or a send, a tenth of pan, a switch on or off, an insert on or bypassed. `6 Ctrl-x` is six dB down. The fader goes from -60 to +6 dB. A level above +6 dB (typed with `grv`, up to +24 dB) goes down one dB at a time. |
-| `]` `[` | Pan the strip, from any row. A VCA has no pan, and paw says so. |
+| `}` `{` | Pan the strip, from any row. A VCA has no pan, and paw says so. |
 | `Enter` | Types the value of the row. On a switch, switches it. On an insert, shows its window. |
 | `x` | Clears the row: 0 dB, the center, off. A send or an insert goes away. |
 | `gC` | Opens the curve of the fader or the pan in the [curve editor](curve-editor.md). |

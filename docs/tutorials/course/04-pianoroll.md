@@ -14,7 +14,7 @@ The clip `tune` has three notes in its second bar.
 
 To move the cursor, use `h` and `l` for one step and `j` and `k` for one semitone. `<C-d>` and `<C-u>` move one octave, and `w` and `b` move by notes. `0` and `$` go to the start and the end of the clip.
 
-In normal mode, `<CR>` adds or removes a note, and `gh` plays the pitch. `+` and `-` (or `<C-a>` and `<C-x>`) change the pitch of the note under the cursor. `<A-h>` and `<A-l>` change its length, and `H` and `L` move it. Moreover, `[` and `]` change its velocity.
+In normal mode, `<CR>` adds or removes a note, and `gh` plays the pitch. `+` and `-` (or `<C-a>` and `<C-x>`) change the pitch of the note under the cursor. `<A-h>` and `<A-l>` change its length, and `H` and `L` move it. Moreover, `{` and `}` change its velocity.
 
 Insert mode (`i`, or `a` after the note) draws a note from the cursor, or grabs the note under the cursor (the pill says GRAB). A new note is one step long, and a count before `i` makes it that many steps. `l` and `h` move the edge of the note where the cursor is, so at the end of the note, `l` makes the note longer. `k` and `j` change the pitch, and `K` and `J` change the octave. `<A-k>` and `<A-j>` bend the note.
 

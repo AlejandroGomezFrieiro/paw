@@ -40,7 +40,7 @@ The cursor is a beat and a value.
 | `+` `-` | Raise and lower the point. `Ctrl-a` `Ctrl-x` by the count. |
 | `c` | Types the value of the point. |
 | `~` | Gives the part after the point the next shape: straight, held, smooth. |
-| `]` `[` | Bend a smooth part. |
+| `}` `{` | Bend a smooth part. |
 | `i` | Draws: each move of the cursor (`h` `l` `j` `k` `J` `K`) puts a point where it stops. `Esc` writes the points over the curve, as one undo step. |
 | `a` | Draws, from the value of the curve in place of the value of the cursor. |
 | `d` `y` | Cut and copy points, with a motion or on a selection. |

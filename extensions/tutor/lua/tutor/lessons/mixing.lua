@@ -25,8 +25,8 @@ counts them.]],
 In the mixer, the parts go across. `h` and `l` select a column, and `j` and
 `k` select a row of the column. The rows of a strip are devices, sends,
 fader, pan, mute, solo and arm. `+` and `-` change the row under the
-cursor, by 1 dB on the fader. `]` and `[` pan, and `M`, `s` and `r` mute,
-solo and arm. In the arrange view, the same keys are `+` `-`, `]` `[` and
+cursor, by 1 dB on the fader. `}` and `{` pan, and `M`, `s` and `r` mute,
+solo and arm. In the arrange view, the same keys are `+` `-`, `}` `{` and
 `M` `s` `r`.
 
 A bus has no arm, because nothing records into it, and its column says
@@ -95,8 +95,8 @@ the mixer.]],
       done = "Bass is at -7 dB, which is 3 dB lower than before. `3-` or `3<C-x>` does the same in one step.",
     },
     {
-      say = "`]` and `[` pan the strip to the right and to the left, at each row of the strip. Press `]` three times.",
-      keys = { "]", "]", "]" },
+      say = "`}` and `{` pan the strip to the right and to the left, at each row of the strip. Press `}` three times.",
+      keys = { "}", "}", "}" },
       check = function(_, look) return near(look.part("Bass").pan, 0.3) end,
       done = "Bass is a little to the right.",
     },
@@ -121,7 +121,7 @@ the mixer.]],
       check = function(ctx, look)
         return look.became(ctx, "back", not look.part("Keys").mute and not look.visible("mixer"))
       end,
-      done = "The arrange view gets the keys again, and the cursor is still on Keys. In the arrange view too, `+` and `-` change the fader, and `]` and `[` change the pan.",
+      done = "The arrange view gets the keys again, and the cursor is still on Keys. In the arrange view too, `+` and `-` change the fader, and `}` and `{` change the pan.",
     },
     {
       say = "A bus is a part that other parts play into. Type `:part.add Bus` and press `<CR>` to add one.",

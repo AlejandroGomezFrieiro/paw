@@ -8,7 +8,7 @@
 --- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`; `d` and `y` on the range of visual mode), the operators
 --- `d` and `y` with a motion of the piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
---- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
+--- both views, `+`, `-`, `{` and `}` on a note of the piano roll, and `u`
 --- and `Ctrl-r`, and the actions over the boxes of a window that shows a
 --- surface (`box.*`, `surface.scroll`; paw/defaults/surface.tl) run with
 --- no call into Lua. In a text buffer, so do its
