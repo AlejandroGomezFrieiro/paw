@@ -51,6 +51,14 @@ impl TempoRange {
         let valid = slowest.is_finite() && fastest.is_finite() && slowest > 0.0 && fastest > slowest;
         valid.then_some(Self { slowest, fastest })
     }
+
+    pub fn slowest(&self) -> f64 {
+        self.slowest
+    }
+
+    pub fn fastest(&self) -> f64 {
+        self.fastest
+    }
 }
 
 impl Default for TempoRange {

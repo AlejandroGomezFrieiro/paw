@@ -48,6 +48,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A looped clip that follows the tempo stretches evenly. paw does not
     bend it along a ramp inside it.
   - paw does not find warp markers at onsets, so you put each marker by hand, and the other takes of a clip share its markers.
+  - `paw.api.measure_tempo` finds one tempo for the whole stretch that it measures, from 60 to 200 BPM unless you give `min_bpm` and `max_bpm`. It can give half or double the tempo that you hear, so give a range when you know it.
 - The piano roll with several clips:
   - `i` on a selection of clips in the arrange view does not open them,
     because `i` there starts a text object. `Enter` opens them.

@@ -60,10 +60,10 @@ fn silence_has_no_onset_and_a_sustained_sine_has_one_at_its_start() {
     let rate = 48000.0;
     let start = 12_345;
     let sine: Vec<f32> = (0..3 * 48000)
-        .map(|i| if i < start { 0.0 } else { (0.25 * (std::f64::consts::TAU * 440.0 * (i - start) as f64 / rate).sin()) as f32 })
+        .map(|i| if i < start { 0.0 } else { (0.25 * (std::f64::consts::TAU * 440.0 * f64::from(i - start) / rate).sin()) as f32 })
         .collect();
     let cases: [(&str, Vec<f32>, &[f64]); 2] =
-        [("silence", vec![0.0; 3 * 48000], &[]), ("a sine", sine, &[start as f64 / rate])];
+        [("silence", vec![0.0; 3 * 48000], &[]), ("a sine", sine, &[f64::from(start) / rate])];
     for (what, sound, expected) in cases {
         assert_at(&onsets(rate, &sound, 1.0), expected, what);
     }
