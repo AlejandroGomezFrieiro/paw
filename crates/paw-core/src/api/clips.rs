@@ -383,6 +383,11 @@ functions! {
     fn media_store(_, sh, megabytes: Option<f64>, keep: Option<f64>) -> Many<(f64, Option<String>)> {
         media_store(&mut sh.session.borrow_mut(), megabytes, keep).lua()
     }
+    /// How many times paw gave back the pages of a sound file that it plays
+    /// from the disk. For tests: resident memory also depends on the machine.
+    fn media_releases(_, sh, file: String) -> u64 {
+        Ok(sh.session.borrow().media_releases(file.as_ref()))
+    }
     /// The files that the clips of the project play and that are not there.
     fn media_missing(_, sh) -> Vec<std::path::PathBuf> { Ok(sh.session.borrow().media_missing()) }
     /// Point the clips that play `from` at `to`, and look beside `to` for

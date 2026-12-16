@@ -474,6 +474,12 @@ impl AudioCache {
         Some(self.files.get(path)?.as_ref()?.on_disk())
     }
 
+    /// How many times the pages of a loaded file were given back: zero for
+    /// a file that is not loaded or not on the disk.
+    pub(crate) fn releases(&self, path: &Path) -> u64 {
+        self.files.get(path).and_then(Option::as_ref).map_or(0, |data| data.releases())
+    }
+
     /// Forget the decoded files, so that each is loaded again when it is
     /// next asked for. Whatever plays one keeps what it has.
     pub(crate) fn forget_loaded(&mut self) {

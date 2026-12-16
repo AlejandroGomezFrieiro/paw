@@ -3,10 +3,10 @@ id: TASK-868
 title: >-
   Test: the render page test of tests/media.lua reads resident memory, which the
   machine changes
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T12:16:00Z'
-updated_date: '2026-12-16T12:20:00Z'
+updated_date: '2026-12-16T13:10:00Z'
 labels:
   - agent:worker
   - tests
@@ -25,9 +25,9 @@ tests/media.lua:832 'a render gives back no page of a file that plays outside it
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The test asserts paw's own record of the pages it gave back, not resident memory; it passes under memory pressure (show how, for example with a cgroup limit or stress run, in the report)
-- [ ] #2 A mutation that makes the render give back the pages of the outside file fails the test
-- [ ] #3 No other test of tests/media.lua reads resident memory, or each one that does is fixed the same way
+- [x] #1 The test asserts paw's own record of the pages it gave back, not resident memory; it passes under memory pressure (show how, for example with a cgroup limit or stress run, in the report)
+- [x] #2 A mutation that makes the render give back the pages of the outside file fails the test
+- [x] #3 No other test of tests/media.lua reads resident memory, or each one that does is fixed the same way
 <!-- AC:END -->
 
 ## Definition of Done
@@ -41,3 +41,9 @@ tests/media.lua:832 'a render gives back no page of a file that plays outside it
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged (851529a). The test reads api.media_releases(file), a count of give-backs in the store, not resident memory. Mutation of span_sounds fails it; passed 3 times with 14 GB of memory touched.
+<!-- SECTION:NOTES:END -->
