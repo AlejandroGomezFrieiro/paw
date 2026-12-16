@@ -6,6 +6,8 @@ created_date: '2026-12-16T08:13:00Z'
 ---
 # Prototype spec: the audio clip view under the time grammar
 
+Superseded by architecture/decisions/0188 (2026-12-16). The ADR holds the decisions. This page keeps the reasons and the details for the build.
+
 - Status: spec for the orchestrator, who builds the prototype.
 - Source: the design doc "The time grammar: cursor, grid, the slices of
   a sound, and how views open and return" (doc-1 on this branch).
