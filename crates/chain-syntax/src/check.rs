@@ -7,11 +7,6 @@
 //! between two inserts in series. The wires of version 2 are checked in
 //! `graph.rs`.
 
-#![expect(
-    clippy::too_many_lines,
-    reason = "debt: pay down"
-)]
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::context::{Context, OutsideEnd};
@@ -510,6 +505,22 @@ impl<'s> Checker<'s> {
         }
     }
 
+    /// The stream of the lane `@"path"` of the host against the stream
+    /// `wanted` of the parameter `key`.
+    fn source_stream(&mut self, key: &str, wanted: &str, path: &str, span: Span) {
+        let given = self
+            .context
+            .and_then(|context| context.outside(path))
+            .and_then(|outside| match &outside.end {
+                OutsideEnd::Lane { stream, .. } => Some(stream),
+                OutsideEnd::Node { .. } => None,
+            });
+        if let Some(given) = given.filter(|given| *given != wanted) {
+            let message = format!("`{key}` takes {wanted}, and @\"{path}\" gives {given}");
+            self.error(Code::StreamType, span, message);
+        }
+    }
+
     /// A value against its parameter.
     fn value(&mut self, value: &Value, param: &Param, span: Span) {
         let key = &param.key;
@@ -558,19 +569,7 @@ impl<'s> Checker<'s> {
                     ..
                 },
                 Value::Reference(Reference::Outside(path)),
-            ) => {
-                let given = self
-                    .context
-                    .and_then(|context| context.outside(path))
-                    .and_then(|outside| match &outside.end {
-                        OutsideEnd::Lane { stream, .. } => Some(stream),
-                        OutsideEnd::Node { .. } => None,
-                    });
-                if let Some(given) = given.filter(|given| *given != wanted) {
-                    let message = format!("`{key}` takes {wanted}, and @\"{path}\" gives {given}");
-                    self.error(Code::StreamType, span, message);
-                }
-            }
+            ) => self.source_stream(key, wanted, path, span),
             (ParamValue::Text { .. }, Value::Text(_))
             | (ParamValue::Note { .. }, Value::Note(_))
             | (ParamValue::Source { .. }, Value::Reference(_) | Value::Text(_)) => {}
