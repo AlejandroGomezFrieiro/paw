@@ -188,7 +188,7 @@ test("the start offers the copies that sessions left, with the project, the time
   eq(paw.autosave.ask(true), 2, "the start in a terminal offers them")
   eq(paw.ui.float and paw.ui.float.title, "Recover", "in a picker")
   local screen = T.screen()
-  eq(screen:find('a "quoted" song  project.toml  (', 1, true) ~= nil, true, "with the name, the file and its folder")
+  eq(screen:find('a "quoted" song  song  (', 1, true) ~= nil, true, "with the name, the project folder and where it is")
   eq(screen:find("(never saved)", 1, true) ~= nil, true, "and the copy of a project never saved")
   eq(screen:find("(plugins offline)", 1, true) ~= nil, true, "each with a line to open it with plugins offline")
   T.keys("<Esc>")

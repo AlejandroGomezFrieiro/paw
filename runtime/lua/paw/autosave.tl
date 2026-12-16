@@ -324,6 +324,22 @@ function M.recover(file: string, opts?: RecoverOptions)
   paw.notify("recovered " .. what .. ": save it to keep it")
 end
 
+--- Open the file `path`, which ends in `.json`. paw keeps a project as a
+--- folder, so the folder of the same name without `.json` opens through
+--- `open` when it is a project. Else the file opens as a copy of a
+--- project, as `:recover` opens one, and paw says why when it cannot.
+function M.open_json(path: string, open: function(folder: string))
+  local folder = path:gsub("%.[jJ][sS][oO][nN]$", "")
+  if paw.project.is_folder(folder) then
+    open(folder)
+    return
+  end
+  local ok, err = pcall(M.recover, path) as (boolean, string)
+  if not ok then
+    paw.notify("could not open " .. path .. ": " .. messages.reason(err), "error")
+  end
+end
+
 local function readable(file: string): boolean
   local handle = io.open(file)
   if handle then
@@ -338,7 +354,7 @@ end
 function M.alternatives(path: string): {Alternative}
   local out: {Alternative} = {}
   if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
-    path = (paw.files as Files).path((tostring(path):gsub("/+$", ""):gsub("/project%.toml$", ""))) .. "/project.toml"
+    path = (paw.files as Files).path(fs.project_folder(tostring(path))) .. "/project.toml"
   end
   for _, copy in ipairs(api.project_backup_list(M.dir).copies) do
     local time, file = copy.note.time or 0, copy.file
@@ -613,10 +629,11 @@ end
 local function items_of(list: {Choice}): {Item}
   local items: {Item} = {}
   for i, item in ipairs(list) do
-    local where = item.path
-      and (
-        (item.path:match("[^/]+$") or item.path) .. "  (" .. (item.path:match("^(.*)/[^/]*$") or ".") .. ")"
-      ) or "(never saved)"
+    local where = "(never saved)"
+    if item.path then
+      local shown = item.take and item.path or fs.project_folder(item.path)
+      where = (shown:match("[^/]+$") or shown) .. "  (" .. (shown:match("^(.*)/[^/]*$") or ".") .. ")"
+    end
     local text = string.format(
       "%d  %s%s  %s",
       i,

@@ -99,13 +99,8 @@ end
 
 local exists = api.fs_exists
 
---- The folder of a project folder, named by itself or by its `project.toml`.
-local function folder_of(path: string): string
-  return (path:gsub("/project%.toml$", ""))
-end
-
 local function place(entry: Entry): string
-  return folder_of(entry.path):match("^(.*)/[^/]*$") or "."
+  return fs.project_folder(entry.path):match("^(.*)/[^/]*$") or "."
 end
 
 --- The projects opened or saved last, newest first: `{ path, name, time }`
@@ -134,7 +129,7 @@ local function remember(path: string)
   if path:sub(1, 1) ~= "/" then
     path = (os.getenv("PWD") or ".") .. "/" .. path
   end
-  local name = folder_of(path):match("([^/]+)$") or path
+  local name = fs.project_folder(path):match("([^/]+)$") or path
   local list: {Entry} = {{path = path, name = name, time = os.time()}}
   for _, entry in ipairs(read()) do
     if type(entry) == "table" and entry.path ~= path and #list < M.max then
