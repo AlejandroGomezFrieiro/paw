@@ -30,10 +30,10 @@ place of the atom, and one rule for the views.
    zoom is the control of precision, down to 0.12 ms. In the piano roll
    the grid stays a note value, as the owner approved.
 2. **The slice.** The word of a sound is a slice. A slice starts where
-   sound starts after a silence, and at each onset that is strong enough
-   for the detail of the window. `w` `b` `e` move over slices. `zr` and
-   `zm` give more and fewer slices. A phrase is the sound between two
-   silences, as a `WORD` of Vim is the text between two blanks.
+   a phrase starts, and at each onset that is strong enough for the
+   detail of the window. `w` `b` `e` move over slices. `zr` and `zm`
+   give more and fewer slices. A phrase is the loud sound between two
+   rests, as a `WORD` of Vim is the text between two blanks.
 3. **The ear.** A terminal draws a waveform in few cells. So a move in
    an audio clip plays a short piece of sound at the new place, as a
    move in the piano roll plays the new pitch.
@@ -60,7 +60,7 @@ Main at 34d8da54. Each row was read in the code.
 | The grid of the arrange view is one option for all windows, `paw.opt.grid`, and its default is 1 beat | `runtime/lua/paw/options.tl:147` |
 | The grid of the piano roll is `paw.opt.note_grid`, 1/4 of a beat, and each window of the roll has its own zoom | `runtime/lua/paw/options.tl:207`, `runtime/lua/paw/roll_window.tl:367` |
 | The setting `auto` exists: the finest note value from a 1/64 note to a whole note whose cell is two columns or more | `runtime/lua/paw/timegrid.tl:509` |
-| `z[` `z]` halve and double the grid. On `auto` they write a fixed number, so `auto` stops. The finest result is 1/32 of a beat | `runtime/lua/paw/defaults/keys.lua:341`, `runtime/lua/paw/defaults/views.lua:95` |
+| `z[` `z]` halve and double the grid. On `auto` they write a fixed number, so `auto` stops. From a number, the finest result is 1/32 of a beat. The option takes values down to 1/128 of a beat | `runtime/lua/paw/defaults/keys.lua:341`, `runtime/lua/paw/defaults/views.lua:95`, `runtime/lua/paw/options.tl:241` |
 | The zoom is 0.125 to 64 columns for a beat, and 2 at the start. `zi` `zo` double and halve it | `crates/paw-core/src/view_state/zoom.rs:80`, `runtime/lua/paw/defaults/keys.lua:339` |
 | On a line, the cursor is as wide as its grid cell. Off a line, it is one amber column | `runtime/lua/paw/views/arrange.tl:612` |
 | The roll moves by `roll.left` and `roll.right` on its note grid, and `w` `b` `e` go to notes | `runtime/lua/paw/defaults/keys.lua:917`, `runtime/lua/paw/defaults/keys.lua:948` |
@@ -95,7 +95,7 @@ Main at 34d8da54. Each row was read in the code.
 | In the roll, `Enter` adds or removes a note | `runtime/lua/paw/defaults/keys.lua:1298` |
 | `zn` and a motion enters a scope, `zw` goes up one level, `zW` to the song. They are jumps: `Ctrl-o` returns | `runtime/lua/paw/defaults/keys.lua:440`, `runtime/lua/paw/scope.tl:1308` |
 | The open of an editor puts no place on the jump list | no call of `push_jump` in `editor.tl`, `ui.tl`, `layout.tl` or `pianoroll.tl` |
-| The pages of the docs name `Ctrl-^` as the return of the roll | `docs/reference/piano-roll.md`, 11 pages in all |
+| The page of the roll names `Ctrl-^` as the return. 11 pages of the docs name the key | `docs/reference/piano-roll.md`, a search of `docs/` and the READMEs |
 
 ## 3. The problems that the facts show
 
@@ -105,14 +105,17 @@ is 1/8 of a column, so eight presses of `l` move the cursor one column.
 At 64 columns for a beat, one press moves 64 columns, and the user
 cannot put the cursor on the cells between.
 
-**P2. The reach of the keys stops far above a sample.** The finest grid
-that `z[` gives is 1/32 of a beat, which is 15.6 ms at 120 bpm. The
-largest zoom gives a column of 7.8 ms at 120 bpm. An attack of a drum
-is 1 to 5 ms. The first design of the audio clip view kept both limits.
+**P2. The reach of the keys stops far above a sample.** From the grid
+of the start, the finest grid that `z[` gives is 1/32 of a beat, which
+is 15.6 ms at 120 bpm. The option takes no value under 1/128 of a beat.
+
+The largest zoom gives a column of 7.8 ms at 120 bpm. An attack of a
+drum is 1 to 5 ms. The first design of the audio clip view kept both
+limits.
 
 **P3. A sound has no notes.** The first design gave `w` `b` `e` a level
-gate: a hit is a block that is 24 dB under the loudest block or more.
-The gate finds drum hits. It finds one long hit in a legato guitar
+gate: a hit starts where the level goes over a gate, 24 dB under the
+loudest block. The gate finds drum hits. It finds one long hit in a legato guitar
 line, in a sung phrase and in a pad.
 
 The first design had no control for a sound with too many hits, and it
@@ -219,8 +222,9 @@ The answers to the owner's question follow.
   view scrolls. That is what a grid of `bar` is for.
 - `z[` and `z]` make the step finer and coarser in both kinds. On a
   fixed value they halve and double it, as today. On `auto` they change
-  the width of the step by one place of the ladder (half a column, one,
-  two, four), and the setting stays `auto`. Today they end `auto`.
+  the width of the step by one place of the ladder, from 1/8 of a
+  column to 8 columns, and the setting stays `auto`. Today they end
+  `auto`.
 - The status line gives the step: `step 1/16` for a fixed value,
   `step ~1/16` for `auto`, and a time under a 1/64 note: `step ~2 ms`.
 - The defaults: `auto` in the arrange view, the audio clip view and
@@ -237,8 +241,9 @@ gives the ways to a place under the step, in the order of use.
 
 1. `w` `b` `e` and the marks go to exact places (ADR 0036, rule 2).
    Most cuts are at the start of a slice, and need no fine move.
-2. `Enter` on a slice zooms to it (see "`Enter` in an editor"). The step is then about
-   1/100 of the slice. `Backspace` gives the picture before.
+2. `Enter` on a slice zooms to it (see "`Enter` in an editor"). The
+   step is then about 1/90 of the slice. `Backspace` gives the picture
+   before.
 3. `zi` halves the step. `3zi` makes it 1/8.
 4. `z[` halves the step and keeps the picture. The cursor then moves
    under a column, the readout gives the place, and the ear checks it.
@@ -277,22 +282,30 @@ owner can compare the three ways with the hands. Owner question 4.
 | --- | --- | --- | --- |
 | A. A level gate (the first design) | Where the level goes over a gate | Small. From the summary of peaks. Good for drums | One hit for a legato line, a phrase or a pad. No control |
 | B. Onsets with a sensitivity (ADR 0186) | Each onset that is strong enough | It exists. It finds soft attacks at a high sensitivity. The strength gives an order | A sustained sound has none. A dense sound has too many. A slow attack has no exact place |
-| C. Silence only | Where sound starts after silence | It never fails: each material has sound and silence | Too coarse inside a phrase |
+| C. Silence only | Where loud sound starts after a rest | Each material has loud parts and rests. Pro Tools and Logic have it as Strip Silence | Too coarse inside a phrase |
 | D. Notes by pitch (Melodyne) | Each change of the pitch | The right unit for a voice, a bass or a lead line | No pitch tracker in paw. It fails on chords and drums |
 | E. Only the marks of the user and the warp markers | What the user put | No analysis that can be wrong | The user must do all the work first |
 | F. Layers: C always, B by a detail that the user changes, E beside them, D later | See 6.2 | Each material has a level that works. The control is live | Three ideas to learn: phrase, slice, detail |
 
 ### 6.2 The recommendation: phrases, slices and a detail
 
-**A phrase** is a stretch of sound between two silences. A silence is a
-level under the gate for longer than `paw.opt.phrase_rest`. The gate is
-40 dB under the loudest part of the clip. The option is the one that
-ends a phrase of notes in the piano roll, so one word has one meaning.
-A breath is over the gate, so a breath is sound.
+**A phrase** is a stretch of loud sound with no rest longer than
+`paw.opt.phrase_rest`. Loud is over the gate: 24 dB under the loudest
+part of the clip. The option is the one that ends a phrase of notes in
+the piano roll, so one word has one meaning.
+
+A phrase takes its attack and its decay with it. Its start goes back,
+and its end goes on, while the level still falls, down to the floor: 48
+dB under the loudest part. So a cut at an edge of a phrase cuts no
+attack and no tail.
+
+**A gap** is what is between two phrases. A breath is in a gap. With
+the cursor in a gap, `in` and `ip` take the gap, as `iw` on blanks
+takes the blanks in Vim. So `dip` on a breath deletes the breath.
 
 **A slice** starts at each start of a phrase, and at each onset whose
 strength is enough for the detail of the window. A slice ends where its
-sound goes under the gate, or at the next slice. A start of a phrase is
+sound goes under the floor, or at the next slice. A start of a phrase is
 always a start of a slice, as a start of a `WORD` in Vim is always a
 start of a word.
 
@@ -306,8 +319,8 @@ sensitivity of ADR 0186. It is state of the window, as the zoom is.
 | `)f` `(f` | The start of the next phrase, and of this phrase or the one before, as in the piano roll |
 | `zr` `zm` | More slices and fewer: the detail up and down by 0.1. A count gives the steps |
 | `zR` `zM` | Each onset (detail 1). Phrases only (detail 0) |
-| `in` `an` | The slice: its sound. The slice with the gap up to the next slice. `3in` takes three |
-| `ip` `ap` | The phrase. The phrase with the silence after it |
+| `in` `an` | The slice: its sound. The slice up to the next slice. `3in` takes three. In a gap: the gap |
+| `ip` `ap` | The phrase. The phrase with the gap after it. In a gap: the gap |
 | `ib` `ir` `ar` `ie` | The bar, the region, the whole clip, as in the piano roll |
 | `gh` | Plays the slice from the cursor. In visual mode, the selection |
 
@@ -329,13 +342,16 @@ that is the start. For a swell of 400 ms it is in the middle of the
 rise, and a split there leaves the start of the note on the slice
 before.
 
-So a slice starts at the **foot**: the last place before the onset
-where the energy is still at the level before the rise, not more than
-60 ms back. When the samples are in memory, the foot goes to the zero
-of the sound at or before it. A cut at the foot never cuts an attack.
-`:clip.warp onsets` keeps the measured onset, because a warp marker is
-where the ear hears the beat. I am not sure that 60 ms is the right
-bound. The prototype shows both places.
+So a slice starts at the **foot**: from the onset, go back while the
+level still falls, not more than 500 ms and not past the slice before.
+It is the rule of the edge of a phrase. For a drum hit the foot is 1 to
+3 ms before the onset. For a legato note the level does not fall, so
+the foot is the onset.
+
+When the samples are in memory, the foot goes to the zero of the sound
+at or before it. `:clip.warp onsets` keeps the measured onset, because
+a warp marker is where the ear hears the beat. I am not sure that 500
+ms is the right bound. The prototype shows both places.
 
 ### 6.4 When the sound has none, or too many
 
@@ -346,7 +362,7 @@ bound. The prototype shows both places.
 | Soft attacks | Weak onsets: bright only at a high detail | `zr` |
 | Legato notes | A change of pitch gives a weak onset or none. I am not sure how many the spectral flux finds: it needs a measurement on real takes | `zr`. Then the steps and the ear. Then a mark (`ma`), which `)'` finds again. Later, a pitch tracker (owner question 11) |
 | A voice | Phrases are sure. Consonants give onsets. A vowel that follows a vowel is as a legato note | `)f` for phrases, `w` in a phrase, `zr` for more |
-| A breath | Its own slice when a silence or an onset is on each side of it. Else the first part of the first slice of its phrase | `din` deletes the slice. Else `v`, the steps and `d` |
+| A breath | It is under the gate, so it is in the gap between two phrases. A breath that goes into its note with no fall of the level is the start of the phrase | `dip` in the gap deletes it. Else `v`, the steps and `d` |
 | A sustained note, a pad | One slice. `w` goes to the next slice, which can be the end of the clip | `e` goes to the end of its sound. `h` `l`, `W` `B` and the ear find a place inside it |
 | A dense sound: fast strums, a full mix | Too many onsets at 0.5 | `zm`, down to `zM`: phrases only |
 | Silence, or a clip with one level | No slice but the clip | `w` goes to the end of the clip, as `w` goes to the end of the last clip in the arrange view |
@@ -386,7 +402,7 @@ devices of the part.
 | `Ctrl-^` (today, ADR 0049) | It is Vim | P5. A swap, not a return. Hard to type |
 | `Esc` | Each musician tries it first | The key rule: `Esc` cancels and never leaves. A user of a modal program presses `Esc` many times |
 | `q` | Pages close on `q` | `q` records a macro in each view |
-| `-` (oil.nvim) | The owner uses it in text buffers | `-` is the main value down in each view |
+| `-` (oil.nvim) | The text buffers of paw have it | `-` is the main value down in each view |
 | `Ctrl-o` (the jump list) | Vim users return from `gf` and `gd` with it. `Ctrl-i` goes in again | It walks each jump that the user made in the editor first. It is history, not "out" |
 | `Ctrl-t` (the tag stack) | The exact pair of `Ctrl-]` in Vim | Few users know it. One more chord |
 | `zw` (widen) | It is the return from a scope today | Two keys. A new user does not find it |
@@ -414,15 +430,18 @@ it takes back the last key, as today. In visual mode it takes out the
 primary member, as today. `Ctrl-^`, `Ctrl-w p`, `Ctrl-w c` and `:q`
 keep what they do in Vim. No page teaches them as the return.
 
-One command, `view.out`, does the first of these that applies:
+One command, `view.out`, drops the last level of the path of the
+window:
 
-1. it drops a zoom level of the window;
-2. it goes up one level of scope (`widen`);
-3. it leaves an editor that opened in place (`paw.layout.leave_editor`);
-4. it gives the keys to the window that they came from
-   (`paw.layout.back`).
+- a zoom level goes, and the window has the zoom and the scroll of
+  before;
+- an editor that opened in place goes, and the window shows what it
+  showed (`paw.layout.leave_editor`);
+- a scope goes, as with `widen`.
 
-At the song, it says `this window shows the song`.
+When the path has no level to drop, and the keys came from another
+window, the keys return to that window (`paw.layout.back`). In a window
+that shows the song, the command says `this window shows the song`.
 
 ### 7.3 `Enter` in an editor
 
@@ -449,8 +468,9 @@ there.
 
 ADR 0049 says that the arrange view gets its own cursor back. The rule
 was right for a swap of two buffers. For a path it is wrong: the user
-went in to find a place, and comes out at that place. `<Space><Space>` then
-plays from the same time at each level. Owner question 6.
+went in to find a place, and comes out at that place.
+`<Space><Space>` then plays from the same time at each level. Owner
+question 6.
 
 ## 8. The grammar of time, as a reference
 
@@ -533,7 +553,7 @@ S is under a day of an agent, M is one to three days, L is more.
 | The audio clip view: the slices, the foot, the detail, `gh`, the audition of moves, `Enter` on a slice, a zoom to 4096 | the view of the next ticket | L, in that ticket. The slices need the kept onsets of a file, which the report of the onsets asks for |
 
 The first design of the audio clip view changes in these points: the
-hits come from the onsets and the silence and not from a level gate,
+slices come from the onsets, and the level gate gives only the phrases,
 the step is `auto` at one column, the zoom goes to 4096, `Backspace`
 returns, `zr` `zm` and `gh` exist, and the objects `in` `ip` exist. Its
 painter, its peaks, its cost bounds and its edits stay.
@@ -543,7 +563,8 @@ painter, its peaks, its cost bounds and its edits stay.
 - How many legato note starts the spectral flux finds on real takes of
   a voice and a guitar. The prototype uses made sounds. A measurement
   on five real takes must come before the build of the slices.
-- The bound of 60 ms for the foot, and the gate of 40 dB.
+- The bound of 500 ms for the foot, the gate of 24 dB and the floor of
+  48 dB. A loud breath can be over the gate.
 - Whether the audition of each step is a help or a noise after an hour
   of work. Only use can tell.
 - The cells of the table of other programs that say "not sure".
