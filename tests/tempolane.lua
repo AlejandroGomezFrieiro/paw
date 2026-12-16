@@ -266,7 +266,6 @@ test("pre-roll: with punch off and the loop on, each pass after the first wrap i
       "2 2",
       "a take for each whole pass after the first wrap"
     )
-    local whole = paw.render(T.scratch .. "/loop_take.wav", { start = 0, ["end"] = 2, tail = 0 })
     local f = assert(io.open(clip.file, "rb"))
     local bytes = f:seek("end")
     f:close()
