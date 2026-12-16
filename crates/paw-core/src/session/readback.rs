@@ -255,7 +255,7 @@ mod tests {
 
         let mut session = session_with(&Values::default());
         session.project_load(&folder).unwrap();
-        assert_eq!(session.undo_file_open(&undo_dir).unwrap().states, Some(first.session.doc.undo.history.len()));
+        assert_eq!(session.undo_file_open(&undo_dir).unwrap().states, Some(first.session.doc.undo.history.state_count()));
         assert!(session.undo(), "back to the first load, which reads its step from the file");
         session.device_load(id, PresetLoad { state: held(5), ..Default::default() }).unwrap();
         session.checkpoint();

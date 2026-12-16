@@ -1542,7 +1542,7 @@ function Clip:duplicate(opts?: M.DuplicateOptions): Clip
 end
 
 -- Automation lanes -------------------------------------------------------------
--- Fields: `target` ("volume", "pan", "param" or "state"), `device` and
+-- Fields: `target` ("volume", "pan", "mute", "param", "state", "macro" or "send"), `device` and
 -- `param` for a parameter, `device` and `states` (their names) for a state
 -- lane, `enabled`, `point_count`, `min` and `max`, `part`.
 

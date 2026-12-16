@@ -1,16 +1,16 @@
 id: model-side-names-higher-layer
 language: Rust
 severity: error
-message: The undo history, the edit list, the attribute map, the clip file and the events go into the model's crate with it. They name only the model and each other, and not paw_engine. Move the type down into the model or paw-types.
+message: The undo history, the edit list, the attribute map, the clip file and the events are below the document in paw-model. They name only the model and each other. Move the type down into the model or paw-types, or give the value as an argument.
 files:
-  - crates/paw-core/src/history.rs
-  - crates/paw-core/src/history/**/*.rs
-  - crates/paw-core/src/edits.rs
-  - crates/paw-core/src/attr_map.rs
-  - crates/paw-core/src/attr_map/**/*.rs
-  - crates/paw-core/src/clipfile.rs
-  - crates/paw-core/src/clipfile/**/*.rs
-  - crates/paw-core/src/events.rs
+  - crates/paw-model/src/history.rs
+  - crates/paw-model/src/history/**/*.rs
+  - crates/paw-model/src/edits.rs
+  - crates/paw-model/src/attr_map.rs
+  - crates/paw-model/src/attr_map/**/*.rs
+  - crates/paw-model/src/clipfile.rs
+  - crates/paw-model/src/clipfile/**/*.rs
+  - crates/paw-model/src/events.rs
 rule:
   any:
     - any:
@@ -41,8 +41,6 @@ rule:
     - kind: use_wildcard
       has:
         kind: crate
-    - kind: identifier
-      regex: ^paw_engine$
     - kind: identifier
       inside:
         kind: token_tree

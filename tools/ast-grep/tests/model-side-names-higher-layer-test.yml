@@ -30,6 +30,4 @@ invalid:
   - |
     use crate::*;
   - |
-    use paw_engine::{ClipSet, MidiEv};
-  - |
-    fn f(db: f64) -> f32 { paw_engine::db_to_gain(db) }
+    use crate::document::Document;

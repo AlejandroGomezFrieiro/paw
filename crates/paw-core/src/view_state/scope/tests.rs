@@ -1,6 +1,8 @@
 use super::super::ViewStates;
 use super::super::tests::{Turn, check_turns};
 use super::*;
+use crate::model::Id;
+use crate::model::scope::ScopeKind;
 
 fn level(kind: ScopeKind, id: Id) -> ScopeLevel {
     ScopeLevel { kind, id: Some(id), parts: None, from: None, to: None, name: None, clip: None }

@@ -6,8 +6,7 @@
 use std::collections::HashMap;
 
 use crate::events::ScopeChanged;
-use crate::model::Id;
-use crate::model::scope::{Levels, ScopeKind, ScopeLevel};
+use crate::model::scope::{Levels, ScopeLevel};
 
 use super::{SeatId, WindowId};
 
@@ -72,24 +71,6 @@ impl Scopes {
             .collect();
         changed.sort_by_key(|event| event.window);
         changed
-    }
-}
-
-impl ScopeChanged {
-    fn of(seat: SeatId, window: WindowId, levels: Levels) -> Self {
-        Self { seat, window, group: None, levels }
-    }
-
-    /// Name in `group` the innermost level of kind group whose part
-    /// `exists`: a group that is gone is left out, as `paw.scope` does.
-    pub(crate) fn find_group(&mut self, exists: impl Fn(Id) -> bool) {
-        self.group = self
-            .levels
-            .iter()
-            .rev()
-            .filter(|level| level.kind == ScopeKind::Group)
-            .filter_map(|level| level.id)
-            .find(|&id| exists(id));
     }
 }
 

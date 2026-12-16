@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T07:54:00Z'
-updated_date: '2026-12-16T07:55:00Z'
+updated_date: '2026-12-16T08:40:00Z'
 labels:
   - agent:builder
   - ux
@@ -46,4 +46,6 @@ Owner 2026-12-16, after the prototype of the audio clip view: the grammar needs 
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner: think of guitars, voices, pads, not only drums; soft and slow attacks, legato, breaths, sustained notes. Owner finds Ctrl-^ for return weird. Design agent spawned (Opus, xhigh).
+
+Report in: design doc-1 and spec doc-2 on branch task-858-time-grammar; proposed ADR 0188 (number clashes with the mute ADR of 238; renumber at acceptance). Compared with 858.1; a merged prototype with switches for the differences is being built.
 <!-- SECTION:NOTES:END -->

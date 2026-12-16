@@ -8,16 +8,8 @@ use std::sync::Arc;
 use crate::model::{Id, Project};
 use crate::session::{BackupQueued, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
-use super::typed::{Bytes, Data, Many, Raw, hand_record, hand_value};
+use super::typed::{Bytes, Data, Many, Raw, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
-
-hand_record!(
-    /// A project as a project file holds it. Its Teal record stays by hand:
-    /// the model types that it holds (parts, devices, clips, lanes and
-    /// nests) have no schema yet.
-    Project,
-    "ProjectData"
-);
 
 hand_value!(
     /// A whole project as `undo_project` gives it, for `project_replace`.

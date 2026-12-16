@@ -247,7 +247,7 @@ impl Session {
     pub(crate) fn undo_file_open(&mut self, dir: &Path) -> Result<UndoFileOpen> {
         let Some(file) = self.folder_file() else { return Ok(UndoFileOpen::default()) };
         // Only a project just opened: no step made yet.
-        if self.doc.undo.history.len() != 1 || self.doc.undo.touched {
+        if self.doc.undo.history.state_count() != 1 || self.doc.undo.touched {
             return Ok(UndoFileOpen::default());
         }
         let mut book = self.undo_file.book(dir);

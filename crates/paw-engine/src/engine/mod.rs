@@ -121,8 +121,9 @@ pub struct Engine {
     reapply: bool,
     /// The song starts to play: state lanes give their states again.
     restate: bool,
-    /// Some part has a state lane: blocks end on its points.
-    has_states: bool,
+    /// Some part has a state lane or a lane of a switch: blocks end on its
+    /// points.
+    has_steps: bool,
     /// The devices hold their lanes' states already (see [`Msg::StatesHeld`]).
     states_held: bool,
     seeks: u32,
@@ -215,7 +216,7 @@ impl Engine {
             chase: false,
             reapply: false,
             restate: false,
-            has_states: false,
+            has_steps: false,
             states_held: false,
             seeks: 0,
             click: Click::default(),
@@ -469,27 +470,36 @@ impl Engine {
         self.devices.get_mut(slot.index())?.get_mut().as_mut()
     }
 
-    /// Look again whether any part has a state lane (after its
-    /// automation or the parts changed): a message, not a block, does this.
-    fn note_states(&mut self) {
-        self.has_states = self.parts.iter_mut().any(|t| {
-            t.get_mut()
-                .as_deref()
-                .is_some_and(|t| t.automation.states.iter().any(|s| !s.points.is_empty()))
+    /// Look again whether any part has a state lane or a lane of a switch
+    /// (after its automation or the parts changed): a message, not a block,
+    /// does this.
+    fn note_steps(&mut self) {
+        self.has_steps = self.parts.iter_mut().any(|t| {
+            t.get_mut().as_deref().is_some_and(|t| {
+                t.automation.states.iter().any(|s| !s.points.is_empty())
+                    || t.automation.lanes.iter().any(|l| l.target.is_switch() && !l.points.is_empty())
+            })
         });
     }
 
-    /// The first point of a state lane after `beat`, on any part: a block
-    /// ends there, so that the state changes on the point's own frame.
-    fn next_state_point(&self, beat: f64) -> Option<f64> {
+    /// The first point of a state lane or of a lane of a switch after
+    /// `beat`, on any part: a block ends there, so that the change lands on
+    /// the point's own frame.
+    fn next_step_point(&self, beat: f64) -> Option<f64> {
         let mut next: Option<f64> = None;
+        let mut take = |at: Option<f64>| {
+            if let Some(at) = at {
+                next = Some(next.map_or(at, |n| n.min(at)));
+            }
+        };
         for t in self.parts.iter() {
             let Some(claim) = t.claim() else { continue };
             let Some(t) = claim.as_deref() else { continue };
             for lane in &t.automation.states {
-                if let Some(at) = next_point(&lane.points, beat) {
-                    next = Some(next.map_or(at, |n| n.min(at)));
-                }
+                take(next_point(&lane.points, beat));
+            }
+            for lane in t.automation.lanes.iter().filter(|l| l.target.is_switch()) {
+                take(next_point(&lane.points, beat));
             }
         }
         next

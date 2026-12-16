@@ -6486,7 +6486,8 @@
       "param",
       "state",
       "macro",
-      "send"
+      "send",
+      "mute"
     ],
     "type": "string"
   },

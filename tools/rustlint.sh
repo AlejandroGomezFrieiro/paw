@@ -11,14 +11,12 @@
 #   helper. paw-core's `model::serde_util::is_default` does the job.
 # - deny-warnings: no `#![deny(warnings)]` in the source. A new compiler adds
 #   lints and the build breaks. `cargo clippy -- -D warnings` does the job.
-# - model-names-higher-layer: no module of paw-core's model names a module
-#   of paw-core outside the model.
-# - model-side-names-higher-layer: paw-core's history, edits, attr_map,
-#   clipfile and events name no module of paw-core but the model and each
-#   other, and do not name paw_engine.
-# - document-names-model-side: paw-core's document (document.rs and
-#   document/) names no module of paw-core but the model, history, edits,
-#   attr_map, clipfile, events and itself, and does not name paw_engine.
+# - model-names-higher-layer: no module of paw-model's model names another
+#   module of paw-model.
+# - model-side-names-higher-layer: paw-model's history, edits, attr_map,
+#   clipfile and events name no module of paw-model but the model and each
+#   other: not the document. The crate boundary keeps paw-model from naming
+#   paw-core or paw-engine.
 # - audio-no-log: no log macro in paw-engine. Its code runs on the audio
 #   thread: the engine counts, and the kernel logs the counts.
 # - session-field-group: each field of paw-core's Session is a group of

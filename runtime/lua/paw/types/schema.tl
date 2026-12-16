@@ -257,6 +257,7 @@ local record schema
     "state"
     "macro"
     "send"
+    "mute"
   end
 
   --- The kind of a `LangProblem`.

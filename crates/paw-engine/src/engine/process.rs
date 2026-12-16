@@ -140,8 +140,8 @@ impl Engine {
     /// The next block, of at most `left` frames, from the play position.
     ///
     /// While playing, a block ends early on the frame where something has
-    /// to happen: the loop's end, a launch, a punch in or out, a state
-    /// lane's point. Each is one [`Cut::end_on`].
+    /// to happen: the loop's end, a launch, a punch in or out, the point of
+    /// a state lane or of a switch. Each is one [`Cut::end_on`].
     fn cut_block(&mut self, left: usize) -> Cut {
         let mut n = left.min(MAX_BLOCK);
         if let Some(count) = self.count.as_ref().filter(|c| !c.started) {
@@ -182,9 +182,9 @@ impl Engine {
                 }
             }
         }
-        // A state changes on its point's frame.
-        if self.has_states
-            && let Some(beat) = self.next_state_point(start)
+        // A state or a switch changes on its point's frame.
+        if self.has_steps
+            && let Some(beat) = self.next_step_point(start)
         {
             cut.end_on(clock.frames_on(beat));
         }
