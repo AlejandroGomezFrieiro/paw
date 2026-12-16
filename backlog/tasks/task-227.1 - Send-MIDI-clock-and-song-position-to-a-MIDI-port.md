@@ -1,10 +1,10 @@
 ---
 id: TASK-227.1
 title: Send MIDI clock and song position to a MIDI port
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:11:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-16T13:31:00Z'
 labels:
   - parity
   - size-M
