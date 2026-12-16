@@ -39,6 +39,8 @@ pub(super) struct Writing {
     /// pass wrote yet.
     pass: Option<StateId>,
     wrote: bool,
+    /// The step of this turn's writes is open: see [`Session::open_write_step`].
+    opened: bool,
 }
 
 /// A value being written into a lane as the song plays.
@@ -223,7 +225,7 @@ impl Session {
         if self.writing.latched.is_empty() {
             return;
         }
-        self.join_pass();
+        self.writing.opened = false;
         let edits = self.doc.undo.edits;
         let now = self.position();
         let mut latched = std::mem::take(&mut self.writing.latched);
@@ -252,12 +254,25 @@ impl Session {
         self.writing.wrote |= self.doc.undo.edits != edits;
     }
 
-    /// Make what this turn writes part of the undo step of the pass. The
-    /// turn after the first write finds the state that the write made. An
-    /// undo step between two writes starts a new pass.
-    fn join_pass(&mut self) {
+    /// Open the undo step of what this turn writes, before its first write.
+    /// An edit of this turn that is not a move of a control is the user's
+    /// own step, so it is closed first. The writes then join the step of the
+    /// pass: the turn after the first write finds the state that the write
+    /// made. An undo step between two writes starts a new pass. While an undo
+    /// group or a trial is open, the writes go in its step.
+    fn open_write_step(&mut self) {
+        if std::mem::replace(&mut self.writing.opened, true)
+            || self.doc.undo.group.is_some()
+            || self.audition.in_trial()
+        {
+            return;
+        }
         if self.writing.wrote && self.writing.pass.is_none() {
             self.writing.pass = Some(self.doc.undo.history.current());
+        }
+        let sweep = &self.doc.undo.sweep;
+        if sweep.edits > sweep.moves {
+            self.doc.checkpoint(self.clock.now, crate::clock::unix_seconds());
         }
         if let Some(state) = self.writing.pass
             && !self.doc.undo_join(state)
@@ -315,6 +330,7 @@ impl Session {
         {
             return Ok(());
         }
+        self.open_write_step();
         let Some(lane) = self.latch_lane(latch)? else {
             return Ok(());
         };
@@ -363,6 +379,7 @@ impl Session {
         if now < from {
             return Ok(());
         }
+        self.open_write_step();
         let Some(lane) = self.latch_lane(latch)? else {
             return Ok(());
         };
@@ -421,5 +438,27 @@ mod tests {
         session.set_now(at(400) + TOUCH_RELEASE);
         session.write_automation();
         assert!(session.writing.latched.is_empty(), "a pause of {TOUCH_RELEASE:?} lets it go");
+    }
+
+    #[test]
+    fn an_edit_in_the_turn_of_a_write_is_an_undo_step_of_its_own() {
+        let (mut session, part) = touching();
+        session.checkpoint();
+        set(&mut session, part, json!({ "volume": -6.0 }));
+        session.write_automation();
+        session.checkpoint();
+        set(&mut session, part, json!({ "volume": -3.0 }));
+        set(&mut session, part, json!({ "name": "Lead" }));
+        session.write_automation();
+        session.checkpoint();
+        let name = |session: &Session| session.doc.project.part(part).unwrap().name.clone();
+        let lanes = |session: &Session| session.doc.project.part(part).unwrap().curve_for(&Target::Volume).is_some();
+
+        assert!(session.undo(), "the last writes are a step");
+        assert_eq!(name(&session), "Lead", "the undo of the writes keeps the edit made in their turn");
+        assert!(lanes(&session), "the first writes of the pass stay");
+        assert!(session.undo(), "the edit is a step");
+        assert_ne!(name(&session), "Lead", "the edit is undone on its own");
+        assert!(lanes(&session), "and the first writes of the pass stay");
     }
 }

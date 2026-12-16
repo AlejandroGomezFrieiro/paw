@@ -254,6 +254,13 @@ impl Document {
         }
     }
 
+    /// Note that the edit just made moved a switch (a mute): a move of a
+    /// control, but never joined with the next move.
+    pub(crate) fn switched(&mut self) {
+        self.undo.sweep.moves += 1;
+        self.undo.sweep.mixed = true;
+    }
+
     /// Counts every change to the project, undo and redo included: a
     /// cache of what the project names (the files that clips read) is
     /// stale when the count moved.

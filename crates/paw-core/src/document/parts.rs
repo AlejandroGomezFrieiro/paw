@@ -481,6 +481,8 @@ impl Document {
         self.edit(|p| change.set(p, id, &mut || ids.next().expect("a new lane takes two ids")))?;
         if let Some(key) = key {
             self.swept(format!("part {id} {key}"));
+        } else if control.is_some() {
+            self.switched();
         }
         Ok(control)
     }
