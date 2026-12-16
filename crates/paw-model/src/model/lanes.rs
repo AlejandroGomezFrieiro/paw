@@ -29,8 +29,7 @@ use super::arm::Arm;
 use super::kinds::{ClipFamily, KindId};
 use paw_types::stream::Props;
 use super::serde_util::is_default;
-use super::runs::same_shared;
-use super::{ById, Clip, Id, IdField, IdKind, Lane, LaneId, Part, Project, Stack, TakeId};
+use super::{ById, Clip, Id, IdField, IdKind, Lane, LaneId, Part, Project, Stack, TakeId, runs::same_shared};
 
 /// A lane of a part, of any kind: a clip lane, or a curve or state lane.
 /// The part keeps its lanes in one list, in order (`Part::lanes`). The

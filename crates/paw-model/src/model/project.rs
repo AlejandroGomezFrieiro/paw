@@ -62,14 +62,6 @@ impl schemars::JsonSchema for Project {
     }
 }
 
-/// The error for clip `id` that holds `content`, not notes.
-fn not_midi(id: Id, content: &ClipContent) -> anyhow::Error {
-    match content {
-        ClipContent::Audio { .. } => anyhow::anyhow!("clip {id} is an audio clip"),
-        other => anyhow::anyhow!("clip {id} is a clip of the kind `{}`", other.kind()),
-    }
-}
-
 impl Project {
     /// What the read of the project left out of the outputs and the sends of
     /// its parts, each as a sentence.
@@ -678,6 +670,14 @@ impl Project {
             .filter(|t| t.nest.is_none())
             .flat_map(|t| t.clips.iter().map(|c| c.start + c.length))
             .fold(0.0, f64::max)
+    }
+}
+
+/// The error for clip `id` that holds `content`, not notes.
+fn not_midi(id: Id, content: &ClipContent) -> anyhow::Error {
+    match content {
+        ClipContent::Audio { .. } => anyhow::anyhow!("clip {id} is an audio clip"),
+        other => anyhow::anyhow!("clip {id} is a clip of the kind `{}`", other.kind()),
     }
 }
 
