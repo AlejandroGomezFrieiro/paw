@@ -9,6 +9,31 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-16: what each mode of the strip meters costs with 64 parts
+
+Base: main at 1d4141c with the strip meter modes. A release build
+(`bench/build.sh`), `bench/meters.lua 64 5 5`: 64 audio parts without
+devices, 256 frames at 48 kHz, one engine thread, the song in a loop on the
+null backend. Each mode plays 5 s in each of 5 rounds, and the modes take
+turns, so a change of the load of the machine falls on each mode. The
+machine was shared (load average 11 to 25 on 24 threads), so the table gives
+the median of the rounds and the lowest and the highest round. Raw numbers:
+`results/strip-meter-2026-12-16.jsonl`.
+
+| Mode | audio thread, % of one core | engine ms a block (budget 5.33) | p99 ms |
+| --- | ---: | ---: | ---: |
+| `peak` | 3.36 (3.33 to 3.57) | 0.174 (0.171 to 0.183) | 0.512 |
+| `rms` | 3.74 (3.41 to 4.11) | 0.192 (0.178 to 0.213) | 0.512 |
+| `lufs` | 4.67 (4.38 to 5.56) | 0.247 (0.229 to 0.292) | 0.724 |
+
+- The RMS reading adds about 0.4 % of one core for 64 strips: a square and
+  a sum for each sample.
+- The momentary loudness adds about 1.3 % of one core for 64 strips: four
+  biquads in f64 for each frame, as the `meter` device. That is 0.07 ms of
+  a budget of 5.33 ms. Parts without devices are the worst case for the
+  ratio: a real part spends more in its devices. paw offers the mode, and
+  the default stays `peak`.
+
 ## 2026-12-16: Enter on a clip opens the piano roll with less work
 
 Base: main at 462d424. Release builds (`bench/build.sh`), the large song of
