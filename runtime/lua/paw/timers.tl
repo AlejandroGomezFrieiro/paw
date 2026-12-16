@@ -10,8 +10,13 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local limit = require("paw.limit")
-local messages = require("paw.messages")
 local registry = require("paw.registry")
+
+--- `paw.try`, read when it runs, so that a wrapper of it (the test
+--- runner) sees the errors of the functions of `paw.after_turn`.
+local record Global
+  try: function(fn: function()): boolean
+end
 
 local record M
   --- The timers that wait, by handle (as text): the function that each
@@ -76,7 +81,7 @@ function M.run_after_turn(flush: function())
     local now = after
     after = {}
     for _, fn in ipairs(now) do
-      messages.try(function() limit.timed(nil, fn) end)
+      (_G as {string: Global}).paw.try(function() limit.named("a function of paw.after_turn", fn) end)
     end
     flush()
   end
