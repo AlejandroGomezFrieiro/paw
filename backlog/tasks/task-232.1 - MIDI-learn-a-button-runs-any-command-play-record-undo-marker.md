@@ -4,7 +4,7 @@ title: 'MIDI learn: a button runs any command (play, record, undo, marker)'
 status: In Progress
 assignee: []
 created_date: '2026-11-23T07:12:00Z'
-updated_date: '2026-12-16T09:59:00Z'
+updated_date: '2026-12-16T10:20:00Z'
 labels:
   - parity
   - size-S
@@ -56,4 +56,6 @@ ordinal: 556000
 Owner 2026-12-15: before the API lock (m-27).
 
 PO 2026-12-16 (m-27, sixth): core, generic learn target. No engine change: it can run next to an engine ticket.
+
+Report in (7c7be96): command trigger through the learn trigger registry, one run per press, its own undo step, clear message on failure. Sent back: port learn.lua to Teal (rule 8, 140 of 588 lines changed); message verb 'runs' for commands.
 <!-- SECTION:NOTES:END -->

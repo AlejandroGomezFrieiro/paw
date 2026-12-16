@@ -1,10 +1,10 @@
 ---
 id: TASK-858.1
 title: 'The time grammar: a second, independent proposal'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T07:56:00Z'
-updated_date: '2026-12-16T09:03:00Z'
+updated_date: '2026-12-16T11:20:00Z'
 labels:
   - agent:builder
   - ux
@@ -47,4 +47,6 @@ Owner 2026-12-16: a second proposal for the time grammar, from another model (Fa
 Report in: design doc-1 and prototype spec doc-2 on branch task-858.1-time-grammar-second; proposed ADR 0189. Waits for 858 to compare.
 
 Merged prototype published (artifact 6e2df4fe-2026-4b78-9d57-0f0d8e581a3d): spec A as base, 9 switches for the A/B differences, 17 tasks. Analysis: loop 1 phrase, line 1, take 3 2; slide never found; vibrato gives no false slices. Waits for the owner's answers.
+
+Proposal A kept as doc-4 and doc-5, superseded by ADR 0188. ADR 0189 rejected.
 <!-- SECTION:NOTES:END -->
