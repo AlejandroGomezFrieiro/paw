@@ -1,10 +1,10 @@
 ---
 id: TASK-870
 title: 'Test: the Rust page-release test of paw-engine samples reads resident memory'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T17:56:00Z'
-updated_date: '2026-12-16T22:38:00Z'
+updated_date: '2026-12-16T23:40:00Z'
 labels:
   - agent:worker
   - tests
@@ -23,8 +23,8 @@ crates/paw-engine/src/samples.rs test a_release_gives_back_the_pages_of_sound_on
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The test reads the store's release count, not resident memory; a mutation that skips the release fails it
-- [ ] #2 No test of paw-engine reads resident memory as a lower bound
+- [x] #1 The test reads the store's release count, not resident memory; a mutation that skips the release fails it
+- [x] #2 No test of paw-engine reads resident memory as a lower bound
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,4 +43,6 @@ crates/paw-engine/src/samples.rs test a_release_gives_back_the_pages_of_sound_on
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: the test reads releases() (0 to 1) and the same sample sum, not resident memory; the release mutation fails it. The lower bound in devices/dsp.rs is removed too; its upper bound stays. Flake check and merge queued.
+
+Merged. Flake check passed.
 <!-- SECTION:NOTES:END -->
