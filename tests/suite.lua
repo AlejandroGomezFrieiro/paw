@@ -595,13 +595,24 @@ local function until_meters_at_rest()
   ids[#ids + 1] = 0
   advance_until(function()
     for _, id in ipairs(ids) do
-      if math.max(api.part_meter(id)) > 0 then return false end
+      if math.max(api.part_peak(id)) > 0 then return false end
     end
     return true
   end, "the meters of the engine at rest", 5000)
   for _, id in ipairs(ids) do
     paw.draw.clear_peak(id)
   end
+end
+
+--- Run `fn` with the meter of each part reading `left` and `right`, and
+--- its peak the same: the meters that Lua draws stand still while `fn` runs.
+local function metered(left, right, fn)
+  local meter, peak = api.part_meter, api.part_peak
+  api.part_meter = function() return left, right end
+  api.part_peak = api.part_meter
+  local ok, err = pcall(fn)
+  api.part_meter, api.part_peak = meter, peak
+  if not ok then error(err, 0) end
 end
 
 --- The level of the meter of `thing` (a part, or another thing with
@@ -1142,6 +1153,7 @@ local T = {
   advance = advance,
   advance_until = advance_until,
   until_meters_at_rest = until_meters_at_rest,
+  metered = metered,
   manual = MANUAL,
   next_block = next_block,
   stepped = stepped,

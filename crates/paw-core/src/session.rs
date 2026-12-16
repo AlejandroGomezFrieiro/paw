@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::backend::{self, BackendChoice, BackendOptions, Stream, StreamInfo};
-use paw_engine::{Engine, EngineHandle, Msg, ParamInfo, Patience, Pool, Quality, Registry};
+use paw_engine::{Engine, EngineHandle, Msg, ParamInfo, Patience, Pool, Quality, Registry, StripMeter};
 use paw_proto::dirs::Dirs;
 use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
@@ -480,6 +480,7 @@ impl Session {
                 machine: threads,
                 sleep: true,
                 quality: Quality::Full,
+                strip_meter: StripMeter::Peak,
                 backend: opts.clone(),
                 watches: HashMap::new(),
             },

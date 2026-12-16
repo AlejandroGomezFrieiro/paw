@@ -195,6 +195,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.session.borrow_mut().set_quality(quality);
             Ok(())
         }
+        // What the meter of each strip shows: `"peak"`, `"rms"` for the
+        // RMS level over the last 300 ms, or `"lufs"` for the momentary
+        // loudness over the last 400 ms. Each mode keeps the peak for the
+        // hold (`part_peak`). `paw.opt.strip_meter` calls it.
+        // @return nil
+        fn engine_set_strip_meter(_, sh, mode => String) {
+            let mode = mode.parse().lua()?;
+            sh.session.borrow_mut().set_strip_meter(mode);
+            Ok(())
+        }
         // Start the engine again with these options. With no `backend`, it
         // keeps the one that runs: `null`, `step`, `test` or the sound system
         // that opened.

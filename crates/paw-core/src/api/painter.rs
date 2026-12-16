@@ -1169,8 +1169,8 @@ functions! {
     fn arrange_over(_, sh, window: WindowId, labels: Vec<[i32; 2]>, follow: bool, live: bool) -> u32 {
         Ok(draw_last_over(&sh, window, labels, follow, live))
     }
-    /// The peak that the meter of `part` holds after the levels `left` and
-    /// `right` now, and whether its light of full scale is on. The meters
+    /// The peak that the meter of `part` holds after the peaks `left` and
+    /// `right` now (`part_peak`), and whether its light of full scale is on. The meters
     /// of the arrange view that paw draws read the same state.
     fn meter_hold(_, sh, part: Id, left: f32, right: f32) -> Many<(f32, bool)> {
         let now = sh.clock.now().as_ms();
@@ -1182,10 +1182,11 @@ functions! {
         sh.screen.holds.borrow_mut().clear(part);
         Ok(())
     }
-    /// Whether a meter that was read still shows a level.
+    /// Whether a meter that was read still shows a level: its held peak
+    /// outlasts each other reading.
     fn meters_falling(_, sh) -> bool {
         let session = sh.session.borrow();
-        Ok(sh.screen.holds.borrow().falling(|part| session.meter(part)))
+        Ok(sh.screen.holds.borrow().falling(|part| session.peak(part)))
     }
     /// Take the colors of the palette that the shades of the colors of
     /// the parts read, and how the terminal shows a color. The shades made

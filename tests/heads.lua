@@ -139,10 +139,7 @@ end
 
 --- Make the meter of `part` hold a peak, as after a sound.
 local function hold_peak(part)
-  local meter = paw.api.part_meter
-  paw.api.part_meter = function() return 0.5, 0.5 end
-  paw.draw.part_peak(part)
-  paw.api.part_meter = meter
+  T.metered(0.5, 0.5, function() paw.draw.part_peak(part) end)
 end
 
 --- What a case does before its frame: a peak that a meter holds after a

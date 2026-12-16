@@ -58,14 +58,7 @@ local function done()
   paw.ui.hide("mixer")
 end
 
---- Run `fn` with every part's meter reading `left` and `right`.
-local function metered(left, right, fn)
-  local meter = api.part_meter
-  api.part_meter = function() return left, right end
-  local ok, err = pcall(fn)
-  api.part_meter = meter
-  if not ok then error(err, 0) end
-end
+local metered = T.metered
 
 test("a mixer strip says where its part plays into, and a click there offers the parts to choose from", function()
   fresh()
@@ -178,6 +171,24 @@ test("a meter reads on the scale of the fader's marks, and an idle strip shows n
   end)
   eq(text:find("-19.5", 1, true) ~= nil, true, "a level shows its dB")
   T.expect_screen("meter_level", W, H, { rows = { 1, 40 }, styles = false })
+  done()
+end)
+
+test(":set strip_meter=rms shows the RMS level on the mixer's meters and keeps the peak in the hold", function()
+  T.start({ engine = true })
+  local a = T.tone("Alto", 16)
+  shown(a, 30)
+  paw.transport.play()
+  T.advance(500)
+  T.expect_screen("meter_peak_mode", W, H, { rows = { 59, 88 }, styles = false })
+  local peak = api.part_meter(a.id)
+  T.keys(":set strip_meter=rms<CR>")
+  T.advance(500)
+  local rms = api.part_meter(a.id)
+  T.expect_screen("meter_rms_mode", W, H, { rows = { 59, 88 }, styles = false })
+  eq(rms > 0.001 and rms < peak, true, "the meter reads the RMS level, under the peak")
+  eq(select(3, paw.draw.part_peak(a.id)) >= peak, true, "and the hold keeps the peak")
+  T.stop()
   done()
 end)
 
