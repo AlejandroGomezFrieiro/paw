@@ -17,8 +17,11 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+use strum::VariantArray;
+
 use super::dsp::{self, DelayLine, Lfo, OnePole, Rest, Smooth};
 use super::panel::{Face, Pair};
+use super::params::{Param, Values, table};
 use crate::device::{Device, Io, ParamInfo, ProcessCtx};
 
 const LINES: usize = 8;
@@ -51,18 +54,29 @@ const MAX_PREDELAY_MS: f32 = 250.0;
 /// Samples between recomputing the lines' gains while settings glide.
 const UPDATE: u32 = 32;
 
-const SIZE: usize = 0;
-const DECAY: usize = 1;
-const PREDELAY: usize = 2;
-const DAMP_HIGH: usize = 3;
-const DAMP_LOW: usize = 4;
-const DIFFUSION: usize = 5;
-const EARLY: usize = 6;
-const WIDTH: usize = 7;
-const MIX: usize = 8;
+/// A parameter of the reverb.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum ReverbParam {
+    Size,
+    Decay,
+    Predelay,
+    DampHigh,
+    DampLow,
+    Diffusion,
+    Early,
+    Width,
+    Mix,
+}
+
+impl Param for ReverbParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn params() -> Vec<ParamInfo> {
-    vec![
+    table::<ReverbParam>(vec![
         ParamInfo::new("size").name("Size").range(0.0, 100.0).default_value(50.0).unit("%"),
         ParamInfo::new("decay").name("Decay").range(0.1, 20.0).default_value(1.8).unit("s"),
         ParamInfo::new("predelay")
@@ -88,7 +102,7 @@ pub fn params() -> Vec<ParamInfo> {
         ParamInfo::new("early").name("Early/late").range(0.0, 100.0).default_value(25.0).unit("%"),
         ParamInfo::new("width").name("Width").range(0.0, 150.0).default_value(100.0).unit("%"),
         ParamInfo::new("mix").name("Mix").range(0.0, 100.0).default_value(25.0).unit("%"),
-    ]
+    ])
 }
 
 struct NoFace;
@@ -118,7 +132,7 @@ impl AllPass {
 
 pub struct Reverb {
     sr: f32,
-    p: [f32; 9],
+    p: Values<ReverbParam, 9>,
     predelay: [DelayLine; 2],
     diffusers: [[AllPass; 4]; 2],
     lines: [DelayLine; LINES],
@@ -157,7 +171,7 @@ impl Reverb {
                 max,
             }
         };
-        let p = super::defaults(&params());
+        let p = Values::new(&params());
         let mut r = Self {
             sr,
             p,
@@ -183,24 +197,24 @@ impl Reverb {
             started: false,
             rest: Rest::default(),
         };
-        for i in 0..r.p.len() {
-            r.apply(i);
+        for param in ReverbParam::VARIANTS {
+            r.apply(*param);
         }
         r.update_gains();
         r
     }
 
-    fn apply(&mut self, index: usize) {
-        let v = self.p[index];
+    fn apply(&mut self, param: ReverbParam) {
+        let v = self.p[param];
         let sr = self.sr;
-        match index {
-            SIZE => {
+        match param {
+            ReverbParam::Size => {
                 self.scale.target = SCALE_MIN + (SCALE_MAX - SCALE_MIN) * (v * 0.01).clamp(0.0, 1.0)
             }
-            DECAY => self.decay.target = v.clamp(0.05, 60.0),
-            PREDELAY => self.pre.target = v.clamp(0.0, MAX_PREDELAY_MS) * 0.001 * sr,
+            ReverbParam::Decay => self.decay.target = v.clamp(0.05, 60.0),
+            ReverbParam::Predelay => self.pre.target = v.clamp(0.0, MAX_PREDELAY_MS) * 0.001 * sr,
             // At the ends of their ranges the damping filters are off.
-            DAMP_HIGH => {
+            ReverbParam::DampHigh => {
                 for f in &mut self.lows {
                     if v >= 19999.0 {
                         f.open();
@@ -209,15 +223,15 @@ impl Reverb {
                     }
                 }
             }
-            DAMP_LOW => {
+            ReverbParam::DampLow => {
                 for f in &mut self.highs {
                     f.set(if v <= 20.5 { 0.0 } else { v.min(2000.0) }, sr);
                 }
             }
-            MIX => self.mix.target = (v * 0.01).clamp(0.0, 1.0),
-            WIDTH => self.width.target = (v * 0.01).clamp(0.0, 1.5),
-            EARLY => self.early.target = (v * 0.01).clamp(0.0, 1.0),
-            _ => {}
+            ReverbParam::Mix => self.mix.target = (v * 0.01).clamp(0.0, 1.0),
+            ReverbParam::Width => self.width.target = (v * 0.01).clamp(0.0, 1.5),
+            ReverbParam::Early => self.early.target = (v * 0.01).clamp(0.0, 1.0),
+            ReverbParam::Diffusion => {}
         }
         if !self.started {
             for s in [
@@ -318,7 +332,7 @@ impl Device for Reverb {
         self.started = true;
         let memory = self.memory();
         let ms = 0.001 * self.sr;
-        let diffuse = (self.p[DIFFUSION] * 0.01).clamp(0.0, 1.0) * 0.7;
+        let diffuse = (self.p[ReverbParam::Diffusion] * 0.01).clamp(0.0, 1.0) * 0.7;
         let drift = DRIFT_MS * ms;
         let steps = DRIFT_HZ.map(|hz| hz / self.sr as f64 * UPDATE as f64);
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
@@ -429,10 +443,8 @@ impl Device for Reverb {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
-            self.apply(index);
+        if let Some(param) = self.p.set(index, value) {
+            self.apply(param);
             self.rest.wake();
             if !self.started {
                 self.update_gains();

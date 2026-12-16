@@ -13,6 +13,7 @@
 
 use super::dsp::{self, DelayLine, Lfo, NOTE_BEATS, Rest, Shape, Smooth, Svf, SvfCoefs};
 use super::panel::{Face, Pair};
+use super::params::{Param, Values, table};
 use crate::device::{Device, Io, ParamInfo, ProcessCtx};
 
 struct NoFace;
@@ -44,45 +45,68 @@ fn sync() -> ParamInfo {
     ParamInfo::choice("sync", &dsp::sync_choices(), 0).name("Sync")
 }
 
+fn depth(default: f32) -> ParamInfo {
+    ParamInfo::new("depth").name("Depth").range(0.0, 100.0).default_value(default).unit("%")
+}
+
+fn feedback(most: f32, default: f32) -> ParamInfo {
+    ParamInfo::new("feedback").name("Feedback").range(-most, most).default_value(default).unit("%")
+}
+
+fn spread() -> ParamInfo {
+    ParamInfo::new("spread").name("Stereo").range(0.0, 180.0).default_value(90.0).unit("°")
+}
+
+fn mix() -> ParamInfo {
+    ParamInfo::new("mix").name("Mix").range(0.0, 100.0).default_value(50.0).unit("%")
+}
+
 // ---------------------------------------------------------------------------
 // Chorus and flanger: a delay whose length the LFO moves.
 
-const M_RATE: usize = 0;
-const M_SYNC: usize = 1;
-const M_DEPTH: usize = 2;
-const M_DELAY: usize = 3;
-const M_FEEDBACK: usize = 4;
-const M_SPREAD: usize = 5;
-const M_MIX: usize = 6;
-const M_VOICES: usize = 7;
+/// A parameter of the chorus and the flanger. The flanger has no `voices`.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum ModulatedParam {
+    Rate,
+    Sync,
+    Depth,
+    Delay,
+    Feedback,
+    Spread,
+    Mix,
+    Voices,
+}
+
+impl Param for ModulatedParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn chorus_params() -> Vec<ParamInfo> {
-    vec![
+    table::<ModulatedParam>(vec![
         rate(0.6),
         sync(),
-        ParamInfo::new("depth").name("Depth").range(0.0, 100.0).default_value(40.0).unit("%"),
+        depth(40.0),
         ParamInfo::new("delay").name("Delay").range(2.0, 40.0).default_value(12.0).unit("ms"),
-        ParamInfo::new("feedback").name("Feedback").range(-90.0, 90.0).default_value(0.0).unit("%"),
-        ParamInfo::new("spread").name("Stereo").range(0.0, 180.0).default_value(90.0).unit("°"),
-        ParamInfo::new("mix").name("Mix").range(0.0, 100.0).default_value(50.0).unit("%"),
+        feedback(90.0, 0.0),
+        spread(),
+        mix(),
         ParamInfo::choice("voices", &["1", "2", "3"], 1).name("Voices"),
-    ]
+    ])
 }
 
 pub fn flanger_params() -> Vec<ParamInfo> {
-    vec![
+    table::<ModulatedParam>(vec![
         rate(0.2),
         sync(),
-        ParamInfo::new("depth").name("Depth").range(0.0, 100.0).default_value(70.0).unit("%"),
+        depth(70.0),
         ParamInfo::new("delay").name("Delay").range(0.1, 10.0).default_value(1.0).unit("ms"),
-        ParamInfo::new("feedback")
-            .name("Feedback")
-            .range(-95.0, 95.0)
-            .default_value(50.0)
-            .unit("%"),
-        ParamInfo::new("spread").name("Stereo").range(0.0, 180.0).default_value(90.0).unit("°"),
-        ParamInfo::new("mix").name("Mix").range(0.0, 100.0).default_value(50.0).unit("%"),
-    ]
+        feedback(95.0, 50.0),
+        spread(),
+        mix(),
+    ])
 }
 
 pub fn chorus(sr: f32) -> Pair {
@@ -102,7 +126,7 @@ pub fn flanger(sr: f32) -> Pair {
 /// A chorus or flanger.
 pub struct Modulated {
     sr: f32,
-    p: [f32; 8],
+    p: Values<ModulatedParam, 8>,
     lines: [DelayLine; 2],
     last: [f32; 2],
     lfo: Lfo,
@@ -117,13 +141,7 @@ pub struct Modulated {
 
 impl Modulated {
     fn new(sr: f32, params: Vec<ParamInfo>, swing: f32) -> Self {
-        let mut p = [0.0; 8];
-        for (v, info) in p.iter_mut().zip(&params) {
-            *v = info.default;
-        }
-        if params.len() <= M_VOICES {
-            p[M_VOICES] = 0.0;
-        }
+        let p = Values::new(&params);
         let max = (0.04 * 2.0 * sr) as usize + 8;
         let mut m = Self {
             sr,
@@ -144,9 +162,9 @@ impl Modulated {
 
     fn apply(&mut self) {
         let p = &self.p;
-        self.base.target = p[M_DELAY].clamp(0.05, 40.0) * 0.001 * self.sr;
-        self.depth.target = (p[M_DEPTH] * 0.01).clamp(0.0, 1.0) * self.swing;
-        self.mix.target = (p[M_MIX] * 0.01).clamp(0.0, 1.0);
+        self.base.target = p[ModulatedParam::Delay].clamp(0.05, 40.0) * 0.001 * self.sr;
+        self.depth.target = (p[ModulatedParam::Depth] * 0.01).clamp(0.0, 1.0) * self.swing;
+        self.mix.target = (p[ModulatedParam::Mix] * 0.01).clamp(0.0, 1.0);
         if !self.started {
             self.base.snap();
             self.depth.snap();
@@ -166,13 +184,13 @@ impl Device for Modulated {
         }
         self.started = true;
         let memory = self.lines[0].capacity() as u32;
-        let step = lfo_step(self.p[M_RATE], self.p[M_SYNC], ctx, self.sr);
-        if let Some(phase) = locked_phase(self.p[M_SYNC], ctx) {
+        let step = lfo_step(self.p[ModulatedParam::Rate], self.p[ModulatedParam::Sync], ctx, self.sr);
+        if let Some(phase) = locked_phase(self.p[ModulatedParam::Sync], ctx) {
             self.lfo.phase = phase;
         }
-        let spread = (self.p[M_SPREAD].clamp(0.0, 180.0) / 360.0) as f64;
-        let voices = (self.p[M_VOICES].round().clamp(0.0, 2.0) as usize) + 1;
-        let feedback = (self.p[M_FEEDBACK] * 0.01).clamp(-0.95, 0.95);
+        let spread = (self.p[ModulatedParam::Spread].clamp(0.0, 180.0) / 360.0) as f64;
+        let voices = (self.p[ModulatedParam::Voices].round().clamp(0.0, 2.0) as usize) + 1;
+        let feedback = (self.p[ModulatedParam::Feedback] * 0.01).clamp(-0.95, 0.95);
         let max = (self.lines[0].capacity() - 4) as f32;
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
             if self.rest.holds(*l, *r) {
@@ -213,9 +231,7 @@ impl Device for Modulated {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
+        if self.p.set(index, value).is_some() {
             self.apply();
             self.rest.wake();
         }
@@ -225,36 +241,43 @@ impl Device for Modulated {
 // ---------------------------------------------------------------------------
 // Phaser: all-pass stages whose corner the LFO sweeps.
 
-const P_RATE: usize = 0;
-const P_SYNC: usize = 1;
-const P_DEPTH: usize = 2;
-const P_CENTER: usize = 3;
-const P_STAGES: usize = 4;
-const P_FEEDBACK: usize = 5;
-const P_SPREAD: usize = 6;
-const P_MIX: usize = 7;
+/// A parameter of the phaser.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum PhaserParam {
+    Rate,
+    Sync,
+    Depth,
+    Center,
+    Stages,
+    Feedback,
+    Spread,
+    Mix,
+}
+
+impl Param for PhaserParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 const MAX_STAGES: usize = 12;
 const STAGES: &[&str] = &["2", "4", "6", "8", "12"];
 
 pub fn phaser_params() -> Vec<ParamInfo> {
-    vec![
+    table::<PhaserParam>(vec![
         rate(0.3),
         sync(),
-        ParamInfo::new("depth").name("Depth").range(0.0, 100.0).default_value(60.0).unit("%"),
+        depth(60.0),
         ParamInfo::new("center")
             .name("Centre")
             .range(100.0, 4000.0)
             .default_value(800.0)
             .unit("Hz"),
         ParamInfo::choice("stages", STAGES, 1).name("Stages"),
-        ParamInfo::new("feedback")
-            .name("Feedback")
-            .range(-95.0, 95.0)
-            .default_value(40.0)
-            .unit("%"),
-        ParamInfo::new("spread").name("Stereo").range(0.0, 180.0).default_value(90.0).unit("°"),
-        ParamInfo::new("mix").name("Mix").range(0.0, 100.0).default_value(50.0).unit("%"),
-    ]
+        feedback(95.0, 40.0),
+        spread(),
+        mix(),
+    ])
 }
 
 pub fn phaser(sr: f32) -> Pair {
@@ -263,7 +286,7 @@ pub fn phaser(sr: f32) -> Pair {
 
 pub struct Phaser {
     sr: f32,
-    p: [f32; 8],
+    p: Values<PhaserParam, 8>,
     /// Each stage's state, per channel.
     state: [[f32; MAX_STAGES]; 2],
     last: [f32; 2],
@@ -277,7 +300,7 @@ impl Phaser {
     fn new(sr: f32) -> Self {
         Self {
             sr,
-            p: super::defaults(&phaser_params()),
+            p: Values::new(&phaser_params()),
             state: [[0.0; MAX_STAGES]; 2],
             last: [0.0; 2],
             lfo: Lfo::default(),
@@ -305,16 +328,16 @@ impl Device for Phaser {
         }
         self.started = true;
         let p = self.p;
-        let step = lfo_step(p[P_RATE], p[P_SYNC], ctx, self.sr);
-        if let Some(phase) = locked_phase(p[P_SYNC], ctx) {
+        let step = lfo_step(p[PhaserParam::Rate], p[PhaserParam::Sync], ctx, self.sr);
+        if let Some(phase) = locked_phase(p[PhaserParam::Sync], ctx) {
             self.lfo.phase = phase;
         }
-        let stages = [2, 4, 6, 8, 12][(p[P_STAGES].round().clamp(0.0, 4.0)) as usize];
+        let stages = [2, 4, 6, 8, 12][(p[PhaserParam::Stages].round().clamp(0.0, 4.0)) as usize];
         // The depth sweeps up to three octaves either side of the centre.
-        let octaves = (p[P_DEPTH] * 0.01).clamp(0.0, 1.0) * 3.0;
-        let center = p[P_CENTER].clamp(20.0, 10000.0);
-        let feedback = (p[P_FEEDBACK] * 0.01).clamp(-0.95, 0.95);
-        let spread = (p[P_SPREAD].clamp(0.0, 180.0) / 360.0) as f64;
+        let octaves = (p[PhaserParam::Depth] * 0.01).clamp(0.0, 1.0) * 3.0;
+        let center = p[PhaserParam::Center].clamp(20.0, 10000.0);
+        let feedback = (p[PhaserParam::Feedback] * 0.01).clamp(-0.95, 0.95);
+        let spread = (p[PhaserParam::Spread].clamp(0.0, 180.0) / 360.0) as f64;
         let nyquist = self.sr * 0.45;
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
             if self.rest.holds(*l, *r) {
@@ -354,11 +377,9 @@ impl Device for Phaser {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
+        if let Some(param) = self.p.set(index, value) {
             self.rest.wake();
-            if index == P_MIX {
+            if param == PhaserParam::Mix {
                 self.mix.target = (value * 0.01).clamp(0.0, 1.0);
                 if !self.started {
                     self.mix.snap();
@@ -371,20 +392,31 @@ impl Device for Phaser {
 // ---------------------------------------------------------------------------
 // Tremolo and auto-pan.
 
-const T_MODE: usize = 0;
-const T_RATE: usize = 1;
-const T_SYNC: usize = 2;
-const T_DEPTH: usize = 3;
-const T_SHAPE: usize = 4;
+/// A parameter of the tremolo.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum TremoloParam {
+    Mode,
+    Rate,
+    Sync,
+    Depth,
+    Shape,
+}
+
+impl Param for TremoloParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn tremolo_params() -> Vec<ParamInfo> {
-    vec![
+    table::<TremoloParam>(vec![
         ParamInfo::choice("mode", &["Tremolo", "Auto-pan"], 0).name("Mode"),
         rate(5.0),
         sync(),
-        ParamInfo::new("depth").name("Depth").range(0.0, 100.0).default_value(50.0).unit("%"),
+        depth(50.0),
         ParamInfo::choice("shape", &["Sine", "Triangle", "Square"], 0).name("Shape"),
-    ]
+    ])
 }
 
 pub fn tremolo(sr: f32) -> Pair {
@@ -393,7 +425,7 @@ pub fn tremolo(sr: f32) -> Pair {
 
 pub struct Tremolo {
     sr: f32,
-    p: [f32; 5],
+    p: Values<TremoloParam, 5>,
     lfo: Lfo,
     depth: Smooth,
     started: bool,
@@ -402,12 +434,12 @@ pub struct Tremolo {
 
 impl Tremolo {
     fn new(sr: f32) -> Self {
-        let p = super::defaults(&tremolo_params());
+        let p = Values::<TremoloParam, 5>::new(&tremolo_params());
         Self {
             sr,
             p,
             lfo: Lfo::default(),
-            depth: Smooth::new(p[T_DEPTH] * 0.01, 0.02, sr),
+            depth: Smooth::new(p[TremoloParam::Depth] * 0.01, 0.02, sr),
             started: false,
             rest: Rest::default(),
         }
@@ -439,12 +471,12 @@ impl Device for Tremolo {
         }
         self.started = true;
         let p = self.p;
-        let step = lfo_step(p[T_RATE], p[T_SYNC], ctx, self.sr);
-        if let Some(phase) = locked_phase(p[T_SYNC], ctx) {
+        let step = lfo_step(p[TremoloParam::Rate], p[TremoloParam::Sync], ctx, self.sr);
+        if let Some(phase) = locked_phase(p[TremoloParam::Sync], ctx) {
             self.lfo.phase = phase;
         }
-        let shape = p[T_SHAPE].round().clamp(0.0, 2.0) as usize;
-        let pan = p[T_MODE] >= 0.5;
+        let shape = p[TremoloParam::Shape].round().clamp(0.0, 2.0) as usize;
+        let pan = p[TremoloParam::Mode] >= 0.5;
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
             if self.rest.holds(*l, *r) {
                 continue;
@@ -471,11 +503,9 @@ impl Device for Tremolo {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
+        if let Some(param) = self.p.set(index, value) {
             self.rest.wake();
-            if index == T_DEPTH {
+            if param == TremoloParam::Depth {
                 self.depth.target = (value * 0.01).clamp(0.0, 1.0);
             }
         }
@@ -486,17 +516,28 @@ impl Device for Tremolo {
 // Delay
 
 const MAX_DELAY_SECONDS: f32 = 4.0;
-const D_TIME: usize = 0;
-const D_FEEDBACK: usize = 1;
-const D_MIX: usize = 2;
-const D_SYNC: usize = 3;
-const D_MODE: usize = 4;
-const D_LOW_CUT: usize = 5;
-const D_HIGH_CUT: usize = 6;
-const D_WIDTH: usize = 7;
+/// A parameter of the delay.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum DelayParam {
+    Time,
+    Feedback,
+    Mix,
+    Sync,
+    Mode,
+    LowCut,
+    HighCut,
+    Width,
+}
+
+impl Param for DelayParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn delay_params() -> Vec<ParamInfo> {
-    vec![
+    table::<DelayParam>(vec![
         ParamInfo::new("time")
             .name("Time")
             .range(1.0, MAX_DELAY_SECONDS * 1000.0)
@@ -517,7 +558,7 @@ pub fn delay_params() -> Vec<ParamInfo> {
             .default_value(20000.0)
             .unit("Hz"),
         ParamInfo::new("width").name("Width").range(0.0, 100.0).default_value(100.0).unit("%"),
-    ]
+    ])
 }
 
 pub fn delay(sr: f32) -> Pair {
@@ -530,7 +571,7 @@ pub fn delay(sr: f32) -> Pair {
 /// the level of the echoes. A new time glides there, like tape.
 pub struct Delay {
     sr: f32,
-    p: [f32; 8],
+    p: Values<DelayParam, 8>,
     lines: [DelayLine; 2],
     time: Smooth,
     low: Option<SvfCoefs>,
@@ -551,7 +592,7 @@ impl Delay {
         let len = (MAX_DELAY_SECONDS * sr) as usize + 4;
         let mut d = Self {
             sr,
-            p: super::defaults(&delay_params()),
+            p: Values::new(&delay_params()),
             lines: [DelayLine::new(len), DelayLine::new(len)],
             time: Smooth::new(0.0, 0.08, sr),
             low: None,
@@ -575,24 +616,24 @@ impl Delay {
 
     fn apply(&mut self) {
         let p = &self.p;
-        self.low = (p[D_LOW_CUT] > 20.5)
-            .then(|| SvfCoefs::new(Shape::High, p[D_LOW_CUT], 0.71, 0.0, self.sr));
-        self.high = (p[D_HIGH_CUT] < 19999.0)
-            .then(|| SvfCoefs::new(Shape::Low, p[D_HIGH_CUT], 0.71, 0.0, self.sr));
+        self.low = (p[DelayParam::LowCut] > 20.5)
+            .then(|| SvfCoefs::new(Shape::High, p[DelayParam::LowCut], 0.71, 0.0, self.sr));
+        self.high = (p[DelayParam::HighCut] < 19999.0)
+            .then(|| SvfCoefs::new(Shape::Low, p[DelayParam::HighCut], 0.71, 0.0, self.sr));
     }
 
     /// The delay in frames for this block.
     fn frames(&self, ctx: &ProcessCtx) -> f32 {
-        let frames = match dsp::sync_seconds(self.p[D_SYNC], ctx.tempo) {
+        let frames = match dsp::sync_seconds(self.p[DelayParam::Sync], ctx.tempo) {
             // To a thousandth of a frame, so that a note length that is a
             // whole number of frames reads exactly.
             Some(_) => {
-                let index = (self.p[D_SYNC].round() as usize).clamp(1, NOTE_BEATS.len());
+                let index = (self.p[DelayParam::Sync].round() as usize).clamp(1, NOTE_BEATS.len());
                 let seconds = NOTE_BEATS[index - 1] * 60.0 / ctx.tempo.max(1.0);
                 ((seconds * self.sr as f64 * 1000.0).round() / 1000.0) as f32
             }
             // Whole frames, as the delay always had them: renders stay the same.
-            None => (self.p[D_TIME] * 0.001 * self.sr).floor(),
+            None => (self.p[DelayParam::Time] * 0.001 * self.sr).floor(),
         };
         frames.clamp(1.0, (self.lines[0].capacity() - 4) as f32)
     }
@@ -620,10 +661,10 @@ impl Device for Delay {
             self.rest.resting = !self.time.moving();
             return;
         }
-        let feedback = self.p[D_FEEDBACK].clamp(0.0, 0.95);
-        let mix = self.p[D_MIX].clamp(0.0, 1.0);
-        let pingpong = self.p[D_MODE] >= 0.5;
-        let width = (self.p[D_WIDTH] * 0.01).clamp(0.0, 1.0);
+        let feedback = self.p[DelayParam::Feedback].clamp(0.0, 0.95);
+        let mix = self.p[DelayParam::Mix].clamp(0.0, 1.0);
+        let pingpong = self.p[DelayParam::Mode] >= 0.5;
+        let width = (self.p[DelayParam::Width] * 0.01).clamp(0.0, 1.0);
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
             let t = self.time.step();
             // A whole number of frames reads exactly, without interpolation.
@@ -686,9 +727,7 @@ impl Device for Delay {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
+        if self.p.set(index, value).is_some() {
             self.apply();
             self.rest.wake();
         }
