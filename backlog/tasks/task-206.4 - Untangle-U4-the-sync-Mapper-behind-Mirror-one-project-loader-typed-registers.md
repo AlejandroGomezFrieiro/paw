@@ -3,9 +3,10 @@ id: TASK-206.4
 title: >-
   Untangle U4: the sync Mapper behind Mirror, one project loader, typed
   registers
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:56:00Z'
+updated_date: '2026-12-16T14:05:00Z'
 labels:
   - agent:builder
   - untangle

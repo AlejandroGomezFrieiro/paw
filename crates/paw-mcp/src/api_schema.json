@@ -17454,6 +17454,13 @@
         "minimum": 0,
         "type": "integer"
       },
+      "clock_out": {
+        "description": "The MIDI ports that get the song's clock.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "closing": {
         "description": "Takes that stopped and are not clips yet: each becomes clips a\nmoment after it stops (`transport.recorded`).",
         "format": "uint32",
@@ -17554,6 +17561,7 @@
       "click_level",
       "click_accent",
       "click_output",
+      "clock_out",
       "record_offset",
       "write",
       "closing"
@@ -17583,6 +17591,16 @@
         "format": "double",
         "type": [
           "number",
+          "null"
+        ]
+      },
+      "clock_out": {
+        "description": "The MIDI ports that get the song's clock, by name, up to 8.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
           "null"
         ]
       },

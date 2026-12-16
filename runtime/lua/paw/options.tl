@@ -203,6 +203,9 @@ local defaults: {string: Value} = {
   click_level = 0, -- dB, the metronome's level against its own
   click_accent = true, -- the first beat of a bar clicks higher
   click_output = 0, -- the first output channel of the pair the click plays on; 0 for with the song
+  -- The MIDI ports that get the song's clock, by name, up to 8: other
+  -- gear plays in time, starts, stops and follows the song's jumps.
+  clock_out = {},
   velocity = 100, -- for notes entered by hand
   send_level = -12, -- dB a new send starts at
   -- The selected part plays the MIDI keyboard while no part is armed, as

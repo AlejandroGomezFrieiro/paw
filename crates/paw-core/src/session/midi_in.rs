@@ -5,6 +5,7 @@
 use crate::attr_map::Plan;
 use crate::events::{KernelEvent as E, Nothing};
 use crate::document::values::patch;
+use paw_engine::midi_out::MAX_CLOCK_PORTS;
 use super::*;
 
 mod ports;
@@ -12,7 +13,7 @@ pub(crate) use ports::{FilterRule, MidiPortView};
 pub(super) use ports::MidiIo;
 
 /// The transport as Lua reads it (`paw.api.transport_get`).
-#[derive(Clone, Copy, Debug, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Transport")]
 #[expect(clippy::struct_excessive_bools, reason = "the fields are the transport as Lua reads it")]
 pub(crate) struct TransportView {
@@ -34,6 +35,8 @@ pub(crate) struct TransportView {
     pub click_level: f64,
     pub click_accent: bool,
     pub click_output: u32,
+    /// The MIDI ports that get the song's clock.
+    pub clock_out: Vec<String>,
     pub record_offset: f64,
     pub write: bool,
     /// The number of the take being recorded.
@@ -197,6 +200,7 @@ impl Session {
             click_level: t.click_level,
             click_accent: t.click_accent,
             click_output: t.click_output,
+            clock_out: t.clock_out.clone(),
             record_offset: self.rec.offset(),
             write: self.writing.on,
             take: self.rec.take_number(),
@@ -323,6 +327,8 @@ patch! {
         /// The output channel of the click, from 1 to 64, or 0 for with the
         /// song.
         "click_output" click_output: f64 => ClickOutput value,
+        /// The MIDI ports that get the song's clock, by name, up to 8.
+        "clock_out" clock_out: Vec<String> => ClockOut value,
         /// Bars of count-in before a recording, 0 to 16.
         "count_in" count_in: f64 => CountIn value,
         "loop_enabled" loop_enabled: bool => LoopEnabled value,
@@ -388,6 +394,12 @@ impl TransportChange {
                     bail!("the click's output is a channel from 1 to 64, or 0 for with the song");
                 }
                 t.click_output = channel as u32;
+            }
+            Self::ClockOut(ports) => {
+                if ports.len() > MAX_CLOCK_PORTS {
+                    bail!("the clock goes to {MAX_CLOCK_PORTS} MIDI ports at most, not {}", ports.len());
+                }
+                t.clock_out = ports;
             }
             Self::Write(_) | Self::RecordOffset(_) => unreachable!("set by the session"),
         }

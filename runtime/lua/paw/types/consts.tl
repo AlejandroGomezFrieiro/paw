@@ -38,6 +38,9 @@ local record consts
 
   --- The stream kinds that the core defines when paw starts, in order.
   STREAMS: {CoreStream}
+
+  --- The most MIDI ports that get the song's clock.
+  MAX_CLOCK_PORTS: integer
 end
 
 consts.TPQ = 61440
@@ -91,5 +94,7 @@ consts.STREAMS = {
     title = "State",
   },
 }
+
+consts.MAX_CLOCK_PORTS = 8
 
 return consts
