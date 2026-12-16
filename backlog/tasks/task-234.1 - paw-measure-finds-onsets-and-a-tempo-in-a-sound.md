@@ -4,12 +4,13 @@ title: paw-measure finds onsets and a tempo in a sound
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-M
   - media
   - rust
+  - agent:builder
 milestone: m-27
 dependencies: []
 documentation:
@@ -52,4 +53,6 @@ ordinal: 558000
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, fifth): core, generic. A new crate part plus two paw.api functions, so a contract: builder. It can run next to 237.1 and 236 (no shared files). 234.2 follows.
 <!-- SECTION:NOTES:END -->

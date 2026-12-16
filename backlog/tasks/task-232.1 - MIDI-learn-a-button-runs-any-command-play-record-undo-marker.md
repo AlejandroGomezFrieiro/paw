@@ -4,7 +4,7 @@ title: 'MIDI learn: a button runs any command (play, record, undo, marker)'
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:12:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-S
@@ -54,4 +54,6 @@ ordinal: 556000
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, sixth): core, generic learn target. No engine change: it can run next to an engine ticket.
 <!-- SECTION:NOTES:END -->

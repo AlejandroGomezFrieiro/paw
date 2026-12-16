@@ -4,16 +4,17 @@ title: Pre-roll before a take from the playhead, without a punch range
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-S
   - recording
+  - agent:worker
 milestone: m-27
 dependencies: []
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
-priority: low
+priority: medium
 ordinal: 657000
 ---
 
@@ -54,4 +55,6 @@ ordinal: 657000
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, second): core, transport and recording. Small, known cause. Close call worker or builder: worker, because it follows pre_roll_start in the session code and touches no engine thread.
 <!-- SECTION:NOTES:END -->

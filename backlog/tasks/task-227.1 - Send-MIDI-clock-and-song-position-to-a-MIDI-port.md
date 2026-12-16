@@ -4,7 +4,7 @@ title: Send MIDI clock and song position to a MIDI port
 status: To Do
 assignee: []
 created_date: '2026-11-23T07:11:00Z'
-updated_date: '2026-12-15T17:33:00Z'
+updated_date: '2026-12-16T01:45:00Z'
 labels:
   - parity
   - size-M
@@ -16,7 +16,7 @@ dependencies: []
 documentation:
   - backlog/docs/designs/daw-feature-comparison.md
 parent_task_id: TASK-227
-priority: medium
+priority: low
 ordinal: 551000
 ---
 
@@ -63,4 +63,6 @@ ordinal: 551000
 
 <!-- SECTION:NOTES:BEGIN -->
 Owner 2026-12-15: before the API lock (m-27).
+
+PO 2026-12-16 (m-27, last): core, audio thread. Not at the same time as 239 or 238 (paw-engine).
 <!-- SECTION:NOTES:END -->
