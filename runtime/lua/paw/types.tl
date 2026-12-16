@@ -1184,12 +1184,77 @@ local record types is base.Types, schema.Types
     edits: integer
   end
 
-  --- Where a measurement is (`measure_poll`): `result` or `error` once `done`.
+  --- What `paw.api.measure_onsets` takes (`RhythmOpts`): `file` or `clip`
+  --- (an audio clip, whose file is measured), `from` and `to` in seconds of
+  --- the file, `sensitivity` from 0 to 1.
+  record OnsetOptions
+    file: string
+    clip: integer
+    from: number
+    to: number
+    sensitivity: number
+  end
+
+  --- What `paw.api.measure_tempo` takes: the options of `measure_onsets`,
+  --- and the range of the tempo in beats per minute.
+  record TempoOptions
+    file: string
+    clip: integer
+    from: number
+    to: number
+    sensitivity: number
+    min_bpm: number
+    max_bpm: number
+  end
+
+  --- An onset: `at` in seconds of the file, `strength` from 0 to 1, where
+  --- 1 is the strongest onset of the measured stretch.
+  record Onset
+    at: number
+    strength: number
+  end
+
+  --- What `measure_onsets` finds (`rhythm::Found`): the onsets in time
+  --- order, the stretch of the file that was measured (`from`, `to` in
+  --- seconds) and what was measured (`file`, `clip`).
+  record OnsetMeasurement
+    onsets: {Onset}
+    sample_rate: number
+    from: number
+    to: number
+    sensitivity: number
+    file: string
+    clip: integer
+    elapsed: number
+  end
+
+  --- What `measure_tempo` finds: the fields of `OnsetMeasurement`, and
+  --- `bpm`, `confidence` (0 to 1) and `first_beat` (seconds of the file),
+  --- which are nil when the onsets give no tempo.
+  record TempoMeasurement
+    onsets: {Onset}
+    sample_rate: number
+    from: number
+    to: number
+    sensitivity: number
+    file: string
+    clip: integer
+    elapsed: number
+    bpm: number
+    confidence: number
+    first_beat: number
+  end
+
+  --- Where a measurement is (`measure_poll`): once `done`, `error`, or the
+  --- result in the field of its kind: `result` for `measure_start`,
+  --- `onsets` for `measure_onsets`, `tempo` for `measure_tempo`.
   record MeasureStatus
     done: boolean
     progress: number
     elapsed: number
     result: Measurement
+    onsets: OnsetMeasurement
+    tempo: TempoMeasurement
     error: string
   end
 

@@ -385,8 +385,10 @@ local record api
    marks_auto_replace: function(marks: {types.AutoMark})
    measure: function(opts?: types.MeasureOptions): types.Measurement
    measure_cancel: function(id: integer)
+   measure_onsets: function(opts: types.OnsetOptions): integer
    measure_poll: function(id: integer): types.MeasureStatus
    measure_start: function(opts?: types.MeasureOptions): integer
+   measure_tempo: function(opts: types.TempoOptions): integer
    media_adopt: function(file: string): string
    media_collect: function(): types.MediaCollected
    media_cues: function(file: string): types.Cues

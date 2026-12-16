@@ -15,10 +15,15 @@
 //! Options: `start`, `end` (beats), `tail` (seconds, default 1), `sample_rate`,
 //! `part` (measure only this part's contribution), `file` (measure an audio
 //! file instead of the project).
+//!
+//!   measure_onsets(opts) -> id     start to find the onsets of a file or clip
+//!   measure_tempo(opts) -> id      start to find its onsets and tempo
+//!
+//! `measure_poll` and `measure_cancel` take their ids too (see [`rhythm`]).
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -40,6 +45,10 @@ use crate::model::Id;
 use crate::session::offline::Offline;
 use crate::session::render::{Progress, Span, Waits, Work};
 use crate::session::{RenderOpts, Session};
+
+mod rhythm;
+
+use rhythm::{Find, Request, RhythmOpts};
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -64,11 +73,42 @@ pub(crate) struct PartPeak {
     pub over_at: Option<f64>,
 }
 
-/// What the worker thread hands back: the engine, to be dropped on the main
-/// thread after its controllers, and the measurements.
-type Outcome = Result<(Option<(Engine, EngineHandle)>, Analysis, Vec<PartPeak>)>;
+/// A measurement of the mix or of a file's loudness: the engine, to be
+/// dropped on the main thread after its controllers, and the measurements.
+struct Mixed {
+    engine: Option<(Engine, EngineHandle)>,
+    analysis: Analysis,
+    parts: Vec<PartPeak>,
+}
+
+/// What the worker thread hands back.
+enum Made {
+    Mix(Box<Mixed>),
+    /// The onsets, and the tempo when it was asked for, as plain data.
+    Rhythm(Value),
+}
+
+type Outcome = Result<Made>;
+
+/// What a job measures, and so the field of `measure_poll` that gives its result.
+#[derive(Clone, Copy)]
+enum Kind {
+    Mix,
+    Rhythm(Find),
+}
+
+impl Kind {
+    fn field(self) -> &'static str {
+        match self {
+            Kind::Mix => "result",
+            Kind::Rhythm(Find::Onsets) => "onsets",
+            Kind::Rhythm(Find::Tempo) => "tempo",
+        }
+    }
+}
 
 struct Job {
+    kind: Kind,
     /// The fraction done, and the cancel of the thread.
     progress: Arc<Progress>,
     work: Handle<Outcome>,
@@ -95,20 +135,20 @@ impl Job {
             .map_err(|_| anyhow!("the measuring thread panicked"))?;
         let elapsed = self.started.elapsed().as_secs_f64();
         let live = self.waits.take().and_then(|waits| waits.borrow_mut().take_live());
-        let (engine, analysis, parts) = match outcome {
-            Ok(done) => done,
-            Err(err) => {
-                drop(live);
-                return Err(err);
-            }
-        };
         // As in a render: controllers first, then the devices.
         drop(live);
-        drop(engine);
-        let mut value = serde_json::to_value(&analysis)?;
-        value["parts"] = serde_json::to_value(&parts)?;
+        let mut value = match outcome? {
+            Made::Mix(mix) => {
+                let Mixed { engine, analysis, parts } = *mix;
+                drop(engine);
+                let mut value = serde_json::to_value(&analysis)?;
+                value["parts"] = serde_json::to_value(&parts)?;
+                value["floor"] = json!(FLOOR_DB);
+                value
+            }
+            Made::Rhythm(value) => value,
+        };
         value["elapsed"] = json!(elapsed);
-        value["floor"] = json!(FLOOR_DB);
         if let (Value::Object(out), Value::Object(context)) = (&mut value, &self.context) {
             out.extend(context.clone());
         }
@@ -165,21 +205,46 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
     let work = shared.session.borrow().jobs().submit(Woken::MEASURES, "measure", move || -> Outcome {
         let _token = token;
         let data = AudioData::load(&file)?;
-        let total = data.frames().max(1) as f64;
         let mut analyzer = Analyzer::new(data.sample_rate as f64);
         let [left, right] = &data.channels;
-        let mut at = 0;
-        for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
-            if done.cancelled() {
-                bail!("cancelled");
-            }
-            analyzer.push(l, r);
-            at += l.len();
-            done.set(at as f64 / total);
-        }
-        Ok((None, analyzer.finish(), Vec::new()))
+        in_pieces(left, right, &done, |l, r| analyzer.push(l, r))?;
+        Ok(Made::Mix(Box::new(Mixed { engine: None, analysis: analyzer.finish(), parts: Vec::new() })))
     })?;
-    Ok(Job { progress, work, waits: None, started, context: json!({ "file": path }) })
+    Ok(Job { kind: Kind::Mix, progress, work, waits: None, started, context: json!({ "file": path }) })
+}
+
+/// Give a decoded sound to `push` in pieces, and set the fraction done
+/// after each piece, until the end or a cancel of `progress`.
+fn in_pieces(left: &[f32], right: &[f32], progress: &Progress, mut push: impl FnMut(&[f32], &[f32])) -> Result<()> {
+    const PIECE: usize = 1 << 16;
+    let total = left.len().max(1) as f64;
+    let mut at = 0;
+    for (l, r) in left.chunks(PIECE).zip(right.chunks(PIECE)) {
+        if progress.cancelled() {
+            bail!("cancelled");
+        }
+        push(l, r);
+        at += l.len();
+        progress.set(at as f64 / total);
+    }
+    Ok(())
+}
+
+/// Start to find the onsets, and the tempo for [`Find::Tempo`], of a file
+/// or of an audio clip's file.
+#[expect(clippy::disallowed_methods, reason = "the seconds that a measure took are a measure of work")]
+fn start_rhythm(shared: &Shared, find: Find, opts: RhythmOpts) -> Result<Job> {
+    let request = Request::new(&shared.session, find, opts)?;
+    let context = request.context();
+    let progress = Arc::new(Progress::default());
+    let done = progress.clone();
+    let token = shared.measures.enter();
+    let started = Instant::now();
+    let work = shared.session.borrow().jobs().submit(Woken::MEASURES, "measure", move || -> Outcome {
+        let _token = token;
+        Ok(Made::Rhythm(request.run(&done)?))
+    })?;
+    Ok(Job { kind: Kind::Rhythm(find), progress, work, waits: None, started, context })
 }
 
 /// Start to measure the project, or a part's share of it.
@@ -211,14 +276,14 @@ fn start_span(session: &RefCell<Session>, running: &Running, render: &RenderOpts
         let _token = token;
         span.start_playing(&mut engine, &mut handle)?;
         let (analysis, parts) = measure_span(&mut engine, &handle, &span, &slots)?;
-        Ok((Some((engine, handle)), analysis, parts))
+        Ok(Made::Mix(Box::new(Mixed { engine: Some((engine, handle)), analysis, parts })))
     })?;
     waits.borrow_mut().set_end(work.end_wait());
     let context = json!({
         "start": start, "tempo": tempo, "end": render.end, "tail": render.tail,
         "part": solo, "edits": session.borrow().doc.changes(),
     });
-    Ok(Job { progress, work, waits: Some(waits), started, context })
+    Ok(Job { kind: Kind::Mix, progress, work, waits: Some(waits), started, context })
 }
 
 /// Play a span through on its thread, and measure what comes out: the
@@ -296,10 +361,33 @@ fn analysis_db(level: f32) -> f64 {
     }
 }
 
+/// The measurements that `measure_poll` has not given back yet, by id.
+#[derive(Default)]
+struct Jobs {
+    running: RefCell<HashMap<u64, Job>>,
+    next: Cell<u64>,
+}
+
+impl Jobs {
+    fn add(&self, job: Job) -> u64 {
+        let id = self.next.get() + 1;
+        self.next.set(id);
+        self.running.borrow_mut().insert(id, job);
+        id
+    }
+}
+
+/// The options of a rhythm measurement, or the error of a missing table.
+fn rhythm_opts(lua: &Lua, opts: LuaValue) -> mlua::Result<RhythmOpts> {
+    if opts.is_nil() {
+        return Err(mlua::Error::runtime("give the `file` or the `clip` to measure"));
+    }
+    from_lua(lua, opts)
+}
+
 /// Add the `measure*` functions to the `paw.api` table.
 pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
-    let jobs: Rc<RefCell<HashMap<u64, Job>>> = Rc::default();
-    let next = Rc::new(std::cell::Cell::new(0u64));
+    let jobs: Rc<Jobs> = Rc::default();
 
     let (sh, js) = (shared.clone(), jobs.clone());
     // @param opts? types.MeasureOptions
@@ -312,11 +400,45 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             } else {
                 from_lua(lua, opts)?
             };
-            let job = start(&sh, opts).lua()?;
-            let id = next.get() + 1;
-            next.set(id);
-            js.borrow_mut().insert(id, job);
-            Ok(id)
+            Ok(js.add(start(&sh, opts).lua()?))
+        }))?,
+    )?;
+
+    let (sh, js) = (shared.clone(), jobs.clone());
+    // Start to find the onsets of a sound file or of an audio clip's file
+    // (`file` or `clip`), in a job: a key never waits for it. Gives the id
+    // for `measure_poll`, whose `onsets` field holds the result, and for
+    // `measure_cancel`. `from` and `to` limit the measurement to a stretch
+    // of the file, in seconds. `sensitivity` goes from 0 (only the
+    // strongest hits) to 1 (hits down to 60 dB below the strongest), and
+    // is 0.5 when not given.
+    // Each onset has a `strength` from 0 to 1. The onsets at a sensitivity
+    // `s` are the onsets at sensitivity 1 with a strength of at least
+    // `10 ^ (-3 * s)`, so a script that changes the sensitivity can measure
+    // once with sensitivity 1 and keep the strong enough onsets.
+    // @param opts types.OnsetOptions
+    // @return integer
+    api.set(
+        "measure_onsets",
+        lua.create_function(guarded!("measure_onsets", move |lua, opts: LuaValue| {
+            let opts = rhythm_opts(lua, opts)?;
+            Ok(js.add(start_rhythm(&sh, Find::Onsets, opts).lua()?))
+        }))?,
+    )?;
+
+    let (sh, js) = (shared.clone(), jobs.clone());
+    // Start to find the tempo of a sound file or of an audio clip's file,
+    // from its onsets, in a job as `measure_onsets` does. It takes the
+    // options of `measure_onsets`, and `min_bpm` and `max_bpm` (60 and 200
+    // when not given): the tempo is in that range. `measure_poll` gives
+    // the result in its `tempo` field.
+    // @param opts types.TempoOptions
+    // @return integer
+    api.set(
+        "measure_tempo",
+        lua.create_function(guarded!("measure_tempo", move |lua, opts: LuaValue| {
+            let opts = rhythm_opts(lua, opts)?;
+            Ok(js.add(start_rhythm(&sh, Find::Tempo, opts).lua()?))
         }))?,
     )?;
 
@@ -325,13 +447,13 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     api.set(
         "measure_poll",
         lua.create_function(guarded!("measure_poll", move |lua, id: u64| {
-            let finished = match js.borrow().get(&id) {
+            let finished = match js.running.borrow().get(&id) {
                 None => return Err(mlua::Error::runtime(format!("no measurement {id}"))),
                 Some(job) => job.work.is_done(),
             };
             if !finished {
-                let jobs = js.borrow();
-                let job = &jobs[&id];
+                let running = js.running.borrow();
+                let job = &running[&id];
                 let status = json!({
                     "done": false,
                     "progress": job.progress.get(),
@@ -339,9 +461,10 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 });
                 return to_lua(lua, &status);
             }
-            let job = js.borrow_mut().remove(&id).expect("present");
+            let job = js.running.borrow_mut().remove(&id).expect("present");
+            let field = job.kind.field();
             let status = match job.join(&sh.session) {
-                Ok(result) => json!({ "done": true, "progress": 1.0, "result": result }),
+                Ok(result) => json!({ "done": true, "progress": 1.0, field: result }),
                 Err(err) => json!({ "done": true, "error": format!("{err:#}") }),
             };
             to_lua(lua, &status)
@@ -354,7 +477,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         "measure_cancel",
         lua.create_function(guarded!("measure_cancel", move |_, id: u64| {
             // Dropping the job stops the thread and waits for it.
-            js.borrow_mut().remove(&id);
+            js.running.borrow_mut().remove(&id);
             Ok(())
         }))?,
     )?;

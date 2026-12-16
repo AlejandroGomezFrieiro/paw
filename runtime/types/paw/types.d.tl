@@ -953,11 +953,61 @@ local record types is base.Types, schema.Types
     edits: integer
   end
 
+  record OnsetOptions
+    file: string
+    clip: integer
+    from: number
+    to: number
+    sensitivity: number
+  end
+
+  record TempoOptions
+    file: string
+    clip: integer
+    from: number
+    to: number
+    sensitivity: number
+    min_bpm: number
+    max_bpm: number
+  end
+
+  record Onset
+    at: number
+    strength: number
+  end
+
+  record OnsetMeasurement
+    onsets: {Onset}
+    sample_rate: number
+    from: number
+    to: number
+    sensitivity: number
+    file: string
+    clip: integer
+    elapsed: number
+  end
+
+  record TempoMeasurement
+    onsets: {Onset}
+    sample_rate: number
+    from: number
+    to: number
+    sensitivity: number
+    file: string
+    clip: integer
+    elapsed: number
+    bpm: number
+    confidence: number
+    first_beat: number
+  end
+
   record MeasureStatus
     done: boolean
     progress: number
     elapsed: number
     result: Measurement
+    onsets: OnsetMeasurement
+    tempo: TempoMeasurement
     error: string
   end
 
