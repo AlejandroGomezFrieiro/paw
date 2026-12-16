@@ -16,26 +16,7 @@ local options = require("paw.options")
 local reads = require("paw.reads")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type GroupsModule = require("paw.groups")
-local type MusicModule = require("paw.music")
-local type UtilModule = require("paw.util")
 
--- What this module reads of `paw`, which paw/init.lua makes.
--- paw/ui.tl names this module's types, so this one declares only the part
--- of it that it calls.
-local record Ui
-  hl: function(name: string, def: string | types.CellStyle)
-end
-local record Paw is partial.Paw
-  ui: Ui
-  groups: GroupsModule
-  music: MusicModule
-  time: objects.Time
-  util: UtilModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")

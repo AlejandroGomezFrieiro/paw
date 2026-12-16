@@ -14,8 +14,6 @@ local kernel = require("paw.events.kernel")
 local A = require("paw.address")
 local util = require("paw.util")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
 
 --- A label as `paw.annotation.set` takes it: the address it is on, as a
 --- text or a location, and the text to show.
@@ -50,11 +48,6 @@ local record Cell
   part: integer
   device: integer
 end
-
-local record Paw is partial.Paw
-  ui: UiModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Entry = Entry

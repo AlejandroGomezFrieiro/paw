@@ -8,7 +8,7 @@ local type types = require("paw.types")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local paw = host.paw
+local lua = host.lua
 local A = M.act
 
 --- Set a device offline, or back online.
@@ -51,7 +51,7 @@ function A.toggle_bypass(device: integer)
 end
 
 function A.add_device(kind: string, query?: string): integer
-  return paw.fx.add(assert(paw.cursor.part(), "no part selected"), kind, {query = query}).id
+  return lua.fx.add(assert(paw.cursor.part(), "no part selected"), kind, {query = query}).id
 end
 
 --- Move a device one place earlier (-1) or later (1) in its part's chain.

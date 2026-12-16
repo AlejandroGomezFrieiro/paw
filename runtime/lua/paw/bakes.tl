@@ -6,13 +6,6 @@ local api = require("paw.api")
 local command = require("paw.command")
 local util = require("paw.util")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-
-local record Paw is partial.Paw
-  ui: UiModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Context = command.Context
 local type Result = command.Result

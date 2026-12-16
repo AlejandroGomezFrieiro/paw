@@ -54,7 +54,7 @@ local record M
   not_adjustable: function()
   panel: function(): contracts.AdjustPanel
   adjust: function(given: Args)
-  range: function(line: string): Range, string
+  range: function(line: string): Range, string, string
   exec: function(line: string, ctx?: Context): Result...
   complete: function(line: string): {Entry}
   complete_prompt: function(line: string)

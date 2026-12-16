@@ -22,9 +22,7 @@
 --   c.pitches   -- { 62, 66, 69, 72 }: D7 in C major
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
-local type partial = require("paw.partial")
 local type HarmonyModule = require("paw.harmony")
-local type MusicModule = require("paw.music")
 
 local type Key = HarmonyModule.Key
 
@@ -45,12 +43,6 @@ local record Quality
   suffix: string
   steps: {integer}
 end
-
-local record Paw is partial.Paw
-  harmony: HarmonyModule
-  music: MusicModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Voiced = Voiced

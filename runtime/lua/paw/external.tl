@@ -18,20 +18,13 @@ local messages = require("paw.messages")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
-local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
-local type KeymapModule = require("paw.keymap")
 
 --- paw/views/cmdline.lua, as far as this module calls it.
 local record Cmdline
   ask_key: function(prompt: string, on_key: function(key: string))
 end
 
-local record Paw is partial.Paw
-  ui: UiModule
-  keymap: KeymapModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M

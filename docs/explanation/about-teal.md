@@ -204,25 +204,32 @@ with one line for each form, and a `--- @type T` line over a value
 `runtime/types/paw/partial.d.tl` collects those types, with one record for
 each module. All the other parts of a module in Lua have the type
 `paw.Untyped`. A Teal file can call them, and it casts what it keeps, e.g.,
-`paw.routes.reached(id) as {integer:boolean}`. When the module moves to
+`paw.fx.preferred(part) as string`. When the module moves to
 Teal, its types replace `paw.Untyped`.
 
 ### A module of the runtime and the global `paw`
 
-The declaration of the global `paw` requires each module of the runtime
-that is in Teal, so such a module cannot use the types of the global,
-because the checker reads the module before the global exists. A module
-gets the kernel's functions with `require("paw.api")`, and the modules in
-Teal with `require`.
+A module of the runtime in Teal uses the global `paw` with its types. The
+checker reads the declarations in `runtime/types`, which `tools/apidoc.lua`
+makes, and not the source of the other modules. So the global holds the
+types of each module in Teal, and the parts that the modules in Lua type in
+their doc comments.
 
-For the modules that are still in Lua, a module can take the global as
-`Untyped`, the type in `runtime/types/paw/untyped.d.tl`, with `local paw =
-(_G as {string:Untyped}).paw`. `paw.Untyped` is the same type. A better
-choice is to take the global as `partial.Paw`, which holds the parts that
-the modules in Lua type (`local type partial = require("paw.partial")`).
-The module can then add the parts that it reads of the modules in Teal,
-with `local record Paw is partial.Paw`, and `paw.hooks` and `paw.commands`
-do so.
+The declarations require each other, but never in a loop. If the
+declaration of one module names a type of a second module whose
+declaration names the first, the check fails with "unknown type". The
+module that is lower in `tools/lint/layers.txt` owns the shared records.
+
+A module's own records come back through the global as the copies in its
+declaration, and Teal takes each copy as another type. When a module gives
+one of its own records to a function of another module that names that
+record, it reads that module once through a small record of its own, as
+`ui()` in `paw/layout.tl` does.
+
+When a part of a module in Lua has no doc comment, a module in Teal names
+its type once, with a small record and one cast where it reads the part,
+for example `paw.fx as Fx`. The record goes when the module in Lua moves to
+Teal.
 
 ### Other names of a value
 

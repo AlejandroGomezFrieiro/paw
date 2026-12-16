@@ -177,7 +177,7 @@ local function preview(
         rolls,
         roll,
         function(): {string}
-          local sounding = paw.stretch.sounding(clip, api.clip_notes(clip.id)) as {types.Note}
+          local sounding = paw.stretch.sounding(clip, (api.clip_notes(clip.id)))
           return draw.miniroll(sounding, width, rows, ax, phase)
         end
       )
@@ -330,7 +330,7 @@ local function take_notes_body(box: Buf, ctx: Context)
       key,
       function(): {string}
         local notes = paw.takes.content(clip, take).notes
-        return draw.miniroll(paw.stretch.sounding(clip, notes) as {types.Note}, box.width, rows, ax, phase)
+        return draw.miniroll(paw.stretch.sounding(clip, notes), box.width, rows, ax, phase)
       end
     )
   end
@@ -385,7 +385,7 @@ local function moves(clip: Clip, ax: Axis, phase: number): {number | boolean}
           end
         end
       end
-      local list = most and paw.stretch.sounding(clip, by[most]) as {Move} or {}
+      local list = most and paw.stretch.sounding(clip, by[most] as {types.Note}) as {Move} or {}
       table.sort(list, function(a: Move, b: Move): boolean return a.start < b.start end)
       local out: {number | boolean} = {}
       local after = 1

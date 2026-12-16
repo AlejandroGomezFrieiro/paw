@@ -31,13 +31,8 @@ local selection = require("paw.selection")
 local native = require("paw.keymap.native")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type SeatsModule = require("paw.seats")
-local type CanvasModule = require("paw.canvas")
 local type UiModule = require("paw.ui")
-local type MouseModule = require("paw.mouse")
-local type LayoutModule = require("paw.layout")
 
 local type Data = util.Data
 local type Buf = contracts.Buf
@@ -202,29 +197,6 @@ end
 
 local type KeyList = {{string}}
 
---- paw/frontend.tl's actions, as far as this module adds one: the frontend
---- names the types of paw.statusline, which names this module's, so this
---- module cannot name the frontend's.
-local record Frontend
-  act: {string: function(name: string, window: boolean): Window, string}
-end
-
-local record PawState
-  last_cmdline: string
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  seats: SeatsModule
-  canvas: CanvasModule
-  mouse: MouseModule
-  ui: UiModule
-  layout: LayoutModule
-  frontend: Frontend
-  state: PawState
-  undo: function(): boolean
-end
-local paw = (_G as {string: Paw}).paw
 local layout = paw.layout as Layout
 local keymap = paw.keymap
 local function ui(): UiModule
@@ -261,6 +233,14 @@ local record Ops
   upper: Operator
   swapcase: Operator
   increment: function(by: integer): Operator
+end
+
+--- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+local record PawState
+  last_cmdline: string
+end
+local function kept_state(): PawState
+  return paw.state as PawState
 end
 
 local record M
@@ -2637,7 +2617,7 @@ local function cmdline(from_visual: boolean): contracts.KeyFn
       },
       function(line: string)
         if line:match("%S") then
-          paw.state.last_cmdline = line
+          kept_state().last_cmdline = line
           commands.used(line:match("^%s*:?(%S+)"))
         end
         commands.exec(line)
@@ -2744,8 +2724,14 @@ commands.define(
   {desc = "Show this text buffer in a window of its own, in the graphical frontend"}
 )
 
+--- The actions of paw/frontend.tl, as far as this module adds one.
+local record Frontend
+  act: {string: function(name: string, window: boolean): Window, string}
+end
+
 -- The frontends' menus.
-paw.frontend.act.open_textbuf = function(name: string, window: boolean): Window, string
+local frontend = paw.frontend as Frontend
+frontend.act.open_textbuf = function(name: string, window: boolean): Window, string
   return M.open(name, {window = window})
 end
 

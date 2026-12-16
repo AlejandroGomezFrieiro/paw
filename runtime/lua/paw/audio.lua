@@ -47,11 +47,13 @@ M.device = api.input_device_short
 --- `MIDI · Keystation · ch 1` for MIDI from one port. Nil for a part that
 --- takes nothing in particular: no audio, and MIDI from everywhere. The
 --- head of the part names it so.
+--- @type function(t: types.Part): string
 function M.label(t) return api.part_input_label(t.id) end
 
 --- The level of the sound at the audio input of a part, 0 to 1. The part
 --- does not have to be armed or monitored. 0 for a part without
 --- an audio input.
+--- @type function(t: types.Part): number
 function M.level(t)
   require("paw.reads").note("level")
   if not t.input then return 0 end
@@ -69,6 +71,7 @@ local load = { average = nil, at = nil, shown = 0 }
 --- computer. If paw showed each change, the terminal would draw it again,
 --- and each window would draw a frame for it. `cpu` is the load that the
 --- caller read (`api.engine_get().cpu`), if the caller has it.
+--- @type function(cpu?: number): number
 function M.load(cpu)
   cpu = cpu or api.engine_get().cpu or 0
   local now = api.now()
@@ -198,6 +201,7 @@ function M.choose(part, choice)
 end
 
 --- The engine in a few words, for the transport bar: `pipewire · UR22mkII · 48 kHz`.
+--- @type function(): string
 function M.summary()
   local e = api.engine_get()
   -- A device that went away is what matters most.

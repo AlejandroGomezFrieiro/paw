@@ -3,17 +3,6 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 
--- What this module reads of `paw`, which paw/init.lua makes. A module of the
--- runtime in Teal does not see the global `paw`: runtime/types/paw.d.tl
--- declares it from these modules.
-local record Draw
-  g: {string: string}
-end
-local record Paw
-  draw: Draw
-end
-local paw = (_G as {string: Paw}).paw
-
 local record M
   --- Data as Lua holds it: text, a number, a boolean, or a table of them.
   type Data = string | number | boolean | {Data: Data}

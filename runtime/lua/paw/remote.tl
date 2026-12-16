@@ -18,8 +18,6 @@ local api = require("paw.api")
 local commands = require("paw.commands")
 local events = require("paw.events")
 local seats = require("paw.seats")
-local type FrontendModule = require("paw.frontend")
-local type SceneModule = require("paw.scene")
 local type types = require("paw.types")
 
 --- A value that a connection sends or is sent, which this module passes on.
@@ -49,19 +47,6 @@ local record Listener
   patterns: {string}
   watching: boolean
 end
-
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules in Lua that it calls: their parts that it uses.
-local type UiModule = require("paw.ui")
-local record Paw
-  frontend: FrontendModule
-  scene: SceneModule
-  ui: UiModule
-  defer: function(fn: function(), ms?: number): integer
-  cancel: function(handle: integer)
-  notify: function(text: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Method = Method

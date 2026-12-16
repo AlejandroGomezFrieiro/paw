@@ -29,12 +29,9 @@ local context = require("paw.roll_context")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local objects = require("paw.objects")
-local type DrawModule = require("paw.draw")
 local type HarmonyModule = require("paw.harmony")
 local type ScopeModule = require("paw.scope")
-local type UiModule = require("paw.ui")
 
 local EPS = 1e-9
 
@@ -107,21 +104,6 @@ local record Changed
   active: integer
   count: integer
 end
-
--- What this module reads of `paw`, which paw/init.lua makes. paw/pick.tl
--- and paw/frontend.tl name this module's types (through the modules they
--- require): this module declares only what it calls of them.
-local record Frontend
-  refresh: function()
-end
-local record Paw is partial.Paw
-  ui: UiModule
-  draw: DrawModule
-  clip: function(id: integer): objects.Clip
-  frontend: Frontend
-  pick: function(spec: contracts.PickSource<Row>)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Window = Window

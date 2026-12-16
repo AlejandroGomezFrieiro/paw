@@ -59,19 +59,6 @@ local record Lua51
 end
 local unpack = (_G as Lua51).unpack
 
---- The payload of `seat.opened` and `seat.closing`.
-local record SeatEvent
-  seat: integer
-end
-
--- What this module reads of `paw`, which paw/init.lua makes. A module of the
--- runtime in Teal does not see the global `paw`: runtime/types/paw.d.tl
--- declares it from these modules.
-local record Paw
-  emit: function(string, SeatEvent)
-end
-local paw = (_G as {string: Paw}).paw
-
 local record M
   current: integer
   copy: function<T>(T): T

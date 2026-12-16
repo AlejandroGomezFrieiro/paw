@@ -25,7 +25,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local type registry = require("paw.registry")
 local seats = require("paw.seats")
 local limit = require("paw.limit")
 local options = require("paw.options")
@@ -86,19 +85,6 @@ local type Overlay = function(e: MouseEvent): boolean
 
 -- The parts of paw/ui.tl and paw/canvas.tl that this module calls: those
 -- modules name this one's types, so this one cannot name theirs.
-local record Ui
-  views: registry.Registry<View>
-  rects: layout.Arrangement
-  pressed: string
-end
-local record Canvas
-  view_pointer: function(view: View, e: PointerEvent)
-end
-local record Paw
-  ui: Ui
-  canvas: Canvas
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Handlers = Handlers

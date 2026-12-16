@@ -8,11 +8,9 @@ local songmaster = require("paw.songmaster")
 local freeze_block = require("paw.freeze_block")
 local messages = require("paw.messages")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type ScopeModule = require("paw.scope")
+local type RenderModule = require("paw.render")
 
 --- What `M.freeze` takes: `tail`, the seconds rendered after the end (2);
 --- `through`, for a block inside a subproject, the blocks that place it in
@@ -26,26 +24,7 @@ end
 
 --- What `M.render_opts` gives: the options of `paw.render` for a render
 --- of a part as its freeze plays it.
-local record RenderOpts
-  freeze: integer
-  start: number
-  tail: number
-  bits: integer
-  master: boolean
-  background: boolean
-end
-
---- `paw.ui`, as far as this module calls it.
-local record Ui
-  input: function(opts: {string: string}, on_answer: function(answer: string))
-end
-
-local record Paw is partial.Paw
-  ui: Ui
-  cursor: CursorModule
-  scope: ScopeModule
-end
-local paw = (_G as {string: Paw}).paw
+local type RenderOpts = RenderModule.Options
 
 --- `paw.freeze`: a part, a group or a block of a subproject rendered in
 --- place to a sound file, which then plays in place of it, so that its

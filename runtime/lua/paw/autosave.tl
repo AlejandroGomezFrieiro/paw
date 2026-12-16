@@ -28,15 +28,14 @@ local timers = require("paw.timers")
 local fs = require("paw.fs")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type objects = require("paw.objects")
 
---- What `paw.import_audio` takes, as far as a take needs it.
+--- What `paw.import_audio` (paw/defaults/clips.lua) takes, as far as a take needs it.
 local record ImportOptions
   start: number
   part: integer
 end
-
+local type ImportAudio = function(file: string, opts: ImportOptions): objects.Clip
 --- What `:recover` lists: a copy, a backup or a take. `path` is the
 --- project's file (nil when it was never saved), or the take's name.
 --- `older` holds the older copies of the same session, newest first.
@@ -91,28 +90,10 @@ local record RecoverOptions
   force: boolean
 end
 
-local record Pick
-  metamethod __call: function(self: Pick, spec: contracts.PickSource<Item>)
-end
-
-local record Ui
-  page: function(title: string, lines: {string})
-end
-
 local record Files
   is_dir: function(path: string): boolean
   path: function(path: string): string
 end
-
-local record Paw is partial.Paw
-  project: objects.Project
-  command: contracts.Command
-  parts: function(): {objects.Part}
-  pick: Pick
-  ui: Ui
-  import_audio: function(file: string, opts: ImportOptions): objects.Clip
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Choice = Choice
@@ -574,7 +555,7 @@ function M.import_take(file: string): objects.Clip
       part = t
     end
   end
-  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
+  local clip = (paw.import_audio as ImportAudio)(file, {start = 0, part = part and part.id})
   paw.notify(
     string.format(
       "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name

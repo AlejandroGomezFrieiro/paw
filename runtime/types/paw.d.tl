@@ -140,7 +140,7 @@ global record paw
    after_turn: function(fn: function())
    annotation: AnnotationModule
    attr: AttrModule
-   audio: Untyped
+   audio: Partial.Audio
    audition: AuditionModule
    autosave: AutosaveModule
    axis: AxisModule
@@ -245,7 +245,7 @@ global record paw
    opt: OptionModule.Opt
    option: OptionModule
    panes: PanesModule
-   params: Untyped
+   params: Partial.Params
    part: function(which: number | string): ObjectsModule.Part
    part_kinds: Partial.PartKinds
    partcolumn: PartcolumnModule
@@ -272,7 +272,7 @@ global record paw
    roles: RolesModule
    roll_clips: RollClipsModule
    roll_draw: RollDrawModule
-   routes: Untyped
+   routes: Partial.Routes
    ruler: RulerModule
    scene: SceneModule
    scope: ScopeModule
@@ -286,7 +286,7 @@ global record paw
    statusline: StatuslineModule
    step: StepModule
    store: StoreModule
-   stretch: Untyped
+   stretch: Partial.Stretch
    surface: SurfaceModule
    tab: LayoutModule.Tabs
    takes: TakesModule

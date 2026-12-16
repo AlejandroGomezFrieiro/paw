@@ -9,6 +9,7 @@
 -- an object reads from the kernel, and its methods.
 local api = require("paw.api")
 local type types = require("paw.types")
+local type CommandModule = require("paw.command")
 local music = require("paw.music")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -208,65 +209,6 @@ local record BarLine
   beat: number
   bar: integer
 end
-
---- A command as `paw.command.get` gives it, as far as `allow_discard`
---- reads it. paw/contracts.tl names the types of this module, so this
---- module cannot name the types of paw/command.tl.
-local record CommandSpec
-  run: function(Value): Value
-  desc: string
-  raw: boolean
-  complete: Value
-end
-
---- What `paw.command` takes besides the name and the handler.
-local record CommandOptions
-  desc: string
-  raw: boolean
-  complete: Value
-end
-
--- What this module reads of `paw`, which paw/init.lua makes. A module of the
--- runtime in Teal does not see the global `paw` (runtime/types/paw.d.tl
--- requires this module).
-local record Paw
-  record Ui
-    poke: function(ms?: number)
-  end
-  record Stretch
-    markers: function(c: types.Clip): {types.WarpMarker}
-  end
-  record Routes
-    set_output: function(device: integer, pair: integer, part: integer)
-  end
-  --- The command registry (paw/command.tl).
-  record Command
-    get: function(name: string): CommandSpec
-    metamethod __call: function(self: Command, name: string, run: function(Value), opts: CommandOptions)
-  end
-  --- paw/scope.tl: the subproject the window is in.
-  record ScopeLevel
-    id: integer
-  end
-  record Scope
-    nest: function(): ScopeLevel
-    origin: function(): number
-    own_time: function(): types.NestTime
-  end
-  --- paw/groups.tl: the row map of the window.
-  record Groups
-    row_map: function(): types.RowMap
-  end
-  ui: Ui
-  scope: Scope
-  groups: Groups
-  stretch: Stretch
-  routes: Routes
-  command: Command
-  defer: function(fn: function(), ms?: number): integer
-  notify: function(text: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Pitch = Pitch
@@ -1877,7 +1819,7 @@ rawset(
     local spec = paw.command.get(name)
     paw.command(
       name .. "!",
-      function(ctx: Value)
+      function(ctx: CommandModule.Context)
         discarding = true
         local ok, err = pcall(paw.command.get(name).run, ctx)
         discarding = false

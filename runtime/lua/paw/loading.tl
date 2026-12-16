@@ -20,10 +20,6 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
-local type partial = require("paw.partial")
-local type CommandModule = require("paw.command")
-local type registry = require("paw.registry")
-local type contracts = require("paw.contracts")
 
 --- A device that could not be loaded, as the project remembers it.
 local record Stopped
@@ -58,19 +54,6 @@ end
 local record Inspector
   selected: function(self: Inspector): objects.Device
 end
-
---- `paw.ui`, as far as this module reads it: the views.
-local record Ui
-  views: registry.Registry<contracts.View>
-end
-
-local record Paw is partial.Paw
-  command: CommandModule
-  ui: Ui
-  master: objects.Part
-  parts: function(): {objects.Part}
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Stopped = Stopped

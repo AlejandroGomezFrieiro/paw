@@ -36,18 +36,11 @@ local clip_moves = require("paw.clip_moves")
 local singers = require("paw.editor.controls")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
-local type DrawModule = require("paw.draw")
 local type HarmonyModule = require("paw.harmony")
 local type ChordsModule = require("paw.chords")
-local type MarksModule = require("paw.marks")
-local type RegionsModule = require("paw.regions")
-local type TempoModule = require("paw.tempo")
 local type CommandsModule = require("paw.commands")
-local type SnippetModule = require("paw.snippet")
 local type RollClipsModule = require("paw.roll_clips")
 local type Roll = require("paw.views.pianoroll")
 
@@ -161,31 +154,10 @@ local type NoteMark = Roll.NoteMark
 local type Portion = RollClipsModule.Portion
 local type RollNote = RollClipsModule.Note
 
-local record Frontend
-  refresh: function()
-end
-
 local record Theme
   palette: {string: string}
 end
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  draw: DrawModule
-  harmony: HarmonyModule
-  chords: ChordsModule
-  marks: MarksModule
-  regions: RegionsModule
-  tempo: TempoModule
-  snippet: SnippetModule
-  pick: function(spec: contracts.PickSource<ChordsModule.Voiced>)
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  roll_clips: RollClipsModule
-  frontend: Frontend
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- The payload of `mode.changed` (paw/keymap.tl).

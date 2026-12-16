@@ -40,15 +40,12 @@ local music = require("paw.music")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
 local type HarmonyModule = require("paw.harmony")
 local type EditModule = require("paw.edit")
 local type AuditionModule = require("paw.audition")
 local type CompleteModule = require("paw.complete")
-local type DrawModule = require("paw.draw")
 local editor = require("paw.editor")
 
 --- A note of a snippet, in project beats: `start` (or `at`), and in the
@@ -266,26 +263,6 @@ local record PickState
   item: Spec
 end
 
---- `paw.pick` (paw/pick.tl), the part of it that this module calls: opening
---- the picker of snippets, and what is open.
-local record Pick
-  open: function(spec: contracts.PickSource<Spec>): Picker
-  state: function(): PickState
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  pick: Pick
-  harmony: HarmonyModule
-  edit: EditModule
-  audition: AuditionModule
-  complete: CompleteModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  draw: DrawModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M

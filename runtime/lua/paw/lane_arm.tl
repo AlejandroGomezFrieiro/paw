@@ -15,7 +15,6 @@
 --- fields (`paw.api.lane_set`); this module gives the keys their words.
 local api = require("paw.api")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
 
 --- One input that a lane can take: its words, the input, and whether the
 --- lane has it.
@@ -24,17 +23,6 @@ local record Choice
   input: string | types.MidiInput
   checked: boolean
 end
-
-local record MidiPort
-  name: string
-end
-local record Midi
-  inputs: function(): {MidiPort}
-end
-local record Paw is partial.Paw
-  midi: Midi
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Choice = Choice

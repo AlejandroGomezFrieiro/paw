@@ -28,11 +28,9 @@ local messages = require("paw.messages")
 local Buf = require("paw.buf")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type KeybarModule = require("paw.keybar")
 local type role_props = require("paw.role_props")
-local type MouseModule = require("paw.mouse")
 local type command = require("paw.command")
 local type DrawModule = require("paw.draw")
 
@@ -223,63 +221,9 @@ local type Keybar = KeybarModule
 
 -- The parts of the modules above this one that it calls: they name this
 -- module's types, so it cannot name theirs.
-local record Roles
-  begin: function(name: string, win?: integer)
-  finish: function()
-  pointer: function(view: View, name: string, event: MouseEvent): boolean
-end
-local record OpenView
-  win: Node
-end
-local record Colors
-  fg: string
-  bg: string
-end
-local record PaintOptions
-  cell: types.Size
-  glyphs: boolean
-  surface: boolean
-  colors: Colors
-  marks: {contracts.PaintMark}
-end
 local record Drawing
   ops: {types.CanvasOp}
 end
-local record Canvas
-  open_views: {string:OpenView}
-  inside: string
-  paint: function(name: string, width: number, height: number, opts?: PaintOptions): Drawing
-  draw: function(draw: function(g: contracts.Painter, px: contracts.StripPixels), px: contracts.StripPixels): {types.CanvasOp}
-  close: function(name: string)
-end
-local record Statusline
-  winbar: function(view: string, focused: boolean): string
-  tabline_row: function(width: integer): types.StatusRowIn
-  tabline_always: function(): boolean
-  stamp: function(width: integer, which?: string): string
-end
-local record Waker
-  wake: function()
-end
-local record Panes
-  cells: function(): types.Size
-end
-local record SurfaceShows
-  shows: function(name: string): boolean
-end
-local record Paw is partial.Paw
-  surface: SurfaceShows
-  keymap: KeymapModule
-  roles: Roles
-  canvas: Canvas
-  statusline: Statusline
-  scene: Waker
-  remote: Waker
-  panes: Panes
-  mouse: MouseModule
-  draw: DrawModule
-end
-local paw = (_G as {string:Paw}).paw
 local function keymap(): KeymapModule return paw.keymap end
 
 --- The payloads of the events this module sends and hears.

@@ -28,32 +28,6 @@ local options = require("paw.options")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type CursorModule = require("paw.cursor")
-local type UiModule = require("paw.ui")
-local type PickModule = require("paw.pick")
-
---- The part of `paw.params` (paw/params.lua) that learn calls: a value of
---- a parameter as a fraction of its range (0 to 1), and back.
-local record Params
-  fraction: function(p: types.ParamInfo, value: number): number
-  from_fraction: function(p: types.ParamInfo, fraction: number): number
-end
-
---- The part of `paw.fx` (paw/fx.lua) that learn sets: `:param.last learn`
---- calls `learn`.
-local record Fx
-  learn: function(device: integer, param: string)
-end
-
-local record Paw is partial.Paw
-  cursor: CursorModule
-  ui: UiModule
-  pick: PickModule
-  params: Params
-  fx: Fx
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Context = contracts.CommandContext
 local type Result = contracts.CommandResult
@@ -853,9 +827,13 @@ commands.define(
   end,
   {desc = "Bind a MIDI controller to a parameter of a device, by their ids: `learn.param 12 cutoff`"}
 )
--- `:param.last learn` (paw.fx) learns the parameter touched last.
+--- `paw.fx` (paw/fx.lua, in Lua): `:param.last learn` learns the parameter touched last.
+local record Fx
+  learn: function(device: integer, param: string)
+end
+local fx = paw.fx as Fx
 --- Learn a controller for a device's parameter: the next one moved moves it.
-paw.fx.learn = function(device: integer, param: string) M.start(param_target(device, param)) end
+fx.learn = function(device: integer, param: string) M.start(param_target(device, param)) end
 commands.define(
   "learn.remove",
   function(ctx: Context): Result

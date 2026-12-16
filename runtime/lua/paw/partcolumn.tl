@@ -27,18 +27,13 @@ local util = require("paw.util")
 local registry = require("paw.registry")
 local options = require("paw.options")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type types = require("paw.types")
 local type GroupsModule = require("paw.groups")
-local type DrawModule = require("paw.draw")
 
 local type Component = contracts.PartColumnComponent
 local type Context = contracts.PartColumnContext
 local type Frame = contracts.PartColumnFrame
 local type Cells = contracts.ColumnCells
 local type Sign = contracts.PartSign
-local type FoldsModule = require("paw.folds")
-local type LanesModule = require("paw.lanes")
 local type Piece = contracts.Piece
 local type Patch = contracts.ColumnPatch
 
@@ -46,36 +41,6 @@ local type Patch = contracts.ColumnPatch
 local record Field
 end
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Act
-  fold: function(part: integer)
-end
-local record Frontend
-  act: Act
-end
---- paw/scope.tl, the part of it that this module reads.
-local record Scope
-  current: function(): Field
-  window: function(): contracts.Window
-end
---- paw/nest.tl, the part of it that this module reads: the rows of a
---- subproject shown under its return row (`za`).
-local record Nest
-  shown_under: function(part: integer, map?: types.RowMap): integer
-  returns: function(row: integer, map?: types.RowMap): integer
-  is_open: function(row: integer): boolean
-  toggle: function(part: integer): boolean
-end
-local record Paw is partial.Paw
-  nest: Nest
-  groups: GroupsModule
-  folds: FoldsModule
-  lanes: LanesModule
-  draw: DrawModule
-  frontend: Frontend
-  scope: Scope
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- A component placed for one draw: where it starts and how wide it is.

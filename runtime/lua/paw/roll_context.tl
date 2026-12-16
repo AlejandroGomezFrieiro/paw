@@ -12,15 +12,8 @@ local api = require("paw.api")
 local options = require("paw.options")
 local theme = require("paw.theme")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
+local type ScopeModule = require("paw.scope")
 
--- What this module reads of `paw`, which paw/init.lua makes. paw/scope.tl
--- names many types: this module declares only what it calls.
-local record Scope
-  parts: function(): {integer}
-  breadcrumb: function(): string
-end
-local runtime = (_G as {string: partial.Paw}).paw
 local opt = options.opt
 
 --- What the roll asks for: `id` names the request, `ask` is what the
@@ -70,8 +63,8 @@ local LIMIT = 16
 local kept: {string: Kept} = {}
 local kept_count = 0
 
-local function scope(): Scope
-  return rawget(runtime as {string: Scope}, "scope")
+local function scope(): ScopeModule
+  return rawget(paw as {string: ScopeModule}, "scope")
 end
 
 --- The choice of the parts that `paw.opt.roll_context` gives: the parts

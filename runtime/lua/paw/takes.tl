@@ -68,13 +68,7 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
-local type LanesModule = require("paw.lanes")
 local objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type EditModule = require("paw.edit")
 local producers = require("paw.producers")
 local util = require("paw.util")
 local view_state = require("paw.view_state")
@@ -113,39 +107,6 @@ local record Item
   number: integer
   value: number
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Moved
-  offset: number
-  loop_start: number
-  shift: number
-end
-local record Stretch
-  carry: function(c: types.Clip, snap: objects.ClipSnapshot, by: number): Moved
-  moved: function(c: types.Clip, by: number): Moved
-  file_seconds: function(c: types.Clip, beats: number, at?: number): number
-  file_at: function(c: types.Clip, by: number): number
-end
-
---- `paw.pick` (paw/pick.tl), the part of it that this module calls: opening
---- a picker.
-local record Pick
-  metamethod __call: function<T>(self: Pick, spec: contracts.PickSource<T>)
-end
-
-local record Paw is partial.Paw
-  selection: SelectionModule
-  keymap: KeymapModule
-  pick: Pick
-  lanes: LanesModule
-  stretch: Stretch
-  edit: EditModule
-  cursor: CursorModule
-  time: objects.Time
-  add_part: function(opts?: objects.PartInput): objects.Part
-  restore_clip: function(snap: objects.ClipSnapshot, part: integer | objects.Part): objects.Clip
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Context = command.Context
 local type Result = command.Result
@@ -1263,7 +1224,7 @@ command.define(
         items[k] = {text = string.format("  %d  in %s", k, util.amount(counts[k], "clip")), index = k}
       end
       paw.keymap.set_mode("n")
-      return paw.pick(
+      paw.pick(
         {
           title = "Takes of " .. util.amount(#ids, "clip"),
           items = items,
@@ -1287,6 +1248,7 @@ command.define(
           end,
         }
       )
+      return
     end
     local clip = need_clip()
     if not clip then

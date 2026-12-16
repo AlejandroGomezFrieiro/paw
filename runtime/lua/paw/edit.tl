@@ -33,8 +33,6 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type registers = require("paw.keymap.registers")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type ScopeModule = require("paw.scope")
 
 local EPS = 1e-9
 
@@ -91,27 +89,6 @@ end
 local record Target is {Portion}
   id: integer
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Groups
-  rows: function(): {integer}
-  sounding: function(ids: {integer}): {integer}
-  row_map: function(): types.RowMap
-end
-local record Stretch
-  sounding: function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-end
-local record Paw
-  cursor: CursorModule
-  groups: Groups
-  scope: ScopeModule
-  stretch: Stretch
-  time: objects.Time
-  part: function(which: number | string): objects.Part
-  clip: function(id: integer): objects.Clip
-  notify: function(text: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record A
 end

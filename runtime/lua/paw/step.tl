@@ -38,25 +38,6 @@ local seats = require("paw.seats")
 local music = require("paw.music")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type CursorModule = require("paw.cursor")
-local type UiModule = require("paw.ui")
-local type PickModule = require("paw.pick")
-
---- The part of `paw.audio` (paw/audio.lua) that step input calls.
-local record Audio
-  pick: function(part: integer, groups?: {string})
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  audio: Audio
-  cursor: CursorModule
-  ui: UiModule
-  pick: PickModule
-end
-local paw = (_G as {string: Paw}).paw
 
 --- What step input listens to: the port (nil for every port) and the
 --- channel (nil for every channel) of the MIDI input of `part`.

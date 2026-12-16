@@ -3,12 +3,6 @@ local util = require("paw.util")
 local music = require("paw.music")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
-local type partial = require("paw.partial")
-
-local record Paw is partial.Paw
-  time: objects.Time
-end
-local paw = (_G as {string: Paw}).paw
 
 local EPS = 1e-9
 

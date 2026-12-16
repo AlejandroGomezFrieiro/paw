@@ -3,15 +3,10 @@
 -- anyone writing an extension can run with `:lua =paw.keyrule.broken()`.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 
 local type Map = KeymapModule.Map
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-end
-local paw = (_G as {string: Paw}).paw
 local keymap = paw.keymap
 
 local record M

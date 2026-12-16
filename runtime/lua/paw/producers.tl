@@ -77,13 +77,6 @@ local record M
 end
 M.BUDGET = 50
 
---- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw
-  defer: function(fn: function(), ms?: number): integer
-  notify: function(msg: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
-
 local TIERS: {string: boolean} = {live = true, kernel = true, bake = true}
 
 M.kinds = registry.new(

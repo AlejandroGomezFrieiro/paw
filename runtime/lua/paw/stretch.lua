@@ -46,10 +46,12 @@ local CARRIED = {
 --- The time in the file of an audio clip that plays `by` beats after its
 --- start. It obeys the stretch, the warp markers and the bend of the clip
 --- along the tempo (`clip.bent`, when it follows a tempo that changes in it).
+--- @type function(c: types.Clip, by: number): number
 function M.file_at(c, by) return api.clip_file_at(c, by, paw.time.window()) end
 
 --- Seconds of an audio clip's file that `beats` beats of it from beat `at`
 --- (its start when left out) play.
+--- @type function(c: types.Clip, beats: number, at?: number): number
 function M.file_seconds(c, beats, at) return api.clip_file_seconds(c, beats, at, paw.time.window()) end
 
 --- The seconds of its file that an audio clip would play before its start,
@@ -61,6 +63,7 @@ function M.lead(c) return api.clip_lead(c, paw.time.window()) end
 --- (earlier below 0), while its sound stays at the same time. For sound,
 --- it is `offset`. For a looped clip, it is also `loop_start`, kept in one
 --- repeat. `shift` is how far its notes move (counted from the new start).
+--- @type function(c: types.Clip, by: number): types.ClipMoved
 function M.moved(c, by) return api.clip_moved(c, by, paw.time.window()) end
 
 --- Move what a looped clip plays as `M.moved` says, in the project: its
@@ -253,6 +256,7 @@ end
 --- The `notes` of a MIDI clip as they sound, counted from its start. For a
 --- looped clip, these are the notes of its repeated range again and again,
 --- each cut at the end of its repeat. At most `limit` of them.
+--- @type function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
 function M.sounding(c, notes, limit)
   if not (c.loop and c.loop_length and c.loop_length > EPS) then return notes end
   local out, period, from = {}, c.loop_length, c.loop_start or 0
