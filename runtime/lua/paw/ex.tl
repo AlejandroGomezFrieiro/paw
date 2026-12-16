@@ -2315,6 +2315,7 @@ local function ex(names: {string}, run: function(Context): Result, opts: ExOptio
     local spec = commands.get(name)
     spec.ex, spec.items = true, opts.items
     spec.previews = i == 1 and opts.previews or nil
+    commands.specs:put(name, spec)
   end
 end
 
@@ -2611,7 +2612,6 @@ end
 --- the steps of `>` or `<`, its text and the register that the text names.
 --- Nil when no name starts there.
 function M.command(rest: string): types.ExCommand
-  commands.sync_names()
   local command, err = api.ex_command(rest)
   if err then
     error(err, 0)

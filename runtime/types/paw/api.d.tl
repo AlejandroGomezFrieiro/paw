@@ -24,6 +24,7 @@ local record api
    arrange_ripple: function(part: integer, from: number, by: number)
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
    attr_describe: function(attr?: types.NoteAttr): types.AttrDescription
+   attr_tag: function(attr?: types.NoteAttr): string
    audio_devices: function(): types.AudioDevices
    audio_reconnect: function(): boolean
    audio_test_device: function(opts?: types.TestDeviceOptions)
@@ -226,7 +227,8 @@ local record api
    events_take: function(): kernel_events.Changes
    ex_command: function(rest: string): types.ExCommand, string
    ex_complete_names: function(typed: string): {types.PromptMatch}
-   ex_names_set: function(names: {types.ExName})
+   ex_name_put: function(name: string, desc: string, completes: boolean, previews: boolean)
+   ex_name_remove: function(name: string)
    ex_range: function(line: string, from: integer, parts: boolean): types.ExRange, string
    ex_words: function(text: string): {types.ExWord}
    files_hash: function(paths: {string}): {string: string}

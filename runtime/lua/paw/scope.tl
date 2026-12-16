@@ -288,10 +288,23 @@ local function owner(w: Window): Window
   return w
 end
 
+--- The keeper of the window that a draw reads, kept for that draw only
+--- (`paw.ui.draws`): a draw reads the scope many times.
+local kept_draw: integer
+local kept_for, kept_owner: Window, Window
+
 --- The window whose scope is meant when reading: the one given, else the
 --- one being drawn, else the current one; its stack's keeper.
 local function window_of(win?: Window): Window
-  return owner(win or paw.ui.drawing_win or L().current())
+  local u = paw.ui
+  local drawing = u.drawing_win
+  if not drawing or win and win ~= drawing then
+    return owner(win or L().current())
+  end
+  if kept_draw ~= u.draws or kept_for ~= drawing then
+    kept_draw, kept_for, kept_owner = u.draws, drawing, owner(drawing)
+  end
+  return kept_owner
 end
 
 --- The window whose scope an action changes: the one given, else the

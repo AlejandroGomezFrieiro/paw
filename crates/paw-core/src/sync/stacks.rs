@@ -25,6 +25,9 @@ use crate::model::{Clip, Control, Id, Notes, Part, Stack};
 /// evaluation of them reports, with no notes to run on.
 fn skips(kinds: &ModKinds, entries: &[Modifier], mut range: Range<usize>) -> Vec<(usize, Skipped)> {
     let mut skipped = Vec::new();
+    if range.is_empty() {
+        return skipped;
+    }
     let key = Midi::default().source_key();
     while let Progress::Needs(job) = evaluate(kinds, entries, range, key, Midi::default(), &mut skipped) {
         range = job.rest;

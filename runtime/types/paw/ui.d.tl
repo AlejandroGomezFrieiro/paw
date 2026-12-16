@@ -149,6 +149,7 @@ local record M
   backgrounds: {string:string}
   drawing: string
   drawing_win: Node
+  draws: integer
   screen: boolean
   stamp_misses: {string}
   view_win: Node

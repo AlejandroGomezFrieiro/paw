@@ -1673,19 +1673,6 @@ local record schema
     steps: integer
   end
 
-  --- A command as Lua keeps it (`paw.commands`), for the reading and the
-  --- completion of a line.
-  record ExName
-    --- Lua completes its arguments.
-    completes: boolean
-    --- What the command does, or `→ name` for another name of a command.
-    desc: string
-    name: string
-    --- The command line tells Lua about a line of this command as it is
-    --- typed, for a preview (`:s`, `:g`, `:v`).
-    previews: boolean
-  end
-
   --- A move of an address or of a part, as typed: `+2`, `-`, `+`.
   record ExOffset
     --- The bars, beats or parts, with the sign.
@@ -5909,7 +5896,6 @@ local record schema
     type EventInput = EventInput
     type ExAddress = ExAddress
     type ExCommand = ExCommand
-    type ExName = ExName
     type ExOffset = ExOffset
     type ExPart = ExPart
     type ExParts = ExParts

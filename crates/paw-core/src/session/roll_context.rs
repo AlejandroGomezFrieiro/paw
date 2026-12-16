@@ -122,7 +122,7 @@ pub(crate) struct RollContext {
 /// A clip whose notes are context, on the part `part`.
 struct ContextClip<'a> {
     clip: &'a Clip,
-    part: Id,
+    part: &'a Part,
 }
 
 fn is_midi(clip: &Clip) -> bool {
@@ -188,10 +188,10 @@ impl Session {
         shown
             .filter_map(|id| self.doc.project.part(id))
             .flat_map(|part| {
-                Self::clips_in(part, None)
+                Self::clips_in(part, Some((ask.from, ask.to)))
                     .into_iter()
                     .filter(|clip| ask.holds(clip, &edited))
-                    .map(move |clip| ContextClip { clip: clip.as_ref(), part: part.id() })
+                    .map(move |clip| ContextClip { clip: clip.as_ref(), part })
             })
             .collect()
     }
@@ -211,8 +211,8 @@ impl Session {
         let generations = self.engine.mirror.map.stacks().generations();
         (generations.finished, generations.restacked).hash(&mut hash);
         for ContextClip { clip, part } in clips {
-            (clip.id, *part, clip.start.to_bits(), clip.length.to_bits()).hash(&mut hash);
-            self.played_key(clip.id).with_context(|| format!("the notes behind the roll: clip {}", clip.id))?.hash(&mut hash);
+            (clip.id, part.id(), clip.start.to_bits(), clip.length.to_bits()).hash(&mut hash);
+            self.played_key_in(part, clip).with_context(|| format!("the notes behind the roll: clip {}", clip.id))?.hash(&mut hash);
         }
         Ok(hash.finish() >> 11)
     }
@@ -227,7 +227,7 @@ impl Session {
         let mut notes = Vec::new();
         for ContextClip { clip, part } in clips {
             let range = NoteRange { from: Some((ask.from - clip.start).max(0.0)), to: Some(clip.length.min(ask.to - clip.start)), ..NoteRange::default() };
-            let played = self.played_in(clip.id, &range).with_context(|| format!("the notes behind the roll: clip {}", clip.id))?;
+            let played = self.played_in(part, clip, &range).with_context(|| format!("the notes behind the roll: clip {}", clip.id))?;
             let shift = clip.start - active_start;
             let inside = played.into_iter().filter(|note| note.start >= -EPS && note.start < clip.length - EPS);
             notes.extend(inside.take(ask.max.saturating_sub(notes.len())).map(|note| ContextNote {
@@ -236,7 +236,7 @@ impl Session {
                 length: note.length.min(clip.length - note.start),
                 velocity: note.velocity.0,
                 clip: clip.id,
-                part: *part,
+                part: part.id(),
             }));
         }
         Ok(notes)

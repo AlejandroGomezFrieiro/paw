@@ -58,7 +58,6 @@ local record M
   define: function<C is Context>(name: string, run: function(C): (Result), opts?: Options)
   alias: function(alias: string, target: string)
   get: function(name: string): Spec
-  sync_names: function()
   list: function(): {Spec}
   owner: function(): string
   line_handlers: {function(string, Context): boolean}
@@ -153,7 +152,6 @@ end
 
 M.alias = command_registry.alias
 M.get = command_registry.get
-M.sync_names = command_registry.sync_names
 
 --- Count a use of a command selected by name (typed, or selected in a
 --- picker). Pickers then show the commands used most first. paw keeps the
@@ -870,7 +868,6 @@ local function complete_line(line: string, range_text: string, deferred?: boolea
   local name, sep, rest = line:match("^(%S+)(%s+)(.*)$")
   if not name then
     -- The command's name: the kernel's rule (paw.api.ex_complete_names).
-    M.sync_names()
     for _, entry in ipairs(api.ex_complete_names(line)) do
       out[#out + 1] = {text = entry.text, label = entry.label, desc = entry.desc}
     end

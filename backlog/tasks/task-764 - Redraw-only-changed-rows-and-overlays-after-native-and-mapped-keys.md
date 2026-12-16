@@ -1,10 +1,10 @@
 ---
 id: TASK-764
 title: Redraw only changed rows and overlays after native and mapped keys
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-15T17:43:00Z'
+updated_date: '2026-12-15T22:27:00Z'
 labels:
   - agent:builder
   - terminal-first

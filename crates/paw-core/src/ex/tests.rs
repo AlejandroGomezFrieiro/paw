@@ -1,10 +1,8 @@
 use super::*;
 
 fn names() -> Names {
-    let mut names = Names::default();
     let names_of = ["d", "d!", "y", "co", "co!", "s", "g", "g!", "quantize", "part.add", "normal"];
-    names.set(names_of.map(|name| ExName { name: name.to_owned(), desc: String::new(), completes: false, previews: false }).to_vec());
-    names
+    names_of.map(|name| ExName { name: name.to_owned(), desc: String::new(), completes: false, previews: false }).into_iter().collect()
 }
 
 fn offsets(offsets: &[ExOffset]) -> String {

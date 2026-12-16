@@ -118,7 +118,7 @@ pub(crate) struct Shared {
     /// (`paw.pick`).
     pub(crate) pickers: RefCell<crate::pick::Pickers>,
     /// The names of the commands, for the reading of a command line
-    /// (`paw.api.ex_names_set`).
+    /// (`paw.api.ex_name_put`, `paw.api.ex_name_remove`).
     pub(crate) ex_names: RefCell<crate::ex::Names>,
     /// The last folder that path completion read (`paw.api.path_candidates`).
     pub(crate) path_listing: RefCell<crate::path_complete::PathListing>,

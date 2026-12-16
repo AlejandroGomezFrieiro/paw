@@ -629,7 +629,8 @@ end
 --- The pitches that sound at roll beat `beat`, in the editable clips and
 --- the context (not the context with `own`: the painter of the kernel
 --- adds it), lowest first. The second value is the name of the chord
---- that they make, when `paw.harmony` can tell it. The name comes from
+--- that they make, when `paw.harmony` can tell it (not with `own`: the
+--- painter of the kernel shows no name). The name comes from
 --- the chords that paw has read so far, so right after an edit it can be
 --- the name from before the edit.
 function M.sounding(beat: number, own?: boolean): {integer}, string
@@ -649,6 +650,9 @@ function M.sounding(beat: number, own?: boolean): {integer}, string
     out[#out + 1] = pitch
   end
   table.sort(out)
+  if own then
+    return out
+  end
   local name: string
   local harmony, a = rawget(paw as {string: HarmonyModule}, "harmony"), midi(M.active())
   if harmony and harmony.at and a then

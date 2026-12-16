@@ -136,6 +136,12 @@ pub(crate) fn groups(colour: &str) -> Option<BTreeMap<String, String>> {
     Some(NAMES.iter().map(|name| ((*name).to_string(), group(name, rgb))).collect())
 }
 
+/// The highlight group of the shade `name` of `colour` (`#rrggbb`), as
+/// [`groups`] gives it. None when `colour` is not a color.
+pub(crate) fn shade_group(colour: &str, name: &str) -> Option<String> {
+    Some(group(name, parse(colour)?))
+}
+
 /// The highlight group of the shade `name` of `colour`.
 fn group(name: &str, colour: Rgb) -> String {
     let (r, g, b) = colour;

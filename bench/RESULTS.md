@@ -9,6 +9,55 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-16: Enter on a clip opens the piano roll with less work
+
+Base: main at 462d424. Release builds (`bench/build.sh`), the large song of
+`bench/profile/project.lua`, `bench/profile/run.sh keys --counters`, three
+runs of each build. Each cell is the median of the instructions of the key
+in millions, and the three runs follow it. Only the instructions count: the
+machine is shared. The branch is measured after its merge of main at
+ee375a7.
+
+| Key | main | branch |
+| --- | ---: | ---: |
+| open piano roll (CR) | 31.2 (31.2, 43.4, 30.7) | 25.2 (28.4, 25.2, 25.0) |
+| j in roll | 14.6 (15.2, 3.0, 14.6) | 12.1 (12.1, 12.4, 11.9) |
+| l in roll | 16.3 (15.7, 17.1, 16.3) | 12.4 (12.3, 13.1, 12.4) |
+| the 36 keys together | 1128.1 | 1063.0 |
+
+What the branch changes:
+
+- The kernel keeps the names of the commands as the registry changes
+  them (`paw.api.ex_name_put`, `ex_name_remove`). Before, the turn after
+  a new command sent the whole list again, about 13 M. On main, that turn
+  was the Enter in one run of three (43.4 M), and in an earlier probe
+  (45.5 M).
+- The roll paints the parts behind it with one shade each, reads each
+  style once in a paint, finds the column of a note by binary search, and
+  reads the notes of a clip behind it with no evaluation when its stacks
+  change nothing.
+- The scope owner and the note grid are kept for one draw, and the layout
+  settles only the views of the tab.
+
+Enter stays over 20 M. Where the rest goes:
+
+- The trace compiler of LuaJIT records loops and side exits that run
+  only a few hundred times in the key. One measurement of Enter after
+  the start, with the parameters set before the key: 26.6 and 30.6 M
+  with the defaults, 21.3 and 21.6 M with the compiler off, 21.8 and
+  22.8 M with `hotloop=500` and `hotexit=50`. With these two values in
+  the runtime, Enter was 21.4 M over three runs. Over the 36 keys, the
+  sum went down by 2.5 %, but `h` went from 10.2 to 13.7 M and
+  `close (Esc, :q)` from 27.5 to 33.0 M. A change of these values is a
+  decision of its own, to measure in time and in instructions. The
+  branch does not change them.
+- With the compiler off: the kernel's paint of the roll 5.1 M (the notes
+  behind the roll about 1.7 M), the settle of the roll 2.1 M, the calls
+  of the time limit (`paw.limit`, about six kernel calls for each named
+  callback) about 1.4 M, the status line and the key bar about 1.3 M.
+- In the kernel, `Highlights::get` hashes the name of a group with
+  SipHash on each call: about 2 M of a key that draws a whole window.
+
 ## 2026-12-15: the bytes of a move and of playback on the dense song (before)
 
 Base: main at 31013b3. One release build (`bench/build.sh`), the large song

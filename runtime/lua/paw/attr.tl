@@ -9,6 +9,7 @@
 --   paw.attr.m2({ type = 0x11, data = 0xA000 })   -- "11.A"
 --   paw.attr.parts(attr)               -- { type, subclass, variation, direction, reset, string }
 --   paw.attr.describe(attr)            -- { code = "11.A", tag = "pz", name = "Pizzicato", ... }
+--   paw.attr.tag(attr)                 -- "pz": the tag alone, for the piano roll
 --   paw.attr.delay_of(part, attr)     -- milliseconds the part's attr_map moves such a note: -80
 --
 -- A code is the classification (the attribute type, 10 to 1F in hex), a
@@ -120,6 +121,12 @@ end
 --- The kernel keeps the names (`paw.api.attr_describe`).
 function M.describe(attr: Attr): types.AttrDescription
   return api.attr_describe(attr)
+end
+
+--- The `tag` of `describe` alone: the few letters that the piano roll
+--- writes on a note. Nil for none.
+function M.tag(attr: Attr): string
+  return api.attr_tag(attr)
 end
 
 --- The milliseconds that a note with `attr` (nil for none) on `part` plays

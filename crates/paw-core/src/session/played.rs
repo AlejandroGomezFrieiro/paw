@@ -16,7 +16,7 @@ use serde::Serialize;
 use super::Session;
 use super::notes::NoteRange;
 use crate::model::modifiers::{ChainKey, Midi, Modifier};
-use crate::model::{ClipContent, Control, Id, Note, Notes};
+use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part};
 use crate::sync::Reading;
 
 /// What a clip plays in a range, beside its ink.
@@ -127,11 +127,11 @@ fn sounds_in(range: &NoteRange, n: &Note) -> bool {
     n.start < to && n.start + n.length > from && range.low.is_none_or(|low| n.pitch >= low) && range.high.is_none_or(|high| n.pitch <= high)
 }
 
-/// The places in `notes` of the notes that sound in `range`, by their
-/// start and then their pitch.
-fn sounding(notes: &Notes, range: &NoteRange) -> Vec<usize> {
-    let mut shown: Vec<usize> = (0..notes.len()).filter(|&i| sounds_in(range, &notes[i])).collect();
-    shown.sort_by(|&a, &b| notes[a].start.total_cmp(&notes[b].start).then(notes[a].pitch.cmp(&notes[b].pitch)));
+/// The notes of `notes` that sound in `range`, each with its place, by
+/// their start and then their pitch.
+fn sounding<'a>(notes: &'a Notes, range: &NoteRange) -> Vec<(usize, &'a Note)> {
+    let mut shown: Vec<(usize, &Note)> = notes.iter().enumerate().filter(|(_, n)| sounds_in(range, n)).collect();
+    shown.sort_by(|(_, a), (_, b)| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
     shown
 }
 
@@ -139,10 +139,16 @@ impl Session {
     fn stacks_of(&self, id: Id) -> Result<Stacks> {
         let project = &self.doc.project;
         let clip = project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
+        Self::stacks_in(part.map(AsRef::as_ref), clip)
+    }
+
+    /// The stacks of the MIDI clip `clip` of the part `part`.
+    fn stacks_in(part: Option<&Part>, clip: &Clip) -> Result<Stacks> {
         let Some(ClipContent::Midi { notes, controls }) = clip.playable() else {
             bail!("{} is not a MIDI clip: it plays no notes", clip.name);
         };
-        let lane = project.find_clip(id).and_then(|(part, _)| project.part(part)).map(|part| part.lane_stack(clip));
+        let lane = part.map(|part| part.lane_stack(clip));
         let mut entries = clip.stack.0.clone();
         entries.extend(lane.into_iter().flat_map(|stack| stack.0.iter().cloned()));
         let source = Midi { notes: notes.clone(), controls: controls.as_slice().into() };
@@ -173,18 +179,29 @@ impl Session {
     /// on. A result that waits for an extension can change under the same
     /// key ([`crate::sync::Generations::finished`]).
     pub(crate) fn played_key(&self, id: Id) -> Result<ChainKey> {
-        let stacks = self.stacks_of(id)?;
-        let kinds = &self.doc.kinds.modifiers;
-        let source = stacks.source.source_key();
-        Ok(stacks.entries.iter().filter(|entry| entry.is_on()).fold(source, |key, entry| key.then(entry, kinds)))
+        Ok(self.key_of(&self.stacks_of(id)?))
     }
 
-    /// The notes that the MIDI clip `id` plays and that sound in `range`,
-    /// in the order of their start.
-    pub(crate) fn played_in(&self, id: Id, range: &NoteRange) -> Result<Vec<Note>> {
-        let reading = self.read_all(&self.stacks_of(id)?);
-        let result = &reading.result.notes;
-        Ok(sounding(result, range).into_iter().map(|i| result[i].clone()).collect())
+    /// [`Session::played_key`] of the MIDI clip `clip` of the part `part`.
+    pub(crate) fn played_key_in(&self, part: &Part, clip: &Clip) -> Result<ChainKey> {
+        Ok(self.key_of(&Self::stacks_in(Some(part), clip)?))
+    }
+
+    fn key_of(&self, stacks: &Stacks) -> ChainKey {
+        let kinds = &self.doc.kinds.modifiers;
+        let source = stacks.source.source_key();
+        stacks.entries.iter().filter(|entry| entry.is_on()).fold(source, |key, entry| key.then(entry, kinds))
+    }
+
+    /// The notes that the MIDI clip `clip` of the part `part` plays and
+    /// that sound in `range`, in the order of their start.
+    pub(crate) fn played_in(&self, part: &Part, clip: &Clip, range: &NoteRange) -> Result<Vec<Note>> {
+        let stacks = Self::stacks_in(Some(part), clip)?;
+        let notes = |result: &Notes| sounding(result, range).into_iter().map(|(_, note)| note.clone()).collect();
+        if !stacks.changes() {
+            return Ok(notes(&stacks.source.notes));
+        }
+        Ok(notes(&self.read_all(&stacks).result.notes))
     }
 
     /// What the MIDI clip `id` plays in `range`, beside its ink: its notes
@@ -201,18 +218,15 @@ impl Session {
         if !shown.is_empty() || !ink_shown.is_empty() {
             let ink_by_id: FxHashMap<u64, &Note> = ink.notes.iter().map(|n| (n.id, n)).collect();
             let first = continuations(result, &ink_by_id);
-            moved = shown
-                .iter()
-                .map(|&i| ink_by_id.get(&result[i].id).is_none_or(|ink| !same_place(ink, &result[i])))
-                .collect();
-            made = shown.iter().map(|&i| first.get(&result[i].id) != Some(&i)).collect();
+            moved = shown.iter().map(|&(_, n)| ink_by_id.get(&n.id).is_none_or(|ink| !same_place(ink, n))).collect();
+            made = shown.iter().map(|&(i, n)| first.get(&n.id) != Some(&i)).collect();
             dropped = ink_shown.iter().filter(|n| !first.contains_key(&n.id)).map(|n| n.id).collect();
         }
         let controls =
             reading.result.controls.iter().filter(|c| c.start >= from && c.start < to).cloned().collect();
         let waits = reading.passed.iter().map(|(at, why)| format!("{}: {why}", stacks.name(*at))).collect();
         Ok(Played {
-            notes: shown.into_iter().map(|i| result[i].clone()).collect(),
+            notes: shown.into_iter().map(|(_, n)| n.clone()).collect(),
             moved,
             made,
             dropped,

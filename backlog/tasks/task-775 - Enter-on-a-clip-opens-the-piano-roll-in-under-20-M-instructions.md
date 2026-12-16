@@ -1,10 +1,10 @@
 ---
 id: TASK-775
 title: Enter on a clip opens the piano roll in under 20 M instructions
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-12T21:46:00Z'
-updated_date: '2026-12-15T22:21:00Z'
+updated_date: '2026-12-15T22:54:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -26,7 +26,7 @@ From TASK-650 AC2 (12-12). Release keys bench: main 53.9 M, after TASK-650 38.9 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Release keys bench: Enter on a clip under 20 M instructions, with the spread of 3 runs
-- [ ] #2 Enter keeps 0 clip_played, 0 clip_list and 0 render; j and l in the roll stay within 29 M and 26 M
+- [x] #2 Enter keeps 0 clip_played, 0 clip_list and 0 render; j and l in the roll stay within 29 M and 26 M
 <!-- AC:END -->
 
 ## Definition of Done
@@ -47,4 +47,6 @@ From TASK-650 AC2 (12-12). Release keys bench: main 53.9 M, after TASK-650 38.9 
 12-15 PO: start after TASK-762 is on main (both change the piano roll open and motion code).
 
 Report in: Enter 21.4 M (21.7/21.4/21.2) on the branch, main 31.2 M median; j 11.4 M, l 12.6 M; 0 render, clip_played, clip_list. AC1 (under 20 M) not met. Sent back: revert the global LuaJIT threshold change (843), measure again. Follow-ups 844 (Highlights hash), 845 (paw.limit.named calls).
+
+Merged. Enter on a clip 25.2 M (28.4/25.2/25.0), main 31.2 M (43 M when the full name sync fell in the turn). j 12.1 M, l 12.4 M; 36 keys 1128.1 to 1063.0 M. AC1 (under 20 M) not met: the rest goes to 846. ADR 0182 accepted.
 <!-- SECTION:NOTES:END -->

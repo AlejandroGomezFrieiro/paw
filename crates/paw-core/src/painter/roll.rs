@@ -164,7 +164,8 @@ pub(crate) struct BehindNote {
     pub y: i32,
     pub w: i32,
     pub glyph: char,
-    pub style: String,
+    /// Shared by the notes of one part: a window shows thousands.
+    pub style: Rc<str>,
     pub label: Option<String>,
 }
 
@@ -202,7 +203,8 @@ impl RollGrid<'_> {
     /// goes: the cells of its edges along (one at least), on the lines of
     /// its row (`Plane:cells` of `paw/roles.tl`).
     pub(crate) fn spot(&self, start: f64, length: f64, pitch: u8) -> Spot {
-        let row = self.rows.iter().position(|row| pitch <= row.pitch && i32::from(pitch) > i32::from(row.pitch) - i32::from(row.count));
+        let at = self.rows.partition_point(|row| i32::from(pitch) <= i32::from(row.pitch) - i32::from(row.count));
+        let row = self.rows.get(at).filter(|row| pitch <= row.pitch).map(|_| at);
         match row.map(|at| (at, self.rows[at].count)) {
             None => Spot::Off,
             Some((_, count)) if count > 1 => Spot::Folded,

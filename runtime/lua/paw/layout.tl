@@ -1072,20 +1072,27 @@ function M.settle()
     return
   end
   local canvas = paw.canvas
+  local in_tab: {string: boolean} = {}
+  for _, win in ipairs(M.windows(t.layout, true)) do
+    in_tab[win.view] = true
+  end
   for name in pairs(instanced) do
     -- A view in a window of its own of a graphical frontend, which has
     -- the keyboard there.
     local window = canvas and canvas.open_views[name]
     local own = window and window.win
-    local win = own and canvas.inside == name and u.focused == name and own or (t.win and M.find_id(t.layout, t.win))
-    if not (win and win.view == name) then
-      local id = t.last and t.last[name]
-      win = id and M.find_id(t.layout, id)
-    end
-    -- Else a window of the view in the tab, its window of its own, or its
-    -- closed place: what acts on the view meanwhile acts on what it will show.
-    if not (win and win.view == name and (not win.hidden or win == own)) then
-      win = M.find(t.layout, name, true) or own or M.find(t.layout, name)
+    local win: Node
+    if own or in_tab[name] then
+      win = own and canvas.inside == name and u.focused == name and own or (t.win and M.find_id(t.layout, t.win))
+      if not (win and win.view == name) then
+        local id = t.last and t.last[name]
+        win = id and M.find_id(t.layout, id)
+      end
+      -- Else a window of the view in the tab, its window of its own, or its
+      -- closed place: what acts on the view meanwhile acts on what it will show.
+      if not (win and win.view == name and (not win.hidden or win == own)) then
+        win = M.find(t.layout, name, true) or own or M.find(t.layout, name)
+      end
     end
     if win then
       M.bind(win)

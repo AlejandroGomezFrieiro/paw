@@ -47,7 +47,7 @@ use crate::view_state::{WindowId, group_of};
 pub(crate) use body::{BodyCells, BodyRow, Member, Timeline};
 pub(crate) use folds::{FoldCursor, FoldPaint, FoldTarget};
 pub(crate) use marks::MarksPlace;
-pub(crate) use hue::{HuePalette, Hues, groups as hue_groups};
+pub(crate) use hue::{HuePalette, Hues, groups as hue_groups, shade_group};
 pub(crate) use lua_heads::{LuaDrawn, LuaHeadAsk, LuaHeads, LuaRow};
 pub(crate) use overlay::{Crossed, Fill, InputLevel, Levels, LiveOverlay, Meter, MeterGlyphs, MeterHolds, Playhead, meter_style, recording_style, stereo_group};
 pub(crate) use names::shown_names;

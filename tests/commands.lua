@@ -31,6 +31,23 @@ test("custom commands, mappings and counts work", function()
   fails(function() paw.cmd("no.such.command") end, "no.such.command", "unknown command")
 end)
 
+test("the command line knows a command from its definition to its removal", function()
+  fresh()
+  local function known(typed)
+    local out = {}
+    for _, match in ipairs(api.ex_complete_names(typed)) do
+      out[#out + 1] = match.text .. " " .. match.desc
+    end
+    return table.concat(out, ", ")
+  end
+  paw.command("zq.fresh", function() end, { desc = "a fresh one" })
+  paw.commands.alias("zq.other", "zq.fresh")
+  eq(known("zq."), "zq.fresh a fresh one, zq.other → zq.fresh", "the line completes both before a line is typed")
+  paw.commands.specs:remove("zq.other")
+  paw.commands.specs:remove("zq.fresh")
+  eq(known("zq."), "", "a removed command is no command of the line")
+end)
+
 test("the default keys edit a project", function()
   fresh()
   paw.cursor.set_beat(0)

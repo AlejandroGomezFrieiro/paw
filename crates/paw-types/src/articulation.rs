@@ -247,17 +247,34 @@ impl Fields {
     }
 }
 
-/// What `attr` is, for people, or None for no attribute (type 0).
-pub fn describe(attr: Attr) -> Option<Described> {
+/// The short tag of `attr` that a note shows (`pz`, `11.A`, `p2.0`), as
+/// [`describe`] gives it, or None for no attribute (type 0). A painter
+/// asks it for each note, so it makes no other words.
+pub fn tag(attr: Attr) -> Option<String> {
     if attr.is_none() {
         return None;
     }
     let fields = Fields::of(attr.data);
     if let Some(class) = CLASSES.iter().find(|class| class.kind == attr.kind) {
+        return Some(class.subclasses.get(usize::from(fields.subclass)).map_or_else(|| fields.code(attr.kind), |(_, tag)| (*tag).to_owned()));
+    }
+    if (LIBRARY_OWN..=0x1F).contains(&attr.kind) {
+        return Some(fields.code(attr.kind));
+    }
+    if attr.kind == PITCH {
+        return Some(format!("p{:.1}", f64::from(attr.data) / 512.0));
+    }
+    Some(format!("a{:02X}", attr.kind))
+}
+
+/// What `attr` is, for people, or None for no attribute (type 0).
+pub fn describe(attr: Attr) -> Option<Described> {
+    let tag = tag(attr)?;
+    let fields = Fields::of(attr.data);
+    if let Some(class) = CLASSES.iter().find(|class| class.kind == attr.kind) {
         let code = fields.code(attr.kind);
         let sub = class.subclasses.get(usize::from(fields.subclass));
         let mut name = sub.map_or_else(|| format!("subclass {:X}", fields.subclass), |(name, _)| (*name).to_owned());
-        let tag = sub.map_or_else(|| code.clone(), |(_, tag)| (*tag).to_owned());
         let extras = fields.extras();
         if !extras.is_empty() {
             name = format!("{name}, {}", extras.join(", "));
@@ -269,16 +286,16 @@ pub fn describe(attr: Attr) -> Option<Described> {
         let code = fields.code(attr.kind);
         let name = format!("the library's own articulation {code}");
         let text = format!("the library's own articulation ({code})");
-        return Some(Described { tag: code.clone(), code: Some(code), name, class: Some("Custom"), text });
+        return Some(Described { tag, code: Some(code), name, class: Some("Custom"), text });
     }
     if attr.kind == PITCH {
         let semitones = f64::from(attr.data) / 512.0;
         let name = format!("pitch {semitones:.2}");
         let text = format!("{name} (MIDI 2.0 attribute 3)");
-        return Some(Described { code: None, tag: format!("p{semitones:.1}"), name, class: None, text });
+        return Some(Described { code: None, tag, name, class: None, text });
     }
     let name = format!("attr 0x{:02X} 0x{:04X}", attr.kind, attr.data);
-    Some(Described { code: None, tag: format!("a{:02X}", attr.kind), text: name.clone(), name, class: None })
+    Some(Described { code: None, tag, text: name.clone(), name, class: None })
 }
 
 #[cfg(test)]
@@ -304,7 +321,9 @@ mod tests {
             (0x02, 5, some(None, "a02", "attr 0x02 0x0005", None, "attr 0x02 0x0005")),
         ];
         for (kind, data, want) in rows {
+            let tag = want.as_ref().map(|described| described.tag.clone());
             assert_eq!(describe(Attr { kind, data }), want, "type {kind:#04X}, data {data:#06X}");
+            assert_eq!(super::tag(Attr { kind, data }), tag, "the tag of type {kind:#04X}, data {data:#06X}");
         }
     }
 }
