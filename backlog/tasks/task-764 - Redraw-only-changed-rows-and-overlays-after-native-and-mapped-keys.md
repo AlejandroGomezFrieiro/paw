@@ -1,10 +1,10 @@
 ---
 id: TASK-764
 title: Redraw only changed rows and overlays after native and mapped keys
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-16T00:24:00Z'
+updated_date: '2026-12-16T00:40:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -32,7 +32,7 @@ Build on the current arrange, ruler and roll painters, not another renderer. Tra
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Count work for cursor, selection, rename, note velocity, playback and a one row scroll. Unaffected rows and rulers are reused for built in keys and equivalent Lua mappings. Include extension heads.
-- [ ] #2 Compare incremental output and hit regions to a full frame after each step, resize, theme change, split, fold and undo. Unknown extension changes must never leave stale cells.
+- [x] #2 Compare incremental output and hit regions to a full frame after each step, resize, theme change, split, fold and undo. Unknown extension changes must never leave stale cells.
 - [ ] #3 On the reference song reach p95 below 16 ms for motion and 50 ms for edits from key to terminal output. Report visible latency separately. Verify a slow reader gets the newest state without blocking keys.
 <!-- AC:END -->
 
@@ -56,4 +56,6 @@ Build on the current arrange, ruler and roll painters, not another renderer. Tra
 Finding from 825: a j frame is about 480 bytes, two runs of about 37 columns (the row left and the row entered). The terminal writer already compares frames, so the 544 cells are a count before the compare. Redrawing only changed rows saves kernel and compare work, not bytes: judge 764 by instructions, not bytes.
 
 Report in: move frames paint only the rows they change (j 2 rows, w 3, mapped j 2; whole frame 15+). Layers bench j 13.7 to 4.2 M, k 10.9 to 1.3 M; keys bench motion p50 native 8.36 to 5.3 M, Lua mapping 12.9 to 6.0 M. Seeded walk test compares each round with a whole frame. Motion p95 2.8-13.2 ms (main 4.5-29). Edits not met: paste 72 M, undo 54 M. Split: 847, 848, 849 (m-25). Proposed ADR 0183. In the merge queue.
+
+Merged. ADR 0183 accepted; 06-runtime updated. AC1 met for cursor motion and AC3 for motion; the rest is in 847, 848 and 849.
 <!-- SECTION:NOTES:END -->
