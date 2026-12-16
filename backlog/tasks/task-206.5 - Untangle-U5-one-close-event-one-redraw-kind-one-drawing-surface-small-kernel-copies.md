@@ -3,9 +3,10 @@ id: TASK-206.5
 title: >-
   Untangle U5: one close event, one redraw kind, one drawing surface, small
   kernel copies
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-16T14:05:00Z'
 labels:
   - agent:builder
   - untangle
