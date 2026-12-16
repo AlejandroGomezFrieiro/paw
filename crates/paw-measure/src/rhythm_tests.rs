@@ -124,3 +124,21 @@ fn the_noise_in_the_decay_of_a_hit_is_no_onset() {
 
     assert_at(&onsets(rate, &sound, 1.0), &expected, "hits of noise at sensitivity 1");
 }
+
+#[test]
+fn the_onsets_of_a_sensitivity_are_those_of_sensitivity_1_that_are_strong_enough() {
+    let rate = 48000.0;
+    let mut sound = vec![0.0; 6 * 48000];
+    let mut seed = 3;
+    for (hit, db) in [0.0, -6.0, -14.0, -22.0, -31.0, -40.0, -52.0, -12.0, -27.0, -45.0].into_iter().enumerate() {
+        add_click(&mut sound, rate, 2000 + hit * 14000, 0.8 * 10f64.powf(db / 20.0));
+        add_noise_hit(&mut sound, rate, 9000 + hit * 14000, &mut seed);
+    }
+    let all = onsets(rate, &sound, 1.0);
+    for sensitivity in [0.0, 0.2, 0.45, 0.7, 0.9] {
+        let floor = 10f64.powf(-3.0 * sensitivity);
+        let kept: Vec<Onset> = all.iter().filter(|o| o.strength >= floor).copied().collect();
+
+        assert_eq!(onsets(rate, &sound, sensitivity), kept, "sensitivity {sensitivity}");
+    }
+}

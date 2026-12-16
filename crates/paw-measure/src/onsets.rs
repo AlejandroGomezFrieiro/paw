@@ -238,6 +238,9 @@ impl OnsetFinder {
     /// The onsets of the sound, in time order. `sensitivity` goes from 0
     /// (only the strongest onsets) to 1 (onsets down to 60 dB below the
     /// strongest). A value outside is taken as the nearest end.
+    /// The onsets at a sensitivity `s` are the onsets at sensitivity 1
+    /// whose strength is at least `10^(-3 s)`: a caller that changes the
+    /// sensitivity often can measure once and filter.
     ///
     /// No frame reaches past the end of the sound: silence after the end
     /// would make the cut at the end look like an onset.

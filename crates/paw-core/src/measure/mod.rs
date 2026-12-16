@@ -412,6 +412,10 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     // of the file, in seconds. `sensitivity` goes from 0 (only the
     // strongest hits) to 1 (hits down to 60 dB below the strongest), and
     // is 0.5 when not given.
+    // Each onset has a `strength` from 0 to 1. The onsets at a sensitivity
+    // `s` are the onsets at sensitivity 1 with a strength of at least
+    // `10 ^ (-3 * s)`, so a script that changes the sensitivity can measure
+    // once with sensitivity 1 and keep the strong enough onsets.
     // @param opts types.OnsetOptions
     // @return integer
     api.set(
