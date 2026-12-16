@@ -1,10 +1,10 @@
 ---
 id: TASK-825
 title: Bytes of a move and of playback on the dense song
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T22:13:00Z'
-updated_date: '2026-12-16T01:22:00Z'
+updated_date: '2026-12-16T01:38:00Z'
 labels:
   - agent:worker
   - performance
@@ -23,7 +23,7 @@ The visual hierarchy ticket measured changed cells (move j 544 to 552, playback 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A row in bench/RESULTS.md with bytes and frame_bytes of a move and of playback, before and after
+- [x] #1 A row in bench/RESULTS.md with bytes and frame_bytes of a move and of playback, before and after
 <!-- AC:END -->
 
 ## Definition of Done
@@ -48,4 +48,6 @@ Before row (release, large song, 187x56, 3 runs, min to max of medians): j/k sto
 Before row merged on main. The after row waits for 764; a new worktree then.
 
 After row (release at e61727b, same commands, 3 runs): j/k stopped 485 bytes (-2.2 %), frame 469 (-2.3 %); j/k playing 676-687 (about -1 %), frame 531 (0); playback 197 bytes per frame, 20 s 229021-229080 bytes in 1161-1162 frames; idle 0. Bytes stay about the same, as the writer already compared frames. In the merge queue.
+
+Merged.
 <!-- SECTION:NOTES:END -->
