@@ -4,7 +4,7 @@ title: 'paw-model 6: Document without session, sync, freeze, chain_text and cloc
 status: In Progress
 assignee: []
 created_date: '2026-12-16T02:13:00Z'
-updated_date: '2026-12-16T05:13:00Z'
+updated_date: '2026-12-16T05:51:00Z'
 labels:
   - agent:builder
   - refactor
@@ -37,3 +37,9 @@ Document has 11 279 lines and 122 model references, and reaches 8 higher modules
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Report in: commits 4b22a15e and merge 4acf6012. Document moved to crate::document and names only model, history, edits, attr_map, clipfile, events and paw-types; new ast-grep rule document-names-model-side (main's document gives 26 errors). Moves: freeze -> model/freeze; sync/compose -> model/project_graph; nest places -> model/nest/placed; ScheduleTime and MAX_PAIRS -> paw-types. nextest 1314 passed; suite 233. Tests only moved, no assertion changed (rust-testing not loaded; accepted for a pure move). Step 7 must make the pub(crate) fields of Document pub or give accessors. In the merge queue.
+<!-- SECTION:NOTES:END -->
