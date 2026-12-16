@@ -9,8 +9,8 @@ mod audio;
 mod check;
 mod format;
 mod kernel;
+mod lua_reference;
 mod music;
-mod reference;
 mod resources;
 mod sandbox;
 mod schema;
@@ -179,7 +179,7 @@ fn run() -> Result<()> {
         if policy.allow_eval { "allowed" } else { "off" },
         if policy.paths.anywhere { "anywhere" } else { "under the root only" }
     );
-    let server = server::PawServer::new(Tools { kernel, policy });
+    let server = server::PawServer::new(Tools::new(kernel, policy));
     let tools = server.tools();
     runtime.block_on(server.serve_stdio())?;
     let mut tools = tools.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

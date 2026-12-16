@@ -25,6 +25,7 @@ use crate::format::{self, items};
 use crate::kernel::{CallError, Kernel};
 use crate::music::{self, Meter};
 use crate::sandbox::Sandbox;
+use crate::schema::{KernelTypes, typed};
 
 const LUA: &str = include_str!("mcp.lua");
 
@@ -40,6 +41,9 @@ pub(crate) struct Policy {
 pub(crate) struct Tools {
     pub kernel: Kernel,
     pub policy: Policy,
+    /// The kernel's schema, asked of the kernel when a tool schema first
+    /// needs it, and kept from the first answer on.
+    kernel_types: Option<KernelTypes>,
 }
 
 /// A failed tool call: the text the model gets back with `isError`.
@@ -178,10 +182,10 @@ impl Tool {
         matches!(self.run, Run::Write { .. })
     }
 
-    /// The tool as `tools/list` gives it.
-    pub(crate) fn to_mcp(&self) -> rmcp::model::Tool {
-        let schema = match &self.schema {
-            Value::Object(map) => map.clone(),
+    /// The tool as `tools/list` gives it, its fields typed by `kernel`.
+    pub(crate) fn to_mcp(&self, kernel: Option<&KernelTypes>) -> rmcp::model::Tool {
+        let schema = match typed(&self.schema, kernel) {
+            Value::Object(map) => map,
             _ => Map::new(),
         };
         let reads = self.effect == Effect::Reads;
@@ -212,9 +216,30 @@ fn find(name: &str) -> Option<&'static Tool> {
 }
 
 impl Tools {
+    pub(crate) fn new(kernel: Kernel, policy: Policy) -> Self {
+        Self { kernel, policy, kernel_types: None }
+    }
+
     /// The tools this server offers.
-    pub(crate) fn list(&self) -> Vec<rmcp::model::Tool> {
-        self.offered().map(Tool::to_mcp).collect()
+    pub(crate) fn list(&mut self) -> Vec<rmcp::model::Tool> {
+        self.ask_kernel_types();
+        let kernel = self.kernel_types.as_ref();
+        self.offered().map(|tool| tool.to_mcp(kernel)).collect()
+    }
+
+    /// Ask the kernel for its schema, once it answers. A server with no
+    /// kernel yet gives its tools without the kernel's types.
+    fn ask_kernel_types(&mut self) {
+        if self.kernel_types.is_some() {
+            return;
+        }
+        let answer = self.kernel.call("api_schema", json!([])).map_err(|err| err.to_string()).and_then(|text| {
+            serde_json::from_str(text.as_str().unwrap_or_default()).map_err(|err| format!("the kernel's schema is not JSON: {err}"))
+        });
+        match answer {
+            Ok(types) => self.kernel_types = Some(types),
+            Err(err) => tracing::warn!("the tools take the kernel's types when a kernel answers: {err}"),
+        }
     }
 
     fn offered(&self) -> impl Iterator<Item = &'static Tool> {
@@ -240,7 +265,8 @@ impl Tools {
             Value::Null => Map::new(),
             _ => return err("arguments must be an object"),
         };
-        validate(&tool.schema, &args)?;
+        self.ask_kernel_types();
+        validate(&typed(&tool.schema, self.kernel_types.as_ref()), &args)?;
         let notice = self.kernel.notice.take();
         let mut reply = match &tool.run {
             Run::Call(run) | Run::Escape(run) => run(self, &args),
@@ -321,7 +347,7 @@ mod tests {
 
     #[test]
     fn arguments_are_checked() {
-        let schema = &find("add_clip").unwrap().schema;
+        let schema = &typed(&find("add_clip").unwrap().schema, None);
         let ok = json!({"part": "Bass", "start": "2.1", "notes": ["C4 0 1", {"pitch": "E4"}]});
         assert!(validate(schema, ok.as_object().unwrap()).is_ok());
         let typo = json!({"part": 1, "strat": 0});
@@ -357,6 +383,7 @@ mod tests {
                 );
                 assert!(!map.contains_key("prefixItems"), "{at}: prefixItems");
                 assert!(!map.contains_key("x-teal") && !map.contains_key("$ref"), "{at}: a word of the kernel's schema");
+                assert!(!map.contains_key("x-paw-kernel-field"), "{at}: a field that the kernel did not type");
                 assert_ne!(map.get("items"), Some(&json!(false)), "{at}: items: false");
                 for (key, value) in map {
                     walk(value, &format!("{at}.{key}"));
@@ -367,12 +394,27 @@ mod tests {
         }
     }
 
+    /// A part of the kernel's schema, as `paw.api.api_schema` gives it.
+    fn kernel_types() -> KernelTypes {
+        let given = json!({
+            "ClipChanges": {"properties": {
+                "muted": {"type": ["boolean", "null"], "description": "of the kernel"},
+                "gain": {"$ref": "#/$defs/Db"},
+            }},
+            "ProjectChanges": {"properties": {"key": {"anyOf": [{"type": "string", "x-teal": "Key"}, {"type": "null"}]}}},
+            "Db": {"type": "number", "format": "double"},
+        });
+        given.as_object().unwrap().clone()
+    }
+
     #[test]
     fn schemas_use_only_what_every_client_reads() {
-        for t in table() {
-            walk(&t.schema, t.name);
+        let kernel = kernel_types();
+        let schemas: Vec<(&str, Value)> = table().iter().map(|t| (t.name, typed(&t.schema, Some(&kernel)))).collect();
+        for (name, schema) in &schemas {
+            walk(schema, name);
         }
-        let find = |name: &str| &find(name).unwrap().schema;
+        let find = |name: &str| &schemas.iter().find(|(n, _)| *n == name).unwrap().1;
         // The automation point is a pair whose items are numbers or strings.
         let points = &find("automate")["properties"]["points"]["items"];
         assert_eq!(points["type"], "array");
@@ -382,9 +424,13 @@ mod tests {
         assert_eq!(pitch["anyOf"][0]["type"], "string");
         // A field that the kernel's setter takes has the kernel's type, and
         // the description of the tool.
-        let muted = &find("edit_clip")["properties"]["muted"];
-        assert_eq!((&muted["type"], &muted["description"]), (&json!("boolean"), &json!("Mute the clip")));
-        assert_eq!(find("set_project")["properties"]["key"]["type"], "string", "nil, which clears it, is left out");
+        let edit_clip = &find("edit_clip")["properties"];
+        assert_eq!(edit_clip["muted"], json!({"type": "boolean", "description": "Mute the clip"}));
+        assert_eq!(edit_clip["gain"], json!({"type": "number", "description": "Audio clips: gain in dB"}));
+        assert_eq!(find("set_project")["properties"]["key"], json!({"type": "string", "description": "The key, such as \"D minor\", \"F# dorian\", \"Bb\"; an empty text clears it"}), "nil, which clears it, is left out");
+        // Without the kernel's schema, the field takes any value.
+        let untyped = typed(&super::find("edit_clip").unwrap().schema, None);
+        assert_eq!(untyped["properties"]["muted"], json!({"description": "Mute the clip"}));
         // A batch runs exactly the writing tools.
         let mut writes: Vec<&str> = table().iter().filter(|t| t.is_write()).map(|t| t.name).collect();
         let mut batchable = BATCHABLE.to_vec();

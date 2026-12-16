@@ -5,44 +5,71 @@
 //! read as the first only), arrays with one `items` schema (never
 //! `prefixItems`), and a description on every property.
 
-use std::sync::LazyLock;
-
 use serde_json::{Map, Value, json};
 
-/// The kernel's schema of the data of `paw.api`, by the name of each type
-/// (`ClipChanges`), from the Rust types that read the data.
-/// tools/apidoc.lua writes the file from `paw.api.api_schema`, and its
-/// check fails when the file is not that schema.
-static API: LazyLock<Map<String, Value>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("api_schema.json")).expect("api_schema.json is the JSON that apidoc writes")
-});
+/// The keyword of a field that [`api_field`] makes: the kernel's type and
+/// the field, `["ClipChanges", "name"]`. [`typed`] replaces it.
+const KERNEL_FIELD: &str = "x-paw-kernel-field";
 
-/// The schema of the field `key` of the kernel's type `of` (a setter's
-/// changes, such as `ClipChanges`), in the plain subset, with
-/// `description` for the model. A field that the type does not have is a
-/// fault of the server, which its tests find.
+/// The kernel's schema of the data of `paw.api`, by the name of each type
+/// (`ClipChanges`), as `paw.api.api_schema` gives it.
+pub(crate) type KernelTypes = Map<String, Value>;
+
+/// The field `key` of the kernel's type `of` (a setter's changes, such as
+/// `ClipChanges`), with `description` for the model. [`typed`] gives it
+/// the kernel's type.
 pub(crate) fn api_field(of: &str, key: &str, description: &str) -> Value {
-    let field = API
-        .get(of)
-        .and_then(|def| def.pointer(&format!("/properties/{key}")))
-        .unwrap_or_else(|| panic!("the kernel's `{of}` has no field `{key}`"));
-    let mut field = plain(field);
-    field["description"] = description.into();
-    field
+    json!({ "description": description, KERNEL_FIELD: [of, key] })
+}
+
+/// `schema` with the kernel's type on each field of [`api_field`]. Without
+/// the kernel's schema such a field takes any value, and the kernel
+/// refuses a wrong one when the tool runs.
+pub(crate) fn typed(schema: &Value, kernel: Option<&KernelTypes>) -> Value {
+    match schema {
+        Value::Object(map) => {
+            if let Some(field) = map.get(KERNEL_FIELD) {
+                return kernel_field(field, &map["description"], kernel);
+            }
+            Value::Object(map.iter().map(|(k, v)| (k.clone(), typed(v, kernel))).collect())
+        }
+        Value::Array(list) => Value::Array(list.iter().map(|v| typed(v, kernel)).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The schema of one field of [`api_field`]: the kernel's, in the plain
+/// subset, with the description of the tool.
+fn kernel_field(field: &Value, description: &Value, kernel: Option<&KernelTypes>) -> Value {
+    let (of, key) = (field[0].as_str().unwrap_or(""), field[1].as_str().unwrap_or(""));
+    let found = kernel.and_then(|kernel| Some((kernel, kernel.get(of)?.pointer(&format!("/properties/{key}"))?)));
+    let mut out = match found {
+        Some((kernel, schema)) => plain(schema, kernel),
+        None => {
+            if kernel.is_some() {
+                tracing::error!("the kernel's `{of}` has no field `{key}`: the tools take any value there");
+            }
+            json!({})
+        }
+    };
+    out["description"] = description.clone();
+    out
 }
 
 /// A schema of the kernel in the plain subset: a definition in place of its
 /// `$ref`, the type alone where the kernel also takes nil (a model leaves
 /// the field out), and no words that are only for paw (`x-teal`, the Rust
 /// `format` of a number).
-fn plain(schema: &Value) -> Value {
-    if let Some(name) = schema.get("$ref").and_then(Value::as_str).and_then(|r| r.strip_prefix("#/$defs/")) {
-        return plain(&API[name]);
+fn plain(schema: &Value, kernel: &KernelTypes) -> Value {
+    if let Some(name) = schema.get("$ref").and_then(Value::as_str).and_then(|r| r.strip_prefix("#/$defs/"))
+        && let Some(definition) = kernel.get(name)
+    {
+        return plain(definition, kernel);
     }
     if let Some(choices) = schema.get("anyOf").and_then(Value::as_array) {
         let kept: Vec<&Value> = choices.iter().filter(|c| c.get("type") != Some(&json!("null"))).collect();
         if let [one] = kept[..] {
-            return plain(one);
+            return plain(one, kernel);
         }
     }
     let mut out = schema.clone();

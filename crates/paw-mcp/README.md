@@ -189,7 +189,13 @@ Each call that writes is one undo step named `mcp: <tool> <subject>`, and
 Tool schemas use `anyOf` for values of two kinds, and plain arrays with one
 `items` schema, because some clients do not read a list of types or
 `prefixItems` correctly. For example, an automation point is
-`[position, value]`, and a pitch is a name or a number. `lua` and
+`[position, value]`, and a pitch is a name or a number. A field that a
+setter of the kernel takes, such as `muted` of `edit_clip`, has the type
+that the kernel gives it in `paw.api.api_schema`. The server asks the
+kernel for that schema when a client first lists the tools. If no kernel
+answers then, as when the server attaches to a paw that isn't open yet,
+such a field accepts any value, and the kernel refuses a wrong one when the
+tool runs. `lua` and
 `run_command` are annotated as destructive and open-world, so a client asks
 before it runs them.
 
@@ -264,11 +270,13 @@ extension, `io.modelcontextprotocol/skills`: `skills/list` and `skills/get`.
 | Resource | Contents |
 | --- | --- |
 | `paw://help/<page>` | a page of the manual, from the docs of the kernel |
-| `paw://reference/api` | each `paw.api` function, with the comment above it in `crates/paw-core/src/api/` |
+| `paw://reference/api` | each `paw.api` function by area, with its arguments and its comment, as the kernel gives them (`paw.api.api_reference`) |
 | `paw://reference/lua/<module>` | the documented functions of a module of `runtime/lua/paw`. `paw://reference/lua` lists them |
 | `skill://<owner>/<skill>/<file>` | a file of a skill. `resources/list` gives the `SKILL.md` of each skill |
 
-The references come from the source that the server was built from.
+The reference of `paw.api` comes from the kernel that the server talks to,
+so reading it needs a kernel. The reference of the Lua modules comes from the
+source that the server was built from.
 
 ### Skills
 

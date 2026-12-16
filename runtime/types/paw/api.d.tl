@@ -12,6 +12,7 @@ local record api
    amount: function(n: number, word: string): string
    api_consts: function(): string
    api_functions: function(): string
+   api_reference: function(): string
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
    arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}

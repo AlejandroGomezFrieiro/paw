@@ -1,6 +1,6 @@
 -- The Lua API's reference and the Teal declarations, made from the source:
 -- the `---` comment over each public function of the `paw` modules, the
--- typed functions of `paw.api` (`paw.api.api_functions`) and the `//`
+-- typed functions of `paw.api` (`paw.api.api_functions`) and the `///`
 -- comment over each other `paw.api` function in crates/paw-core/src/api/,
 -- the serde structs of the kernel's events and of the window's props, and
 -- the modules of the runtime in Teal. Run from the source tree:
