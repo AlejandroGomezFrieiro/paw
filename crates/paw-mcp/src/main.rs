@@ -12,6 +12,7 @@ mod kernel;
 mod music;
 mod reference;
 mod resources;
+mod sandbox;
 mod schema;
 mod server;
 mod skills;
@@ -104,8 +105,7 @@ fn policy(cli: &Cli) -> Result<Policy> {
     };
     Ok(Policy {
         allow_eval: cli.allow_eval,
-        allow_any_path: cli.allow_any_path,
-        root,
+        paths: sandbox::Sandbox { root, anywhere: cli.allow_any_path },
     })
 }
 
@@ -175,9 +175,9 @@ fn run() -> Result<()> {
     tracing::info!(
         "kernel socket {}; root {}; eval {}; writes {}",
         kernel.socket.display(),
-        policy.root.display(),
+        policy.paths.root.display(),
         if policy.allow_eval { "allowed" } else { "off" },
-        if policy.allow_any_path { "anywhere" } else { "under the root only" }
+        if policy.paths.anywhere { "anywhere" } else { "under the root only" }
     );
     let server = server::PawServer::new(Tools { kernel, policy });
     let tools = server.tools();

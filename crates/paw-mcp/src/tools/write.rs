@@ -398,7 +398,7 @@ impl Tools {
             out.insert("notes".into(), json!(music::notes(notes, meter)?));
         }
         if let Some(file) = c.get("file").and_then(Value::as_str) {
-            let path = self.read_path(file);
+            let path = self.policy.paths.read(file);
             if !path.is_file() {
                 return err(format!("no audio file at {}", path.display()));
             }

@@ -16,7 +16,6 @@ mod read;
 mod session;
 mod write;
 
-use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
@@ -25,6 +24,7 @@ use crate::check::validate;
 use crate::format::{self, items};
 use crate::kernel::{CallError, Kernel};
 use crate::music::{self, Meter};
+use crate::sandbox::Sandbox;
 
 const LUA: &str = include_str!("mcp.lua");
 
@@ -33,11 +33,8 @@ const LUA: &str = include_str!("mcp.lua");
 pub(crate) struct Policy {
     /// Offer `lua`, `run_command` and `send_keys`.
     pub allow_eval: bool,
-    /// Let file-writing tools write anywhere, not only under `root`.
-    pub allow_any_path: bool,
-    /// Where relative paths start, and the only place files are written to
-    /// unless `allow_any_path`.
-    pub root: PathBuf,
+    /// Where the tools read and write files.
+    pub paths: Sandbox,
 }
 
 pub(crate) struct Tools {
@@ -315,84 +312,6 @@ impl Tools {
         enrich(&mut data, meter);
         Reply { text, data }
     }
-
-    // --- paths ---------------------------------------------------------------
-
-    /// A path to read from: relative ones start at the root.
-    fn read_path(&self, raw: &str) -> PathBuf {
-        normalize(&self.policy.root.join(raw))
-    }
-
-    /// A path to write to, refused outside the root unless allowed.
-    fn write_path(&self, raw: &str) -> Result<PathBuf, ToolError> {
-        if raw.trim().is_empty() {
-            return err("the path is empty");
-        }
-        let path = self.read_path(raw);
-        if self.policy.allow_any_path {
-            return Ok(path);
-        }
-        let root = self
-            .policy
-            .root
-            .canonicalize()
-            .unwrap_or_else(|_| self.policy.root.clone());
-        if !resolve_links(&path).starts_with(&root) {
-            return err(format!(
-                "refusing to write {}: it is outside the working directory {} (the server was not started with --allow-any-path). Use a relative path such as \"song\".",
-                path.display(),
-                root.display()
-            ));
-        }
-        Ok(path)
-    }
-
-    /// [`write_path`](Self::write_path), with its directory made if needed.
-    fn output_path(&self, raw: &str) -> Result<PathBuf, ToolError> {
-        let path = self.write_path(raw)?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| ToolError(format!("creating {}: {e}", dir.display())))?;
-        }
-        Ok(path)
-    }
-}
-
-/// Remove `.` and `..` without touching the file system.
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-/// The path with every symbolic link in the part that exists resolved.
-fn resolve_links(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut base = path.to_path_buf();
-    loop {
-        if let Ok(real) = base.canonicalize() {
-            let mut out = real;
-            for part in rest.iter().rev() {
-                out.push(part);
-            }
-            return out;
-        }
-        match (base.file_name(), base.parent()) {
-            (Some(name), Some(parent)) => {
-                rest.push(name.to_os_string());
-                base = parent.to_path_buf();
-            }
-            _ => return path.to_path_buf(),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -426,24 +345,6 @@ mod tests {
                 .0
                 .contains("notes[0].velocity")
         );
-    }
-
-    #[test]
-    fn paths_stay_inside_the_root() {
-        let root = std::env::temp_dir().canonicalize().unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let socket = "/nonexistent".into();
-        let tools = Tools {
-            kernel: Kernel::attach(socket, std::time::Duration::from_secs(1), runtime.handle().clone()),
-            policy: Policy {
-                root: root.clone(),
-                ..Policy::default()
-            },
-        };
-        assert_eq!(tools.write_path("a/b.wav").unwrap(), root.join("a/b.wav"));
-        assert!(tools.write_path("../x.wav").is_err());
-        assert!(tools.write_path("/etc/x.json").is_err());
-        assert!(tools.write_path("a/../../x.wav").is_err());
     }
 
     /// Walk every schema: nothing that some clients read wrongly.

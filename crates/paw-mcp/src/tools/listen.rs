@@ -64,7 +64,7 @@ impl Tools {
             return err("`format` is for stems; for one file, its extension says the format");
         }
         let default = if stems { "stems" } else { "render.wav" };
-        let path = self.output_path(a.get("path").and_then(Value::as_str).unwrap_or(default))?;
+        let path = self.policy.paths.output(a.get("path").and_then(Value::as_str).unwrap_or(default))?;
         let mut args = a.clone();
         args.insert("path".into(), json!(path));
         for key in ["start", "end"] {
@@ -143,7 +143,7 @@ impl Tools {
     }
 
     fn analyze_audio(&mut self, a: &Map<String, Value>) -> Outcome {
-        let path = self.read_path(a["path"].as_str().unwrap_or(""));
+        let path = self.policy.paths.read(a["path"].as_str().unwrap_or(""));
         if !path.is_file() {
             return err(format!("no audio file at {}", path.display()));
         }
