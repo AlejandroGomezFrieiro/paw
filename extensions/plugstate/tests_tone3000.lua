@@ -635,7 +635,7 @@ test("plugstate: a model from TONE3000's library plays in Neural Amp Modeler and
   local dry_free = T.render({ tail = 0 })
   eq(#T.read_file(dry_free.path) > 0, true, "it renders")
 
-  local path = paw.project.save(T.scratch .. "/t3k-nam.json")
+  local path = paw.project.save(T.scratch .. "/t3k-nam")
   fresh()
   paw.project.load(path)
   local loaded = paw.parts()[1]:devices()[2]

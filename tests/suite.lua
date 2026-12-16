@@ -890,6 +890,16 @@ local function write_file(path, data)
   file:close()
 end
 
+--- Write the project now to `path` as a JSON copy, as a safety copy holds
+--- it, for a test that changes its text and opens it with
+--- `paw.api.project_recover`. An edit not yet in an undo step becomes one.
+--- Gives `path`.
+local function json_copy(path)
+  paw.api.undo_checkpoint()
+  write_file(path, paw.api.project_file_text({ version = 1, project = paw.api.undo_project() }))
+  return path
+end
+
 -- Helpers of the modal editing tests ------------------------------------------
 
 --- A part with a synth and three clips of four beats, a note on every beat.
@@ -1171,6 +1181,7 @@ local T = {
   steady_wav = steady_wav,
   samples = samples,
   write_file = write_file,
+  json_copy = json_copy,
   frequency = frequency,
   channel_peaks = channel_peaks,
   three_clips = three_clips,

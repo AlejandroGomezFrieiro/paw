@@ -575,9 +575,9 @@ fn build_render_undo() {
     // Save, and refuse to throw away unsaved work.
     let text = c.ok(
         "project_file",
-        json!({ "action": "save", "path": "song.json" }),
+        json!({ "action": "save", "path": "song" }),
     );
-    assert!(dir.path().join("song.json").is_file(), "{text}");
+    assert!(dir.path().join("song/project.toml").is_file(), "{text}");
     c.ok("set_part", json!({ "part": "Drums", "mute": true }));
     assert!(
         c.fails("project_file", json!({ "action": "new" }))
@@ -585,7 +585,7 @@ fn build_render_undo() {
     );
     let text = c.ok(
         "project_file",
-        json!({ "action": "open", "path": "song.json", "discard": true }),
+        json!({ "action": "open", "path": "song", "discard": true }),
     );
     assert!(text.contains("\"Drums\""), "{text}");
     assert!(!text.contains("MUTED"), "{text}");

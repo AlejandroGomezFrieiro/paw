@@ -332,7 +332,7 @@ test("a trial taken back leaves a saved project unmodified, and undo during one 
   local device = t:devices()[1]
   t.volume = -3
   api.undo_checkpoint()
-  paw.project.save(T.scratch .. "/audition.json")
+  paw.project.save(T.scratch .. "/audition")
   eq(api.project_get().modified, false, "saved")
   local before = api.device_get(device.id).params.cutoff
   paw.audition.try(function() paw.fx.load(device, "Pluck") end)

@@ -336,17 +336,16 @@ places in the song. In commands and in the files, a subproject is a
 - `:q` refuses to quit with changes that are not saved. `:q!` quits without
   them.
 
-### A project in one JSON file
+### JSON copies of a project
 
-paw writes one JSON file only for its own copies: the safety copies, the
-states of the undo history and `paw.api.project_file_text`. It opens such
-a file, and a project that an earlier version of paw saved in one file.
+paw writes a project in one JSON file only for its own copies: the safety
+copies, the checkpoints, the states of the undo history and
+`paw.api.project_file_text`. A project of yours is always a folder.
 
-- `:w` saves a project that you opened from `song.json` as the folder
-  `song` beside it, and says so. `song.json` stays as it was.
-- A script that calls `paw.project.save("song.json")` writes one file, and
-  keeps the file before as `song.json.bak`. A `.bak` names media relative
-  to the project, as the project does, so it opens with its media.
+- `paw.api.project_load` and `paw.api.project_save` refuse a path that is
+  not a project folder, and the message names the folder to use.
+- `paw.api.project_recover` opens a JSON copy as a project with changes
+  that aren't saved, and `:w` then saves it as a folder.
 
 ## MIDI clip files
 
@@ -509,7 +508,7 @@ second copy. The terminal joins the running paw as a new seat, as
 
 ## Same bytes on each save
 
-When paw writes a project as one JSON file, it writes the fields in the order of the model
+When paw writes a JSON copy of a project, it writes the fields in the order of the model
 and sorts the maps by key. Each number has the fewest digits that read back exactly. A save of a project with no change therefore writes the same bytes, and
 one change gives a small diff.
 

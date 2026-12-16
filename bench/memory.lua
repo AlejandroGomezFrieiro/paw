@@ -136,13 +136,12 @@ elseif mode == "churn" then
     end
     paw.flush()
     paw.render(B.tmp .. "/churn.wav", { tail = 0 })
-    api.project_save(B.tmp .. "/churn.json")
-    api.project_load(B.tmp .. "/churn.json")
+    api.project_save(B.tmp .. "/churn")
+    api.project_load(B.tmp .. "/churn")
     paw.flush()
     samples[round] = B.rss()
   end
   os.remove(B.tmp .. "/churn.wav")
-  os.remove(B.tmp .. "/churn.json")
   local half = math.floor(rounds / 2)
   B.emit({
     workload = "churn",

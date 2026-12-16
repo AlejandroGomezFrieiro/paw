@@ -339,7 +339,7 @@ impl Tools {
             .unwrap_or_else(|_| self.policy.root.clone());
         if !resolve_links(&path).starts_with(&root) {
             return err(format!(
-                "refusing to write {}: it is outside the working directory {} (the server was not started with --allow-any-path). Use a relative path such as \"song.json\".",
+                "refusing to write {}: it is outside the working directory {} (the server was not started with --allow-any-path). Use a relative path such as \"song\".",
                 path.display(),
                 root.display()
             ));

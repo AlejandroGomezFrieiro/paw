@@ -772,14 +772,31 @@ test(":export to a MIDI 1.0 file says what it rounded and what it left out", fun
   )
 end)
 
-test("a project opened from one JSON file is saved by :w as a folder beside it, and says so", function()
+test(":e of one JSON file says that a project opens as a folder, and opens nothing", function()
+  song()
+  local dir = folder("open-json")
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.json_copy(dir .. "/old.json")
+  paw.project.new()
+  T.expect_error("is not a project folder")
+  T.keys(":e " .. dir .. "/old.json<CR>")
+  eq(
+    paw.ui.message.text,
+    dir
+      .. "/old.json is not a project folder: paw opens a project as a folder, such as "
+      .. dir
+      .. "/old, and `paw.api.project_recover` opens a JSON copy of a project",
+    "said"
+  )
+  eq(#paw.parts(), 0, "nothing opened")
+end)
+
+test("a JSON copy recovered under its old file name is saved by :w as a folder beside it, and says so", function()
   song()
   local dir = folder("from-json")
   os.execute("mkdir -p '" .. dir .. "'")
-  -- One JSON file: an old project, or a safety copy kept by hand.
-  paw.project.save(dir .. "/old.json")
-  local before = T.read_file(dir .. "/old.json")
-  T.keys(":e! " .. dir .. "/old.json<CR>")
+  local before = T.read_file(T.json_copy(dir .. "/old.json"))
+  api.project_recover(dir .. "/old.json", { as_path = dir .. "/old.json" })
   T.keys(":w<CR>")
   eq(
     paw.ui.message.text,

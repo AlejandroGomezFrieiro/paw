@@ -43,10 +43,10 @@ pub(super) fn tools() -> Vec<Tool> {
         Tool {
             name: "project_file",
             title: "Save, open, new",
-            description: "Save the project (to its file, or to `path`), open a project file, or start a new empty one. Opening and new replace the session and clear undo; they refuse while there are unsaved changes unless discard=true. Paths are relative to the server's working directory; saving outside it is refused unless the server was started with --allow-any-path.".into(),
+            description: "Save the project (to its folder, or to `path`), open a project folder, or start a new empty one. Opening and new replace the session and clear undo; they refuse while there are unsaved changes unless discard=true. Paths are relative to the server's working directory; saving outside it is refused unless the server was started with --allow-any-path.".into(),
             schema: obj(json!({
                 "action": {"type": "string", "enum": ["save", "open", "new"], "description": "What to do"},
-                "path": {"type": "string", "description": "Project file (.json). Required to open; optional to save"},
+                "path": {"type": "string", "description": "Project folder, such as \"song\". Required to open; optional to save"},
                 "discard": {"type": "boolean", "description": "Open or start anew even though unsaved changes will be lost"}
             }), &["action"]),
             effect: Effect::Destroys,
@@ -125,7 +125,7 @@ impl Tools {
                             Some(path) => self.write_path(path)?,
                             None => {
                                 return err(
-                                    "the project has never been saved: give a `path`, such as \"song.json\"",
+                                    "the project has never been saved: give a `path`, such as \"song\"",
                                 );
                             }
                         }
@@ -139,8 +139,8 @@ impl Tools {
                     .and_then(Value::as_str)
                     .ok_or_else(|| ToolError("open needs a `path`".into()))?;
                 let path = self.read_path(path);
-                if !path.is_file() {
-                    return err(format!("no project file at {}", path.display()));
+                if !is_project_folder(&path) {
+                    return err(format!("no project folder at {}", path.display()));
                 }
                 args["action"] = json!("load");
                 args["path"] = json!(path);
@@ -165,4 +165,10 @@ impl Tools {
         };
         Ok(Self::reply(out, &r, &meter))
     }
+}
+
+/// Whether `path` names a project folder: the folder, or its `project.toml`.
+fn is_project_folder(path: &std::path::Path) -> bool {
+    let file = if path.ends_with("project.toml") { path.to_path_buf() } else { path.join("project.toml") };
+    file.is_file()
 }

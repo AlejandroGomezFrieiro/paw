@@ -45,7 +45,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     near(render({ tail = 0.2 }).peak, dry, 0.01, "bypass")
     fx.bypass = false
 
-    local path = paw.project.save(scratch .. "/" .. format .. ".json")
+    local path = paw.project.save(scratch .. "/" .. format)
     fresh()
     paw.project.load(path)
     local loaded = paw.parts()[1]:devices()[2]
@@ -78,7 +78,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
       if p.key == "output_gain" or p.key == "g_out" then gain = p end
     end
     fx:set(gain.key, gain.min)
-    paw.project.save(scratch .. "/" .. format .. "-crash.json") -- the project now has the plugin's state
+    paw.project.save(scratch .. "/" .. format .. "-crash") -- the project now has the plugin's state
     local stopped = {}
     local handler = paw.on("device.stopped", function(e) stopped[#stopped + 1] = e end)
     paw.transport.play()
@@ -134,7 +134,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     eq(render({ tail = 0.3 }).peak < 0.001, true, "no notes, no sound")
     -- Its state survives being saved and loaded.
     clip.muted = false
-    local path = paw.project.save(scratch .. "/" .. format .. "-inst.json")
+    local path = paw.project.save(scratch .. "/" .. format .. "-inst")
     fresh()
     paw.project.load(path)
     eq(render({ tail = 0.3 }).peak > 0.05, true, "sounds after loading")

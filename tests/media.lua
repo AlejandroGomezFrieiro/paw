@@ -21,6 +21,16 @@ local function steady(path, seconds, level)
   return T.write_wav(path, s)
 end
 
+--- The text of each file of the open project folder `dir`, as a save writes
+--- them.
+local function saved_text(dir)
+  local out = {}
+  for _, f in ipairs(api.project_files()) do
+    out[#out + 1] = T.read_file(dir .. "/" .. f.path) or ""
+  end
+  return table.concat(out, "\n")
+end
+
 local function mkdir(path) os.execute("mkdir -p '" .. path .. "'") end
 
 local function peak() return T.render({ tail = 0, bits = 16 }).peak end
@@ -44,7 +54,7 @@ local function project_in(dir, outside)
     local u = paw.add_part({ name = "outside" })
     u:add_clip({ file = outside, start = 0, length = 2 })
   end
-  paw.project.save(dir .. "/song.json")
+  paw.project.save(dir)
   return t
 end
 
@@ -53,12 +63,12 @@ test("a project folder that is moved opens with every file", function()
   mkdir(root)
   local outside = steady(root .. "/elsewhere.wav", 1, 0.5)
   project_in(root .. "/one", outside)
-  local text = T.read_file(root .. "/one/song.json")
+  local text = saved_text(root .. "/one")
   eq(text:find('"media/a.wav"', 1, true) ~= nil, true, "a file inside the folder is saved relative to it")
   eq(text:find(outside, 1, true) ~= nil, true, "one outside it by its full path")
   os.rename(root .. "/one", root .. "/two")
   api.warnings()
-  paw.project.load(root .. "/two/song.json")
+  paw.project.load(root .. "/two")
   eq(missing_warnings(), 0, "nothing is missing")
   local clip = paw.parts()[1]:clips()[1]
   eq(clip.file, root .. "/two/media/a.wav", "the clip plays the file in the folder's new place")
@@ -67,18 +77,17 @@ test("a project folder that is moved opens with every file", function()
   eq(paw.project.modified, false, "and opening it changes nothing")
 end)
 
-test("an old project with full paths opens unchanged", function()
+test("a copy with full paths opens unchanged, and its folder moved finds them", function()
   local dir = T.scratch .. "/old"
   project_in(dir)
-  local text = T.read_file(dir .. "/song.json")
   local absolute = dir .. "/media/a.wav"
-  T.write_file(dir .. "/old.json", (text:gsub('"media/a.wav"', '"' .. absolute .. '"')))
-  paw.project.load(dir .. "/old.json")
+  api.project_recover(T.json_copy(T.scratch .. "/old-copy.json"), { as_path = dir .. "/project.toml" })
   eq(paw.parts()[1]:clips()[1].file, absolute, "the path is as it was")
   T.near(peak(), 0.25, 0.002, "and it plays")
-  -- Moved with the old full path in it: found by its place in the folder.
+  paw.project.save()
+  -- Moved: found by its place in the folder.
   os.rename(dir, dir .. "-moved")
-  paw.project.load(dir .. "-moved/old.json")
+  paw.project.load(dir .. "-moved")
   eq(
     paw.parts()[1]:clips()[1].file,
     dir .. "-moved/media/a.wav",
@@ -111,9 +120,10 @@ test("a renamed file is offline, reported once, kept on saving, and relinked", f
   project_in(dir)
   T.tone("synth", 2)
   paw.project.save()
-  os.rename(dir .. "/media/a.wav", dir .. "/media/b.wav")
+  local away = T.scratch .. "/renamed-b.wav"
+  os.rename(dir .. "/media/a.wav", away)
   api.warnings()
-  paw.project.load(dir .. "/song.json")
+  paw.project.load(dir)
   eq(missing_warnings(), 1, "the missing file is reported once")
   local clip = paw.parts()[1]:clips()[1]
   eq(clip.offline, true, "its clip is offline")
@@ -128,9 +138,9 @@ test("a renamed file is offline, reported once, kept on saving, and relinked", f
   paw.flush()
   eq(missing_warnings(), 0, "playing the project does not warn again")
   paw.project.save()
-  eq(T.read_file(dir .. "/song.json"):find('"media/a.wav"', 1, true) ~= nil, true, "saving keeps the original path")
+  eq(saved_text(dir):find('"media/a.wav"', 1, true) ~= nil, true, "saving keeps the original path")
 
-  local result = paw.media.relink(dir .. "/media/a.wav", dir .. "/media/b.wav")
+  local result = paw.media.relink(dir .. "/media/a.wav", away)
   eq(result.clips, 1, "one clip is relinked")
   clip = paw.parts()[1]:clips()[1]
   eq(clip.offline, nil, "it is online")
@@ -140,7 +150,7 @@ test("a renamed file is offline, reported once, kept on saving, and relinked", f
   eq(paw.parts()[1]:clips()[1].offline, true, "undo puts the old path back")
   paw.redo()
   paw.project.save()
-  eq(T.read_file(dir .. "/song.json"):find('"media/b.wav"', 1, true) ~= nil, true, "the new path is saved")
+  eq(saved_text(dir):find(away, 1, true) ~= nil, true, "the new path is saved")
 end)
 
 test("a missing file is found by name in the project's folder and beside others found", function()
@@ -153,7 +163,7 @@ test("a missing file is found by name in the project's folder and beside others 
   os.rename(dir .. "/media/a.wav", dir .. "/deep/er/a.wav")
   os.rename(dir .. "/media/c.wav", dir .. "/deep/er/c.wav")
   api.warnings()
-  paw.project.load(dir .. "/song.json")
+  paw.project.load(dir)
   eq(missing_warnings(), 0, "nothing is reported missing")
   eq(paw.parts()[1]:clips()[1].file, dir .. "/deep/er/a.wav", "found where it went")
   eq(paw.project.modified, true, "the project is modified, so that saving keeps the new place")
@@ -164,7 +174,7 @@ test("a missing file is found by name in the project's folder and beside others 
   mkdir(away .. "/sub")
   paw.project.save()
   os.rename(dir .. "/deep/er/a.wav", away .. "/sub/a.wav")
-  paw.project.load(dir .. "/song.json")
+  paw.project.load(dir)
   eq(#paw.media.missing(), 1, "one is missing")
   local result = paw.media.search(away)
   eq(result.found, 1, "a directory search finds it")
@@ -222,7 +232,7 @@ test("a project with recordings, moved with its folder, plays them", function()
       fresh()
       local dir = T.scratch .. "/recorded-" .. tostring(saved_first)
       mkdir(dir)
-      if saved_first then paw.project.save(dir .. "/song.json") end
+      if saved_first then paw.project.save(dir) end
       local t = paw.add_part({ name = "Mic" })
       t.input = "1/2"
       t.armed = true
@@ -232,7 +242,7 @@ test("a project with recordings, moved with its folder, plays them", function()
       T.stop()
       paw.flush()
       t.armed = false
-      paw.project.save(dir .. "/song.json")
+      paw.project.save(dir)
       local file = t:clips()[1].file
       eq(
         file:sub(1, #dir + 7),
@@ -240,7 +250,7 @@ test("a project with recordings, moved with its folder, plays them", function()
         "the take is in the project's folder (saved first: " .. tostring(saved_first) .. ")"
       )
       os.rename(dir, dir .. "-moved")
-      paw.project.load(dir .. "-moved/song.json")
+      paw.project.load(dir .. "-moved")
       local clip = paw.parts()[1]:clips()[1]
       eq(clip.offline, nil, "the take is found after the move")
       local info = T.render({ start = clip.start, ["end"] = clip.start + clip.length, tail = 0, bits = 16 })

@@ -264,26 +264,17 @@ impl Session {
         self.doc.undo.edits += 1;
     }
 
+    /// Open the project kept in the folder `path` (the folder, or its
+    /// `project.toml`).
+    ///
+    /// # Errors
+    ///
+    /// A path that is not a project folder, or a folder that cannot be read.
     pub(crate) fn project_load(&mut self, path: &Path) -> Result<()> {
-        if folder::is_folder_path(path) {
-            return self.project_load_folder(path);
+        if !folder::is_folder_path(path) {
+            bail!("{}", not_a_folder(path, "opens"));
         }
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let value: Value = serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
-        if let Some(what) = value.get("project").and_then(folder::older::in_project) {
-            return Err(folder::older::refused(path, &what));
-        }
-        let file: ProjectFile =
-            serde_json::from_value(value).with_context(|| format!("parsing {}", path.display()))?;
-        let Checked { mut project, problems } = Checked::of(file.project, file.version, &path.display().to_string())?;
-        let moved = self.find_media(&mut project, path);
-        self.replace_project(project, file.transport, Some(path.to_path_buf()));
-        self.doc.warnings.extend(problems);
-        self.opened.screen = file.screen;
-        // Files found elsewhere are a change the file does not have yet.
-        self.doc.undo.touched |= moved;
-        Ok(())
+        self.project_load_folder(path)
     }
 
     /// Write the project as it is now to `path`, without making that the
@@ -402,47 +393,22 @@ impl Session {
             .map(Path::to_path_buf)
             .or_else(|| self.opened.path.clone())
             .context("the project has no file yet: give a path")?;
-        if folder::is_folder_path(&path) {
-            return self.project_save_folder(&path, None).map(|(path, _)| path);
+        if !folder::is_folder_path(&path) {
+            bail!("{}", not_a_folder(&path, "saves"));
         }
-        self.adopt_recordings(&path)?;
-        self.capture_states();
-        // What is saved is everything up to here and nothing after: an edit
-        // made later in the same turn is a change that is not saved.
-        self.checkpoint();
-        // A project that was never named takes its file's name.
-        let named = (self.doc.project.name == Project::default().name)
-            .then(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
-            .flatten()
-            .filter(|name| !name.is_empty());
-        let mut project = self.file_project(&path);
-        if let Some(name) = &named {
-            project.name = name.clone();
-        }
-        let file = ProjectFile {
-            version: FILE_VERSION,
-            project,
-            transport: self.transport.clone(),
-            screen: self.opened.screen.clone(),
-        };
-        let text = serde_json::to_string_pretty(&file)?;
-        // Write beside the target, flush it and rename, so a crash cannot
-        // leave half a file; what was there before is kept as `.bak`.
-        self.files_watch.own().write_file(&path, text.as_bytes(), true)?;
-        self.opened.path = Some(path.clone());
-        if let Some(name) = named {
-            // Not an edit to undo: the saved state is the named one.
-            self.doc.project.name = name.clone();
-            self.doc.undo.checkpoint.name = name;
-            self.doc.undo.history.set_current_snapshot(self.doc.undo.checkpoint.clone());
-            self.doc.dirty = true;
-        }
-        self.doc.undo.history.mark_saved(false);
-        self.remember_for_panic();
-        let saved = Saved { path: path.clone(), written: None, unused: None, moved: None };
-        self.doc.emit(E::ProjectSaved(saved));
-        Ok(path)
+        self.project_save_folder(&path, None).map(|(path, _)| path)
     }
+}
+
+/// Why `path` is not a project that paw `does` (opens, saves): a project is
+/// a folder, and a JSON file is a copy that `paw.api.project_recover`
+/// opens.
+fn not_a_folder(path: &Path, does: &str) -> String {
+    format!(
+        "{} is not a project folder: paw {does} a project as a folder, such as {}, and `paw.api.project_recover` opens a JSON copy of a project",
+        path.display(),
+        path.with_extension("").display()
+    )
 }
 
 #[cfg(test)]
@@ -624,6 +590,30 @@ mod tests {
 
         assert_eq!(format!("{opened:#}").split(": ").next(), Some("project.toml"), "{opened:#}");
         assert_eq!(format!("{recovered:#}"), format!("{opened:#}"), "the .bak is refused as the folder is");
+    }
+
+
+    /// A project is opened and saved only as a folder: a path with an
+    /// extension is refused, with the folder to use.
+    #[test]
+    fn a_project_opens_and_saves_only_as_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("song.json");
+        let mut session = null_session();
+
+        let saved = session.project_save(Some(&file)).unwrap_err().to_string();
+        std::fs::write(&file, "{}").unwrap();
+        let opened = session.project_load(&file).unwrap_err().to_string();
+
+        let folder = dir.path().join("song");
+        let why = |does: &str| format!(
+            "{} is not a project folder: paw {does} a project as a folder, such as {}, and `paw.api.project_recover` opens a JSON copy of a project",
+            file.display(),
+            folder.display()
+        );
+        assert_eq!(saved, why("saves"));
+        assert_eq!(opened, why("opens"));
+        assert!(!folder.exists(), "nothing is saved");
     }
 
 }
