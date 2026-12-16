@@ -23,6 +23,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local events = require("paw.events")
 local devices = require("paw.views.devices")
@@ -79,7 +80,7 @@ end
 local function try(fn: function()): boolean
   local ok, err = pcall(fn) as (boolean, string)
   if not ok then
-    paw.notify(tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""), "warn")
+    paw.notify(messages.reason(err), "warn")
   end
   return ok
 end

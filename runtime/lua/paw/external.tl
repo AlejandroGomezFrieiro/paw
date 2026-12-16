@@ -14,6 +14,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
@@ -65,7 +66,7 @@ function M.reload()
   local paths = api.project_changed_files()
   local ok, err = pcall(api.project_reload) as (boolean, string)
   if not ok then
-    local reason = tostring(err):gsub("^[^:]*:%d+: ", "")
+    local reason = messages.reason(err)
     paw.notify("could not read the project again: " .. reason, "error")
     return
   end

@@ -45,6 +45,7 @@ local record partial
    end
    --- The global `paw`, as far as the modules in Lua type it.
    interface Paw
+      after_turn: function(fn: function())
       buftype: function<B is contracts.Buftype>(name: string, def: B): B
       cancel: function(handle: integer)
       controls: Controls

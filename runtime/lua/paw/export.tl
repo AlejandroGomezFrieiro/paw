@@ -18,6 +18,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local songmaster = require("paw.songmaster")
 local commands = require("paw.commands")
 local events = require("paw.events")
@@ -1426,9 +1427,9 @@ end
 --- Render one file of a plan, in the folder that its name gives, which
 --- paw makes when it is not there.
 local function write(file: string, opts: render.Options): types.RenderResult
-  local dir = file:match("^(.*)/[^/]+$")
-  if dir then
-    pcall(api.fs_mkdir, dir)
+  local made, why = fs.ensure_dir(util.dirname(file))
+  if not made then
+    error(why, 0)
   end
   return render.render(file, opts)
 end
@@ -2020,9 +2021,9 @@ local function midi_export(args: Args, range: Range, bang: boolean, found: Found
   local lost: string
   local waits: {string} = {}
   for _, f in ipairs(files) do
-    local dir = f.file:match("^(.*)/[^/]+$")
-    if dir then
-      pcall(api.fs_mkdir, dir)
+    local made, why = fs.ensure_dir(util.dirname(f.file))
+    if not made then
+      error(why, 0)
     end
     if kind == "midi2" then
       notes = notes + midi2_export(f.file, f.clips[1], source, waits)

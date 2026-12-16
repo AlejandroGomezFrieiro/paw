@@ -4,6 +4,7 @@
 --- the kernel (crates/paw-core/src/bake/scheduler.rs).
 local api = require("paw.api")
 local command = require("paw.command")
+local util = require("paw.util")
 local type types = require("paw.types")
 local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
@@ -70,10 +71,6 @@ function M.line(bake: types.Bake): string
   return bake.stale and line .. " (stale, its file changed)" or line
 end
 
-local function plural(n: integer, word: string): string
-  return string.format("%d %s%s", n, word, n == 1 and "" or "s")
-end
-
 local function show(): Result
   local lines: {string} = {}
   local made = 0
@@ -85,7 +82,7 @@ local function show(): Result
     end
   end
   if #lines == 0 then
-    return paw.notify(string.format("no bake runs or waits (%s made)", plural(made, "bake")))
+    return paw.notify(string.format("no bake runs or waits (%s made)", util.amount(made, "bake")))
   end
   local widest = 0
   for _, line in ipairs(lines) do
@@ -100,10 +97,10 @@ command.define(
     local verb = ctx.args[1]
     if verb == "run" then
       local n = M.run()
-      return paw.notify(n == 0 and "no bake waits for the first edit" or plural(n, "held bake") .. " start now")
+      return paw.notify(n == 0 and "no bake waits for the first edit" or util.amount(n, "held bake") .. " start now")
     elseif verb == "retry" then
       local n = M.retry()
-      return paw.notify(n == 0 and "no bake failed" or plural(n, "failed bake") .. " start again")
+      return paw.notify(n == 0 and "no bake failed" or util.amount(n, "failed bake") .. " start again")
     elseif verb then
       return paw.notify("usage: bakes, bakes run or bakes retry", "warn")
     end

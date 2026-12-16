@@ -1176,6 +1176,7 @@ local record types is base.Types, schema.Types
     terminal: boolean
     data_dir: string
     state_dir: string
+    cache_dir: string
     pid: integer
     session: string
     started: integer

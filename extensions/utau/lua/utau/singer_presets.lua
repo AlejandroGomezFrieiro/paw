@@ -61,13 +61,9 @@ end
 function M.save(part_id, name)
   if not name or name == "" then error("a preset needs a name", 0) end
   local preset = M.from_part(part_id, name)
-  local dir = M.dir()
-  pcall(paw.api.fs_mkdir, dir)
   local path = M.path(name)
-  local file = io.open(path, "wb")
-  if not file then error("cannot write " .. path, 0) end
-  file:write(json.encode(preset, "  "), "\n")
-  file:close()
+  local ok, why = paw.fs.write_text(path, json.encode(preset, "  ") .. "\n")
+  if not ok then error("cannot write " .. why, 0) end
   return path
 end
 

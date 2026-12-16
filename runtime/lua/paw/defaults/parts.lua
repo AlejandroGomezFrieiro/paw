@@ -1,6 +1,7 @@
 -- The default commands and keys: parts. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local messages = require("paw.messages")
 local songmaster = require("paw.songmaster")
 local util = paw.util
 local command = paw.command
@@ -199,7 +200,7 @@ command("part.output", function(ctx)
   if not part then return end
   local function set(target)
     local ok, err = pcall(paw.frontend.act.set_output, part.id, target)
-    if not ok then return paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn") end
+    if not ok then return paw.notify(messages.reason(err), "warn") end
     paw.notify(part.name .. " → " .. paw.frontend.routing(part.id).output)
   end
   local name = ctx.args[1]
@@ -421,7 +422,7 @@ command("part.into", function(ctx)
     for _, id in ipairs(parts) do
       if id ~= group then
         local ok, err = pcall(paw.groups.add, id, group)
-        if not ok then return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn") end
+        if not ok then return paw.notify(messages.reason(err), "warn") end
       end
     end
   end
@@ -600,7 +601,7 @@ command("vca.assign", function(ctx)
   with_vca(ctx.args[1], "Put under VCA", paw.vca.list(), function(vca)
     for _, id in ipairs(parts) do
       local ok, err = pcall(paw.vca.assign, id, vca)
-      if not ok then return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn") end
+      if not ok then return paw.notify(messages.reason(err), "warn") end
     end
   end)
 end, {

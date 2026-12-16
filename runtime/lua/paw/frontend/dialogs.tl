@@ -4,6 +4,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local options = require("paw.options")
 local commands = require("paw.commands")
 local type command = require("paw.command")
@@ -226,15 +227,10 @@ end
 
 --- Keep the window's layout (see `layout_get`).
 function M.layout_set(layout: WindowLayout)
-  local file = layout_file()
-  pcall(api.fs_mkdir, (file:match("^(.*)/[^/]*$") or "."))
-  local handle = io.open(file .. ".tmp", "wb")
-  if not handle then
-    return
+  local ok, why = fs.write_json(layout_file(), layout)
+  if not ok then
+    api.log("the layout of the window is not kept: " .. why, "warn")
   end
-  handle:write(api.json_encode(layout, true))
-  handle:close()
-  os.rename(file .. ".tmp", file)
 end
 
 --- The menu where the audio devices are chosen: `info` (lines to show),

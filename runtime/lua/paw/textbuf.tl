@@ -22,6 +22,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local events = require("paw.events")
 local commands = require("paw.commands")
@@ -346,12 +347,6 @@ local function char_at(s: string, col: integer): string
   return after:match("^" .. CHAR)
 end
 
---- An error as a person reads it: its first line, without where in the
---- code it was raised.
-local function reason(err: string): string
-  return (tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""):gsub("^runtime error: ", ""))
-end
-
 --- A copy of lines (`{ text, id }`).
 local function copy_lines(lines: {Line}): {Line}
   local out: {Line} = {}
@@ -643,7 +638,7 @@ local function read(buf: TextBuffer): {Line}, {Id: Fields}, string
   local err: string
   local ok, failed = pcall(function() items, err = st.kind.read(ctx) end) as (boolean, string)
   if not ok then
-    return nil, nil, reason(failed)
+    return nil, nil, messages.reason(failed)
   end
   if not items then
     return nil, nil, err
@@ -653,7 +648,7 @@ local function read(buf: TextBuffer): {Line}, {Id: Fields}, string
     local cells: {string}
     local fine, why = pcall(function() cells = st.kind.format(item, ctx) end) as (boolean, string)
     if not fine then
-      return nil, nil, reason(why)
+      return nil, nil, messages.reason(why)
     end
     rows[i] = cells
   end
@@ -755,7 +750,7 @@ local function parse(buf: TextBuffer, text: string): Fields, string
   local err: string
   local ok, failed = pcall(function() fields, err = st.kind.parse(text, ctx_of(buf)) end) as (boolean, string)
   if not ok then
-    fields, err = nil, reason(failed)
+    fields, err = nil, messages.reason(failed)
   end
   st.parsed[text] = {fields, err}
   return fields, err
@@ -1753,7 +1748,7 @@ function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextEr
   local err: string
   local ok, failed = pcall(function() steps, err = st.kind.plan(ch, ctx_of(buf)) end) as (boolean, string)
   if not ok then
-    return nil, reason(failed)
+    return nil, messages.reason(failed)
   end
   if not steps then
     return nil, err
@@ -1792,7 +1787,7 @@ function M.apply(buf: TextBuffer, steps: {contracts.PlanStep}): boolean, string
           paw.undo()
         end
         buf.state.seen = project_edits("edits")
-        return false, string.format("%s failed, and nothing was changed: %s", s.text, reason(err))
+        return false, string.format("%s failed, and nothing was changed: %s", s.text, messages.reason(err))
       end
     end
   end

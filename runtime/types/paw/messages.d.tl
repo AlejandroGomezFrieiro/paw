@@ -15,6 +15,7 @@ local record M
   push_sink: function(sink: function(text: string, level: string))
   pop_sink: function()
   notify: function(text: string, level?: string)
+  reason: function(err: string): string
   failure: function(err: string): string
   try: function<A, R>(fn: function(...: A): (R...), ...: A): boolean, R...
 end

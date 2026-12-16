@@ -226,10 +226,6 @@ local function need_part(): objects.Part
   return part
 end
 
-local function plural(n: integer, word: string): string
-  return n .. " " .. word .. (n == 1 and "" or "s")
-end
-
 -- The command a mapping runs, when it runs one.
 local function command_of(map: Map): string
   local rhs = map.rhs
@@ -399,7 +395,9 @@ local function describe(value: Register): string
     for _, row in ipairs(value.rows) do
       clips = clips + #row
     end
-    return string.format("time    %g beats on %s, %s", value.length, plural(#value.rows, "part"), plural(clips, "clip"))
+    return string.format(
+      "time    %g beats on %s, %s", value.length, util.amount(#value.rows, "part"), util.amount(clips, "clip")
+    )
   end
   if value.kind == "notes" then
     return string.format("notes   %d over %g beats", #value.notes, value.length)
@@ -813,7 +811,7 @@ local function make(pick: Pick): Sources
       end
       local clips = api.clip_list(t.id)
       lines[#lines + 1] = ""
-      lines[#lines + 1] = plural(#clips, "clip")
+      lines[#lines + 1] = util.amount(#clips, "clip")
       for _, c in ipairs(clips) do
         lines[#lines + 1] = string.format("  %-10s %s", paw.time.format(c.start), c.name)
       end
@@ -870,7 +868,7 @@ local function make(pick: Pick): Sources
           info.length,
           info.muted and ", muted" or ""
         ),
-        info.kind == "midi" and plural(info.note_count, "note") or "audio   " .. tostring(info.file),
+        info.kind == "midi" and util.amount(info.note_count, "note") or "audio   " .. tostring(info.file),
         "",
       }
       local drawn = preview.clip(c.id, width or 40, math.max(4, (height or 20) - #lines - 3))
@@ -992,7 +990,7 @@ local function make(pick: Pick): Sources
       local params = info.params or {}
       if #params > 0 then
         lines[#lines + 1] = ""
-        lines[#lines + 1] = {text = plural(#params, "parameter"), style = "HelpSection"}
+        lines[#lines + 1] = {text = util.amount(#params, "parameter"), style = "HelpSection"}
         for i, p in ipairs(params) do
           if i > 30 then
             break

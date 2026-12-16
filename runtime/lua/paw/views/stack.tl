@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local modifiers = require("paw.modifiers")
 local selection = require("paw.selection")
@@ -421,7 +422,7 @@ local function edit(change: function(stack: Stack): string, string)
   end
   local ok, err = pcall(M.set, owner, stack) as (boolean, string)
   if not ok then
-    return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn")
+    return paw.notify(messages.reason(err), "warn")
   end
   api.ui_redraw()
   paw.notify(M.name(owner) .. ": " .. said)
@@ -568,7 +569,7 @@ M.add = function(owner: Owner, after?: integer)
         table.insert(stack, at, {kind = name, params = {} as types.Meta})
         local ok, err = pcall(M.set, owner, stack) as (boolean, string)
         if not ok then
-          return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn")
+          return paw.notify(messages.reason(err), "warn")
         end
         if owner == M.owner() then
           for index, row in ipairs(M.rows()) do
@@ -863,10 +864,6 @@ local function copied(ids: {integer}): Stack
   return out
 end
 
-local function plural(n: integer): string
-  return n == 1 and "1 modifier" or n .. " modifiers"
-end
-
 op(
   "d",
   function(sel: contracts.Selection, ctx: contracts.KeyContext)
@@ -880,7 +877,7 @@ op(
         for k = #ids, 1, -1 do
           table.remove(stack, ids[k])
         end
-        return plural(#ids) .. " cut"
+        return util.amount(#ids, "modifier") .. " cut"
       end
     )
   end,
@@ -894,7 +891,7 @@ op(
       return
     end
     keymap.setreg({kind = "modifiers", entries = copied(ids)} as Taken, ctx and ctx.register, true)
-    paw.notify(plural(#ids) .. " yanked")
+    paw.notify(util.amount(#ids, "modifier") .. " yanked")
   end,
   "Yank the entries"
 )
@@ -912,7 +909,7 @@ local function paste(offset: integer): contracts.KeyFn
         for k, m in ipairs(modifiers.copy(value.entries)) do
           table.insert(stack, at + k - 1, m)
         end
-        return plural(#value.entries) .. " put at " .. at
+        return util.amount(#value.entries, "modifier") .. " put at " .. at
       end
     )
   end

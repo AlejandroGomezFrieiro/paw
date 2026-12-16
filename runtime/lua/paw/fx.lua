@@ -1,6 +1,7 @@
 -- Working with devices the way one does all day: adding them by hand,
 -- presets, favourites, wet/dry, controller learn. `paw.fx`.
 local api = paw.api
+local messages = require("paw.messages")
 local songmaster = require("paw.songmaster")
 local M = {}
 
@@ -597,8 +598,6 @@ end
 
 -- Commands, keys, the picker ---------------------------------------------------------
 
-local function clean(err) return (tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")) end
-
 --- The device the preset commands act on: the one selected in the inspector
 --- (its row stays where it was when another view has the keys).
 function M.target()
@@ -630,7 +629,7 @@ function M.pick(device)
     format = function(p) return preset_line(p, current, default) end,
     on_choose = function(p)
       local ok, err = pcall(M.load, device, p)
-      if not ok then return paw.notify(clean(err), "error") end
+      if not ok then return paw.notify(messages.reason(err), "error") end
       paw.notify(d.name .. ": " .. p.name)
     end,
     -- Loaded as a trial and heard with what the part plays around the
@@ -671,7 +670,7 @@ function M.setup()
       local device = M.target()
       if not device then return end
       local ok, err = pcall(fn, device, ctx)
-      if not ok then paw.notify(clean(err), "error") end
+      if not ok then paw.notify(messages.reason(err), "error") end
     end
   end
   command(
@@ -692,7 +691,7 @@ function M.setup()
       local function save(name)
         if not name or name == "" then return end
         local ok, path = pcall(M.save, device, name)
-        if not ok then return paw.notify(clean(path), "error") end
+        if not ok then return paw.notify(messages.reason(path), "error") end
         paw.notify("saved the preset “" .. name .. "” (" .. path .. ")")
       end
       if ctx.args[1] then return save(table.concat(ctx.args, " ")) end
@@ -839,7 +838,7 @@ function M.setup()
   local A = paw.frontend.act
   function A.preset_step(id, step)
     local ok, err = pcall(M.step, id, step)
-    if not ok then paw.notify(clean(err), "warn") end
+    if not ok then paw.notify(messages.reason(err), "warn") end
   end
   --- The names in the card's preset menu: the user's presets and those
   --- around the one loaded, at most `menu_size`, then "All presets…" when
@@ -880,7 +879,7 @@ function M.setup()
     local p = M.presets(id)[at]
     if not p then return end
     local ok, err = pcall(M.load, id, p)
-    if not ok then paw.notify(clean(err), "error") end
+    if not ok then paw.notify(messages.reason(err), "error") end
   end
   --- The window's "Add a device" box: the devices matching what is typed,
   --- each as the line to show and its kind.

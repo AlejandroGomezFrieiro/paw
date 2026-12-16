@@ -95,6 +95,34 @@ test("paw.fs reads a file and a JSON file, and gives nil and a message for a mis
   eq(type(cannot), "string", "and a message")
 end)
 
+test("paw.fs makes folders and writes text, and gives nil and a message where it cannot", function()
+  local dir = T.scratch .. "/shared-fs-dirs"
+  T.after(function() pcall(api.fs_remove, dir) end)
+  eq(paw.fs.ensure_dir(dir .. "/a/b"), true, "ensure_dir makes each missing folder")
+  eq(paw.fs.ensure_dir(dir .. "/a/b"), true, "and a folder that is there already is fine")
+  eq(paw.fs.write_text(dir .. "/c/d/notes.txt", "one\n"), true, "write_text makes the folder of the file")
+  eq(paw.fs.read(dir .. "/c/d/notes.txt"), "one\n", "and writes the text as it is")
+  T.write_file(dir .. "/file", "")
+  local made, why = paw.fs.ensure_dir(dir .. "/file/under")
+  eq(made, nil, "a folder under a file gives nil")
+  eq(why:find(dir .. "/file/under", 1, true) == 1, true, "and a message that starts with the folder: " .. tostring(why))
+  local wrote, cannot = paw.fs.write_text(dir .. "/file/under/x.txt", "")
+  eq(wrote, nil, "a file under a file gives nil")
+  eq(cannot:find("runtime error", 1, true), nil, "and a message without the words of the kernel: " .. tostring(cannot))
+end)
+
+test("paw.api.env gives paw's own folders in the XDG folders of the run", function()
+  local env = api.env()
+  local rows = {
+    { env.data_dir, "XDG_DATA_HOME" },
+    { env.state_dir, "XDG_STATE_HOME" },
+    { env.cache_dir, "XDG_CACHE_HOME" },
+  }
+  for _, row in ipairs(rows) do
+    eq(row[1], os.getenv(row[2]) .. "/paw", "paw's folder in " .. row[2])
+  end
+end)
+
 test("paw.util: dirname, basename, shell_quote, sorted_keys, sorted_ids, shallow_copy, exists and fail", function()
   local cases = {
     { "/a/b.wav", "/a", "b.wav" },

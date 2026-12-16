@@ -179,7 +179,7 @@ function M.classify(name)
 end
 
 local function expand(dir)
-  dir = dir:gsub("^~", os.getenv("HOME") or "~")
+  dir = paw.util.expand_path(dir)
   if not dir:match("^/") then dir = (os.getenv("PWD") or ".") .. "/" .. dir end
   return (dir:gsub("/+$", ""))
 end
