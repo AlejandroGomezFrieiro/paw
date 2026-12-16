@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T18:12:00Z'
+updated_date: '2026-12-16T20:30:00Z'
 labels:
   - agent:builder
   - untangle
@@ -48,4 +48,6 @@ Part U7 of the untangle run. The decision log and the area lists are in .orchest
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: F8 F9 F10 F12 F14 done; ADR 0196 accepted (typed paint ops; a bad op is an error, not dropped). Two scene bugs fixed with tests. paw-gui (paused) no longer builds at scene.rs 309-314, 701, 828, 857, 878: the port is for when the window is unpaused. Merge queued after U2.
+
+Sent back: the flake check failed on the out-of-date api_schema.json (the paint ops change the schema); regenerate.
 <!-- SECTION:NOTES:END -->
