@@ -4,7 +4,7 @@ title: 'paw-model 7: the crate paw-model, and its wasm32 check in the flake'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T02:13:00Z'
-updated_date: '2026-12-16T07:03:00Z'
+updated_date: '2026-12-16T08:09:00Z'
 labels:
   - agent:builder
   - refactor
@@ -37,3 +37,9 @@ Make the crate paw-model; paw-core re-exports it as crate::model (pub use paw_mo
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Report in: crates/paw-model holds model, document, history, edits, attr_map, clipfile, events; paw-core re-exports them. pub(crate) 1166 -> 296, raised only by compile errors. Fixtures under feature test-support. tools/wasmcheck.sh and flake check wasm (replaces scene-wasm). nextest 1314; paw-model alone 284; suite 235. Flake check on the branch, then the merge queue.
+<!-- SECTION:NOTES:END -->

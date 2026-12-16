@@ -4,7 +4,7 @@ title: 'The time grammar: a second, independent proposal'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T07:56:00Z'
-updated_date: '2026-12-16T07:57:00Z'
+updated_date: '2026-12-16T09:03:00Z'
 labels:
   - agent:builder
   - ux
@@ -40,3 +40,11 @@ Owner 2026-12-16: a second proposal for the time grammar, from another model (Fa
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Report in: design doc-1 and prototype spec doc-2 on branch task-858.1-time-grammar-second; proposed ADR 0189. Waits for 858 to compare.
+
+Merged prototype published (artifact 6e2df4fe-2026-4b78-9d57-0f0d8e581a3d): spec A as base, 9 switches for the A/B differences, 17 tasks. Analysis: loop 1 phrase, line 1, take 3 2; slide never found; vibrato gives no false slices. Waits for the owner's answers.
+<!-- SECTION:NOTES:END -->
