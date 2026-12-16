@@ -119,6 +119,7 @@ local type TempoModule = require("paw.tempo")
 local type TempolaneModule = require("paw.tempolane")
 local type TextbufModule = require("paw.textbuf")
 local type ThemeModule = require("paw.theme")
+local type TimeModule = require("paw.time")
 local type TimegridModule = require("paw.timegrid")
 local type TimersModule = require("paw.timers")
 local type UiModule = require("paw.ui")
@@ -295,7 +296,7 @@ global record paw
    tempolane: TempolaneModule
    textbuf: TextbufModule
    theme: ThemeModule
-   time: ObjectsModule.Time
+   time: TimeModule
    timegrid: TimegridModule
    timers: TimersModule
    toml: Untyped

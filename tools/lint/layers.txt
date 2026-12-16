@@ -70,6 +70,8 @@ paw.cursor_focus
 # The project and what the user edits in it: parts, clips, notes, time,
 # devices, files.
 paw.songmaster
+# Bars, beats, seconds and timecode, by the tempo map.
+paw.time
 paw.objects
 # The words and the reversible prefix of a clip's modifier stack.
 paw.modifiers
