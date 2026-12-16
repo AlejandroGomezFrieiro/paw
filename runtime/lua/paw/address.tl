@@ -12,7 +12,7 @@
 --
 -- A note's id is the model's: every note has one from the moment it is
 -- made, kept through every move and change, and only a note that is copied
--- next to its original gets a new one (crates/paw-core/src/model.rs,
+-- next to its original gets a new one (crates/paw-core/src/model/clip.rs,
 -- `Note::id`).
 --
 -- A **selector** narrows an address to a part of it: `{ time = { from, to } }`

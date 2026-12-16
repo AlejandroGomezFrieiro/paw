@@ -1,5 +1,5 @@
 //! The lookup of a lane for an edit, beside `Project::part_in`,
-//! `clip_in` and `device_in` in model.rs.
+//! `clip_in` and `device_in` in `model/project.rs`.
 
 use crate::model::{Id, Lane, Project};
 

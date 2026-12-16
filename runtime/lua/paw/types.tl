@@ -28,7 +28,7 @@ local record types is base.Types, schema.Types
     pad: boolean
   end
 
-  -- Notes and controllers (model.rs) --------------------------------------
+  -- Notes and controllers (model/clip.rs) ---------------------------------
 
   enum MidiEventType
     "note_on"
