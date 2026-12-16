@@ -4,7 +4,7 @@ title: Pre-roll before a take from the playhead, without a punch range
 status: In Progress
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T03:05:00Z'
+updated_date: '2026-12-16T03:31:00Z'
 labels:
   - parity
   - size-S
@@ -59,4 +59,6 @@ Owner 2026-12-15: before the API lock (m-27).
 PO 2026-12-16 (m-27, second): core, transport and recording. Small, known cause. Close call worker or builder: worker, because it follows pre_roll_start in the session code and touches no engine thread.
 
 Report in: pre-roll with punch off through an open capture range (playhead, infinity) on the existing gate; tests in tests/tempolane.lua; options ranges fixed to 16 bars and 30 s. Sent back: loop recording with pre-roll keeps the open range on later passes (risk), and a Rust test of the infinite edge in the engine.
+
+Fix round in: with the loop on, the open range holds back only the first pass; later passes are whole (Take::captures_at in paw-engine record.rs, one flag test). Engine tests in crates/paw-engine/tests/it/punch.rs; Lua test of two loop passes checks the file length (16.5 s). In the merge queue.
 <!-- SECTION:NOTES:END -->
