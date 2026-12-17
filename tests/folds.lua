@@ -424,3 +424,45 @@ test("a group's row shows where its parts have clips; a folded group lists its m
   local text = table.concat(api.ui_snapshot(100, 30), "\n")
   eq(text:find("+2 more", 1, true) ~= nil, true, "two lines: the overview, then how many members:\n" .. text)
 end)
+
+--- The attribute bits (`paw_scene::cells`) of each cell in the columns of
+--- `text` on the first row from `first_row` of the frame that holds it.
+local function attrs_of(frame, text, first_row)
+  for y = first_row, #frame.text do
+    local row = frame.text[y]
+    local at = row:find(text, 1, true)
+    at = at and #row:sub(1, at - 1):gsub("[\128-\191]", "") + 1
+    if at then
+      local out = {}
+      local x = 0
+      local _, width = text:gsub("[^\128-\191]", "")
+      for ch, attrs in frame.cells[y]:gmatch("Cell { ch: '(.-)', fg: .-, bg: .-, attrs: (%d+) }") do
+        x = x + 1
+        if x >= at and x < at + width then out[#out + 1] = tonumber(attrs) end
+      end
+      return out
+    end
+  end
+end
+
+test("a closed block fold over a muted clip name draws its edge without the attributes of the clip text", function()
+  start()
+  local view = paw.ui.views:get("arrange")
+  view.kernel_paints = false
+  T.after(function() view.kernel_paints = true end)
+  local vox, lead = paw.add_part({ name = "Vox" }), paw.add_part({ name = "Lead" })
+  paw.add_part({ name = "Pad" })
+  for _, part in ipairs({ vox, lead }) do
+    part:add_clip({ name = "Chorus", start = 0, length = 16 }).muted = true
+  end
+  paw.opt.part_height = 3
+  paw.flush()
+  paw.api.ui_frame_snapshot(100, 20)
+  paw.folds.make({ kind = "range", parts = { vox.id, lead.id }, from = 4, to = 12 })
+  paw.flush()
+  local attrs = attrs_of(paw.api.ui_frame_snapshot(100, 20), "\u{256D}\u{25B8} Vox", 2)
+  eq(#attrs > 0, true, "the edge of the block is on the screen")
+  for i, attr in ipairs(attrs) do
+    eq(attr, 1, "cell " .. i .. " of the edge has the bold of the fold and no italic")
+  end
+end)
