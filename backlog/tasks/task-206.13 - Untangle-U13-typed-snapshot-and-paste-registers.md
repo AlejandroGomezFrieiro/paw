@@ -1,10 +1,10 @@
 ---
 id: TASK-206.13
 title: 'Untangle U13: typed snapshot and paste registers'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T23:56:00Z'
-updated_date: '2026-12-16T23:56:00Z'
+updated_date: '2026-12-17T01:30:00Z'
 labels:
   - agent:builder
   - untangle
