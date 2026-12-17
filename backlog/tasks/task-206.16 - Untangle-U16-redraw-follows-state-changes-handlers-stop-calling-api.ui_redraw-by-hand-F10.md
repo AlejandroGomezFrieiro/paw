@@ -3,10 +3,10 @@ id: TASK-206.16
 title: >-
   Untangle U16: redraw follows state changes; handlers stop calling
   api.ui_redraw by hand (F10)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17T20:16:00Z'
-updated_date: '2026-12-17T21:38:00Z'
+updated_date: '2026-12-17T22:37:00Z'
 labels:
   - agent:builder
   - untangle
@@ -25,10 +25,10 @@ Split from U9 (206.9) round 2 so that two builders run in parallel. Plan: .orche
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Handlers of keys and commands call no api.ui_redraw; the count before and after is in the notes, and each call that stays has a written reason
-- [ ] #2 h and l in a controller or parameter lane of the roll draw a move frame, not a whole frame (instruction count before and after, layers bench, 3 runs)
-- [ ] #3 No stale screen: the tests that compare a move frame with a whole frame pass, and a test with real keys covers each changed kind of handler
-- [ ] #4 A proposed ADR names the rule of redraw on state change, if the paw.view state API changes
+- [x] #1 Handlers of keys and commands call no api.ui_redraw; the count before and after is in the notes, and each call that stays has a written reason
+- [x] #2 h and l in a controller or parameter lane of the roll draw a move frame, not a whole frame (instruction count before and after, layers bench, 3 runs)
+- [x] #3 No stale screen: the tests that compare a move frame with a whole frame pass, and a test with real keys covers each changed kind of handler
+- [x] #4 A proposed ADR names the rule of redraw on state change, if the paw.view state API changes
 <!-- AC:END -->
 
 ## Definition of Done
@@ -47,4 +47,6 @@ Split from U9 (206.9) round 2 so that two builders run in parallel. Plan: .orche
 
 <!-- SECTION:NOTES:BEGIN -->
 12-17 review: sent back for one fix. MIDI learn run_bound_command (learn.tl) asks no frame after the removal of hand redraws; plus tests of the unasked-key rule and docs lines.
+
+12-18 merged (c54fbaa). ADR 0211 accepted (amends 0183 point 4). api.ui_redraw: runtime 262 -> 162, extensions 92 -> 48; no call left in key, command, on_key or on_mouse handlers. h/l in a roll lane: 24-44 M -> 16-25 M, no whole frame. Groma: rescan paw-init (screen_kept, screen_moved gone).
 <!-- SECTION:NOTES:END -->
