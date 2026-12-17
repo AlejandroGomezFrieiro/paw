@@ -4,7 +4,7 @@ title: GIF scenes assert their result, and the piano roll scene shows a clear ch
 status: In Progress
 assignee: []
 created_date: '2026-11-24T14:16:00Z'
-updated_date: '2026-12-17T09:49:00Z'
+updated_date: '2026-12-17T10:35:00Z'
 labels:
   - docs
   - tooling
@@ -41,3 +41,9 @@ From the report of the GIF rig ticket. The check mode (nix run .#gifs -- --check
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: expect 'regex' per chapter in rig.sh, 66 in 14 core scenes; a core chapter without expect fails before VHS; a broken expect fails with scene, chapter, screen. vib chapter on bar 5. Found a paw bug: task-879. Extension scenes: task-880. Skill text for the owner: report part 1 A.
+<!-- SECTION:NOTES:END -->
