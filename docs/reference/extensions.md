@@ -523,6 +523,7 @@ The kind tells how its data is saved, and this is the job of the extension.
 | Field | Value |
 | --- | --- |
 | `title`, `letter` | the name of the kind, and its letter |
+| `can` | what its clips can do, for the commands that need it: a list of words such as `{ "fade", "notes" }`. A new word gets its message with `paw.clip_kinds.capabilities:put(word, "can be cut")`. See [What a command needs](lua-commands.md#what-a-command-needs) |
 | `gives` | the stream kind of what the clip plays: `midi` (default), `audio` or a stream kind of an extension |
 | `schema` | optional: the fields of the data, as the schema of a parameter gives them, by name. `paw.api.kinds_list` gives it, so a tool outside paw can read and change the data. A kind without a schema is read only for such a tool |
 | `version` | the version of the data, 1 if not given |
@@ -549,6 +550,8 @@ The functions of a kind must be fast, and each one stops after `paw.opt.clip_kin
 | `paw.clip_kinds.compile(clip)` | compiles the data again. One undo step |
 | `paw.clip_kinds.describe(clip)` | `Film clip · intro.mp4`, or `film (no extension here defines it)` |
 | `paw.clip_kinds.list()`, `spec(name)` | the kinds. `paw.kinds.remove("clip", name)` takes one away |
+| `paw.clip_kinds.can(kind, word)` | true when the clips of the kind can do `word` |
+| `paw.clip_kinds.refusal(word)` | the message for a clip that can't: `only audio clips fade` |
 
 #### The look of a clip
 

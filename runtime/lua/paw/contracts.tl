@@ -2674,9 +2674,13 @@ local record contracts
   --- and draws only text, so the arrange view can keep a row of such
   --- clips and draw it again only when a clip changes. `wave` says that
   --- the body of its clips shows sound as a waveform, for a frontend that
-  --- draws the body itself.
+  --- draws the body itself. `can` lists what its clips can do, by the
+  --- words of `paw.clip_kinds.capabilities` (`fade`, `stretch`, `notes`,
+  --- ...): a command that needs a clip that can (`needs = { clip = "fade" }`)
+  --- takes the clips of the kinds that list the word.
   record ClipKind<D> is Kind
     letter: string
+    can: {string}
     --- The stream kind that the clip plays into its lane (`midi` if not
     --- given): what `compile` gives.
     gives: string
@@ -2951,6 +2955,12 @@ local record contracts
     count: integer
     range: CommandRange
     line: string
+    --- The part and the clip that `opts.needs` asked for.
+    part: PartHandle
+    clip: ClipHandle
+    --- The clip that a caller gives to a command that needs a clip, in
+    --- place of the clip at the cursor.
+    clip_id: integer
   end
 
   --- What a command gives back to the one who runs it: its own data.
@@ -3030,9 +3040,24 @@ local record contracts
     --- The modes of `key`: "n" when not given, or a list such as
     --- `{ "n", "x" }`.
     mode: string | {string}
+    --- The views where `key` runs the command, or a list of them: every
+    --- view when not given.
+    view: string | {string}
     --- The text of `key` in the hints and the key list, when it is shorter
     --- than `desc`.
     hint: string
+    --- What the command needs before it runs. paw gives it in the context,
+    --- or says what is missing and does not run the command.
+    needs: CommandNeeds
+  end
+
+  --- What a command needs (`opts.needs`). `part = true` needs the part at
+  --- the cursor (`ctx.part`). `clip = true` needs the clip at the cursor,
+  --- or the clip of `ctx.clip_id` (`ctx.clip`), and `clip = "fade"` a
+  --- clip of a kind that can do `fade` (`paw.clip_kinds.can`).
+  record CommandNeeds
+    part: boolean
+    clip: boolean | string
   end
 
   --- `paw.command`: `paw.command(name, fn, opts)` defines a command, and

@@ -136,10 +136,7 @@ map("gm", "transport.metronome", { mode = nx, desc = "Toggle the metronome" })
 map("gM", "countin", { mode = nx, desc = "Count a bar in before recording, or not" })
 keymap.classic("gC", "countin", { mode = nx, desc = "Count a bar in before recording, or not" })
 -- `K` describes what is under the cursor in every view: paw/defaults/modal.lua.
-map("gI", "punch", { desc = "Punch in and out: record only between two points, or not" })
 map("gI", "punch selection", { mode = "x", desc = "Punch in and out over the selection" })
-map("ge", "device.editor", { desc = "Show or hide the plugin's window" })
-map(":", "cmdline", { mode = nx, desc = "Type a command" })
 map("?", "pick.keys", { mode = nx, desc = "Show key mappings" })
 map("u", "undo", { desc = "Undo", repeatable = false })
 map("<C-r>", "redo", { desc = "Redo", repeatable = false })
@@ -244,11 +241,9 @@ command(
   function(ctx) keymap.jump(-(ctx.count or 1)) end,
   { desc = "Forward again through the jumps", key = "<C-i>", hint = "Forward again" }
 )
-map("v", "visual", { mode = nx, desc = "Select a stretch of time" })
 map("V", "visual line", { mode = nx, desc = "Select whole rows" })
 map("<C-v>", "visual block", { mode = nx, desc = "Select a block" })
 map("o", keymap.visual_swap, { mode = "x", desc = "Go to the other end of the selection" })
-map("/", "search", { mode = nx, desc = "Find by name" })
 map("n", function(ctx) keymap.search_next(1, ctx.count) end, util.merge(far, { desc = "Next match" }))
 map("N", function(ctx) keymap.search_next(-1, ctx.count) end, util.merge(far, { desc = "Previous match" }))
 map("<Tab>", "view.next", { mode = nx, desc = "Focus the next view" })
@@ -321,7 +316,6 @@ map("<Del>", function() keymap.normal("x") end, { desc = "Delete what is under t
 map("<Del>", function() keymap.normal("d") end, { mode = "x", desc = "Delete the selection" })
 map("<C-z>", "undo", { mode = nx, desc = "Undo", repeatable = false })
 map("<C-y>", "redo", { mode = nx, desc = "Redo", repeatable = false })
-map("<C-s>", "write", { mode = nx, desc = "Save the project" })
 -- As in Vim: text that another program wrote on the terminal goes away.
 map("<C-l>", function() api.ui_repaint() end, { mode = nx, desc = "Draw the whole screen again", repeatable = false })
 map("zi", "zoom by=2", { mode = nx, desc = "Zoom in" })
@@ -345,13 +339,12 @@ end
 -- strips are a grid of rows.
 for _, name in ipairs({ "arrange", "mixer" }) do
   local function vmap(lhs, rhs, desc, opts) map(lhs, rhs, util.merge({ view = name, desc = desc }, opts)) end
-  vmap("o", "part.add", "Add a part below")
   vmap("O", "part.add above=true", "Add a part above")
-  vmap("grn", "part.rename", "Rename the part")
-  vmap("M", "part.mute", "Mute the part")
-  vmap("s", "part.solo", "Solo")
+  if name == "arrange" then
+    vmap("M", "part.mute", "Mute the part")
+    vmap("s", "part.solo", "Solo")
+  end
   vmap("r", "part.armed", "Arm for recording")
-  vmap("I", "part.input", "Choose the input")
   vmap("<A-i>", "part.monitor", "Hear the input without arming")
   vmap("<A-j>", "part.move by=1", "Move the part down")
   vmap("<A-k>", "part.move by=-1", "Move the part up")
@@ -401,7 +394,6 @@ amap("zz", function() paw.ui.views:get("arrange"):center() end, "Scroll the curs
 amap("zs", function() paw.ui.views:get("arrange"):place(false) end, "Scroll the cursor to the left")
 amap("ze", function() paw.ui.views:get("arrange"):place(true) end, "Scroll the cursor to the right")
 -- Groups of parts.
-map("<leader>tg", "part.group", { view = "arrange", mode = nx, desc = "Group the selected parts" })
 amap("<leader>tG", "part.ungroup", "Take the part out of its group; dissolve a group")
 -- Folds (paw/folds.tl): view state of this window, as Vim's. `zo` stays
 -- zoom out; `za` opens.
@@ -484,9 +476,6 @@ map(
 amap("]z", "scope.next", "The next scope beside this one: region, group, part", { motion = true, mode = "n" })
 amap("[z", "scope.prev", "The scope before this one, beside it", { motion = true, mode = "n" })
 -- VCAs, and the faders of a group moving together.
-map("<leader>tv", "vca.make", { view = "arrange", mode = nx, desc = "A new VCA over the selected parts" })
-map("<leader>ta", "vca.assign", { view = "arrange", mode = nx, desc = "Put the selected parts under a VCA" })
-map("<leader>tr", "vca.release", { view = "arrange", mode = nx, desc = "Take the selected parts out of their VCAs" })
 amap("<leader>tx", "vca.dissolve", "Take the VCA at the cursor away")
 amap("<leader>tl", "group.link", "Link the faders of the group's members")
 amap("<leader>ts", "send", "Send the part's sound to another as well")
@@ -1359,7 +1348,6 @@ command("notes.quantize", function(ctx)
   local n = paw.frontend.act.quantize_notes(clip.id, tonumber(ctx.args[1]) and tonumber(ctx.args[1]) / 100 or 1)
   paw.notify(string.format("%d note%s on the %g-beat grid", n, n == 1 and "" or "s", roll:grid_step()))
 end, { desc = "Quantize the piano roll's chosen notes, or all, to its grid: `notes.quantize [strength%]`" })
-pmap("E", "notes.list", "The clip's notes and controller moves as a list, to change in place")
 command("notes.list", function()
   local clip = roll:clip()
   if not clip then return paw.notify("open a clip in the piano roll first", "warn") end
@@ -1372,6 +1360,9 @@ command("notes.list", function()
   if not ok then return paw.notify(why, "warn") end
 end, {
   desc = "Show the piano roll's notes and controller moves as a list in its window, each cell changed in place (<CR>); <C-^> goes back",
+  key = "E",
+  view = "pianoroll",
+  hint = "The clip's notes and controller moves as a list, to change in place",
 })
 command("controls.line", function(ctx)
   local clip = roll:clip()

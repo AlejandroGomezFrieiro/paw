@@ -185,7 +185,31 @@ function M.unknown(name: string): string
     )
 end
 
+--- Give `c` what `needs` asks for: the part at the cursor, and the clip
+--- of `c.clip_id` or at the cursor, of a kind that can do `needs.clip`
+--- when it is a word. Gives the message that says what is missing, or nil.
+local function supply(needs: contracts.CommandNeeds, c: Context): string
+  if needs.part then
+    c.part = paw.cursor.part()
+    if not c.part then
+      return "no part selected"
+    end
+  end
+  if needs.clip then
+    c.clip = c.clip_id and paw.clip(c.clip_id) or paw.cursor.clip()
+    if not c.clip then
+      return "no clip under the cursor"
+    end
+    local word = needs.clip
+    if word is string and not paw.clip_kinds.can(c.clip.kind, word) then
+      return paw.clip_kinds.refusal(word)
+    end
+  end
+end
+
 --- Run a command. `args` is a table of arguments. `ctx` adds fields such as `count`.
+--- A command that needs what is not there (`opts.needs`) does not run,
+--- and the message says what is missing.
 function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   local spec = specs:get(name)
   if not spec and name is string then
@@ -218,6 +242,11 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   local refused = paw.limit.refused(spec.run as function)
   if refused then
     error(refused, 0)
+  end
+  local missing = spec.needs and supply(spec.needs, c)
+  if missing then
+    paw.notify(missing, "warn")
+    return nil
   end
   events.emit(command_pre, {name = name, command = command, args = c.args})
   running = running + 1

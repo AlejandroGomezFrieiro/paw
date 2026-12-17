@@ -163,7 +163,13 @@ command("write", function(ctx)
     )
   end
   saved_message(paw.project.write(path))
-end, { desc = "Save the project as a folder: `write song`", complete = { "projects" } })
+end, {
+  desc = "Save the project as a folder: `write song`",
+  key = "<C-s>",
+  mode = { "n", "x" },
+  hint = "Save the project",
+  complete = { "projects" },
+})
 command("wall", function()
   local path = api.project_get("path")
   if not path and paw.fx.interactive() then return paw.frontend.save_as() end
@@ -670,7 +676,7 @@ command("cmdline", function(ctx)
     api.undo_label(":" .. line:match("^%s*:?(.-)%s*$"))
     paw.commands.exec(line)
   end)
-end, { desc = "Type a command" })
+end, { desc = "Type a command", key = ":", mode = { "n", "x" } })
 
 --- The command line, a save and a quit run while the Lua heap is over its
 --- cap, in its reserve (`paw.limit.reserve`).

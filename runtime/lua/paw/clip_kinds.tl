@@ -51,6 +51,7 @@ local kinds = require("paw.kinds")
 local limit = require("paw.limit")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
+local consts = require("paw.types.consts")
 
 local record M
   --- A kind's data as this module keeps it: it gives it to the kind's
@@ -63,8 +64,33 @@ local record M
   kinds: registry.Registry<contracts.ClipKind<Data>>
   --- Their names, in the order they were defined.
   order: {string}
+  --- What the clips of a kind can do (`ClipKind.can`), by word: the
+  --- words of a message that refuses a clip of a kind that cannot
+  --- (`fade` gives "only audio clips fade"). An extension adds a word
+  --- with `capabilities:put(word, words)`.
+  capabilities: registry.Registry<string>
 end
 M.order = {}
+M.capabilities = registry.new("clip_capabilities", "what kinds of clip can do")
+for word, words in pairs(
+  {
+    fade = "fade",
+    stretch = "are stretched",
+    pitch = "are shifted: transpose a MIDI clip's notes",
+    formants = "are shifted",
+    warp = "have warp markers",
+    notes = "have notes to edit",
+    modifiers = "have modifiers",
+  } as {string: string}
+) do
+  M.capabilities:put(word, words)
+end
+
+--- What the built-in kinds can do: the kernel keeps their content.
+local CORE_CAN: {string: {string}} = {
+  audio = {"fade", "stretch", "pitch", "formants", "warp"},
+  midi = {"notes", "modifiers"},
+}
 
 local function builtin(kind: string): boolean
   return kinds.builtin("clip", kind)
@@ -358,6 +384,7 @@ local function define_builtin(name: string, spec: contracts.ClipKind<M.Data>): c
   spec.title = title
   spec.gives = gives
   spec.letter = spec.letter or name:sub(1, 1):upper()
+  spec.can = spec.can or CORE_CAN[name]
   kinds.put(M.kinds, name, spec)
   return spec
 end
@@ -445,6 +472,52 @@ end
 --- built-in kind with its look. `D` is the record of its data.
 function M.spec<D>(name: string): contracts.ClipKind<D>
   return M.kinds:get(name) as contracts.ClipKind<D>
+end
+
+--- True when the clips of the kind `kind` can do `word`: the kind lists
+--- it in `can`.
+function M.can(kind: string, word: string): boolean
+  local spec = M.kinds:get(kind)
+  for _, can in ipairs(spec and spec.can or {}) do
+    if can == word then
+      return true
+    end
+  end
+  return false
+end
+
+--- How a message names the clips of a kind: its title without "clip",
+--- in small letters unless it is a short form (`audio`, `MIDI`).
+local function noun(name: string): string
+  local spec = M.kinds:get(name)
+  local title = (spec and spec.title or name):gsub(" clip$", "")
+  if title:sub(2, 2):match("%l") then
+    return title:sub(1, 1):lower() .. title:sub(2)
+  end
+  return title
+end
+
+--- The message that refuses a clip of a kind that cannot do `word`:
+--- "only audio clips fade". It names each kind that can.
+function M.refusal(word: string): string
+  local names: {string} = {}
+  local seen: {string: boolean} = {}
+  local function add(name: string)
+    if not seen[name] and M.can(name, word) then
+      seen[name] = true
+      names[#names + 1] = noun(name)
+    end
+  end
+  for _, core in ipairs(consts.CLIPS) do
+    add(core.name)
+  end
+  for _, name in ipairs(M.order) do
+    add(name)
+  end
+  local kinds_text = #names == 0 and "no"
+    or #names == 1 and names[1]
+    or table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+  return string.format("only %s clips %s", kinds_text, M.capabilities:get(word) or ("can " .. word))
 end
 
 local function need(name: string): contracts.ClipKind<M.Data>

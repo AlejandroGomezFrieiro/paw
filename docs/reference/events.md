@@ -117,7 +117,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | --- | --- | --- | --- |
 | `address.changed` | `{ uris, revision, rendered }` | things with addresses changed | `paw.address.changed` |
 | `annotation.changed` | `{ namespace, document }` | annotations changed | `paw.annotation.changed` |
-| `command.keyed` | `{ name, keys, mode, desc }` | `paw.command` defined a command with `opts.key`. paw/keymap.tl maps its keys | `paw.command.keyed` |
+| `command.keyed` | `{ name, keys, mode, view, desc }` | `paw.command` defined a command with `opts.key`. paw/keymap.tl maps its keys | `paw.command.keyed` |
 | `complete.changed` | `{ shown }` | suggestions appeared or disappeared | `paw.complete.changed` |
 | `derived.changed` | `{ names }` | a slice of the work that paw derives from the project ended, and the values of these kinds of node changed | `require("paw.derived").changed` |
 | `diagnostic.changed` | `{ namespace, document, clip }` | the diagnostics of a document changed | `paw.diagnostic.changed` |

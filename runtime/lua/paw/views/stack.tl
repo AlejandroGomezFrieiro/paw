@@ -105,7 +105,7 @@ end
 --- The owner of the MIDI clip `id`, or nil and why.
 local function clip_owner(id: integer): Owner, string
   local c = api.clip_get(id)
-  if c.kind ~= "midi" then
+  if not paw.clip_kinds.can(c.kind, "modifiers") then
     return nil, "only MIDI clips have modifiers: " .. c.name .. " is a clip of " .. c.kind
   end
   return {kind = "clip", id = id, part = c.part}

@@ -1695,6 +1695,7 @@ local record contracts
 
   record ClipKind<D> is Kind
     letter: string
+    can: {string}
     gives: string
     insert: string
     version: integer
@@ -1864,6 +1865,9 @@ local record contracts
     count: integer
     range: CommandRange
     line: string
+    part: PartHandle
+    clip: ClipHandle
+    clip_id: integer
   end
 
   record CommandResult
@@ -1922,7 +1926,14 @@ local record contracts
     adjust: {AdjustParam}
     key: string | {string}
     mode: string | {string}
+    view: string | {string}
     hint: string
+    needs: CommandNeeds
+  end
+
+  record CommandNeeds
+    part: boolean
+    clip: boolean | string
   end
 
   record Command

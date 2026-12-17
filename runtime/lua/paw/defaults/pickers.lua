@@ -2,8 +2,6 @@
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
 local command = paw.command
-local common = require("paw.defaults.common")
-local need_part = common.need_part
 
 --
 -- `paw.pick` chooses from a list by typing a few letters of what is wanted.
@@ -68,8 +66,12 @@ do
   local add_by_name = paw.commands.get("device.add")
   command("device.add", function(ctx)
     if ctx.args[1] then return add_by_name.run(ctx) end
-    if need_part() then paw.pick("devices") end
-  end, { desc = add_by_name.desc .. "; with no name, choose in a picker", complete = add_by_name.complete })
+    paw.pick("devices")
+  end, {
+    desc = add_by_name.desc .. "; with no name, choose in a picker",
+    complete = add_by_name.complete,
+    needs = add_by_name.needs,
+  })
 end
 
 -- A plugin runs in a process of its own; when that stops, the session goes
