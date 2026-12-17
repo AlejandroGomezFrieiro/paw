@@ -1,9 +1,10 @@
 ---
 id: TASK-206.14
 title: 'Untangle U14: typed answers of the MCP tools'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T23:56:00Z'
+updated_date: '2026-12-17T02:07:00Z'
 labels:
   - agent:builder
   - untangle
@@ -40,3 +41,9 @@ Item 15 of U12 (H4 of area-crates.md): about 40 answers of mcp.lua are read in p
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: each answer of mcp.lua is a serde type (answer.rs); a missing required field is a tool error that names it. Five client-visible texts fixed (wrong values before). ADR 0201 accepted. Full suite 235/235, paw-mcp 34/34. mcp.lua stays Lua (U10 may port it).
+<!-- SECTION:NOTES:END -->
