@@ -4,7 +4,7 @@ title: Save a verified portable copy without changing the open song
 status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
-updated_date: '2026-12-17T07:46:00Z'
+updated_date: '2026-12-17T09:18:00Z'
 labels:
   - agent:builder
   - terminal-first
@@ -45,3 +45,9 @@ Offer :pack with a destination and a picker. Reuse the collection rules on a sep
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: :pack plans on a copy with the :collect rules (now Project::collect_*), writes a staged folder in a job, checks it through a confined reader and hashes, renames with no replace; Esc, full disk and failure leave nothing. Warning on :w/:wall for outside files. ADR 0208 accepted. Decided: no key for :pack for now (rare, Ex is enough); an existing empty folder stays refused (the rename never replaces). Full suite 236/236, paw-mcp 33/33.
+<!-- SECTION:NOTES:END -->
