@@ -26,7 +26,6 @@ pub(crate) type Wake = Arc<dyn Fn() + Send + Sync>;
 /// reads it and starts no process.
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
-#[cfg_attr(not(feature = "native"), expect(dead_code, reason = "no process starts in this build"))]
 #[schemars(rename = "SpawnOptions")]
 pub(crate) struct SpawnOpts {
     pub env: BTreeMap<String, String>,
