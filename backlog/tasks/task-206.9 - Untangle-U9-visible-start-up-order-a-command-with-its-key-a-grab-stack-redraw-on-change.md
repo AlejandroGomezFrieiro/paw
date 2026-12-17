@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T01:30:00Z'
+updated_date: '2026-12-17T02:45:00Z'
 labels:
   - agent:builder
   - untangle
@@ -49,4 +49,6 @@ Part U9 of the untangle run (wave 2). The decision log and the area lists are in
 
 <!-- SECTION:NOTES:BEGIN -->
 From U8 (206.8): after F8 and F3, also split layout.tl, ui.tl and scope.tl (area-runtime.md F12): their sections read each other's internals. Scope, Fold, Window and LayoutBuffer stay in contracts.tl until lower layers stop naming them.
+
+Checkpoint 1 reviewed: F8 (one grab stack per seat), F3 part (turn.tl steps, no late injections), F4 part (paw.command key/mode/hint, 49 commands; 1899 mappings identical before and after). ADRs 0202, 0203, 0204 accepted. Decided: paw.command keeps the hint option. Second round: F5, F10, F11, F12, F3 (K.startup list, defaults.lua order), F4 (keys of views, rest of keys.lua).
 <!-- SECTION:NOTES:END -->
