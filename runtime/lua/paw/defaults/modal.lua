@@ -11,7 +11,12 @@ local head_kind = require("paw.head_kind")
 command(
   "visual",
   function(ctx) keymap.visual_start(ctx.args[1] == "line" and "V" or ctx.args[1] == "block" and "b" or "v") end,
-  { desc = "Start or stop selecting: `visual`, `visual line`, `visual block`" }
+  {
+    desc = "Start or stop selecting: `visual`, `visual line`, `visual block`",
+    key = "v",
+    mode = { "n", "x" },
+    hint = "Select a stretch of time",
+  }
 )
 -- `normal` is an Ex command, with a range or without: paw/ex.tl.
 command("search", function(ctx)
@@ -22,7 +27,12 @@ command("search", function(ctx)
   end
   if ctx.args[1] then return go(table.concat(ctx.args, " ")) end
   paw.ui.input({ prompt = "/", history = "search" }, go)
-end, { desc = "Find a clip or part by name: `search chorus`; `n` and `N` go on to the next and previous" })
+end, {
+  desc = "Find a clip or part by name: `search chorus`; `n` and `N` go on to the next and previous",
+  key = "/",
+  mode = { "n", "x" },
+  hint = "Find by name",
+})
 command("registers", function()
   local lines = {}
   local names = {}

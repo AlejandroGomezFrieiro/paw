@@ -602,7 +602,7 @@ end
 --- Open a MIDI clip in the piano roll, alone: in the current window or
 --- beside it, as `paw.opt.roll_open` says (`paw.ui.edit`).
 function view:edit(clip: objects.Clip)
-  if clip.kind ~= "midi" then
+  if not paw.clip_kinds.can(clip.kind, "notes") then
     local article = clip.kind:match("^[aeiou]") and "an" or "a"
     return paw.notify(
       string.format("%s is %s %s clip: no editor for kind %s", clip.name, article, clip.kind, clip.kind), "warn"
@@ -620,7 +620,7 @@ function view:open_target(target: string): boolean, string
   if not clip then
     return false, "no clip `" .. tostring(target) .. "`"
   end
-  if clip.kind ~= "midi" then
+  if not paw.clip_kinds.can(clip.kind, "notes") then
     return false, "only MIDI clips open in the piano roll"
   end
   open(self, clip)

@@ -225,139 +225,157 @@ paw._kernel = K
 --- (paw/modifier_kinds.tl).
 function K.modifier_jobs(jobs, first) return paw.modifier_kinds.run_jobs(jobs, first) end
 
+--- The modules that paw starts, in order, after the kernel is ready. An
+--- entry is a module, or `{ module, as = "field" }` that also puts it at
+--- `paw.<field>`, or `{ name = ..., call = fn }`. `after` names the entries
+--- that must start first, with the reason in `why`: `start` stops paw with
+--- a message when the list breaks one.
+local STARTUP = {
+  { name = "theme", call = function() paw.ui.theme(require("paw.theme").groups) end },
+  { "paw.statusline", as = "statusline" },
+  { name = "status", call = function() paw.status = paw.statusline.status end, after = { "paw.statusline" } },
+  "paw.views.arrange",
+  "paw.views.status",
+  "paw.views.cmdline",
+  "paw.views.mixer",
+  "paw.views.devices",
+  "paw.views.inspector",
+  "paw.views.pianoroll",
+  "paw.views.eventlist",
+  "paw.views.help",
+  "paw.views.adjust",
+  "paw.views.effect_windows",
+  "paw.views.arrange_description",
+  "paw.views.pianoroll_description",
+  "paw.views.mixer_description",
+  {
+    "paw.roll_draw",
+    as = "roll_draw",
+    after = { "paw.views.pianoroll" },
+    why = "it draws on the piano roll as one of its layers, and names the roll's types",
+  },
+  "paw.views.arrange_mouse",
+  "paw.views.pianoroll_mouse",
+  "paw.views.panels_mouse",
+  { "paw.editor.lanes", as = "editor.lanes" },
+  "paw.editor.command",
+  "paw.views.pianoroll_lanes",
+  "paw.views.pianoroll_note",
+  "paw.views.pianoroll_takes",
+  "paw.views.pianoroll_stack",
+  "paw.views.pianoroll_singer",
+  "paw.editor.param_lane",
+  { "paw.editor.controls", as = "editor.controls" },
+  { "paw.editor.velocity", as = "editor.velocity" },
+  { "paw.editor.noteline", as = "editor.noteline" },
+  { "paw.editor.takes", as = "editor.takes" },
+  "paw.views.derived_lanes",
+  { "paw.address", as = "address" },
+  { "paw.diagnostic", as = "diagnostic" },
+  { "paw.annotation", as = "annotation" },
+  "paw.locators",
+  { "paw.lsp", as = "lsp" },
+  { "paw.step", as = "step" },
+  "paw.defaults",
+  { name = "layout.setup", call = function() paw.layout.setup() end, after = { "paw.defaults" } },
+  { "paw.curves", as = "curves" },
+  { "paw.plot", as = "plot" },
+  { "paw.views.curve", as = "curves.editor", after = { "paw.curves" } },
+  { "paw.complete", as = "complete" },
+  { name = "fx.setup", call = function() paw.fx.setup() end },
+  { name = "routes.setup", call = function() paw.routes.setup() end },
+  { "paw.media", as = "media" },
+  { "paw.bakes", as = "bakes" },
+  { "paw.external", as = "external" },
+  { "paw.render", as = "render" },
+  { "paw.freeze_block", as = "freeze_block" },
+  { "paw.freeze", as = "freeze" },
+  { "paw.bounce", as = "bounce" },
+  { "paw.scope", as = "scope" },
+  { name = "scope.source", call = function() paw.pick.sources:put("scopes", paw.scope.source) end },
+  { "paw.marks", as = "marks" },
+  { "paw.regions", as = "regions" },
+  "paw.ruler_builtin",
+  { "paw.chain", as = "chain" },
+  { "paw.nest", as = "nest" },
+  { name = "nest.source", call = function() paw.pick.sources:put("nests", paw.nest.source) end },
+  "paw.marks.keys",
+  {
+    "paw.workspace",
+    as = "workspace",
+    after = { "layout.setup" },
+    why = "a project's screen is back before the project's workspace opens",
+  },
+  { "paw.insert", as = "insert" },
+  {
+    "paw.views.devices_keys",
+    after = { "paw.insert" },
+    why = "the insert mode of the devices view reads the insert keys",
+  },
+  "paw.views.graph_keys",
+  "paw.template_kinds",
+  "paw.template_keys",
+  "paw.ripple_keys",
+  { "paw.textbuf", as = "textbuf" },
+  "paw.cmdwin",
+  "paw.logfile",
+  "paw.views.partlist",
+  { "paw.views.files", as = "files" },
+  { "paw.recent", as = "recent" },
+  { "paw.shada", as = "shada" },
+  { "paw.learn", as = "learn" },
+  { "paw.remote", as = "remote" },
+  { "paw.scene", as = "scene" },
+  { "paw.autosave", as = "autosave" },
+  { "paw.loading", as = "loading" },
+  { "paw.undofile", as = "undofile" },
+  { "paw.reconnect", as = "reconnect" },
+  { "paw.qf", as = "qf" },
+  "paw.views.qflist",
+  { "paw.ex", as = "ex" },
+  { "paw.export", as = "export" },
+  { "paw.query", as = "query" },
+  { "paw.grep", as = "grep" },
+  "paw.keymap.native",
+  { "paw.action", as = "action" },
+  "paw.structure",
+  { "paw.markdown", as = "markdown" },
+  { "paw.help", as = "help" },
+}
+
+--- Start the entries of `list` in order. Stops paw with a message when an
+--- entry starts before an entry that it names in `after`.
+local function start(list)
+  local started = {}
+  for _, entry in ipairs(list) do
+    if type(entry) == "string" then entry = { entry } end
+    local name = entry.name or entry[1]
+    for _, first in ipairs(entry.after or {}) do
+      if not started[first] then
+        error(
+          string.format("paw starts %s after %s (%s), but %s has not started", name, first, entry.why or "", first),
+          0
+        )
+      end
+    end
+    if entry.call then
+      entry.call()
+    else
+      local module = require(entry[1])
+      if entry.as then
+        local place, field = paw, entry.as
+        for head, rest in entry.as:gmatch("([^.]+)%.(.+)") do
+          place, field = place[head], rest
+        end
+        place[field] = module
+      end
+    end
+    started[name] = true
+  end
+end
+
 function K.startup()
-  paw.ui.theme(require("paw.theme").groups)
-  paw.statusline = require("paw.statusline")
-  paw.status = paw.statusline.status
-  for _, name in ipairs({
-    "arrange",
-    "status",
-    "cmdline",
-    "mixer",
-    "devices",
-    "inspector",
-    "pianoroll",
-    "eventlist",
-    "help",
-    "adjust",
-    "effect_windows",
-  }) do
-    require("paw.views." .. name)
-  end
-  require("paw.views.arrange_description")
-  require("paw.views.pianoroll_description")
-  require("paw.views.mixer_description")
-  -- Insert mode's drawing, which draws on the piano roll as one of its
-  -- layers (paw/roll_draw.tl). It names the roll's types, so the roll
-  -- cannot load it.
-  paw.roll_draw = require("paw.roll_draw")
-  -- What the pointer does in them: the window's gestures, in cells.
-  for _, name in ipairs({ "arrange_mouse", "pianoroll_mouse", "panels_mouse" }) do
-    require("paw.views." .. name)
-  end
-  paw.editor.lanes = require("paw.editor.lanes")
-  require("paw.editor.command")
-  require("paw.views.pianoroll_lanes")
-  require("paw.views.pianoroll_note")
-  require("paw.views.pianoroll_takes")
-  require("paw.views.pianoroll_stack")
-  require("paw.views.pianoroll_singer")
-  require("paw.editor.param_lane")
-  paw.editor.controls = require("paw.editor.controls")
-  paw.editor.velocity = require("paw.editor.velocity")
-  paw.editor.noteline = require("paw.editor.noteline")
-  paw.editor.takes = require("paw.editor.takes")
-  require("paw.views.derived_lanes")
-  paw.address = require("paw.address")
-  paw.diagnostic = require("paw.diagnostic")
-  paw.annotation = require("paw.annotation")
-  require("paw.locators")
-  paw.lsp = require("paw.lsp")
-  -- Step input from a MIDI controller, and the views that take it (paw/step.tl).
-  paw.step = require("paw.step")
-  require("paw.defaults")
-  paw.layout.setup()
-  paw.curves = require("paw.curves")
-  paw.plot = require("paw.plot")
-  paw.curves.editor = require("paw.views.curve")
-  paw.complete = require("paw.complete")
-  paw.fx.setup()
-  paw.routes.setup()
-  paw.media = require("paw.media")
-  paw.bakes = require("paw.bakes")
-  paw.external = require("paw.external")
-  -- Rendering: `paw.render(path, opts)` renders the project to a file, and
-  -- the module has the tags and the render that runs in the background
-  -- (paw/render.tl).
-  paw.render = require("paw.render")
-  -- Freezing parts and blocks of subprojects, and the scope of each
-  -- window: a part of the song.
-  paw.freeze_block = require("paw.freeze_block")
-  paw.freeze = require("paw.freeze")
-  -- Parts rendered into the project as a new audio part (paw/bounce.tl).
-  paw.bounce = require("paw.bounce")
-  paw.scope = require("paw.scope")
-  paw.pick.sources:put("scopes", paw.scope.source)
-  -- The marks of the song and the regions (paw/marks.tl, paw/regions.tl).
-  paw.marks = require("paw.marks")
-  paw.regions = require("paw.regions")
-  -- The rows and the marks that paw puts on the ruler (paw/ruler_builtin.tl).
-  require("paw.ruler_builtin")
-  -- The chain of a part's devices: splits, branches, linked racks (paw/chain.tl).
-  paw.chain = require("paw.chain")
-  -- Subprojects: parts with a timeline of their own (paw/nest.tl).
-  paw.nest = require("paw.nest")
-  paw.pick.sources:put("nests", paw.nest.source)
-  -- The keys and commands of the marks: they enter subprojects (paw/marks/keys.tl).
-  require("paw.marks.keys")
-  -- Workspaces: a named screen for each task (paw/workspace.tl). It
-  -- follows paw.layout.setup, so that a project's screen is back before
-  -- the project's workspace opens.
-  paw.workspace = require("paw.workspace")
-  -- Insert mode in the arrange view, and what its keys insert (paw/insert.tl).
-  paw.insert = require("paw.insert")
-  -- The keys of the devices view, with its insert mode, which reads the
-  -- insert keys of paw.insert.
-  require("paw.views.devices_keys")
-  -- The graph view of the routes, and its keys and commands.
-  require("paw.views.graph_keys")
-  -- The kinds part and rack, and the commands and keys of templates.
-  require("paw.template_kinds")
-  require("paw.template_keys")
-  require("paw.ripple_keys")
-  -- Listings edited as text (`:e paw://parts`), and the kinds built in.
-  paw.textbuf = require("paw.textbuf")
-  -- The command-line window: `q:`, `q/`, Ctrl-f in a prompt (paw/cmdwin.tl).
-  require("paw.cmdwin")
-  -- `:log`, `:log!`, `:log dump` and the option `loglevel` (paw/logfile.tl).
-  require("paw.logfile")
-  require("paw.views.partlist")
-  paw.files = require("paw.views.files")
-  paw.recent = require("paw.recent")
-  paw.shada = require("paw.shada")
-  paw.learn = require("paw.learn")
-  paw.remote = require("paw.remote")
-  -- What graphical frontends are sent of the views they show (paw/scene.tl).
-  paw.scene = require("paw.scene")
-  paw.autosave = require("paw.autosave")
-  paw.loading = require("paw.loading")
-  paw.undofile = require("paw.undofile")
-  paw.reconnect = require("paw.reconnect")
-  paw.qf = require("paw.qf")
-  require("paw.views.qflist")
-  paw.ex = require("paw.ex")
-  -- `:export`: the plan of the files, the queue and the message at the end
-  -- (paw/export.tl).
-  paw.export = require("paw.export")
-  -- Searching the project: queries over its tree, and its text.
-  paw.query = require("paw.query")
-  paw.grep = require("paw.grep")
-  require("paw.keymap.native")
-  paw.action = require("paw.action")
-  require("paw.structure")
-  -- The manual inside the program (`:help`).
-  paw.markdown = require("paw.markdown")
-  paw.help = require("paw.help")
+  start(STARTUP)
   paw.ui.start_ticker()
 
   paw.luadev = require("paw.luadev")

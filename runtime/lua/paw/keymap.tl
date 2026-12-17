@@ -886,6 +886,12 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
       object = object,
       action = opts.action,
     }
+    local before = made_by_paw[key]
+    if
+      not forced_origin and origin == "default" and not ext and before and before.origin == "default" and not before.ext
+    then
+      error(string.format("paw maps %s twice in mode %s of %s: one map of each key", lhs, mode, scope), 3)
+    end
     if origin ~= "user" then
       made_by_paw[key] = map
     end
@@ -2834,8 +2840,17 @@ end
 turn.on("kernel commands", function() M.take_done() end)
 
 local function map_keyed(keyed: commands_registry.Keyed)
-  for _, lhs in ipairs(keyed.keys) do
-    M.set(lhs, keyed.name, {mode = keyed.mode as Mode | {Mode}, desc = keyed.desc})
+  local view = keyed.view
+  local views: {string} = {}
+  if view is string then
+    views = {view}
+  elseif view then
+    views = view
+  end
+  for i = 1, math.max(#views, 1) do
+    for _, lhs in ipairs(keyed.keys) do
+      M.set(lhs, keyed.name, {mode = keyed.mode as Mode | {Mode}, view = views[i], desc = keyed.desc})
+    end
   end
 end
 events.on(commands_registry.keyed, map_keyed)

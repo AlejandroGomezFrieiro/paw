@@ -14,6 +14,7 @@ local record Keyed
   name: string
   keys: {string}
   mode: string | {string}
+  view: string | {string}
   desc: string
 end
 local record Spec
@@ -32,6 +33,7 @@ local record Spec
   previews: boolean
   adjust: {contracts.AdjustParam}
   keyed: Keyed
+  needs: contracts.CommandNeeds
 end
 local record Entry
   text: string

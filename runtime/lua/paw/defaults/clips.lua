@@ -7,11 +7,10 @@ local cursor = paw.cursor
 local timegrid = paw.timegrid
 local keymap, edit = paw.keymap, paw.edit
 local common = require("paw.defaults.common")
-local need_part, need_clip, plain_folder = common.need_part, common.need_clip, common.plain_folder
+local need_clip, plain_folder = common.need_clip, common.plain_folder
 
 command("clip.add", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   if ctx.args[1] ~= nil then
     error("clip.add puts a clip at the cursor and takes length= and name=: `clip.add length=8`", 0)
   end
@@ -23,10 +22,12 @@ command("clip.add", function(ctx)
   local own = paw.part_kinds.clip_kind(part.id)
   if own then return paw.clip_kinds.add(part, own, opts) end
   return part:add_clip(opts)
-end, { desc = "Add an empty clip at the cursor: a MIDI clip, or the clip kind of the part's kind" })
+end, {
+  needs = { part = true },
+  desc = "Add an empty clip at the cursor: a MIDI clip, or the clip kind of the part's kind",
+})
 command("clip.import", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local file = ctx.args[1]
   if not file then return paw.notify("usage: clip.import <file.wav>", "warn") end
   if paw.midifile.is_midi_file(file) then
@@ -35,6 +36,7 @@ command("clip.import", function(ctx)
   end
   return part:add_clip({ start = cursor.beat, file = tostring(file) })
 end, {
+  needs = { part = true },
   desc = "Add an audio or MIDI file at the cursor: `clip.import take.wav`, `clip.import riff.mid`",
   complete = { "audio_files" },
 })
@@ -388,30 +390,31 @@ command("clip.remove", function()
   if clip then clip:remove() end
 end, { desc = "Remove the clip under the cursor" })
 command("clip.duplicate", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
+  local clip = ctx.clip
   -- A count makes that many copies, one after the other: `4&`.
   local copy = clip
   for _ = 1, math.max(1, ctx.count or 1) do
     copy = copy:duplicate()
   end
   cursor.set_beat(copy.start)
-end, { desc = "Repeat the clip right after itself, as many times as the count" })
-command("clip.link", function()
-  local clip = need_clip()
-  if not clip then return end
+end, { needs = { clip = true }, desc = "Repeat the clip right after itself, as many times as the count" })
+command("clip.link", function(ctx)
+  local clip = ctx.clip
   local copy = paw.clip(api.clip_link(clip.id)):get()
   cursor.set_beat(copy.start)
   paw.notify(string.format("linked copy of %s: %s, %d clips", copy.name, copy.link, copy.link_count))
-end, { desc = "Put a linked copy after the clip: the clips of a link share their notes" })
-command("clip.unlink", function()
-  local clip = need_clip()
-  if not clip then return end
-  local link = clip:get().link
-  if not link then return paw.notify("the clip is not linked", "warn") end
-  api.clip_unlink(clip.id)
-  paw.notify(string.format("unlinked %s from %s", clip.name, link))
-end, { desc = "Take the clip out of its link: it keeps its notes, and edits of it stay its own" })
+end, { needs = { clip = true }, desc = "Put a linked copy after the clip: the clips of a link share their notes" })
+command(
+  "clip.unlink",
+  function(ctx)
+    local clip = ctx.clip
+    local link = clip:get().link
+    if not link then return paw.notify("the clip is not linked", "warn") end
+    api.clip_unlink(clip.id)
+    paw.notify(string.format("unlinked %s from %s", clip.name, link))
+  end,
+  { needs = { clip = true }, desc = "Take the clip out of its link: it keeps its notes, and edits of it stay its own" }
+)
 -- The modifier stack of a MIDI clip (paw/modifiers.tl). Each command
 -- below changes the stack as one list in one `clip_set`: one undo step.
 
@@ -420,7 +423,9 @@ end, { desc = "Take the clip out of its link: it keeps its notes, and edits of i
 local function stacked_clip()
   local clip = need_clip()
   if not clip then return nil end
-  if clip.kind ~= "midi" then return paw.notify("only MIDI clips have modifiers", "warn") end
+  if not paw.clip_kinds.can(clip.kind, "modifiers") then
+    return paw.notify(paw.clip_kinds.refusal("modifiers"), "warn")
+  end
   return clip, paw.modifiers.copy(clip.modifiers)
 end
 
@@ -619,24 +624,30 @@ command("clip.mute", function()
   local clip = need_clip()
   if clip then clip.muted = not clip.muted end
 end, { desc = "Mute or unmute the clip" })
-command("clip.move", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
-  -- The whole clip moves by lines and keeps its offset from the grid.
-  local start = timegrid.tick(clip.start)
-  local by = paw.motion.relative(start, (tonumber(ctx.args.by) or 1) * (ctx.count or 1)) - start
-  clip.start = timegrid.beat(start + by)
-  cursor.set_tick(math.max(0, cursor.tick + by))
-end, { desc = "Move the clip by grid steps, keeping its offset from the grid: `clip.move by=-1`" })
-command("clip.resize", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
-  -- One edge: the end goes to the grid's lines, as `h` and `l` go.
-  local n = (tonumber(ctx.args.by) or 1) * (ctx.count or 1)
-  local start = timegrid.tick(clip.start)
-  local finish = paw.motion.edge(start + timegrid.tick(clip.length), n > 0 and 1 or -1, math.abs(n))
-  if finish > start then clip.length = timegrid.beat(finish - start) end
-end, { desc = "Move the clip's end to the next grid line or the one before: `clip.resize by=-1`" })
+command(
+  "clip.move",
+  function(ctx)
+    local clip = ctx.clip
+    -- The whole clip moves by lines and keeps its offset from the grid.
+    local start = timegrid.tick(clip.start)
+    local by = paw.motion.relative(start, (tonumber(ctx.args.by) or 1) * (ctx.count or 1)) - start
+    clip.start = timegrid.beat(start + by)
+    cursor.set_tick(math.max(0, cursor.tick + by))
+  end,
+  { needs = { clip = true }, desc = "Move the clip by grid steps, keeping its offset from the grid: `clip.move by=-1`" }
+)
+command(
+  "clip.resize",
+  function(ctx)
+    local clip = ctx.clip
+    -- One edge: the end goes to the grid's lines, as `h` and `l` go.
+    local n = (tonumber(ctx.args.by) or 1) * (ctx.count or 1)
+    local start = timegrid.tick(clip.start)
+    local finish = paw.motion.edge(start + timegrid.tick(clip.length), n > 0 and 1 or -1, math.abs(n))
+    if finish > start then clip.length = timegrid.beat(finish - start) end
+  end,
+  { needs = { clip = true }, desc = "Move the clip's end to the next grid line or the one before: `clip.resize by=-1`" }
+)
 command("clip.split", function()
   -- The clips of the set are split together.
   if paw.frontend.act.split_clips() then return end
@@ -750,9 +761,8 @@ local function clips_over(clip)
   return found, from, to
 end
 
-command("clip.join", function()
-  local clip = need_clip()
-  if not clip then return end
+command("clip.join", function(ctx)
+  local clip = ctx.clip
   local part = clip:part().id
   -- Clips over each other first, as `:j` joins them; else the next one.
   local over, from, to = clips_over(clip)
@@ -766,10 +776,12 @@ command("clip.join", function()
   end
   if not next_clip then return paw.notify("no clip after this one, or over it, to join it with", "warn") end
   edit.arrange.join(part, clip.start, next_clip.start + next_clip.length)
-end, { desc = "Join the clip with the clips over it (a take over it), or else with the next one on the part" })
+end, {
+  needs = { clip = true },
+  desc = "Join the clip with the clips over it (a take over it), or else with the next one on the part",
+})
 command("clip.rename", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
+  local clip = ctx.clip
   if ctx.args[1] then
     clip.name = tostring(ctx.args[1])
   else
@@ -777,7 +789,7 @@ command("clip.rename", function(ctx)
       if name ~= "" then clip.name = name end
     end)
   end
-end, { desc = "Rename the clip" })
+end, { needs = { clip = true }, desc = "Rename the clip" })
 command("clip.transpose", function(ctx)
   local clip, row = need_clip(), cursor.row()
   if not clip then return end
@@ -787,11 +799,12 @@ command("clip.transpose", function(ctx)
     (ctx.args.by or tonumber(ctx.args[1]) or 1) * (ctx.count or 1)
   )
 end, { desc = "Move the clip's notes by semitones: `clip.transpose 12`, `clip.transpose by=-1`" })
-command("clip.insert", function()
-  local part = need_part()
-  if not part then return end
+command("clip.insert", function(ctx)
+  local part = ctx.part
   local clip = cursor.clip()
-  if clip and clip.kind ~= "midi" then return paw.notify("notes cannot be entered in an audio clip", "warn") end
+  if clip and not paw.clip_kinds.can(clip.kind, "notes") then
+    return paw.notify("notes cannot be entered in an audio clip", "warn")
+  end
   clip = clip or part:add_clip({ start = cursor.beat, length = paw.opt.clip_length })
   local at = cursor.beat - clip.start
   local ok, why = paw.editor.open(clip)
@@ -799,7 +812,7 @@ command("clip.insert", function()
   local step = paw.editor.step()
   paw.editor.view("midi"):set(nil, math.floor(at / step + 1e-9) * step)
   keymap.set_mode("i")
-end, { desc = "Enter notes at the cursor from the keyboard, in a new clip if there is none" })
+end, { needs = { part = true }, desc = "Enter notes at the cursor from the keyboard, in a new clip if there is none" })
 --- How the message of a fade names its curve.
 local function curve_words(curve) return string.format("with the curve %g", curve) end
 --- The parameter of `:adjust` that shapes a fade: + and - in the panel of `<leader>.` change it first.
@@ -808,9 +821,7 @@ local CURVE = { name = "curve", min = -1, max = 1, step = 0.25, default = 0 }
 local CROSSFADE_CURVE = -1
 
 command("clip.fade", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
-  if clip.kind ~= "audio" then return paw.notify("only audio clips fade", "warn") end
+  local clip = ctx.clip
   local fade_in, fade_out = tonumber(ctx.args["in"]), tonumber(ctx.args.out)
   local curve = tonumber(ctx.args.curve or ctx.args[3])
   if ctx.args[1] then
@@ -840,6 +851,7 @@ command("clip.fade", function(ctx)
     string.format("%s fades in over %g beats and out over %g, %s", clip.name, clip.fade_in, clip.fade_out, curves)
   )
 end, {
+  needs = { clip = "fade" },
   desc = "Fade an audio clip in and out, in beats, with a curve from -1 to 1: `clip.fade in=1 out=2 curve=0.5`, `clip.fade 0.5`, `clip.fade 0`; alone, it asks",
   adjust = {
     { name = "in", min = 0, step = 0.25 },
@@ -850,9 +862,7 @@ end, {
 command("clip.fade.cursor", function(ctx)
   local which = tostring(ctx.args.side or ctx.args[1] or "")
   if which ~= "in" and which ~= "out" then return paw.notify("usage: clip.fade.cursor in|out", "warn") end
-  local clip = need_clip()
-  if not clip then return end
-  if clip.kind ~= "audio" then return paw.notify("only audio clips fade", "warn") end
+  local clip = ctx.clip
   -- A count is the length in beats; else the fade reaches the cursor.
   local beats = tonumber(ctx.args.beats) or ctx.count
   if not beats then beats = which == "in" and cursor.beat - clip.start or clip.start + clip.length - cursor.beat end
@@ -874,20 +884,20 @@ command("clip.fade.cursor", function(ctx)
     )
   )
 end, {
+  needs = { clip = "fade" },
   desc = "Fade the audio clip in from its start to the cursor (`in`), or out from the cursor to its end (`out`); a count gives the beats, `curve=` the shape from -1 to 1",
   label = "Fade the clip",
   adjust = { CURVE, { name = "beats", min = 0, step = 0.25 } },
 })
 command("clip.crossfade", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
+  local clip = ctx.clip
   local finish, next_clip = clip.start + clip.length, nil
   for _, other in ipairs(clip:part():clips()) do
     if other.id ~= clip.id and other.start > clip.start and (not next_clip or other.start < next_clip.start) then
       next_clip = other
     end
   end
-  if not next_clip or clip.kind ~= "audio" or next_clip.kind ~= "audio" then
+  if not next_clip or not paw.clip_kinds.can(clip.kind, "fade") or not paw.clip_kinds.can(next_clip.kind, "fade") then
     return paw.notify("a crossfade needs an audio clip here and another after it", "warn")
   end
   -- Let this clip run on under the start of the next for as long as its
@@ -908,6 +918,7 @@ command("clip.crossfade", function(ctx)
     string.format("%s fades into %s over %g beats, %s", clip.name, next_clip.name, overlap, curve_words(curve))
   )
 end, {
+  needs = { clip = true },
   desc = "Fade this audio clip into the next one over some beats, with a curve from -1 to 1: `clip.crossfade 1 curve=-1`",
   label = "Crossfade the clips",
   adjust = {
@@ -922,9 +933,7 @@ local function stretch_run(f, ...)
   return ok
 end
 command("clip.stretch", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
-  if clip.kind ~= "audio" then return paw.notify("only audio clips are stretched", "warn") end
+  local clip = ctx.clip
   local word, to = ctx.args[1], tonumber(ctx.args.to)
   local ok
   if to then
@@ -945,32 +954,29 @@ command("clip.stretch", function(ctx)
   end
   if ok then paw.notify(string.format("%s plays ×%g as long as its file", clip.name, clip.stretch)) end
 end, {
+  needs = { clip = "stretch" },
   desc = "Stretch an audio clip, keeping its pitch: `clip.stretch 1.5` (times as long), `clip.stretch to=8` (beats), `clip.stretch selection`, `clip.stretch loop`, `clip.stretch reset`",
 })
 command("clip.pitch", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
-  if clip.kind ~= "audio" then
-    return paw.notify("only audio clips are shifted: transpose a MIDI clip's notes", "warn")
-  end
+  local clip = ctx.clip
   local semitones = tonumber(ctx.args[1])
   if not semitones then
-    return paw.ui.input(
-      { prompt = string.format("Shift %s by semitones (now %+g): ", clip.name, clip.pitch), label = "Shift the pitch" },
-      function(text)
-        if tonumber(text) then paw.commands.run("clip.pitch", { tonumber(text) }) end
-      end
-    )
+    return paw.ui.input({
+      prompt = string.format("Shift %s by semitones (now %+g): ", clip.name, clip.pitch),
+      label = "Shift the pitch",
+    }, function(text)
+      if tonumber(text) then paw.commands.run("clip.pitch", { tonumber(text) }) end
+    end)
   end
   if stretch_run(paw.stretch.pitch, clip.id, semitones) then
     paw.notify(string.format("%s plays %+g semitones from its file", clip.name, semitones))
   end
 end, {
+  needs = { clip = "pitch" },
   desc = "Shift an audio clip's pitch by semitones, keeping its length: `clip.pitch 3`, `clip.pitch -0.5`, `clip.pitch 0`",
 })
 command("clip.tempo", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
+  local clip = ctx.clip
   local word = ctx.args[1]
   if word == "off" then
     stretch_run(paw.stretch.follow, clip.id, false)
@@ -980,15 +986,16 @@ command("clip.tempo", function(ctx)
     paw.notify(string.format("%s follows the tempo; its sound is at %g BPM", clip.name, clip.source_tempo))
   end
 end, {
+  needs = { clip = true },
   desc = "Make an audio clip keep its beats when the tempo changes, stretched to fit: `clip.tempo 120` (its sound's tempo), `clip.tempo` (as it plays now), `clip.tempo off`",
 })
 command("clip.stretch_mode", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
+  local clip = ctx.clip
   local mode = ctx.args[1]
   if mode then stretch_run(function() clip.stretch_mode = mode end) end
   paw.notify(clip.name .. " is stretched as " .. tostring(clip.stretch_mode))
 end, {
+  needs = { clip = true },
   desc = "How an audio clip is stretched: `clip.stretch_mode tonal` (held notes), `percussive` (drums, speech), `auto`",
   complete = { "auto", "tonal", "percussive" },
 })
@@ -1024,9 +1031,7 @@ local function warp_onsets(clip, ctx)
   paw.notify(string.format("%d warp markers at the hits of %s (sensitivity %g)", count, clip.name, sensitivity))
 end
 command("clip.warp", function(ctx)
-  local clip = ctx.clip_id and paw.clip(ctx.clip_id) or need_clip()
-  if not clip then return end
-  if clip.kind ~= "audio" then return paw.notify("only audio clips have warp markers", "warn") end
+  local clip = ctx.clip
   local word, beat = ctx.args[1] or (ctx.args.sensitivity and "onsets") or "add", cursor.beat
   if word == "onsets" then return warp_onsets(clip, ctx) end
   paw.commands.not_adjustable()
@@ -1056,26 +1061,25 @@ command("clip.warp", function(ctx)
     paw.notify("clip.warp add, remove, move, snap, onsets or clear", "warn")
   end
 end, {
+  needs = { clip = "warp" },
   desc = "Warp markers: `clip.warp` pins the sound at the cursor; `clip.warp move` pulls the nearest marker to the cursor (`move 2`: marker 2, `move 2 8.5`: to beat 8.5); `clip.warp remove`, `snap` (all onto the grid), `clear`; `clip.warp onsets 0.7` puts a marker at each hit of the clip (sensitivity 0 to 1, 0.5 if left out)",
   complete = { "add", "remove", "move", "snap", "onsets", "clear" },
   adjust = { { name = "sensitivity", min = 0, max = 1, step = 0.1, default = 0.5 } },
 })
 command("clip.formants", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
-  if clip.kind ~= "audio" then return paw.notify("only audio clips are shifted", "warn") end
+  local clip = ctx.clip
   local word = ctx.args[1]
   local on = word == "on" or (word ~= "off" and not clip.formants)
   if stretch_run(function() clip.formants = on end) then
     paw.notify(clip.name .. (on and " keeps its formants when shifted" or " shifts its formants with its pitch"))
   end
 end, {
+  needs = { clip = "formants" },
   desc = "Keep an audio clip's formants when its pitch is shifted, so that a voice keeps its size: `clip.formants on`, `off`, or turn it over",
   complete = { "on", "off" },
 })
 command("clip.repeat", function(ctx)
-  local clip = need_clip()
-  if not clip then return end
+  local clip = ctx.clip
   local word = ctx.args[1]
   if word == "off" or (word == nil and clip.loop) then
     stretch_run(paw.stretch.loop, clip.id, false)
@@ -1085,11 +1089,11 @@ command("clip.repeat", function(ctx)
     paw.notify(string.format("%s repeats every %g beats: drag its end out to repeat it", clip.name, clip.loop_length))
   end
 end, {
+  needs = { clip = true },
   desc = "Make a clip repeat its notes or sound when you make it longer. `clip.repeat` turns it on or off, `clip.repeat 4` repeats the first 4 beats, `clip.repeat off` turns it off. It is not the playback loop (`transport.loop`)",
 })
-command("clip.edit", function()
-  local clip = need_clip()
-  if not clip then return end
+command("clip.edit", function(ctx)
+  local clip = ctx.clip
   -- A subproject's clip: the window enters the subproject, as `znn` does.
   local nest = paw.scope.of_clip(clip.id)
   if nest then
@@ -1105,5 +1109,6 @@ command("clip.edit", function()
   local ok, why = paw.editor.open(clip)
   if not ok then paw.notify(why, "warn") end
 end, {
+  needs = { clip = true },
   desc = "Open the clip in its default editor (`:editor`), or one an extension has for it; a subproject's clip enters the subproject",
 })

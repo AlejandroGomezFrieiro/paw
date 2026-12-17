@@ -194,7 +194,7 @@ function view:open_target(target: string): boolean, string
   if not clip then
     return false, "no clip `" .. tostring(target) .. "`"
   end
-  if clip.kind ~= "midi" then
+  if not paw.clip_kinds.can(clip.kind, "notes") then
     return false, "only MIDI clips open in the event list"
   end
   open(self, clip)

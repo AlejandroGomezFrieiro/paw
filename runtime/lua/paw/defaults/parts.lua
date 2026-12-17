@@ -55,6 +55,9 @@ command("part.add", function(ctx)
   return part
 end, {
   desc = "Add a part below the cursor, or above it: `part.add Bass device=synth`, `part.add above=true`; a kind an extension defines: `part.add vocal`",
+  key = "o",
+  view = { "arrange", "mixer" },
+  hint = "Add a part below",
   complete = function()
     local out = {}
     for _, spec in ipairs(paw.part_kinds.list()) do
@@ -78,8 +81,7 @@ end, {
   desc = "Add a part of a kind chosen from a list: an ordinary one, or one an extension defines (a vocal part, a drum part)",
 })
 command("part.kind", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local name = ctx.args[1] and tostring(ctx.args[1])
   local was = paw.part_kinds.of(part.id)
   if not name then
@@ -95,6 +97,7 @@ command("part.kind", function(ctx)
     part.name .. " is a " .. paw.part_kinds.kinds:get(name).title:lower() .. (was and " (was " .. was .. ")" or "")
   )
 end, {
+  needs = { part = true },
   desc = "Change the kind of the part, keeping its clips, lanes and devices: `part.kind vocal`; `part.kind` alone makes it an ordinary part",
   complete = function()
     local out = {}
@@ -117,8 +120,7 @@ command("part.remove", function(ctx)
   if #list > 0 then cursor.set_part(list[math.min(index, #list)]) end
 end, { desc = "Remove the part" })
 command("part.rename", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   if ctx.args[1] then
     part.name = tostring(ctx.args[1])
   else
@@ -126,12 +128,11 @@ command("part.rename", function(ctx)
       if name ~= "" then part.name = name end
     end)
   end
-end, { desc = "Rename the part" })
+end, { needs = { part = true }, desc = "Rename the part", key = "grn", view = { "arrange", "mixer" } })
 -- The theme's part colours by name, for `part.color`.
 local colour_names = require("paw.theme").hue_names
 command("part.color", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local want = ctx.args[1] and tostring(ctx.args[1]):lower()
   if not want then
     return paw.notify("part.color takes " .. table.concat(colour_names, ", ") .. ", a colour as #rrggbb, or none")
@@ -148,6 +149,7 @@ command("part.color", function(ctx)
     paw.notify("no colour `" .. want .. "`: use " .. table.concat(colour_names, ", ") .. ", #rrggbb, or none", "warn")
   end
 end, {
+  needs = { part = true },
   desc = "Give the part a colour: `part.color teal`, `part.color #ff8800`, `part.color none`",
   complete = function()
     local words = { "none" }
@@ -196,8 +198,7 @@ local function pick_target(part, title, with_master, on_choose)
 end
 
 command("part.output", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local function set(target)
     local ok, err = pcall(paw.frontend.act.set_output, part.id, target)
     if not ok then return paw.notify(messages.reason(err), "warn") end
@@ -209,6 +210,7 @@ command("part.output", function(ctx)
   if not target then return paw.notify("no part `" .. name .. "`", "warn") end
   set(target)
 end, {
+  needs = { part = true },
   desc = "Play the part into another: `part.output Drum bus`, `part.output master`; alone, choose from a list",
   raw = true,
   complete = "parts",
@@ -296,8 +298,7 @@ end, {
 })
 
 command("send.remove", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local sends = part:get().sends
   local name = ctx.args[1]
   for index, send in ipairs(sends) do
@@ -309,6 +310,7 @@ command("send.remove", function(ctx)
   end
   paw.notify(#sends == 0 and "the part has no sends" or "no send to `" .. tostring(name) .. "`", "warn")
 end, {
+  needs = { part = true },
   desc = "Take a send away: `send.remove Reverb`; alone, the first",
   complete = function()
     local part, out = cursor.part(), {}
@@ -346,7 +348,14 @@ command("part.group", function(ctx)
   end
   if name then return make(name) end
   paw.ui.input({ prompt = "Group name: ", text = "Group" }, make)
-end, { desc = "Put the selected parts (or the cursor part) in a new group: `part.group Strings`", raw = true })
+end, {
+  desc = "Put the selected parts (or the cursor part) in a new group: `part.group Strings`",
+  key = "<leader>tg",
+  mode = { "n", "x" },
+  view = "arrange",
+  hint = "Group the selected parts",
+  raw = true,
+})
 
 --- Where the parts of folder `id` play: the part above it with a strip, or
 --- the master.
@@ -404,9 +413,8 @@ command(
   { desc = "Give the folder of the cursor a bus at 0 dB: it becomes a group whose fader and devices act on its parts" }
 )
 
-command("part.ungroup", function()
-  local part = need_part()
-  if not part then return end
+command("part.ungroup", function(ctx)
+  local part = ctx.part
   if paw.groups.is_group(part.id) then
     paw.groups.dissolve(part.id)
     return paw.notify("the group is dissolved; its parts stay")
@@ -414,7 +422,7 @@ command("part.ungroup", function()
   for _, id in ipairs(chosen_parts()) do
     paw.groups.remove(id)
   end
-end, { desc = "Take the part out of its group; on a group, dissolve it" })
+end, { needs = { part = true }, desc = "Take the part out of its group; on a group, dissolve it" })
 
 command("part.into", function(ctx)
   local parts = chosen_parts()
@@ -526,9 +534,8 @@ command("fold.openall", function()
   paw.notify("opened every fold of this window")
 end, { desc = "Open every group and every fold of this window" })
 
-command("group.link", function()
-  local part = need_part()
-  if not part then return end
+command("group.link", function(ctx)
+  local part = ctx.part
   local group = paw.groups.is_group(part.id) and part.id or paw.groups.of(part.id)
   if not group then return paw.notify("not in a group", "warn") end
   paw.groups.link(group)
@@ -539,7 +546,10 @@ command("group.link", function()
       paw.groups.linked(group) and "are linked: moving one member's fader moves the others" or "are free again"
     )
   )
-end, { desc = "Link the faders of the group's members, or let them go: moving one moves the others by as many dB" })
+end, {
+  needs = { part = true },
+  desc = "Link the faders of the group's members, or let them go: moving one moves the others by as many dB",
+})
 
 -- VCAs: faders over parts that do not route them (see paw.vca).
 
@@ -593,7 +603,14 @@ command("vca.make", function(ctx)
   end
   if ctx.args[1] and ctx.args[1] ~= "" then return make(ctx.args[1]) end
   paw.ui.input({ prompt = "VCA name: ", text = "VCA" }, make)
-end, { desc = "A new VCA over the selected parts (or the cursor part): `vca.make Drums`", raw = true })
+end, {
+  desc = "A new VCA over the selected parts (or the cursor part): `vca.make Drums`",
+  key = "<leader>tv",
+  mode = { "n", "x" },
+  view = "arrange",
+  hint = "A new VCA over the selected parts",
+  raw = true,
+})
 
 command("vca.assign", function(ctx)
   local parts = chosen_parts()
@@ -606,6 +623,10 @@ command("vca.assign", function(ctx)
   end)
 end, {
   desc = "Put the selected parts under a VCA: `vca.assign Drums`; alone, choose it from a list",
+  key = "<leader>ta",
+  mode = { "n", "x" },
+  view = "arrange",
+  hint = "Put the selected parts under a VCA",
   raw = true,
   complete = vca_names,
 })
@@ -626,17 +647,20 @@ command("vca.release", function(ctx)
   end)
 end, {
   desc = "Take the selected parts out of a VCA (`vca.release Drums`), or out of all of them",
+  key = "<leader>tr",
+  mode = { "n", "x" },
+  view = "arrange",
+  hint = "Take the selected parts out of their VCAs",
   raw = true,
   complete = vca_names,
 })
 
-command("vca.dissolve", function()
-  local part = need_part()
-  if not part then return end
+command("vca.dissolve", function(ctx)
+  local part = ctx.part
   if not paw.vca.is_vca(part.id) then return paw.notify("not a VCA", "warn") end
   paw.vca.dissolve(part.id)
   paw.notify("the VCA is gone; its parts stay, at their own faders")
-end, { desc = "Take the VCA at the cursor away; its parts stay" })
+end, { needs = { part = true }, desc = "Take the VCA at the cursor away; its parts stay" })
 
 command("part.duplicate", function()
   local part = need_part()
@@ -676,8 +700,7 @@ for _, flag in ipairs({ "mute", "solo", "armed", "monitor" }) do
 end
 
 command("lane.strip", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local lane = lane_row()
   if not lane then
     return paw.notify(
@@ -691,6 +714,7 @@ command("lane.strip", function(ctx)
   end
   paw.lane_arm.strip(part.id, lane, change)
 end, {
+  needs = { part = true },
   desc = "Give the clip lane at the cursor a strip of its own; `lane.strip off` plays it into the part again",
   complete = function() return { "on", "off", "toggle" } end,
 })
@@ -744,8 +768,7 @@ local function lane_input_picker(part, id)
   })
 end
 command("part.input", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local spec = ctx.args[1]
   local lane = lane_row()
   if lane and spec == nil then return lane_input_picker(part, lane) end
@@ -754,7 +777,11 @@ command("part.input", function(ctx)
   part.input = tostring(spec)
   paw.notify(paw.audio.owner(part, "audio") .. " ← " .. (paw.audio.label(part:get()) or "no audio input"))
 end, {
+  needs = { part = true },
   desc = "Choose the part's input from a list; or set it: `part.input 1/2`, `part.input 3`, `part.input none`",
+  key = "I",
+  view = { "arrange", "mixer" },
+  hint = "Choose the input",
   complete = function()
     local words = {}
     for _, choice in ipairs(paw.audio.choices(cursor.part_id() or paw.parts()[1] or 0)) do
@@ -765,8 +792,7 @@ end, {
   end,
 })
 command("part.midi", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local port = ctx.args[1] and table.concat(ctx.args, " ")
   if port == nil and ctx.args.ch == nil then return input_picker(part) end
   local value = {}
@@ -788,6 +814,7 @@ command("part.midi", function(ctx)
   paw.audio.choose(part, value)
   paw.notify(paw.audio.owner(part, "midi") .. " ← " .. (paw.audio.label(part:get()) or "MIDI from every port"))
 end, {
+  needs = { part = true },
   desc = "Take MIDI from one port and channel, or all: `part.midi Keystation ch=1`, `part.midi all`",
   complete = function()
     local words = { "all" }
@@ -797,9 +824,8 @@ end, {
     return words
   end,
 })
-command("part.color.pick", function()
-  local part = need_part()
-  if not part then return end
+command("part.color.pick", function(ctx)
+  local part = ctx.part
   local hues = require("paw.theme").hues
   local items = {}
   for i, name in ipairs(colour_names) do
@@ -819,4 +845,4 @@ command("part.color.pick", function()
       paw.notify(part.name .. " is " .. item.name)
     end,
   })
-end, { desc = "Choose the part's colour from the theme's hues" })
+end, { needs = { part = true }, desc = "Choose the part's colour from the theme's hues" })

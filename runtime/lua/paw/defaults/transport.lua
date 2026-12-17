@@ -458,7 +458,11 @@ command("punch", function(ctx)
     return paw.notify("punch: `punch`, `punch 5 8` (bars), `punch selection`, `punch off`", "warn")
   end
   said_punch()
-end, { desc = "Record only between two points: toggle, `punch 5 8` (bars), `punch selection` (or the loop)" })
+end, {
+  desc = "Record only between two points: toggle, `punch 5 8` (bars), `punch selection` (or the loop)",
+  key = "gI",
+  hint = "Punch in and out: record only between two points, or not",
+})
 -- `tempo`, `tempo.ramp`, `tempo.remove`, `tempo.list`, `tempo.tap`, `timesig`.
 paw.tempo.commands(command)
 -- `tempo.lane`, `tempo.move`.

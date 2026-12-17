@@ -171,6 +171,8 @@ end
 --- - `paw.x = paw.y.z` gives the owner of `paw.y.z`, and `paw.x = m.y` the
 ---   owner of `m.y`, where `m` is a local of `require("m")`.
 --- - `function paw.x(` and other `paw.x = ...` give the module of the file.
+--- - `{ "m", as = "x" }`, an entry of the start-up list of paw/init.lua,
+---   gives `m`.
 ---
 --- A line can set several names: `paw.on, paw.off = events.on, events.off`.
 function M.names(ctx, modules)
@@ -187,6 +189,9 @@ function M.names(ctx, modules)
       if value:match("^paw%.[%w_%.]+$") then return value end
       local head, rest = value:match("^([%w_]+)(%.?[%w_%.]*)$")
       return head and locals[head] and locals[head] .. rest
+    end
+    for module_index, as_index in code:gmatch('{%s*"(%d+)"%s*,%s*as%s*=%s*"(%d+)"') do
+      names["paw." .. strings[tonumber(as_index)]] = strings[tonumber(module_index)]
     end
     for row in (code .. "\n"):gmatch("(.-)\n") do
       local left, right = row:match("^%s*(paw%.[%w_]+[%w_%.,%s]*)=([^=].-)%s*$")

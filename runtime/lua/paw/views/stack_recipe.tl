@@ -34,7 +34,7 @@ function M.owner(kind: string, id: string): stack.Owner, string
     if not ok or not c then
       return nil, "no clip " .. id
     end
-    if c.kind ~= "midi" then
+    if not paw.clip_kinds.can(c.kind, "modifiers") then
       return nil, "only MIDI clips have modifiers: " .. c.name .. " is a clip of " .. c.kind
     end
     return {kind = "clip", id = n, part = c.part}

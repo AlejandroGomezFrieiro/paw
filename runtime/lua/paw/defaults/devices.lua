@@ -23,8 +23,7 @@ local function device_kinds(text)
 end
 
 command("device.add", function(ctx)
-  local part = need_part()
-  if not part then return end
+  local part = ctx.part
   local function add(text)
     if text == "" then return end
     -- An exact kind, or else the first device with `text` in its kind or name.
@@ -39,7 +38,11 @@ command("device.add", function(ctx)
   if ctx.args[1] then return add(table.concat(ctx.args, " ")) end
   paw.notify(#paw.device_types() .. " devices. Type part of a name and press <Tab>; `:devices` lists them all.")
   paw.ui.input({ prompt = "Add device: ", complete = device_kinds, history = "device" }, add)
-end, { desc = "Add a device to the part: `device.add delay`, `device.add dragonfly hall`", complete = { "devices" } })
+end, {
+  needs = { part = true },
+  desc = "Add a device to the part: `device.add delay`, `device.add dragonfly hall`",
+  complete = { "devices" },
+})
 command("midi.inputs", function()
   local lines = {}
   for _, port in ipairs(paw.midi.inputs()) do
@@ -132,7 +135,7 @@ command("device.editor", function()
   end
   if not device then return paw.notify("no device with an editor window here", "warn") end
   api.device_editor(device.id)
-end, { desc = "Show or hide the plugin's own window" })
+end, { desc = "Show or hide the plugin's own window", key = "ge", hint = "Show or hide the plugin's window" })
 command("device.set", function(ctx)
   local part = need_part()
   local device = part and part:device(ctx.args[1])

@@ -46,6 +46,7 @@ local record Keyed
   name: string
   keys: {string}
   mode: string | {string}
+  view: string | {string}
   desc: string
 end
 
@@ -67,6 +68,8 @@ local record Spec
   --- What `opts.key` maps, for paw/keymap.tl when it loads after the
   --- command is defined.
   keyed: Keyed
+  --- What the command needs before it runs (`opts.needs`).
+  needs: contracts.CommandNeeds
 end
 
 --- A completion of a command line: the whole line it makes (`text`), the
@@ -168,7 +171,7 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
   assert(name is string and run is function, "usage: paw.command(name, function, opts)")
   opts = opts or {}
   local keyed: Keyed = opts.key
-    and {name = name, keys = keys_of(opts.key), mode = opts.mode, desc = opts.hint or opts.desc}
+    and {name = name, keys = keys_of(opts.key), mode = opts.mode, view = opts.view, desc = opts.hint or opts.desc}
   if opts.paths ~= nil and not PATH_COMPLETERS[opts.paths] then
     error(
       string.format(
@@ -193,6 +196,7 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
       adjust = opts.adjust,
       ext = opts.ext or M.owner(),
       keyed = keyed,
+      needs = opts.needs,
     }
   )
   if keyed then

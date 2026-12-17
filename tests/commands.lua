@@ -58,6 +58,54 @@ test("a command with a key runs from the key in its modes, and the hint gives it
   eq(map and map.desc, "Count a run", "the mapping has the description of the command")
 end)
 
+test("a command with a key in a view runs from the key only in that view", function()
+  T.start()
+  local ran = 0
+  paw.command("test.viewkey", function() ran = ran + 1 end, { desc = "Count a run", key = "gzv", view = "mixer" })
+  T.after(function()
+    paw.command.specs:remove("test.viewkey")
+    paw.keymap.del("gzv", { view = "mixer" })
+    paw.ui.hide("mixer")
+    paw.ui.focus("arrange")
+  end)
+  paw.ui.focus("arrange")
+  T.keys("gzv<Esc>")
+  eq(ran, 0, "the key does nothing in the arrange view")
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  T.keys("gzv")
+  eq(ran, 1, "the key runs the command in the mixer")
+end)
+
+test("a command that needs a clip gets the clip at the cursor, or says what is missing", function()
+  local message = function()
+    local last = paw.ui.messages()[#paw.ui.messages()]
+    return last and last.text or ""
+  end
+  local got
+  for _, need in ipairs({ "notes", "fade" }) do
+    paw.command("test.needs." .. need, function(ctx) got = ctx.clip end, { needs = { clip = need } })
+  end
+  T.after(function()
+    paw.command.specs:remove("test.needs.notes")
+    paw.command.specs:remove("test.needs.fade")
+  end)
+  local parts = T.start({ parts = { { name = "Bass", clips = { { name = "riff", start = 4, length = 8 } } } } })
+  local rows = {
+    { beat = 0, command = "test.needs.notes", says = "no clip under the cursor" },
+    { beat = 5, command = "test.needs.fade", says = "only audio clips fade" },
+    { beat = 5, command = "test.needs.notes", clip = "riff" },
+  }
+  for _, row in ipairs(rows) do
+    got = nil
+    paw.cursor.set_part(parts[1])
+    paw.cursor.set_tick(row.beat * paw.timegrid.TPQ)
+    paw.commands.run(row.command)
+    eq(got and got.name, row.clip, row.command .. " at beat " .. row.beat .. ": the clip it gets")
+    if row.says then eq(message(), row.says, row.command .. " at beat " .. row.beat .. ": the message") end
+  end
+end)
+
 test("the command line knows a command from its definition to its removal", function()
   fresh()
   local function known(typed)

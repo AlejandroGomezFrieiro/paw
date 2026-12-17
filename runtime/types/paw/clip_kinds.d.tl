@@ -10,9 +10,12 @@ local record M
 
   kinds: registry.Registry<contracts.ClipKind<Data>>
   order: {string}
+  capabilities: registry.Registry<string>
   migrate: function(name?: string): integer
   list: function(): {string}
   spec: function<D>(name: string): contracts.ClipKind<D>
+  can: function(kind: string, word: string): boolean
+  refusal: function(word: string): string
   add: function<D>(part: integer | objects.Part, name: string, args?: contracts.ClipKindArgs, data?: D): objects.Clip
   set: function<D>(clip: integer | objects.Clip, data: D)
   compile: function(clip: integer | objects.Clip)
