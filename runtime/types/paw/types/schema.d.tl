@@ -5553,12 +5553,16 @@ local record schema
   --- velocities, or the places of the moves (from 1) for a lane of a
   --- controller. A lane of a controller that has the keys has the cursor of
   --- its curve. With `pictured`, the pixels of the view show its curve under
-  --- the cells.
+  --- the cells. A lane of a kind of Lua that the kernel draws gives what it
+  --- shows along its time (`along`) and of the cursor (`here`); a move of the
+  --- cursor gives `here` again.
   record RollLane
+    along: RollLaneAlong
     chosen: {integer}
     chosen_text: string
     cursor: RollLaneCursor
     focused: boolean
+    here: RollLaneHere
     kind: string
     name: string
     number: integer
@@ -5566,11 +5570,75 @@ local record schema
     place: PaintRect
   end
 
+  --- What a lane of a kind of Lua shows along its time, which a move of the
+  --- cursor does not change: its marks, in order, and a level in each column.
+  record RollLaneAlong
+    levels: RollLaneLevels
+    marks: {RollLaneMark}
+  end
+
+  --- The cell at the column `x` and the row `row` of a lane, in `style`.
+  record RollLaneCell
+    row: integer
+    style: string
+    x: integer
+  end
+
   --- The cursor of the curve of a lane: the value of the controller there,
   --- and its highlight group.
   record RollLaneCursor
     style: string
     value: number
+  end
+
+  --- What a lane of a kind of Lua shows of the cursor: the text at the right
+  --- of its first row, a line of texts on its first row, the mark that is lit,
+  --- and a cell of the cursor.
+  record RollLaneHere
+    cell: RollLaneCell
+    line: {RollLaneSpan}
+    lit: RollLaneLit
+    text: string
+  end
+
+  --- A bar in each column of the time of a lane, from its left edge: the
+  --- height as a part of the lane from 0 to 1, or less than 0 for no bar, in
+  --- one highlight group.
+  record RollLaneLevels
+    columns: {number}
+    style: string
+  end
+
+  --- The mark of the note `note` at the place `index` there, drawn in `style`.
+  record RollLaneLit
+    index: integer
+    note: integer
+    style: string
+  end
+
+  --- A text at a beat of the clip, in its highlight group. A mark starts one
+  --- cell after the end of the mark before it, at least. `note` and `index`
+  --- name it for the lit mark of `LaneHere`: the id of its note and its place there.
+  record RollLaneMark
+    beat: number
+    index: integer
+    note: integer
+    style: string
+    text: string
+  end
+
+  --- What the lane at the place `lane` of `RollPaint.lanes` (from 1) shows of
+  --- the cursor after a move.
+  record RollLaneMoved
+    here: RollLaneHere
+    lane: integer
+  end
+
+  --- A text at the column `x` of the first row of a lane, in its highlight group.
+  record RollLaneSpan
+    style: string
+    text: string
+    x: integer
   end
 
   --- The line of the legend of the stacks: its cells on the screen and its
@@ -5603,9 +5671,11 @@ local record schema
   end
 
   --- Where the cursor is after a move of the cursor alone
-  --- (`paw.api.roll_moved`), as the fields of [`RollPaint`].
+  --- (`paw.api.roll_moved`), as the fields of [`RollPaint`], and what each
+  --- lane of a kind of Lua shows of the cursor now.
   record RollMoved
     cursor: RollCursorAt
+    lanes: {RollLaneMoved}
     sounding: {integer}
   end
 
@@ -5653,6 +5723,9 @@ local record schema
     lanes: {RollLane}
     --- The line of the legend of the stacks under the lanes, or nil.
     legend: RollLegend
+    --- The lines of pitch over the rows, over the notes and under the
+    --- cursor.
+    lines: {RollPitchLine}
     --- The beats of the clips edited, from the start of the active clip.
     lo: number
     --- What the instrument calls its keys, and the keys that the notes of
@@ -5715,6 +5788,14 @@ local record schema
     beat: number
     refused: string
     said: {EditNotice}
+  end
+
+  --- A line of pitch over the rows of the grid, for example the pitch that a
+  --- singer sang: its points `[beat, pitch]` in the order of their beats, in
+  --- the beats of the active clip, and its highlight group.
+  record RollPitchLine
+    points: {{number}}
+    style: string
   end
 
   --- What one clip plays in the beats that a window shows, beside its ink.
@@ -7396,7 +7477,15 @@ local record schema
     type RollGhostTake = RollGhostTake
     type RollGrid = RollGrid
     type RollLane = RollLane
+    type RollLaneAlong = RollLaneAlong
+    type RollLaneCell = RollLaneCell
     type RollLaneCursor = RollLaneCursor
+    type RollLaneHere = RollLaneHere
+    type RollLaneLevels = RollLaneLevels
+    type RollLaneLit = RollLaneLit
+    type RollLaneMark = RollLaneMark
+    type RollLaneMoved = RollLaneMoved
+    type RollLaneSpan = RollLaneSpan
     type RollLegend = RollLegend
     type RollLegendEntry = RollLegendEntry
     type RollMove = RollMove
@@ -7407,6 +7496,7 @@ local record schema
     type RollPainted = RollPainted
     type RollPasteSpot = RollPasteSpot
     type RollPasted = RollPasted
+    type RollPitchLine = RollPitchLine
     type RollPlays = RollPlays
     type RollPlaysAsk = RollPlaysAsk
     type RollPortion = RollPortion

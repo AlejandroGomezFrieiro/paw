@@ -23,16 +23,24 @@ term_start
 rec_start tui-files
 cap ":e ~/music shows the folder as text, a line for each file"
 pause 0.5; key colon; TYPE_DELAY=110 typ "e ~/music"; key Return; pause 1.3
+expect 'Files ~.music +6 lines'
 cap "cw renames a file; a path in its name moves it"
 keys 0.3 G k; TYPE_DELAY=140 typ "cw"; TYPE_DELAY=100 typ "lead-take"; key Escape; pause 0.6
 key k; TYPE_DELAY=100 typ "0isamples/"; key Escape; pause 0.6
+expect 'samples.pad\.wav'
 cap "dd deletes (to the trash); :w shows the plan, y does it"
 key G d d; pause 0.6
 key colon w Return; pause 1.8
+expect 'NORMAL·textbuf\.plan'
 key y; pause 1.2
+expect 'one undo step'
 cap "<CR> on a folder goes in, - goes back up"
-keys 0.25 g g j; key Return; pause 1.1; key minus; pause 1.1
+keys 0.25 g g j; key Return; pause 1.1
+expect 'Files ~.music.samples'
+key minus; pause 1.1
+expect 'Files ~.music +4 lines'
 # The loop: back to the arrange view, where the scene started.
 key colon; TYPE_DELAY=90 typ "e arrange"; key Return; pause 1.0
+expect 'NORMAL·arrange'
 rec_stop
 rm -rf "$PAW_HOME"
