@@ -946,17 +946,11 @@ mod tests {
                 assert!(read.is_ok(), "{path} may be left out: {:?}", read.err());
             } else {
                 let Err(ToolError(text)) = read else { panic!("{path} was dropped and the answer reads") };
+                let key = path.rsplit('/').next().unwrap_or_default();
                 assert!(text.starts_with("the kernel's answer to `project` is not what paw-mcp reads"), "{text}");
+                assert!(text.contains(&format!("`{key}`")), "the error names `{key}`: {text}");
             }
         }
-    }
-
-    #[test]
-    fn a_dropped_field_is_named_in_the_error() {
-        let Err(ToolError(text)) = answer(without(&project(), "/project/tempo")).read::<ProjectAnswer>() else {
-            panic!("the answer without a tempo reads");
-        };
-        assert!(text.contains("missing field `tempo`"), "{text}");
     }
 
     #[test]
