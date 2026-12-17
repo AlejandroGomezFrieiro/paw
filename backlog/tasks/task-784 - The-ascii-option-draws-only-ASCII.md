@@ -1,9 +1,10 @@
 ---
 id: TASK-784
 title: The ascii option draws only ASCII
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
+updated_date: '2026-12-17T07:47:00Z'
 labels:
   - agent:worker
   - ux
