@@ -1,10 +1,10 @@
 ---
 id: TASK-743
 title: A fold label over clip text keeps the italic and bold of the cell
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-09T07:16:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-17T07:47:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -36,3 +36,9 @@ From TASK-702 step 4. In the Lua arrange render, a fold label drawn over clip te
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-17: still valid: the Lua arrange render stays until TASK-772 (ADR 0163).
+<!-- SECTION:NOTES:END -->
