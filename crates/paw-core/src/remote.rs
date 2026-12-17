@@ -42,7 +42,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 use crate::grid::{Cell, Color, Grid, Rect, Style, Strip};
-use crate::kernel::{Frontend, InputEvent};
+use crate::kernel::{Frontend, InputEvent, MouseKind};
 use crate::rpc::{ClientId, Clients};
 
 fn color_json(color: Color) -> Value {
@@ -309,7 +309,7 @@ pub fn input_of(value: &Value) -> Option<InputEvent> {
     let mouse = value.get("mouse")?;
     let pixel = |v: &Value| v.as_u64().map(|n| n.min(u16::MAX as u64) as u16);
     Some(InputEvent::Mouse {
-        kind: mouse["kind"].as_str()?.to_string(),
+        kind: MouseKind::deserialize(&mouse["kind"]).ok()?,
         button: mouse["button"].as_str().unwrap_or("").to_string(),
         x: mouse["x"].as_u64()?.min(u16::MAX as u64) as u16,
         y: mouse["y"].as_u64()?.min(u16::MAX as u64) as u16,
@@ -494,7 +494,7 @@ mod tests {
             InputEvent::Paste("two\nlines".into()),
             InputEvent::Resize(100, 30),
             InputEvent::Mouse {
-                kind: "drag".into(),
+                kind: MouseKind::Drag,
                 button: "left".into(),
                 x: 7,
                 y: 9,
@@ -502,7 +502,7 @@ mod tests {
                 pixel: None,
             },
             InputEvent::Mouse {
-                kind: "move".into(),
+                kind: MouseKind::Move,
                 button: "".into(),
                 x: 7,
                 y: 9,
@@ -516,5 +516,9 @@ mod tests {
             assert_eq!(format!("{back:?}"), format!("{event:?}"));
         }
         assert!(input_of(&json!({ "nonsense": 1 })).is_none());
+        assert!(
+            input_of(&json!({ "mouse": { "kind": "hover", "button": "", "x": 1, "y": 1, "mods": "" } })).is_none(),
+            "a kind of pointer event that paw does not know is refused"
+        );
     }
 }

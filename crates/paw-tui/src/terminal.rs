@@ -13,7 +13,7 @@ use crossterm::event::{
 };
 use crossterm::{cursor, execute, queue, terminal};
 use paw_core::grid::{self, Caps, Color, Grid};
-use paw_core::{Frontend, InputEvent};
+use paw_core::{Frontend, InputEvent, MouseKind};
 use paw_raster::kitty;
 use paw_raster::probe::{self, Probe};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -467,14 +467,14 @@ fn mouse_event(mouse: MouseEvent, cell: Option<(u16, u16)>) -> InputEvent {
         MouseButton::Middle => "middle",
     };
     let (kind, button) = match mouse.kind {
-        MouseEventKind::Down(b) => ("down", button(b)),
-        MouseEventKind::Up(b) => ("up", button(b)),
-        MouseEventKind::Drag(b) => ("drag", button(b)),
-        MouseEventKind::Moved => ("move", ""),
-        MouseEventKind::ScrollUp => ("scroll_up", ""),
-        MouseEventKind::ScrollDown => ("scroll_down", ""),
-        MouseEventKind::ScrollLeft => ("scroll_left", ""),
-        MouseEventKind::ScrollRight => ("scroll_right", ""),
+        MouseEventKind::Down(b) => (MouseKind::Down, button(b)),
+        MouseEventKind::Up(b) => (MouseKind::Up, button(b)),
+        MouseEventKind::Drag(b) => (MouseKind::Drag, button(b)),
+        MouseEventKind::Moved => (MouseKind::Move, ""),
+        MouseEventKind::ScrollUp => (MouseKind::ScrollUp, ""),
+        MouseEventKind::ScrollDown => (MouseKind::ScrollDown, ""),
+        MouseEventKind::ScrollLeft => (MouseKind::ScrollLeft, ""),
+        MouseEventKind::ScrollRight => (MouseKind::ScrollRight, ""),
     };
     let mut mods = String::new();
     for (flag, letter) in [
@@ -491,7 +491,7 @@ fn mouse_event(mouse: MouseEvent, cell: Option<(u16, u16)>) -> InputEvent {
         None => (mouse.column, mouse.row, None),
     };
     InputEvent::Mouse {
-        kind: kind.into(),
+        kind,
         button: button.into(),
         x,
         y,

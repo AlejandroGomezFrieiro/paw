@@ -83,7 +83,7 @@ impl Session {
             bail!("normalize to a level in dB at or below 0, such as -1");
         }
         let (clip, file, offset, _) = self.audio_clip(id)?;
-        let (part, _) = self.doc.project.find_clip(id).with_context(|| format!("no clip {id}"))?;
+        let (part, _) = self.doc.project.need_clip_on_lane(id)?;
         let (asked, start) = self.clip_job_ask(jobs::Ask::Normalize { level }, std::slice::from_ref(&clip));
         if !start {
             return Ok(asked);
@@ -112,7 +112,7 @@ impl Session {
     /// of the clips is checked at once.
     pub(crate) fn clip_glue(&mut self, ids: &[Id]) -> Result<ClipJobAsked> {
         let first = *ids.first().context("no clips to glue")?;
-        let (part, _) = self.doc.project.find_clip(first).with_context(|| format!("no clip {first}"))?;
+        let (part, _) = self.doc.project.need_clip_on_lane(first)?;
         let clips: Vec<Arc<Clip>> = self.doc.project.part(part).context("no such part")?.clips.to_vec();
         let chosen = super::clipops::glue_choice(&clips, ids, first)?;
         let mut picked: Vec<Arc<Clip>> = chosen.iter().filter_map(|id| clips.iter().find(|c| c.id == *id).cloned()).collect();

@@ -31,16 +31,9 @@ impl ClipStreams {
     }
 
     /// The stream that the clips of `kind` give. A kind that is not
-    /// defined gives the stream of the built-in kind of its name, and else
-    /// a stream of its own name.
+    /// defined gives a stream of its own name.
     pub(crate) fn of<'a>(&'a self, kind: &'a KindId<ClipFamily>) -> &'a str {
-        self.0.get(kind.as_str()).map_or_else(
-            || match kind.as_str() {
-                "nest" => "audio",
-                other => other,
-            },
-            String::as_str,
-        )
+        self.0.get(kind.as_str()).map_or(kind.as_str(), String::as_str)
     }
 
     /// The type of the stream that `lane` gives: the stream of its clip

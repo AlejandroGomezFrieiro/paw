@@ -141,12 +141,15 @@ impl<S: Send + 'static> ClientThread<S> {
     }
 
     /// Give the thread a command. The thread takes commands until it gets
-    /// [`Command::Stop`], which only the drop sends: a command is lost only
-    /// when the thread panicked.
-    pub(crate) fn send(&self, command: Command<S>) {
-        if self.commands.send(command).is_ok() {
-            self.wake.ring();
-        }
+    /// [`Command::Stop`], which only the drop sends.
+    ///
+    /// # Errors
+    ///
+    /// The thread stopped: it panicked.
+    pub(crate) fn send(&self, command: Command<S>) -> Result<()> {
+        anyhow::ensure!(self.commands.send(command).is_ok(), "the MIDI thread stopped");
+        self.wake.ring();
+        Ok(())
     }
 }
 
@@ -192,7 +195,8 @@ mod tests {
     }
 
     /// A client with no sequencer: it tells each step, and has work ready
-    /// when `queued` holds some.
+    /// when `queued` holds some. A setting of 0 is a fault of the client:
+    /// its thread panics.
     struct Fake {
         did: Sender<Did>,
         queued: Arc<AtomicBool>,
@@ -206,6 +210,7 @@ mod tests {
         }
         fn close_own(&mut self, _: &str) {}
         fn set(&mut self, setting: u32) {
+            assert_ne!(setting, 0, "the fake client fails on a setting of 0");
             self.did.send(Did::Set(setting)).ok();
         }
         fn stop(&mut self) {
@@ -237,17 +242,29 @@ mod tests {
         let next = || done.recv().expect("the thread runs");
         assert_eq!([next(), next()], [Did::Serve, Did::Sleep], "it does its work once, then sleeps");
 
-        thread.send(Command::Set(7));
+        thread.send(Command::Set(7)).expect("the thread runs");
         assert_eq!([next(), next(), next()], [Did::Set(7), Did::Serve, Did::Sleep], "a command wakes it");
 
         queued.store(true, Ordering::SeqCst);
         wake.ring_if_asleep();
         assert_eq!([next(), next()], [Did::Serve, Did::Sleep], "a push of the audio thread wakes it");
 
-        thread.send(Command::Open("Loop".into()));
+        thread.send(Command::Open("Loop".into())).expect("the thread runs");
         assert_eq!([next(), next(), next()], [Did::Open("Loop".into()), Did::Serve, Did::Sleep]);
         drop(thread);
         let rest: Vec<Did> = done.iter().collect();
         assert_eq!(rest, [Did::Stop], "the stop ends it, and it never woke with no cause");
+    }
+
+    #[test]
+    fn a_command_to_a_thread_that_panicked_is_an_error() {
+        let (did, done) = channel();
+        let fake = Fake { did, queued: Arc::default() };
+        let wake = Arc::new(Wake::new().expect("an eventfd"));
+        let thread = ClientThread::spawn("test", fake, Arc::default(), wake).expect("a thread");
+        thread.send(Command::Set(0)).expect("the thread runs until it takes the command");
+        let _ = done.iter().count();
+        let Err(error) = thread.send(Command::Set(1)) else { panic!("a command to a stopped thread went") };
+        assert_eq!(error.to_string(), "the MIDI thread stopped");
     }
 }

@@ -231,20 +231,7 @@ local function lone_head(g, eng, layout, beat, step, colour, base, area, acciden
   local hw = (gl.bbox[3] - gl.bbox[1]) * st.sp
   local hx = round(x + dx - hw / 2)
   local ext = st.ledger_ext
-  for p = -2, pos, -2 do
-    g.ops[#g.ops + 1] = {
-      "r",
-      round(hx - ext),
-      round(engrave.y_of(st, sys, staff, p) + dy - st.ledger / 2),
-      round(hw + 2 * ext),
-      st.ledger,
-      colour,
-      "",
-      1,
-      0,
-    }
-  end
-  for p = 10, pos, 2 do
+  for _, p in ipairs(model.ledger_steps(pos)) do
     g.ops[#g.ops + 1] = {
       "r",
       round(hx - ext),

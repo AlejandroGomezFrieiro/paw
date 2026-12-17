@@ -10,11 +10,12 @@ use chain_syntax::{
 use serde_json::Value as Json;
 
 use super::{Paths, field, json_field, json_text, switch};
+use crate::chain_text::words::{self, decibels, local, midi_out_fields};
 use crate::chain_text::{lane_strips, lane_wires, producers};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Node as ChainNode, Split};
-use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, Port, PortRef, Strip, Wire, made_of, made_word};
+use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, PortRef, Strip, Wire};
 use crate::model::ids::NodeId;
-use crate::model::{AutoMode, DeviceInst, MidiOutput, Part};
+use crate::model::{AutoMode, DeviceInst, Part};
 
 /// The fields of a device line that are not parameters. A parameter with
 /// one of these keys, or a key that starts with `param.`, is written as
@@ -25,7 +26,7 @@ pub(super) const DEVICE_FIELDS: [&str; 6] = ["bypass", "offline", "key", "key_pr
 pub(super) const NO_BRANCHES: &str = "branches";
 pub(super) const PARAM: &str = "param.";
 pub(super) const FILE_FIELD: &str = "file.";
-pub(super) const OUT_FIELD: &str = "out";
+pub(super) const OUT_FIELD: &str = words::OUT_PORT;
 
 /// The files beside the text that a device keeps: the name of its
 /// `.state` file and of each further file, by the key of the file.
@@ -98,7 +99,7 @@ impl Writer<'_> {
             }
             NodeBody::Io(Io { kind: IoKind::MidiOut(out) }) => (TextRole::Io, Some("midi-out".to_owned()), midi_out_fields(out), Body::default()),
         };
-        Some(GraphNode { role, kind, id: Some(self.local(node.id)), name: None, fields, inserts, trivia: Default::default() })
+        Some(GraphNode { role, kind, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() })
     }
 
     fn strip_fields(&self, strip: &Strip, mute: bool) -> Vec<Field> {
@@ -146,11 +147,6 @@ impl Writer<'_> {
         }
     }
 
-    /// The id of node `id` of this part in the text.
-    fn local(&self, id: NodeId) -> String {
-        made_of(id).map_or_else(|| id.get().to_string(), made_word)
-    }
-
     /// Each end of `wire` is a node of this part or of a part of the
     /// project: a wire from a part that is gone is not written.
     fn ends_in_the_project(&self, wire: &Wire) -> bool {
@@ -182,34 +178,8 @@ impl Writer<'_> {
     }
 
     fn end(&self, end: &PortRef) -> TextEnd {
-        let (node, port) = match &end.end {
-            End::Node(id) => (*id, end.port.map(port_word)),
-            End::Param(id, key) => (*id, Some(key.to_string())),
-        };
-        if self.is_own(node) {
-            return TextEnd::Node { id: self.local(node), port };
-        }
-        TextEnd::Outside(match port {
-            Some(port) => format!("{}.{port}", self.paths.parts.path_with_id(node)),
-            None => self.paths.parts.path(node),
-        })
+        words::text_end(end, |node| self.is_own(node), &self.paths.parts)
     }
-}
-
-/// The word of a port in the text.
-pub(super) fn port_word(port: Port) -> String {
-    match port {
-        Port::Notes => "notes".into(),
-        Port::Pre => "pre".into(),
-        Port::Midi => "midi".into(),
-        Port::Key => "key".into(),
-        Port::Pair(pair) => format!("{OUT_FIELD}{pair}"),
-        Port::State => "state".into(),
-    }
-}
-
-fn decibels(value: f64) -> Value {
-    Value::Number(Number::with(value, chain_syntax::Dimension::Gain))
 }
 
 fn gain_fields(gain_db: f64, mute: bool) -> Vec<Field> {
@@ -218,18 +188,6 @@ fn gain_fields(gain_db: f64, mute: bool) -> Vec<Field> {
         fields.push(field("gain", decibels(gain_db)));
     }
     fields.extend(mute.then(|| field("mute", switch(true))));
-    fields
-}
-
-fn midi_out_fields(out: &MidiOutput) -> Vec<Field> {
-    let mut fields = vec![field("port", Value::Text(out.port.clone()))];
-    fields.extend(out.channel.map(|channel| field("channel", Value::Number(Number::plain(f64::from(channel))))));
-    if let Ok(Json::String(form)) = serde_json::to_value(out.form)
-        && form != "auto"
-    {
-        fields.push(field("form", Value::Text(form)));
-    }
-    fields.extend(out.members.map(|members| field("members", Value::Number(Number::plain(f64::from(members))))));
     fields
 }
 

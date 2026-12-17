@@ -77,14 +77,14 @@ impl Session {
     }
 
     /// Take away a port made by `midi_open_port`. True if there was one.
-    pub(crate) fn midi_close_port(&mut self, name: &str) -> bool {
+    pub(crate) fn midi_close_port(&mut self, name: &str) -> Result<bool> {
         self.midi.close_port(name)
     }
 
     /// Open only the MIDI ports matching `which` (ids or parts of names), or
     /// every port with `None`.
-    pub(crate) fn midi_select(&mut self, which: Option<Vec<String>>) {
-        self.midi.select(which);
+    pub(crate) fn midi_select(&mut self, which: Option<Vec<String>>) -> Result<()> {
+        self.midi.select(which)
     }
 
     /// Open the MIDI ports on the null backend too, from the next engine

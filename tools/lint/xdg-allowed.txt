@@ -1,0 +1,4 @@
+# The reads of an XDG variable in runtime/ and extensions/ that are not a
+# folder of paw, each with its reason (tools/lint/xdg.lua). The list only
+# gets shorter: `<file> <count> <reason>`.
+extensions/doctor/lua/doctor/checks.lua 1 the folder of the Wayland socket of the desktop, which plugin windows need

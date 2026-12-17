@@ -4,7 +4,10 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value, json};
 
-use super::{Args, Effect, Outcome, Reply, Run, Tool, Tools, enrich, items};
+use super::{Args, Effect, Outcome, Reply, Run, Tool, Tools, enrich};
+use crate::answer::{
+    ClipAnswer, DeviceAnswer, DiagnoseAnswer, FindAnswer, FindDevicesAnswer, PartAnswer, ProjectAnswer, StatusAnswer,
+};
 use crate::format;
 use crate::music::{self, Meter, num};
 use crate::schema::*;
@@ -99,16 +102,17 @@ pub(super) fn tools() -> Vec<Tool> {
 impl Tools {
     fn get_project(&mut self, _a: &Args) -> Outcome {
         let r = self.lua("project", json!({}))?;
-        let meter = Meter::from_project(&r["project"]);
-        Ok(Self::reply(format::project(&r["project"]), &r, &meter))
+        let project = r.read::<ProjectAnswer>()?.project;
+        let meter = Meter::from_signatures(&project.header.signatures);
+        Self::reply(format::project(&project), &r, &meter)
     }
 
     fn get_part(&mut self, a: &Map<String, Value>) -> Outcome {
         let meter = self.meter()?;
         let r = self.lua("part", json!({ "part": a["part"] }))?;
         let mut out = String::new();
-        format::part(&mut out, &r["part"], &meter, true);
-        Ok(Self::reply(out, &r, &meter))
+        format::part(&mut out, &r.read::<PartAnswer>()?.part, &meter, true);
+        Self::reply(out, &r, &meter)
     }
 
     fn get_clip(&mut self, a: &Map<String, Value>) -> Outcome {
@@ -125,100 +129,85 @@ impl Tools {
         let filter = (!filter.is_empty()).then_some(Value::Object(filter));
         let r = self.lua("clip", json!({ "clip": a["clip"], "filter": filter }))?;
         let mut out = String::new();
-        format::clip(&mut out, &r["clip"], &meter);
-        Ok(Self::reply(out, &r, &meter))
+        format::clip(&mut out, &r.read::<ClipAnswer>()?.clip, &meter);
+        Self::reply(out, &r, &meter)
     }
 
     fn get_device(&mut self, a: &Map<String, Value>) -> Outcome {
-        let r = self.lua(
-            "device",
-            json!({ "device": a["device"], "filter": a.get("filter") }),
-        )?;
+        let r = self.lua("device", json!({ "device": a["device"], "filter": a.get("filter") }))?;
+        let d = r.read::<DeviceAnswer>()?.device;
         let mut out = String::new();
-        let d = &r["device"];
-        format::device(&mut out, d, "", usize::MAX);
-        if let Some(part) = d["part_name"].as_str() {
+        format::device(&mut out, &d, "", usize::MAX);
+        if let Some(part) = &d.part_name {
             let _ = writeln!(out, "on part \"{part}\"");
         }
-        Ok(Self::reply(out, &r, &Meter::default()))
+        Self::reply(out, &r, &Meter::default())
     }
 
     fn find_devices(&mut self, a: &Map<String, Value>) -> Outcome {
         let r = self.lua("find_devices", Value::Object(a.clone()))?;
-        let devices = items(&r["devices"]);
-        let total = r["total"].as_u64().unwrap_or(0);
+        let found = r.read::<FindDevicesAnswer>()?;
+        let shown = found.devices.len() as u64;
         let mut out = format!(
             "{} of {} device kinds match{}:\n",
-            total,
-            r["all"].as_u64().unwrap_or(0),
-            if (devices.len() as u64) < total {
-                format!(
-                    " (showing {}; narrow the query or raise limit)",
-                    devices.len()
-                )
+            found.total,
+            found.all,
+            if shown < found.total {
+                format!(" (showing {shown}; narrow the query or raise limit)")
             } else {
                 String::new()
             }
         );
-        for d in devices {
-            let mut extra: Vec<String> = Vec::new();
-            for key in ["vendor", "category"] {
-                if let Some(v) = d[key].as_str().filter(|v| !v.is_empty()) {
-                    extra.push(v.to_string());
-                }
-            }
+        for d in found.devices.iter() {
+            let extra: Vec<&str> = [d.vendor.as_str(), d.category.as_str()].into_iter().filter(|v| !v.is_empty()).collect();
             let _ = writeln!(
                 out,
                 "  {} — {} ({}{}{}) · {} params",
-                d["kind"].as_str().unwrap_or(""),
-                d["name"].as_str().unwrap_or(""),
-                d["format"].as_str().unwrap_or(""),
+                d.kind,
+                d.name,
+                d.format,
                 if extra.is_empty() { "" } else { ", " },
                 extra.join(", "),
-                d["params"]
+                d.params
             );
-            for p in items(&d["param_info"]) {
+            for p in d.param_info.as_deref().unwrap_or_default() {
                 let _ = writeln!(
                     out,
                     "      {} \"{}\" {} to {} (default {})",
-                    p["key"].as_str().unwrap_or(""),
-                    p["name"].as_str().unwrap_or(""),
-                    num(p["min"].as_f64().unwrap_or(0.0)),
-                    num(p["max"].as_f64().unwrap_or(0.0)),
-                    num(p["default"].as_f64().unwrap_or(0.0))
+                    p.key,
+                    p.name,
+                    num(p.min),
+                    num(p.max),
+                    num(p.default)
                 );
             }
         }
-        Ok(Self::reply(out, &r, &Meter::default()))
+        Self::reply(out, &r, &Meter::default())
     }
 
     fn get_status(&mut self, a: &Map<String, Value>) -> Outcome {
         let r = self.lua("status", json!({ "messages": a.get("messages") }))?;
-        let p = &r["project"];
-        let meter = Meter::from_project(p);
-        let e = &r["engine"];
-        let mut out = format::project_header(p, &meter);
-        let _ = writeln!(
-            out,
-            "\nTransport: {}",
-            format::transport(&r["transport"], &meter)
-        );
+        let status = r.read::<StatusAnswer>()?;
+        let meter = Meter::from_signatures(&status.project.signatures);
+        let e = &status.engine;
+        let mut out = format::project_header(&status.project, &meter);
+        let _ = writeln!(out, "\nTransport: {}", format::transport(&status.transport, &meter));
         let _ = writeln!(
             out,
             "Engine: {} backend, {} Hz, buffer {}, CPU {:.0}%, {} dropouts",
-            e["backend"].as_str().unwrap_or("?"),
-            e["sample_rate"],
-            e["buffer_size"],
-            e["cpu"].as_f64().unwrap_or(0.0) * 100.0,
-            e["xruns"]
+            e.backend,
+            e.sample_rate,
+            e.buffer_size,
+            e.cpu * 100.0,
+            e.xruns
         );
         let _ = writeln!(out, "Kernel socket: {}", self.kernel.socket.display());
-        if items(&r["messages"]).is_empty() {
+        if status.messages.is_empty() {
             out.push_str("No messages.\n");
         } else {
-            format::messages(&mut out, &r["messages"]);
+            format::messages(&mut out, &status.messages);
         }
-        let mut data = r.clone();
+        let mut data = r.value;
         enrich(&mut data, &meter);
         data["socket"] = json!(self.kernel.socket.display().to_string());
         Ok(Reply { text: out, data })
@@ -226,8 +215,7 @@ impl Tools {
 
     fn find(&mut self, a: &Map<String, Value>) -> Outcome {
         let r = self.lua("find", Value::Object(a.clone()))?;
-        let found = items(&r["found"]);
-        let total = r["total"].as_u64().unwrap_or(0);
+        let FindAnswer { total, found } = r.read()?;
         let mut out = format!(
             "{total} match{}{}:\n",
             if total == 1 { "" } else { "es" },
@@ -237,72 +225,54 @@ impl Tools {
                 String::new()
             }
         );
-        for n in found {
-            let _ = writeln!(
-                out,
-                "  {} [id {}]: {}",
-                n["kind"].as_str().unwrap_or(""),
-                n["id"],
-                n["text"].as_str().unwrap_or("")
-            );
+        for n in found.iter() {
+            let id = n.id.map(|id| format!(" [id {id}]")).unwrap_or_default();
+            let _ = writeln!(out, "  {}{id}: {}", n.kind, n.text);
         }
-        Ok(Self::reply(out, &r, &self.meter()?))
+        let meter = self.meter()?;
+        Self::reply(out, &r, &meter)
     }
 
     fn diagnose(&mut self, a: &Map<String, Value>) -> Outcome {
         let r = self.lua("diagnose", Value::Object(a.clone()))?;
+        let found = r.read::<DiagnoseAnswer>()?;
         let mut out = String::new();
-        let findings = items(&r["findings"]);
-        let c = &r["counts"];
-        if findings.is_empty() {
+        let c = &found.counts;
+        if found.findings.is_empty() {
             out.push_str("No problems found.\n");
         } else {
+            let plural = |n: u64| if n == 1 { "" } else { "s" };
             let _ = writeln!(
                 out,
                 "{} error{}, {} warning{}, {} note{}:",
-                c["error"],
-                if c["error"] == 1 { "" } else { "s" },
-                c["warning"],
-                if c["warning"] == 1 { "" } else { "s" },
-                c["info"],
-                if c["info"] == 1 { "" } else { "s" }
+                c.error,
+                plural(c.error),
+                c.warning,
+                plural(c.warning),
+                c.info,
+                plural(c.info)
             );
         }
-        for f in findings {
-            let _ = writeln!(
-                out,
-                "  [{}] {}: {}",
-                f["severity"].as_str().unwrap_or(""),
-                f["rule"].as_str().unwrap_or(""),
-                f["message"].as_str().unwrap_or("")
-            );
+        for f in found.findings.iter() {
+            let _ = writeln!(out, "  [{}] {}: {}", f.severity.word(), f.rule, f.message);
         }
-        if let Some(m) = r["measure"].as_object() {
-            let level = |key: &str| m.get(key).and_then(Value::as_f64).map(|v| num((v * 10.0).round() / 10.0));
+        if let Some(m) = &found.measure {
+            let level = |value: Option<f64>| value.map_or_else(|| "?".into(), format::tenths);
             let _ = writeln!(
                 out,
                 "measured: {} LUFS integrated, true peak {} dBTP, sample peak {} dBFS",
-                level("integrated").unwrap_or("?".into()),
-                level("true_peak").unwrap_or("?".into()),
-                level("sample_peak").unwrap_or("?".into())
+                level(m.integrated),
+                level(m.true_peak),
+                level(m.sample_peak)
             );
         }
-        let published = items(&r["published"]);
-        if !published.is_empty() {
+        if !found.published.is_empty() {
             out.push_str("reported by other tools in paw:\n");
-            for p in published {
-                let _ = writeln!(
-                    out,
-                    "  [{}] {}{}",
-                    p["severity"].as_str().unwrap_or(""),
-                    p["source"]
-                        .as_str()
-                        .map(|s| format!("{s}: "))
-                        .unwrap_or_default(),
-                    p["message"].as_str().unwrap_or("")
-                );
+            for p in found.published.iter() {
+                let source = p.source.as_ref().map(|s| format!("{s}: ")).unwrap_or_default();
+                let _ = writeln!(out, "  [{}] {source}{}", p.severity.word(), p.message);
             }
         }
-        Ok(Self::reply(out, &r, &Meter::default()))
+        Self::reply(out, &r, &Meter::default())
     }
 }

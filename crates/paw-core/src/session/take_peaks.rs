@@ -221,7 +221,7 @@ impl Session {
     pub(crate) fn take_peaks(&mut self, id: Id, index: usize, n: usize, from: Option<f64>, to: Option<f64>, window: WindowTime) -> Result<Vec<[f32; 3]>> {
         check_peak_count(n)?;
         let project = &self.doc.project;
-        let clip = super::clips::clip_of(project, id)?;
+        let clip = project.need_clip(id)?;
         if clip.takes.as_ref().is_none_or(|takes| takes.active + 1 == index) {
             return self.clip_peaks(id, n, from, to);
         }

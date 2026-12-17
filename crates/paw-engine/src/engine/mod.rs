@@ -32,7 +32,7 @@ use paw_types::{Ctl, EventKind, TempoMap, automation::next_point};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
 use crate::midi_filter::MidiFilter;
-use crate::midi_out::MidiOut;
+use crate::midi_out::MidiOutQueue;
 use crate::pool::Pool;
 use crate::preview::Preview;
 use crate::record::{MidiCapture, Take};
@@ -144,7 +144,7 @@ pub struct Engine {
     /// A count-in under way, or whose last clicks are still to be heard.
     count: Option<Count>,
     /// Where parts' MIDI output goes, when something sends it on.
-    midi_out: Option<Box<Producer<MidiOut>>>,
+    midi_out: Option<Box<MidiOutQueue>>,
     /// The ports that get the song's clock, through `midi_out`.
     clock_out: ClockOut,
     /// Where a copy of the output goes, while someone listens elsewhere.

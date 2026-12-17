@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use paw_types::TempoMap;
 
 use crate::device::ProcessCtx;
-use crate::midi_out::{Message, MidiOut};
+use crate::midi_out::{Message, MidiOut, MidiOutQueue};
 use crate::record::PUNCH_EPS;
 use crate::slot::PartSlot;
 
@@ -201,8 +201,8 @@ impl Engine {
     /// Wake the thread that sends MIDI out when this callback left
     /// messages for it.
     fn wake_midi_out(&self) {
-        if self.midi_out.as_deref().is_some_and(|out| out.slots() < out.buffer().capacity()) {
-            crate::midi_out::wake_sender();
+        if let Some(out) = self.midi_out.as_deref().filter(|out| out.has_messages()) {
+            out.wake_reader();
         }
     }
 
@@ -222,7 +222,7 @@ impl Engine {
     /// The song's clock for the ports that get it, as late as the block
     /// is heard.
     fn send_clock(&mut self, cut: &Cut) {
-        let Some(out) = self.midi_out.as_deref_mut() else {
+        let Some(out) = self.midi_out.as_deref_mut().map(MidiOutQueue::producer) else {
             return;
         };
         let ports = self.clock_out.ports;
@@ -592,7 +592,7 @@ impl Engine {
         if t.midi_out == 0 {
             return;
         }
-        let Some(out) = self.midi_out.as_deref_mut() else {
+        let Some(out) = self.midi_out.as_deref_mut().map(MidiOutQueue::producer) else {
             return;
         };
         let ns_per_frame = 1e9 / self.sample_rate;

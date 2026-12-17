@@ -138,7 +138,7 @@ fn tempo_range(min_bpm: Option<f64>, max_bpm: Option<f64>) -> Result<TempoRange>
 
 /// The file that an audio clip plays.
 fn clip_file(session: &Session, id: Id) -> Result<PathBuf> {
-    let clip = session.doc.project.clip(id).with_context(|| format!("no clip {id}"))?;
+    let clip = session.doc.project.need_clip(id)?;
     match clip.playable() {
         Some(ClipContent::Audio { file, .. }) => Ok(file.clone()),
         _ => bail!("clip {id} is not an audio clip"),

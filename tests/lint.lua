@@ -235,6 +235,22 @@ local RULE_CASES = {
       .. " give the file a line in tools/lint/privatepath-allowed.txt with the reason",
   },
   {
+    "xdg: a read of an XDG variable counts in runtime and extension code, and not in a comment or a test",
+    "xdg",
+    "xdg",
+    {
+      ["runtime/lua/paw/cache.tl"] = table.concat({
+        'local home = os.getenv("XDG_CACHE_HOME")',
+        "local data = os.getenv('XDG_DATA_HOME') or os.getenv(\"HOME\")",
+        '-- os.getenv("XDG_STATE_HOME") in a comment',
+      }, "\n"),
+      ["extensions/ext/tests.lua"] = 'local home = os.getenv("XDG_CACHE_HOME")\n',
+    },
+    'runtime/lua/paw/cache.tl:1: 2 uses of a read of an XDG variable (`os.getenv("XDG_...")`), 0 allowed.'
+      .. " Read the folders of paw from paw.api.env() (data_dir, state_dir, cache_dir). If the variable is not a"
+      .. " folder of paw, give the file a line in tools/lint/xdg-allowed.txt with the reason",
+  },
+  {
     "testlint: a new api.sleep in a test file fails, and a smaller count asks for a smaller line",
     "testlint",
     "testlint",

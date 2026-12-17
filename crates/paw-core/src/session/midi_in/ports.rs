@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::{Result, bail};
 use paw_engine::midi::{MidiInputs, MidiSink, PortInfo, port_key};
 use paw_engine::midi_filter::{Control as FilterControl, MidiFilter, Rule};
-use paw_engine::midi_out::{MidiOut, MidiOutputs};
+use paw_engine::midi_out::{MidiOutQueue, MidiOutputs};
 use paw_types::EventKind;
-use rtrb::{Consumer, Producer};
+use rtrb::Producer;
 use serde::{Deserialize, Serialize};
 
 /// A MIDI port, as `paw.api.midi_inputs` and `midi_outputs` list it:
@@ -157,7 +157,7 @@ impl MidiIo {
         }
         let midi = MidiInputs::start(self.sink.clone(), self.select.clone())?;
         for name in self.own.iter() {
-            midi.open_port(name);
+            midi.open_port(name)?;
         }
         self.inputs = Some(midi);
         Ok(())
@@ -176,18 +176,21 @@ impl MidiIo {
         if self.out.is_none() {
             let out = MidiOutputs::start()?;
             for name in self.out_own.iter() {
-                out.open_port(name);
+                out.open_port(name)?;
             }
             self.out = Some(out);
         }
         Ok(true)
     }
 
-    /// Send the output of the engine to the open output ports.
-    pub(in crate::session) fn set_output_queue(&self, queue: Consumer<MidiOut>) {
-        if let Some(out) = &self.out {
-            out.set_queue(queue);
-        }
+    /// A new queue for the output of the engine, which the open output
+    /// ports send on. None when they are not open.
+    ///
+    /// # Errors
+    ///
+    /// The thread of the output stopped.
+    pub(in crate::session) fn output_queue(&self) -> Result<Option<MidiOutQueue>> {
+        self.out.as_ref().map(MidiOutputs::queue).transpose()
     }
 
     /// Whether the input ports are open.
@@ -252,19 +255,23 @@ impl MidiIo {
         if self.own.add(name)?
             && let Some(midi) = &self.inputs
         {
-            midi.open_port(name);
+            midi.open_port(name)?;
         }
         Ok(())
     }
 
     /// Take away the input port of paw's own named `name`. True if there
     /// was one.
-    pub(in crate::session) fn close_port(&mut self, name: &str) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// The thread of the input stopped.
+    pub(in crate::session) fn close_port(&mut self, name: &str) -> Result<bool> {
         let removed = self.own.remove(name);
         if removed && let Some(midi) = &self.inputs {
-            midi.close_port(name);
+            midi.close_port(name)?;
         }
-        removed
+        Ok(removed)
     }
 
     /// Make an output port of paw's own named `name`, kept through engine
@@ -277,28 +284,37 @@ impl MidiIo {
         if self.out_own.add(name)?
             && let Some(out) = &self.out
         {
-            out.open_port(name);
+            out.open_port(name)?;
         }
         Ok(())
     }
 
     /// Take away the output port of paw's own named `name`. True if there
     /// was one.
-    pub(in crate::session) fn close_output(&mut self, name: &str) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// The thread of the output stopped.
+    pub(in crate::session) fn close_output(&mut self, name: &str) -> Result<bool> {
         let removed = self.out_own.remove(name);
         if removed && let Some(out) = &self.out {
-            out.close_port(name);
+            out.close_port(name)?;
         }
-        removed
+        Ok(removed)
     }
 
     /// Open only the input ports matching `which`, or every port with
     /// `None`.
-    pub(in crate::session) fn select(&mut self, which: Option<Vec<String>>) {
+    ///
+    /// # Errors
+    ///
+    /// The thread of the input stopped.
+    pub(in crate::session) fn select(&mut self, which: Option<Vec<String>>) -> Result<()> {
+        self.select.clone_from(&which);
         if let Some(midi) = &self.inputs {
-            midi.select(which.clone());
+            midi.select(which)?;
         }
-        self.select = which;
+        Ok(())
     }
 
     /// Open the ports on the null backend too, from the next engine start.

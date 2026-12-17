@@ -18,6 +18,7 @@
 -- with Enter and `za`.
 local api = paw.api
 local messages = require("paw.messages")
+local autosave = require("paw.autosave")
 local tb = paw.textbuf
 local quote, unquote, cells = tb.quote, tb.unquote, tb.cells
 
@@ -478,7 +479,9 @@ local function place(path, fresh)
       string.format("%s: %d notes on %d part%s", name, done.notes, #done.parts, #done.parts == 1 and "" or "s")
     )
   end
-  if path:lower():match("%.json$") then return paw.commands.run("open", { path }) end
+  if path:lower():match("%.json$") then
+    return autosave.open_json(path, function(folder) paw.commands.run("open", { folder }) end)
+  end
   paw.notify(name .. " is not a project, a sound or a MIDI file", "warn")
 end
 

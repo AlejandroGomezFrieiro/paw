@@ -23,7 +23,7 @@ pub mod tls;
 pub use paw_model::{clipfile, model};
 use paw_model::{attr_map, document, edits, events, history};
 
-pub use kernel::{Frontend, InputEvent, Kernel, KernelMsg, KernelOpts, KernelSender};
+pub use kernel::{Frontend, InputEvent, Kernel, KernelMsg, KernelOpts, KernelSender, MouseKind};
 pub use session::Threads;
 
 mod admission;

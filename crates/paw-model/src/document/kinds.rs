@@ -50,6 +50,25 @@ pub const CORE_STREAMS: [CoreStream; 4] = [
     CoreStream { name: "state", title: "State", time: TimeBase::Beats, records: true, control: true },
 ];
 
+/// A clip kind that the core defines: the kernel keeps the content of its
+/// clips. The kernel has these kinds before Lua starts.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct CoreClip {
+    pub name: &'static str,
+    /// The name to show, for people.
+    pub title: &'static str,
+    /// The stream that its clips give to their lane.
+    pub gives: &'static str,
+}
+
+/// The clip kinds of the core.
+pub const CORE_CLIPS: [CoreClip; 4] = [
+    CoreClip { name: "midi", title: "MIDI clip", gives: "midi" },
+    CoreClip { name: "audio", title: "Audio clip", gives: "audio" },
+    CoreClip { name: "nest", title: "Subproject clip", gives: "audio" },
+    CoreClip { name: "curve", title: "Curve clip", gives: "curve" },
+];
+
 /// A stream kind as `paw.kinds.define("stream", name, spec)` gives it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -386,10 +405,12 @@ pub struct KindBook {
 }
 
 impl Default for KindBook {
+    /// The kinds of the core: its streams, its clip kinds and its kinds
+    /// of modifier.
     fn default() -> Self {
         Self {
-            streams: Kinds::default(),
-            clips: Kinds::default(),
+            streams: core_streams(),
+            clips: core_clips(),
             parts: Kinds::default(),
             metas: Kinds::default(),
             templates: Kinds::default(),
@@ -397,6 +418,33 @@ impl Default for KindBook {
             modifiers: builtin_kinds(),
         }
     }
+}
+
+fn core_streams() -> Kinds<StreamFamily, StreamSpec> {
+    let mut kinds = Kinds::default();
+    for core in &CORE_STREAMS {
+        let stream = Stream {
+            stream: core.name.to_owned(),
+            name: core.title.to_owned(),
+            time: Some(core.time),
+            records: core.records,
+            control: core.control,
+            props: Vec::new(),
+        };
+        let kind = core.name.parse().expect("a core stream has a valid name");
+        kinds.put(kind, StreamSpec { stream, schema: None }, Owner::Paw(FamilyName::Stream.core()));
+    }
+    kinds
+}
+
+fn core_clips() -> Kinds<ClipFamily, ClipSpec> {
+    let mut kinds = Kinds::default();
+    for core in &CORE_CLIPS {
+        let gives = core.gives.parse().expect("a core clip kind gives a valid stream");
+        let spec = ClipSpec { gives, title: core.title.to_owned(), schema: None };
+        kinds.put(core.name.parse().expect("a core clip kind has a valid name"), spec, Owner::Paw(FamilyName::Clip.core()));
+    }
+    kinds
 }
 
 /// The schema of the values of the built-in kind `which`.
@@ -690,20 +738,22 @@ mod tests {
         assert_eq!(wrong(r#"{"base":"video","props":{"fps":24}}"#), "the stream kind `video` has no property `fps` (it has: alpha, rate)");
         assert_eq!(wrong(r#"{"base":"video","props":{"alpha":"yes"}}"#), "the property `alpha` of `video` does not take yes");
         assert_eq!(wrong(r#"{"base":"video","props":{"rate":0}}"#), "the property `rate` of `video` does not take 0");
-        assert!(wrong(r#"{"base":"midi"}"#).starts_with("no stream kind `midi`"));
+        assert!(wrong(r#"{"base":"text"}"#).starts_with("no stream kind `text`"));
     }
 
     #[test]
     fn a_kind_lists_with_its_owner_and_schema_and_goes_when_cleared() {
         let mut book = book_with_video();
         let listed = serde_json::to_value(book.list(Some("stream")).unwrap()).unwrap();
-        assert_eq!(listed[0]["owner"], "film");
-        assert_eq!(listed[0]["writable"], true);
-        assert_eq!(listed[0]["schema"], json!({ "frames": { "type": "integer" } }), "the schema of its data");
+        let video = listed.as_array().unwrap().iter().find(|k| k["name"] == "video").expect("the video kind");
+        assert_eq!(video["owner"], "film");
+        assert_eq!(video["writable"], true);
+        assert_eq!(video["schema"], json!({ "frames": { "type": "integer" } }), "the schema of its data");
         book.put("stream", "video", None, None).unwrap();
         let left = serde_json::to_value(book.list(None).unwrap()).unwrap();
-        let owners: Vec<&str> = left.as_array().unwrap().iter().map(|k| k["owner"].as_str().unwrap()).collect();
-        assert_eq!(owners, ["paw.modifiers"; 9], "only the built-in modifier kinds, which Lua does not put");
+        let mut owners: Vec<&str> = left.as_array().unwrap().iter().map(|k| k["owner"].as_str().unwrap()).collect();
+        owners.dedup();
+        assert_eq!(owners, ["paw.streams", "paw.clips", "paw.modifiers"], "only the kinds of the core, which Lua does not put");
         assert!(book.put("lane", "x", None, None).is_err(), "an unknown family");
     }
 
@@ -724,8 +774,6 @@ mod tests {
     #[test]
     fn a_clip_kind_gives_a_stream_kind_and_only_an_extensions_kind_takes_data() {
         let mut book = book_with_video();
-        book.put("stream", "midi", Some(json!({ "title": "MIDI" })), Some("paw.streams".into())).unwrap();
-        book.put("clip", "midi", Some(json!({ "gives": "midi" })), Some("paw.clips".into())).unwrap();
         book.put("clip", "cues", Some(json!({ "gives": "midi" })), None).unwrap();
         book.put("clip", "film", Some(json!({ "gives": "video", "schema": { "file": { "type": "string" } } })), Some("film".into()))
             .unwrap();
@@ -733,13 +781,18 @@ mod tests {
         assert_eq!(wrong.to_string(), "the clip kind `lyrics` gives `text`, which is no stream kind");
         let kind = |name: &str| name.parse::<KindId<ClipFamily>>().unwrap();
         assert_eq!(book.data_clip(&kind("film")).unwrap().gives.as_str(), "video");
+        assert_eq!(book.gives(&kind("nest")), Some("audio"), "a subproject clip of the core gives sound");
         assert!(book.data_clip(&kind("midi")).unwrap_err().to_string().starts_with("`midi` is a built-in kind of clip"));
         assert!(book.data_clip(&kind("lyrics")).unwrap_err().to_string().starts_with("no clip kind `lyrics`"));
         assert!(book.data_clip(&kind("cues")).is_ok(), "a kind of the user's config takes data");
         let listed = serde_json::to_value(book.list(Some("clip")).unwrap()).unwrap();
         let owners: Vec<&str> = listed.as_array().unwrap().iter().map(|k| k["owner"].as_str().unwrap()).collect();
-        assert_eq!(owners, ["the user", "film", "paw.clips"], "cues, film and midi, by name");
-        assert_eq!(listed[1]["gives"], "video");
-        assert_eq!(listed[2]["writable"], false, "a kind with no schema is read only for a tool");
+        assert_eq!(
+            owners,
+            ["paw.clips", "the user", "paw.clips", "film", "paw.clips", "paw.clips"],
+            "audio, cues, curve, film, midi and nest, by name"
+        );
+        assert_eq!(listed[3]["gives"], "video");
+        assert_eq!(listed[4]["writable"], false, "a kind with no schema is read only for a tool");
     }
 }

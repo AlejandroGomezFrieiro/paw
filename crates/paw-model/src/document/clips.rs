@@ -356,7 +356,7 @@ impl Document {
     }
     /// The content of a custom clip, as it is saved.
     pub fn clip_custom(&self, id: Id) -> Result<&CustomContent> {
-        let clip = self.project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let clip = self.project.need_clip(id)?;
         match &clip.content {
             ClipContent::Custom(custom) => Ok(custom),
             other => bail!("clip {id} is a {} clip, not a custom one", other.kind()),
@@ -373,7 +373,7 @@ impl Document {
         }
         let signals = check_signals(set.signals)?;
         self.edit(|p| {
-            let clip = p.clip_mut(id).with_context(|| format!("no clip {id}"))?;
+            let clip = p.clip_in(id)?;
             let ClipContent::Custom(custom) = &mut clip.content else {
                 bail!("clip {id} is a {} clip, not a custom one", clip.content.kind());
             };
@@ -449,7 +449,7 @@ impl Document {
                 _ => {}
             }
             let key = change.key();
-            let c = p.clip_mut(id).with_context(|| format!("no clip {id}"))?;
+            let c = p.clip_in(id)?;
             match (change, &mut c.content) {
                 (ClipChange::Name(name), _) => c.name = name,
                 (ClipChange::Start(start), _) => c.start = finite("clip start", start)?.max(0.0),

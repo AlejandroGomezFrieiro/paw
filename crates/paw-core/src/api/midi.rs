@@ -174,18 +174,17 @@ functions! {
     /// returns true if there was such a port to remove.
     fn midi_open_port(_, sh, name: String) -> () { sh.session.borrow_mut().midi_open_port(&name).lua() }
     /// Remove a port that `midi_open_port` made. True if there was one.
-    fn midi_close_port(_, sh, name: String) -> bool { Ok(sh.session.borrow_mut().midi_close_port(&name)) }
+    fn midi_close_port(_, sh, name: String) -> bool { sh.session.borrow_mut().midi_close_port(&name).lua() }
     /// The MIDI output ports.
     fn midi_outputs(_, sh) -> Vec<MidiPortView> { Ok(sh.session.borrow().midi_outputs()) }
     /// A port of paw that other programs can read MIDI from. `midi_close_output`
     /// returns true if there was such a port to remove.
     fn midi_open_output(_, sh, name: String) -> () { sh.session.borrow_mut().midi_open_output(&name).lua() }
     /// Remove a port that `midi_open_output` made. True if there was one.
-    fn midi_close_output(_, sh, name: String) -> bool { Ok(sh.session.borrow_mut().midi_close_output(&name)) }
+    fn midi_close_output(_, sh, name: String) -> bool { sh.session.borrow_mut().midi_close_output(&name).lua() }
     /// Open only the ports that match these ids or names, or all of them with nil.
     fn midi_select(_, sh, which: Option<Vec<String>>) -> () {
-        sh.session.borrow_mut().midi_select(which);
-        Ok(())
+        sh.session.borrow_mut().midi_select(which).lua()
     }
     /// Play a MIDI event as if it came from a port: with `port`, as if
     /// from the port of that name.

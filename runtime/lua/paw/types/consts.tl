@@ -10,6 +10,16 @@ local record consts
     "seconds"
   end
 
+  --- A clip kind that the core defines: the kernel keeps the content of its
+  --- clips. The kernel has these kinds before Lua starts.
+  record CoreClip
+    --- The stream that its clips give to their lane.
+    gives: string
+    name: string
+    --- The name to show, for people.
+    title: string
+  end
+
   --- A stream kind that the core defines when paw starts: what the lanes of a
   --- project carry. `paw.kinds` defines each, with the properties of its
   --- stream.
@@ -38,6 +48,9 @@ local record consts
 
   --- The stream kinds that the core defines when paw starts, in order.
   STREAMS: {CoreStream}
+
+  --- The clip kinds that the core defines, and the stream that each gives.
+  CLIPS: {CoreClip}
 
   --- The most MIDI ports that get the song's clock.
   MAX_CLOCK_PORTS: integer
@@ -92,6 +105,29 @@ consts.STREAMS = {
     records = true,
     time = "beats",
     title = "State",
+  },
+}
+
+consts.CLIPS = {
+  {
+    gives = "midi",
+    name = "midi",
+    title = "MIDI clip",
+  },
+  {
+    gives = "audio",
+    name = "audio",
+    title = "Audio clip",
+  },
+  {
+    gives = "audio",
+    name = "nest",
+    title = "Subproject clip",
+  },
+  {
+    gives = "curve",
+    name = "curve",
+    title = "Curve clip",
   },
 }
 

@@ -6,7 +6,6 @@
 use super::*;
 use std::collections::HashSet;
 
-use super::clips::clip_on_lane;
 use crate::model::nest::placed_lane;
 use crate::model::graph::Role;
 use crate::model::{ClipContent, Lane, NestId, NestPlay, Send, Target};
@@ -79,7 +78,7 @@ impl Session {
     /// The block `clip` checked for a promote.
     fn promote_block(&self, clip: Id) -> Result<Block> {
         let p = &self.doc.project;
-        let (row, c) = clip_on_lane(p, clip)?;
+        let (row, c) = p.need_clip_on_lane(clip)?;
         let ClipContent::Nest { nest, offset, play } = &c.content else {
             bail!("not a block of a subproject");
         };
@@ -249,7 +248,7 @@ impl Session {
     /// block of the mix or of a stem row.
     fn per_part_blocks(&self, clip: Id) -> Result<Option<(Block, Vec<RowBlock>)>> {
         let p = &self.doc.project;
-        let (row, c) = clip_on_lane(p, clip)?;
+        let (row, c) = p.need_clip_on_lane(clip)?;
         let is_stem_row = |row: Id| p.part(row).is_some_and(|t| t.meta.contains_key("nest_stem"));
         let ClipContent::Nest { nest, offset, play: NestPlay::Part(_) } = &c.content else {
             return Ok(None);

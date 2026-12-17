@@ -5,9 +5,10 @@
 
 use std::fmt::Write as _;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
-use super::{Args, Effect, Outcome, Run, Tool, Tools, items};
+use super::{Args, Effect, Outcome, Run, Tool, ToolError, Tools};
+use crate::answer::{Answer, ChainApplyAnswer, ChainCheck, ChainText, Diagnostic};
 use crate::music::Meter;
 use crate::schema::*;
 
@@ -53,48 +54,41 @@ pub(super) fn tools() -> Vec<Tool> {
 }
 
 /// One diagnostic as a line: `3:12 error E203: ...`, and its fix.
-fn diagnostic(out: &mut String, d: &Value) {
-    let _ = write!(
-        out,
-        "{}:{} {} {}: {}",
-        d["line"],
-        d["column"],
-        d["severity"].as_str().unwrap_or(""),
-        d["code"].as_str().unwrap_or(""),
-        d["message"].as_str().unwrap_or("")
-    );
-    if let Some(fix) = d["fix"]["title"].as_str() {
-        let _ = write!(out, " (fix: {fix})");
+fn diagnostic(out: &mut String, d: &Diagnostic) {
+    let _ = write!(out, "{}:{} {} {}: {}", d.line, d.column, d.severity, d.code, d.message);
+    if let Some(fix) = &d.fix {
+        let _ = write!(out, " (fix: {})", fix.title);
     }
     out.push('\n');
 }
 
-fn show_chain_apply(r: &Value, _meter: &Meter) -> String {
+fn show_chain_apply(r: &Answer, _meter: &Meter) -> Result<String, ToolError> {
+    let chain = r.read::<ChainApplyAnswer>()?.chain;
     let mut out = String::new();
-    for d in items(&r["chain"]["diagnostics"]) {
+    for d in chain.diagnostics.iter() {
         diagnostic(&mut out, d);
     }
-    let _ = writeln!(out, "{}", r["chain"]["message"].as_str().unwrap_or(""));
-    let _ = write!(out, "rev {}", r["chain"]["rev"].as_str().unwrap_or(""));
-    out
+    let _ = writeln!(out, "{}", chain.message);
+    let _ = write!(out, "rev {}", chain.rev);
+    Ok(out)
 }
 
 impl Tools {
     fn chain_read(&mut self, a: &Args) -> Outcome {
         let r = self.lua("chain_read", json!({ "part": a["part"] }))?;
-        let text = r["text"].as_str().unwrap_or("").to_owned();
-        Ok(Self::reply(text, &r, &Meter::default()))
+        let text = r.read::<ChainText>()?.text;
+        Self::reply(text, &r, &Meter::default())
     }
 
     fn chain_check(&mut self, a: &Args) -> Outcome {
         let r = self.lua("chain_check", json!({ "text": a["text"] }))?;
         let mut out = String::new();
-        for d in items(&r["diagnostics"]) {
+        for d in r.read::<ChainCheck>()?.diagnostics.iter() {
             diagnostic(&mut out, d);
         }
         if out.is_empty() {
             out.push_str("No diagnostics: the text is correct.");
         }
-        Ok(Self::reply(out, &r, &Meter::default()))
+        Self::reply(out, &r, &Meter::default())
     }
 }

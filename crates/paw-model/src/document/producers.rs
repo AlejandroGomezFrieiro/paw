@@ -37,8 +37,7 @@ impl Document {
     fn lane_kind_for(&self, record: &ProducerRecord) -> Result<KindId<ClipFamily>> {
         let stream = self.kinds.producer(&record.kind).map_or("midi", |spec| spec.output_stream());
         let kind: KindId<ClipFamily> = stream.parse().with_context(|| format!("the stream `{stream}`"))?;
-        let gives = matches!(stream, "midi" | "audio") || self.kinds.gives(&kind) == Some(stream);
-        if !gives {
+        if self.kinds.gives(&kind) != Some(stream) {
             bail!("{}: no clip kind holds the stream `{stream}` of its output, so paw makes no lane for it", named(record));
         }
         Ok(kind)

@@ -9,7 +9,11 @@ impl Session {
     /// Start sending MIDI to the ports, from the current engine.
     pub(super) fn connect_midi_out(&mut self) {
         match self.midi.open_outputs() {
-            Ok(true) => self.midi.set_output_queue(self.engine.handle.midi_output()),
+            Ok(true) => match self.midi.output_queue() {
+                Ok(Some(queue)) => self.engine.handle.set_midi_output(queue),
+                Ok(None) => {}
+                Err(err) => self.doc.warnings.push(format!("no MIDI output: {err:#}")),
+            },
             Ok(false) => {}
             Err(err) => self.doc.warnings.push(format!("no MIDI output: {err:#}")),
         }
@@ -28,7 +32,7 @@ impl Session {
     }
 
     /// Take away a port made by `midi_open_output`. True if there was one.
-    pub(crate) fn midi_close_output(&mut self, name: &str) -> bool {
+    pub(crate) fn midi_close_output(&mut self, name: &str) -> Result<bool> {
         self.midi.close_output(name)
     }
 }

@@ -2,6 +2,7 @@
 //! seat: the kernel takes the wheel, the hover and a press on a box
 //! (`crate::surfaces`), and gives Lua the rest.
 
+use crate::kernel::MouseKind;
 use crate::surfaces::{Held, SurfaceMouse, Surfaces};
 use crate::view_state::{SeatId, WindowId};
 
@@ -9,7 +10,7 @@ use super::Shared;
 
 /// An event of the mouse that the kernel can take over a surface.
 pub(crate) struct SurfaceMouseIn<'a> {
-    pub kind: &'a str,
+    pub kind: MouseKind,
     pub x: u16,
     pub y: u16,
     /// The modifiers held: any of `C`, `A`, `S`.
@@ -32,13 +33,13 @@ pub(crate) enum MouseTaken {
 const WHEEL: f64 = 3.0;
 
 /// The scroll of a notch of the wheel of the event `kind`, in cells.
-fn wheel(kind: &str) -> Option<[f64; 2]> {
+fn wheel(kind: MouseKind) -> Option<[f64; 2]> {
     match kind {
-        "scroll_up" => Some([0.0, -WHEEL]),
-        "scroll_down" => Some([0.0, WHEEL]),
-        "scroll_left" => Some([-WHEEL, 0.0]),
-        "scroll_right" => Some([WHEEL, 0.0]),
-        _ => None,
+        MouseKind::ScrollUp => Some([0.0, -WHEEL]),
+        MouseKind::ScrollDown => Some([0.0, WHEEL]),
+        MouseKind::ScrollLeft => Some([-WHEEL, 0.0]),
+        MouseKind::ScrollRight => Some([WHEEL, 0.0]),
+        MouseKind::Down | MouseKind::Up | MouseKind::Drag | MouseKind::Move => None,
     }
 }
 
@@ -49,23 +50,23 @@ fn wheel(kind: &str) -> Option<[f64; 2]> {
 /// goes, and the press is judged again.
 pub(crate) fn surface_mouse(sh: &Shared, seat: SeatId, event: &SurfaceMouseIn<'_>, lua_turn: bool) -> MouseTaken {
     let mut surfaces = sh.surfaces.borrow_mut();
-    if event.kind == "down" {
+    if event.kind == MouseKind::Down {
         surfaces.hold(seat, None);
     }
     let taken = match surfaces.held(seat) {
         Some(Held::Kernel { key, calls }) => match event.kind {
-            "drag" => {
+            MouseKind::Drag => {
                 let under = surfaces.under(seat, event.x, event.y).filter(|under| under.key == key);
                 if calls { MouseTaken::Box { window: key.window, id: under.and_then(|under| under.id) } } else { MouseTaken::Kernel }
             }
-            "up" => {
+            MouseKind::Up => {
                 surfaces.hold(seat, None);
                 MouseTaken::Kernel
             }
             _ => MouseTaken::Kernel,
         },
         Some(Held::Lua) => {
-            if event.kind == "up" {
+            if event.kind == MouseKind::Up {
                 surfaces.hold(seat, None);
             }
             MouseTaken::Lua
@@ -73,7 +74,7 @@ pub(crate) fn surface_mouse(sh: &Shared, seat: SeatId, event: &SurfaceMouseIn<'_
         None if lua_turn || surfaces.overlaid(seat) => MouseTaken::Lua,
         None => over_boxes(&mut surfaces, seat, event),
     };
-    if taken == MouseTaken::Lua && event.kind == "down" {
+    if taken == MouseTaken::Lua && event.kind == MouseKind::Down {
         surfaces.hold(seat, Some(Held::Lua));
     }
     let moved = surfaces.has_moved(seat);
@@ -99,11 +100,11 @@ fn over_boxes(surfaces: &mut Surfaces, seat: SeatId, event: &SurfaceMouseIn<'_>)
         return MouseTaken::Kernel;
     }
     match (event.kind, under.id) {
-        ("move", id) => {
+        (MouseKind::Move, id) => {
             surfaces.hover(seat, id.map(|id| (under.key, id)));
             MouseTaken::Kernel
         }
-        ("down", Some(id)) => {
+        (MouseKind::Down, Some(id)) => {
             surfaces.set_cursor(under.key, id);
             let calls = under.mouse == SurfaceMouse::Box;
             surfaces.hold(seat, Some(Held::Kernel { key: under.key, calls }));

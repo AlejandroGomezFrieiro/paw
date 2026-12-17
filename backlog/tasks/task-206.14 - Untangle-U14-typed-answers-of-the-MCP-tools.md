@@ -1,10 +1,10 @@
 ---
 id: TASK-206.14
 title: 'Untangle U14: typed answers of the MCP tools'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T23:56:00Z'
-updated_date: '2026-12-17T02:07:00Z'
+updated_date: '2026-12-17T03:44:00Z'
 labels:
   - agent:builder
   - untangle
@@ -25,9 +25,9 @@ Item 15 of U12 (H4 of area-crates.md): about 40 answers of mcp.lua are read in p
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 No answer of mcp.lua is read with a default for a missing key; a test fails when an answer drops a field
-- [ ] #2 The full checks of the merge pass
-- [ ] #3 Docs updated; Vale 0 alerts
+- [x] #1 No answer of mcp.lua is read with a default for a missing key; a test fails when an answer drops a field
+- [x] #2 The full checks of the merge pass
+- [x] #3 Docs updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -46,4 +46,6 @@ Item 15 of U12 (H4 of area-crates.md): about 40 answers of mcp.lua are read in p
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: each answer of mcp.lua is a serde type (answer.rs); a missing required field is a tool error that names it. Five client-visible texts fixed (wrong values before). ADR 0201 accepted. Full suite 235/235, paw-mcp 34/34. mcp.lua stays Lua (U10 may port it).
+
+Merged (468a7c3). Flake check passed.
 <!-- SECTION:NOTES:END -->

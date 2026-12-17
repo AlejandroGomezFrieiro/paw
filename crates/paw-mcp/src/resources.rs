@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::format::items;
+use crate::answer::{HelpPage, HelpPages, HelpText, SkillFolder, SkillFolders};
 use crate::lua_reference;
 use crate::skills::{Catalog, Folder};
 use crate::tools::{ToolError, Tools};
@@ -79,17 +79,18 @@ impl Tools {
                 "The modules of paw's Lua runtime; read one as paw://reference/lua/<module>",
             ),
         ];
-        if let Ok(r) = self.lua("help_pages", json!({})) {
-            for p in items(&r["pages"]) {
-                let name = p["name"].as_str().unwrap_or("");
-                let group = p["group"].as_str().unwrap_or("manual");
-                out.push(entry(
-                    &format!("{HELP}{name}"),
-                    name,
-                    &format!("paw help: {name}"),
-                    &format!("paw's help ({group}): the page `{name}`"),
-                ));
+        match self.lua("help_pages", json!({})).and_then(|r| r.read::<HelpPages>()) {
+            Ok(help) => {
+                for HelpPage { name, group } in help.pages.iter() {
+                    out.push(entry(
+                        &format!("{HELP}{name}"),
+                        name,
+                        &format!("paw help: {name}"),
+                        &format!("paw's help ({group}): the page `{name}`"),
+                    ));
+                }
             }
+            Err(err) => tracing::debug!("the pages of the manual are not listed: {}", err.0),
         }
         out
     }
@@ -97,15 +98,11 @@ impl Tools {
     /// The skills that the server serves now: the core's, and those of the
     /// extensions that the kernel loaded. Without a kernel, the core's only.
     pub(crate) fn skills(&mut self) -> Catalog {
-        let folders = match self.lua("skill_folders", json!({})) {
-            Ok(r) => items(&r["folders"])
+        let folders = match self.lua("skill_folders", json!({})).and_then(|r| r.read::<SkillFolders>()) {
+            Ok(found) => found
+                .folders
                 .iter()
-                .filter_map(|f| {
-                    Some(Folder {
-                        owner: f["owner"].as_str()?.to_string(),
-                        dir: PathBuf::from(f["dir"].as_str()?),
-                    })
-                })
+                .map(|SkillFolder { owner, dir }| Folder { owner: owner.clone(), dir: PathBuf::from(dir) })
                 .collect(),
             Err(err) => {
                 tracing::debug!("the skills of the extensions are not served: {}", err.0);
@@ -146,8 +143,7 @@ impl Tools {
             lua_reference::lua_module(module)
                 .ok_or_else(|| ToolError(format!("no Lua module `{module}`; paw://reference/lua lists them")))?
         } else if let Some(page) = uri.strip_prefix(HELP) {
-            let r = self.lua("help_page", json!({ "name": page }))?;
-            r["text"].as_str().unwrap_or("").to_string()
+            self.lua("help_page", json!({ "name": page }))?.read::<HelpText>()?.text
         } else {
             return Err(ToolError(format!("no resource `{uri}`")));
         };

@@ -8,7 +8,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use super::{Effect, Outcome, Run, Tool, Tools, err, items};
+use super::{Effect, Outcome, Run, Tool, Tools, err};
+use crate::answer::{AnalyzeAnswer, MixAnswer, StemsAnswer, StemsRender};
 use crate::audio::{self, Segments};
 use crate::format;
 use crate::music::{self, Meter, num};
@@ -74,16 +75,11 @@ impl Tools {
         }
         args.remove("max_segments");
         let r = self.lua("render", Value::Object(args))?;
-        let info = &r["render"];
-        let (start, end) = (
-            info["start"].as_f64().unwrap_or(0.0),
-            info["end"].as_f64().unwrap_or(0.0),
-        );
         let tail = num(a.get("tail").and_then(Value::as_f64).unwrap_or(1.0));
         let wav = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"));
         let mut out = String::new();
         if stems {
-            let files = items(&info["stems"]);
+            let StemsRender { start, end, stems: files } = r.read::<StemsAnswer>()?.render;
             let _ = writeln!(
                 out,
                 "Rendered {} stem{} of beats {} to {} (+{tail} s tail) into {}",
@@ -93,7 +89,7 @@ impl Tools {
                 format::at(end, &meter),
                 path.display()
             );
-            for f in files.iter().filter_map(Value::as_str) {
+            for f in files.iter() {
                 let file = Path::new(f);
                 let name = file.file_name().map_or(f.into(), |n| n.to_string_lossy());
                 let levels = if wav(file) {
@@ -104,6 +100,8 @@ impl Tools {
                 let _ = writeln!(out, "  {name}: {levels}");
             }
         } else {
+            let MixAnswer { render: info, loudness } = r.read()?;
+            let (start, end) = (info.start, info.end);
             let _ = writeln!(
                 out,
                 "Rendered beats {} to {} (+{tail} s tail) to {}",
@@ -111,23 +109,21 @@ impl Tools {
                 format::at(end, &meter),
                 path.display()
             );
-            if let Some(length) = info["project_length"].as_f64()
-                && end > length + meter.bar()
-            {
+            if end > info.project_length + meter.bar() {
                 let _ = writeln!(
                     out,
                     "Note: the end is {} beats after the last clip, so that part is silence.",
-                    num(end - length)
+                    num(end - info.project_length)
                 );
             }
-            if let Some(line) = format::loudness(&r["loudness"]) {
-                out.push_str(&line);
+            if let Some(loudness) = &loudness {
+                out.push_str(&format::loudness(loudness));
             }
             if wav(&path) {
                 let audio = audio::read_wav(&path)?;
                 let segments = Segments::Bars {
                     start_beat: start,
-                    tempo: info["tempo"].as_f64().unwrap_or(120.0),
+                    tempo: info.tempo,
                     bar_beats: meter.bar(),
                     end_beat: end,
                 };
@@ -137,7 +133,7 @@ impl Tools {
                 out.push_str("(level per bar, stereo and spectrum are measured on WAV files; render a WAV to see them)\n");
             }
         }
-        let mut reply = Self::reply(out, &r, &meter);
+        let mut reply = Self::reply(out, &r, &meter)?;
         reply.data["path"] = json!(path.display().to_string());
         Ok(reply)
     }
@@ -162,9 +158,9 @@ impl Tools {
             out.push('\n');
             out.push_str("(only WAV files are analysed for levels over time and spectrum)\n");
         }
-        if let Some(line) = format::loudness(&r["loudness"]) {
-            out.push_str(&line);
+        if let Some(loudness) = &r.read::<AnalyzeAnswer>()?.loudness {
+            out.push_str(&format::loudness(loudness));
         }
-        Ok(Self::reply(out, &r, &Meter::default()))
+        Self::reply(out, &r, &Meter::default())
     }
 }

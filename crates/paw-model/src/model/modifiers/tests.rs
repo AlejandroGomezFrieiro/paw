@@ -234,6 +234,24 @@ fn a_kind_that_is_defined_changes_the_key_and_a_built_in_kind_is_not_defined_aga
     );
 }
 
+#[test]
+fn only_a_transpose_and_a_velocity_that_adds_have_a_pitch_shift() {
+    let cases: &[(Value, Option<i8>)] = &[
+        (json!({ "kind": "transpose", "params": { "semitones": -3 } }), Some(-3)),
+        (json!({ "kind": "transpose" }), Some(0)),
+        (json!({ "kind": "velocity", "params": { "add": 5 } }), Some(0)),
+        (json!({ "kind": "velocity", "params": { "add": 5, "scale": 100 } }), Some(0)),
+        (json!({ "kind": "velocity", "params": { "scale": 50 } }), None),
+        (json!({ "kind": "transpose", "params": { "semitones": 2 }, "scope": { "from": 0.0, "to": 1.0 } }), None),
+        (json!({ "kind": "transpose", "params": { "semitones": 300 } }), None),
+        (json!({ "kind": "quantize" }), None),
+        (json!({ "kind": "arp.up" }), None),
+    ];
+    for (value, want) in cases {
+        assert_eq!(entry(value.clone()).pitch_shift(), *want, "the pitch shift of {value}");
+    }
+}
+
 /// Notes written `pitch@start+length`, each with the velocity 100.
 fn notes(text: &str) -> Vec<Note> {
     text.split_whitespace()

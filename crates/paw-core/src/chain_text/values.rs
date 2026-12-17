@@ -39,7 +39,7 @@ pub(super) fn to_number(param: Option<&Param>, key: &str, value: &Value) -> Resu
 }
 
 /// `on` or `off`.
-pub(super) fn switch(on: bool) -> Value {
+pub(crate) fn switch(on: bool) -> Value {
     Value::Text(if on { "on" } else { "off" }.into())
 }
 

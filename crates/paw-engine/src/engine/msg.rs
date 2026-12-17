@@ -8,7 +8,7 @@ use crate::clip::ClipSet;
 use crate::device::Device;
 use crate::launch::{Launch, Slots};
 use crate::midi_filter::MidiFilter;
-use crate::midi_out::{ClockPorts, MidiOut};
+use crate::midi_out::{ClockPorts, MidiOutQueue};
 use crate::pool::Pool;
 use crate::preview::Preview;
 use crate::record::Take;
@@ -193,7 +193,7 @@ pub enum Msg {
     },
     /// Where MIDI output goes: the queue a sender thread reads (see
     /// [`EngineHandle::midi_output`]), or nowhere.
-    SetMidiOut(Option<Box<Producer<MidiOut>>>),
+    SetMidiOut(Option<Box<MidiOutQueue>>),
     /// The ports that get the song's clock: ticks while the song plays,
     /// and Start, Continue, Stop and the song position as it starts, stops
     /// and jumps. Empty for none.

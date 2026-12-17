@@ -19,7 +19,7 @@ impl Document {
             .project
             .find_clip(id)
             .with_context(|| format!("no clip {id} on a timeline"))?;
-        let clip = Arc::clone(self.project.clip(id).with_context(|| format!("no clip {id}"))?);
+        let clip = Arc::clone(self.project.need_clip(id)?);
         if !matches!(clip.content, ClipContent::Midi { .. }) {
             bail!("clip {id} is a clip of the kind `{}`: only MIDI clips can be linked", clip.content.kind());
         }
@@ -57,7 +57,7 @@ impl Document {
     /// Take the clip `id` out of its link: it keeps its notes, and an edit
     /// of it no longer changes the other clips of the link.
     pub fn clip_unlink(&mut self, id: Id) -> Result<()> {
-        let clip = self.project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let clip = self.project.need_clip(id)?;
         if clip.link.is_none() {
             bail!("clip {id} is not linked");
         }

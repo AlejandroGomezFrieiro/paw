@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use serde_json::{Value, json};
 
 use super::{Args, Effect, Outcome, Run, Tool, Tools};
+use crate::answer::{EvalAnswer, KeysAnswer};
 use crate::music::Meter;
 use crate::schema::obj;
 
@@ -51,33 +52,31 @@ impl Tools {
         self.escape("keys", json!({ "keys": a["keys"] }))
     }
 
-    fn escape(&mut self, tool: &str, args: Value) -> Outcome {
+    fn escape(&mut self, tool: &'static str, args: Value) -> Outcome {
         let r = self.lua(tool, args)?;
         let mut out = String::new();
-        match tool {
-            "keys" => {
-                let _ = writeln!(
-                    out,
-                    "Typed. Mode {}, focus {}{}",
-                    r["mode"].as_str().unwrap_or("?"),
-                    r["focused"].as_str().unwrap_or("?"),
-                    r["pending"]
-                        .as_str()
-                        .filter(|p| !p.is_empty())
-                        .map(|p| format!(", waiting for more after `{p}`"))
-                        .unwrap_or_default()
-                );
-            }
-            _ => match r["result"].as_str() {
-                Some(text) if !text.is_empty() => {
+        let edited = if tool == "keys" {
+            let keys = r.read::<KeysAnswer>()?;
+            let waiting = if keys.pending.is_empty() {
+                String::new()
+            } else {
+                format!(", waiting for more after `{}`", keys.pending)
+            };
+            let _ = writeln!(out, "Typed. Mode {}, focus {}{waiting}", keys.mode, keys.focused);
+            keys.edited
+        } else {
+            let eval = r.read::<EvalAnswer>()?;
+            match eval.result.filter(|text| !text.is_empty()) {
+                Some(text) => {
                     let _ = writeln!(out, "{text}");
                 }
-                _ => out.push_str("Done (no result).\n"),
-            },
-        }
-        if r["edited"].as_bool() == Some(true) {
+                None => out.push_str("Done (no result).\n"),
+            }
+            eval.edited
+        };
+        if edited {
             out.push_str("(the project changed: one undo step)\n");
         }
-        Ok(Self::reply(out, &r, &Meter::default()))
+        Self::reply(out, &r, &Meter::default())
     }
 }

@@ -90,6 +90,25 @@ impl Modifier {
     pub fn is_on(&self) -> bool {
         !self.off
     }
+
+    /// The semitones by which the entry moves each note, for an entry that
+    /// keeps one note for each note and changes no start or length: a
+    /// `transpose`, or a `velocity` that only adds (0 semitones). `None`
+    /// for each other entry, for an entry with a scope, and for an entry
+    /// whose values do not read. The piano roll shows the notes through
+    /// such entries and takes an edit back through them.
+    #[must_use]
+    pub fn pitch_shift(&self) -> Option<i8> {
+        if self.scope.is_some() {
+            return None;
+        }
+        let which = BuiltinKind::named(self.kind.as_str())?;
+        match Builtin::read(which, &self.params).ok()? {
+            Builtin::Transpose { semitones } => Some(semitones),
+            Builtin::Velocity(dynamics) if dynamics.only_adds() => Some(0),
+            _ => None,
+        }
+    }
 }
 
 /// The beats of a clip, from `from` up to `to`, in which an entry changes

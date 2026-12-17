@@ -5,6 +5,7 @@
 //! does to the project goes through `paw.api`, so it is undoable like any
 //! other edit. Logs go to stderr; stdout carries protocol messages only.
 
+mod answer;
 mod audio;
 mod check;
 mod format;

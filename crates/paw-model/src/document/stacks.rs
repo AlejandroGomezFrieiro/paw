@@ -3,7 +3,7 @@
 //! of the stack into the clip's notes. Each change is one undo step.
 
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use serde::Serialize;
 
 use super::Document;
@@ -44,7 +44,7 @@ impl Document {
         count: Option<usize>,
         kept: &dyn Fn(&ChainKey) -> Option<Arc<Midi>>,
     ) -> Result<Rendered> {
-        let clip = self.project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let clip = self.project.need_clip(id)?;
         let ClipContent::Midi { notes, controls } = &clip.content else {
             bail!("only a MIDI clip has modifiers to render");
         };
@@ -88,7 +88,7 @@ impl Document {
         }
         let rendered = Rendered { modifiers: count, notes: result.notes.len(), dropped: before - result.notes.len() };
         self.edit_named(|p| {
-            let c = p.clip_mut(id).with_context(|| format!("no clip {id}"))?;
+            let c = p.clip_in(id)?;
             c.stack.0.drain(..count);
             if let ClipContent::Midi { notes, controls } = &mut c.content {
                 *notes = result.notes;

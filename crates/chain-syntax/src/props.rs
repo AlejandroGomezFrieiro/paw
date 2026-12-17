@@ -10,11 +10,6 @@
 //! The normal run uses a fixed seed (see `config`), so each run tries the
 //! same cases. `PROPTEST_CASES` and `PROPTEST_RNG_SEED` change them.
 
-#![expect(
-    clippy::redundant_clone,
-    reason = "debt: pay down"
-)]
-
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
@@ -191,7 +186,7 @@ fn node() -> impl Strategy<Value = Node> {
                 trivia: Default::default(),
             });
         let content = prop_oneof![
-            prop::collection::vec(inner.clone(), 0..3).prop_map(Content::Nodes),
+            prop::collection::vec(inner, 0..3).prop_map(Content::Nodes),
             prop::collection::vec(branch, 1..4).prop_map(Content::Branches),
         ];
         (
@@ -409,6 +404,6 @@ proptest! {
         let formatted = formatted.unwrap_or_default();
         prop_assert_eq!(&parse(&formatted).document, &parse(&text).document, "the text:\n{}", text);
         prop_assert_eq!(&parse(&text).document, &document, "the text:\n{}", text);
-        prop_assert_eq!(format(&formatted), Ok(formatted.clone()));
+        prop_assert_eq!(format(&formatted), Ok(formatted));
     }
 }

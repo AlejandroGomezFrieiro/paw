@@ -41,6 +41,13 @@ function M.read_json(path: string): util.Data, string
   return value as util.Data
 end
 
+--- The folder of the project at `path`: `path`, or the folder of its
+--- `project.toml`, with no `/` at the end:
+--- `paw.fs.project_folder("songs/demo/project.toml")` gives `songs/demo`.
+function M.project_folder(path: string): string
+  return (path:gsub("/+$", ""):gsub("/project%.toml$", ""))
+end
+
 --- Make the folder `path` and each folder above it that is missing. Gives
 --- true, or nil and a message that names the folder:
 --- `paw.fs.ensure_dir(paw.api.env().cache_dir .. "/mine")`.

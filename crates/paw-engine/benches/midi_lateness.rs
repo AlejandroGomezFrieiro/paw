@@ -6,7 +6,6 @@
 //! JSON line: the median and the worst of how early and how late the notes
 //! came, in nanoseconds. It needs the ALSA sequencer, and makes only ports
 //! of its own.
-#![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
@@ -34,7 +33,7 @@ fn listen() -> (MidiInputs, Receiver<u64>) {
     }));
     // No port but our own: the notes of other programs are not timed.
     let inputs = MidiInputs::start(sink, Some(Vec::new())).expect("the ALSA sequencer");
-    inputs.open_port(PORT);
+    inputs.open_port(PORT).expect("the input thread runs");
     (inputs, rx)
 }
 
@@ -58,8 +57,7 @@ fn main() {
     let notes: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(40);
     let (_inputs, rx) = listen();
     let outputs = outputs();
-    let (mut tx, queue) = rtrb::RingBuffer::<MidiOut>::new(2 * notes as usize);
-    outputs.set_queue(queue);
+    let mut queue = outputs.queue().expect("the output thread runs");
     let port = port_key(&format!("paw: {PORT}"));
     let start = clock_ns() + AHEAD_NS;
     let stamps: Vec<u64> = (0..notes).map(|i| start + i * APART_NS).collect();
@@ -68,9 +66,10 @@ fn main() {
             (at, EventKind::NoteOn { key: 60, vel: 0.8, ch: 0, attr: Attr::NONE }),
             (at + APART_NS / 2, EventKind::NoteOff { key: 60, ch: 0 }),
         ] {
-            tx.push(MidiOut { at, port, message: Message::Event { form: Form::Auto, kind } }).expect("room in the queue");
+            queue.producer().push(MidiOut { at, port, message: Message::Event { form: Form::Auto, kind } }).expect("room in the queue");
         }
     }
+    queue.wake_reader();
     let deadline = Instant::now() + Duration::from_nanos(AHEAD_NS + notes * APART_NS) * 2;
     let mut arrived = Vec::new();
     while arrived.len() < stamps.len() {
