@@ -804,6 +804,8 @@ end, { desc = "Enter notes at the cursor from the keyboard, in a new clip if the
 local function curve_words(curve) return string.format("with the curve %g", curve) end
 --- The parameter of `:adjust` that shapes a fade: + and - in the panel of `<leader>.` change it first.
 local CURVE = { name = "curve", min = -1, max = 1, step = 0.25, default = 0 }
+--- The curve of a crossfade when none is given: the square root on both sides, so that the two keep the power of the sound.
+local CROSSFADE_CURVE = -1
 
 command("clip.fade", function(ctx)
   local clip = need_clip()
@@ -891,7 +893,7 @@ command("clip.crossfade", function(ctx)
   -- Let this clip run on under the start of the next for as long as its
   -- file has sound, and fade the two across each other there.
   local beats = tonumber(ctx.args.beats or ctx.args[1]) or ctx.count or paw.timegrid.step()
-  local curve = tonumber(ctx.args.curve) or clip.fade_out_curve
+  local curve = tonumber(ctx.args.curve) or CROSSFADE_CURVE
   ctx.args = { beats = beats, curve = curve }
   local overlap = math.min(beats, next_clip.length)
   local file_end = clip.start + api.clip_source_length(clip.id)
@@ -908,7 +910,10 @@ command("clip.crossfade", function(ctx)
 end, {
   desc = "Fade this audio clip into the next one over some beats, with a curve from -1 to 1: `clip.crossfade 1 curve=-1`",
   label = "Crossfade the clips",
-  adjust = { CURVE, { name = "beats", min = 0, step = 0.25 } },
+  adjust = {
+    { name = "curve", min = -1, max = 1, step = 0.25, default = CROSSFADE_CURVE },
+    { name = "beats", min = 0, step = 0.25 },
+  },
 })
 -- Stretching, pitch shifting and looping: `paw.stretch`.
 local function stretch_run(f, ...)

@@ -101,10 +101,10 @@ An audio clip has `fade_in` and `fade_out`, in beats, and the curve of each fade
 | `clip.fade_in_curve = 0.5` | The curve of the fade-in. |
 | `:clip.fade in=1 out=2 curve=0.5`, `<Space>cf` | Set the fades of the clip. `curve` sets the curve of both fades. |
 | `\fi`, `\fo` | In the arrange view: a fade-in up to the cursor, a fade-out from the cursor. A count gives the beats. `:clip.fade.cursor in curve=-1` gives the curve too. |
-| `:clip.crossfade 1` | Extend the clip under the start of the next clip by one beat, and fade the two across each other. `curve=` gives the curve of both fades. |
+| `:clip.crossfade 1` | Extend the clip under the start of the next clip by one beat, and fade the two across each other. The curve of both fades is -1, so the sound keeps its power, and `curve=` gives another. |
 | `<Space>.` after `\fi`, `\fo` or `\fx` | Open the [adjust panel](keys.md#the-adjust-panel) on the curve of the fade. `+` and `-` change it by 0.25, and `<Esc>` keeps it as one undo step. |
 
-The curve is a number from -1 to 1, and 0 is a straight line. A fade has the gain `x` to the power `2^curve`, where `x` goes from 0 at the edge of the clip to 1 at the other end of the fade.
+The curve is a number from -1 to 1, and 0 is a straight line. A fade in or a fade out starts with the curve 0, and a crossfade (`\fx`) starts with the curve -1. A fade has the gain `x` to the power `2^curve`, where `x` goes from 0 at the edge of the clip to 1 at the other end of the fade.
 
 | Curve | The gain halfway through the fade | The level near the edge of the clip |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ The curve is a number from -1 to 1, and 0 is a straight line. A fade has the gai
 | `0` | 0.5 | changes at the same rate all the way |
 | `-1` | 0.71 | changes fast, then slowly |
 
-Two fades with the curve `-1` across each other keep the power of the sound, so a crossfade of two different recordings has no dip in the middle. Two fades with the curve `0` keep the sum of the levels, which suits two takes of the same sound.
+Two fades with the curve `-1` across each other keep the power of the sound, because the squares of their gains add up to 1, so a crossfade has no dip in the middle. Two fades with the curve `0` keep the sum of the levels, and the power dips by 3 dB in the middle of a crossfade of two different recordings.
 
 The message of each fade gives its length and its curve, for example `Guitar fades in over 2 beats, with the curve 0.5`. A split keeps the curve of each fade on the half that keeps the fade, and `:clip.reverse` swaps the curves with the fades.
 

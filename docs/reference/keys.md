@@ -322,7 +322,7 @@ See [Snippets](snippets.md) and [Completion](completion.md).
 | Keys | |
 | --- | --- |
 | `j` `k` | choose a parameter |
-| `+` `-`, `<C-a>` `<C-x>` | change the value by its step; a count multiplies the step (`5-`). After `:clip.warp onsets`, they change the sensitivity by 0.1, and the markers change with it. After `\fi` `\fo` `\fx`, they change the [curve of the fade](media.md#fades) by 0.25 |
+| `+` `-`, `<C-a>` `<C-x>` | change the value by its step; a count multiplies the step (`5-`). After `:clip.warp onsets`, they change the sensitivity by 0.1, and the markers change with it. After `\fi` `\fo` `\fx`, they change the [curve of the fade](media.md#fades) by 0.25, from 0 after `\fi` `\fo` and from -1 after `\fx` |
 | `<CR>` | type a value for the parameter on the command line |
 | `:` | open the command line with `:adjust` and all the values |
 | `<Esc>` | close the panel and keep the result |

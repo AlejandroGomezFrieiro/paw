@@ -132,7 +132,12 @@ test("audio clips fade in and out, and a cut edge does not click", function()
   a, b = t:clips()[1], t:clips()[2]
   eq(a.length .. " " .. a.fade_out .. " " .. b.fade_in, "3 1 1", "a crossfade runs the first clip on under the second")
   s = samples(render({ tail = 0, bits = 16 }))
-  near(s[60001], 0.5, 0.003, "in the middle of it both are at half level, and together at the level of the sound")
+  near(
+    s[60001],
+    0.5 * 2 * math.sqrt(0.5),
+    0.003,
+    "in the middle each side has the gain √0.5: the squares of the gains sum to 1, so the power stays"
+  )
   near(s[40000], 0.5, 0.001, "and alone before it")
 end)
 
