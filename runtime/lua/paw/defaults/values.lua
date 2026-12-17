@@ -63,7 +63,7 @@ command("device.value", function()
     min = p.min,
     max = p.max,
     parse = param_reader(p),
-    show = function(v) return paw.frontend.format_value(p, v) end,
+    show = function(v) return paw.params.format(p, v) end,
   }, function(v)
     local inspector = paw.ui.views:get("inspector")
     local carried = inspector.members ~= nil
@@ -75,7 +75,7 @@ command("device.value", function()
         changed = changed + 1
       end
     end
-    local text = p.name .. " " .. paw.frontend.format_value(p, v)
+    local text = p.name .. " " .. paw.params.format(p, v)
     paw.notify(carried and inspector.say_changed(text, changed, gone) or text)
   end)
 end, { desc = "Type the value of the parameter chosen in the devices view, in its own unit" })

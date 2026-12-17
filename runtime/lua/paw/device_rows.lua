@@ -235,12 +235,9 @@ function panel:describe()
   if row.param then
     local p = row.param
     out[#out + 1] = { text = "Parameter  " .. p.name, style = "Title" }
-    out[#out + 1] = "  now      " .. paw.frontend.format_value(p, panel.value(row))
-    out[#out + 1] = "  from     "
-      .. paw.frontend.format_value(p, p.min)
-      .. " to "
-      .. paw.frontend.format_value(p, p.max)
-    if p.default ~= nil then out[#out + 1] = "  default  " .. paw.frontend.format_value(p, p.default) end
+    out[#out + 1] = "  now      " .. paw.params.format(p, panel.value(row))
+    out[#out + 1] = "  from     " .. paw.params.format(p, p.min) .. " to " .. paw.params.format(p, p.max)
+    if p.default ~= nil then out[#out + 1] = "  default  " .. paw.params.format(p, p.default) end
     out[#out + 1] = ""
   end
   out[#out + 1] = { text = "Device  " .. d.name, style = "Title" }

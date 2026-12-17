@@ -38,7 +38,8 @@ local record RangeChoice
   name: string
   label: string
 end
-local type Point = {number, number}
+local type gestures = require("paw.gestures")
+local type Point = gestures.Point
 local record Portion is RollClipsModule.Portion
   notes: {integer: types.Note}
   places: {integer}

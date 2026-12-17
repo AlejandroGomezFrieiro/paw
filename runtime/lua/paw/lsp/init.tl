@@ -48,7 +48,7 @@ local type RpcError = rpc.RpcError
 local type Message = rpc.Message
 local type Published = DiagnosticModule.Published
 
---- The gestures of the window (paw/frontend.tl) that this module adds.
+--- The gestures (paw/gestures.tl) that this module adds.
 local record Act
   note_hover: function(clip: integer, place: integer)
 end
@@ -1925,7 +1925,7 @@ function M.command_complete(): {string}
 end
 
 -- The window's gestures on the piano roll's notes.
-local act = paw.frontend.act as Act
+local act = require("paw.gestures").act as Act
 function act.note_hover(clip: integer, place: integer)
   local n = api.clip_notes(clip)[place]
   if n then

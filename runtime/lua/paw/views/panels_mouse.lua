@@ -4,11 +4,12 @@
 -- control follows the pointer as it moves; moves of one control close
 -- together are one undo step.
 local api = paw.api
+local gestures = require("paw.gestures")
 local songmaster = require("paw.songmaster")
 local util = paw.util
 local mouse = paw.mouse
 local menus = require("paw.mouse_menus")
-local A = paw.frontend.act
+local A = gestures.act
 
 local function screen(e) return { x = e.x + (e.view_x or 0), y = e.y + (e.view_y or 0) } end
 

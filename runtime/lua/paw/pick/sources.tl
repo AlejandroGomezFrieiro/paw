@@ -1008,7 +1008,7 @@ local function make(pick: Pick): Sources
         if i > 40 then
           break
         end
-        lines[#lines + 1] = string.format("%-18s %s", p.name, paw.frontend.format_value(p, info.params[p.key]))
+        lines[#lines + 1] = string.format("%-18s %s", p.name, paw.params.format(p, info.params[p.key]))
       end
       return lines
     end,

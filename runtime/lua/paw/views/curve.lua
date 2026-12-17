@@ -12,6 +12,7 @@
 -- cursor (`beat`, `value`) and grid in `win.state`, so that two windows on
 -- one curve look at different stretches of it.
 local api = paw.api
+local gestures = require("paw.gestures")
 local messages = require("paw.messages")
 local util = paw.util
 local curves = paw.curves
@@ -1251,7 +1252,7 @@ function M.automate(device_id, key)
         "%s automated: a point at %s, %s · `gc` edits the curve",
         paw.lanes.name(lane.id),
         paw.time.format(beat),
-        paw.frontend.format_value(info, d.params[key])
+        paw.params.format(info, d.params[key])
       )
     )
   end
@@ -1507,7 +1508,7 @@ paw.keymap.classic("gC", "curve.open note", { view = "pianoroll", desc = "Edit t
 paw.keymap.classic("gc", "curve.open", { view = "inspector", desc = "Edit the parameter's curve" })
 
 -- The frontends' menus and gestures.
-paw.frontend.act.automate_param = function(device, key) return M.automate(device, key) end
-paw.frontend.act.open_curve = function(uri, window) return M.open(uri, { window = window }) end
+gestures.act.automate_param = function(device, key) return M.automate(device, key) end
+gestures.act.open_curve = function(uri, window) return M.open(uri, { window = window }) end
 
 return M

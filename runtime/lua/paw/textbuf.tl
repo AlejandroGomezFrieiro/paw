@@ -2731,13 +2731,13 @@ commands.define(
   {desc = "Show this text buffer in a window of its own, in the graphical frontend"}
 )
 
---- The actions of paw/frontend.tl, as far as this module adds one.
+--- The gestures (paw/gestures.tl), as far as this module adds one.
 local record Frontend
   act: {string: function(name: string, window: boolean): Window, string}
 end
 
 -- The frontends' menus.
-local frontend = paw.frontend as Frontend
+local frontend = require("paw.gestures") as Frontend
 frontend.act.open_textbuf = function(name: string, window: boolean): Window, string
   return M.open(name, {window = window})
 end

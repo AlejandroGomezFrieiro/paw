@@ -25,6 +25,7 @@ paw.role_props
 paw.untyped
 
 [data]
+paw.gestures
 # Values and helpers that know nothing of a project or a screen.
 paw.util
 paw.fs

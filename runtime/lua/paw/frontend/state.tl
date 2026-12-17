@@ -20,13 +20,9 @@ local selection = require("paw.selection")
 local lua = host.lua
 local opt = options.opt
 
--- Values as text in their unit, and sliders on a log scale for frequencies
--- and times: see `paw.params`.
---- A parameter's value as text in its unit (see `paw.params.format`).
-function M.format_value(param: types.ParamInfo, value: number): string
+local function format_value(param: types.ParamInfo, value: number): string
   return paw.params.format(param, value)
 end
-local format_value = M.format_value
 local part_text = host.part_text
 local type BandEntry = M.BandEntry
 local type BandState = M.BandState

@@ -56,7 +56,8 @@ local record RangeChoice
 end
 
 --- A point of a gesture: a beat and a height (a fraction, or a pitch).
-local type Point = {number, number}
+local type gestures = require("paw.gestures")
+local type Point = gestures.Point
 
 --- A clip of the piano roll as a gesture reaches it (paw/roll_clips.tl):
 --- its id, its handle, how far it starts after the clip named, its start

@@ -375,7 +375,7 @@ test("a parameter a lane moves is bound to the live values: the song moves it wi
   api.transport_seek(2)
   local at = paw.scene.live().params[bind]
   near(paw.params.fraction(p, api.lane_value_at(lane.id, 2)), at.fraction, 1e-3, "two beats on, where the lane is then")
-  eq(at.text, paw.frontend.format_value(p, api.lane_value_at(lane.id, 2)), "with its value as text")
+  eq(at.text, paw.params.format(p, api.lane_value_at(lane.id, 2)), "with its value as text")
   eq(scene(), nil, "and the scene is the same")
   -- The terminal shows the lane's value too.
   local _, lines = shown(t)

@@ -312,7 +312,7 @@ function M.format(lane: LaneRef, value: number): string
     return (l.states or {})[index + 1] or "-"
   end
   local p = param_of(l)
-  return p and paw.frontend.format_value(p, value) or string.format("%g", value)
+  return p and paw.params.format(p, value) or string.format("%g", value)
 end
 
 --- How far `+` and `-` move a point: a dB, 5% of pan, one choice, or a

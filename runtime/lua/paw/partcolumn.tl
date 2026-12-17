@@ -22,6 +22,7 @@
 -- the terminal and the window show the same column (paw/views/arrange.tl).
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local util = require("paw.util")
 local registry = require("paw.registry")
@@ -582,7 +583,7 @@ M.add(
         elseif t.lanes[part] then
           paw.lanes.toggle(part)
         else
-          paw.frontend.act.fold(part)
+          gestures.act.fold(part)
         end
       end
     end,

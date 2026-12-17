@@ -292,7 +292,7 @@ command("lane.point.set", function()
     local p = paw.lanes.param_of(l)
     if p then
       opts.parse = param_reader(p)
-      opts.show = function(v) return paw.frontend.format_value(p, v) end
+      opts.show = function(v) return paw.params.format(p, v) end
     end
   end
   paw.ui.ask_value(opts, function(v)

@@ -10,6 +10,7 @@
 -- fade handles, its gain line) only a window's pointer finds.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
@@ -34,7 +35,7 @@ local type Axis = axis.Axis
 local util = paw.util
 local mouse = paw.mouse
 local view = paw.ui.views:get("arrange") as Arrange
-local A = paw.frontend.act
+local A = gestures.act
 
 --- What is under the pointer (`hit`): where it is in the view (`x`, `y`)
 --- and on the timeline (`tx`, `beat`), whether over the headers or the

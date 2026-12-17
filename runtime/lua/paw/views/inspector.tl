@@ -489,7 +489,7 @@ local function shown_value(p: types.ParamInfo, value: number, lane: integer): nu
     end
   end
   local range = p.max - p.min
-  return range ~= 0 and (paw.params as Params).fraction(p, value) or 0, paw.frontend.format_value(p, value)
+  return range ~= 0 and (paw.params as Params).fraction(p, value) or 0, paw.params.format(p, value)
 end
 
 --- What the live values carry for the parameters drawn bound (paw/scene.tl):

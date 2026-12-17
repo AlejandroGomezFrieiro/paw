@@ -211,7 +211,7 @@ local function param_target(parts: Parts, uri: string): Target, string
     step = #p.choices > 0 and 1 or (p.max - p.min) / 100,
   }
   t.name = function(): string return api.device_get(parts.device).name .. " › " .. p.name end
-  t.format = function(v: number): string return paw.frontend.format_value(p, v) end
+  t.format = function(v: number): string return paw.params.format(p, v) end
   t.points = function(): {Point} return {} end
   t.flat = function(): number return api.device_get(parts.device).params[parts.param] end
   t.write = function(points: {Point})

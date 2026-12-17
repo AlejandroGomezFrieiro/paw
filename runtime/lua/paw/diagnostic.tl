@@ -1250,14 +1250,14 @@ end
 editor.layer("diagnostics", 30, function(p: RollLayer) M.paint_roll(p) end)
 
 -- The window's menu on a note: the `n`th of its fixes, as `actions` lists them.
---- The gestures of the window (paw/frontend.tl) that this module adds.
+--- The gestures (paw/gestures.tl) that this module adds.
 local record Acts
   note_action: function(clip: integer, place: integer, n: integer)
 end
 local record Frontend
   act: Acts
 end
-local frontend = paw.frontend as Frontend
+local frontend = require("paw.gestures") as Frontend
 frontend.act.note_action = function(clip: integer, place: integer, n: integer)
   local action = M.actions(clip, place)[n]
   if action then

@@ -1,6 +1,7 @@
 -- Working with devices the way one does all day: adding them by hand,
 -- presets, favourites, wet/dry, controller learn. `paw.fx`.
 local api = paw.api
+local gestures = require("paw.gestures")
 local messages = require("paw.messages")
 local songmaster = require("paw.songmaster")
 local M = {}
@@ -166,12 +167,7 @@ function M.pick_param(device)
     title = "Parameters · " .. d.name,
     items = items,
     format = function(p)
-      return string.format(
-        "%s %-34s %s",
-        shown[p.key] and "●" or " ",
-        p.name,
-        paw.frontend.format_value(p, d.params[p.key])
-      )
+      return string.format("%s %-34s %s", shown[p.key] and "●" or " ", p.name, paw.params.format(p, d.params[p.key]))
     end,
     on_choose = function(p)
       if not M.host_params[p.key] then M.show_param(d.id, p.key) end
@@ -811,7 +807,7 @@ function M.setup()
   )
 
   -- What the window's device card does: the same, for the device clicked.
-  local A = paw.frontend.act
+  local A = gestures.act
   --- A card dropped on a part's header: the device moves there, or with
   --- Ctrl a copy of it goes there.
   function A.drop_device(id, part, copy)
@@ -835,7 +831,7 @@ function M.setup()
       device:move(d.index < index and index - 1 or index)
     end
   end
-  local A = paw.frontend.act
+  local A = gestures.act
   function A.preset_step(id, step)
     local ok, err = pcall(M.step, id, step)
     if not ok then paw.notify(messages.reason(err), "warn") end

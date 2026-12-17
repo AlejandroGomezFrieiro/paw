@@ -18,7 +18,9 @@ The functions include the following.
 - parts: `move_part`, `set_part_height`, `sweep_flag`
 - time: `select_range`, `set_loop`, `set_loop_edge`, `ruler_click`
 - notes: `add_note`, `drag_notes`, `stretch_notes`, `select_notes_box`, `erase_notes`, `draw_velocities`, `quantize_notes`, `set_velocity`
-- other: `set_param`, `float_pointer`, `drop`, `leave`, and the full list is the record `Act` in `runtime/lua/paw/frontend/core.tl`.
+- other: `set_param`, `float_pointer`, `drop`, `leave`, and the full list is the record `Act` in `runtime/lua/paw/gestures.tl`.
+
+`paw.frontend.act` is the table `act` of `paw.gestures`. A module that owns a gesture puts it there, for example `require("paw.gestures").act.fold = fold`, so a module of any layer can add or call a gesture.
 
 | Function | Effect |
 | --- | --- |

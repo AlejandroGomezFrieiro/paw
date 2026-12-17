@@ -16,6 +16,7 @@
 -- clip and its place there.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local options = require("paw.options")
 local util = require("paw.util")
@@ -41,7 +42,7 @@ local opt = options.opt
 -- The declaration of `paw` (paw.d.tl) does not name the types of this
 -- module, so the typed global `paw` is in scope here.
 local view = paw.ui.views:get("pianoroll") as PianoRoll
-local A = paw.frontend.act
+local A = gestures.act
 
 --- The roll's time axis at its scroll now (paw/axis.tl): the pointer reads
 --- beats and columns on it, as the roll drew them.

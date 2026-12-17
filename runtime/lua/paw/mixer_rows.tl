@@ -9,6 +9,7 @@
 --- strip's pan; `d` clears rows, `y` `p` copy them from strip to strip,
 --- `gc` mutes, `za` folds a group, and a selection over strips does any of
 --- these to them all.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -341,7 +342,7 @@ local function clear(id: integer, rows: {Row})
   end
   for i = #api.part_get(id).sends, 1, -1 do
     if sends[i] then
-      paw.frontend.act.remove_send(id, i)
+      gestures.act.remove_send(id, i)
     end
   end
   for _, device in ipairs(devices) do
