@@ -471,23 +471,12 @@ impl Document {
     /// its folder. Returns how many. `is_file` says whether a clip's file
     /// is there: a clip whose file is not is left as it is.
     pub fn clip_collect(&mut self, is_file: impl Fn(&Path) -> bool) -> usize {
-        let ids: Vec<Id> = self
-            .project
-            .all_parts()
-            .flat_map(|t| t.clips.iter().chain(&t.cues))
-            .filter(|c| c.source.as_ref().is_some_and(|s| is_file(s)))
-            .map(|c| c.id)
-            .collect();
-        for id in &ids {
-            if let Some(clip) = self.project.clip_mut(*id) {
-                clip.origin = clip.source.take();
-            }
-        }
-        if !ids.is_empty() {
+        let count = self.project.collect_clips(is_file);
+        if count > 0 {
             self.undo.touched = true;
             self.dirty = true;
         }
-        ids.len()
+        count
     }
 
     /// Copy a clip, from the timeline or from the cues, into a part's cues,

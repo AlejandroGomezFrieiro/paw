@@ -756,6 +756,17 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
+        /// Draw plain ASCII cells only (`paw.opt.ascii`): each cell of a frame
+        /// holds a character at most `~`, and a character with no ASCII form
+        /// gives its nearest stand-in, or `?`. The screen is drawn again.
+        /// @param on boolean
+        /// @return nil
+        fn ui_ascii(_, sh, on => bool) {
+            paw_scene::plain::set_ascii(on);
+            sh.screen.forget_drawn();
+            ask_redraw(&sh, Redraw::Whole);
+            Ok(())
+        }
         /// Show the terminal the colors of `depth`: "24bit", "256", "16" or
         /// "none", as `paw.draw.depth` gives it. "24bit" is the depth that
         /// `paw.opt.termcolors` calls "true". At 16 colors the 16 are those

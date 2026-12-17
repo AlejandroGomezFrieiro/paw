@@ -567,6 +567,11 @@ local record api
    project_mark_changed: function()
    project_mark_saved: function()
    project_new: function()
+   project_pack: function(dir: string): types.PackPlan
+   project_pack_cancel: function(): boolean
+   project_pack_last: function(): types.PackEnded
+   project_pack_plan: function(dir?: string): types.PackPlan
+   project_pack_status: function(): types.PackProgress
    project_read: function(path: string, files?: {string: string}): types.ProjectData
    project_recover: function(path: string, opts?: types.OpenOptions): types.RecoveryNote
    project_reload: function()
@@ -765,6 +770,7 @@ local record api
    turn_on_redraw: function(name: string, on: boolean)
    ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
+   ui_ascii: function(on: boolean)
    ui_attached: function(): boolean
    ui_caps: function(): types.Caps
    ui_caps_set: function(caps: types.Caps)
