@@ -313,7 +313,6 @@ command("art.pen", function(ctx)
   local id = choice and (choice.art and choice.art.id or m2.code(choice.attr)) or nil
   art.set_part(part, "pen", id)
   paw.notify(id and ("new notes: " .. (choice.art and choice.art.name or id)) or "new notes: no articulation")
-  api.ui_redraw()
 end, {
   raw = true,
   label = "Articulation pen",

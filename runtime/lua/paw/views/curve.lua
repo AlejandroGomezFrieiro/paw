@@ -405,7 +405,6 @@ view.grid = {
     local s = state(win, t)
     s.beat = math.max(0, col + (s.origin or 0))
     s.value = t.param and t.unfrac(row / 100) or util.clamp(t.lo + row * t.step, t.min, t.max)
-    api.ui_redraw()
   end,
   step = function()
     local win = M.current()
@@ -455,7 +454,6 @@ function M.open(uri, opts)
     s.left = math.max(0, opts.beat - 2)
   end
   state(win, t)
-  api.ui_redraw()
   return win
 end
 
@@ -505,6 +503,19 @@ end
 
 local function say(t, q) paw.notify(string.format("%s: %s at %s", t.name(), t.format(q.value), paw.time.format(q.beat))) end
 
+--- The cursor of a window moved alone, as `paw.cursor.move_tick` moves
+--- it. In normal mode this asks for the frame of the move
+--- (`paw.api.ui_moved`): a lane of the piano roll draws its cursor in it
+--- (`RollMoved.lanes`), and a window that cannot draw a move draws whole.
+--- In insert mode the move draws points: the whole frame.
+local function moved()
+  if paw.keymap.mode == "n" then
+    api.ui_moved()
+  else
+    api.ui_redraw()
+  end
+end
+
 --- Move the cursor along the grid, `n` steps.
 function M.move(n)
   local win, _, s = here()
@@ -514,7 +525,7 @@ function M.move(n)
   local base = n > 0 and math.floor(s.beat / grid + EPS) * grid or math.ceil(s.beat / grid - EPS) * grid
   if math.abs(base - s.beat) > EPS then n = n - (n > 0 and 1 or -1) end
   s.beat = math.max(0, base + n * grid)
-  api.ui_redraw()
+  moved()
 end
 
 --- Move the cursor's value `n` steps up.
@@ -522,7 +533,7 @@ function M.climb(n)
   local win, t, s = here()
   if not win then return end
   s.value = nudge(t, s.value, n)
-  api.ui_redraw()
+  moved()
 end
 
 --- Go to the next point (`dir` 1) or the previous point, `n` times. The
@@ -539,7 +550,7 @@ function M.to_point(dir, n)
     if not to then break end
     s.beat, s.value = to.beat, to.value
   end
-  api.ui_redraw()
+  moved()
 end
 
 --- To the first (`dir` -1) or last point.
@@ -548,7 +559,7 @@ function M.to_end(dir)
   if not (win and #points > 0) then return end
   local q = dir < 0 and points[1] or points[#points]
   s.beat, s.value = q.beat, q.value
-  api.ui_redraw()
+  moved()
 end
 
 --- Add a point at the cursor: at the cursor's value, or with `on_curve`
@@ -878,7 +889,6 @@ function M.insert_mark()
   kept[#kept + 1] = q
   insert.points = curves.sorted(kept)
   insert.from, insert.to = math.min(insert.from, q.beat), math.max(insert.to, q.beat)
-  api.ui_redraw()
 end
 
 --- Write what was drawn, as one undo step.
@@ -890,7 +900,6 @@ function M.insert_finish()
   local t = win and M.target(win)
   if not t then return end
   write(t, curves.splice(t.points(), done.from, done.to, done.points), "Draw the curve")
-  api.ui_redraw()
 end
 
 paw.on("mode.changed", function(e)
@@ -932,7 +941,6 @@ local function gen_write(first)
     seed = gen.seed,
   })
   write(t, curves.splice(gen.before, gen.from, gen.to, wave), first and "Make a " .. curves.waves[gen.wave] or nil)
-  api.ui_redraw()
 end
 
 --- Make a wave over a range of the curve, from beat `from` to `to`. `wave`
@@ -986,14 +994,10 @@ end
 function M.gen_next(by)
   if not gen then return end
   gen.choice = (gen.choice - 1 + by) % #CHOICES + 1
-  api.ui_redraw()
 end
 
 --- Keep the wave as it is.
-function M.gen_finish()
-  gen = nil
-  api.ui_redraw()
-end
+function M.gen_finish() gen = nil end
 
 --- The wave menu, then the wave over a region.
 local function wave_menu(from, to, where)
@@ -1016,7 +1020,6 @@ function M.zoom(factor)
   local win, _, s = here()
   if not win then return end
   s.zoom = util.clamp(s.zoom * factor, 0.125, 64)
-  api.ui_redraw()
 end
 
 --- Make the editor's grid `factor` times as fine or as coarse.
@@ -1105,7 +1108,7 @@ function def.on_mouse(win, e)
     else
       s.left = math.max(0, s.left + axis_of(s):beats(step * 4))
     end
-    return api.ui_redraw()
+    return
   end
   local inside = e.x >= geo.x and e.x < geo.x + geo.w and e.y >= geo.y and e.y < geo.y + geo.rows
   if e.kind == "move" then

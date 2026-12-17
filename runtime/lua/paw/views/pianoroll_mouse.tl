@@ -479,7 +479,6 @@ local function follow(self: PianoRoll, map?: roll_window.Map)
   local hi = math.max(lo, origin + timegrid.tick(self.scroll + span - 2 * self:grid_step()))
   self.tick = math.floor(util.clamp(self.tick, lo, hi))
   self.want = self.tick
-  api.ui_redraw()
 end
 
 --- Show the rows of `map`: its top row at the top of the window, and the
@@ -683,7 +682,6 @@ local function tool(self: PianoRoll, e: MouseEvent): boolean
   if action then
     action(self, clip, where, t)
   end
-  api.ui_redraw()
 end
 
 --- The scroll bar through the rows dragged: the rows shown follow it, a
@@ -721,7 +719,6 @@ local function chip(self: PianoRoll, e: MouseEvent): boolean
   if clip and act then
     act(clip.id, t.arg)
   end
-  api.ui_redraw()
 end
 
 local type Gesture = function(self: contracts.View, e: MouseEvent): boolean

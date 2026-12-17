@@ -152,7 +152,6 @@ function M.edit()
   local _, _, text, cursor = textbuf.here()
   cursor.row = text:count()
   cursor.col = math.max(0, text:len(cursor.row) - 1)
-  api.ui_redraw()
 end
 
 --- Open the window on the history of the prompt that `key` opens (`:` or

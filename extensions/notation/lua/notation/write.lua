@@ -22,7 +22,6 @@
 -- chord symbols and techniques as marks; ornaments and lyrics on the
 -- notes. Tempo marks also write the song's tempo map, and time signatures
 -- the song's signatures, so they play.
-local api = paw.api
 local util = paw.util
 local view = require("notation")
 local model = require("notation.model")
@@ -943,7 +942,6 @@ function W.tuplet(ctx)
   if W.entering or keymap.mode == "i" then
     -- Entering: the values typed next are of that tuplet.
     view.tuplet, view.triplets = tp and { tp.actual, tp.normal } or nil, false
-    api.ui_redraw()
     return paw.notify(tp and ("entering " .. tp.actual .. ":" .. tp.normal) or "entering plain values")
   end
   local a, b, ranged = span(ctx)

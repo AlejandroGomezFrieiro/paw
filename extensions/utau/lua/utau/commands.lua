@@ -317,7 +317,6 @@ command("utau.install", function(ctx)
     return paw.notify("usage: utau.install <voicebank.zip|.rar|.7z|.uar|.vogeon|.oudep|folder>", "warn")
   end
   paw.notify("installing " .. tostring(path) .. " into " .. install.target() .. " ...")
-  api.ui_redraw()
   local ok, installed = pcall(install.install, tostring(path))
   if not ok then return paw.notify("utau.install: " .. tostring(installed), "error") end
   local lines = {}

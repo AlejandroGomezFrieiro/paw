@@ -1684,7 +1684,6 @@ function confirm:on_key(key: string): boolean
   elseif key == "k" or key == "<Up>" then
     self.scroll = self.scroll - 1
   end
-  api.ui_redraw()
 end
 
 paw.ui.view("export.plan", confirm)

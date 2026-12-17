@@ -277,7 +277,7 @@ function view:on_mouse(e)
     else
       self.top = math.max(0, self.top + step)
     end
-    return api.ui_redraw()
+    return
   end
   local in_slots = y >= 1 and y <= geo.shown
   if x >= geo.sx then

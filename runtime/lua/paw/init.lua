@@ -457,11 +457,12 @@ local function typed_in_reserve(key)
   paw.keymap.dispatch(key)
 end
 
---- A key of the user, with `dispatch` for it.
+--- A key of the user, with `dispatch` for it. The kernel draws no frame
+--- for a key by itself: the key draws the frame that the setters of state
+--- asked for (paw/keymap.tl), else the whole screen.
 local function typed(key, dispatch)
   turn.had_input()
-  paw.keymap.screen_kept = false
-  paw.keymap.screen_moved = false
+  local redraws = api.ui_redraws()
   if paw.hooks.key(key) then
     -- The keys of a finished command (`dd`, `3>ic`) label the undo step it makes.
     -- Keys typed into a prompt are text, not commands.
@@ -472,15 +473,7 @@ local function typed(key, dispatch)
     if keys and paw.keymap.pending() == "" then api.undo_keys(keys) end
   end
   tell_cmdline()
-  -- The kernel draws no frame for a key by itself: the whole screen,
-  -- unless the keymap drew only the lines (the key of a prompt, a key
-  -- that only waits for the next one).
-  if paw.keymap.screen_kept then return end
-  if paw.keymap.screen_moved and not api.ui_whole_asked() then
-    api.ui_moved()
-  else
-    api.ui_redraw()
-  end
+  if api.ui_redraws() == redraws then api.ui_redraw() end
 end
 
 function K.key(key) typed(key, paw.keymap.dispatch) end
@@ -586,6 +579,13 @@ end
 --- `window` of `width` by `height` cells.
 function K.surface(name, window, width, height) return paw.surface.make(name, window, width, height) end
 
+--- Ask for the whole frame, and give back what a command of the control
+--- socket returned: a command asks for no frame itself.
+local function drawn(...)
+  api.ui_redraw()
+  return ...
+end
+
 --- Calls from the control socket: `eval`, `cmd`, `keys`, what `paw.remote`
 --- offers a connection (`client` is its number), or any `paw.api` function.
 --- Each has the time limit a key has: the window's gestures come this way.
@@ -607,7 +607,7 @@ local function rpc(method, params, client)
     -- Named by the line, as one typed after `:` is.
     api.undo_label(nil)
     api.undo_label(":" .. line)
-    return paw.commands.exec(line)
+    return drawn(paw.commands.exec(line))
   elseif method == "keys" then
     return paw.keymap.feed(params[1])
   elseif method == "render" then

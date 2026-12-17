@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T20:53:00Z'
+updated_date: '2026-12-17T22:11:00Z'
 labels:
   - agent:builder
   - untangle
@@ -59,4 +59,8 @@ From 808 (for F10 in round 2): the curve editor motions (runtime/lua/paw/views/c
 12-17: F10 (redraw follows state, and the curve editor move request from 808) moves to U16 (206.16), so that two builders run in parallel. U9 round 2 keeps F5, F11, F12, F3 rest and F4 rest; do F12 (the splits) last, after U16 merges, to keep conflicts small.
 
 12-17: checkpoint 1b merged (3a2060f). Round 2 starts.
+
+12-17: checkpoint 2 merged (F5, F3, F4; ADR 0210 accepted). Next F11, then F12 after U16.
+
+12-18: checkpoint 3 (F11: paw.gestures, format_value gone) reviewed: merge; queued after U16. Owner skill edit: .claude/skills/paw-code/layers.md:130 row of paw.frontend (format_value gone, gestures in paw.gestures, recount). Decided for the owner: the window keeps calling paw.frontend.act (same table). F12: rename the local 'as Frontend' casts in textbuf.tl:2740 and diagnostic.tl:1260 to Gestures.
 <!-- SECTION:NOTES:END -->

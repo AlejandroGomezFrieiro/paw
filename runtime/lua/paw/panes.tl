@@ -320,7 +320,6 @@ local function point(view: View, id: integer, event: PointerEvent, drawn?: Canva
       limit.named("the mouse", function(): boolean return paw.mouse.to_view(view, e) end)
     end
   end
-  api.ui_redraw()
 end
 
 --- A pointer event in a pane, in pixels from its corner (as

@@ -217,7 +217,6 @@ local function feed_gesture(event: MouseEvent)
   elseif g.handlers.drag then
     g.handlers.drag(e)
   end
-  api.ui_redraw()
 end
 
 --- Show on the status line what is under the pointer, or what it would do.
@@ -228,7 +227,6 @@ function M.hint(text: string, shape?: string)
   state.hinted = true
   if text ~= state.hint or shape ~= state.shape then
     state.hint, state.shape = text, shape
-    api.ui_redraw()
   end
 end
 
@@ -259,7 +257,6 @@ function M.take(event: MouseEvent): boolean
       if g.handlers.cancel then
         g.handlers.cancel()
       end
-      api.ui_redraw()
     end
   end
   for i = #M.overlays, 1, -1 do
@@ -364,7 +361,6 @@ function M.to_surface(target: contracts.ScreenRect, event: MouseEvent): boolean
     double.kind = "double"
     limit.named("the mouse", function() paw.canvas.view_pointer(view, double) end)
   end
-  api.ui_redraw()
   return true
 end
 
@@ -373,7 +369,6 @@ end
 function M.done(event: MouseEvent)
   if event.kind == "move" and not state.hinted and state.hint then
     state.hint, state.shape = nil, nil
-    api.ui_redraw()
   end
 end
 

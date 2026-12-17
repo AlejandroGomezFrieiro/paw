@@ -83,7 +83,6 @@ function view:on_key(key)
   local action = actions[key]
   if action then
     action()
-    api.ui_redraw()
     return true
   end
 end
@@ -102,7 +101,6 @@ function view:on_mouse(event)
       end
     end
   end
-  api.ui_redraw()
 end
 
 paw.ui.view("sections", view)

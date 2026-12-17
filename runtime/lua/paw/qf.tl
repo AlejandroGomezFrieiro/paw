@@ -1391,7 +1391,6 @@ function M.open(opts?: OpenOptions): Win
     L.tidy(root)
   end
   L.enter(win)
-  api.ui_redraw()
   return win
 end
 

@@ -1,5 +1,4 @@
 -- Commands and keys for the virtual inputs, in the panel and from anywhere.
-local api = paw.api
 local keymap = paw.keymap
 local vinput = require("vinput")
 local run = require("vinput.run")
@@ -217,7 +216,6 @@ local function move(by)
   return function(ctx)
     panel.row = panel.row + by * (ctx.count or 1)
     panel:current()
-    api.ui_redraw()
   end
 end
 -- `j` `k` only move, as in every view; the value under the cursor is `+`
@@ -227,14 +225,8 @@ pmap("j", move(1), "Down a row", motion)
 pmap("k", move(-1), "Up a row", motion)
 pmap("<Down>", move(1), "Down a row", motion)
 pmap("<Up>", move(-1), "Up a row", motion)
-pmap("gg", function(ctx)
-  panel.row = ctx.count or 1
-  api.ui_redraw()
-end, "The first row, or row N", motion)
-pmap("G", function(ctx)
-  panel.row = ctx.count or #panel:rows()
-  api.ui_redraw()
-end, "The last row, or row N", motion)
+pmap("gg", function(ctx) panel.row = ctx.count or 1 end, "The first row, or row N", motion)
+pmap("G", function(ctx) panel.row = ctx.count or #panel:rows() end, "The last row, or row N", motion)
 local function adjust(steps)
   return function(ctx)
     local row = panel:current()

@@ -61,7 +61,6 @@ local function choose(clip, places)
     refs[i] = { kind = "move", id = place, owner = clip }
   end
   choose_set(refs)
-  api.ui_redraw()
 end
 
 --- True if a move is of the kind of the lane.

@@ -1147,7 +1147,7 @@ function view:on_mouse(e)
   local wheel = paw.mouse.wheel(e)
   if wheel then
     self.first = util.clamp(self.first + wheel, 1, #layout.measures)
-    return api.ui_redraw()
+    return
   end
   local inserting = paw.keymap.mode == "i"
   -- A press on another staff of a score makes it the active one.
@@ -1158,7 +1158,7 @@ function view:on_mouse(e)
         and { beat = at.beat, step = at.step, from_beat = self.beat, from_step = self.step }
       or nil
     hint(self, at)
-    return api.ui_redraw()
+    return
   end
   if e.kind ~= "down" or not at then return end
   view.cell_hover = nil

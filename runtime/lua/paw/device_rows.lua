@@ -40,10 +40,7 @@ local function span_of(index)
   return first, last
 end
 
-local function to(index)
-  panel:set_row(index)
-  api.ui_redraw()
-end
+local function to(index) panel:set_row(index) end
 
 --- The devices whose heading a region covers, and the parameter rows it
 --- covers of the others: { device ids }, { { device, param } }.

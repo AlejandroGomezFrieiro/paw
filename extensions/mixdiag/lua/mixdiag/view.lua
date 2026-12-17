@@ -133,7 +133,6 @@ actions["<Down>"], actions["<Up>"], actions["<Enter>"] = actions.j, actions.k, a
 function list:on_key(key)
   local action = actions[key]
   if action then action() end
-  api.ui_redraw()
 end
 
 function list:on_mouse(event)
@@ -150,7 +149,6 @@ function list:on_mouse(event)
       end
     end
   end
-  api.ui_redraw()
 end
 
 paw.ui.view("mixdiag", list)

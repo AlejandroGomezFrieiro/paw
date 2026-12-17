@@ -248,11 +248,14 @@ local function known_command(line: string): boolean
 end
 
 --- Run the command line of a binding as one undo step of its own, and say
---- why when it fails: the handler of `midi.in` says nothing.
+--- why when it fails: the handler of `midi.in` says nothing. A command
+--- asks for no frame itself and no key draws after MIDI input, so the
+--- press asks for the whole frame.
 local function run_bound_command(b: Binding)
   api.undo_checkpoint()
   local ok, err = pcall(commands.exec, b.command) as (boolean, string)
   api.undo_checkpoint()
+  api.ui_redraw()
   if not ok then
     paw.notify("learn: " .. M.source_name(b) .. " runs `:" .. b.command .. "`: " .. tostring(err), "error")
   end

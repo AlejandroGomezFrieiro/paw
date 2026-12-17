@@ -989,7 +989,6 @@ local function make(pick: Pick): Sources
       local inspector = paw.ui.views:get("inspector") as DevicesView
       paw.ui.focus("inspector")
       inspector:show(d.id)
-      api.ui_redraw()
     end,
     actions = {
       ["<C-e>"] = {

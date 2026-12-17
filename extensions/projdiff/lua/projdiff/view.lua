@@ -3,7 +3,6 @@
 -- over the changes inside a part, a clip or a device that folds them away.
 local projdiff = require("projdiff")
 local diff = projdiff.diff
-local api = paw.api
 
 local view = {
   title = "Project diff",
@@ -206,7 +205,6 @@ function view:on_key(key)
     keys[key]()
   end
   self.sel = paw.util.clamp(self.sel, 1, math.max(1, #self.rows))
-  api.ui_redraw()
 end
 
 function view:on_mouse(event)
@@ -221,7 +219,6 @@ function view:on_mouse(event)
     end
   end
   self.sel = paw.util.clamp(self.sel, 1, math.max(1, #self.rows))
-  api.ui_redraw()
 end
 
 paw.ui.view("projdiff", view)

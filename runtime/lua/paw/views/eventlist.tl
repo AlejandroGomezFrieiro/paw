@@ -429,13 +429,11 @@ end
 local function move_row(by: number)
   view.row = math.floor(util.clamp(view.row + by, 1, math.max(1, #(view:rows()))))
   view:rows()
-  api.ui_redraw()
 end
 
 --- Move the cursor `by` columns right (left when negative).
 local function move_column(by: integer)
   view.column = math.floor(util.clamp(view.column + by, 1, view.shown or #controls.columns))
-  api.ui_redraw()
 end
 
 --- Close the window, or show again what it showed before the list.
@@ -528,7 +526,6 @@ function view:on_mouse(event: contracts.MouseEvent): boolean
       change_cell()
     end
   end
-  api.ui_redraw()
   return true
 end
 

@@ -178,7 +178,6 @@ on_key = function(key: string): boolean
     M.close(0)
     return
   end
-  api.ui_redraw()
 end
 
 --- A text of what the entries of `level` show, for the kernel to keep
@@ -316,7 +315,6 @@ mouse.overlays[#mouse.overlays + 1] = function(e: contracts.MouseEvent): boolean
             choose(at, index)
           end
         end
-        api.ui_redraw()
       end
     end
   elseif kind == "down" then

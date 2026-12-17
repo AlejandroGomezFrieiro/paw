@@ -2,7 +2,6 @@
 -- piano roll: motions, operators with any of them, text objects, visual
 -- mode, registers, counts and `.`; its rows are pitches, so the runtime's
 -- note editing (`paw.edit.roll`) works on it unchanged.
-local api = paw.api
 local util = paw.util
 local model = require("notation.model")
 local view = require("notation")
@@ -313,7 +312,6 @@ command("notation.voice", function(ctx)
   if not v then return paw.notify("entering in voice " .. (view.voice or 1)) end
   if v < 1 or v > 4 then return paw.notify("a voice is 1 to 4", "warn") end
   view.voice = math.floor(v)
-  api.ui_redraw()
   paw.notify("entering in voice " .. view.voice)
 end, {
   range = true,
@@ -391,7 +389,6 @@ command("notation.parts", function(ctx)
   if not clip then return paw.notify("no clip open as notation", "warn") end
   if view.parts and not ctx.args[1] then
     view.parts, view.cache = nil, nil
-    api.ui_redraw()
     return paw.notify("notation: this clip alone")
   end
   if not view:clip() then view:edit(clip) end
@@ -757,10 +754,7 @@ local VALUES = { [2] = 0.125, [3] = 0.25, [4] = 0.5, [5] = 1, [6] = 2, [7] = 4 }
 for digit = 2, 7 do
   nmap("g" .. digit, function() view:choose(VALUES[digit]) end, "Enter " .. model.NAMES[VALUES[digit]] .. " notes")
 end
-nmap("gd", function()
-  view.dot = not view.dot
-  api.ui_redraw()
-end, "Dotted values on or off, for entering")
+nmap("gd", function() view.dot = not view.dot end, "Dotted values on or off, for entering")
 nmap("gh", function() view:audition() end, "Hear the pitch under the cursor")
 nmap("gR", function() paw.cmd("notation.raw") end, "Raw view: every note as played, or interpreted again")
 nmap("zS", function() paw.cmd("notation.parts") end, "Every part over this stretch as a score, or this clip alone")
@@ -776,7 +770,6 @@ nmap("zg", function()
   view.galley = not view.galley
   view.page = view.page and not view.galley
   paw.notify(view.galley and "one long system, scrolled sideways (galley)" or "systems wrapped down the page")
-  api.ui_redraw()
 end, "The engraved page as one long system (galley), or wrapped")
 
 -- The page's layout: system breaks the score keeps, measures to a
@@ -810,7 +803,6 @@ nmap("zp", function()
   view.page = not view.page
   view.galley = view.galley and not view.page
   paw.notify(view.page and "pages (in the window, or where the terminal shows images)" or "systems without pages")
-  api.ui_redraw()
 end, "The engraved systems on pages, with the title, or without; in a score, its pages to check before export")
 command("notation.bars-per-system", function(ctx)
   local n = tonumber(ctx.args[1])
@@ -924,10 +916,7 @@ local function imap(lhs, rhs, desc) map(lhs, guarded(rhs), { view = "notation", 
 for digit = 2, 7 do
   imap(tostring(digit), function() view:choose(VALUES[digit]) end, model.NAMES[VALUES[digit]] .. " notes")
 end
-imap(".", function()
-  view.dot = not view.dot
-  api.ui_redraw()
-end, "Dotted values on or off")
+imap(".", function() view.dot = not view.dot end, "Dotted values on or off")
 imap("0", function() view:enter_rest() end, "A rest: clear the chosen value and step on")
 imap("r", function() view:enter_rest() end, "A rest: clear the chosen value and step on")
 imap("<Space>", function() view:step_on(1) end, "Step on, leaving what is there")
@@ -951,12 +940,10 @@ imap("v", function()
   if view.staves.player() then return end
   view.voice = (view.voice or 1) == 1 and 2 or 1
   paw.notify("entering in voice " .. view.voice)
-  api.ui_redraw()
 end, "Enter in the other voice (1 or 2) of the staff")
 imap("t", function()
   view.triplets, view.tuplet = not (view.triplets or view.tuplet), nil
   paw.notify(view.triplets and "entering triplets" or "entering plain values")
-  api.ui_redraw()
 end, "Enter triplets, or plain values again")
 imap("R", function() view:repeat_chord() end, "Enter the last chord again and step on")
 imap("<Left>", function() view:step_on(-1) end, "Step back")
@@ -1452,12 +1439,10 @@ do
     if view.repitch then return end
     view.push = not view.push or nil
     paw.notify(view.push and "entering pushes later music along" or "entering writes over what is there")
-    api.ui_redraw()
   end, "Push later music along, or write over it")
   imap("/", function()
     view.grace = ({ acciaccatura = "appoggiatura" })[view.grace or ""] or (not view.grace and "acciaccatura") or nil
     paw.notify(view.grace and ("next letter: an " .. view.grace) or "no grace note")
-    api.ui_redraw()
   end, "The next letter a grace note (an acciaccatura; // an appoggiatura)")
   imap("<C-o>", function()
     -- A popover opened now is for entering (`notation.popover`).

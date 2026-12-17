@@ -466,7 +466,6 @@ function M.gesture(view: View, e: MouseEvent): boolean
   else
     return false
   end
-  api.ui_redraw()
   return true
 end
 

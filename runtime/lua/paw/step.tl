@@ -844,7 +844,6 @@ function M.learn(action: string)
   end_learn_grab()
   learn_grab = paw.ui.grab(waiting, M.learn_cancel)
   paw.notify("step.learn: press a key, pad or pedal of the controller for " .. action .. " (<Esc> stops)")
-  api.ui_redraw()
 end
 
 commands.define(
