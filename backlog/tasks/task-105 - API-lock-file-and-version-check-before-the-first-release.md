@@ -4,7 +4,7 @@ title: 'API: lock file and version check before the first release'
 status: To Do
 assignee: []
 created_date: '2026-11-22T10:39:00Z'
-updated_date: '2026-12-16T14:04:00Z'
+updated_date: '2026-12-17T07:41:00Z'
 labels:
   - extensions
   - release
@@ -13,15 +13,20 @@ labels:
 milestone: m-24
 dependencies:
   - TASK-132
-  - TASK-237.1
-  - TASK-234.2
-  - TASK-235
-  - TASK-238
-  - TASK-239
-  - TASK-236
   - TASK-227.1
   - TASK-232.1
+  - TASK-234.2
+  - TASK-235
+  - TASK-236
+  - TASK-237.1
+  - TASK-238
+  - TASK-239
   - TASK-853
+  - TASK-862
+  - TASK-863
+  - TASK-864
+  - TASK-865
+  - TASK-206.11
 priority: low
 ordinal: 626000
 ---
@@ -79,4 +84,6 @@ Milestone moved from m-10 to m-24: the title says the lock file is needed before
 PO 2026-12-16: the API lock comes after m-27 (owner 2026-12-15). Dependencies added: the tickets of m-27 may add paw.* functions, options and lane targets, and the lock must see them.
 
 Orchestrator 2026-12-16: after the untangle run (206.1-206.11), which changes paw.api; the lock goes in at the release check as its description says.
+
+PO 2026-12-17: dependencies now name all of m-27 (862 to 865) and the last untangle part (206.11), as the notes of 12-16 say. The lock is the last item before the release check.
 <!-- SECTION:NOTES:END -->

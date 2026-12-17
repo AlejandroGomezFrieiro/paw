@@ -11,36 +11,28 @@
 
 use std::collections::HashSet;
 
-use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use anyhow::Result;
+use serde_json::json;
 
 use super::Session;
 use super::clip_time::{ClipTime, EPS, Moved};
+use super::snapshot::{ClipFields, ClipSnapshot, retyped};
 use crate::document::controls::owner_places;
-use super::snapshot::Fields;
 use crate::rows::WindowTime;
 use crate::model::{Clip, ClipContent, Control, Id, Note};
 
-/// A clip as a cut reads it: the clip, its view as `clip_get` gives it,
-/// how it plays, and its notes when it is a MIDI clip.
+/// A clip as a cut reads it: the clip, the fields of its view as
+/// `clip_get` gives them, how it plays, and its notes when it is a MIDI
+/// clip.
 struct Cutting<'a> {
     clip: &'a Clip,
-    view: Fields,
+    fields: ClipFields,
+    muted: bool,
+    has_takes: bool,
+    has_controls: bool,
     played: ClipTime,
     notes: Option<Vec<Note>>,
     controls: Vec<Control>,
-}
-
-/// The value of the number `key` of `fields`.
-pub(super) fn number(fields: &Fields, key: &str) -> Option<f64> {
-    fields.get(key).and_then(Value::as_f64)
-}
-
-/// Put `value` at `key` in `fields`, when there is a value.
-fn put(fields: &mut Fields, key: &str, value: Option<Value>) {
-    if let Some(value) = value.filter(|value| !value.is_null()) {
-        fields.insert(key.to_owned(), value);
-    }
 }
 
 impl Cutting<'_> {
@@ -56,12 +48,8 @@ impl Cutting<'_> {
         self.notes.is_some()
     }
 
-    fn has_takes(&self) -> bool {
-        self.view.contains_key("takes")
-    }
-
     fn offset(&self) -> f64 {
-        number(&self.view, "offset").unwrap_or(0.0)
+        self.fields.offset.unwrap_or(0.0)
     }
 }
 
@@ -69,13 +57,6 @@ impl Session {
     /// Where a piece that starts `by` beats into the clip `c` plays from.
     fn moved(&self, c: &Cutting, time: WindowTime, by: f64) -> Moved {
         c.played.moved(&|beats, at| self.window_seconds(time, beats, at), by)
-    }
-
-    /// Give `snap` the way the clip `c` plays, from `by` beats into it.
-    fn carry(&self, c: &Cutting, time: WindowTime, snap: &mut Fields, by: f64) -> Moved {
-        let (fields, moved) = c.played.carry(&|beats, at| self.window_seconds(time, beats, at), by);
-        snap.extend(fields);
-        moved
     }
 
     /// The beats from the start of the clip where each move of `moves`
@@ -97,99 +78,104 @@ impl Session {
     /// The part of the clip `c` between two beats as a snapshot, or none
     /// when there is none. With `with_takes`, the snapshot holds the takes
     /// of the piece.
-    fn piece(&self, c: &Cutting, time: WindowTime, (from, to): (f64, f64), with_takes: bool) -> Result<Option<Fields>> {
+    fn piece(&self, c: &Cutting, time: WindowTime, (from, to): (f64, f64), with_takes: bool) -> Result<Option<ClipSnapshot>> {
         let (a, b) = (c.start().max(from), c.end().min(to));
         if b - a <= EPS {
             return Ok(None);
         }
         let keeps_end = c.end() - b < EPS;
-        let mut snap = Fields::new();
-        for key in ["name", "kind", "muted", "comp"] {
-            put(&mut snap, key, c.view.get(key).cloned());
-        }
-        snap.insert("start".into(), json!(a));
-        snap.insert("length".into(), json!(b - a));
-        let moved = self.carry(c, time, &mut snap, a - c.start());
-        if with_takes && c.has_takes() {
+        let (carried, moved) = c.played.carry(&|beats, at| self.window_seconds(time, beats, at), a - c.start());
+        let mut fields = ClipFields {
+            name: c.fields.name.clone(),
+            kind: c.fields.kind.clone(),
+            comp: c.fields.comp,
+            start: Some(a),
+            length: Some(b - a),
+            ..carried
+        };
+        let takes = if with_takes && c.has_takes {
             let shift = c.clip.looped.then_some(moved.shift);
-            let takes = self.doc.clip_takes(c.clip.id, Some((a - c.start(), b - c.start())), shift)?;
-            put(&mut snap, "takes", takes.map(serde_json::to_value).transpose()?);
-        }
-        if a - c.start() < EPS && keeps_end && !c.clip.meta.is_empty() {
-            snap.insert("meta".into(), Value::Object(c.clip.meta.clone()));
+            self.doc.clip_takes(c.clip.id, Some((a - c.start(), b - c.start())), shift)?
+        } else {
+            None
+        };
+        if a - c.start() < EPS && keeps_end {
+            fields.meta.clone_from(&c.clip.meta);
         }
         match (&c.clip.content, &c.notes) {
             (ClipContent::Midi { .. }, Some(notes)) if c.clip.looped => {
                 let shifted = |start: f64| start + moved.shift;
-                snap.insert("notes".into(), Value::Array(notes.iter().map(|n| note_at(n, shifted(n.start), n.length)).collect::<Result<_>>()?));
-                let moves: Vec<Value> = c.controls.iter().map(|m| control_at(m, shifted(m.start))).collect::<Result<_>>()?;
-                if !moves.is_empty() {
-                    snap.insert("controls".into(), Value::Array(moves));
-                }
+                fields.notes = Some(notes.iter().map(|n| note_at(n, shifted(n.start), n.length)).collect());
+                let moves: Vec<Control> = c.controls.iter().map(|m| control_at(m, shifted(m.start))).collect();
+                fields.controls = (!moves.is_empty()).then_some(moves);
             }
             (ClipContent::Nest { .. }, _) => {
-                put(&mut snap, "nest", c.view.get("nest").cloned());
-                put(&mut snap, "play", c.view.get("play").cloned());
-                snap.insert("offset".into(), json!(c.offset() + (a - c.start())));
+                fields.nest = c.fields.nest;
+                fields.play = c.fields.play;
+                fields.offset = Some(c.offset() + (a - c.start()));
             }
             (ClipContent::Midi { .. }, Some(notes)) => {
-                let whole = c.has_takes() || c.clip.comp.is_some();
+                let whole = c.has_takes || c.clip.comp.is_some();
                 let mut kept = Vec::new();
                 for note in notes {
                     let start = c.start() + note.start;
                     if start >= a - EPS && start < b - EPS {
                         let length = if whole { note.length } else { note.length.min(b - start) };
-                        kept.push(note_at(note, start - a, length)?);
+                        kept.push(note_at(note, start - a, length));
                     }
                 }
-                snap.insert("notes".into(), Value::Array(kept));
+                fields.notes = Some(kept);
                 let mut moves = Vec::new();
                 for (move_, at) in c.controls.iter().zip(Self::move_places(notes, &c.controls, whole)) {
                     let owner_start = c.start() + at;
                     if owner_start >= a - EPS && owner_start < b - EPS {
-                        moves.push(control_at(move_, c.start() + move_.start - a)?);
+                        moves.push(control_at(move_, c.start() + move_.start - a));
                     }
                 }
-                if !moves.is_empty() {
-                    snap.insert("controls".into(), Value::Array(moves));
-                }
+                fields.controls = (!moves.is_empty()).then_some(moves);
             }
             _ => {
-                put(&mut snap, "file", c.view.get("file").cloned());
-                put(&mut snap, "gain", c.view.get("gain").cloned());
-                put(&mut snap, "offset", moved.offset.map(|offset| json!(offset)));
-                let fade = |key: &str, on_edge: bool| if on_edge { number(&c.view, key).unwrap_or(0.0).min(b - a) } else { 0.0 };
-                snap.insert("fade_in".into(), json!(fade("fade_in", a - c.start() < EPS)));
-                snap.insert("fade_out".into(), json!(fade("fade_out", keeps_end)));
+                let fade = |fade: Option<f64>, on_edge: bool| if on_edge { fade.unwrap_or(0.0).min(b - a) } else { 0.0 };
+                fields.file.clone_from(&c.fields.file);
+                fields.gain = c.fields.gain;
+                fields.offset = moved.offset;
+                fields.fade_in = Some(fade(c.fields.fade_in, a - c.start() < EPS));
+                fields.fade_out = Some(fade(c.fields.fade_out, keeps_end));
             }
         }
-        Ok(Some(snap))
+        Ok(Some(ClipSnapshot { fields, muted: c.muted, takes }))
     }
 
     /// The clip `clip` of `part` as a cut reads it now.
     fn cutting_of<'a>(&self, clip: &'a Clip, part: Id) -> Result<Cutting<'a>> {
-        let Value::Object(view) = serde_json::to_value(self.listed_view(clip, part))? else {
-            anyhow::bail!("a clip view is a table")
-        };
+        let view = self.listed_view(clip, part);
         let (notes, controls) = match &clip.content {
             ClipContent::Midi { .. } => (Some(self.doc.clip_notes(clip.id)?.to_vec()), self.doc.clip_controls(clip.id)?.to_vec()),
             _ => (None, Vec::new()),
         };
-        let played = serde_json::from_value(Value::Object(view.clone()))?;
-        Ok(Cutting { clip, view, played, notes, controls })
+        Ok(Cutting {
+            clip,
+            fields: retyped(&view, "a clip")?,
+            muted: view.is_muted(),
+            has_takes: view.has_takes(),
+            has_controls: view.has_controls(),
+            played: retyped(&view, "a clip")?,
+            notes,
+            controls,
+        })
     }
 
     /// The piece of the clip `id` between two beats as a snapshot, or none
     /// when the clip has nothing there. With `with_takes`, the snapshot
     /// holds the takes of the piece.
-    pub(crate) fn clip_piece(&self, id: Id, span: (f64, f64), with_takes: bool, time: WindowTime) -> Result<Option<Fields>> {
+    pub(crate) fn clip_piece(&self, id: Id, span: (f64, f64), with_takes: bool, time: WindowTime) -> Result<Option<ClipSnapshot>> {
         let (part, clip) = self.doc.project.need_clip_on_lane(id)?;
         self.piece(&self.cutting_of(clip, part)?, time, span, with_takes)
     }
 
     /// What `part` holds between two beats: snapshots of the pieces of its
     /// clips, each from `from`, with their takes (`paw.edit.arrange.copy`).
-    pub(crate) fn arrange_copy(&self, part: Id, (from, to): (f64, f64), time: WindowTime) -> Result<Vec<Fields>> {
+    pub(crate) fn arrange_copy(&self, part: Id, (from, to): (f64, f64), time: WindowTime) -> Result<Vec<ClipSnapshot>> {
         let mut out = Vec::new();
         for clip in self.doc.clips_in_order(part)? {
             if clip.start.max(from) + EPS >= (clip.start + clip.length).min(to) {
@@ -197,8 +183,7 @@ impl Session {
             }
             let c = self.cutting_of(clip, part)?;
             if let Some(mut piece) = self.piece(&c, time, (from, to), true)? {
-                let start = number(&piece, "start").unwrap_or(from);
-                piece.insert("start".into(), json!(start - from));
+                piece.fields.start = Some(piece.fields.start.unwrap_or(from) - from);
                 out.push(piece);
             }
         }
@@ -229,8 +214,8 @@ impl Session {
     fn plan_cut(&self, c: &Cutting, (from, to): (f64, f64), time: WindowTime) -> Result<Cut> {
         let left = self.piece(c, time, (c.start(), from), false)?;
         let right = self.piece(c, time, (to, c.end()), false)?;
-        let takes_from = |at: f64| c.has_takes().then(|| (at - c.start(), c.clip.looped.then(|| self.moved(c, time, at - c.start()).shift)));
-        let keep_start = left.as_ref().or(right.as_ref()).and_then(|keep| number(keep, "start")).unwrap_or(c.start());
+        let takes_from = |at: f64| c.has_takes.then(|| (at - c.start(), c.clip.looped.then(|| self.moved(c, time, at - c.start()).shift)));
+        let keep_start = left.as_ref().or(right.as_ref()).and_then(|keep| keep.fields.start).unwrap_or(c.start());
         Ok(Cut {
             id: c.clip.id,
             start: c.start(),
@@ -238,7 +223,7 @@ impl Session {
             right_takes: takes_from(to),
             keep_takes: takes_from(keep_start),
             midi: c.is_midi(),
-            moves: c.view.get("control_count").and_then(Value::as_u64).is_some_and(|n| n > 0),
+            moves: c.has_controls,
             left,
             right,
         })
@@ -248,36 +233,37 @@ impl Session {
     /// piece with the right piece as a new clip, or as its one piece.
     fn apply_cut(&mut self, part: Id, cut: Cut) -> Result<()> {
         let Cut { id, start, finish, right_takes, keep_takes, midi, moves, left, right } = cut;
-        let Some(keep) = left.as_ref().or(right.as_ref()) else {
-            return self.doc.clip_remove(id);
-        };
-        if let (Some(_), Some(right)) = (&left, &right) {
-            let made = self.clip_restore(right, part)?;
-            if let Some((at, shift)) = right_takes {
-                self.doc.clip_takes_piece(made, id, (at, finish - start), shift)?;
+        let keep = match (left, right) {
+            (None, None) => return self.doc.clip_remove(id),
+            (Some(left), Some(right)) => {
+                let made = self.clip_restore(right, part)?;
+                if let Some((at, shift)) = right_takes {
+                    self.doc.clip_takes_piece(made, id, (at, finish - start), shift)?;
+                }
+                left
             }
-        }
-        let (keep_start, keep_length) = (number(keep, "start").unwrap_or(start), number(keep, "length").unwrap_or(0.0));
+            (Some(keep), None) | (None, Some(keep)) => keep,
+        };
+        let keep = keep.fields;
+        let (keep_start, keep_length) = (keep.start.unwrap_or(start), keep.length.unwrap_or(0.0));
         if let Some((at, shift)) = keep_takes {
             self.doc.clip_takes_piece(id, id, (at, at + keep_length), shift)?;
         }
         self.clip_patch(id, serde_json::from_value(json!({ "start": keep_start, "length": keep_length }))?)?;
-        if let Some(loop_start) = keep.get("loop_start") {
+        if let Some(loop_start) = keep.loop_start {
             self.clip_patch(id, serde_json::from_value(json!({ "loop_start": loop_start }))?)?;
         }
         if midi {
-            let notes: Vec<Note> = serde_json::from_value(keep.get("notes").cloned().unwrap_or_else(|| json!([])))?;
-            self.doc.clip_set_notes(id, notes, false)?;
+            self.doc.clip_set_notes(id, keep.notes.unwrap_or_default(), false)?;
             if moves {
-                let controls: Vec<Control> = serde_json::from_value(keep.get("controls").cloned().unwrap_or_else(|| json!([])))?;
-                self.doc.clip_set_controls(id, controls)?;
+                self.doc.clip_set_controls(id, keep.controls.unwrap_or_default())?;
             }
             return Ok(());
         }
-        for key in ["offset", "fade_in", "fade_out"] {
-            if let Some(value) = keep.get(key) {
-                self.clip_patch(id, serde_json::from_value(json!({ key: value }))?)?;
-            }
+        let played = ClipFields { offset: keep.offset, fade_in: keep.fade_in, fade_out: keep.fade_out, ..ClipFields::default() };
+        let patch = serde_json::to_value(&played)?;
+        if patch.as_object().is_some_and(|fields| !fields.is_empty()) {
+            self.clip_patch(id, serde_json::from_value(patch)?)?;
         }
         Ok(())
     }
@@ -296,22 +282,16 @@ struct Cut {
     midi: bool,
     /// The clip has moves of controllers.
     moves: bool,
-    left: Option<Fields>,
-    right: Option<Fields>,
+    left: Option<ClipSnapshot>,
+    right: Option<ClipSnapshot>,
 }
 
 /// A note as a snapshot holds it, at `start` and `length`.
-fn note_at(note: &Note, start: f64, length: f64) -> Result<Value> {
-    let mut value = serde_json::to_value(note)?;
-    let fields = value.as_object_mut().context("a note is a table")?;
-    fields.insert("start".into(), json!(start));
-    fields.insert("length".into(), json!(length));
-    Ok(value)
+fn note_at(note: &Note, start: f64, length: f64) -> Note {
+    Note { start, length, ..note.clone() }
 }
 
 /// A move of a controller as a snapshot holds it, at `start`.
-fn control_at(control: &Control, start: f64) -> Result<Value> {
-    let mut value = serde_json::to_value(control)?;
-    value.as_object_mut().context("a move is a table")?.insert("start".into(), json!(start));
-    Ok(value)
+fn control_at(control: &Control, start: f64) -> Control {
+    Control { start, ..control.clone() }
 }

@@ -170,6 +170,20 @@ fn control_stamp(controls: &[crate::model::Control]) -> u64 {
 }
 
 impl<'a> ClipView<'a> {
+    pub(crate) fn is_muted(&self) -> bool {
+        self.muted
+    }
+
+    /// The clip has more than one take.
+    pub(crate) fn has_takes(&self) -> bool {
+        self.takes.is_some()
+    }
+
+    /// The clip is a MIDI clip with moves of controllers.
+    pub(crate) fn has_controls(&self) -> bool {
+        self.control_count.is_some_and(|count| count > 0)
+    }
+
     /// The view of `c` on `part` from its own fields alone.
     fn of(c: &'a Clip, part: Id, files: &FileCheck) -> Self {
         let mut v = ClipView {

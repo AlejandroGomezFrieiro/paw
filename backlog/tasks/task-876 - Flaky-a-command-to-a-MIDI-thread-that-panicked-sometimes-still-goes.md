@@ -1,10 +1,10 @@
 ---
 id: TASK-876
 title: 'Flaky: a command to a MIDI thread that panicked sometimes still goes'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17T05:18:00Z'
-updated_date: '2026-12-17T05:43:00Z'
+updated_date: '2026-12-17T06:44:00Z'
 labels:
   - agent:worker
   - bug
@@ -23,8 +23,8 @@ crates/paw-engine/src/midi_thread.rs test a_command_to_a_thread_that_panicked_is
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The cause is named; the fix gives a fixed order, with no sleep, no retry and no time limit
-- [ ] #2 The test passes some hundreds of runs under load; the report gives the counts before and after
+- [x] #1 The cause is named; the fix gives a fixed order, with no sleep, no retry and no time limit
+- [x] #2 The test passes some hundreds of runs under load; the report gives the counts before and after
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,4 +43,6 @@ crates/paw-engine/src/midi_thread.rs test a_command_to_a_thread_that_panicked_is
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: the thread closure captured the client and the command receiver separately, and the drop order of captures was not fixed. A Worker struct (commands, then client) fixes it. 3/1000 failures before, 0/1000 after. Test unchanged.
+
+Merged (99d0758).
 <!-- SECTION:NOTES:END -->

@@ -1657,6 +1657,46 @@ local record schema
     warp: {WarpMarker}
   end
 
+  --- A clip as plain data (`Clip:snapshot`, `paw.restore_clip`): what
+  --- `paw.api.clip_add` takes, whether it is muted, and its takes.
+  record ClipSnapshot
+    --- The comp that a MIDI clip is a piece of (`paw.takes.comp`).
+    comp: integer
+    --- The moves of the controllers of a MIDI clip.
+    controls: {Control}
+    cue: boolean
+    fade_in: number
+    fade_out: number
+    file: string
+    formants: boolean
+    gain: number
+    kind: base.ClipKind
+    length: number
+    loop: boolean
+    loop_length: number
+    loop_start: number
+    meta: base.Meta
+    modifiers: {Modifier}
+    muted: boolean
+    name: string
+    --- A block: the subproject that it places, and what it plays of it.
+    nest: integer
+    --- The notes of a MIDI clip.
+    notes: {Note}
+    offset: number
+    pitch: number
+    play: string | base.NestPart
+    source_tempo: number
+    start: number
+    stretch: number
+    stretch_mode: StretchMode
+    --- The takes of the clip, each with what it holds
+    --- (`paw.api.clip_takes`).
+    takes: TakesData
+    timebase: Timebase
+    warp: {WarpMarkerShape}
+  end
+
   --- The takes of a clip as `paw.api.clip_get` gives them: the take that
   --- plays, from 1, and the list.
   record ClipTakes
@@ -2015,6 +2055,25 @@ local record schema
   record DeviceRefusal
     device: integer
     error: string
+  end
+
+  --- A device as plain data (`Device:snapshot`, `paw.restore_device`): its
+  --- kind, the state of its plugin or else its parameters, and how it is
+  --- routed.
+  record DeviceSnapshot
+    bypass: boolean
+    kind: string
+    meta: base.Meta
+    --- The part that each further output pair plays into, by the number
+    --- of the pair as text.
+    outputs: {string: integer}
+    --- The value of each parameter by its key, for a device with no state.
+    params: {string: number}
+    --- The part that it listens to.
+    sidechain: integer
+    sidechain_pre: boolean
+    --- The state of its plugin (`paw.api.device_state`).
+    state: string
   end
 
   --- A kind of device installed, as `paw.api.device_types` lists it.
@@ -3007,6 +3066,21 @@ local record schema
     --- For a smooth stretch, -1 to 1: above 0 it moves early and settles,
     --- below 0 it waits and then moves.
     tension: number
+  end
+
+  --- An automation lane of a part snapshot.
+  record LaneSnapshot
+    --- The device of a parameter or state lane, by its place in the chain
+    --- of the part, from 1.
+    device: integer
+    enabled: boolean
+    param: string
+    --- Each point as its beat and its value.
+    points: {{number, number}}
+    --- The send node of a send lane, by its place among the send nodes of
+    --- the part, from 1.
+    send: integer
+    target: LaneTarget
   end
 
   --- One of the states a state lane gives its device: a whole saved state,
@@ -4328,6 +4402,41 @@ local record schema
     rows: integer
   end
 
+  --- A part as plain data (`Part:snapshot`, `paw.restore_part`): its
+  --- settings, its devices with the state of their plugins, its clips and
+  --- its cues, and its automation.
+  record PartSnapshot
+    attr_map: base.AttrMap
+    --- Its clips in the order of their starts, then its cues.
+    clips: {ClipSnapshot}
+    color: string
+    devices: {DeviceSnapshot}
+    height: number
+    input: string
+    --- Its kind (`paw.kinds.define("part", ...)`).
+    kind: string
+    lanes: {LaneSnapshot}
+    meta: base.Meta
+    midi_input: MidiInput
+    midi_output: MidiOutput
+    monitor: boolean
+    mute: boolean
+    name: string
+    --- The part that it feeds; left out for a folder.
+    output: integer
+    pan: number
+    --- The group that holds it.
+    parent: integer
+    --- The role of its head node, `folder` for a part with no head
+    --- (`paw.graph`).
+    role: HeadRole
+    --- The sends. A restore keeps those whose parts are still there.
+    sends: {Send}
+    --- The VCA heads whose control wires go to the gain of its head.
+    vcas: {integer}
+    volume: number
+  end
+
   --- Where `paw.edit.arrange.paste` puts a register: the view and the
   --- cursor as Lua reads them.
   record PasteSpot
@@ -5017,6 +5126,19 @@ local record schema
     --- Beats, above 0.
     length: number
     name: string
+  end
+
+  --- One member of a register of pieces: its row and its beat from the
+  --- first member, and what it holds, a register value of its own.
+  record RegisterPiece
+    beat: number
+    row: integer
+    value: base.Meta
+  end
+
+  --- The members of a set of visual mode.
+  record RegisterPieces
+    pieces: {RegisterPiece}
   end
 
   --- What `paw.api.bake_render` takes: a part, or a block of a subproject
@@ -6691,6 +6813,12 @@ local record schema
     target: number
   end
 
+  --- The schema of a warp marker of a snapshot.
+  record WarpMarkerShape
+    source: number
+    target: number
+  end
+
   --- The folds of a window, in the order that they were made, and how many
   --- levels of regions stay open (none: all of them).
   record WindowFolds
@@ -6899,6 +7027,7 @@ local record schema
     type ClipLaneChanges = ClipLaneChanges
     type ClipMoved = ClipMoved
     type ClipOptions = ClipOptions
+    type ClipSnapshot = ClipSnapshot
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
     type CommandRow = CommandRow
@@ -6923,6 +7052,7 @@ local record schema
     type DevicePorts = DevicePorts
     type DeviceQuery = DeviceQuery
     type DeviceRefusal = DeviceRefusal
+    type DeviceSnapshot = DeviceSnapshot
     type DeviceType = DeviceType
     type DiffCount = DiffCount
     type DirEntry = DirEntry
@@ -6993,6 +7123,7 @@ local record schema
     type LaneDetached = LaneDetached
     type LaneOptions = LaneOptions
     type LaneSegment = LaneSegment
+    type LaneSnapshot = LaneSnapshot
     type LaneState = LaneState
     type LaneStripView = LaneStripView
     type LangAnswer = LangAnswer
@@ -7086,6 +7217,7 @@ local record schema
     type PartOfKind = PartOfKind
     type PartOptions = PartOptions
     type PartRows = PartRows
+    type PartSnapshot = PartSnapshot
     type PasteSpot = PasteSpot
     type Pasted = Pasted
     type PathCandidate = PathCandidate
@@ -7134,6 +7266,8 @@ local record schema
     type RecordFaults = RecordFaults
     type RecoveryNote = RecoveryNote
     type Region = Region
+    type RegisterPiece = RegisterPiece
+    type RegisterPieces = RegisterPieces
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
     type RenderFormat = RenderFormat
@@ -7260,6 +7394,7 @@ local record schema
     type VoiceNote = VoiceNote
     type Waiting = Waiting
     type WarpMarker = WarpMarker
+    type WarpMarkerShape = WarpMarkerShape
     type WindowFolds = WindowFolds
     type WindowRow = WindowRow
     type WindowTime = WindowTime
