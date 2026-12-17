@@ -30,11 +30,6 @@ local type Node = layout.Node
 local type Branch = layout.Branch
 local type Laid = layout.Laid
 
---- The parts of `paw.routes` (paw/routes.lua, still Lua) that the view reads.
-local record Routes
-  sidechain_text: function(d: types.Device): string
-end
-
 --- What the view knows of a node of the chain besides its layout: the
 --- split around it and the branch it is in (nil at the top level), its
 --- place in that branch, and the kernel's record of a split or a device.
@@ -389,7 +384,7 @@ local function tree_of(part: types.Part): Tree
   for _, word in ipairs(paw.chain.kinds()) do
     known[word] = true
   end
-  local routes = paw.routes as Routes
+  local routes = paw.routes
   local bypassed = 0
 
   local function device_node(id: integer, place: Place): Node
@@ -930,7 +925,7 @@ local function header(part: types.Part, tree: Tree): string
     words[#words + 1] = cpu
   end
   local keys: {string} = {}
-  local routes = paw.routes as Routes
+  local routes = paw.routes
   for _, place in pairs(tree.places) do
     local text = place.device and routes.sidechain_text(place.device)
     if text then

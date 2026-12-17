@@ -12,6 +12,7 @@ local type ActionModule = require("paw.action")
 local type AddressModule = require("paw.address")
 local type AnnotationModule = require("paw.annotation")
 local type AttrModule = require("paw.attr")
+local type AudioModule = require("paw.audio")
 local type AuditionModule = require("paw.audition")
 local type AutosaveModule = require("paw.autosave")
 local type AxisModule = require("paw.axis")
@@ -103,6 +104,7 @@ local type RenderModule = require("paw.render")
 local type RolesModule = require("paw.roles")
 local type RollClipsModule = require("paw.roll_clips")
 local type RollDrawModule = require("paw.roll_draw")
+local type RoutesModule = require("paw.routes")
 local type RulerModule = require("paw.ruler")
 local type SceneModule = require("paw.scene")
 local type ScopeModule = require("paw.scope")
@@ -144,7 +146,7 @@ global record paw
    after_turn: function(fn: function())
    annotation: AnnotationModule
    attr: AttrModule
-   audio: Partial.Audio
+   audio: AudioModule
    audition: AuditionModule
    autosave: AutosaveModule
    axis: AxisModule
@@ -276,7 +278,7 @@ global record paw
    roles: RolesModule
    roll_clips: RollClipsModule
    roll_draw: RollDrawModule
-   routes: Partial.Routes
+   routes: RoutesModule
    ruler: RulerModule
    scene: SceneModule
    scope: ScopeModule

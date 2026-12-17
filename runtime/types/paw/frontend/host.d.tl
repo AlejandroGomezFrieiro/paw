@@ -57,51 +57,12 @@ local record DevicePanel
   rows: function(self: DevicePanel): {DeviceRow}
   show: function(self: DevicePanel, device: integer, key?: string): integer
 end
-local record Choice
-  group: string
-  label: string
-  checked: boolean
-end
-local record InputOf
-  input: string
-end
-local record Audio
-  levels: function(): {number}
-  level: function(part: InputOf, levels?: {number}): number
-  load: function(cpu?: number): number
-  summary: function(): string
-  label: function(part: types.Part): string
-  choices: function(part: integer): {Choice}
-  choose: function(part: integer, choice: Choice)
-  engine_choices: function(): {Choice}
-  choose_engine: function(choice: Choice)
-end
 local record AddOptions
   query: string
 end
 local record Fx
   card_params: function(device: types.Device): {types.ParamInfo}
   add: function(part: objects.Part, kind: string, opts: AddOptions): objects.Device
-end
-local record Output
-  pair: integer
-  name: string
-  target: integer
-  target_name: string
-end
-local record Source
-  id: integer
-  name: string
-end
-local record Routes
-  sidechain_text: function(device: types.Device): string
-  reaching: function(part: integer): {integer: boolean}
-  peers: function(part: integer): {integer}
-  outputs: function(device: integer): {Output}
-  set_output: function(device: integer, pair: integer, target: integer)
-  spread: function(device: integer)
-  sidechain_sources: function(device: integer): {Source}
-  set_sidechain: function(device: integer, part: integer, pre?: boolean)
 end
 local record Controls
   select: function(clip: integer, place: integer, mode: string)
@@ -146,9 +107,7 @@ local record ImportOptions
   start: number
 end
 local record LuaParts
-  audio: Audio
   fx: Fx
-  routes: Routes
   controls: Controls
   files: Files
   is_audio_file: function(path: string): boolean
@@ -163,7 +122,6 @@ local record Host
   type RangeChoice = RangeChoice
   type Point = Point
   type Portion = Portion
-  type Choice = Choice
   type MixerRows = MixerRows
   type Menu = Menu
   type Cmdline = Cmdline

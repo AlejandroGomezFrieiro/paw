@@ -25,11 +25,6 @@ local pictures = (require as function(name: string): {string: Picture})("paw.vie
 local type Place = devices.Place
 local type Buf = contracts.Buf
 
---- The part of `paw.routes` (paw/routes.lua, still Lua) that the view reads.
-local record Routes
-  sidechain_text: function(d: types.Device): string
-end
-
 --- The part of `paw.fx` (paw/fx.lua, still Lua) that the view reads: the
 --- keys of the parameters that the host adds to each device.
 local record Fx
@@ -589,7 +584,7 @@ local function routing_chips(d: types.Device): {Chip}
   if further > 0 then
     chips[#chips + 1] = {text = string.format("outs %d/%d", routed, further), kind = "outputs"}
   end
-  local sidechain = (paw.routes as Routes).sidechain_text(d)
+  local sidechain = paw.routes.sidechain_text(d)
   if sidechain then
     chips[#chips + 1] = {text = "key " .. sidechain, kind = "sidechain"}
   end

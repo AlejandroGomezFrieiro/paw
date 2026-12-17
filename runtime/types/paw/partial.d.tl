@@ -8,13 +8,6 @@ local type contracts = require("paw.contracts")
 local type Untyped = require("paw.untyped")
 
 local record partial
-   record Audio
-      label: function(t: types.Part): string
-      level: function(t: types.Part): number
-      load: function(cpu?: number): number
-      summary: function(): string
-      metamethod __index: function(Audio, string): Untyped
-   end
    record Controls
       chosen: function(clip: integer): {integer}
       connect: function(get: function(): contracts.Selection, choose: function(refs: {contracts.ObjectRef}))
@@ -44,20 +37,9 @@ local record partial
       register: function(name: string, fn: contracts.HealthCheck, opts?: contracts.HealthOptions)
       metamethod __index: function(Health, string): Untyped
    end
-   record Routes
-      peers: function(part: integer): {integer}
-      reached: function(from: integer): {integer: boolean}
-      reaching: function(into: integer): {integer: boolean}
-      set_output: function(device: integer, pair: integer, part?: integer)
-      set_sidechain: function(device: integer, part: integer, pre?: boolean)
-      sidechain_text: function(d: types.Device): string
-      spread: function(device: integer)
-      metamethod __index: function(Routes, string): Untyped
-   end
    --- The global `paw`, as far as the modules in Lua type it.
    interface Paw
       after_turn: function(fn: function())
-      audio: Audio
       buftype: function<B is contracts.Buftype>(name: string, def: B): B
       cancel: function(handle: integer)
       controls: Controls
@@ -71,7 +53,6 @@ local record partial
       health: Health
       notify: function(text: string, level?: string)
       off: function(id: integer)
-      routes: Routes
       wait: function(ms: number)
    end
 end
