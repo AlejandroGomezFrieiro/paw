@@ -183,6 +183,33 @@ local record kernel
       seconds: number
    end
 
+   --- How far a pack is (`paw.api.project_pack`): what it does now, and
+   --- the files and bytes copied of all that it copies.
+   record PackProgress is Payload
+      --- The destination folder.
+      path: string
+      stage: types.PackStage
+      files: integer
+      of_files: integer
+      bytes: integer
+      of_bytes: integer
+   end
+
+   --- A pack that ended (`paw.api.project_pack`). The open project, its
+   --- undo history and its folder are as they were in each case. `missing`
+   --- holds the files that the copy still names outside its folder, because
+   --- they are not there: a copy with missing files is not complete.
+   record PackEnded is Payload
+      --- The destination folder.
+      path: string
+      state: types.PackState
+      error: string
+      --- The sound files copied, and their bytes.
+      files: integer
+      bytes: integer
+      missing: {string}
+   end
+
    --- A safety copy that could not be written: its file, and why. The copies
    --- before it are as they were. Sent once, until a copy is written again.
    record SafetyCopyFailed is Payload
@@ -429,6 +456,8 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   project_pack_progress: events.Event<PackProgress>
+   project_packed: events.Event<PackEnded>
    safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>
@@ -494,6 +523,8 @@ kernel.render_progress = events.event("render.progress")
 kernel.render_done = events.event("render.done")
 kernel.render_failed = events.event("render.failed")
 kernel.render_cancelled = events.event("render.cancelled")
+kernel.project_pack_progress = events.event("project.pack_progress")
+kernel.project_packed = events.event("project.packed")
 kernel.safety_copy_failed = events.event("safety_copy.failed")
 kernel.bake_progress = events.event("bake.progress")
 kernel.bake_rendered = events.event("bake.rendered")

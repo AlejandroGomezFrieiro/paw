@@ -18,6 +18,7 @@ mod by_key;
 mod check;
 mod clip;
 mod clips;
+mod collect;
 pub mod comps;
 pub mod chain;
 mod custom;

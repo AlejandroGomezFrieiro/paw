@@ -65,6 +65,7 @@ paw.lsp>paw.roll_clips 1 a lower layer reads a higher one, to remove through an 
 paw.luadev>paw.views.inspector 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.media>paw.pick 2 a lower layer reads a higher one, to remove through an event or a callback
 paw.media>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
+paw.pack>paw.pick 2 a lower layer reads a higher one, to remove through an event or a callback
 paw.midifile>paw.editor 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.mixer_rows>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.mouse_menus>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback

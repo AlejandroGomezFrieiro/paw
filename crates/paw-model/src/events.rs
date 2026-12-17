@@ -242,6 +242,63 @@ pub struct RenderProgress {
     pub seconds: f64,
 }
 
+/// How far a pack is (`paw.api.project_pack`): what it does now, and
+/// the files and bytes copied of all that it copies.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct PackProgress {
+    /// The destination folder.
+    pub path: PathBuf,
+    /// @type types.PackStage
+    pub stage: PackStage,
+    pub files: usize,
+    pub of_files: usize,
+    pub bytes: u64,
+    pub of_bytes: u64,
+}
+
+/// What a pack does now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PackStage {
+    /// It copies the sound files into the staged folder.
+    Copying,
+    /// It writes the files of the project into the staged folder.
+    Writing,
+    /// It opens the staged folder again and checks it.
+    Checking,
+}
+
+/// How a pack ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PackState {
+    /// The destination folder holds the checked copy.
+    Done,
+    /// Nothing is at the destination: `error` says why.
+    Failed,
+    /// `Esc` or `paw.api.project_pack_cancel` stopped it: nothing is at
+    /// the destination.
+    Cancelled,
+}
+
+/// A pack that ended (`paw.api.project_pack`). The open project, its
+/// undo history and its folder are as they were in each case. `missing`
+/// holds the files that the copy still names outside its folder, because
+/// they are not there: a copy with missing files is not complete.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct PackEnded {
+    /// The destination folder.
+    pub path: PathBuf,
+    /// @type types.PackState
+    pub state: PackState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The sound files copied, and their bytes.
+    pub files: usize,
+    pub bytes: u64,
+    pub missing: Vec<PathBuf>,
+}
+
 /// A safety copy that could not be written: its file, and why. The copies
 /// before it are as they were. Sent once, until a copy is written again.
 #[derive(Debug, Clone, Serialize)]
@@ -652,6 +709,10 @@ pub enum KernelEvent {
     RenderFailed(RenderEnd),
     #[serde(rename = "render.cancelled")]
     RenderCancelled(RenderEnd),
+    #[serde(rename = "project.pack_progress")]
+    PackProgress(PackProgress),
+    #[serde(rename = "project.packed")]
+    PackEnded(PackEnded),
     #[serde(rename = "safety_copy.failed")]
     SafetyCopyFailed(SafetyCopyFailed),
     #[serde(rename = "bake.progress")]
@@ -721,7 +782,7 @@ impl KernelEvent {
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
-            E::RenderCancelled(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
+            E::RenderCancelled(_) | E::PackProgress(_) | E::PackEnded(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
             E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) | E::TextbufChanged(_) => return None,
         })

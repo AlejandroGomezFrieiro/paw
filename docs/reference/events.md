@@ -76,6 +76,8 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `proc.output` | `{ id }` | a helper process wrote output (see [Timers, programs and other modules](lua-other.md#helper-programs)) |
 | `render.progress` | `{ path, fraction, ... }` | a render in the background moved forward |
 | `render.done`, `render.failed`, `render.cancelled` | `{ path, ... }` | a render in the background stopped |
+| `project.pack_progress` | `{ path, stage, files, of_files, bytes, of_bytes }` | a pack (`:pack`) moved forward: `stage` is `copying`, `writing` or `checking` |
+| `project.packed` | `{ path, state, error, files, bytes, missing }` | a pack stopped: `state` is `done`, `failed` or `cancelled`. `missing` lists the files that the copy names and doesn't hold |
 | `safety_copy.failed` | `{ file, error }` | a safety copy could not be written, and the copies before it stay. It comes once, and again only after a copy is written |
 | `key.pre` | `{ key, mode, view }` | a key, before the keymap gets it. A handler can refuse: then the key does nothing more |
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |

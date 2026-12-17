@@ -107,6 +107,8 @@ pub mod folder;
 pub mod project_files;
 mod undo_file;
 mod safety_copies;
+mod pack;
+pub(crate) use pack::PackPlan;
 pub(crate) use safety_copies::BackupQueued;
 pub(crate) use undo_file::UndoFileOpen;
 mod keep;
@@ -318,6 +320,8 @@ pub(crate) struct Session {
     freezes: freezing::Freezes,
     /// The jobs of normalize and glue: session/clip_jobs.rs.
     clip_jobs: clip_jobs::ClipJobs,
+    /// The portable copy being written: session/pack.rs.
+    packs: pack::Packs,
     /// Plugins being made apart from the main loop: see `session/loading.rs`.
     loads: loading::Loads,
     /// The requests to plugins whose new state the session reads back
@@ -378,6 +382,7 @@ impl Session {
             spans: Default::default(),
             freezes: Default::default(),
             clip_jobs: Default::default(),
+            packs: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),
             watch: Default::default(),
