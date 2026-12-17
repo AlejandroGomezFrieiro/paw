@@ -112,7 +112,9 @@ The first edit of such a clip, part or chain makes a copy that belongs to
 the project. paw tells you about the copy one time on the message line, and
 the copy remembers the file that it came from. An undo of the edit returns
 to the file outside. `:collect` copies every file from outside into the
-folder, for a project that you send to another person.
+folder. For a project that you send to another person, `:pack` writes a
+copy into a new folder that holds every file, and leaves your project as
+it is.
 
 A file that paw cannot find does not stop the project. Its clip stays,
 empty and marked offline, and a save keeps its path.
