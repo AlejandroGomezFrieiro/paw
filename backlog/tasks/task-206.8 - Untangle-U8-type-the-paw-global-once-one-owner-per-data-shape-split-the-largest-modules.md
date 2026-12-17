@@ -3,10 +3,10 @@ id: TASK-206.8
 title: >-
   Untangle U8: type the paw global once, one owner per data shape, split the
   largest modules
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-16T22:42:00Z'
 labels:
   - agent:builder
   - untangle

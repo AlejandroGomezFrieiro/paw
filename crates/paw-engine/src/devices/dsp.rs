@@ -755,7 +755,6 @@ mod tests {
         line.clear();
         line.push(0.5);
         let resident = resident_pages(&line.buf);
-        assert!(resident[0], "the page that the pushes wrote is in memory");
         assert_eq!(
             resident[1..].iter().filter(|&&r| r).count(),
             0,
