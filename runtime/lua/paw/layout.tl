@@ -481,6 +481,7 @@ local function canvas_of(): Canvas
   return paw.canvas as Canvas
 end
 
+--- True when the view `name` takes the keyboard.
 local function focusable(name: string): boolean
   local view = ui().views:get(name)
   return view ~= nil and view.focusable ~= false
