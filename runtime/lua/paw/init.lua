@@ -352,10 +352,8 @@ local function start(list)
     local name = entry.name or entry[1]
     for _, first in ipairs(entry.after or {}) do
       if not started[first] then
-        error(
-          string.format("paw starts %s after %s (%s), but %s has not started", name, first, entry.why or "", first),
-          0
-        )
+        local why = entry.why and " (" .. entry.why .. ")" or ""
+        error(string.format("paw starts %s after %s%s, but %s has not started", name, first, why, first), 0)
       end
     end
     if entry.call then
@@ -364,8 +362,10 @@ local function start(list)
       local module = require(entry[1])
       if entry.as then
         local place, field = paw, entry.as
-        for head, rest in entry.as:gmatch("([^.]+)%.(.+)") do
+        local head, rest = field:match("^([^.]+)%.(.+)$")
+        while head do
           place, field = place[head], rest
+          head, rest = field:match("^([^.]+)%.(.+)$")
         end
         place[field] = module
       end

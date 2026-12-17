@@ -173,6 +173,7 @@ end
 --- - `function paw.x(` and other `paw.x = ...` give the module of the file.
 --- - `{ "m", as = "x" }`, an entry of the start-up list of paw/init.lua,
 ---   gives `m`.
+--- - `function() paw.x = ... end` on one line is the same as `paw.x = ...`.
 ---
 --- A line can set several names: `paw.on, paw.off = events.on, events.off`.
 function M.names(ctx, modules)
@@ -195,6 +196,9 @@ function M.names(ctx, modules)
     end
     for row in (code .. "\n"):gmatch("(.-)\n") do
       local left, right = row:match("^%s*(paw%.[%w_]+[%w_%.,%s]*)=([^=].-)%s*$")
+      if not left then
+        left, right = row:match("function%s*%(%)%s*(paw%.[%w_]+[%w_%.,%s]*)=([^=].-)%s+end")
+      end
       if not left then left = row:match("^%s*function%s+(paw%.[%w_]+)%s*%(") end
       if left then
         local values = {}
