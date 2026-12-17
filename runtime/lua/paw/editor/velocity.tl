@@ -21,17 +21,7 @@ local record M
   chosen_range: function(chosen: {types.Note}): string
 end
 
---- A bar from the bottom of `rows` rows of `buf` in column `x`, `level`
---- eighths of a row high.
-function M.bar(buf: Buf, x: integer, rows: integer, level: number, style: string)
-  local eighths = draw.g.eighths
-  for row = 0, rows - 1 do
-    local amount = level - (rows - 1 - row) * 8
-    if amount >= 1 then
-      buf:text(x, row, eighths[math.min(8, math.floor(amount))], style)
-    end
-  end
-end
+M.bar = lanes.bar
 
 --- The glyph of a tick.
 local function tick_glyph(): string

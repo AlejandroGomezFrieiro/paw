@@ -232,6 +232,59 @@ local function play_a_derived_take()
   )
 end
 
+--- A kind of part whose singer sings the lyric of each note: its letters
+--- as phonemes, the consonants before the first vowel a 32nd note early,
+--- the parameter `cutoff` of a synth of the part as a lane, and a line of
+--- the pitch that it sang.
+local CHOIR = {
+  title = "Choir",
+  singer = {
+    meta = "choir",
+    voices = 1,
+    controls = {
+      { key = "po", kind = "choice", choices = function() return { "en", "es" } end },
+      { key = "cut", kind = "param", param = "cutoff" },
+      {
+        key = "ph",
+        kind = "phonemes",
+        of = function(note)
+          local out, vowel = {}, false
+          for ch in (note.lyric or ""):gmatch("%a") do
+            vowel = vowel or ch:match("[aeiou]") ~= nil
+            out[#out + 1] = { phoneme = ch, tick = vowel and 0 or -paw.timegrid.TPQ / 8 }
+          end
+          return out, false
+        end,
+      },
+    },
+    name = function() return "Alto" end,
+    phrases = function() return {} end,
+    pitch_line = function() return { { 0.5, 62.4 }, { 1.5, 60.2 }, { 2.5, 60.2 } } end,
+  },
+}
+
+--- Notes with lyrics for the singer of `CHOIR`.
+local SUNG = {
+  { pitch = 64, start = 0, length = 1, lyric = "sta" },
+  { pitch = 60, start = 1, length = 1, lyric = "ri" },
+}
+
+--- Make the part of the clip `riff` a part of the kind of `CHOIR`, with a
+--- synth, until the test ends. With `lanes`, the window then shows the
+--- lanes that `lanes(device)` gives.
+local function sing(lanes)
+  return function()
+    paw.kinds.define("part", "choir", CHOIR)
+    T.after(function() paw.kinds.remove("part", "choir") end)
+    local part = paw.parts()[1]
+    local synth = part:add_device("synth")
+    paw.api.part_set(part.id, { kind = "choir" })
+    if lanes then RW.window().lanes = lanes(synth.id) end
+    paw.flush()
+    T.settle()
+  end
+end
+
 --- Keep the notes of the clip `riff` as take 1, and play a take 2 of
 --- other notes. The roll `roll` shows take 1 behind the notes.
 local function show_a_ghost_take(roll)
@@ -637,6 +690,25 @@ test("a move of the cursor in a roll draws the frame that the view draws whole",
     { what = "a clip that plays a derived take", setup = play_a_derived_take },
     { what = "notes with articulations", notes = ARTICULATED },
     { what = "a lane that the view draws", lanes = only({ kind = "takes" }), whole = true },
+    { what = "a sung clip with the lanes that it opens with", notes = SUNG, lanes = "default", setup = sing() },
+    {
+      what = "a sung clip whose phoneme row has the keys",
+      notes = SUNG,
+      setup = sing(function() return only({ kind = "phonemes" }, true) end),
+      keys = { "l", "]p", "h" },
+    },
+    {
+      what = "a sung clip whose note line has the keys",
+      notes = SUNG,
+      setup = sing(function() return only({ kind = "note" }, true) end),
+      keys = { "l", "h" },
+    },
+    {
+      what = "a sung clip whose parameter lane has the keys",
+      notes = SUNG,
+      setup = sing(function(device) return only({ kind = "param", number = device, param = "cutoff" }, true) end),
+      keys = { "l", "h" },
+    },
   }) do
     local roll = roll_on(case.notes or RIFF, nil, case.lanes, nil, MOVES)
     if case.setup then case.setup(roll) end
