@@ -20,6 +20,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
 
+use crate::answer::{Answer, Said};
 use crate::check::validate;
 use crate::format::{self, items};
 use crate::kernel::{CallError, Kernel};
@@ -157,7 +158,7 @@ pub(crate) enum Run {
     /// A change a `batch` can run too: its arguments in the kernel's units
     /// (as they are when there is no `prepare`), then the kernel side's
     /// tool of the same name as one undo step, then its answer as text.
-    Write { prepare: Option<Prepare>, show: fn(&Value, &Meter) -> String },
+    Write { prepare: Option<Prepare>, show: fn(&Answer, &Meter) -> Result<String, ToolError> },
     /// Code of the model's choosing: offered only with `--allow-eval`.
     Escape(fn(&mut Tools, &Args) -> Outcome),
 }
@@ -293,13 +294,14 @@ impl Tools {
         }
     }
 
-    /// The answer of a writing tool, as text and as data.
-    fn show(tool: &Tool, r: &Value, meter: &Meter) -> Reply {
+    /// The answer of a writing tool, as text and as data, without the
+    /// messages of paw: a step of a batch has none of its own.
+    fn show(tool: &Tool, r: &Answer, meter: &Meter) -> Outcome {
         let text = match tool.run {
-            Run::Write { show, .. } => show(r, meter),
+            Run::Write { show, .. } => show(r, meter)?,
             _ => String::new(),
         };
-        Self::reply(text, r, meter)
+        Ok(Self::data(text, &r.value, meter))
     }
 
     /// A writing tool called alone: one undo step.
@@ -307,33 +309,39 @@ impl Tools {
         let meter = self.meter()?;
         let args = self.prepare(tool, a, &meter)?;
         let r = self.lua_as(tool.name, Value::Object(args), Some(&undo_label(tool.name, a)))?;
-        Ok(Self::show(tool, &r, &meter))
+        let Reply { mut text, data } = Self::show(tool, &r, &meter)?;
+        format::messages(&mut text, &r.read::<Said>()?.messages);
+        Ok(Reply { text, data })
     }
 
     // --- plumbing ------------------------------------------------------------
 
     /// Run one tool of the kernel side.
-    pub(crate) fn lua(&mut self, tool: &str, args: Value) -> Result<Value, ToolError> {
+    pub(crate) fn lua(&mut self, tool: &'static str, args: Value) -> Result<Answer, ToolError> {
         self.lua_as(tool, args, None)
     }
 
     /// Run one tool of the kernel side, naming the undo step it makes.
-    fn lua_as(&mut self, tool: &str, args: Value, label: Option<&str>) -> Result<Value, ToolError> {
+    fn lua_as(&mut self, tool: &'static str, args: Value, label: Option<&str>) -> Result<Answer, ToolError> {
         let mut params = vec![json!(tool), args];
         params.extend(label.map(|l| json!(l)));
-        Ok(self.kernel.eval(LUA, params)?)
+        Ok(Answer { tool, value: self.kernel.eval(LUA, params)? })
     }
 
     fn meter(&mut self) -> Result<Meter, ToolError> {
-        Ok(Meter::from_project(
-            &self.kernel.call("project_get", json!([]))?,
-        ))
+        let project = Answer { tool: "project_get", value: self.kernel.call("project_get", json!([]))? };
+        Ok(Meter::from_signatures(&project.read()?))
     }
 
     /// The text with what paw said while the call ran, and the data in the
     /// shape a program wants.
-    fn reply(mut text: String, r: &Value, meter: &Meter) -> Reply {
-        format::messages(&mut text, &r["messages"]);
+    fn reply(mut text: String, r: &Answer, meter: &Meter) -> Outcome {
+        format::messages(&mut text, &r.read::<Said>()?.messages);
+        Ok(Self::data(text, &r.value, meter))
+    }
+
+    /// The text, and the data in the shape a program wants.
+    fn data(text: String, r: &Value, meter: &Meter) -> Reply {
         let mut data = r.clone();
         enrich(&mut data, meter);
         Reply { text, data }

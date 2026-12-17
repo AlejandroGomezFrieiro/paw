@@ -7,6 +7,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local util = require("paw.util")
 local commands = require("paw.commands")
+local autosave = require("paw.autosave")
 local type objects = require("paw.objects")
 local type MidifileModule = require("paw.midifile")
 local type RenderModule = require("paw.render")
@@ -163,8 +164,10 @@ function A.drop(paths: {string}, row?: integer, beat?: number): Dropped
       sounds[#sounds + 1] = path
     elseif paw.midifile.is_midi_file(path) then
       midis[#midis + 1] = path
-    elseif path:lower():match("%.json$") or paw.project.is_folder(path) then
+    elseif paw.project.is_folder(path) then
       out.open = out.open or path
+    elseif path:lower():match("%.json$") then
+      autosave.open_json(path, function(folder: string) out.open = out.open or folder end)
     else
       out.refused = out.refused + 1
       paw.notify(

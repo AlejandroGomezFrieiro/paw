@@ -138,7 +138,7 @@ fn with_audio_lane(mut part: Part, lane: u64, props: &[(&str, Prop)]) -> Part {
 
 #[test]
 fn each_built_in_kind_gives_its_lanes_a_type_with_the_defaults_of_its_stream() {
-    let streams = ClipStreams::default();
+    let streams = ClipStreams::new([("nest".to_owned(), "audio".to_owned())]);
     let lane = |kind: &str| crate::model::ClipLane::new(LaneId::new(1), crate::model::TakeId::new(1), kind.parse().unwrap());
     let ty = |kind: &str| streams.lane_type(&lane(kind)).expect("a type");
     assert_eq!((ty("midi").base.as_str(), ty("midi").prop("lyrics")), ("midi", Some(Prop::Flag(false))));

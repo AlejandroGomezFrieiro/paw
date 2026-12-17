@@ -11,6 +11,8 @@ use paw_types::pitch;
 use paw_types::{SigPoint, TempoMap};
 use serde_json::{Value, json};
 
+use crate::answer::Signatures;
+
 /// The project's time signatures, which `bar.beat` positions depend on: the
 /// one at the start, and where it changes along the song (each change
 /// starting a bar). Bars and beats come from paw's own tempo map.
@@ -25,23 +27,15 @@ impl Default for Meter {
     }
 }
 
-/// A count of a signature from the project, at least 1.
-fn sig_part(value: &Value) -> u32 {
-    value.as_u64().map_or(4, |n| u32::try_from(n).unwrap_or(u32::MAX)).max(1)
-}
-
 impl Meter {
     pub(crate) fn new(num: u32, den: u32) -> Self {
         Self { map: TempoMap::constant(120.0, num, den) }
     }
 
-    pub(crate) fn from_project(project: &Value) -> Self {
-        let first = SigPoint { beat: 0.0, num: sig_part(&project["sig_num"]), den: sig_part(&project["sig_den"]) };
-        let changes = project["sig_changes"].as_array().into_iter().flatten().map(|c| SigPoint {
-            beat: c["beat"].as_f64().unwrap_or(0.0),
-            num: sig_part(&c["num"]),
-            den: sig_part(&c["den"]),
-        });
+    pub(crate) fn from_signatures(project: &Signatures) -> Self {
+        let first = SigPoint { beat: 0.0, num: project.sig_num.max(1), den: project.sig_den.max(1) };
+        let changes =
+            project.sig_changes.iter().map(|c| SigPoint { beat: c.beat, num: c.num.max(1), den: c.den.max(1) });
         let sigs: Vec<SigPoint> = std::iter::once(first).chain(changes).collect();
         Self { map: TempoMap::new(&[], &sigs) }
     }
@@ -355,6 +349,10 @@ pub(crate) fn signature(text: &str) -> Result<(u32, u32)> {
 mod tests {
     use super::*;
 
+    fn meter_of(signatures: Value) -> Meter {
+        Meter::from_signatures(&serde_json::from_value(signatures).expect("signatures"))
+    }
+
     #[test]
     fn pitches_by_name() {
         assert_eq!(pitch_name("C4").unwrap(), 60);
@@ -387,7 +385,7 @@ mod tests {
         assert!(position(&json!("0.1"), &m, "p").is_err());
         assert!(position(&json!("2.5"), &m, "p").is_err());
         let six8 = Meter::new(6, 8);
-        let changing = Meter::from_project(&json!({ "sig_num": 4, "sig_den": 4, "sig_changes": [{ "beat": 32.0, "num": 6, "den": 8 }] }));
+        let changing = meter_of(json!({ "sig_num": 4, "sig_den": 4, "sig_changes": [{ "beat": 32.0, "num": 6, "den": 8 }] }));
         assert_eq!(position(&json!("9.4"), &changing, "p").unwrap(), 33.5);
         assert_eq!(position(&json!("10"), &changing, "p").unwrap(), 35.0);
         assert_eq!(changing.format(33.5), "9.4");
@@ -407,7 +405,7 @@ mod tests {
     #[test]
     fn bars_after_many_signature_changes_count_each_change() {
         let changes: Vec<Value> = (1..=41).map(|bar| json!({ "beat": f64::from(bar) * 4.0, "num": 4 + bar % 2, "den": 4 })).collect();
-        let meter = Meter::from_project(&json!({ "sig_num": 4, "sig_den": 4, "sig_changes": changes }));
+        let meter = meter_of(json!({ "sig_num": 4, "sig_den": 4, "sig_changes": changes }));
         assert_eq!(meter.format(164.0), "42.1", "the 41st change starts bar 42");
         assert_eq!(position(&json!("42.5"), &meter, "p").unwrap(), 168.0, "bar 42 is in 5/4");
     }

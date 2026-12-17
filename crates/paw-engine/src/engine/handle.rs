@@ -9,7 +9,7 @@ use std::sync::Arc;
 use paw_types::EventKind;
 use rtrb::{Consumer, Producer, RingBuffer};
 
-use crate::midi_out::MidiOut;
+use crate::midi_out::MidiOutQueue;
 
 use super::{Engine, Waker};
 use super::msg::{Garbage, Msg};
@@ -47,16 +47,14 @@ impl EngineHandle {
         self.midi_tx.take()
     }
 
-    /// The receiving end of a new queue of the MIDI the parts send to their
-    /// output ports, for the one thread that sends it on
-    /// ([`MidiOutputs::set_queue`]). Until one is asked for, nothing is
-    /// sent: an offline render never is.
+    /// Push the MIDI that the parts send to their output ports into
+    /// `queue`, in place of the queue before. A queue comes from the one
+    /// thread that sends it on ([`MidiOutputs::queue`]). Until one is
+    /// given, nothing is sent: an offline render never is.
     ///
-    /// [`MidiOutputs::set_queue`]: crate::midi_out::MidiOutputs::set_queue
-    pub fn midi_output(&mut self) -> Consumer<MidiOut> {
-        let (tx, rx) = RingBuffer::new(crate::midi_out::MIDI_OUT_CAPACITY);
-        self.send(Msg::SetMidiOut(Some(Box::new(tx))));
-        rx
+    /// [`MidiOutputs::queue`]: crate::midi_out::MidiOutputs::queue
+    pub fn set_midi_output(&mut self, queue: MidiOutQueue) {
+        self.send(Msg::SetMidiOut(Some(Box::new(queue))));
     }
 
     /// The receiving end of a new queue of everything the engine plays, left

@@ -53,14 +53,19 @@ test(
 
 test("a dropped project is handed back to be opened, and anything else is refused in words", function()
   start()
-  local out = act.drop({ "/x/song.json", sound("kick.wav") })
-  eq(out.open, "/x/song.json", "the project is to be opened")
+  local folder = T.scratch .. "/dropped/song"
+  paw.project.save(folder)
+  local out = act.drop({ folder .. ".json", sound("kick.wav") })
+  eq(out.open, folder, "a .json beside a project folder opens the folder")
   eq(#out.clips, 0, "and the sound dropped with it waits")
   eq(#paw.parts(), 2, "nothing was added")
   out = act.drop({ "/x/notes.txt" })
   eq(out.refused, 1, "one refused")
   eq(paw.ui.message.text:find("notes.txt", 1, true) ~= nil, true, "the status line names it")
   eq(paw.ui.message.text:find("not a sound file, a MIDI file or a project", 1, true) ~= nil, true, "and says why")
+  out = act.drop({ T.scratch .. "/nothing.json" })
+  eq(out.open, nil, "a .json that is no project opens nothing")
+  eq(paw.ui.message.text:find("could not open " .. T.scratch .. "/nothing.json", 1, true) ~= nil, true, "and says so")
 end)
 
 test(

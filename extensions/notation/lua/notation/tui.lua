@@ -111,10 +111,7 @@ end
 
 --- Ledger lines from the staff out to step `pos`, centred on column `x`.
 local function ledgers(buf, G, R, x, pos, style)
-  for p = -2, pos, -2 do
-    buf:text(x - 1, R.above(p), G.ledger, style)
-  end
-  for p = 10, pos, 2 do
+  for _, p in ipairs(model.ledger_steps(pos)) do
     buf:text(x - 1, R.above(p), G.ledger, style)
   end
 end

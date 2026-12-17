@@ -149,21 +149,7 @@ impl Printer {
     }
 
     fn end(&mut self, end: &End) {
-        match end {
-            End::Node { id, port } => {
-                self.out.push('#');
-                self.out.push_str(id);
-                if let Some(port) = port {
-                    self.out.push('.');
-                    self.key(port);
-                }
-            }
-            End::Lane(lane) => quote(&mut self.out, lane),
-            End::Outside(path) => {
-                self.out.push('@');
-                quote(&mut self.out, path);
-            }
-        }
+        write_end(&mut self.out, end);
     }
 
     fn mods(&mut self, mods: &Mods, level: usize) {
@@ -265,11 +251,7 @@ impl Printer {
     }
 
     fn key(&mut self, key: &str) {
-        if lex::is_word(key) {
-            self.out.push_str(key);
-        } else {
-            quote(&mut self.out, key);
-        }
+        write_key(&mut self.out, key);
     }
 
     /// A text as a bare word where it lexes as one, else quoted.
@@ -308,6 +290,43 @@ impl Printer {
 }
 
 /// `text` in quotes, with the escapes that the lexer reads.
+/// One end of a wire as the text writes it: `#eq.gain`, `"Notes"`,
+/// `@"Bass/Notes"`.
+impl std::fmt::Display for End {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut out = String::new();
+        write_end(&mut out, self);
+        f.write_str(&out)
+    }
+}
+
+fn write_end(out: &mut String, end: &End) {
+    match end {
+        End::Node { id, port } => {
+            out.push('#');
+            out.push_str(id);
+            if let Some(port) = port {
+                out.push('.');
+                write_key(out, port);
+            }
+        }
+        End::Lane(lane) => quote(out, lane),
+        End::Outside(path) => {
+            out.push('@');
+            quote(out, path);
+        }
+    }
+}
+
+/// A key as a bare word where it lexes as one, else quoted.
+fn write_key(out: &mut String, key: &str) {
+    if lex::is_word(key) {
+        out.push_str(key);
+    } else {
+        quote(out, key);
+    }
+}
+
 fn quote(out: &mut String, text: &str) {
     out.push('"');
     for c in text.chars() {

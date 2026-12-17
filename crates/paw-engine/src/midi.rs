@@ -72,20 +72,32 @@ impl MidiInputs {
 
     /// Open only the ports matching `which` (ids or parts of names), or every
     /// port with `None`. Notes held on a port that closes are released.
-    pub fn select(&self, which: Option<Vec<String>>) {
-        self.0.send(Command::Set(which));
+    ///
+    /// # Errors
+    ///
+    /// The thread of the input stopped.
+    pub fn select(&self, which: Option<Vec<String>>) -> Result<()> {
+        self.0.send(Command::Set(which))
     }
 
     /// Make a port of this program's for other programs to send MIDI to,
     /// shown to them as `paw: <name>`. What arrives there goes with the
     /// [`port_key`] of `name`, and the port is listed among the inputs.
-    pub fn open_port(&self, name: &str) {
-        self.0.send(Command::Open(name.to_string()));
+    ///
+    /// # Errors
+    ///
+    /// The thread of the input stopped.
+    pub fn open_port(&self, name: &str) -> Result<()> {
+        self.0.send(Command::Open(name.to_string()))
     }
 
     /// Take away a port made by `open_port`; notes held on it are released.
-    pub fn close_port(&self, name: &str) {
-        self.0.send(Command::Close(name.to_string()));
+    ///
+    /// # Errors
+    ///
+    /// The thread of the input stopped.
+    pub fn close_port(&self, name: &str) -> Result<()> {
+        self.0.send(Command::Close(name.to_string()))
     }
 }
 

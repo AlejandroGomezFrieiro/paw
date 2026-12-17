@@ -6,8 +6,12 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value, json};
 
 use super::{Args, Effect, Outcome, Reply, Run, Tool, ToolError, Tools, as_map, err, find, items};
+use crate::answer::{
+    Answer, AutomateAnswer, BatchAnswer, ClipAnswer, ClipContent, CopiesAnswer, DeviceAnswer, EditClipAnswer, EditedClip,
+    HeaderAnswer, MarkAnswer, PartAnswer, RemoveAnswer, Said,
+};
 use crate::check::validate;
-use crate::format;
+use crate::format::{self, Place};
 use crate::music::{self, Meter};
 use crate::schema::*;
 
@@ -594,10 +598,12 @@ impl Tools {
             None => format!("mcp: batch of {} steps", ops.len()),
         };
         let r = self.lua_as("batch", json!({ "ops": ops }), Some(&label))?;
+        let results = r.read::<BatchAnswer>()?.results;
         let mut out = format!("Did {} steps as one undo step ({label}):\n", tools.len());
         let mut data = Vec::new();
-        for (i, (tool, result)) in tools.iter().zip(items(&r["results"])).enumerate() {
-            let shown = Self::show(tool, result, &meter);
+        for (i, (tool, result)) in tools.iter().zip(results.iter()).enumerate() {
+            let step = Answer { tool: tool.name, value: result.clone() };
+            let shown = Self::show(tool, &step, &meter)?;
             let _ = write!(
                 out,
                 "{}. {}: {}",
@@ -607,11 +613,11 @@ impl Tools {
             );
             data.push(json!({ "tool": tool.name, "result": shown.data }));
         }
-        format::messages(&mut out, &r["messages"]);
+        format::messages(&mut out, &r.read::<Said>()?.messages);
         Ok(Reply {
             text: out,
             data: json!({
-                "label": label, "results": data, "edited": r["edited"], "messages": r["messages"],
+                "label": label, "results": data, "edited": r.value["edited"], "messages": r.value["messages"],
             }),
         })
     }
@@ -619,140 +625,122 @@ impl Tools {
 
 // Each `show_*` gives a writing tool's answer as text.
 
-fn show_add_part(r: &Value, meter: &Meter) -> String {
+fn show_add_part(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
     let mut out = String::from("Added part:\n");
-    format::part(&mut out, &r["part"], meter, false);
-    out
+    format::part(&mut out, &r.read::<PartAnswer>()?.part, meter, false);
+    Ok(out)
 }
 
-fn show_set_part(r: &Value, meter: &Meter) -> String {
+fn show_set_part(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
     let mut out = String::from("Part now:\n");
-    format::part(&mut out, &r["part"], meter, false);
-    out
+    format::part(&mut out, &r.read::<PartAnswer>()?.part, meter, false);
+    Ok(out)
 }
 
-fn show_add_clip(r: &Value, meter: &Meter) -> String {
+fn show_add_clip(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
     let mut out = String::from("Added clip ");
-    format::clip(&mut out, &r["clip"], meter);
-    out
+    format::clip(&mut out, &r.read::<ClipAnswer>()?.clip, meter);
+    Ok(out)
 }
 
-fn show_edit_clip(r: &Value, meter: &Meter) -> String {
-    let c = &r["clip"];
+fn show_edit_clip(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
+    let EditedClip { clip, removed_notes, changed_notes, keys_used } = r.read::<EditClipAnswer>()?.clip;
     let mut out = String::from("Clip now: ");
-    format::clip(&mut out, c, meter);
-    if let Some(n) = c["removed_notes"].as_u64().filter(|n| *n > 0) {
-        let _ = writeln!(out, "({n} note{} removed)", if n == 1 { "" } else { "s" });
+    format::clip(&mut out, &clip, meter);
+    let plural = |n: u64| if n == 1 { "" } else { "s" };
+    if removed_notes > 0 {
+        let _ = writeln!(out, "({removed_notes} note{} removed)", plural(removed_notes));
     }
-    if let Some(n) = c["changed_notes"].as_u64().filter(|n| *n > 0) {
-        let _ = writeln!(out, "({n} note{} changed)", if n == 1 { "" } else { "s" });
+    if changed_notes > 0 {
+        let _ = writeln!(out, "({changed_notes} note{} changed)", plural(changed_notes));
     }
-    let keys: Vec<&str> = items(&c["keys_used"]).iter().filter_map(Value::as_str).collect();
-    if !keys.is_empty() {
-        let _ = writeln!(out, "(scale degrees counted in {})", keys.join(", "));
+    if !keys_used.is_empty() {
+        let _ = writeln!(out, "(scale degrees counted in {})", keys_used.join(", "));
     }
-    if c["notes"].is_null() && c["kind"] == "midi" {
+    if let ClipContent::Midi { notes: None, .. } = clip.content {
         out.push_str("(more than 64 notes: get_clip lists them)\n");
     }
-    out
+    Ok(out)
 }
 
 /// The answer of `duplicate_clip` and `repeat_bars`: the copies.
-fn show_copies(r: &Value, meter: &Meter) -> String {
+fn show_copies(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
+    let CopiesAnswer { clips, skipped } = r.read()?;
     let mut out = String::new();
-    let clips = items(&r["clips"]);
-    let _ = writeln!(
-        out,
-        "Made {} cop{}:",
-        clips.len(),
-        if clips.len() == 1 { "y" } else { "ies" }
-    );
-    for c in clips {
+    let _ = writeln!(out, "Made {} cop{}:", clips.len(), if clips.len() == 1 { "y" } else { "ies" });
+    for c in clips.iter() {
         let _ = writeln!(out, "  {}", format::clip_line(c, meter));
     }
-    let skipped = items(&r["skipped"]);
     if !skipped.is_empty() {
-        let list: Vec<String> = skipped.iter().map(Value::to_string).collect();
-        let _ = writeln!(
-            out,
-            "Skipped clips that cross the stretch's edge: {}",
-            list.join(", ")
-        );
+        let list: Vec<String> = skipped.iter().map(u64::to_string).collect();
+        let _ = writeln!(out, "Skipped clips that cross the stretch's edge: {}", list.join(", "));
     }
-    out
+    Ok(out)
 }
 
-fn show_add_device(r: &Value, _meter: &Meter) -> String {
+fn show_add_device(r: &Answer, _meter: &Meter) -> Result<String, ToolError> {
     let mut out = String::from("Added device:\n");
-    format::device(&mut out, &r["device"], "", 48);
-    out
+    format::device(&mut out, &r.read::<DeviceAnswer>()?.device, "", 48);
+    Ok(out)
 }
 
-fn show_set_device(r: &Value, _meter: &Meter) -> String {
+fn show_set_device(r: &Answer, _meter: &Meter) -> Result<String, ToolError> {
     let mut out = String::from("Device now:\n");
-    format::device(&mut out, &r["device"], "", 48);
-    out
+    format::device(&mut out, &r.read::<DeviceAnswer>()?.device, "", 48);
+    Ok(out)
 }
 
-/// The names in `r[key]`, joined.
-fn joined(r: &Value, key: &str) -> String {
-    items(&r[key])
-        .iter()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn show_automate(r: &Value, meter: &Meter) -> String {
+fn show_automate(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
     let mut out = String::new();
-    if r["removed"].is_array() {
-        let _ = writeln!(out, "Removed {}", joined(r, "removed"));
-    } else {
-        let l = &r["lane"];
-        let _ = writeln!(
-            out,
-            "{} automation on part \"{}\" [id {}]{}:\n  {}",
-            if l["created"].as_bool() == Some(true) {
-                "New"
-            } else {
-                "Updated"
-            },
-            l["part_name"].as_str().unwrap_or(""),
-            l["part"],
-            l["device_name"]
-                .as_str()
-                .map(|n| format!(", device {n}"))
-                .unwrap_or_default(),
-            format::lane(l, meter)
-        );
+    match r.read::<AutomateAnswer>()? {
+        AutomateAnswer { removed: Some(removed), lane: None } => {
+            let _ = writeln!(out, "Removed {}", removed.join(", "));
+        }
+        AutomateAnswer { lane: Some(l), removed: None } => {
+            let _ = writeln!(
+                out,
+                "{} automation on part \"{}\" [id {}]{}:\n  {}",
+                if l.created { "New" } else { "Updated" },
+                l.part_name,
+                l.part,
+                l.device_name.as_ref().map(|n| format!(", device {n}")).unwrap_or_default(),
+                format::lane(&l.lane, meter)
+            );
+        }
+        _ => {
+            return Err(ToolError(
+                "the kernel's answer to `automate` has both a lane and what it removed, or neither".into(),
+            ));
+        }
     }
-    out
+    Ok(out)
 }
 
-fn show_set_project(r: &Value, _meter: &Meter) -> String {
-    let p = &r["project"];
-    let mut out = format::project_header(p, &Meter::from_project(p));
+fn show_set_project(r: &Answer, _meter: &Meter) -> Result<String, ToolError> {
+    let p = r.read::<HeaderAnswer>()?.project;
+    let mut out = format::project_header(&p, &Meter::from_signatures(&p.signatures));
     out.push('\n');
-    out
+    Ok(out)
 }
 
-fn show_mark(r: &Value, meter: &Meter) -> String {
+fn show_mark(r: &Answer, meter: &Meter) -> Result<String, ToolError> {
+    let m = r.read::<MarkAnswer>()?;
     let mut out = String::new();
-    if r["removed"].is_array() {
-        let _ = writeln!(out, "Removed {}.", joined(r, "removed"));
-    } else if r["mark"].is_object() {
-        let _ = writeln!(out, "Mark: {}", format::place_line(&r["mark"], meter));
-    } else if r["region"].is_object() {
-        let _ = writeln!(out, "Region: {}", format::place_line(&r["region"], meter));
+    if let Some(removed) = &m.removed {
+        let _ = writeln!(out, "Removed {}.", removed.join(", "));
+    } else if let Some(mark) = &m.mark {
+        let _ = writeln!(out, "Mark: {}", Place::Mark(mark).line(meter));
+    } else if let Some(region) = &m.region {
+        let _ = writeln!(out, "Region: {}", Place::Region(region).line(meter));
     }
-    if items(&r["marks"]).is_empty() && items(&r["regions"]).is_empty() {
+    if m.marks.is_empty() && m.regions.is_empty() {
         out.push_str("There are no marks or regions.\n");
     } else {
-        format::places(&mut out, r, meter);
+        format::places(&mut out, &m.marks, &m.regions, meter);
     }
-    out
+    Ok(out)
 }
 
-fn show_remove(r: &Value, _meter: &Meter) -> String {
-    format!("Removed {}.\n", joined(r, "removed"))
+fn show_remove(r: &Answer, _meter: &Meter) -> Result<String, ToolError> {
+    Ok(format!("Removed {}.\n", r.read::<RemoveAnswer>()?.removed.join(", ")))
 }

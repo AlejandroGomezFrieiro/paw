@@ -7,13 +7,14 @@
 
 use crate::api::{self, Entry, MouseTaken};
 use crate::events::{KernelEvent, MouseHeard};
+use crate::kernel::MouseKind;
 use crate::view_state::SeatId;
 
 use super::Reactor;
 
 /// An event of the mouse, as the terminal sent it.
 pub(super) struct Mouse<'a> {
-    pub kind: &'a str,
+    pub kind: MouseKind,
     pub button: &'a str,
     pub x: u16,
     pub y: u16,
@@ -41,7 +42,7 @@ impl Reactor<'_> {
                 self.give_to_lua(seat);
                 let result = (|| {
                     let table = self.lua.create_table()?;
-                    table.set("kind", mouse.kind)?;
+                    table.set("kind", mouse.kind.word())?;
                     table.set("button", mouse.button)?;
                     table.set("mods", mouse.mods)?;
                     table.set("x", mouse.x)?;
@@ -61,7 +62,7 @@ impl Reactor<'_> {
         if !self.shared.view_state.borrow().listens(MouseHeard::NAME) {
             return;
         }
-        let heard = MouseHeard { seat, kind: mouse.kind.to_owned(), button: mouse.button.to_owned(), x: u32::from(mouse.x), y: u32::from(mouse.y), mods: mouse.mods.to_owned() };
+        let heard = MouseHeard { seat, kind: mouse.kind.word().to_owned(), button: mouse.button.to_owned(), x: u32::from(mouse.x), y: u32::from(mouse.y), mods: mouse.mods.to_owned() };
         self.shared.turn_end.tell(KernelEvent::Mouse(heard));
     }
 }
