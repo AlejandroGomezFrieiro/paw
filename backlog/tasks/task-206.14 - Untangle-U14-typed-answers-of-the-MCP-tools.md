@@ -1,9 +1,10 @@
 ---
 id: TASK-206.14
 title: 'Untangle U14: typed answers of the MCP tools'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T23:56:00Z'
+updated_date: '2026-12-17T01:31:00Z'
 labels:
   - agent:builder
   - untangle
