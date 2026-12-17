@@ -236,6 +236,10 @@ local record M
   parent_of: function(node: Node, target: Node): Node, integer
   tab: function(): Tab
   focusable_windows: function(): {Node}
+  focusable: function(name: string): boolean
+  shows: function(win: Node, name: string): boolean
+  single: function(name: string): Buffer
+  take: function(name: string)
   export: function(node: Node, scopes?: boolean): SpecNode
   import: function(spec: Spec): Node
   get: function(id: integer): Node, integer
@@ -314,7 +318,6 @@ local record M
   time_lead: function(): Node, {integer: boolean}
   time_follow: function(lead: Node, win: Node)
   set_option: function(win: Node, name: string, value: string | number | boolean)
-  setup: function()
 end
 local type Side = contracts.ScrollSide
 
