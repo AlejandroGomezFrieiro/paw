@@ -37,13 +37,6 @@ local record types is base.Types, schema.Types
     filtered: boolean
   end
 
-  record MidiFilterRule
-    port: string
-    channel: integer
-    note: integer
-    cc: integer
-  end
-
 
   record Nest
     id: integer
@@ -64,124 +57,6 @@ local record types is base.Types, schema.Types
   end
 
 
-  record ChainOwner
-    part: integer
-  end
-
-  record ChainNode
-    device: integer
-    split: ChainSplit
-  end
-
-  record ChainBranch
-    id: integer
-    name: string
-    gain: number
-    pan: number
-    mute: boolean
-    solo: boolean
-    zone: ChainZone
-    nodes: {ChainNode}
-  end
-
-  record ChainZone
-    low: integer
-    high: integer
-  end
-
-  record ChainMacro
-    id: integer
-    name: string
-    value: number
-  end
-
-  record ChainModulator
-    id: integer
-    kind: string
-    name: string
-    values: types.Meta
-  end
-
-  record ModulatorOpts
-    name: string
-    values: types.Meta
-  end
-
-  record ChainLink
-    source: integer
-    device: integer
-    param: string
-    depth: number
-  end
-
-  record ChainLinked
-    record Own
-      ids: {integer: integer}
-      values: {string}
-    end
-    of: integer
-    overrides: Own
-  end
-
-  record ChainSplit
-    id: integer
-    kind: string
-    values: types.Meta
-    name: string
-    mix: number
-    gain: number
-    branches: {ChainBranch}
-    macros: {ChainMacro}
-    modulators: {ChainModulator}
-    links: {ChainLink}
-    linked: ChainLinked
-  end
-
-  record ChainTap
-    device: integer
-    from: integer
-  end
-
-  record Chain
-    root: ChainSplit
-    taps: {ChainTap}
-  end
-
-  record ChainMeters
-    latency: number
-    peaks: {integer: number}
-    time: {integer: integer}
-    loudness: {integer: number}
-    loudness_in: number
-    loudness_out: number
-    loudness_seconds: number
-    measured: boolean
-  end
-
-  record SplitKindSpec
-    min: integer
-    max: integer
-    first: integer
-  end
-
-  record ChainWrapOptions
-    branches: integer
-    name: string
-    values: types.Meta
-  end
-
-  record ChainBranchOptions
-    name: string
-    index: integer
-  end
-
-  record ChainPlace
-    before: integer
-    after: integer
-    branch: integer
-    index: integer
-  end
-
   record ChainPatch
     name: string
     mix: number
@@ -191,21 +66,10 @@ local record types is base.Types, schema.Types
     pan: number
     mute: boolean
     solo: boolean
-    zone: ChainZone
+    zone: types.ChainZone
     value: number
   end
 
-  record RackDef
-    id: integer
-    name: string
-    split: ChainSplit
-  end
-
-
-  record StreamType
-    base: string
-    props: types.StreamProps
-  end
 
   enum StreamTime
     "samples"
@@ -234,126 +98,6 @@ local record types is base.Types, schema.Types
     type: string
     out: boolean
     props: types.StreamProps
-  end
-
-  record ModifierJobs
-    waiting: integer
-    stale: integer
-  end
-
-  record ModifierWords
-    short: string
-    long: string
-  end
-
-  record ModifierColumns
-    start: {number}
-    length: {number}
-    pitch: {number}
-    velocity: {number}
-    from: {number}
-  end
-
-  record PlacedColumns
-    start: {number}
-    length: {number}
-    offset: {number}
-  end
-
-  record ClipOptions
-    kind: types.ClipKind
-    name: string
-    start: number
-    length: number
-    notes: {types.Note}
-    file: string
-    offset: number
-    gain: number
-    fade_in: number
-    fade_out: number
-    controls: {types.Control}
-    meta: types.Meta
-    timebase: types.Timebase
-    stretch: number
-    pitch: number
-    stretch_mode: types.StretchMode
-    source_tempo: number
-    warp: {types.WarpMarker}
-    formants: boolean
-    comp: integer
-    loop: boolean
-    loop_length: number
-    loop_start: number
-    cue: boolean
-    lane: integer
-    modifiers: {types.Modifier}
-    version: integer
-    timeline: Timeline
-    data: KindData
-    media: {MediaRef}
-    sound: ClipContentData
-    signals: {Signal}
-    nest: integer
-    play: string | types.NestPart
-  end
-
-  enum Timeline
-    "beats"
-    "seconds"
-  end
-
-  type KindValue = any
-
-  record KindData
-    json: KindValue
-    text: KindText
-  end
-
-  record KindText
-    ext: string
-    text: string
-  end
-
-  record MediaRef
-    role: string
-    path: string
-    derived: boolean
-  end
-
-  record SignalTo
-    kind: string
-    body: KindValue
-    port: string
-    address: string
-    args: {number | string | boolean}
-  end
-
-  record Signal
-    at: number
-    lead_ms: integer
-    latch: string
-    to: SignalTo
-  end
-
-  record CustomContent
-    type: string
-    version: integer
-    timeline: Timeline
-    offset: number
-    data: KindData
-    media: {MediaRef}
-    sound: ClipContentData
-    signals: {Signal}
-  end
-
-  record CustomSet
-    data: KindData
-    version: integer
-    timeline: Timeline
-    offset: number
-    media: {MediaRef}
-    sound: ClipContentData
-    signals: {Signal}
   end
 
 
@@ -422,174 +166,6 @@ local record types is base.Types, schema.Types
   end
 
 
-  record Pending
-    ready: boolean
-    quiet: boolean
-    next_ms: number
-    in_flight: {string: integer}
-    timers_due: integer
-    timers: integer
-    bakes_waiting: integer
-    files: integer
-    midi: integer
-    helpers: integer
-    helpers_busy: integer
-    plugins_busy: integer
-    plugins_owe: integer
-    missed_wakes: integer
-  end
-
-  record LogFiles
-    current: string
-    previous: string
-    stderr: string
-  end
-
-
-  record ViewRange
-    from: number
-    to: number
-    parts: {integer}
-  end
-
-  record BlockStats
-    count: integer
-    mean: number
-    max: number
-    p50: number
-    p99: number
-    p999: number
-    budget: number
-  end
-
-  record AudioLost
-    device: string
-    auto: boolean
-  end
-
-  record EngineInfo
-    backend: string
-    device: string
-    sample_rate: integer
-    device_id: string
-    input_device_id: string
-    buffer_size: integer
-    cpu: number
-    block: integer
-    xruns: integer
-    input_device: string
-    input_channels: integer
-    input_latency: number
-    output_latency: number
-    latency: number
-    midi: boolean
-    blocks: BlockStats
-    leaked: integer
-    threads: integer
-    threads_wanted: integer
-    device_sleep: boolean
-    device_runs: integer
-    device_sleeps: integer
-    loudness_frames: integer
-    engine_rests: integer
-    shared_groups: integer
-    late_blocks: integer
-    midi_dropped: integer
-    record_dropped: integer
-    devices_stopped: integer
-    audio_files: integer
-    lost: AudioLost
-  end
-
-  record TestInput
-    frequency: number
-    level: number
-    channels: integer
-    loopback: boolean
-  end
-
-  record EngineOptions
-    backend: string
-    sample_rate: integer
-    buffer_size: integer
-    input: boolean
-    output_device: string
-    input_device: string
-    test_input: TestInput
-    test_midi: {string}
-    midi: boolean
-  end
-
-  record AudioDevice
-    name: string
-    id: string
-    channels: integer
-    sample_rate: integer
-    min_block: integer
-    max_block: integer
-  end
-
-  record AudioDevices
-    backend: string
-    outputs: {AudioDevice}
-    inputs: {AudioDevice}
-    output: string
-    input: string
-    output_id: string
-    input_id: string
-    buffer_size: integer
-    backends: {string}
-    sample_rate: integer
-    rates: {integer}
-  end
-
-  record AudioUseOptions
-    output: string
-    input: string
-    buffer: integer
-    backend: string
-    rate: integer
-  end
-
-  record AudioWatchOptions
-    auto: boolean
-    period: number
-  end
-
-  record TestDeviceOptions
-    present: boolean
-    fail_after: integer
-    back_after: integer
-  end
-
-  record DeviceData
-    id: integer
-    kind: string
-    bypass: boolean
-    params: {string: number}
-    state: string
-    meta: types.Meta
-    loaded: integer
-    name: string
-    offline: boolean
-    sidechain: integer
-    sidechain_pre: boolean
-    outputs: {string: integer}
-    param_ids: {string: string}
-    files: {string: string}
-  end
-
-  record ClipContentData
-    kind: types.ClipKind
-    notes: {types.Note}
-    controls: {types.Control}
-    file: string
-    offset: number
-    gain: number
-    edits: {types.AudioEdit}
-    nest: integer
-    play: string | types.NestPart
-  end
 
   record ClipData
     id: integer
@@ -597,7 +173,7 @@ local record types is base.Types, schema.Types
     start: number
     length: number
     muted: boolean
-    content: ClipContentData
+    content: types.ClipContentData
     fade_in: number
     fade_out: number
     timebase: types.Timebase
@@ -641,7 +217,7 @@ local record types is base.Types, schema.Types
     armed: boolean
     output: integer
     sends: {types.Send}
-    devices: {DeviceData}
+    devices: {types.DeviceData}
     clips: {ClipData}
     lanes: {LaneData}
     color: string
@@ -760,66 +336,6 @@ local record types is base.Types, schema.Types
 
   type Peak = {number}
 
-  record RenderFormat
-    name: string
-    extensions: {string}
-    bits: {integer}
-    lossy: boolean
-    available: boolean
-    why: string
-  end
-
-  record RenderTags
-    title: string
-    artist: string
-    album: string
-    part: string
-    year: string
-    genre: string
-    comment: string
-    cover: string
-  end
-
-  enum RenderTap
-    "pre"
-    "post"
-    "groups"
-    "master"
-  end
-
-  enum RenderChannels
-    "stereo"
-    "mono"
-    "auto"
-  end
-
-  record RenderOptions
-    start: number
-    ["end"]: number
-    tail: number
-    sample_rate: integer
-    bits: integer
-    parts: {integer}
-    freeze: integer
-    block: integer
-    through: {integer}
-    dither: boolean
-    normalize: number
-    loudness: number
-    gain: number
-    channels: RenderChannels
-    tap: RenderTap
-    master: boolean
-    threads: integer
-    sleep: boolean
-    quality: string
-    bitrate: integer
-    ffmpeg: string
-    tags: RenderTags
-    marks: boolean
-    settle: number
-  end
-
   record RenderResult
     path: string
     frames: integer
@@ -865,15 +381,6 @@ local record types is base.Types, schema.Types
     stage: RenderStage
   end
 
-
-  record MeasureOptions
-    start: number
-    ["end"]: number
-    tail: number
-    sample_rate: integer
-    part: integer
-    file: string
-  end
 
   record ClipRun
     at: number
@@ -953,24 +460,6 @@ local record types is base.Types, schema.Types
     edits: integer
   end
 
-  record OnsetOptions
-    file: string
-    clip: integer
-    from: number
-    to: number
-    sensitivity: number
-  end
-
-  record TempoOptions
-    file: string
-    clip: integer
-    from: number
-    to: number
-    sensitivity: number
-    min_bpm: number
-    max_bpm: number
-  end
-
   record Onset
     at: number
     strength: number
@@ -1012,56 +501,6 @@ local record types is base.Types, schema.Types
   end
 
 
-  record LuaDeviceScript
-    kind: string
-    path: string
-    name: string
-    category: string
-    error: string
-    active: boolean
-  end
-
-  record LuaDeviceError
-    kind: string
-    path: string
-    error: string
-  end
-
-  record LuaDeviceScan
-    added: {string}
-    changed: {string}
-    errors: {LuaDeviceError}
-  end
-
-
-  enum FileKind
-    "file"
-    "dir"
-    "link"
-  end
-
-  record FileStat
-    kind: FileKind
-    dir: boolean
-    size: number
-    mtime: number
-  end
-
-  record SoundFormat
-    rate: integer
-    channels: integer
-    seconds: number
-  end
-
-  record Build
-    vm: string
-    features: {string}
-  end
-
-  record DiskSpace
-    free: number
-    total: number
-  end
 
   record SavedNode
     view: string
@@ -1131,12 +570,6 @@ local record types is base.Types, schema.Types
     tabs: {SavedTab}
   end
 
-  record DirEntry
-    name: string
-    is_dir: boolean
-    mtime: number
-  end
-
   record SoundEnvelope
     rate: integer
     channels: integer
@@ -1152,36 +585,6 @@ local record types is base.Types, schema.Types
     rate: integer
     channels: integer
     bits: integer
-  end
-
-  record SpawnOptions
-    env: {string: string}
-    cwd: string
-    log: string
-    pipe: boolean
-    until_stopped: boolean
-  end
-
-  record ProcStatus
-    running: boolean
-    code: integer
-    pid: integer
-  end
-
-  record Env
-    config_dir: string
-    runtime_dir: string
-    clean: boolean
-    scripted: boolean
-    terminal: boolean
-    data_dir: string
-    state_dir: string
-    cache_dir: string
-    pid: integer
-    session: string
-    started: integer
-    argv: {string}
-    teal_types: string
   end
 
 

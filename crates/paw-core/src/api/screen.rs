@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::colour_depth::Depth;
+
 use crate::compose::KeptWindows;
 use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
@@ -457,6 +458,11 @@ fn snapshot_table(lua: &Lua, grid: &Grid) -> mlua::Result<Table> {
     out.set("cells", cells)?;
     out.set("live", grid.live.len())?;
     Ok(out)
+}
+
+/// The records that the doc lines of this area name (`types.ViewRange`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<crate::stretched::ViewRange>();
 }
 
 #[expect(clippy::too_many_lines, reason = "one registration for each Lua function of the table, in a list")]

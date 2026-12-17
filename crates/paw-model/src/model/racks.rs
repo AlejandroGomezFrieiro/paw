@@ -32,7 +32,7 @@ use super::walk::IdKind;
 use super::{DeviceInst, Id, Part, Project};
 
 /// A linked rack's definition.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RackDef {
     pub id: DefId<RackDef>,
     pub name: String,
@@ -52,13 +52,15 @@ impl Linkable for RackDef {
 }
 
 /// What an instance of a rack has of its own.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RackOwn {
     /// For each id of the definition, the id that stands for it here.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ids: BTreeMap<NodeId, NodeId>,
     /// The values that the instance keeps.
+    /// The keys of the values, as the file holds them (`5.mix`, `7.params.ratio`).
     #[serde(default, skip_serializing_if = "Keyed::is_empty")]
+    #[schemars(with = "BTreeSet<String>")]
     pub values: Keyed<ValueKey>,
 }
 

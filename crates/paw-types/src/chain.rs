@@ -80,6 +80,8 @@ pub const MAX_PAIRS: usize = 16;
 /// A chain of devices and splits.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(bound(serialize = "L: Serialize", deserialize = "L: Deserialize<'de>"))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "Chain", bound = "L: schemars::JsonSchema"))]
 pub struct Chain<L = NoLink> {
     /// A split of kind `chain` with one branch.
     pub root: Split<L>,
@@ -93,6 +95,8 @@ pub struct Chain<L = NoLink> {
 /// and merges them again. A rack is a split of kind `chain` with a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(bound(serialize = "L: Serialize", deserialize = "L: Deserialize<'de>"))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainSplit", bound = "L: schemars::JsonSchema"))]
 pub struct Split<L = NoLink> {
     pub id: NodeId,
     /// The kind (`chain`, `band`, an extension's): see `chain/kinds.rs`. A
@@ -100,6 +104,7 @@ pub struct Split<L = NoLink> {
     pub kind: SplitKind,
     /// The values that only the kind has (the crossovers of a band split).
     #[serde(default, skip_serializing_if = "Map::is_empty")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "Meta")))]
     pub values: Map<String, Value>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -129,6 +134,8 @@ pub struct Split<L = NoLink> {
 /// One path through a split: nodes in series.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(bound(serialize = "L: Serialize", deserialize = "L: Deserialize<'de>"))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainBranch", bound = "L: schemars::JsonSchema"))]
 pub struct Branch<L = NoLink> {
     pub id: NodeId,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -152,6 +159,8 @@ pub struct Branch<L = NoLink> {
 
 /// A range of notes or velocities, 0 to 127, both ends in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainZone"))]
 pub struct Zone {
     pub low: u8,
     pub high: u8,
@@ -161,6 +170,8 @@ pub struct Zone {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[serde(bound(serialize = "L: Serialize", deserialize = "L: Deserialize<'de>"))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainNode", bound = "L: schemars::JsonSchema"))]
 pub enum Node<L = NoLink> {
     /// A device of the owner, by id.
     Device(DeviceId),
@@ -178,6 +189,8 @@ pub struct Dissolved {
 
 /// A value of a container that links move parameters with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainMacro"))]
 pub struct Macro {
     pub id: NodeId,
     pub name: String,
@@ -190,6 +203,8 @@ pub struct Macro {
 /// kinds it knows (`BuiltinModulator`). A kind that it does not know moves
 /// nothing: its links leave the base values (`ModulatorFamily::ABSENT`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainModulator"))]
 pub struct Modulator {
     pub id: NodeId,
     pub kind: ModulatorKind,
@@ -197,6 +212,7 @@ pub struct Modulator {
     pub name: String,
     /// The values of its kind (the `rate` and `shape` of an LFO).
     #[serde(default, skip_serializing_if = "Map::is_empty")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "Meta")))]
     pub values: Map<String, Value>,
 }
 
@@ -204,6 +220,8 @@ pub struct Modulator {
 /// a device inside the split. The project keeps the base value of the
 /// parameter: the link adds to it while the engine plays.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainLink"))]
 pub struct Link {
     /// The macro or the modulator.
     pub source: NodeId,
@@ -216,6 +234,8 @@ pub struct Link {
 
 /// A device that takes its key from inside the chain.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "ChainTap"))]
 pub struct Tap {
     /// The device that listens.
     pub device: DeviceId,

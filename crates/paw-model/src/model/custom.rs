@@ -48,8 +48,9 @@ pub(crate) const DATA_LIMIT: usize = 1 << 20;
 
 /// A lowercase word, `[a-z][a-z0-9_-]{0,31}`, shared by clips that use it:
 /// the role of a media file, the name of an OSC port.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
 pub struct Word(Arc<str>);
 
 impl Word {
@@ -106,8 +107,9 @@ pub(crate) type PortName = Word;
 /// serialized its data or a signal's body to. Clips that share it share
 /// one value, so a clone is a count. Its maps keep their keys sorted, so
 /// one value has one text.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(transparent)]
+#[schemars(extend("x-teal" = "KindValue"))]
 pub struct KindValue(Arc<Value>);
 
 impl KindValue {
@@ -129,7 +131,7 @@ impl PartialEq for KindValue {
 }
 
 /// What a custom clip's own positions count.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Timeline {
     /// Beats: the data follows the tempo, as notes do.
@@ -141,17 +143,21 @@ pub enum Timeline {
 
 /// The data of a custom clip: the kind's own, as the kind serialized it.
 /// The core keeps it and never reads it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum KindData {
     /// A plain value, saved as pretty JSON with sorted keys.
     Json(KindValue),
     /// Text in the kind's own format (an `.lrc` file), with the file
     /// extension that it is saved with. Saved as it is.
-    Text {
-        ext: Word,
-        text: Arc<str>,
-    },
+    Text(KindText),
+}
+
+/// The data of a custom clip as text in the kind's own format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct KindText {
+    pub ext: Word,
+    pub text: Arc<str>,
 }
 
 impl KindData {
@@ -160,7 +166,7 @@ impl KindData {
     pub fn check_size(&self) -> Result<(), CustomError> {
         let size = match self {
             KindData::Json(value) => serde_json::to_vec(value.get()).map_or(usize::MAX, |b| b.len()),
-            KindData::Text { text, .. } => text.len(),
+            KindData::Text(text) => text.text.len(),
         };
         if size > DATA_LIMIT {
             return Err(CustomError::TooBig(size));
@@ -170,7 +176,7 @@ impl KindData {
 }
 
 /// A file that a custom clip uses.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MediaRef {
     pub role: MediaRole,
     pub path: PathBuf,
@@ -182,7 +188,7 @@ pub struct MediaRef {
 
 /// What a custom clip makes you hear: a built-in MIDI or audio content,
 /// never a custom one, so that a clip's sound never holds a sound.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[serde(transparent)]
 pub struct Sound(ClipContent);
 
@@ -210,7 +216,7 @@ impl<'de> Deserialize<'de> for Sound {
 }
 
 /// A timed message of a custom clip that is not sound.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Signal {
     /// Where it happens, in the clip's timeline from the start of its data.
     pub at: f64,
@@ -226,7 +232,7 @@ pub struct Signal {
 }
 
 /// Where a signal goes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum SignalTo {
     /// To the kind's code in the kernel, with this payload.
@@ -241,8 +247,9 @@ pub enum SignalTo {
 }
 
 /// The address of an OSC message: `/cue/1/go`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
 pub struct OscAddress(Arc<str>);
 
 impl OscAddress {
@@ -279,7 +286,7 @@ impl From<OscAddress> for String {
 
 /// An argument of an OSC message, written as the JSON value it is: `1` is
 /// an integer, `1.0` a float.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum OscArg {
     Bool(bool),
@@ -289,7 +296,7 @@ pub enum OscArg {
 }
 
 /// The content of a clip of a kind that an extension defines.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CustomContent {
     /// The kind, saved as `type` (`kind` says that the content is custom).
     #[serde(rename = "type")]
@@ -311,18 +318,6 @@ pub struct CustomContent {
     /// In the clip's timeline, from the start of its data.
     #[serde(default, skip_serializing_if = "<[Signal]>::is_empty")]
     pub signals: Arc<[Signal]>,
-}
-
-/// The schema names the Teal record `types.CustomContent`, which
-/// runtime/lua/paw/types.tl writes by hand.
-impl schemars::JsonSchema for CustomContent {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "CustomContent".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "x-teal": "CustomContent" })
-    }
 }
 
 #[cfg(test)]

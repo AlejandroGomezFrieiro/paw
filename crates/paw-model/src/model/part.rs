@@ -340,7 +340,9 @@ pub struct Send {
     pub pre: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// A device as a project file holds it.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "DeviceData")]
 pub struct DeviceInst {
     pub id: Id,
     /// Which device this is, as registered in the device registry.
@@ -351,6 +353,7 @@ pub struct DeviceInst {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
     #[serde(default)]
+    #[schemars(extend("x-teal" = "Meta"))]
     pub meta: Map<String, Value>,
     /// Counts the presets loaded into the device. When it differs between
     /// two versions of the project (a preset was loaded, or that was
