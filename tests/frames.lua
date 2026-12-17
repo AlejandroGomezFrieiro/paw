@@ -885,3 +885,39 @@ test("frames: paw.opt.check_stamps fails when a stamp misses what its view draws
   -- The miss is this test's purpose: the runner does not fail it.
   misses[1] = nil
 end)
+
+test("frames: a key draws the frame that its changes asked for, else the whole frame", function()
+  local function forward() paw.cursor.move_tick(paw.cursor.tick + paw.timegrid.TPQ) end
+  for _, case in ipairs({
+    { "<F5>", function() end, { 1, 0 }, "a key whose changes asked for no frame" },
+    { "<F6>", forward, { 0, 1 }, "a key that only moves the cursor" },
+    {
+      "<F7>",
+      function()
+        forward()
+        api.ui_redraw()
+      end,
+      { 1, 0 },
+      "a key that moves the cursor and asks for the whole frame",
+    },
+  }) do
+    local keys, fn, want, what = case[1], case[2], case[3], case[4]
+    T.start({ parts = { { name = "A" }, { name = "B" } } })
+    paw.keymap.set(keys, fn, { mode = "n" })
+    T.after(function() paw.keymap.del(keys, { mode = "n" }) end)
+    T.input({})
+    local before = api.ui_frames().moved
+    local calls = T.input(keys)
+    eq({ calls.render, api.ui_frames().moved - before }, want, what .. ": whole frames and frames of a move")
+  end
+end)
+
+test("frames: a command of the control socket asks for the whole frame", function()
+  T.start()
+  local ran = 0
+  paw.command("frames.private", function() ran = ran + 1 end)
+  T.after(function() paw.commands.remove("frames.private") end)
+  T.input({})
+  paw._kernel.rpc("cmd", { "frames.private" })
+  eq({ ran, api.ui_whole_asked() }, { 1, true }, "the command ran, and a whole frame waits")
+end)

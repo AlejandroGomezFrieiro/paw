@@ -119,7 +119,9 @@ A stamp that misses something shows an old picture. With `paw.opt.check_stamps`,
 
 A key draws the frame that its changes of state ask for, so the function of a key, of a command, of `on_key` or of `on_mouse` doesn't call `paw.api.ui_redraw()`. When nothing that the key changed asks for a frame, paw draws the whole screen after the key. A move of the cursor alone, such as `paw.cursor.move_tick` in normal mode, asks for the frame of the move, and paw then draws again only the parts that show the cursor (`moved`). If a key moves the cursor and also changes something else that the view shows, its function asks for the whole screen with `paw.api.ui_redraw()`.
 
-A change that comes from outside a key, such as a timer, an event of the kernel or the answer of a helper program, asks for its frame itself with `paw.api.ui_redraw()`.
+A click, a drag, a turn of the wheel, a paste or a new size of the terminal always draws the whole screen, so `on_mouse` doesn't ask for a frame either. A command that runs from a key, from `:` or from `paw ctl cmd` ([Scripts and `paw ctl`](ctl.md)) draws the frame after it, and so does a command that a pad bound with `:learn` runs.
+
+A change that comes from outside a key, such as a timer, an event of the kernel or the answer of a helper program, asks for its frame itself with `paw.api.ui_redraw()`. A function that runs a command from a timer or an event asks for the frame after the command.
 
 ### A surface of boxes
 
