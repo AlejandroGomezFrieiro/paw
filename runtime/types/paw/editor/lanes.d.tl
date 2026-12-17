@@ -25,6 +25,7 @@ local record Context
   width: integer
   rows: integer
   cursor: number
+  under_note: types.Note
   under_place: integer
   under_portion: Portion
   hue: draw.Hue
@@ -40,6 +41,8 @@ local record Kind
   choices: function(clip: objects.Clip): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
+  along: function(ctx: Context): types.RollLaneAlong
+  here: function(ctx: Context): types.RollLaneHere
   picture: function(ctx: Context): boolean
   describe: function(lane: Lane, clip: objects.Clip): contracts.Description
   curve: function(lane: Lane, clip: objects.Clip): string
@@ -96,6 +99,8 @@ local record M
   name_text: function(lane: Lane, width: integer, focused: boolean): string
   hits: function(buf: Buf, frame: Frame)
   pictures: function(buf: Buf, frame: Frame)
+  bar: function(buf: Buf, x: integer, rows: integer, level: number, style: string)
+  described: function(kind: Kind): boolean
   paint: function(buf: Buf, frame: Frame, only?: {integer: boolean})
 end
 

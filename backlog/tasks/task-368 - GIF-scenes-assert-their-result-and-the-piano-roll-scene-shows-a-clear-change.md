@@ -1,10 +1,10 @@
 ---
 id: TASK-368
 title: GIF scenes assert their result, and the piano roll scene shows a clear change
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-24T14:16:00Z'
-updated_date: '2026-12-17T10:35:00Z'
+updated_date: '2026-12-17T13:02:00Z'
 labels:
   - docs
   - tooling
@@ -23,10 +23,10 @@ From the report of the GIF rig ticket. The check mode (nix run .#gifs -- --check
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each tui-*.sh scene asserts its result with a Wait plus Screen regex after its last key of each chapter
-- [ ] #2 --check fails with the scene, the chapter and the screen text when an assertion does not match
-- [ ] #3 The stale I chapter of tui-pianoroll fails --check before its fix and passes after
-- [ ] #4 The vib chapter of tui-pianoroll moves the cursor to a bar with several notes, and the GIF shows the semitone change
+- [x] #1 Each tui-*.sh scene asserts its result with a Wait plus Screen regex after its last key of each chapter
+- [x] #2 --check fails with the scene, the chapter and the screen text when an assertion does not match
+- [x] #3 The stale I chapter of tui-pianoroll fails --check before its fix and passes after
+- [x] #4 The vib chapter of tui-pianoroll moves the cursor to a bar with several notes, and the GIF shows the semitone change
 - [ ] #5 The paw-gifs skill and the page that names the check mode tell how to write an assertion
 <!-- AC:END -->
 
@@ -46,4 +46,6 @@ From the report of the GIF rig ticket. The check mode (nix run .#gifs -- --check
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: expect 'regex' per chapter in rig.sh, 66 in 14 core scenes; a core chapter without expect fails before VHS; a broken expect fails with scene, chapter, screen. vib chapter on bar 5. Found a paw bug: task-879. Extension scenes: task-880. Skill text for the owner: report part 1 A.
+
+Merged (62002ee). AC5: the docs page is updated; the paw-gifs skill text waits for the owner (report part 1 A).
 <!-- SECTION:NOTES:END -->

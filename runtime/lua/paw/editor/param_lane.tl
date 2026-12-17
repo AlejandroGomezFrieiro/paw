@@ -2,7 +2,6 @@ local api = require("paw.api")
 local util = require("paw.util")
 local lanes = require("paw.editor.lanes")
 local controls = require("paw.editor.controls")
-local velocity = require("paw.editor.velocity")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type types = require("paw.types")
@@ -157,41 +156,57 @@ local function window(ctx: Context): contracts.CurveWindow
   return win and win.uri == uri_of(ctx.lane) and win or nil
 end
 
---- The lane: each column as high as the value of the parameter there, in
---- the color of the part where a lane moves it, faint where the value
---- of the device holds. With the keys, the cursor of the curve editor.
---- Gives the value at the cursor.
-local function draw(ctx: Context): string
+--- The points that the lane shows: those of the curve editor while it
+--- has the keys, else those of the curve.
+local function points_of(ctx: Context, t: Target): {CurvesModule.Point}
+  local win = window(ctx)
+  return win and editor_of().shown_points(win, t) or t.points()
+end
+
+--- The lane along its time: each column as high as the value of the
+--- parameter there, in the color of the part where a lane moves it, faint
+--- where the value of the device holds.
+local function along(ctx: Context): types.RollLaneAlong
   local r = read_of(ctx.lane)
   local t = r.target
   if not t then
-    return "gone"
+    return {}
   end
-  local win = window(ctx)
-  local points = win and editor_of().shown_points(win, t) or t.points()
+  local points = points_of(ctx, t)
   local flat = #points == 0 and r.flat or nil
-  local style = flat and "Faint" or ctx.hue.fg
-  local start, rows = ctx.info.start, ctx.rows
+  local columns: {number} = {}
+  local start = ctx.info.start
   for x = 0, ctx.width - 1 do
     local from = ctx.axis:cell_span(x)
     if from >= ctx.info.length then
       break
     end
     local value = flat or paw.curves.value_at(points, start + from)
-    if value then
-      velocity.bar(ctx.buf, x, rows, util.clamp(t.frac(value), 0, 1) * rows * 8, style)
-    end
+    columns[x + 1] = value and util.clamp(t.frac(value), 0, 1) or -1
   end
-  local now = flat or paw.curves.value_at(points, start + ctx.cursor)
+  return {levels = {columns = columns, style = flat and "Faint" or ctx.hue.fg}}
+end
+
+--- The lane at the cursor: the value of the parameter there, and with the
+--- keys, the cursor of the curve editor.
+local function here(ctx: Context): types.RollLaneHere
+  local r = read_of(ctx.lane)
+  local t = r.target
+  if not t then
+    return {text = "gone"}
+  end
+  local points = points_of(ctx, t)
+  local flat = #points == 0 and r.flat or nil
+  local now = flat or paw.curves.value_at(points, ctx.info.start + ctx.cursor)
+  local out: types.RollLaneHere = {text = now and short(ctx.lane) .. " " .. t.format(now) or nil}
+  local win = window(ctx)
   if win then
+    local rows = ctx.rows
     local f = util.clamp(t.frac(win.state.value or now or t.lo), 0, 1)
     local row = math.floor(util.clamp(rows - 1 - math.floor(f * rows - 1e-9), 0, rows - 1))
-    local x = ctx.axis:x_of(ctx.cursor)
-    if x >= 0 and x < ctx.width then
-      ctx.buf:fill(x, row, 1, 1, nil, "RollCursor")
-    end
+    out.cell = {x = ctx.axis:x_of(ctx.cursor), row = row, style = "RollCursor"}
   end
-  return now and short(ctx.lane) .. " " .. t.format(now) or nil
+  return out
 end
 
 --- `K` in the lane: the parameter, its value at the cursor, and whether a
@@ -228,7 +243,8 @@ lanes.define(
     short = short,
     choices = choices,
     used = used,
-    draw = draw,
+    along = along,
+    here = here,
     describe = describe,
     curve = function(lane: Lane, _: objects.Clip): string return uri_of(lane) end,
     scope = "curve",

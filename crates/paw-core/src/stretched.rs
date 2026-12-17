@@ -384,6 +384,8 @@ pub(crate) fn preview(
                     gain,
                     fade_in: 0.0,
                     fade_out: 0.0,
+                    fade_in_curve: 0.0,
+                    fade_out_curve: 0.0,
                     declick_in: from > 1e-6,
                     declick_out: true,
                     hold: Default::default(),
@@ -395,11 +397,13 @@ pub(crate) fn preview(
     }
     if let Some(r) = out.get_mut(first) {
         r.fade_in = clip.fade_in.min(r.end - r.start);
+        r.fade_in_curve = clip.fade_in_curve;
     }
     if out.len() > first
         && let Some(r) = out.last_mut()
     {
         r.fade_out = clip.fade_out.min(r.end - r.start);
+        r.fade_out_curve = clip.fade_out_curve;
     }
 }
 

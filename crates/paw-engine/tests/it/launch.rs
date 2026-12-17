@@ -37,6 +37,8 @@ fn region(level: f32, start: f64, end: f64) -> AudioRegion {
         gain: 1.0,
         fade_in: 0.0,
         fade_out: 0.0,
+        fade_in_curve: 0.0,
+        fade_out_curve: 0.0,
         declick_in: false,
         declick_out: false,
         hold: Default::default(),

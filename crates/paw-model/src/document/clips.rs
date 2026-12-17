@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::Document;
-use super::values::{Change as _, check_controls, check_fade, finite, patch, sorted};
+use super::values::{Change as _, check_controls, check_fade, check_fade_curve, finite, patch, sorted};
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
     Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MediaRef, NestPlay, Note, Notes,
@@ -90,6 +90,9 @@ pub struct ClipOpts {
     /// Beats an audio clip fades in and out over.
     pub fade_in: f64,
     pub fade_out: f64,
+    /// The shape of each fade, from -1 to 1.
+    pub fade_in_curve: f64,
+    pub fade_out_curve: f64,
     /// Controller moves of a MIDI clip.
     pub controls: Vec<Control>,
     #[schemars(extend("x-teal" = "Meta"))]
@@ -458,6 +461,8 @@ impl Document {
                 (ClipChange::Gain(new), ClipContent::Audio { gain, .. }) => *gain = new.clamp(-120.0, 24.0),
                 (ClipChange::FadeIn(beats), ClipContent::Audio { .. }) => c.fade_in = check_fade(beats)?,
                 (ClipChange::FadeOut(beats), ClipContent::Audio { .. }) => c.fade_out = check_fade(beats)?,
+                (ClipChange::FadeInCurve(curve), ClipContent::Audio { .. }) => c.fade_in_curve = check_fade_curve(curve)?,
+                (ClipChange::FadeOutCurve(curve), ClipContent::Audio { .. }) => c.fade_out_curve = check_fade_curve(curve)?,
                 (ClipChange::Modifiers(stack), ClipContent::Midi { .. }) => c.stack = stack,
                 (ClipChange::Comp(comp), ClipContent::Midi { .. }) => c.comp = comp,
                 _ => bail!("{} clips have no settable field `{key}`", c.content.kind()),
@@ -520,6 +525,8 @@ fn check_clip_opts(kind: ClipKind, opts: &ClipOpts, length: f64) -> Result<()> {
     check_clip_beat("the end of the clip", length)?;
     check_fade(opts.fade_in)?;
     check_fade(opts.fade_out)?;
+    check_fade_curve(opts.fade_in_curve)?;
+    check_fade_curve(opts.fade_out_curve)?;
     if kind == ClipKind::Midi && (opts.fade_in > 0.0 || opts.fade_out > 0.0) {
         bail!("only audio clips fade");
     }
@@ -576,6 +583,8 @@ fn build_clip(
         length,
         fade_in: opts.fade_in,
         fade_out: opts.fade_out,
+        fade_in_curve: opts.fade_in_curve,
+        fade_out_curve: opts.fade_out_curve,
         meta: opts.meta,
         source,
         stack: opts.modifiers,
@@ -610,6 +619,12 @@ patch! {
         "fade_in" fade_in: f64 => FadeIn value,
         /// Beats an audio clip fades out over.
         "fade_out" fade_out: f64 => FadeOut value,
+        /// The shape of the fade in of an audio clip, from -1 (fast at the
+        /// start) to 1 (slow at the start); 0 is a straight line.
+        "fade_in_curve" fade_in_curve: f64 => FadeInCurve value,
+        /// The shape of the fade out of an audio clip, from -1 (fast at the
+        /// end) to 1 (slow at the end); 0 is a straight line.
+        "fade_out_curve" fade_out_curve: f64 => FadeOutCurve value,
         /// The sound file of an audio clip: another take of it.
         #[schemars(with = "Option<String>")]
         "file" file: PathBuf => File value,
@@ -715,6 +730,8 @@ impl ClipChange {
             Self::Gain(gain) => audio.is_some_and(|(.., held)| held == *gain),
             Self::FadeIn(beats) => audio.is_some() && clip.fade_in == *beats,
             Self::FadeOut(beats) => audio.is_some() && clip.fade_out == *beats,
+            Self::FadeInCurve(curve) => audio.is_some() && clip.fade_in_curve == *curve,
+            Self::FadeOutCurve(curve) => audio.is_some() && clip.fade_out_curve == *curve,
             Self::Loop(on) => clip.looped == *on,
             Self::LoopLength(beats) => clip.loop_length == *beats,
             Self::LoopStart(beats) => clip.loop_start == beats.unwrap_or(0.0),

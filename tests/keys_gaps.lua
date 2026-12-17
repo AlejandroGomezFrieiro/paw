@@ -34,6 +34,25 @@ test("\\fi and \\fo fade the audio clip up to the cursor and from it; a count gi
   eq(clip.fade_in .. " " .. clip.fade_out, "1 2", "\\ff types both lengths")
 end)
 
+test("<Space>. after \\fi changes the curve of the fade with + in one undo step", function()
+  start()
+  local file = T.write_wav(T.scratch .. "/Guitar.wav", { 0.25, 0.25, 0.25, 0.25 })
+  local t = paw.add_part({ name = "Guitar" })
+  local clip = t:add_clip({ file = file, start = 0, length = 8 })
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(2)
+  api.undo_checkpoint()
+  keys("<localleader>fi")
+  eq(message(), "Guitar fades in over 2 beats, with the curve 0", "\\fi says the curve")
+  keys("<Space>.")
+  eq(paw.ui.float.title, "Fade the clip · the fade-in of Guitar", "the panel names the fade")
+  keys("++<Esc>")
+  eq(clip.fade_in .. " " .. clip.fade_in_curve, "2 0.5", "two steps of 0.25 make the fade slower at its start")
+  eq(message(), "Guitar fades in over 2 beats, with the curve 0.5", "the message gives the curve")
+  keys("u")
+  eq(clip.fade_in .. " " .. clip.fade_in_curve, "0 0", "one u undoes the fade and its curve")
+end)
+
 test(
   "} and { act at once in the mixer and on velocity, also pressed fast, and z[ after them changes only the grid",
   function()

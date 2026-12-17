@@ -139,8 +139,11 @@ impl Session {
                 fields.file.clone_from(&c.fields.file);
                 fields.gain = c.fields.gain;
                 fields.offset = moved.offset;
-                fields.fade_in = Some(fade(c.fields.fade_in, a - c.start() < EPS));
+                let keeps_start = a - c.start() < EPS;
+                fields.fade_in = Some(fade(c.fields.fade_in, keeps_start));
                 fields.fade_out = Some(fade(c.fields.fade_out, keeps_end));
+                fields.fade_in_curve = c.fields.fade_in_curve.filter(|_| keeps_start);
+                fields.fade_out_curve = c.fields.fade_out_curve.filter(|_| keeps_end);
             }
         }
         Ok(Some(ClipSnapshot { fields, muted: c.muted, takes }))
@@ -260,7 +263,14 @@ impl Session {
             }
             return Ok(());
         }
-        let played = ClipFields { offset: keep.offset, fade_in: keep.fade_in, fade_out: keep.fade_out, ..ClipFields::default() };
+        let played = ClipFields {
+            offset: keep.offset,
+            fade_in: keep.fade_in,
+            fade_out: keep.fade_out,
+            fade_in_curve: keep.fade_in_curve,
+            fade_out_curve: keep.fade_out_curve,
+            ..ClipFields::default()
+        };
         let patch = serde_json::to_value(&played)?;
         if patch.as_object().is_some_and(|fields| !fields.is_empty()) {
             self.clip_patch(id, serde_json::from_value(patch)?)?;

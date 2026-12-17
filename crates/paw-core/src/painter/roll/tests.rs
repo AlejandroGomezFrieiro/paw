@@ -3,10 +3,11 @@ use std::collections::{BTreeMap, HashMap};
 use paw_scene::description::{Rows, ViewDescription, WaveScale};
 
 use super::*;
+use super::lane::{LaneCell, LaneLevels, LaneLit, LaneMark, LaneSpan};
 
 /// The look in plain text.
 fn look() -> RollLook {
-    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("ghost", ":"), ("take", "-"), ("derived", "#"), ("bend_up", "/"), ("bend_down", "\\"), ("dropped", "x"), ("tick", "-"), ("eighths", "12345678")];
+    let glyphs = [("bar", "|"), ("beat", ":"), ("step", "."), ("gap", "~"), ("clip_start", "["), ("late_start", "("), ("key_line", "_"), ("ellipsis", "~"), ("playhead", "|"), ("cap", "v"), ("context", "-"), ("ghost", ":"), ("take", "-"), ("derived", "#"), ("bend_up", "/"), ("bend_down", "\\"), ("dropped", "x"), ("tick", "-"), ("pitch_line", "~"), ("eighths", "12345678")];
     let glyphs: BTreeMap<String, String> = glyphs.into_iter().map(|(name, glyph)| (name.to_owned(), glyph.to_owned())).collect();
     let description = ViewDescription { rows: Rows::Pitches, columns: Vec::new(), layers: Vec::new(), status: Vec::new(), glyphs, hues: Vec::new(), ascii: true, wave_scale: WaveScale::Linear, bands: Vec::new() };
     RollLook::of(&description).expect("a look")
@@ -202,6 +203,42 @@ fn a_lane_of_a_controller_or_of_the_program_draws_each_column_as_the_view_draws_
         for (x, y, group) in groups {
             assert_eq!(Some(cells.cells[y * 14 + x].fg), styles(group).fg, "{what}: the group of the cell {x},{y}");
         }
+    }
+}
+
+#[test]
+fn a_lane_that_lua_describes_draws_its_description() {
+    let mark = |beat: f64, text: &str, note: u64, index: u32| LaneMark { beat, text: text.into(), style: "fg".into(), note: Some(note), index: Some(index) };
+    let marks = vec![mark(-1.0, "x", 4, 1), mark(0.0, "k", 1, 1), mark(0.0, "a", 1, 2), mark(2.0, "m", 2, 1), mark(5.0, "far", 3, 1)];
+    let along = LaneAlong { marks, levels: Some(LaneLevels { columns: vec![1.0, -1.0, 0.5, 2.0], style: "Faint".into() }) };
+    let lit = LaneLit { note: 1, index: 2, style: "Visual".into() };
+    let cell = LaneCell { x: 6, row: 1, style: "Bright".into() };
+    let line = vec![LaneSpan { x: 2, text: "po".into(), style: "Comment".into() }];
+    let here = LaneHere { text: Some("v1".into()), line, lit: Some(lit), cell: Some(cell) };
+    let cells = lane(&[], LaneBody::Described { along: Some(&along), here: Some(&here) }).cells(&look(), &styles);
+    assert_eq!(text(&cells), ["vel>x poa mv1 ", "    8 88      "], "a mark before the left edge at the edge, a free cell after each mark, the mark past the right edge left out, a bar for each level, the line over the marks");
+    let groups = [(4, 0, "fg"), (8, 0, "Visual"), (4, 1, "Faint"), (10, 1, "Bright"), (6, 0, "Comment"), (11, 0, "Bright")];
+    for (x, y, group) in groups {
+        assert_eq!(Some(cells.cells[y * 14 + x].fg), styles(group).fg, "the group of the cell {x},{y}");
+    }
+    let moved = LaneHere::default();
+    let still = lane(&[], LaneBody::Described { along: Some(&along), here: Some(&moved) }).cells(&look(), &styles);
+    assert_eq!(Some(still.cells[8].fg), styles("fg").fg, "no mark is lit when the cursor leaves the note");
+}
+
+#[test]
+fn a_line_of_pitch_shows_the_pitch_of_the_point_before_the_end_of_each_column() {
+    let rows = [PitchRow { pitch: 62, count: 1 }, PitchRow { pitch: 61, count: 1 }, PitchRow { pitch: 60, count: 1 }];
+    let grid = RollGrid { rows: &rows, ..grid(&[], None) };
+    let cases = [
+        (vec![[0.5, 61.6], [2.0, 60.2], [3.0, 60.2]], [" ~~~        ", "            ", "    ~~~     "], "from the column of the first point to the column of the last"),
+        (vec![[1.0, 70.0], [2.0, 61.0]], ["            ", "    ~       ", "            "], "a pitch that the rows do not show draws nothing"),
+        (vec![[-4.0, 60.0], [9.0, 60.0]], ["            ", "            ", "~~~~~~~~~~~~"], "a line cut at the edges"),
+    ];
+    for (points, want, what) in cases {
+        let mut cells = Cells::new(12, 3);
+        grid.pitch_line(&mut cells, &PitchLine { points, style: "fg".into() }, &look(), styles("fg"));
+        assert_eq!(text(&cells), want, "{what}");
     }
 }
 

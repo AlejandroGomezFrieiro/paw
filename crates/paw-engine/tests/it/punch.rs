@@ -182,6 +182,8 @@ fn armed_over_a_clip(handle: &mut EngineHandle) {
         gain: 1.0,
         fade_in: 0.0,
         fade_out: 0.0,
+        fade_in_curve: 0.0,
+        fade_out_curve: 0.0,
         declick_in: false,
         declick_out: false,
         hold: Default::default(),

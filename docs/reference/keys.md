@@ -302,7 +302,7 @@ See [Snippets](snippets.md) and [Completion](completion.md).
 | Keys | |
 | --- | --- |
 | `.` | repeat the last change (`3.` with a new count), also an operator of visual mode on a selection of the same size at the cursor; in visual mode, on each member of the selection |
-| `<Space>.` | adjust the last change: a panel shows the parameters of the last command (`:quantize`, `:transpose`, `:clip.fade`, `:clip.warp onsets`), and the result changes while you change them (see [The adjust panel](#the-adjust-panel)) |
+| `<Space>.` | adjust the last change: a panel shows the parameters of the last command (`:quantize`, `:transpose`, `:clip.fade`, the fades of `\fi` `\fo` `\fx`, `:clip.warp onsets`), and the result changes while you change them (see [The adjust panel](#the-adjust-panel)) |
 | `"a` | the register for the next command; `"A` adds to register a, `"0` last yank, `"_` nowhere |
 | `qa` … `q` | record keys into register a; `qA` adds them to the macro in a |
 | `q:` `q/` | edit the history of `:` or `/` in the [command-line window](cmdline.md#the-command-line-window), and `Enter` runs a line |
@@ -317,12 +317,12 @@ See [Snippets](snippets.md) and [Completion](completion.md).
 
 ### The adjust panel
 
-`<Space>.` after `:quantize`, `:transpose`, `:clip.fade` or `:clip.warp onsets` opens a small panel over the screen. Its title names the command and the range it changed, for example `Quantize · 48 notes`. Each row is one parameter and its value. The window shows the same panel as the terminal.
+`<Space>.` after `:quantize`, `:transpose`, `:clip.fade`, a fade of `\fi` `\fo` `\fx` or `:clip.warp onsets` opens a small panel over the screen. Its title names the command and the range it changed, for example `Quantize · 48 notes`. Each row is one parameter and its value. The window shows the same panel as the terminal.
 
 | Keys | |
 | --- | --- |
 | `j` `k` | choose a parameter |
-| `+` `-`, `<C-a>` `<C-x>` | change the value by its step; a count multiplies the step (`5-`). After `:clip.warp onsets`, they change the sensitivity by 0.1, and the markers change with it |
+| `+` `-`, `<C-a>` `<C-x>` | change the value by its step; a count multiplies the step (`5-`). After `:clip.warp onsets`, they change the sensitivity by 0.1, and the markers change with it. After `\fi` `\fo` `\fx`, they change the [curve of the fade](media.md#fades) by 0.25, from 0 after `\fi` `\fo` and from -1 after `\fx` |
 | `<CR>` | type a value for the parameter on the command line |
 | `:` | open the command line with `:adjust` and all the values |
 | `<Esc>` | close the panel and keep the result |

@@ -26,13 +26,17 @@ key j; pause 0.4
 rec_start tui-takes
 cap "r arms the lead; R records round the loop, a take each time round"
 pause 0.5; key r; pause 0.6; key R; feed & FEED=$!
-pause 7.0; wait $FEED; key space space; pause 0.8
+pause_real 7.0; wait $FEED; key space space; pause 0.8
+expect 'take 1 ‹3›'
 cap "zt shows the takes as lanes under the clip; the last one plays"
 key z t; pause 1.6
+expect '3 take lanes'
 cap "Comping: select the first half, :take 1 plays the first take there"
 keys 0.12 3 W; keys 0.1 v 7 l; key colon; TYPE_DELAY=110 typ "take 1"; pause 0.4; key Return; pause 1.4
+expect 'take 1 plays from 4\.1\.00 to 6\.1\.00'
 # The loop: hide the take lanes, undo the recording and the comp (two steps), disarm the lead.
 key z t; pause 0.4; TYPE_DELAY=150 typ "2"; key u; pause 0.5; key r; pause 0.4
 # The cursor and the playhead go back to where SETUP put them.
 key 0; ctl "paw.transport.seek(12)" >/dev/null; pause 0.8
+expect 'disarmed Lead'
 rec_stop

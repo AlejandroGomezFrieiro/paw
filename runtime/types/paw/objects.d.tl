@@ -72,6 +72,8 @@ local record ClipInput
   gain: number
   fade_in: number
   fade_out: number
+  fade_in_curve: number
+  fade_out_curve: number
   timebase: types.Timebase
   stretch: number
   pitch: number
@@ -227,6 +229,8 @@ local record M
     gain: number
     fade_in: number
     fade_out: number
+    fade_in_curve: number
+    fade_out_curve: number
     timebase: types.Timebase
     stretch: number
     pitch: number
