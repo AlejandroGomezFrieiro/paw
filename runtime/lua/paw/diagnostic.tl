@@ -1254,11 +1254,11 @@ editor.layer("diagnostics", 30, function(p: RollLayer) M.paint_roll(p) end)
 local record Acts
   note_action: function(clip: integer, place: integer, n: integer)
 end
-local record Frontend
+local record Gestures
   act: Acts
 end
-local frontend = require("paw.gestures") as Frontend
-frontend.act.note_action = function(clip: integer, place: integer, n: integer)
+local gestures = require("paw.gestures") as Gestures
+gestures.act.note_action = function(clip: integer, place: integer, n: integer)
   local action = M.actions(clip, place)[n]
   if action then
     action.run()

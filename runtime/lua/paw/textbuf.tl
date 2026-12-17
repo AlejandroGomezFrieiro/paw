@@ -2721,13 +2721,13 @@ commands.define(
 )
 
 --- The gestures (paw/gestures.tl), as far as this module adds one.
-local record Frontend
+local record Gestures
   act: {string: function(name: string, window: boolean): Window, string}
 end
 
 -- The frontends' menus.
-local frontend = require("paw.gestures") as Frontend
-frontend.act.open_textbuf = function(name: string, window: boolean): Window, string
+local gestures = require("paw.gestures") as Gestures
+gestures.act.open_textbuf = function(name: string, window: boolean): Window, string
   return M.open(name, {window = window})
 end
 
