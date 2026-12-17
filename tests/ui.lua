@@ -502,8 +502,8 @@ end)
 local function non_ascii_cells(lines)
   local found = {}
   for row, line in ipairs(lines) do
-    for _, code in utf8.codes(line) do
-      if code > 0x7e then found[#found + 1] = string.format("row %d U+%04X", row, code) end
+    for char in line:gmatch("[\194-\244][\128-\191]*") do
+      found[#found + 1] = string.format("row %d %s", row, char)
     end
   end
   return found
