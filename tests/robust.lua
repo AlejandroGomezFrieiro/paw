@@ -199,14 +199,9 @@ test("thousands of parts and the warnings they bring stay usable", function()
   for i = 1, 1200 do
     api.part_add({ name = "T" .. i })
   end
-  local said_count, notify = 0, paw.notify
-  paw.notify = function(...)
-    said_count = said_count + 1
-    return notify(...)
-  end
-  T.after(function() paw.notify = notify end)
+  local before = #paw.ui.messages()
   paw.flush()
-  paw.notify = notify
+  local said_count = #paw.ui.messages() - before
   eq(said_count >= 2 and said_count <= 6, true, "a few warnings and how many more, not hundreds: " .. said_count)
   eq(#paw.parts(), 1200, "paw.parts() lists them all")
   eq(#api.part_list(), 1200, "and so does the api")

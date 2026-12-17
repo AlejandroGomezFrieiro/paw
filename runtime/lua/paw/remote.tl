@@ -417,7 +417,7 @@ commands.define(
 )
 
 turn.on("state", M.turn)
-events.on(require("paw.ui").poked, function() M.wake() end)
-events.on(turn.input, function() M.touch() end)
+require("paw.ui").on_poke(M.wake)
+turn.on_input(M.touch)
 
 return M

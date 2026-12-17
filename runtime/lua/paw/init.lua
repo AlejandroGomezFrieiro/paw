@@ -441,7 +441,7 @@ end
 
 --- A key of the user, with `dispatch` for it.
 local function typed(key, dispatch)
-  paw.emit(turn.input, {})
+  turn.had_input()
   paw.keymap.screen_kept = false
   paw.keymap.screen_moved = false
   if paw.hooks.key(key) then
@@ -512,7 +512,7 @@ function K.cmdline_paste(text)
 end
 
 function K.mouse(event)
-  paw.emit(turn.input, {})
+  turn.had_input()
   paw.ui.mouse(event)
 end
 
@@ -523,7 +523,7 @@ function K.animate(name, win, w, h, t) return paw.surface.frame(name, win, w, h,
 --- A press on a box of a surface that the kernel took, or a move of a
 --- drag after it.
 function K.box_press(win, id, event)
-  paw.emit(turn.input, {})
+  turn.had_input()
   paw.ui.box_pressed(win, id, event)
 end
 
@@ -605,7 +605,7 @@ end
 --- limit. Its error goes to the connection.
 local function request(method, params, client)
   if type(params) ~= "table" then params = { params } end
-  paw.emit(turn.input, {})
+  turn.had_input()
   return paw.limit.named("the request `" .. tostring(method) .. "`", rpc, method, params, client)
 end
 

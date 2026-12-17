@@ -26,14 +26,6 @@ local record M
     "collector"
     "key reader"
   end
-
-  --- The payload of the event `turn.input`.
-  record Input
-  end
-
-  --- The event `turn.input`: a turn had input of the user, a key, the
-  --- pointer or a call on the control socket.
-  input: events.Event<Input>
 end
 
 --- The steps in their order, each with the name that the time limit and an
@@ -59,7 +51,30 @@ function M.on(step: M.Step, fn: function())
   work[step] = fn
 end
 
-M.input = events.event("turn.input")
+local inputs: {function()} = {}
+
+--- Call `fn` each time a turn has input of the user: a key, the pointer or
+--- a call on the control socket. An event would change `paw.events.stamp`
+--- at each key, and every view would draw again.
+function M.on_input(fn: function())
+  inputs[#inputs + 1] = fn
+end
+
+--- Tell the functions of `on_input` that this turn has input of the user.
+function M.had_input()
+  for _, fn in ipairs(inputs) do
+    fn()
+  end
+end
+
+local takers: {function(kernel_events.Changes)} = {}
+
+--- Give `fn` each change list that the delivery takes, before the event
+--- `changes`. A handler of `changes` would make the kernel send every
+--- event, so the runtime modules that read each list take it here.
+function M.on_changes(fn: function(kernel_events.Changes))
+  takers[#takers + 1] = fn
+end
 
 --- Deliver the change events of the edits pushed to the engine until now.
 --- Handlers may edit the project and cause more events, so the delivery
@@ -78,6 +93,9 @@ local function deliver_rounds()
       return
     end
     derived.taken(list)
+    for _, take in ipairs(takers) do
+      take(list)
+    end
     events.emit_named(kernel_events.changes, list)
     for i = 1, count do
       local name = list.name[i]

@@ -134,8 +134,6 @@ end
 local record DesktopFocus
   focused: boolean
 end
-local record Poked
-end
 local record M
   type PromptState = PromptState
   type FloatOptions = FloatOptions
@@ -192,7 +190,7 @@ local record M
   locators: {string:contracts.Locator}
   has_focus: boolean
   desktop_focus: events.Event<DesktopFocus>
-  poked: events.Event<Poked>
+  on_poke: function(fn: function())
   view_focused: events.Event<ViewFocused>
   start_layout: L.Spec
 

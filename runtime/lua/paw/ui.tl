@@ -275,9 +275,6 @@ end
 local record DesktopFocus
   focused: boolean
 end
---- The payload of the event `ui.poked`: nothing.
-local record Poked
-end
 local view_focused: events.Event<ViewFocused> = events.event("view.focused")
 local win_resized: events.Event<WinResized> = events.event("win.resized")
 
@@ -385,9 +382,9 @@ local record M
   has_focus: boolean
   --- The event `ui.focus`: the terminal (mode 1004) or the window got the focus of the desktop, or lost it.
   desktop_focus: events.Event<DesktopFocus>
-  --- The event `ui.poked`: something started to move (the song, a note
-  --- played), so the frontends show it at their pace from now.
-  poked: events.Event<Poked>
+  --- Call `fn` each time something starts to move (`poke`): the song, a
+  --- note played. The frontends then show it at their pace.
+  on_poke: function(fn: function())
   --- The event `view.focused`: a view got the keys (`view`, and `old` the view that had them).
   view_focused: events.Event<ViewFocused>
   --- The layout the configuration starts with (`paw.layout.start`).
@@ -435,13 +432,14 @@ M.grabbed = grab.top
 M.grab_keys = grab.grab_keys
 M.release_keys = grab.release_keys
 
+--- True when a float, a hover or a grab takes the keys before the view
+--- with the keyboard.
 function M.overlaid(): boolean
   return M.float ~= nil or M.hovered ~= nil or grab.top() ~= nil
 end
 
 M.stamp_misses = {}
 M.desktop_focus = events.event("ui.focus")
-M.poked = events.event("ui.poked")
 M.view_focused = view_focused
 M.rects = {}
 rawset(M as {string:Buf}, "Buf", Buf)
@@ -2396,10 +2394,19 @@ function M.active(): boolean
   return api.ui_active()
 end
 
+local poke_listeners: {function()} = {}
+
+--- Call `fn` each time something starts to move (`poke`).
+function M.on_poke(fn: function())
+  poke_listeners[#poke_listeners + 1] = fn
+end
+
 --- Keep the screen animated for some time, for example after paw plays a note.
 function M.poke(ms?: number)
   api.ui_poke(ms)
-  events.emit_named(M.poked, {})
+  for _, fn in ipairs(poke_listeners) do
+    fn()
+  end
 end
 
 --- Tell the kernel what moves: the frame rate, the time a message shows,
