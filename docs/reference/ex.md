@@ -79,7 +79,9 @@ A parameter has a name, and you give it as `name=value` or by position. `:quanti
 | --- | --- |
 | `:quantize` | `grid` (a note value or beats), `strength` (0 to 100) |
 | `:transpose` | `semitones` |
-| `:clip.fade` | `in`, `out` (beats) |
+| `:clip.fade` | `in`, `out` (beats), `curve` (-1 to 1, both fades) |
+| `:clip.fade.cursor` (`\fi` `\fo`) | `curve` (-1 to 1), `beats` |
+| `:clip.crossfade` (`\fx`) | `curve` (-1 to 1), `beats` |
 
 `:adjust` works only on the last change. After `u`, it says `adjust works on the last change`. After a change that has no parameters to adjust, it says `the last change (Delete) has nothing to adjust`. A change that you saved or named cannot change, so `:adjust` says so. Undo it and run the command again.
 

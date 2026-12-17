@@ -178,9 +178,16 @@ local record Enterer is Provided
   fn: function(note: objects.NoteInput, clip: objects.Clip)
 end
 
+--- A line of pitch over the rows that a module adds (`view.pitch_line`).
+local record PitchLiner is Provided
+  fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine
+end
+
 --- The lanes under the notes, which paw/views/pianoroll_lanes.tl sets:
 --- `draw` draws them after the notes (with `painted`, only the lanes of
---- `left`, the places of those that the kernel did not draw), `scopes` gives the scopes of keys of
+--- `left`, the places of those that the kernel did not draw), `kernel`
+--- gives them to the painter of the kernel, `moved` gives what they show
+--- of the cursor after a move of the cursor alone, `scopes` gives the scopes of keys of
 --- the lane that has the focus, `describe` what `K` says there, and `grid`
 --- the grid that the keys of a selection use there (nil: the roll's own).
 local record LaneHost
@@ -195,8 +202,12 @@ local record LaneHost
     focused: boolean,
     x: integer,
     top: integer,
-    width: integer
+    width: integer,
+    tw: integer
   ): {types.RollLane}, string
+  moved: function(
+    view: PianoRoll, clip: objects.Clip, placed: {lanes.Placed}, focused: boolean, tw: integer
+  ): {types.RollLaneMoved}
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
   grid: function(view: PianoRoll): contracts.Grid
@@ -387,6 +398,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   bands: {Band}
   describers: {Describer}
   enterers: {Enterer}
+  pitch_liners: {PitchLiner}
   grids: {GridChoice}
   lane_host: LaneHost
   stack_host: StackHost
@@ -407,6 +419,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
   entering: function(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
+  pitch_line: function(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
   row_look: function(pitch: integer, part: integer): RowLook
   active_bands: function(clip: objects.Clip): {Band}
   new_note: function(clip: objects.Clip, note: objects.NoteInput): objects.NoteInput
@@ -925,10 +938,14 @@ end
 --                            say the note's articulation for the roll
 --   view.entering(name, fn)  fn(note, clip) changes a note the roll is
 --                            about to enter (keys, insert mode, the mouse)
+--   view.pitch_line(name, fn) fn(clip, from, to) -> a line of pitch over the
+--                            rows from the beat `from` to `to`, or nil
 -- The first provider with something to say about a row wins. nil removes one.
 view.row_providers, view.bands, view.describers, view.enterers = {}, {}, {}, {}
+view.pitch_liners = {}
 lists.rows, lists.bands = view.row_providers as {Provided}, view.bands as {Provided}
 lists.describers, lists.enterers = view.describers as {Provided}, view.enterers as {Provided}
+lists.pitch_lines = view.pitch_liners as {Provided}
 
 function view.rows(name: string, fn: function(pitch: integer, part: integer): RowLook)
   provide(view.row_providers, name, fn and {fn = fn} as RowProvider)
@@ -946,6 +963,23 @@ end
 
 function view.entering(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
   provide(view.enterers, name, fn and {fn = fn} as Enterer)
+end
+
+function view.pitch_line(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
+  provide(view.pitch_liners, name, fn and {fn = fn} as PitchLiner)
+end
+
+--- The lines of pitch that the modules give over the beats `from` to `to`
+--- of the clip `c`.
+local function pitch_lines(c: types.Clip, from: number, to: number): {types.RollPitchLine}
+  local out: {types.RollPitchLine} = {}
+  for _, p in ipairs(view.pitch_liners) do
+    local ok, line = pcall(p.fn, c, from, to) as (boolean, types.RollPitchLine)
+    if ok and line and #line.points > 0 then
+      out[#out + 1] = line
+    end
+  end
+  return out
 end
 
 --- What the modules say about a row of a part, or nil.
@@ -982,6 +1016,32 @@ function view.new_note(clip: objects.Clip, note: objects.NoteInput): objects.Not
 end
 
 -- The layers of the roll's own ---------------------------------------------------------
+
+--- The lines of pitch that the modules give (`view.pitch_line`): in each
+--- column from the first point of a line to its last, on the row of the
+--- pitch of the point before the end of the column, as the painter of the
+--- kernel draws them (`PitchLine` in crates/paw-core/src/painter/roll.rs).
+view.layer(
+  "pitch lines",
+  31,
+  function(L: Layer)
+    local glyph = opt.ascii and "~" or "╌"
+    for _, line in ipairs(pitch_lines(L.data, L.from, L.to)) do
+      local points = line.points
+      local at, pitch = 1, nil as number
+      for x = math.max(0, L.x(points[1][1])), math.min(L.width - 1, L.x(points[#points][1])) do
+        local _, until_beat = L.axis:cell_span(x)
+        while points[at] and points[at][1] < until_beat - 1e-9 do
+          pitch, at = points[at][2], at + 1
+        end
+        local row = pitch and L.row(math.floor(pitch + 0.5))
+        if row then
+          L.roll:fill(x, row, 1, L.per, glyph, line.style)
+        end
+      end
+    end
+  end
+)
 
 -- Other parts' notes, behind the clips' own: each a dashed line on a
 -- faint shade of its part's colour, without a name; the clips' own notes
@@ -1865,7 +1925,9 @@ end
 --- The layers that the painter of the kernel draws: the notes, and
 --- behind them the notes of other parts, what the stacks play and the
 --- takes.
-local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
+local KERNEL_LAYERS: {string: boolean} = {
+  context = true, stack = true, takes = true, notes = true, ["pitch lines"] = true
+}
 
 --- Why the painter of the kernel cannot draw the window of `f`, or nil.
 local function kernel_decline(self: PianoRoll, f: Frame, time: types.RollGrid): string
@@ -1992,7 +2054,7 @@ local function kernel_roll(
   if self.lane_host then
     local why: string
     shown_lanes, why = self.lane_host.kernel(
-      self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width
+      self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width, f.tw
     )
     if why then
       self.kernel_declined = why
@@ -2027,6 +2089,7 @@ local function kernel_roll(
       legend = legend,
       ghost_take = ghost_take,
       notice = notice,
+      lines = pitch_lines(c, self.scroll, self.scroll + g.span),
     },
     paw.ui.live_drawing()
   )
@@ -2203,6 +2266,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     {
       cursor = cursor,
       sounding = clips.sounding(timegrid.beat(self.tick - f.origin), true),
+      lanes = self.lane_host and self.lane_host.moved(self, clip, f.geometry.lanes or {}, ctx.focused, f.tw),
     }
   )
   if painted.declined then

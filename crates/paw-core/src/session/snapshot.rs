@@ -241,6 +241,10 @@ pub(crate) struct ClipFields {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fade_out: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub fade_in_curve: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fade_out_curve: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub timebase: Option<Timebase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stretch: Option<f64>,

@@ -3,10 +3,10 @@ id: TASK-864
 title: >-
   A fade has a curve: a parameter of :clip.fade, the adjust panel, and the
   engine
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T11:19:00Z'
-updated_date: '2026-12-17T09:20:00Z'
+updated_date: '2026-12-17T14:22:00Z'
 labels:
   - agent:builder
   - media
@@ -26,10 +26,10 @@ Design: ADR 0188 and backlog/docs/designs doc-3 (changes R1 to R13). Scope: R8. 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Rust test: a fade with curve +1, 0 and -1 gives the gains of its formula at three frames (null render)
-- [ ] #2 Test: a project with a curved fade saves, loads and saves the same bytes
-- [ ] #3 Test with real keys: \fi, <Space>., + +, Esc changes the curve in one undo step, and the message gives the curve
-- [ ] #4 docs/reference pages of fades and of :clip.fade tell it; Vale reports 0 alerts
+- [x] #1 Rust test: a fade with curve +1, 0 and -1 gives the gains of its formula at three frames (null render)
+- [x] #2 Test: a project with a curved fade saves, loads and saves the same bytes
+- [x] #3 Test with real keys: \fi, <Space>., + +, Esc changes the curve in one undo step, and the message gives the curve
+- [x] #4 docs/reference pages of fades and of :clip.fade tell it; Vale reports 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -50,4 +50,6 @@ Design: ADR 0188 and backlog/docs/designs doc-3 (changes R1 to R13). Scope: R8. 
 Review 1: decided crossfade default curve -1 (equal power, no 3 dB dip); single fades 0. Sent back to apply it in ADR 0207, a test and the docs. Follow-ups filed (interop shape, arrange draws the curve).
 
 Review 2: crossfade default -1 (CROSSFADE_CURVE in defaults/clips.lua), guarded in tests/core.lua (mutation to 0 fails). ADR 0207 accepted. Full suite, paw-mcp 33/33.
+
+Merged (3666025).
 <!-- SECTION:NOTES:END -->

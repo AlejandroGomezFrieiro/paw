@@ -1,10 +1,10 @@
 ---
 id: TASK-743
 title: A fold label over clip text keeps the italic and bold of the cell
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09T07:16:00Z'
-updated_date: '2026-12-17T09:38:00Z'
+updated_date: '2026-12-17T15:01:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -22,7 +22,7 @@ From TASK-702 step 4. In the Lua arrange render, a fold label drawn over clip te
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A fold label over a clip name shows plain text in the Lua render
+- [x] #1 A fold label over a clip name shows plain text in the Lua render
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,4 +43,6 @@ From TASK-702 step 4. In the Lua arrange render, a fold label drawn over clip te
 2026-12-17: still valid: the Lua arrange render stays until TASK-772 (ADR 0163).
 
 Reviewed: the block fold filled with a style that keeps the cell attributes; now blank() in arrange.tl and canvas.plain in the kernel painter folds.rs (the kernel had the same fault). Golden block_fold.txt blessed (one stale bold). Test in tests/folds.lua fails on the old code.
+
+Merged (c6cd1a7).
 <!-- SECTION:NOTES:END -->

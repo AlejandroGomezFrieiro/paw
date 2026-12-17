@@ -438,6 +438,14 @@ pub(crate) fn check_fade(beats: f64) -> Result<f64> {
     Ok(beats)
 }
 
+/// The curve of a fade is a number from -1 to 1.
+pub(crate) fn check_fade_curve(curve: f64) -> Result<f64> {
+    if !(-1.0..=1.0).contains(&curve) {
+        bail!("the curve of a fade is a number from -1 to 1, not {curve}");
+    }
+    Ok(curve)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

@@ -2831,7 +2831,7 @@ local function draw_block_folds(F: Frame)
       local lines: {integer: integer} = {}
       for _, row in ipairs(L.rows) do
         if member[row.id] then
-          F.lanes:fill(x0, row.y, x1 - x0, row.h, " ", "TimeFoldBody")
+          blank(F.lanes, x0, row.y, x1 - x0, row.h, "TimeFoldBody")
           top = top or row.y
           bottom = row.y + row.h - 1
           if row.kind == "part" then

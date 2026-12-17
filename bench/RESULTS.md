@@ -9,6 +9,38 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-17: a move of the cursor in a sung clip of 2000 notes
+
+Base: main at 4c35fe6 (before) and the branch of the painter of the
+phoneme row (after). A dev build, `bench/roll_sung.lua 2000 9`: a clip of a
+part with a singer, 2000 notes with lyrics, the roll alone at 120 by 40,
+with the phoneme row, the velocity, the note line and the lane of the
+parameter `cutoff`. Each key is one call of `paw.api.input_keys`, counted
+from the end of the whole frame that the call draws first. The counts are
+millions of instructions in user space of the kernel thread (perf_event),
+so the load of the machine (load average 15 to 30 on 24 threads) changes
+them little. The table gives the median of 9 runs, then the lowest and
+the highest run.
+
+| Key | before | frames before | after | frames after |
+| --- | ---: | --- | ---: | --- |
+| `j` | 35.7 (20.2 to 203.8) | moved, render | 14.8 (12.7 to 212.9) | moved |
+| `l` | 20.7 (19.9 to 38.7) | moved, render | 13.3 (12.7 to 19.6) | moved |
+| `w` | 39.3 (38.0 to 77.1) | render | 29.0 (28.7 to 30.5) | render |
+| `l` on the phoneme row with the keys | 19.3 (18.8 to 38.6) | moved, render | 12.8 (12.2 to 13.8) | moved |
+| `l` on the lane of the parameter with the keys | 17.5 (17.0 to 18.6) | render | 16.9 (15.9 to 19.3) | render |
+
+- Before, the three lanes that Lua drew and the layer of the sung pitch
+  made each move a frame of the move and then a whole frame.
+- After, the kernel draws the lanes and the line of pitch, and a move asks
+  Lua only for what each lane shows of the cursor.
+- `w` is a key, not a motion of the cursor alone, so it draws a whole
+  frame. The whole frame is cheaper because the kernel draws the lanes.
+- The curve editor of a lane with the keys asks for a whole frame for each
+  motion (`paw/views/curve.lua`), so `l` there stays a whole frame.
+- One run of `j` in 9 counts about 200 million, before and after. Its
+  cause is not known.
+
 ## 2026-12-16: what each mode of the strip meters costs with 64 parts
 
 Base: main at 1d4141c with the strip meter modes. A release build

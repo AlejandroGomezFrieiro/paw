@@ -29,7 +29,7 @@ use super::{Decline, eighths};
 use super::time::{TimeAxis, cell};
 
 mod lane;
-pub(crate) use lane::{ControlMove, Controller, CurveCursor, LaneBody, LaneNote, RollLaneCells};
+pub(crate) use lane::{ControlMove, Controller, CurveCursor, LaneAlong, LaneBody, LaneHere, LaneNote, RollLaneCells};
 
 /// The glyphs of the description of the piano roll.
 #[derive(Clone, Debug, PartialEq, Hash)]
@@ -60,6 +60,8 @@ pub(crate) struct RollLook {
     pub dropped: String,
     /// The tick of the velocity that a note plays, in the velocity lane.
     pub tick: String,
+    /// The glyph of a line of pitch over the rows (`PitchLine`).
+    pub pitch_line: char,
     /// The eight glyphs of a bar from one eighth of a row to a whole row.
     pub eighths: Vec<String>,
 }
@@ -95,6 +97,7 @@ impl RollLook {
             bend_down: glyph("bend_down")?,
             dropped: glyph("dropped")?,
             tick: glyph("tick")?,
+            pitch_line: one("pitch_line")?,
             eighths: eighths(&glyph("eighths")?)?,
         })
     }
@@ -174,6 +177,16 @@ pub(crate) struct Notice {
     pub lines: Vec<String>,
 }
 
+/// A line of pitch over the rows of the grid, for example the pitch that a
+/// singer sang: its points `[beat, pitch]` in the order of their beats, in
+/// the beats of the active clip, and its highlight group.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollPitchLine")]
+pub(crate) struct PitchLine {
+    pub points: Vec<[f64; 2]>,
+    pub style: String,
+}
+
 /// What a grid shows over its rows, from the back: the notes behind its
 /// notes in their order, the notice, and its notes.
 #[derive(Clone, Copy, Debug, Hash)]
@@ -207,6 +220,27 @@ impl RollGrid<'_> {
             Some((at, _)) => {
                 let (x, w) = self.axis.along(start, length);
                 Spot::On(x, i32::try_from(at).unwrap_or(i32::MAX / 4) * self.per, w)
+            }
+        }
+    }
+
+    /// Draw `line` on `cells` of the grid: in each column from its first
+    /// point to its last, on the row of the pitch of the point before the
+    /// end of the column, nearest to a whole pitch.
+    pub(crate) fn pitch_line(&self, cells: &mut Cells, line: &PitchLine, look: &RollLook, style: Style) {
+        const EPS: f64 = 1e-9;
+        let (Some(first), Some(last)) = (line.points.first(), line.points.last()) else { return };
+        let all = cells.rect();
+        let mut points = line.points.iter().peekable();
+        let mut pitch = None;
+        for x in self.axis.x_of(first[0]).max(0)..=self.axis.x_of(last[0]).min(self.width - 1) {
+            let until = self.axis.beat_of(f64::from(x + 1));
+            while let Some(point) = points.next_if(|point| point[0] < until - EPS) {
+                pitch = Some(point[1]);
+            }
+            let Some(key) = pitch.and_then(|pitch| u8::try_from(lane::whole(pitch + 0.5)).ok()).filter(|key| *key <= 127) else { continue };
+            if let Spot::On(_, y, _) = self.spot(self.axis.beat_of(f64::from(x)), 0.0, key) {
+                cells.fill(all, Rect { x, y, w: 1, h: self.per.max(1) }, Some(look.pitch_line), style);
             }
         }
     }
