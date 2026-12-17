@@ -4,7 +4,7 @@ title: 'Vale: check .claude skills (internal, STE)'
 status: To Do
 assignee: []
 created_date: '2026-11-22T09:40:00Z'
-updated_date: '2026-11-24T14:18:00Z'
+updated_date: '2026-12-17T11:19:00Z'
 labels:
   - agent:worker
 milestone: m-9
@@ -43,4 +43,6 @@ tools/vale.sh and the Vale hook skip .claude/**, so the skills (internal text, S
 2026-11-22: the YAML front matter of the teal and paw-extension skills is fixed on main (quoted descriptions). Vale can read them now and reports 52 STE errors in their text (internal style); fix them when .claude/ joins the default Vale run.
 
 Board review 2026-11-23: half done. .vale.ini has the internal section for .claude/**/*.md (line 146), but tools/vale.sh with no arguments still leaves out .claude/skills, and the hook too. Both criteria are open.
+
+2026-12-17: blocked for agents: the fixes are edits in .claude/skills, which agents cannot write. The owner makes them, or this waits.
 <!-- SECTION:NOTES:END -->

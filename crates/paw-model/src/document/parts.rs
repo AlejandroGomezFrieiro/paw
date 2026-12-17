@@ -493,21 +493,7 @@ impl Document {
     /// and how many chains. Run before `clip_collect`, which then takes
     /// such a part's clips.
     pub fn part_collect(&mut self) -> (usize, usize) {
-        let (mut parts, mut chains) = (0, 0);
-        for part in &mut self.project.parts {
-            if part.source.is_none() && part.chain_source.is_none() {
-                continue;
-            }
-            let part = Arc::make_mut(part);
-            if part.source.is_some() {
-                part.origin = part.source.take();
-                parts += 1;
-            }
-            if part.chain_source.is_some() {
-                part.chain_origin = part.chain_source.take();
-                chains += 1;
-            }
-        }
+        let (parts, chains) = self.project.collect_parts();
         if parts + chains > 0 {
             self.undo.touched = true;
             self.dirty = true;

@@ -42,6 +42,7 @@ paw knows each media file by the BLAKE3 hash of its bytes, so the path tells whe
 | `:media.relink <old> <new>` | Point a file that paw cannot find to a new file. If the new file has other sound than the old file had, paw asks first. |
 | `:media.missing` | List the files that paw cannot find. |
 | `:media.collect` | Copy each file from outside the project folder into `media` next to the project, and point the clips to the copies. The original files stay. paw copies the same bytes one time, so a file with the same hash as a file in the folder is not copied, and its clips play that file. |
+| `:pack <dir>` | Write a copy of the project that holds every file it uses into the new folder `dir`, and leave the project as it is. See [A portable copy](project-files.md#a-portable-copy). |
 
 `paw.opt.copy_imports = true` makes each import copy its file into `media` immediately.
 
@@ -52,6 +53,8 @@ paw knows each media file by the BLAKE3 hash of its bytes, so the path tells whe
 | `paw.media.relink(old, new, anyway)` | Point a file to a new file. A file with other sound fails, unless `anyway` is true. |
 | `paw.media.search(dir)` | Look for these files in a directory. |
 | `paw.media.collect()` | Copy the files into `media`. Gives `{ copied, same, missing, dir }`. |
+| `paw.media.pack.ask(dir)` | Show what a pack into `dir` copies, and write it on `<CR>`. |
+| `paw.media.pack.start(dir)` | Write the pack into `dir` without a question. Gives false and says why when paw refuses it. |
 | `paw.pick.file({ directory = true })` | Select a directory. |
 
 Each change is one undo step. The event `media.missing` (`{ files, found }`) comes after a project opens with files that paw did not find, or found at a new place.

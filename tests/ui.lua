@@ -497,3 +497,68 @@ test("the cursor is filled only in the window with the keys", function()
   T.keys("<C-w>p")
   expect_screen("focus_arrange", 80, 24)
 end)
+
+--- The cells of a frame above U+007E, with their rows.
+local function non_ascii_cells(lines)
+  local found = {}
+  for row, line in ipairs(lines) do
+    for char in line:gmatch("[\194-\244][\128-\191]*") do
+      found[#found + 1] = string.format("row %d %s", row, char)
+    end
+  end
+  return found
+end
+
+test("with paw.opt.ascii each cell of a dense song in each view is at most U+007E", function()
+  fresh()
+  local made = {}
+  for i = 1, 9 do
+    made[i] = paw.add_part({ name = "Part " .. i })
+    local notes = {}
+    for n = 0, 15 do
+      notes[#notes + 1] = { pitch = 48 + (n * 3 + i) % 24, start = n * 0.5, length = 0.5 }
+    end
+    made[i]:add_clip({ name = "clip " .. i, start = 0, length = 8, notes = notes })
+    made[i]:add_clip({ name = "again " .. i, start = 12, length = 8, notes = notes })
+  end
+  paw.groups.make({ made[1], made[2] }, "Group")
+  made[4].volume, made[5].pan = -6, 0.4
+  made[6].mute, made[7].solo, made[8].armed = true, true, true
+  paw.cursor.set_part(made[3])
+  T.after(function() paw.opt.ascii = false end)
+  local seen = {}
+  for _, view in ipairs({ "arrange", "pianoroll", "mixer", "devices", "graph", "inspector", "stack", "eventlist" }) do
+    paw.ui.focus(view)
+    paw.flush()
+    paw.ui.message = nil
+    paw.opt.ascii = false
+    eq(#non_ascii_cells(api.ui_snapshot(200, 60)) > 0, true, view .. " draws outside ASCII with the option off")
+    paw.opt.ascii = true
+    for _, cell in ipairs(non_ascii_cells(api.ui_snapshot(200, 60))) do
+      seen[#seen + 1] = view .. " " .. cell
+    end
+  end
+  for _, keys in ipairs({ "?", ":", "K", "<Space>" }) do
+    paw.ui.focus("arrange")
+    T.keys(keys)
+    for _, cell in ipairs(non_ascii_cells(api.ui_snapshot(200, 60))) do
+      seen[#seen + 1] = keys .. " " .. cell
+    end
+    T.keys("<Esc><Esc>")
+  end
+  eq(seen, {}, "cells above U+007E")
+end)
+
+test("with paw.opt.ascii a wide character keeps its columns, so the rows stay aligned", function()
+  fresh()
+  paw.cmd("view.only")
+  local part = paw.add_part({ name = "日本語" })
+  part:add_clip({ start = 0, length = 4, name = "c", notes = { { pitch = 60, start = 0, length = 1 } } })
+  T.after(function() paw.opt.ascii = false end)
+  paw.opt.ascii = true
+  paw.flush()
+  local wide = api.ui_snapshot(100, 20)
+  part.name = "??????"
+  paw.flush()
+  eq(wide, api.ui_snapshot(100, 20), "a name of 3 wide characters takes the columns of 6 stand-ins")
+end)

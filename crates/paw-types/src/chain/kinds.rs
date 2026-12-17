@@ -358,6 +358,8 @@ pub fn default_crossovers(bands: usize) -> Vec<f64> {
 
 /// What a kind of split takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(rename = "SplitKindSpec"))]
 pub struct KindSpec {
     /// The fewest and the most branches.
     pub min: usize,

@@ -3,10 +3,10 @@ id: TASK-720
 title: >-
   p in the piano roll is no cheaper in the kernel, and the rows that step 4c
   left
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08T13:40:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-17T11:37:00Z'
 labels:
   - agent:worker
   - terminal-first

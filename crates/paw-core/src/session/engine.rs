@@ -125,8 +125,10 @@ pub(crate) struct Delays {
 
 /// The engine as Lua reads it (`paw.api.engine_get`): latencies in
 /// milliseconds.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EngineInfo")]
 pub(crate) struct EngineView<'a> {
+    #[schemars(with = "String")]
     pub backend: &'a BackendChoice,
     pub device: &'a str,
     pub sample_rate: u32,
@@ -178,7 +180,7 @@ pub(crate) struct EngineView<'a> {
 }
 
 /// The meters of a chain as Lua reads them (`paw.api.chain_meters`).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct ChainMeters {
     /// The latency of the chain in milliseconds.
     pub latency: f64,
@@ -483,31 +485,22 @@ impl Session {
     }
 
     /// The devices the system offers, and which are open.
-    pub(crate) fn audio_devices(&self) -> Result<Value> {
+    pub(crate) fn audio_devices(&self) -> Result<AudioDevices<'_>> {
         let list = backend::list_devices(&self.engine.backend)?;
-        let rows = |devices: &[backend::AudioDevice]| -> Vec<Value> {
-            devices
-                .iter()
-                .map(|d| {
-                    json!({
-                        "name": d.name, "id": d.id, "channels": d.channels,
-                        "sample_rate": d.sample_rate, "min_block": d.min_block,
-                        "max_block": d.max_block,
-                    })
-                })
-                .collect()
-        };
         let info = &self.engine.stream.info;
-        Ok(json!({
-            "backend": list.backend, "outputs": rows(&list.outputs), "inputs": rows(&list.inputs),
-            "output": info.device, "input": info.input_device,
-            // Empty when the system's default is open.
-            "output_id": info.device_id, "input_id": info.input_device_id,
-            "buffer_size": info.buffer_size,
-            // The sound systems there are, and the rate that runs.
-            "backends": backend::backends(), "sample_rate": info.sample_rate,
-            "rates": backend::RATES,
-        }))
+        Ok(AudioDevices {
+            backend: list.backend.to_string(),
+            outputs: list.outputs,
+            inputs: list.inputs,
+            output: &info.device,
+            input: &info.input_device,
+            output_id: &info.device_id,
+            input_id: &info.input_device_id,
+            buffer_size: info.buffer_size,
+            backends: backend::backends(),
+            sample_rate: info.sample_rate,
+            rates: backend::RATES,
+        })
     }
 
     /// Open other devices: `output` and `input` by name, id or part of a
@@ -835,8 +828,28 @@ pub(crate) fn check_sample_rate(rate: u32) -> Result<()> {
     Ok(())
 }
 
+/// The audio devices that the system offers, and what is open
+/// (`paw.api.audio_devices`). The ids are empty when the system's default
+/// is open. `backends` are the sound systems there are, and `sample_rate`
+/// the rate that runs.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct AudioDevices<'a> {
+    backend: String,
+    outputs: Vec<backend::AudioDevice>,
+    inputs: Vec<backend::AudioDevice>,
+    output: &'a str,
+    input: &'a str,
+    output_id: &'a str,
+    input_id: &'a str,
+    buffer_size: u32,
+    backends: Vec<String>,
+    sample_rate: u32,
+    rates: [u32; 5],
+}
+
 /// Processing times per engine callback, in milliseconds.
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BlockStats")]
 pub(crate) struct BlockTimes {
     pub count: u64,
     pub mean: f64,

@@ -218,10 +218,13 @@ impl Clip {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// What a clip holds, as a project file has it.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+#[schemars(rename = "ClipContentData")]
 pub enum ClipContent {
     Midi {
+        #[schemars(with = "Vec<Note>")]
         notes: Notes,
         /// Controller, pitch wheel and pressure moves, in the order they happen.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

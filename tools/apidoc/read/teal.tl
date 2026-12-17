@@ -253,10 +253,29 @@ local function field_names(path: string, name: string): {string}
   error(path .. ": no record " .. name .. " for the payload of an event")
 end
 
+--- The names of the fields of the payload `type_name` of an event: a
+--- record of the kernel's schema (`types.Name`) by the schema that is read
+--- now, as the kept file of the schema may be out of date; else the record
+--- in its file.
+local function payload_fields(type_name: string, path: string, generated: model.Schema): {string}
+  local name = type_name:match("^types%.([%w_]+)$")
+  for _, record in ipairs(name and generated.records or {}) do
+    if record.name == name then
+      local fields: {string} = {}
+      for i, field in ipairs(record.fields) do
+        fields[i] = field.name
+      end
+      return fields
+    end
+  end
+  local file, record = record_file(type_name, path)
+  return file and field_names(file, record) or {}
+end
+
 --- The descriptors that the runtime's modules export, sorted by the name
 --- of the event. A descriptor whose comment does not say which event it is
---- and when it comes is an error.
-function teal.events(modules: {Module}): {model.Event}
+--- and when it comes is an error. `generated` is the kernel's schema.
+function teal.events(modules: {Module}, generated: model.Schema): {model.Event}
   -- The shortest name from `paw` of each module, for the column "In Teal".
   local reached: {string: string} = {}
   for _, m in ipairs(modules) do
@@ -284,8 +303,7 @@ function teal.events(modules: {Module}): {model.Event}
         if type(descriptor) ~= "table" or (descriptor as {string: string}).name ~= event then
           error(path .. ":" .. i .. ": the descriptor " .. key .. " is not the event `" .. event .. "`")
         end
-        local file, record = record_file(payload, path)
-        local fields = file and field_names(file, record) or {}
+        local fields = payload_fields(payload, path, generated)
         rows[#rows + 1] = {
           event = event,
           payload = #fields == 0 and "{}" or "{ " .. table.concat(fields, ", ") .. " }",

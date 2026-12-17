@@ -137,6 +137,24 @@ impl Upkeep for ClipJobs {
     }
 }
 
+/// The portable copy of the project that a job writes.
+struct Packs;
+
+impl Upkeep for Packs {
+    fn name(&self) -> &'static str {
+        "packs"
+    }
+    fn kind(&self) -> Woken {
+        Woken::PACKS
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.poll_packs()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.packs_agenda()
+    }
+}
+
 /// The safety copies that jobs write.
 struct SafetyCopies;
 
@@ -293,8 +311,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 13] =
-    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &SafetyCopies, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 14] =
+    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Packs, &SafetyCopies, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a

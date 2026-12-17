@@ -34,6 +34,7 @@ local options = require("paw.options")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local derived = require("paw.derived")
+local pack = require("paw.pack")
 local registry = require("paw.registry")
 local messages = require("paw.messages")
 local seats = require("paw.seats")
@@ -209,6 +210,7 @@ local default: Config = {
       "tempo",
       "flags",
       "render",
+      "pack",
       "derived",
       "frozen",
       "diagnostics",
@@ -604,6 +606,17 @@ spec(
         or width >= 80 and (verb:sub(1, 6) .. " " .. count .. pct .. " · <Esc>")
         or (verb:sub(1, 6) .. " " .. pct)
       return {{text, "StatusRec"}}
+    end,
+  }
+)
+
+spec(
+  "pack",
+  {
+    update = {every = 250},
+    fn = function(ctx: Context): StatusText
+      local text = pack.status(ctx.width)
+      return text and {{text, "StatusRec"}} or nil
     end,
   }
 )

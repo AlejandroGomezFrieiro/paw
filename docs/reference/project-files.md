@@ -1,6 +1,6 @@
 # Project files
 
-<!-- tags: saving safety-copies recover autosave project-file project-folder midi2 collect on_external_change -->
+<!-- tags: saving safety-copies recover autosave project-file project-folder midi2 collect pack on_external_change -->
 
 A project is a folder of files, and the sections below describe those files, how paw saves them, how it keeps safety
 copies, and how it recovers work. For why paw saves this way, see
@@ -446,9 +446,45 @@ folder, with the same rules:
 | `:import ~/chains/amp/devices.json` | Give the part of the cursor the devices of a chain file, in place of its devices. The part refers to the file. |
 | `:e devices.json`, `paw devices.json` | Open a chain file alone, on a part of its own, in the devices view. `:w` writes it back. |
 | `:collect` | Make every part, chain and clip from outside the project's own, and copy every sound file from outside into `media`. The next save writes their files into the folder. |
+| `:pack ~/out/song` | Write a copy of the project into a new folder, with the edits that are not saved: the copy holds each part, chain, MIDI clip, subproject and sound file from outside (see [A portable copy](#a-portable-copy)). `:pack` alone opens a picker of the folder that the copy goes in. |
 | `paw.api.part_import_folder(folder, index)` | Add the part of a part folder, as `:import` does. |
 | `paw.api.part_chain_file(part, file, refer)` | Give a part the devices of a chain file. Without `refer`, they are the part's own at once. |
 | `paw.api.chain_write(part, file)` | Write the devices of a part as a chain file. |
+
+## A portable copy
+
+`:pack <folder>` writes a copy of the open project into a new folder that
+opens and plays on another computer. The table gives what happens at each
+step.
+
+| Step | What paw does |
+| --- | --- |
+| The question | A picker shows the sound files and their size, the free space where the copy goes, each part, chain, MIDI clip, subproject and sound file from outside the project's folder, each missing file, and each plugin or device of an extension that the copy needs. `Enter` on the first line writes the copy. `Esc` writes nothing. |
+| The copy | paw copies each sound file once for each content: two files with the same bytes become one file. A file in the project's folder keeps its path. A file from outside goes into `media`, and a second file with the same name gets a number, such as `loop-2.wav`. Parts, chains, MIDI clips and subprojects from outside become the copy's own, as `:collect` and `:nest.own` make them. A file that a kind of clip makes again goes in when it is there. |
+| The check | paw writes the copy into a hidden folder beside the destination, then opens it again and reads no file outside it. Each file that the copy names must be in it, each sound file must have the bytes of its source, and the project must write the same files again. Then the hidden folder takes the name of the destination. |
+| The end | The message line says how many sound files and bytes the copy holds, and how many files are missing. A missing file keeps its path in the copy, and the copy isn't complete. |
+
+A pack runs in the background. The `pack` component of the status line
+shows how far it is, and `Esc` stops it.
+
+A pack never changes the open project, its undo
+history, its folder and the files outside it. A pack refuses a destination
+that is there, even an empty folder, a destination in the project's own
+folder, and a disk with less free space than the copy needs. When the disk
+fills up, a check fails, or `Esc` stops the pack, paw removes the hidden
+folder, and nothing is at the destination. paw never copies a plugin.
+
+When `:w` saves a project that reads files from outside its folder, the
+message line says how many there are. It says so again only when that
+number changes.
+
+| Function | Effect |
+| --- | --- |
+| `paw.api.project_pack_plan(dir)` | What a pack copies and what it cannot, as the picker shows it. |
+| `paw.api.project_pack(dir)` | Start a pack with no question. The event `project.packed` tells the end, and `project.pack_progress` tells how far it is. |
+| `paw.api.project_pack_status()` | How far the pack that runs is, or nil. |
+| `paw.api.project_pack_cancel()` | Stop the pack that runs, as `Esc` does. |
+| `paw.api.project_pack_last()` | How the last pack ended, or nil. |
 
 ## Changes from outside paw
 

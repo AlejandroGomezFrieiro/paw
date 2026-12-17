@@ -22,8 +22,9 @@ use crate::session::render::Progress;
 
 /// What `measure_onsets` and `measure_tempo` take. `from` and `to` are
 /// seconds of the file. `min_bpm` and `max_bpm` are for the tempo only.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "RhythmOptions")]
 pub(super) struct RhythmOpts {
     file: Option<PathBuf>,
     clip: Option<Id>,

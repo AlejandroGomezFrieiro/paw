@@ -1,9 +1,10 @@
 ---
 id: TASK-808
 title: The kernel painter draws the phoneme row and the parameter lane
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
+updated_date: '2026-12-17T11:13:00Z'
 labels:
   - agent:builder
   - perf
@@ -23,7 +24,7 @@ Step 6 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A cursor move in a sung clip of 2000 notes draws no whole frame (bench row; profile first)
+- [x] #1 A cursor move in a sung clip of 2000 notes draws no whole frame (bench row; profile first)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -37,3 +38,9 @@ Step 6 of 6. Vocal editor plan (ADR 0172, accepted 12-14). The design, the keys 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: lanes described as data (along, here), drawn by the kernel; a move asks Lua only for here; pitch lines are RollPaint data. Bench roll_sung 2000 notes: j 35.7 -> 14.8 M instr, l 20.7 -> 13.3 (median), no whole frame. ADR 0209 accepted; 0164 and 0172 amended. Curve editor redraw goes to U9 F10. Groma rescan needed (bar moved to lanes.tl, noteline.here).
+<!-- SECTION:NOTES:END -->

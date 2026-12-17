@@ -143,6 +143,7 @@ paw.bounce
 paw.audio
 paw.lane_arm
 paw.media
+paw.pack
 paw.audition
 paw.undofile
 paw.loading
