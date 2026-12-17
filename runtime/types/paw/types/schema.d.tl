@@ -390,6 +390,20 @@ local record schema
     "user"
   end
 
+  --- What a pack does now.
+  enum PackStage
+    "copying"
+    "writing"
+    "checking"
+  end
+
+  --- How a pack ended.
+  enum PackState
+    "done"
+    "failed"
+    "cancelled"
+  end
+
   --- What kind of value a parameter takes.
   enum ParamKind
     "continuous"
@@ -4032,6 +4046,78 @@ local record schema
     r1: integer
   end
 
+  --- A pack that ended (`paw.api.project_pack`). The open project, its
+  --- undo history and its folder are as they were in each case. `missing`
+  --- holds the files that the copy still names outside its folder, because
+  --- they are not there: a copy with missing files is not complete.
+  record PackEnded
+    bytes: integer
+    error: string
+    --- The sound files copied, and their bytes.
+    files: integer
+    missing: {string}
+    --- The destination folder.
+    path: string
+    --- @type types.PackState
+    state: PackState
+  end
+
+  --- A thing that the project reads from outside its folder: its name in
+  --- the project and where it is.
+  record PackLink
+    name: string
+    path: string
+  end
+
+  --- A device that a copy cannot hold: a plugin of this machine, or a
+  --- device of an extension. The other machine needs it installed.
+  record PackNeed
+    kind: string
+    name: string
+    --- The part that has the device.
+    part: string
+  end
+
+  --- What a pack of the open project copies and what it cannot
+  --- (`paw.api.project_pack_plan`).
+  record PackPlan
+    bytes: integer
+    --- The chains of devices read from a chain file outside the project.
+    chains: {PackLink}
+    --- The clips read from a MIDI clip file outside the project.
+    clips: {PackLink}
+    --- How many sound files the copy holds, and their bytes.
+    files: integer
+    --- The bytes free where the copy goes, when the plan has a
+    --- destination.
+    free: integer
+    --- The files that are not there: the copy is not complete without
+    --- them.
+    missing: {string}
+    --- The plugins and the devices of extensions that the copy names
+    --- and does not hold.
+    needs: {PackNeed}
+    --- The subprojects that refer to a project folder.
+    nests: {PackLink}
+    --- The sound files from outside the project's folder.
+    outside: {string}
+    --- The parts read from a part folder outside the project.
+    parts: {PackLink}
+  end
+
+  --- How far a pack is (`paw.api.project_pack`): what it does now, and
+  --- the files and bytes copied of all that it copies.
+  record PackProgress
+    bytes: integer
+    files: integer
+    of_bytes: integer
+    of_files: integer
+    --- The destination folder.
+    path: string
+    --- @type types.PackStage
+    stage: PackStage
+  end
+
   --- A rectangle of cells.
   record PaintRect
     h: integer
@@ -7002,6 +7088,8 @@ local record schema
     type NotifyLevel = NotifyLevel
     type OpenKind = OpenKind
     type Origin = Origin
+    type PackStage = PackStage
+    type PackState = PackState
     type ParamKind = ParamKind
     type ParamType = ParamType
     type PickChanged = PickChanged
@@ -7282,6 +7370,11 @@ local record schema
     type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
+    type PackEnded = PackEnded
+    type PackLink = PackLink
+    type PackNeed = PackNeed
+    type PackPlan = PackPlan
+    type PackProgress = PackProgress
     type PaintRect = PaintRect
     type PaintWindow = PaintWindow
     type PaintedMixer = PaintedMixer

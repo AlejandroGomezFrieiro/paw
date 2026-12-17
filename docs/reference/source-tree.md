@@ -75,7 +75,7 @@ Do not edit the files below by hand. Generate them again from their source.
 | `runtime/types/paw.d.tl`, `runtime/types/paw/*.d.tl`, `runtime/lua/paw/events/kernel.tl`, `runtime/types/paw/types/schema.d.tl`, `runtime/lua/paw/types/consts.tl` | the signatures of the `paw` modules and of `paw.api`, the Rust types of the kernel's data and events, and the constants of the Rust source that Teal reads | `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua` |
 | `runtime/help-index.json` (git does not keep it) | the Markdown of the manual and of the bundled extensions | `paw --clean --no-plugins -l tools/help-index.lua runtime/help-index.json`, which `tests/tools/suite.sh`, `tests/tools/run.sh` and the package run |
 | `docs/tutorials/course/*.md` | the tutor's lessons in `extensions/tutor/lua/tutor/lessons/` | `paw --clean --no-plugins -l extensions/tutor/make-docs.lua` |
-| `docs/images/*.gif`, `docs/images/*.png` | a recording of paw | `nix run .#gifs` (`docs/images/make/make.sh`) |
+| `docs/images/*.gif`, `docs/images/*.png` | a recording of paw | `nix run .#gifs` (`docs/images/make/make.sh`). `nix run .#gifs -- --check` plays each scene with no recording and fails when a chapter ends on a wrong screen. |
 
 ## See also
 
