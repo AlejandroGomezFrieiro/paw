@@ -1,10 +1,10 @@
 ---
 id: TASK-872
 title: 'Crash: the JIT profiler test ends with SIGSEGV now and then'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17T00:18:00Z'
-updated_date: '2026-12-17T01:15:00Z'
+updated_date: '2026-12-17T02:59:00Z'
 labels:
   - agent:builder
   - bug
@@ -24,9 +24,9 @@ crates/paw-core/src/jit_profile.rs test the_profiler_starts_and_stops_many_times
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The cause is named with evidence (a backtrace or a reproduction), and the fix is in paw, not a skip or a retry of the test
-- [ ] #2 The test passes some hundreds of runs under load after the fix, and the report gives the counts before and after
-- [ ] #3 No other test of the profiler is weakened
+- [x] #1 The cause is named with evidence (a backtrace or a reproduction), and the fix is in paw, not a skip or a retry of the test
+- [x] #2 The test passes some hundreds of runs under load after the fix, and the report gives the counts before and after
+- [x] #3 No other test of the profiler is weakened
 <!-- AC:END -->
 
 ## Definition of Done
@@ -45,4 +45,6 @@ crates/paw-core/src/jit_profile.rs test the_profiler_starts_and_stops_many_times
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: cause from three core dumps (a SIGPROF in the gap between LuaJIT's sigaction and the relay's ran profile_signal on a busy thread; the Lua thread then stopped the profiler and set ps->g to null). Fix: start with a timer that does not expire, arm the real interval after the relay is back. 8/2200 crashes before, 0/2500 after. ADR 0200 accepted, 0160 amended.
+
+Merged.
 <!-- SECTION:NOTES:END -->

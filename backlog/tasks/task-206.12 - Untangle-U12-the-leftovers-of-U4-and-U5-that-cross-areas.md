@@ -1,10 +1,10 @@
 ---
 id: TASK-206.12
 title: 'Untangle U12: the leftovers of U4 and U5 that cross areas'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T16:24:00Z'
-updated_date: '2026-12-17T00:18:00Z'
+updated_date: '2026-12-17T02:59:00Z'
 labels:
   - agent:builder
   - untangle
@@ -26,9 +26,9 @@ Wave 2 part of the untangle run, after U4 (206.4) and U5 (206.5) merge. The repo
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each item is done or the report gives a reason
-- [ ] #2 The full checks of the merge pass; paw-gui is not changed
-- [ ] #3 Contract changes have accepted ADRs and updated docs; Vale 0 alerts
+- [x] #1 Each item is done or the report gives a reason
+- [x] #2 The full checks of the merge pass; paw-gui is not changed
+- [x] #3 Contract changes have accepted ADRs and updated docs; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -57,4 +57,6 @@ From U3 (206.3): (15) H4 of area-crates.md: typed keys for the answers of mcp.lu
 Reviewed: items 2-14 done; 1 to 206.13, 15 to 206.14. ADR 0199 accepted (the owner of a seam gives its words a type; 0195 and 0197 amended). Owner question decided: a .json that is a safety copy opens as :recover does, without a question. Full suite 235/235.
 
 Flake check 2026-12-17 failed on an unrelated crash: jit_profile test SIGSEGV (TASK-872). U12 waits for that fix, then merges.
+
+Merged (e7e1d7c). Flake check passed.
 <!-- SECTION:NOTES:END -->
