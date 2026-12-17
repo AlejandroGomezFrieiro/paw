@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use serde_json::{Value, json};
 
 use crate::session::encode::{self, Lossy};
 
@@ -121,17 +120,33 @@ pub(crate) fn format_of(path: &Path, ffmpeg: Option<&str>) -> Result<Format> {
 /// The formats, for `paw.api.render_formats()`: `{ { name, extensions, bits,
 /// lossy, available, why } }`; `why` says what a format that is not
 /// available needs.
-pub(crate) fn formats_json(ffmpeg: Option<&str>) -> Value {
-    Value::Array(
-        Format::ALL
-            .iter()
-            .map(|(format, name, exts)| {
-                let why = format.lossy().and_then(|l| encode::unavailable(l, ffmpeg));
-                json!({ "name": name, "extensions": exts, "bits": format.bits(),
-                    "lossy": format.lossy().is_some(), "available": why.is_none(), "why": why })
-            })
-            .collect(),
-    )
+pub(crate) fn formats(ffmpeg: Option<&str>) -> Vec<RenderFormat> {
+    Format::ALL
+        .iter()
+        .map(|(format, name, exts)| {
+            let why = format.lossy().and_then(|l| encode::unavailable(l, ffmpeg));
+            RenderFormat {
+                name,
+                extensions: exts,
+                bits: format.bits(),
+                lossy: format.lossy().is_some(),
+                available: why.is_none(),
+                why,
+            }
+        })
+        .collect()
+}
+
+/// A format that a render can write (`paw.api.render_formats`): `why`
+/// says what one that is not `available` needs.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct RenderFormat {
+    name: &'static str,
+    extensions: &'static [&'static str],
+    bits: &'static [u16],
+    lossy: bool,
+    available: bool,
+    why: Option<String>,
 }
 
 #[cfg(test)]

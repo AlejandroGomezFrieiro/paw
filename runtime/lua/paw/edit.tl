@@ -127,7 +127,7 @@ M.arrange, M.roll = A, R
 --- The beats from the start of the first piece of `value` to the end of
 --- its last piece: the stretch that a paste of the pieces fills.
 function M.pieces_span(value: Pieces): number
-  return api.pieces_span(value as types.Meta)
+  return api.pieces_span(value as types.RegisterPieces)
 end
 
 --- Say what a paste of `total` pieces over `span` beats did: a warning

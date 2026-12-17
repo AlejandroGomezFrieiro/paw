@@ -6,10 +6,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::model::Id;
-use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceType, DeviceView, ParamView, PresetLoad};
+use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceSnapshot, DeviceType, DeviceView, ParamView, PresetLoad};
 
 use super::typed::{Bytes, Data, Raw};
-use super::{LuaResult, from_lua, patch, to_lua};
+use super::{LuaResult, from_lua, patch};
 
 /// What `plugins_add_dir` found: the device kinds, and notes on the files
 /// that paw cannot use.
@@ -84,10 +84,8 @@ functions! {
     /// The device as plain data, as `paw.restore_device` takes it: its
     /// kind, the state of its plugin or else its parameters, and where it
     /// listens and plays (`Device:snapshot`).
-    /// @type function(id: integer): types.Meta
-    fn device_snapshot(lua, sh, id: Id) -> Raw {
-        let snapshot = sh.session.borrow_mut().device_snapshot(id).lua()?;
-        to_lua(lua, &snapshot).map(Raw)
+    fn device_snapshot(_, sh, id: Id) -> DeviceSnapshot {
+        sh.session.borrow_mut().device_snapshot(id).lua()
     }
     /// Add a device of `kind` to a part, and give its id.
     fn device_add(_, sh, part: Id, kind: String, opts: Option<Data<DeviceOpts>>) -> Id {

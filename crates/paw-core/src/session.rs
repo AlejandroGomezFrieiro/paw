@@ -77,11 +77,13 @@ pub(crate) use midi_in::{FilterRule, MidiPortView, TransportChange, TransportPat
 pub(crate) use audition::PreviewView;
 mod engine;
 pub use engine::Threads;
-pub(crate) use engine::short_device_name;
+pub(crate) use engine::{AudioDevices, ChainMeters, EngineView, short_device_name};
 mod audition;
 mod clipops;
 mod snapshot;
-pub(crate) use snapshot::Fields;
+pub(crate) use snapshot::{ClipSnapshot, DeviceSnapshot, PartSnapshot};
+pub(crate) mod register;
+pub(crate) use register::{Pieces, Range, Register, pieces_span};
 mod clip_time;
 mod take_peaks;
 pub(crate) use clip_time::{ClipTime, EPS, Moved};
@@ -89,7 +91,7 @@ mod cut;
 mod ripple;
 pub(crate) use ripple::{RippleMode, Timeline};
 mod paste;
-pub(crate) use paste::{LastPaste, PasteMove, PastePlace, Pasted, clip_shown, clip_under, pieces_span};
+pub(crate) use paste::{LastPaste, PasteMove, PastePlace, Pasted, clip_shown, clip_under};
 mod restore;
 mod words;
 pub(crate) use words::{Notice, amount, general_number, say_pieces, taken};
@@ -105,6 +107,8 @@ pub mod folder;
 pub mod project_files;
 mod undo_file;
 mod safety_copies;
+mod pack;
+pub(crate) use pack::PackPlan;
 pub(crate) use safety_copies::BackupQueued;
 pub(crate) use undo_file::UndoFileOpen;
 mod keep;
@@ -316,6 +320,8 @@ pub(crate) struct Session {
     freezes: freezing::Freezes,
     /// The jobs of normalize and glue: session/clip_jobs.rs.
     clip_jobs: clip_jobs::ClipJobs,
+    /// The portable copy being written: session/pack.rs.
+    packs: pack::Packs,
     /// Plugins being made apart from the main loop: see `session/loading.rs`.
     loads: loading::Loads,
     /// The requests to plugins whose new state the session reads back
@@ -376,6 +382,7 @@ impl Session {
             spans: Default::default(),
             freezes: Default::default(),
             clip_jobs: Default::default(),
+            packs: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),
             watch: Default::default(),

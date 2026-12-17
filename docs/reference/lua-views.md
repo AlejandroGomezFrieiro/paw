@@ -599,6 +599,20 @@ A note editor can reuse the parts of the piano roll, each a module:
 | `paw.editor.noteline` | the note line: the fields of the note at the cursor, and the field that has the cursor |
 | `paw.editor.takes` | the takes and the comp of a clip, and the takes lane |
 
+### Kinds of lane
+
+`paw.editor.lanes.define(kind)` adds a kind of lane, or defines it again. A kind draws its lane in one of two ways:
+
+| Field | What it does |
+| --- | --- |
+| `draw(ctx)` | writes the cells of the lane on `ctx.buf` itself, and gives the text at the right of its first row. A window with such a lane draws the whole frame when the cursor moves. |
+| `along(ctx)` | describes what the lane shows along its time, which a move of the cursor does not change: `marks` (each with `beat`, `text`, `style`, and `note` and `index` to light it) and `levels` (`columns`, a height from 0 to 1 in each column, or less than 0 for none, and `style`). paw asks it for each whole frame. |
+| `here(ctx)` | describes what the lane shows of the cursor: `text` at the right of the first row, `line` (texts at a column `x` of the first row), `lit` (the mark of a `note` and `index` to light, in `style`) and `cell` (one cell at `x` and `row`). paw asks it for each whole frame and for each move of the cursor. |
+
+A kind with `along` or `here` needs no `draw`. The kernel draws its lane, and a move of the cursor asks only `here` again, so the frame of the move stays small. The phoneme row, the note line and the lane of a parameter are such kinds. The `ctx` of a lane has `under_note`, the note at the cursor, with `under_place` and `under_portion`, so that `here` finds the note without a read of all the notes of the clip.
+
+`view.pitch_line(name, fn)` on the piano roll adds a line of pitch over the grid, such as the pitch that a singer sang. `fn(clip, from, to)` gives `{ points = { { beat, pitch }, ... }, style = group }` for the beats that show, or nil. The kernel draws the line over the notes and under the cursor.
+
 ## Layers of the piano roll
 
 A module draws over the grid of a note editor in a layer, with `paw.editor.layer(name, order, paint)`, and the layers have a fixed order from back to front, as the table shows. The piano roll and every other note editor that calls `paw.editor.paint_layers(p)` draw them.

@@ -2,9 +2,11 @@
 
 local type types = require("paw.types")
 local type objects = require("paw.objects")
+local type pack = require("paw.pack")
 local type ClipRef = integer | objects.Clip
 local record M
   type ClipRef = ClipRef
+  pack: pack
   missing: function(): {string}
   list: function(): {types.MediaFile}
   relink: function(from: string, to: string, anyway?: boolean): types.MediaFound

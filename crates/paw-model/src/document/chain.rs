@@ -26,7 +26,8 @@ use crate::model::{DeviceInst, Project};
 
 /// Where a node goes, as Lua gives it: `{ before = id }`, `{ after = id }`
 /// or `{ branch = id, index = n }` (from 0 here; past the end for the end).
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ChainPlace")]
 pub struct Place {
     pub before: Option<NodeId>,
     pub after: Option<NodeId>,
@@ -48,13 +49,15 @@ impl TryFrom<&Place> for edit::Place {
 }
 
 /// What a wrap makes, besides its kind.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ChainWrapOptions")]
 pub struct WrapOpts {
     /// How many branches; the kind's first count when not given.
     pub branches: Option<usize>,
     pub name: Option<String>,
     /// Values of the kind, over its first values.
     #[serde(default)]
+    #[schemars(extend("x-teal" = "Meta"))]
     pub values: Map<String, Value>,
 }
 

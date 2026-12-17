@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use paw_engine::backend::{BackendChoice, BackendOptions, TestInput, TestSignal};
 use mlua::{Lua, Table, Value as LuaValue};
+use schemars::SchemaGenerator;
 use serde::Deserialize;
 
 use crate::model::Id;
@@ -12,8 +13,10 @@ use crate::session::{FilterRule, RenderOpts};
 
 use super::{LuaResult, Shared, from_lua, options, to_lua};
 
-#[derive(Default, Deserialize)]
+/// What `paw.api.engine_restart` takes.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "EngineOptions")]
 struct EngineOpts {
     backend: Option<String>,
     sample_rate: Option<u32>,
@@ -31,15 +34,19 @@ struct EngineOpts {
     midi: Option<bool>,
 }
 
-#[derive(Default, Deserialize)]
+/// How `paw.api.audio_watch` watches the device: `period` in milliseconds.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "AudioWatchOptions")]
 struct AudioWatchOpts {
     auto: Option<bool>,
     period: Option<f64>,
 }
 
-#[derive(Default, Deserialize)]
+/// The test device of the null backend (`paw.api.audio_test_device`).
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "TestDeviceOptions")]
 struct TestDeviceOpts {
     present: Option<bool>,
     fail_after: Option<u64>,
@@ -47,8 +54,9 @@ struct TestDeviceOpts {
 }
 
 /// Which devices to change to: `{ output = "UR22", input = "UR22", buffer = 128 }`.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "AudioUseOptions")]
 struct AudioUseOpts {
     output: Option<String>,
     input: Option<String>,
@@ -61,8 +69,9 @@ struct AudioUseOpts {
 
 /// What the null backend gives as input: a sine, `{ frequency = 440, level = -12, channels = 2 }`, or
 /// its own output one block later, `{ loopback = true, channels = 2 }`.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "TestInput")]
 struct TestInputOpts {
     frequency: f64,
     /// Peak level in dB.
@@ -92,6 +101,19 @@ impl From<TestInputOpts> for TestInput {
         };
         Self { signal, channels: opts.channels }
     }
+}
+
+/// The records that the doc lines of this area name (`types.EngineInfo`).
+pub(super) fn named_types(generator: &mut SchemaGenerator) {
+    generator.subschema_for::<crate::session::EngineView<'static>>();
+    generator.subschema_for::<EngineOpts>();
+    generator.subschema_for::<AudioWatchOpts>();
+    generator.subschema_for::<TestDeviceOpts>();
+    generator.subschema_for::<AudioUseOpts>();
+    generator.subschema_for::<FilterRule>();
+    generator.subschema_for::<RenderOpts>();
+    generator.subschema_for::<crate::session::render::RenderFormat>();
+    generator.subschema_for::<crate::session::AudioDevices<'static>>();
 }
 
 #[expect(clippy::too_many_lines, reason = "one registration for each Lua function of the table, in a list")]
@@ -277,7 +299,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// What a render can write: `{ { name = "WAV", extensions = { "wav" } } }`.
         /// @return {types.RenderFormat}
         fn render_formats(lua, _sh, ffmpeg => Option<String>) {
-            to_lua(lua, &crate::session::render::formats_json(ffmpeg.as_deref()))
+            to_lua(lua, &crate::session::render::formats(ffmpeg.as_deref()))
         }
         /// Nothing when a render can write `path`, or why not.
         /// @return string

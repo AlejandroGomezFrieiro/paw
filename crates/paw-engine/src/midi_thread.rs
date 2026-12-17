@@ -123,7 +123,7 @@ impl<S: Send + 'static> ClientThread<S> {
     /// the client keeps of the ports, and `wake` wakes it.
     pub(crate) fn spawn<C: Client<Setting = S>>(
         name: &str,
-        mut client: C,
+        client: C,
         ports: Arc<Mutex<Vec<PortInfo>>>,
         wake: Arc<Wake>,
     ) -> Result<Self> {
@@ -131,7 +131,7 @@ impl<S: Send + 'static> ClientThread<S> {
         let woken = wake.clone();
         let thread = std::thread::Builder::new()
             .name(name.into())
-            .spawn(move || run(&mut client, &rx, &woken))?;
+            .spawn(move || run(Worker { commands: rx, client }, &woken))?;
         Ok(Self { ports, commands, wake, thread: Some(thread) })
     }
 
@@ -164,19 +164,27 @@ impl<S> Drop for ClientThread<S> {
     }
 }
 
-fn run<C: Client>(client: &mut C, commands: &Receiver<Command<C::Setting>>, wake: &Wake) {
+/// What the thread owns. The fields drop in this order, also when the
+/// client panics: the receiver goes first, so a send that fails after the
+/// client is gone is certain to fail.
+struct Worker<C: Client> {
+    commands: Receiver<Command<C::Setting>>,
+    client: C,
+}
+
+fn run<C: Client>(mut worker: Worker<C>, wake: &Wake) {
     let mut events = true;
     loop {
-        for command in commands.try_iter() {
+        for command in worker.commands.try_iter() {
             match command {
-                Command::Open(name) => client.open_own(name),
-                Command::Close(name) => client.close_own(&name),
-                Command::Set(setting) => client.set(setting),
-                Command::Stop => return client.stop(),
+                Command::Open(name) => worker.client.open_own(name),
+                Command::Close(name) => worker.client.close_own(&name),
+                Command::Set(setting) => worker.client.set(setting),
+                Command::Stop => return worker.client.stop(),
             }
         }
-        client.serve(events);
-        events = wake.sleep(client.descriptors(), || client.ready());
+        worker.client.serve(events);
+        events = wake.sleep(worker.client.descriptors(), || worker.client.ready());
     }
 }
 

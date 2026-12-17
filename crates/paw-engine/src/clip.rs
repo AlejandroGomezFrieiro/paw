@@ -245,6 +245,10 @@ pub struct AudioRegion {
     /// Beats over which the region comes in and goes out.
     pub fade_in: f64,
     pub fade_out: f64,
+    /// The shape of each fade, from -1 to 1: a fade `x` of the way from
+    /// the edge of the region has the gain `x` to the power `2^curve`.
+    pub fade_in_curve: f64,
+    pub fade_out_curve: f64,
     /// The region starts, or ends, in the middle of its source, where a
     /// very short fade keeps the cut from clicking.
     pub declick_in: bool,

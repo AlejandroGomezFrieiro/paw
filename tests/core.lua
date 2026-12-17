@@ -89,9 +89,9 @@ test("audio clips fade in and out, and a cut edge does not click", function()
   eq(clip.fade_in .. "/" .. clip.fade_out, "1/2", "fades read back")
   s = samples(render({ tail = 0, bits = 16 }))
   near(s[1], 0, 0.001, "a fade in starts from silence")
-  near(s[12001], 0.5 * math.sin(math.pi / 4), 0.002, "halfway it is at half power")
+  near(s[12001], 0.25, 0.002, "halfway it is at half level: a fade is a straight line by default")
   near(s[30000], 0.5, 0.001, "then full level")
-  near(s[72001], 0.5 * math.sin(math.pi / 4), 0.002, "halfway through the fade out")
+  near(s[72001], 0.25, 0.002, "halfway through the fade out")
   near(s[95990], 0, 0.002, "and silence at the end")
   T.fails(function() clip.fade_in = -1 end, "fade", "a negative fade")
   local midi = t:add_clip({ start = 8, length = 4 })
@@ -132,7 +132,12 @@ test("audio clips fade in and out, and a cut edge does not click", function()
   a, b = t:clips()[1], t:clips()[2]
   eq(a.length .. " " .. a.fade_out .. " " .. b.fade_in, "3 1 1", "a crossfade runs the first clip on under the second")
   s = samples(render({ tail = 0, bits = 16 }))
-  near(s[60001], 0.5 * 2 * math.sin(math.pi / 4), 0.003, "both are at half power in the middle of it")
+  near(
+    s[60001],
+    0.5 * 2 * math.sqrt(0.5),
+    0.003,
+    "in the middle each side has the gain √0.5: the squares of the gains sum to 1, so the power stays"
+  )
   near(s[40000], 0.5, 0.001, "and alone before it")
 end)
 

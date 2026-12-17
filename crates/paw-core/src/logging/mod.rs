@@ -56,7 +56,8 @@ pub struct Options {
 }
 
 /// The files of the log, for `:log`. Each is `None` in a run with no file.
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LogFiles")]
 pub struct Files {
     /// `paw.log` (or `paw.k.log` in slot `k`): this run.
     pub current: Option<PathBuf>,

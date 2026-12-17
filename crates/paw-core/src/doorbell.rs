@@ -55,6 +55,8 @@ bitflags::bitflags! {
         const UNDO_FILE = 1 << 12;
         /// A safety copy is written, or could not be.
         const SAFETY_COPIES = 1 << 13;
+        /// A pack of the project ended.
+        const PACKS = 1 << 14;
     }
 }
 
@@ -72,7 +74,8 @@ impl Woken {
         .union(Self::RENDER)
         .union(Self::PREVIEW)
         .union(Self::CLIP_JOBS)
-        .union(Self::SAFETY_COPIES);
+        .union(Self::SAFETY_COPIES)
+        .union(Self::PACKS);
 }
 
 /// What a bell does to wake the loop.

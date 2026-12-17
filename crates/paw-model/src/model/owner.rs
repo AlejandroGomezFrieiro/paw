@@ -20,8 +20,9 @@ use super::racks::RackDef;
 use super::{Project, Part};
 
 /// A handle of an owner of a chain, as the API gives it (`{ part = 3 }`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ChainOwner")]
 pub enum OwnerRef {
     Part(PartId),
 }

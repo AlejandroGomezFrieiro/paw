@@ -18,7 +18,7 @@ local type Field = note_data.Field
 --- the producer that sings the clip (`paw.editor.controls`: values,
 --- records, phonemes), then its own pitch bend. The
 --- lane keeps the field that has the cursor (`lane.field`), so each
---- window has its own. An editor draws the line with `draw` and gives
+--- window has its own. An editor describes the line with `here` and gives
 --- the keys of the lane that change the field.
 local record M
   --- What the line says when no note is at the cursor.
@@ -64,25 +64,16 @@ function M.step(lane: Lane, by: integer, clip: objects.Clip): Field
   return fields[lane.field]
 end
 
---- The note at the cursor, in the beats of its clip, and its clip.
-local function note_of(ctx: Context): types.Note, objects.Clip
-  local portion = ctx.under_portion
-  if not (portion and ctx.under_place) then
-    return nil
+--- The note line at the cursor: each field of the note at the cursor
+--- that has a value, the field with the cursor lit while the lane has the
+--- keys, then the note's own pitch bend.
+function M.here(ctx: Context): types.RollLaneHere
+  local note, portion = ctx.under_note, ctx.under_portion
+  if not (note and portion) then
+    return {line = {{x = 0, text = util.fit(M.NO_NOTE, ctx.width), style = "Faint"}}}
   end
-  local note = portion.clip:notes()[ctx.under_place]
-  return note, note and portion.clip
-end
-
---- Draw the note line: each field of the note at the cursor that has a
---- value, the field with the cursor lit while the lane has the keys, then
---- the note's own pitch bend.
-function M.draw(ctx: Context): string
-  local note, clip = note_of(ctx)
-  if not note then
-    ctx.buf:text(0, 0, util.fit(M.NO_NOTE, ctx.width), "Faint")
-    return nil
-  end
+  local clip = portion.clip
+  local line: {types.RollLaneSpan} = {}
   local x = 1
   local fields = M.fields(clip)
   local chosen = M.index(ctx.lane, fields)
@@ -90,19 +81,19 @@ function M.draw(ctx: Context): string
     local text = f.text(note, clip)
     if text ~= "" or (ctx.focused and i == chosen) then
       if x > 1 then
-        ctx.buf:text(x, 0, "·", "Faint")
+        line[#line + 1] = {x = x, text = "·", style = "Faint"}
         x = x + 2
       end
       local shown = text ~= "" and text or f.key .. "?"
-      ctx.buf:text(x, 0, shown, ctx.focused and i == chosen and "RollCursor" or ctx.hue.fg)
+      line[#line + 1] = {x = x, text = shown, style = ctx.focused and i == chosen and "RollCursor" or ctx.hue.fg}
       x = x + api.str_width(shown) + 1
     end
   end
   local bend = note_data.bend_text(clip_moves.own_bends(clip_moves.of(clip), note))
   if bend and x < ctx.width then
-    ctx.buf:text(x, 0, util.fit("· pitch bend " .. bend, ctx.width - x), "Faint")
+    line[#line + 1] = {x = x, text = util.fit("· pitch bend " .. bend, ctx.width - x), style = "Faint"}
   end
-  return nil
+  return {line = line}
 end
 
 --- What `K` says in the note line `lane`: each field of `note` of `clip`,

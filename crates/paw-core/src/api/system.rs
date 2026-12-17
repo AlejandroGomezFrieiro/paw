@@ -5,6 +5,8 @@ use std::path::Path;
 use std::rc::Rc;
 
 use mlua::{Lua, Table, Value as LuaValue};
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::dir_listing::{Detail, list_dir};
@@ -38,6 +40,60 @@ fn build_features() -> Vec<&'static str> {
         features.push("native");
     }
     features
+}
+
+/// The space of a disk, in bytes (`fs_space`). `free` is what a program
+/// that is not root can use.
+#[derive(Serialize, JsonSchema)]
+struct DiskSpace {
+    free: f64,
+    total: f64,
+}
+
+/// What a build of paw has (`build`): its Lua and the features that the
+/// `needs` of a manifest names.
+#[derive(Serialize, JsonSchema)]
+struct Build {
+    vm: &'static str,
+    features: Vec<&'static str>,
+}
+
+/// `paw.api.env()`: where paw keeps its files, and how it runs.
+#[derive(Serialize, JsonSchema)]
+struct Env<'a> {
+    config_dir: String,
+    runtime_dir: Option<String>,
+    clean: bool,
+    scripted: bool,
+    /// paw draws in the terminal that started it, for a person who works
+    /// there: false for a script (`-l`) and for `--headless` (the window,
+    /// `--keys`).
+    terminal: bool,
+    /// paw's folder in the data directory (`$XDG_DATA_HOME/paw`).
+    data_dir: String,
+    /// paw's folder in the state directory (`$XDG_STATE_HOME/paw`).
+    state_dir: String,
+    /// paw's folder in the cache directory (`$XDG_CACHE_HOME/paw`): files
+    /// that paw can make again.
+    cache_dir: String,
+    pid: u32,
+    /// What tells the safety copies of this session from those of every
+    /// other session: the process id and 64 random bits.
+    session: &'static str,
+    /// When this process started, in clock ticks after the boot.
+    started: Option<u64>,
+    argv: &'a [String],
+    /// A hash of the Teal declarations and modules of the runtime: it
+    /// changes when the types that an extension in Teal sees change.
+    teal_types: &'static str,
+}
+
+/// The records that the doc lines of this area name (`types.Env`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<DiskSpace>();
+    generator.subschema_for::<Build>();
+    generator.subschema_for::<Env<'static>>();
+    generator.subschema_for::<crate::dir_listing::ListedEntry>();
 }
 
 /// A folder as the Lua side sees it.
@@ -82,10 +138,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         fn fs_space(lua, _sh, path => String) {
             let st = rustix::fs::statvfs(path.as_str())
                 .map_err(|e| mlua::Error::runtime(format!("{path}: {}", std::io::Error::from(e))))?;
-            let t = lua.create_table()?;
-            t.set("free", st.f_bavail as f64 * st.f_frsize as f64)?;
-            t.set("total", st.f_blocks as f64 * st.f_frsize as f64)?;
-            Ok(t)
+            let free = st.f_bavail as f64 * st.f_frsize as f64;
+            let total = st.f_blocks as f64 * st.f_frsize as f64;
+            to_lua(lua, &DiskSpace { free, total })
         }
         /// The path of a new empty file in the temporary folder: `$TMPDIR`, or
         /// `/tmp` when it is not set. It is made with an exclusive create, so
@@ -130,33 +185,27 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// and `"native"` (parts that Nix builds, such as plugins).
         /// @return types.Build
         fn build(lua, _sh, () => ()) {
-            let t = lua.create_table()?;
-            t.set("vm", BUILD_VM)?;
-            t.set("features", build_features())?;
-            Ok(t)
+            to_lua(lua, &Build { vm: BUILD_VM, features: build_features() })
         }
         /// @return types.Env
         fn env(lua, sh, () => ()) {
-            let env = lua.create_table()?;
-            env.set("config_dir", sh.env.config_dir.to_string_lossy().into_owned())?;
-            env.set("runtime_dir", sh.env.runtime_dir.as_ref().map(|p| p.to_string_lossy().into_owned()))?;
-            env.set("clean", sh.env.clean)?;
-            env.set("scripted", sh.env.scripted)?;
-            env.set("terminal", sh.env.terminal)?;
-            // Where the program keeps what is the user's but not configuration:
-            // recordings and the like, and what it needs between runs.
             let dirs = sh.session.borrow().places.dirs.clone();
-            env.set("data_dir", lua_path(&dirs.paw_data()))?;
-            env.set("state_dir", lua_path(&dirs.paw_state()))?;
-            env.set("cache_dir", lua_path(&dirs.paw_cache()))?;
-            env.set("pid", std::process::id())?;
-            env.set("session", crate::session::session_token())?;
-            env.set("started", crate::session::process_started(std::process::id()))?;
-            env.set("argv", sh.env.argv.clone())?;
-            // A hash of the Teal declarations and modules of the runtime: it
-            // changes when the types that an extension in Teal sees change.
-            env.set("teal_types", crate::kernel::teal_types())?;
-            Ok(env)
+            let env = Env {
+                config_dir: lua_path(&sh.env.config_dir),
+                runtime_dir: sh.env.runtime_dir.as_deref().map(lua_path),
+                clean: sh.env.clean,
+                scripted: sh.env.scripted,
+                terminal: sh.env.terminal,
+                data_dir: lua_path(&dirs.paw_data()),
+                state_dir: lua_path(&dirs.paw_state()),
+                cache_dir: lua_path(&dirs.paw_cache()),
+                pid: std::process::id(),
+                session: crate::session::session_token(),
+                started: crate::session::process_started(std::process::id()),
+                argv: &sh.env.argv,
+                teal_types: crate::kernel::teal_types(),
+            };
+            to_lua(lua, &env)
         }
         /// The text of a file of the runtime that is built into the program,
         /// by its path under `runtime`: a module (`lua/paw/util.tl`) or a
@@ -192,15 +241,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// @return {types.DirEntry}
         fn read_dir(lua, _sh, (path, prefix, metadata) => (String, Option<String>, Option<bool>)) {
             let detail = Detail::from_metadata_flag(metadata);
-            let list = lua.create_table()?;
-            for listed in list_dir(&path, &prefix.unwrap_or_default(), detail) {
-                let entry = lua.create_table()?;
-                entry.set("name", listed.name)?;
-                entry.set("is_dir", listed.is_dir)?;
-                entry.set("mtime", listed.mtime)?;
-                list.push(entry)?;
-            }
-            Ok(list)
+            to_lua(lua, &list_dir(&path, &prefix.unwrap_or_default(), detail))
         }
     }
     Ok(())

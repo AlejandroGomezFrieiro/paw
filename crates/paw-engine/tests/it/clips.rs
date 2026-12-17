@@ -215,6 +215,8 @@ fn plain_region(data: std::sync::Arc<paw_engine::AudioData>, beats: f64) -> paw_
         gain: 1.0,
         fade_in: 0.0,
         fade_out: 0.0,
+        fade_in_curve: 0.0,
+        fade_out_curve: 0.0,
         declick_in: false,
         declick_out: false,
         hold: Default::default(),
@@ -324,3 +326,37 @@ fn a_reversed_region_plays_its_stretch_of_the_source_from_the_end() {
     assert!(making.reversed().is_err());
 }
 
+
+/// A fade of curve `c` has the gain `x^(2^c)` at `x` of its way from the
+/// edge of the region, on each end: a straight line at 0, slow at the edge
+/// at 1, fast at the edge at -1. The fade out has the opposite curve of the
+/// fade in, so that a swap of the two ends fails. The region is one beat at
+/// 120 BPM, 24 000 frames, and each fade is half of it.
+#[test]
+fn a_fade_has_the_gain_of_its_curve() {
+    use std::sync::Arc;
+    let ones = vec![1.0f32; SR as usize];
+    let data = Arc::new(paw_engine::AudioData { sample_rate: SR as u32, channels: [ones.clone().into(), ones.into()] });
+    let rows: [(f64, [f32; 3]); 3] = [
+        (1.0, [0.0625, 0.25, 0.5625]),
+        (0.0, [0.25, 0.5, 0.75]),
+        (-1.0, [0.5, std::f32::consts::FRAC_1_SQRT_2, 0.866_025_4]),
+    ];
+    let gains_of = |curve: f64| rows.iter().find(|(c, _)| *c == curve).map(|(_, g)| *g).expect("a row of the curve");
+    for (curve, gains) in rows {
+        let region = paw_engine::AudioRegion {
+            fade_in: 0.5,
+            fade_out: 0.5,
+            fade_in_curve: curve,
+            fade_out_curve: -curve,
+            ..plain_region(data.clone(), 1.0)
+        };
+        let (mut engine, _handle) = region_engine(region);
+        let out = run(&mut engine, 100);
+        for ((frames, want_in), want_out) in [3000, 6000, 9000].into_iter().zip(gains).zip(gains_of(-curve)) {
+            let (rising, falling) = (out[frames], out[24_000 - frames]);
+            assert!((rising - want_in).abs() < 1e-6, "curve {curve}, fade in at frame {frames}: {rising}, not {want_in}");
+            assert!((falling - want_out).abs() < 1e-6, "curve {}, fade out {frames} frames before the end: {falling}, not {want_out}", -curve);
+        }
+    }
+}

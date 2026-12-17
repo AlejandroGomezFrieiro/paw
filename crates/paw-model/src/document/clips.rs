@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::Document;
-use super::values::{Change as _, check_controls, check_fade, finite, patch, sorted};
+use super::values::{Change as _, check_controls, check_fade, check_fade_curve, finite, patch, sorted};
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
     Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MediaRef, NestPlay, Note, Notes,
@@ -67,10 +67,18 @@ impl TryFrom<String> for ClipKind {
     }
 }
 
-#[derive(Default, Deserialize)]
+/// What `paw.api.clip_add` takes: `kind` follows from `file` when left
+/// out, and `cue` keeps the clip off the timeline. A subproject's clip
+/// (`kind = "nest"`, or `nest` given) places the subproject `nest` and
+/// plays its mix, or one part with `play = { part = id }`. `offset` is then
+/// the beat of the subproject where it starts. `lane` puts the clip on the
+/// playing take of that lane of the part, which must hold clips of its kind.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "ClipOptions")]
 pub struct ClipOpts {
     /// Inferred from `file` when absent.
+    #[schemars(with = "Option<String>", extend("x-teal" = "ClipKind"))]
     pub kind: Option<ClipKind>,
     pub name: Option<String>,
     pub start: f64,
@@ -82,8 +90,12 @@ pub struct ClipOpts {
     /// Beats an audio clip fades in and out over.
     pub fade_in: f64,
     pub fade_out: f64,
+    /// The shape of each fade, from -1 to 1.
+    pub fade_in_curve: f64,
+    pub fade_out_curve: f64,
     /// Controller moves of a MIDI clip.
     pub controls: Vec<Control>,
+    #[schemars(extend("x-teal" = "Meta"))]
     pub meta: Map<String, Value>,
     /// How it plays, as the clip's fields of these names have it: an
     /// audio clip's timebase, stretch and pitch, and looping.
@@ -92,6 +104,7 @@ pub struct ClipOpts {
     pub pitch: f64,
     pub stretch_mode: StretchMode,
     pub source_tempo: Option<f64>,
+    #[schemars(with = "Vec<WarpView>")]
     pub warp: Vec<WarpMarker>,
     pub formants: bool,
     #[serde(rename = "loop")]
@@ -122,29 +135,19 @@ pub struct ClipOpts {
     pub play: Option<crate::model::NestPlay>,
     /// The other takes of a clip that paw makes (a recording round a loop).
     #[serde(skip)]
+    #[schemars(skip)]
     pub takes: Option<crate::model::takes::ClipTakes>,
     /// The sound that a recording lost, which paw marks (`Clip::lost`).
     #[serde(skip)]
     pub lost: Vec<crate::model::LostSound>,
 }
 
-/// The schema of the options names the Teal record `types.ClipOptions`,
-/// which runtime/lua/paw/types.tl writes by hand.
-impl schemars::JsonSchema for ClipOpts {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "ClipOptions".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "x-teal": "ClipOptions" })
-    }
-}
-
 /// What [`Document::clip_set_custom`] gives a custom clip: what its kind
 /// compiled, replacing data, media, sound and signals together, so that it
 /// is one edit. `version`, `timeline` and `offset` stay as they are when
 /// absent.
-#[derive(Default, Deserialize)]
+/// What `paw.api.clip_set_custom` takes.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CustomSet {
     pub data: Option<KindData>,
@@ -156,17 +159,6 @@ pub struct CustomSet {
     pub signals: Vec<Signal>,
 }
 
-/// The schema names the Teal record `types.CustomSet`, which
-/// runtime/lua/paw/types.tl writes by hand.
-impl schemars::JsonSchema for CustomSet {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "CustomSet".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "x-teal": "CustomSet" })
-    }
-}
 
 impl Document {
     /// Add a clip to `part` and give its id. `source` is the clip file
@@ -469,6 +461,8 @@ impl Document {
                 (ClipChange::Gain(new), ClipContent::Audio { gain, .. }) => *gain = new.clamp(-120.0, 24.0),
                 (ClipChange::FadeIn(beats), ClipContent::Audio { .. }) => c.fade_in = check_fade(beats)?,
                 (ClipChange::FadeOut(beats), ClipContent::Audio { .. }) => c.fade_out = check_fade(beats)?,
+                (ClipChange::FadeInCurve(curve), ClipContent::Audio { .. }) => c.fade_in_curve = check_fade_curve(curve)?,
+                (ClipChange::FadeOutCurve(curve), ClipContent::Audio { .. }) => c.fade_out_curve = check_fade_curve(curve)?,
                 (ClipChange::Modifiers(stack), ClipContent::Midi { .. }) => c.stack = stack,
                 (ClipChange::Comp(comp), ClipContent::Midi { .. }) => c.comp = comp,
                 _ => bail!("{} clips have no settable field `{key}`", c.content.kind()),
@@ -482,23 +476,12 @@ impl Document {
     /// its folder. Returns how many. `is_file` says whether a clip's file
     /// is there: a clip whose file is not is left as it is.
     pub fn clip_collect(&mut self, is_file: impl Fn(&Path) -> bool) -> usize {
-        let ids: Vec<Id> = self
-            .project
-            .all_parts()
-            .flat_map(|t| t.clips.iter().chain(&t.cues))
-            .filter(|c| c.source.as_ref().is_some_and(|s| is_file(s)))
-            .map(|c| c.id)
-            .collect();
-        for id in &ids {
-            if let Some(clip) = self.project.clip_mut(*id) {
-                clip.origin = clip.source.take();
-            }
-        }
-        if !ids.is_empty() {
+        let count = self.project.collect_clips(is_file);
+        if count > 0 {
             self.undo.touched = true;
             self.dirty = true;
         }
-        ids.len()
+        count
     }
 
     /// Copy a clip, from the timeline or from the cues, into a part's cues,
@@ -542,6 +525,8 @@ fn check_clip_opts(kind: ClipKind, opts: &ClipOpts, length: f64) -> Result<()> {
     check_clip_beat("the end of the clip", length)?;
     check_fade(opts.fade_in)?;
     check_fade(opts.fade_out)?;
+    check_fade_curve(opts.fade_in_curve)?;
+    check_fade_curve(opts.fade_out_curve)?;
     if kind == ClipKind::Midi && (opts.fade_in > 0.0 || opts.fade_out > 0.0) {
         bail!("only audio clips fade");
     }
@@ -598,6 +583,8 @@ fn build_clip(
         length,
         fade_in: opts.fade_in,
         fade_out: opts.fade_out,
+        fade_in_curve: opts.fade_in_curve,
+        fade_out_curve: opts.fade_out_curve,
         meta: opts.meta,
         source,
         stack: opts.modifiers,
@@ -632,6 +619,12 @@ patch! {
         "fade_in" fade_in: f64 => FadeIn value,
         /// Beats an audio clip fades out over.
         "fade_out" fade_out: f64 => FadeOut value,
+        /// The shape of the fade in of an audio clip, from -1 (fast at the
+        /// start) to 1 (slow at the start); 0 is a straight line.
+        "fade_in_curve" fade_in_curve: f64 => FadeInCurve value,
+        /// The shape of the fade out of an audio clip, from -1 (fast at the
+        /// end) to 1 (slow at the end); 0 is a straight line.
+        "fade_out_curve" fade_out_curve: f64 => FadeOutCurve value,
         /// The sound file of an audio clip: another take of it.
         #[schemars(with = "Option<String>")]
         "file" file: PathBuf => File value,
@@ -737,6 +730,8 @@ impl ClipChange {
             Self::Gain(gain) => audio.is_some_and(|(.., held)| held == *gain),
             Self::FadeIn(beats) => audio.is_some() && clip.fade_in == *beats,
             Self::FadeOut(beats) => audio.is_some() && clip.fade_out == *beats,
+            Self::FadeInCurve(curve) => audio.is_some() && clip.fade_in_curve == *curve,
+            Self::FadeOutCurve(curve) => audio.is_some() && clip.fade_out_curve == *curve,
             Self::Loop(on) => clip.looped == *on,
             Self::LoopLength(beats) => clip.loop_length == *beats,
             Self::LoopStart(beats) => clip.loop_start == beats.unwrap_or(0.0),

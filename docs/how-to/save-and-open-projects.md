@@ -76,3 +76,28 @@ To keep a backup on a different disk, copy the whole folder of the song,
 which holds the project files and its `media` folder. If the project uses
 sound files from other folders, type `:media.collect` first, and paw
 copies those files into `media`.
+
+## Send a project to another computer
+
+To give a project to another person, or to take it to another computer,
+type `:pack` and a new folder, for example `:pack ~/out/song`. Type
+`:pack` alone to choose the folder in a picker. Then follow these steps:
+
+1. Read the list that paw shows. It names each part, chain of devices,
+   MIDI clip, subproject and sound file that the project reads from other
+   folders, the files that are missing, the size of the copy, and the
+   plugins that the other computer needs.
+2. Press `Enter` on the first line to write the copy, or press `Esc` to
+   write nothing.
+3. While paw writes, the status line shows how far it is. Press `Esc` to
+   stop it.
+
+The copy holds the project as it is now, with the changes that you didn't
+save, and paw opens the copy again to check it before the copy takes the
+name of the folder. The song that you have open, its undo history and its
+folder don't change. paw never copies a plugin. If a file is missing, paw
+says so, and the copy isn't complete.
+
+When you save a project that reads files from other folders, paw tells
+you how many there are, and it says it again only when that number
+changes.

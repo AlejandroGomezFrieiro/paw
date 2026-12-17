@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 
+use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
-use crate::session::{BackupQueued, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
+use crate::session::{BackupQueued, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
@@ -217,6 +218,38 @@ functions! {
     /// Make every clip that refers to a MIDI clip file outside the
     /// project the project's own. Returns how many.
     fn clip_collect(_, sh) -> usize { Ok(sh.session.borrow_mut().clip_collect()) }
+    /// What a portable copy of the project (`project_pack`) copies and
+    /// what it cannot: the parts, chains, MIDI clip files and subprojects
+    /// that it reads from outside its folder, the sound files and their
+    /// bytes, the files that are missing, and the plugins it names. With
+    /// `dir`, also the bytes free where the copy goes. Nothing changes.
+    fn project_pack_plan(_, sh, dir: Option<String>) -> PackPlan {
+        Ok(sh.session.borrow_mut().project_pack_plan(dir.as_deref().map(Path::new)))
+    }
+    /// Start to write a portable copy of the project, with the edits that
+    /// are not saved, into the new folder `dir`, in the background. The
+    /// copy holds its own parts, chains, MIDI clips, subprojects and sound
+    /// files. It is checked before it takes the name `dir`. The project,
+    /// its undo history and its folder do not change. The event
+    /// `project.packed` tells the end. Returns the plan, as
+    /// `project_pack_plan` gives it. Refuses a folder that is there, a
+    /// pack that runs, and a disk with less room than the copy needs.
+    fn project_pack(_, sh, dir: String) -> PackPlan {
+        sh.session.borrow_mut().project_pack(Path::new(&dir)).lua()
+    }
+    /// How far the pack that runs is, or nil.
+    fn project_pack_status(_, sh) -> Option<PackProgress> {
+        Ok(sh.session.borrow().project_pack_status())
+    }
+    /// How the last pack ended, or nil.
+    fn project_pack_last(_, sh) -> Option<PackEnded> {
+        Ok(sh.session.borrow().project_pack_last())
+    }
+    /// Stop the pack that runs: nothing goes to its folder. Returns false
+    /// when no pack runs.
+    fn project_pack_cancel(_, sh) -> bool {
+        Ok(sh.session.borrow_mut().project_pack_cancel())
+    }
     /// Make every part read from a folder outside the project, and every
     /// chain of devices read from a file outside it, the project's own.
     /// Returns how many parts and how many chains.

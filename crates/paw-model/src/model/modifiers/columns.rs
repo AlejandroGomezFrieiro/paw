@@ -12,7 +12,8 @@ use crate::model::{Note, Velocity};
 /// The notes as one array for each value, all of one length. Each note
 /// that comes back names the note that it comes from, so it keeps the
 /// other fields of that note (its id, `meta`, lyric and attribute).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ModifierColumns")]
 pub struct Columns {
     pub start: Vec<f64>,
     pub length: Vec<f64>,
@@ -126,7 +127,8 @@ pub fn run(which: BuiltinKind, params: &Value, columns: &Columns) -> Result<Colu
 /// The starts and lengths of notes for `paw.notes.quantize`, with the
 /// offset of each note on the grid (the start of its clip) when the notes
 /// are of more than one clip.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "PlacedColumns")]
 pub struct Placed {
     pub start: Vec<f64>,
     pub length: Vec<f64>,

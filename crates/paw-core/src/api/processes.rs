@@ -10,6 +10,12 @@ use crate::session::Delivery;
 
 use super::{LuaResult, Shared, from_lua, options, to_lua};
 
+/// The records that the doc lines of this area name (`types.ProcStatus`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<crate::io::SpawnOpts>();
+    generator.subschema_for::<crate::io::ProcStatus>();
+}
+
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
         // --- helper processes and sockets ---

@@ -13,7 +13,8 @@ pub(crate) fn name_starts_with(name: &std::ffi::OsStr, prefix: &str) -> bool {
 /// One entry of a folder as `read_dir` gives it. `mtime` is the time of
 /// the last write in seconds since 1970, and is `None` when the caller
 /// asked for no metadata.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "DirEntry")]
 pub(crate) struct ListedEntry {
     pub(crate) name: String,
     pub(crate) is_dir: bool,

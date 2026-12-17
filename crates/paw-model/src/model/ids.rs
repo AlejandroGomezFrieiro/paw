@@ -151,6 +151,21 @@ impl<D> fmt::Display for DefId<D> {
     }
 }
 
+/// The id is a number in the files and in Lua.
+impl<D> schemars::JsonSchema for DefId<D> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "DefId".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        <u64 as schemars::JsonSchema>::json_schema(generator)
+    }
+}
+
 impl<D> Serialize for DefId<D> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_u64(self.raw)

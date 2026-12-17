@@ -95,3 +95,62 @@ test("apidoc: a function type of x-teal in a signature is refused with the alias
   eq(message:find("ui_place(fit)", 1, true) ~= nil, true, "the message names the parameter")
   eq(message:find("named alias", 1, true) ~= nil, true, "the message tells to add an alias")
 end)
+
+-- The records of the definitions `defs` of a schema, by name: the
+-- condition of each and its fields as `name: type`.
+local function records_of(defs)
+  assert(loadfile("tools/apidoc.lua"))("module")
+  local got = require("apidoc.read.schema").of(defs)
+  local records = {}
+  for _, record in ipairs(got.records) do
+    local fields = {}
+    for _, field in ipairs(record.fields) do
+      fields[#fields + 1] = field.name .. ": " .. field.teal
+    end
+    records[record.name] = { condition = record.condition, fields = table.concat(fields, ", ") }
+  end
+  return records, got.unions
+end
+
+test("apidoc: a map by integer keys is a map of integers", function()
+  local records = records_of({
+    Meters = {
+      type = "object",
+      properties = {
+        peaks = {
+          type = "object",
+          patternProperties = { ["^\\d+$"] = { type = "number" } },
+          additionalProperties = false,
+        },
+      },
+    },
+  })
+  eq(records.Meters.fields, "peaks: {integer: number}", "the keys of the map are integers")
+end)
+
+test("apidoc: variants that give one field two types are a union of records", function()
+  local function op(name, params)
+    return {
+      type = "object",
+      properties = { op = { type = "string", const = name }, params = { ["$ref"] = "#/$defs/" .. params } },
+    }
+  end
+  local records, unions = records_of({
+    Job = {
+      properties = { version = { type = "integer" } },
+      oneOf = { op("stretch", "Stretch"), op("peaks", "Peaks") },
+    },
+    Same = { oneOf = { op("one", "Peaks"), op("two", "Peaks") } },
+    Stretch = { type = "object", properties = { pitch = { type = "integer" } } },
+    Peaks = { type = "object", properties = { block = { type = "integer" } } },
+  })
+  eq(
+    records.JobStretch,
+    { condition = 'self.op == "stretch"', fields = "op: string, params: Stretch, version: integer" },
+    "a member of the union"
+  )
+  eq(records.JobPeaks.condition, 'self.op == "peaks"', "each variant is a member")
+  eq(records.Job, nil, "no one record mixes the variants")
+  eq(unions, { { name = "Job", doc = {}, members = { "JobStretch", "JobPeaks" } } }, "the union of the members")
+  eq(records.Same.fields, "op: SameOp, params: Peaks", "variants that agree are one record with the enum of the tag")
+end)

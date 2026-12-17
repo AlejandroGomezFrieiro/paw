@@ -126,8 +126,10 @@ impl Cell {
     /// The second half of a double-width character adds nothing.
     pub fn push_text(&self, out: &mut String) {
         if self.ch != '\0' {
-            out.push(self.ch);
-            self.combining.push_to(out);
+            out.push(visible(self.ch));
+            if !crate::plain::ascii() {
+                self.combining.push_to(out);
+            }
         }
     }
 }
@@ -242,8 +244,16 @@ fn cell_index(x: i32, y: i32, row: usize) -> usize {
 /// The character a cell shows for `ch`: a control character (C0, DEL or C1)
 /// becomes a visible mark, so that no control character reaches a terminal.
 /// C0 gets its picture from the Control Pictures block, DEL gets `\u{2421}`,
-/// and C1 gets the replacement character.
+/// and C1 gets the replacement character. While the cells are plain ASCII
+/// ([`crate::plain`]), a character above `~` gives its stand-in. The
+/// frontends draw each cell through this function, so a cell that was kept
+/// from before the option changed shows in ASCII too.
 pub fn visible(ch: char) -> char {
+    let shown = control(ch);
+    if crate::plain::ascii() { crate::plain::plain(shown) } else { shown }
+}
+
+fn control(ch: char) -> char {
     match ch {
         '\0'..='\x1f' => char::from_u32(0x2400 + u32::from(ch)).unwrap_or('\u{fffd}'),
         '\x7f' => '\u{2421}',
@@ -300,7 +310,8 @@ pub fn write_text(
     let row = usize::from(width);
     let mut col = x;
     let mut base: Option<usize> = None;
-    for ch in text.chars().map(visible) {
+    let ascii = crate::plain::ascii();
+    for ch in text.chars().map(control).flat_map(|ch| crate::plain::stand_ins(ch, ascii)) {
         let w = columns(ch);
         if w == 0 {
             if let Some(at) = base {

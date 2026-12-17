@@ -18,6 +18,7 @@ mod by_key;
 mod check;
 mod clip;
 mod clips;
+mod collect;
 pub mod comps;
 pub mod chain;
 mod custom;
@@ -62,7 +63,7 @@ pub use runs::Runs;
 pub(crate) use serde_util::is_default;
 pub use serde_util::{Factor, Velocity};
 pub use custom::{
-    CustomContent, KindData, MediaRef, Signal, Sound, Timeline,
+    CustomContent, KindData, KindText, MediaRef, Signal, Sound, Timeline,
 };
 pub use nest::{MAX_DEPTH, Nest, NestId, NestMeter, NestPlay, NestTempo, Route, Standalone, check_nest};
 pub use chain::Chain;

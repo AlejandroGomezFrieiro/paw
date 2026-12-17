@@ -121,6 +121,10 @@ pub(crate) struct ClipView<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fade_out: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    fade_in_curve: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fade_out_curve: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     timebase: Option<Timebase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stretch: Option<f64>,
@@ -170,6 +174,20 @@ fn control_stamp(controls: &[crate::model::Control]) -> u64 {
 }
 
 impl<'a> ClipView<'a> {
+    pub(crate) fn is_muted(&self) -> bool {
+        self.muted
+    }
+
+    /// The clip has more than one take.
+    pub(crate) fn has_takes(&self) -> bool {
+        self.takes.is_some()
+    }
+
+    /// The clip is a MIDI clip with moves of controllers.
+    pub(crate) fn has_controls(&self) -> bool {
+        self.control_count.is_some_and(|count| count > 0)
+    }
+
     /// The view of `c` on `part` from its own fields alone.
     fn of(c: &'a Clip, part: Id, files: &FileCheck) -> Self {
         let mut v = ClipView {
@@ -204,6 +222,8 @@ impl<'a> ClipView<'a> {
             gain: None,
             fade_in: None,
             fade_out: None,
+            fade_in_curve: None,
+            fade_out_curve: None,
             timebase: None,
             stretch: None,
             pitch: None,
@@ -248,6 +268,8 @@ impl<'a> ClipView<'a> {
                 v.gain = Some(*gain);
                 v.fade_in = Some(c.fade_in);
                 v.fade_out = Some(c.fade_out);
+                v.fade_in_curve = Some(c.fade_in_curve);
+                v.fade_out_curve = Some(c.fade_out_curve);
                 v.timebase = Some(c.timebase.unwrap_or_default());
                 v.stretch = Some(c.stretch.0);
                 v.pitch = Some(c.pitch);

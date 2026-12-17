@@ -16,7 +16,7 @@ const EPS: f64 = 1e-9;
 /// `x` rounded down to a whole number, as the view rounds a row or an
 /// amount of a lane.
 #[expect(clippy::cast_possible_truncation, reason = "clamped to the range of i32")]
-fn whole(x: f64) -> i32 {
+pub(super) fn whole(x: f64) -> i32 {
     x.floor().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
@@ -99,6 +99,88 @@ pub(crate) enum LaneBody<'a> {
     /// The number of each program change at its column, in order of their
     /// start.
     Program { changes: &'a [(f64, u8)], style: &'a str },
+    /// What a kind of lane of Lua describes: its marks and levels along its
+    /// time, and what it shows of the cursor.
+    Described { along: Option<&'a LaneAlong>, here: Option<&'a LaneHere> },
+}
+
+/// What a lane of a kind of Lua shows along its time, which a move of the
+/// cursor does not change: its marks, in order, and a level in each column.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneAlong")]
+pub(crate) struct LaneAlong {
+    #[serde(default)]
+    pub marks: Vec<LaneMark>,
+    #[serde(default)]
+    pub levels: Option<LaneLevels>,
+}
+
+/// A text at a beat of the clip, in its highlight group. A mark starts one
+/// cell after the end of the mark before it, at least. `note` and `index`
+/// name it for the lit mark of `LaneHere`: the id of its note and its place there.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneMark")]
+pub(crate) struct LaneMark {
+    pub beat: f64,
+    pub text: String,
+    pub style: String,
+    #[serde(default)]
+    pub note: Option<u64>,
+    #[serde(default)]
+    pub index: Option<u32>,
+}
+
+/// A bar in each column of the time of a lane, from its left edge: the
+/// height as a part of the lane from 0 to 1, or less than 0 for no bar, in
+/// one highlight group.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneLevels")]
+pub(crate) struct LaneLevels {
+    pub columns: Vec<f64>,
+    pub style: String,
+}
+
+/// What a lane of a kind of Lua shows of the cursor: the text at the right
+/// of its first row, a line of texts on its first row, the mark that is lit,
+/// and a cell of the cursor.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneHere")]
+pub(crate) struct LaneHere {
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub line: Vec<LaneSpan>,
+    #[serde(default)]
+    pub lit: Option<LaneLit>,
+    #[serde(default)]
+    pub cell: Option<LaneCell>,
+}
+
+/// A text at the column `x` of the first row of a lane, in its highlight group.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneSpan")]
+pub(crate) struct LaneSpan {
+    pub x: i32,
+    pub text: String,
+    pub style: String,
+}
+
+/// The mark of the note `note` at the place `index` there, drawn in `style`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneLit")]
+pub(crate) struct LaneLit {
+    pub note: u64,
+    pub index: u32,
+    pub style: String,
+}
+
+/// The cell at the column `x` and the row `row` of a lane, in `style`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RollLaneCell")]
+pub(crate) struct LaneCell {
+    pub x: i32,
+    pub row: i32,
+    pub style: String,
 }
 
 /// A lane under the grid: `width` columns of time right of its name,
@@ -161,6 +243,12 @@ impl RollLaneCells<'_> {
                 value.map(|value| controller.text(value))
             }
             LaneBody::Program { changes, style } => self.program(&mut cells, time, changes, styles(style)),
+            LaneBody::Described { along, here } => {
+                if let Some(along) = along {
+                    self.along(&mut cells, time, along, here.and_then(|here| here.lit.as_ref()), look, styles);
+                }
+                here.and_then(|here| self.here(&mut cells, time, here, styles))
+            }
         };
         if let Some(text) = text {
             let x = (self.width - text_width(&text)).max(0);
@@ -263,6 +351,41 @@ impl RollLaneCells<'_> {
             }
         }
         now.map(|program| format!("p{program}"))
+    }
+
+    /// The levels and the marks of a lane of a kind of Lua, the mark `lit`
+    /// in its own group.
+    fn along(&self, cells: &mut Cells, time: Rect, along: &LaneAlong, lit: Option<&LaneLit>, look: &RollLook, styles: &dyn Fn(&str) -> Style) {
+        if let Some(levels) = &along.levels {
+            let style = styles(&levels.style);
+            for (x, level) in (0..self.width).zip(&levels.columns).filter(|(_, level)| **level >= 0.0) {
+                self.bar(cells, time, x, level.clamp(0.0, 1.0) * f64::from(self.rows) * 8.0, look, style);
+            }
+        }
+        let mut last = -1;
+        for mark in &along.marks {
+            let x = self.axis.x_of(mark.beat).max(last + 1);
+            if x >= self.width {
+                continue;
+            }
+            if x >= 0 {
+                let lit = lit.filter(|lit| mark.note == Some(lit.note) && mark.index == Some(lit.index));
+                cells.text(time, self.names + x, 0, &mark.text, styles(lit.map_or(mark.style.as_str(), |lit| lit.style.as_str())));
+                last = x + text_width(&mark.text);
+            }
+        }
+    }
+
+    /// The line and the cell of the cursor of a lane of a kind of Lua.
+    /// Gives its text.
+    fn here(&self, cells: &mut Cells, time: Rect, here: &LaneHere, styles: &dyn Fn(&str) -> Style) -> Option<String> {
+        for span in &here.line {
+            cells.text(time, self.names + span.x, 0, &span.text, styles(&span.style));
+        }
+        if let Some(cell) = here.cell.as_ref().filter(|cell| (0..self.width).contains(&cell.x) && (0..self.rows).contains(&cell.row)) {
+            cells.fill(time, Rect { x: self.names + cell.x, y: cell.row, w: 1, h: 1 }, None, styles(&cell.style));
+        }
+        here.text.clone()
     }
 
     /// A bar from the bottom of the lane in the column `x` of its time,

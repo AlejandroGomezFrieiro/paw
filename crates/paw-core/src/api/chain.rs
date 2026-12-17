@@ -40,19 +40,34 @@ fn node(id: Id) -> NodeId {
 }
 
 /// What `chain_modulator_add` takes.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 struct ModulatorOpts {
     name: Option<String>,
     /// The values of its kind, as `chain_set(owner, id, "values", ...)` takes them.
+    #[schemars(extend("x-teal" = "Meta"))]
     values: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// What `chain_branch_add` takes.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ChainBranchOptions")]
 struct BranchOpts {
     name: Option<String>,
     /// From 1; the end when not given.
     index: Option<usize>,
+}
+
+/// The records that the doc lines of this area name (`types.Chain`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<OwnerRef>();
+    generator.subschema_for::<crate::model::chain::Chain>();
+    generator.subschema_for::<KindSpec>();
+    generator.subschema_for::<WrapOpts>();
+    generator.subschema_for::<Place>();
+    generator.subschema_for::<BranchOpts>();
+    generator.subschema_for::<ModulatorOpts>();
+    generator.subschema_for::<crate::session::ChainMeters>();
+    generator.subschema_for::<crate::model::racks::RackDef>();
 }
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {

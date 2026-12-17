@@ -4,12 +4,13 @@
 
 use std::collections::BTreeSet;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::{RippleMode, Session, Timeline};
 use super::clip_time::EPS;
-use super::cut::number;
+use super::register::{Pieces, Range, Register, kind_word, pieces_span};
+use super::snapshot::{ClipSnapshot, PartSnapshot};
 use crate::rows::{Lens, RowMap, WindowTime, lens, no_block, skipped_words};
 use super::words::{NOTHING_TO_PASTE, Notice, amount, say_pieces};
 use crate::model::{Clip, Id, NestId, Project};
@@ -77,6 +78,15 @@ impl Pasted {
     }
 }
 
+/// The stretches of time of a register that a paste puts: each with its
+/// row and its beat from the cursor, the beats that one copy fills, and
+/// whether they are the pieces of a set of visual mode.
+struct Stretch {
+    ranges: Vec<(i64, f64, Range)>,
+    span: f64,
+    pieces: bool,
+}
+
 /// The clip of `part` under the beat `beat`: the later one in the order of
 /// the timeline where two overlap (`paw.cursor.clip`).
 pub(crate) fn clip_under(project: &Project, part: Id, beat: f64) -> Option<&Clip> {
@@ -101,21 +111,6 @@ impl PastePlace<'_> {
     }
 }
 
-/// The list at `key` of `value`, or an empty list.
-fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
-    value.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
-}
-
-/// The beats from the start of the first piece of a register of pieces to
-/// the end of its last piece.
-pub(crate) fn pieces_span(pieces: &[Value]) -> f64 {
-    pieces.iter().fold(0.0, |span, piece| {
-        let beat = piece.get("beat").and_then(Value::as_f64).unwrap_or(0.0);
-        let length = piece.get("value").and_then(|value| value.get("length")).and_then(Value::as_f64).unwrap_or(0.0);
-        f64::max(span, beat + length)
-    })
-}
-
 impl Session {
     /// The place of `part` among the parts of its place, from 1
     /// (`paw.cursor.index`).
@@ -134,19 +129,27 @@ impl Session {
     pub(crate) fn arrange_paste(&mut self, value: Option<&Value>, before: bool, count: u32, place: &PastePlace) -> Result<Pasted> {
         let Some(value) = value else { return Ok(Pasted::said(Notice::warn(NOTHING_TO_PASTE))) };
         let count = count.max(1);
-        let kind = value.get("kind").and_then(Value::as_str).unwrap_or("nothing");
-        if kind == "parts" {
-            return self.paste_parts(list(value, "parts"), before, count, place);
-        }
-        if kind != "range" && kind != "pieces" {
-            return Ok(Pasted::said(Notice::warn(format!("that register holds {kind}, which does not go on the timeline"))));
-        }
-        let pieces = (kind == "pieces").then(|| list(value, "pieces"));
-        if pieces.unwrap_or_default().iter().any(|piece| piece.get("value").and_then(|value| value.get("kind")) != Some(&json!("range"))) {
-            return Ok(Pasted::said(Notice::warn(
-                "the register holds pieces of whole parts: `p` in visual mode on as many members puts them",
-            )));
-        }
+        let stretch = match Register::of(value)? {
+            Register::Parts { parts } => return self.paste_parts(&parts, before, count, place),
+            Register::Range(range) => Stretch { span: range.length, ranges: vec![(0, 0.0, range)], pieces: false },
+            Register::Pieces(Pieces { pieces }) => {
+                let span = pieces_span(&pieces);
+                let ranges: Option<Vec<_>> = pieces.into_iter().map(|piece| match Register::of(&piece.value) {
+                    Ok(Register::Range(range)) => Some((piece.row, piece.beat, range)),
+                    _ => None,
+                }).collect();
+                let Some(ranges) = ranges else {
+                    return Ok(Pasted::said(Notice::warn(
+                        "the register holds pieces of whole parts: `p` in visual mode on as many members puts them",
+                    )));
+                };
+                Stretch { span, ranges, pieces: true }
+            }
+            Register::Other => {
+                let kind = kind_word(value);
+                return Ok(Pasted::said(Notice::warn(format!("that register holds {kind}, which does not go on the timeline"))));
+            }
+        };
         let row_of = |part: Id| place.map.parts.iter().position(|&row| row == part).and_then(|index| i64::try_from(index + 1).ok());
         let Some((part, row)) = place.part.and_then(|part| Some((part, row_of(part)?))) else {
             let text = if place.on_master { "the master part has no clips: paste on a part" } else { "no part to paste on" };
@@ -162,33 +165,24 @@ impl Session {
                 _ => at = clip_shown(&self.doc.project, place.map, part, at).map_or(at, |(clip, shift)| clip.start + clip.length + shift),
             }
         }
-        let length = pieces.map_or_else(|| value.get("length").and_then(Value::as_f64).unwrap_or(0.0), pieces_span);
+        let length = stretch.span;
         let (mut start, mut landed, mut skipped) = (at, 0, BTreeSet::new());
         for _ in 0..count {
             start = at;
-            match pieces {
-                Some(pieces) => {
-                    for piece in pieces {
-                        let rows = piece.get("row").and_then(Value::as_i64).unwrap_or(0);
-                        let beat = piece.get("beat").and_then(Value::as_f64).unwrap_or(0.0);
-                        if self.put_range(&piece["value"], place, row + rows, at + beat, &mut skipped)? {
-                            landed += 1;
-                        }
-                    }
-                }
-                None => {
-                    if self.put_range(value, place, row, at, &mut skipped)? {
-                        landed += 1;
-                    }
+            for (rows, beat, range) in &stretch.ranges {
+                if self.put_range(range, place, row + rows, at + beat, &mut skipped)? {
+                    landed += 1;
                 }
             }
             at += length;
         }
         let total = usize::try_from(count).unwrap_or(usize::MAX);
-        let said = match pieces {
-            Some(pieces) => say_pieces(landed, pieces.len().saturating_mul(total), length),
-            None if landed == 0 => return Ok(Pasted::said(Notice::warn("the register does not fit here: too few parts below, or a time before the song"))),
-            None => Notice::info(format!("pasted {}", amount(length * f64::from(count), "beat"))),
+        let said = if stretch.pieces {
+            say_pieces(landed, stretch.ranges.len().saturating_mul(total), length)
+        } else if landed == 0 {
+            return Ok(Pasted::said(Notice::warn("the register does not fit here: too few parts below, or a time before the song")));
+        } else {
+            Notice::info(format!("pasted {}", amount(length * f64::from(count), "beat")))
         };
         let mut said = vec![said];
         said.extend(skipped.into_iter().map(|part| Notice::warn(skipped_words(&self.doc.project, part))));
@@ -198,7 +192,7 @@ impl Session {
 
     /// Put the parts `parts` `count` times below the part of the cursor, or
     /// above it with `before`; on the master, after the last part.
-    fn paste_parts(&mut self, parts: &[Value], before: bool, count: u32, place: &PastePlace) -> Result<Pasted> {
+    fn paste_parts(&mut self, parts: &[PartSnapshot], before: bool, count: u32, place: &PastePlace) -> Result<Pasted> {
         let mut at = if place.on_master {
             self.doc.project.place_parts(None).count() + 1
         } else {
@@ -208,7 +202,7 @@ impl Session {
         let mut first = None;
         for _ in 0..count {
             for snap in parts {
-                let restored = self.part_restore(snap.as_object().context("a part snapshot is a table")?, Some(at), place.map.nest.map(NestId))?;
+                let restored = self.part_restore(snap, Some(at), place.map.nest.map(NestId))?;
                 pasted.said.extend(restored.warnings.into_iter().map(Notice::warn));
                 first = first.or(Some(restored.id));
                 at += 1;
@@ -227,15 +221,15 @@ impl Session {
     /// block there takes nothing and goes into `skipped`. Gives false, and
     /// puts nothing, when it does not fit: a row with no part, or a time
     /// before the song.
-    fn put_range(&mut self, value: &Value, place: &PastePlace, row: i64, at: f64, skipped: &mut BTreeSet<Id>) -> Result<bool> {
-        let rows = list(value, "rows");
+    fn put_range(&mut self, range: &Range, place: &PastePlace, row: i64, at: f64, skipped: &mut BTreeSet<Id>) -> Result<bool> {
+        let rows = &range.rows;
         let part_at = |index: i64| usize::try_from(index - 1).ok().and_then(|index| place.map.parts.get(index)).copied();
         let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let first = part_at(row).and_then(|part| place.lens(&self.doc.project, part));
         if row < 1 || part_at(row + count - 1).is_none() || first.is_some_and(|lens| at - lens.shift < 0.0) {
             return Ok(false);
         }
-        let length = value.get("length").and_then(Value::as_f64).unwrap_or(0.0);
+        let length = range.length;
         let mut rippled = Vec::new();
         for (i, clips) in (0..).zip(rows) {
             let Some(part) = part_at(row + i) else { continue };
@@ -251,7 +245,7 @@ impl Session {
             } else {
                 self.arrange_clear(part, (at, at + length), None, lens.time)?;
             }
-            self.paste_clips(clips.as_array().map(Vec::as_slice).unwrap_or_default(), at, part)?;
+            self.paste_clips(clips, at, part)?;
         }
         let timeline = Timeline { nest: place.map.nest.map(NestId), time: place.map.time };
         self.ripple_timeline(place.ripple, timeline, &rippled, at, length)?;
@@ -261,16 +255,15 @@ impl Session {
     /// Put the clips of one row of a register on `part` from beat `at`. The
     /// copies of the pieces of one comp are a comp of their own, so that a
     /// note of the comp does not play on into a copy beside it.
-    fn paste_clips(&mut self, clips: &[Value], at: f64, part: Id) -> Result<()> {
-        let mut comps: Vec<(Value, Id)> = Vec::new();
+    fn paste_clips(&mut self, clips: &[ClipSnapshot], at: f64, part: Id) -> Result<()> {
+        let mut comps: Vec<(Id, Id)> = Vec::new();
         for snap in clips {
-            let mut copy = snap.as_object().context("a clip snapshot is a table")?.clone();
-            let start = number(&copy, "start").unwrap_or(0.0);
-            copy.insert("start".into(), json!(at + start));
-            let comp = copy.remove("comp").filter(|comp| !comp.is_null());
-            let id = self.clip_restore(&copy, part)?;
+            let mut copy = snap.clone();
+            copy.fields.start = Some(at + snap.fields.start.unwrap_or(0.0));
+            let comp = copy.fields.comp.take();
+            let id = self.clip_restore(copy, part)?;
             if let Some(comp) = comp {
-                let made = match comps.iter().find(|(key, _)| key == &comp) {
+                let made = match comps.iter().find(|&&(key, _)| key == comp) {
                     Some(&(_, made)) => made,
                     None => {
                         comps.push((comp, id));

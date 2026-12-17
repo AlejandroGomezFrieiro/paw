@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-16T11:18:00Z'
-updated_date: '2026-12-16T11:35:00Z'
+updated_date: '2026-12-17T07:41:00Z'
 labels:
   - agent:builder
   - ux
@@ -15,6 +15,7 @@ labels:
 milestone: m-27
 dependencies:
   - TASK-866
+  - TASK-206.9
 priority: high
 ordinal: 1118000
 ---
@@ -46,3 +47,9 @@ Build the core bundle of the time grammar. Design: ADR 0188 and backlog/docs/des
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-12-17: depends on U9 (206.9). Both change the keys, the grab stack and the start-up order of the runtime. Start after U9 merges.
+<!-- SECTION:NOTES:END -->

@@ -14,7 +14,7 @@ local record M
   index: function(lane: Lane, fields: {Field}): integer
   field: function(lane: Lane, clip: objects.Clip): Field
   step: function(lane: Lane, by: integer, clip: objects.Clip): Field
-  draw: function(ctx: Context): string
+  here: function(ctx: Context): types.RollLaneHere
   describe: function(lane: Lane, note: types.Note, clip: objects.Clip): contracts.Description
 end
 

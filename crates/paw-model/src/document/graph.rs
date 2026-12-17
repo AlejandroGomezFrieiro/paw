@@ -189,6 +189,17 @@ pub struct WireEnd {
 }
 
 impl WireEnd {
+    /// An end that names the node `node`.
+    pub fn node(node: Id) -> Self {
+        Self { node: Some(node), ..Self::default() }
+    }
+
+    /// An end that names the gain of the node `node`: the end of the
+    /// control wire of a VCA.
+    pub fn gain(node: Id) -> Self {
+        Self { node: Some(node), param: Some(crate::model::graph::gain_param().to_string()), ..Self::default() }
+    }
+
     /// An end that names lane `lane`.
     pub(crate) fn lane(lane: Id) -> Self {
         Self { lane: Some(lane), ..Self::default() }
@@ -256,9 +267,9 @@ pub struct NodePatch {
 
 /// The role that `paw.api.node_set` gives a head, or `folder`, which
 /// takes the head of its part away (ADR 0051).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum HeadRole {
+pub enum HeadRole {
     Strip,
     Bus,
     Vca,
@@ -267,6 +278,18 @@ pub(crate) enum HeadRole {
 }
 
 impl HeadRole {
+    /// The head role of a part whose head has the role `role`, or of a
+    /// folder when it has no head.
+    pub fn of(role: Option<Role>) -> Self {
+        match role {
+            Some(Role::Strip) => Self::Strip,
+            Some(Role::Bus) => Self::Bus,
+            Some(Role::Vca) => Self::Vca,
+            Some(Role::Master) => Self::Master,
+            None => Self::Folder,
+        }
+    }
+
     /// The role of the head: `None` for a folder, which has no head.
     fn role(self) -> Option<Role> {
         match self {
@@ -280,6 +303,11 @@ impl HeadRole {
 }
 
 impl NodePatch {
+    /// The patch that gives a head the role `role`.
+    pub fn role(role: HeadRole) -> Self {
+        Self { role: Some(role), ..Self::default() }
+    }
+
     /// The names of the fields of the patch that only a head takes.
     fn head_fields(&self) -> Vec<&'static str> {
         let fields = [

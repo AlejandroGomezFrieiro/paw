@@ -450,14 +450,14 @@ fn delete_note(sh: &Shared, native: &Native, binding: &Binding, typing: &Typing,
 fn paste(sh: &Shared, window: WindowId, native: &RollNative, before: bool, binding: &Binding, typing: &Typing, keys: Vec<String>, map: &PitchMap, roll: &RollWindow) -> Vec<Done> {
     let Some(active) = map.clips.first() else { return Vec::new() };
     let seat = sh.view_state.borrow().seat();
-    let (value, last) = {
+    let (held, last) = {
         let mut keymap = sh.keymap.borrow_mut();
         let last = keymap.seats.last_paste(seat);
-        (keymap.seats.registers(seat).get(typing.register.as_deref()).cloned(), last)
+        (Held::of(keymap.seats.registers(seat).get(typing.register.as_deref())), last)
     };
     let pitch = i32::try_from(roll.pitch).unwrap_or_default();
     let spot = RollPasteSpot { clips: edited(map), beat: beat_of(roll.tick - tick_of(active.start)), pitch, step: native.step };
-    let pasted = Held::of(value.as_ref()).and_then(|held| {
+    let pasted = held.and_then(|held| {
         let mut session = sh.session.borrow_mut();
         session.doc.undo_label(None);
         session.doc.undo_label(binding.desc.clone());

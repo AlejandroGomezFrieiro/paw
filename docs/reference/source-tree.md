@@ -14,7 +14,7 @@ give the rules for a change.
 | `crates/` | The Rust crates. The next section lists them. |
 | `runtime/lua/paw/` | The Lua runtime: the views, the keys, the commands and the `paw` module. The build puts it into the binary. `--runtime <dir>` loads it from the disk. |
 | `runtime/lua/paw/defaults/` | The built-in keys, commands and views. They use the same `paw` module as a configuration. |
-| `runtime/lua/paw/*.tl` | The modules of the runtime written in Teal. The build compiles them to Lua. `types.tl` holds the records of the data that crosses `paw.api`. |
+| `runtime/lua/paw/*.tl` | The modules of the runtime written in Teal. The build compiles them to Lua. `types.tl` holds the records of the data that crosses `paw.api` that no Rust type gives; `runtime/types/paw/types/schema.d.tl` has the others. |
 | `runtime/lua/tl.lua` | The compiler of Teal, version 0.24.8 (MIT license, `tl.LICENSE`). |
 | `runtime/types/` | `paw.d.tl` and `paw/api.d.tl`, the declarations of `paw` and `paw.api` for Teal. `paw/<module>.d.tl`, the declaration of each module of the runtime in Teal. `paw/untyped.d.tl`, the type that a module of the runtime in Teal gives to the parts of `paw` that are still Lua. `any-allowed.txt`, each `any` that they can have, with the reason. `tools/apidoc.lua` makes them. |
 | `runtime/meta/` | `paw.lua`, the type definitions of the `paw` module for LuaLS. `tools/apidoc.lua` makes it, and git does not keep it. |
@@ -75,7 +75,7 @@ Do not edit the files below by hand. Generate them again from their source.
 | `runtime/types/paw.d.tl`, `runtime/types/paw/*.d.tl`, `runtime/lua/paw/events/kernel.tl`, `runtime/types/paw/types/schema.d.tl`, `runtime/lua/paw/types/consts.tl` | the signatures of the `paw` modules and of `paw.api`, the Rust types of the kernel's data and events, and the constants of the Rust source that Teal reads | `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua` |
 | `runtime/help-index.json` (git does not keep it) | the Markdown of the manual and of the bundled extensions | `paw --clean --no-plugins -l tools/help-index.lua runtime/help-index.json`, which `tests/tools/suite.sh`, `tests/tools/run.sh` and the package run |
 | `docs/tutorials/course/*.md` | the tutor's lessons in `extensions/tutor/lua/tutor/lessons/` | `paw --clean --no-plugins -l extensions/tutor/make-docs.lua` |
-| `docs/images/*.gif`, `docs/images/*.png` | a recording of paw | `nix run .#gifs` (`docs/images/make/make.sh`) |
+| `docs/images/*.gif`, `docs/images/*.png` | a recording of paw | `nix run .#gifs` (`docs/images/make/make.sh`). `nix run .#gifs -- --check` plays each scene with no recording and fails when a chapter ends on a wrong screen. |
 
 ## See also
 

@@ -20,6 +20,13 @@ local record base
   --- extension defines (`paw.kinds.define("clip", ...)`).
   type ClipKind = string
 
+  --- A plain value that a kind serialized its data or a signal's body to
+  --- (`model::KindValue`): a table of lists and maps of strings, numbers
+  --- and booleans, saved as JSON. Teal cannot name a type that is a list
+  --- or a map at each level, so the kind's `serialize` and `deserialize`
+  --- give it its own type.
+  type KindValue = any
+
   --- The properties of a stream by name, each a flag, a count, a word, or
   --- a ratio `{n, d}`: `{ channels = 1 }`, `{ lyrics = true }`.
   type StreamProps = {string: boolean | integer | string | {integer}}
@@ -104,6 +111,7 @@ local record base
     type Meta = Meta
     type FrontendPayload = FrontendPayload
     type ClipKind = ClipKind
+    type KindValue = KindValue
     type StreamProps = StreamProps
     type AttrArt = AttrArt
     type AttrSend = AttrSend

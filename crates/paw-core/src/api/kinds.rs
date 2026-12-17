@@ -3,11 +3,39 @@
 use std::rc::Rc;
 
 use mlua::{Lua, Table, Value as LuaValue};
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::Value;
 
 use super::{LuaResult, Shared, from_lua, to_lua};
 use crate::model::Stack;
 use crate::model::modifiers::{Builtin, Columns, ModImpl, ModKind, Modifier, Placed, QuantizeOptions, chords, quantize, recipe, run};
+
+/// An entry of a stack in a few characters (`q16`) and in words
+/// (`quantize 1/16 60%`), as `paw.api.modifier_words` gives it.
+#[derive(Serialize, JsonSchema)]
+struct ModifierWords {
+    short: String,
+    long: String,
+}
+
+/// The entries of modifier kinds of extensions that wait to run
+/// (`paw.api.modifier_jobs`): all of them, and those that did not fit in
+/// the time of a turn.
+#[derive(Serialize, JsonSchema)]
+struct ModifierJobs {
+    waiting: usize,
+    stale: usize,
+}
+
+/// The records that the doc lines of this area name (`types.ModifierJobs`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<ModifierWords>();
+    generator.subschema_for::<ModifierJobs>();
+    generator.subschema_for::<Columns>();
+    generator.subschema_for::<Placed>();
+    generator.subschema_for::<paw_types::stream::StreamType>();
+}
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
@@ -45,7 +73,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 return Ok(LuaValue::Nil);
             };
             match Builtin::read(*which, &entry.params) {
-                Ok(builtin) => to_lua(lua, &serde_json::json!({ "short": builtin.short(), "long": builtin.long() })),
+                Ok(builtin) => to_lua(lua, &ModifierWords { short: builtin.short(), long: builtin.long() }),
                 Err(_) => Ok(LuaValue::Nil),
             }
         }
@@ -88,7 +116,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// @type function(): types.ModifierJobs
         fn modifier_jobs(lua, sh, () => ()) {
             let (waiting, stale) = sh.session.borrow().modifier_jobs_count();
-            to_lua(lua, &serde_json::json!({ "waiting": waiting, "stale": stale }))
+            to_lua(lua, &ModifierJobs { waiting, stale })
         }
         /// Quantize notes given as columns of `start` and `length`, by the
         /// rule of the `quantize` modifier: `opts` has its values (`grid`,

@@ -343,8 +343,10 @@ local ascii: Glyphs = {
 M.g = {}
 M.glyphs = {unicode = unicode, ascii = ascii}
 
---- Take the glyphs `paw.opt.ascii` asks for into `paw.draw.g`.
+--- Take the glyphs `paw.opt.ascii` asks for into `paw.draw.g`, and tell the
+--- kernel, which draws each cell in ASCII whatever a view wrote.
 function M.use_glyphs()
+  api.ui_ascii(opt.ascii == true)
   local from = opt.ascii and ascii or unicode
   local into = M.g as GlyphTable
   for k, v in pairs(from as GlyphTable) do

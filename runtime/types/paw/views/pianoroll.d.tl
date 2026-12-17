@@ -82,6 +82,9 @@ end
 local record Enterer is Provided
   fn: function(note: objects.NoteInput, clip: objects.Clip)
 end
+local record PitchLiner is Provided
+  fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine
+end
 local record LaneHost
   draw: function(
     view: PianoRoll, buf: Buf, layer: Layer, lines: {DrawModule.RulerLine}, painted: boolean, left: {integer}
@@ -94,8 +97,12 @@ local record LaneHost
     focused: boolean,
     x: integer,
     top: integer,
-    width: integer
+    width: integer,
+    tw: integer
   ): {types.RollLane}, string
+  moved: function(
+    view: PianoRoll, clip: objects.Clip, placed: {lanes.Placed}, focused: boolean, tw: integer
+  ): {types.RollLaneMoved}
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
   grid: function(view: PianoRoll): contracts.Grid
@@ -194,6 +201,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   bands: {Band}
   describers: {Describer}
   enterers: {Enterer}
+  pitch_liners: {PitchLiner}
   grids: {GridChoice}
   lane_host: LaneHost
   stack_host: StackHost
@@ -214,6 +222,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
   entering: function(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
+  pitch_line: function(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
   row_look: function(pitch: integer, part: integer): RowLook
   active_bands: function(clip: objects.Clip): {Band}
   new_note: function(clip: objects.Clip, note: objects.NoteInput): objects.NoteInput

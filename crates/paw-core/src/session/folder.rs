@@ -60,7 +60,7 @@ use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
 use crate::model::linked::Defs;
-use crate::model::{Chain, Clip, ClipContent, ClipLane, Control, DeviceInst, KindData, Notes, NotesDef, Part, PartLane, Project, RackDef};
+use crate::model::{Chain, Clip, ClipContent, ClipLane, Control, DeviceInst, KindData, KindText, Notes, NotesDef, Part, PartLane, Project, RackDef};
 
 pub(crate) mod chain_file;
 mod commit;

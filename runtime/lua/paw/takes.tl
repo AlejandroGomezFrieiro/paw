@@ -395,6 +395,7 @@ function M.explode(id: integer): {contracts.PartHandle}
       if c.kind == "audio" then
         snap.file, snap.offset, snap.gain = content.file, content.offset, content.gain or 0
         snap.fade_in, snap.fade_out = c.fade_in, c.fade_out
+        snap.fade_in_curve, snap.fade_out_curve = c.fade_in_curve, c.fade_out_curve
       else
         snap.notes, snap.controls = content.notes, content.controls
       end
@@ -613,7 +614,7 @@ local function join(a: types.Clip, b: types.Clip)
   end
   if a.loop then
     if a.kind == "audio" then
-      api.clip_set(a.id, {fade_out = b.fade_out or 0})
+      api.clip_set(a.id, {fade_out = b.fade_out or 0, fade_out_curve = b.fade_out_curve or 0})
     end
   elseif a.kind == "midi" then
     local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
@@ -624,7 +625,7 @@ local function join(a: types.Clip, b: types.Clip)
     end
     api.clip_takes_join(a.id, b.id)
   else
-    api.clip_set(a.id, {fade_out = b.fade_out or 0})
+    api.clip_set(a.id, {fade_out = b.fade_out or 0, fade_out_curve = b.fade_out_curve or 0})
   end
   api.clip_set(a.id, {length = a.length + b.length})
   api.clip_remove(b.id)

@@ -12,7 +12,7 @@ use crate::model::{Clip, ClipContent, Control, Id, Note, Notes};
 
 /// The takes of a clip as `paw.api.clip_takes_set` takes them and
 /// `paw.api.clip_takes` gives them.
-#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct TakesData {
     /// The take that plays, from 1.
     pub active: usize,
@@ -23,7 +23,7 @@ pub struct TakesData {
 /// clip would hold if the take played, with the offsets of now; or the
 /// content of take `from` of the clip (from 1); or, for the take that
 /// plays, nothing: the clip keeps what it plays.
-#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct TakeData {
     pub name: String,
     /// How a producer made the take: a derived take.

@@ -133,6 +133,24 @@ local record kernel
       seconds: number
    end
 
+   record PackProgress is Payload
+      path: string
+      stage: types.PackStage
+      files: integer
+      of_files: integer
+      bytes: integer
+      of_bytes: integer
+   end
+
+   record PackEnded is Payload
+      path: string
+      state: types.PackState
+      error: string
+      files: integer
+      bytes: integer
+      missing: {string}
+   end
+
    record SafetyCopyFailed is Payload
       file: string
       error: string
@@ -311,6 +329,8 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   project_pack_progress: events.Event<PackProgress>
+   project_packed: events.Event<PackEnded>
    safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>

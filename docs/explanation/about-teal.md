@@ -153,9 +153,10 @@ A function with more than one form instead has an `@type function(...)`
 line for each form, e.g., `part_set(id, patch)` and
 `part_set(id, key, nil)`. A form whose type follows from the value of an
 argument is not declared, so Lua can call `part_get(id, "name")`, and Teal
-calls `part_get(id).name`. The records of the data that crosses `paw.api`
-are in `runtime/lua/paw/types.tl`, and each record agrees with the Rust
-code that makes or reads the table.
+calls `part_get(id).name`. Most records of the data that crosses
+`paw.api` come from the Rust types that make or read the table (see the
+next section). The other records are in `runtime/lua/paw/types.tl`, and
+its head comment gives the reason that each group stays there.
 
 ### The records that Rust makes
 
@@ -171,12 +172,20 @@ window paints, and the tool makes `runtime/types/paw/role_props.d.tl`
 from it. The window reads the props with the same Rust types, so the
 records agree with what the window reads.
 
-The kernel also gives a JSON Schema of some of its data, with
+The kernel also gives a JSON Schema of its data, with
 `paw.api.api_schema()`. The crate `schemars` makes the schema from the Rust
 types that read and write the data, for example a clip as `clip_get` gives
-it and the changes that `clip_set` takes. The tool writes a record or an
-`enum` for each type of the schema in `runtime/types/paw/types/schema.d.tl`,
-and `types.tl` gives each of them as `types.Name`, beside the records that
+it, the changes that `clip_set` takes, the options of the engine and of a
+render, and the chain of devices. A function whose doc lines name a record
+(`@return types.EngineInfo`) lists the Rust type of that record in
+`named_types` of its file in `crates/paw-core/src/api`, and a function of
+`functions!` gives its types itself. When the kernel used to build a table
+by hand for Lua, it now gives a value of a Rust type, so that the type is
+the one place that says the fields.
+
+The tool writes a record or an `enum`
+for each type of the schema in `runtime/types/paw/types/schema.d.tl`, and
+`types.tl` gives each of them as `types.Name`, beside the records that
 people write. A field that has a type that people write, such as `Meta`,
 names it with the keyword `x-teal` in its schema. Such a type is in
 `runtime/lua/paw/types/base.tl`, because a module of Teal can't name the
@@ -1223,3 +1232,32 @@ both, and the handler fills `source` and `number`. The modules
 `paw.params` and `paw.fx` are still Lua, so `learn` declares the two
 functions of each that it calls, and the devices view gives it the row
 under the cursor through a small record of the two fields that it reads.
+
+## What the records from Rust found
+
+Most records of `types.tl` copied a Rust type by hand. Now 69 of them come
+from the Rust types, through the kernel's schema, and 82 stay in
+`types.tl`, each group with its reason in the head comment of the file.
+Where the kernel built a table for Lua field by field, it now gives a value
+of a Rust type, so the fields that Lua gets and the record are the same.
+
+The copies had drifted from the Rust in a few places:
+
+- `RenderTags` had a field `part` that a render refuses. The number of the
+  song on an album has another name in Rust and in the
+  [reference](../reference/export.md), and the record didn't have it.
+- `ClipContentData`, a clip as a project file holds it, gave the name of a
+  custom clip's kind in `kind`. The file has `custom` there, and the
+  name of the kind in `type`, with the data, media, sound and signals of
+  the clip, which the record didn't have.
+- `RackDef` didn't have `devices`, and the keys of the `outputs` of a
+  device are numbers, not text.
+- The measurements of onsets and of a tempo take one set of options in
+  Rust, so `OnsetOptions` and `TempoOptions` are one record,
+  `RhythmOptions`.
+
+The generator learned two shapes of the schema. A map whose keys are
+whole numbers is `{integer: V}`. When the variants of a tagged choice give
+one field two types, the choice is a union of records, one for each
+variant, each with a `where` on the tag, so that no variant takes the
+type of the field of another variant.

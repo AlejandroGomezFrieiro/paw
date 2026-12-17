@@ -119,6 +119,7 @@ impl FoldPaint<'_> {
             let area = Area::of(&cells);
             let mut canvas = Canvas { cells: &mut cells, styles };
             if member {
+                canvas.plain(area, Rect { x: 0, y: 0, w, h: i32::from(row.h) });
                 canvas.fill(area, 0, 0, w, i32::from(row.h), "TimeFoldBody");
                 for &(y, part) in lines.iter().filter(|(y, _)| *y >= row.y && *y < row.y + i32::from(row.h)) {
                     let Some(shown) = project.part(part) else { continue };

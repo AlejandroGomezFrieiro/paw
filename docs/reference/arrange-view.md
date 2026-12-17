@@ -47,11 +47,11 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `<Space>cl` | Puts a linked copy after the MIDI clip, as `&` puts a plain copy. See [Linked clips](#linked-clips). |
 | `<Space>cu` | Takes the clip out of its link, so that it is a plain copy again. |
 | `<Space>cf`, `\ff` | Types the fade in and fade out of the audio clip, in beats (`1 2`, or one length for both). |
-| `\fi` `\fo` | Fades the audio clip in from its start to the cursor. Fades it out from the cursor to its end. A count gives the beats: `2\fo`. |
+| `\fi` `\fo` | Fades the audio clip in from its start to the cursor. Fades it out from the cursor to its end. A count gives the beats: `2\fo`. `<Space>.` then changes the [curve of the fade](media.md#fades) with `+` and `-`. |
 | `\Ti` `\Ts` `\Tr` | Makes a copy of a template at the cursor part, saves the part as a template, saves its devices as a rack. See [Templates](templates.md). |
 | `\Tl` `\Tu` `\Tp` | Adds a linked rack from a template to the cursor part, makes the linked rack of the cursor part a plain copy, takes the template of a linked rack again. See [Linked templates](templates.md#linked-templates). |
 | `\r` | Changes the ripple mode: off, `parts`, `all`. See [Registers](grammar.md#registers). |
-| `\fx` | Crossfades the audio clip into the next clip, over a grid step. A count gives the beats. |
+| `\fx` | Crossfades the audio clip into the next clip, over a grid step. A count gives the beats. The fades have the curve -1, which keeps the power, and `<Space>.` then changes it with `+` and `-`. |
 | `grC` | Chooses the color of the part from the colors of the theme. |
 | `Enter` | Edits the notes of the clip in the piano roll. |
 | `i` | Starts insert mode. Then `m` inserts a MIDI clip at the cursor, `a` an automation point, `r` a region, `'` a mark, `f` a file. `Enter` opens what you inserted. `i` `Enter` enters notes at the cursor. See [Insert mode](insert-mode.md). |

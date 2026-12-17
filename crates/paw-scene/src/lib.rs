@@ -39,6 +39,7 @@ pub mod description;
 pub mod layout;
 pub mod marks;
 pub mod paint;
+pub mod plain;
 pub mod props;
 pub mod surface;
 

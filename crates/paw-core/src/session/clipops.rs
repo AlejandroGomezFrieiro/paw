@@ -92,6 +92,7 @@ impl Session {
             *offset = back;
             let n = edits.len();
             std::mem::swap(&mut c.fade_in, &mut c.fade_out);
+            std::mem::swap(&mut c.fade_in_curve, &mut c.fade_out_curve);
             Ok(n)
         })?;
         Ok(ClipEdits { edits })
@@ -149,6 +150,7 @@ impl Session {
             *offset = back;
             if reversed {
                 std::mem::swap(&mut c.fade_in, &mut c.fade_out);
+                std::mem::swap(&mut c.fade_in_curve, &mut c.fade_out_curve);
             }
             Ok(n)
         })

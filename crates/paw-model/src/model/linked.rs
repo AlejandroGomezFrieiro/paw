@@ -28,8 +28,9 @@ pub trait Linkable: Clone {
 }
 
 /// The link from an instance to the definition it follows.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(bound = "")]
+#[schemars(rename = "ChainLinked", bound = "D::Overrides: schemars::JsonSchema")]
 pub struct Linked<D: Linkable> {
     /// The definition.
     pub of: DefId<D>,

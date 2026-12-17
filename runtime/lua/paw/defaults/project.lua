@@ -100,6 +100,13 @@ local function file_names(list)
   return table.concat(names, ", ")
 end
 
+--- Say what a save wrote, then, once, the files that it reads from outside
+--- its folder.
+local function saved_message(saved, note)
+  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+  local outside = paw.media.pack.outside_note(saved)
+  if outside then paw.notify(outside, "warn") end
+end
 command("write", function(ctx)
   local path = ctx.args[1] and tostring(ctx.args[1]) or nil
   -- In a project kept in a folder, `:w` writes the files of this window's
@@ -155,14 +162,12 @@ command("write", function(ctx)
       "warn"
     )
   end
-  local saved, note = paw.project.write(path)
-  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+  saved_message(paw.project.write(path))
 end, { desc = "Save the project as a folder: `write song`", complete = { "projects" } })
 command("wall", function()
   local path = api.project_get("path")
   if not path and paw.fx.interactive() then return paw.frontend.save_as() end
-  local saved, note = paw.project.write()
-  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+  saved_message(paw.project.write())
 end, { desc = "Save every file of the project" })
 command.alias("wa", "wall")
 command(

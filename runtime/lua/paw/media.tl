@@ -12,6 +12,7 @@ local options = require("paw.options")
 local util = require("paw.util")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
+local pack = require("paw.pack")
 
 --- A clip: its id, or the clip (`paw.clip`, `paw.cursor.clip`).
 local type ClipRef = integer | objects.Clip
@@ -21,7 +22,11 @@ local type Result = command.Result
 
 local record M
   type ClipRef = ClipRef
+  --- A portable copy of the project (`:pack`).
+  pack: pack
 end
+
+M.pack = pack
 
 options.define("copy_imports", false) -- importing copies the file into `media` beside the project
 

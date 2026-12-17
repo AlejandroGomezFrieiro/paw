@@ -124,6 +124,8 @@ fn region(data: &Arc<AudioData>, start: f64, end: f64) -> AudioRegion {
         gain: 0.5,
         fade_in: 0.0,
         fade_out: 0.0,
+        fade_in_curve: 0.0,
+        fade_out_curve: 0.0,
         declick_in: false,
         declick_out: false,
         hold: Default::default(),
@@ -162,6 +164,8 @@ fn overlapping_clips(data: &Arc<AudioData>) -> Vec<ClipSet> {
                     gain: 0.25,
                     fade_in: 0.1,
                     fade_out: 0.2,
+                    fade_in_curve: 0.0,
+                    fade_out_curve: 0.0,
                     declick_in: true,
                     ..region(data, start, start + 3.0 + f64::from(c) * 0.1)
                 });
@@ -230,6 +234,8 @@ fn regions(data: &Arc<AudioData>, recipe: Recipe) -> ClipSet {
                 offset: f64::from(k % 7) * 0.1,
                 fade_in: 0.01,
                 fade_out: 0.02,
+                fade_in_curve: 0.0,
+                fade_out_curve: 0.0,
                 declick_in: true,
                 declick_out: true,
                 ..region(data, start, start + 0.0625)

@@ -110,7 +110,10 @@ color, the text takes the nearest other one. On the Linux console
 (`TERM=linux`), a background at 16 colors uses only the first 8 colors,
 because the console can't show the bright ones as a background.
 
-`paw.opt.ascii` draws with ASCII characters only. `paw.opt.curve_glyphs`
+`paw.opt.ascii` draws with ASCII characters only. Each cell of the screen
+holds a character from space to `~`. A character with no ASCII form shows as
+the nearest ASCII one (`-` for a horizontal line, `|` for a vertical line,
+`+` for a corner, `>` for an arrow) and else as `?`. `paw.opt.curve_glyphs`
 sets the characters of curves. See [Options](options.md#screen).
 
 ## Pictures

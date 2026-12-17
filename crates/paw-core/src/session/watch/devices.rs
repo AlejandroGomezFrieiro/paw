@@ -56,7 +56,8 @@ struct Gone {
 }
 
 /// The audio device that went away and is waited for (`engine_get().lost`).
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AudioLost")]
 pub(crate) struct Lost<'a> {
     pub device: &'a str,
     /// Whether paw goes back to it by itself when it comes back.

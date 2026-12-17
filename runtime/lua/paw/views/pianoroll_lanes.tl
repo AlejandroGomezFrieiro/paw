@@ -1,4 +1,3 @@
-local api = require("paw.api")
 local events = require("paw.events")
 local util = require("paw.util")
 local mouse = require("paw.mouse")
@@ -17,6 +16,7 @@ local type Roll = require("paw.views.pianoroll")
 local type Buf = contracts.Buf
 local type Lane = contracts.EditorLane
 local type Lanes = contracts.EditorLanes
+local type Context = lanes.Context
 local type PianoRoll = Roll.PianoRoll
 local type Layer = Roll.Layer
 local type Portion = contracts.NotePortion
@@ -225,13 +225,48 @@ local function chosen_notes(clip: objects.Clip): {types.Note}
   return out
 end
 
+--- What the `Context` of each lane of the window shares, for a window
+--- `width` columns of time wide on `clip`: the clip, the axis, the cursor,
+--- the note under the cursor and the colors of the part.
+local function shared_of(self: PianoRoll, clip: objects.Clip, width: integer): Context
+  local g = self.geometry
+  local info = clip:get()
+  local cursor = self:beat()
+  local note, place, portion = paw.roll_clips.note_in(self.pitch, cursor)
+  return {
+    clip = clip,
+    info = info,
+    portions = self:portions(),
+    axis = g.axis,
+    x = function(beat: number): integer return g.axis:x_of(beat) end,
+    from = self.scroll,
+    to = self.scroll + g.span,
+    width = width,
+    cursor = cursor,
+    under_note = note,
+    under_place = place,
+    under_portion = portion,
+    hue = paw.draw.hue(paw.draw.colour_of(info.part)),
+  }
+end
+
+--- The `Context` of the lane `p` that `shared` gives, with no cells:
+--- what a kind that describes its lane reads.
+local function lane_context(shared: Context, p: lanes.Placed, focused: boolean): Context
+  return setmetatable(
+    {lane = p.lane, index = p.index, focused = focused, rows = p.rows} as Context,
+    {__index = shared} as metatable<Context>
+  )
+end
+
 --- The lanes under the notes for the painter of the kernel
 --- (`paw.api.roll_paint`): each lane of `placed`, its cells on the screen
 --- from the column `x` and the line `top`, `width` columns wide, and its
---- name in the column of names, `names` wide. A lane of velocity also has
---- the notes that visual mode chose in `clip`, a controller lane the
---- fields of `strip.kernel_lane`. Gives nil and why when the kernel cannot
---- draw a lane.
+--- name in the column of names, `names` wide, over `tw` columns of time. A
+--- lane of velocity also has the notes that visual mode chose in `clip`, a
+--- controller lane the fields of `strip.kernel_lane`, and a lane of a kind
+--- that describes it what the kind describes. Gives nil and why when the
+--- kernel cannot draw a lane.
 local function kernel_lanes(
   self: PianoRoll,
   clip: objects.Clip,
@@ -240,10 +275,12 @@ local function kernel_lanes(
   focused: boolean,
   x: integer,
   top: integer,
-  width: integer
+  width: integer,
+  tw: integer
 ): {types.RollLane}, string
   local _, focus = lanes.focused(self:lanes(clip))
   local out: {types.RollLane} = {}
+  local shared: Context
   for _, p in ipairs(placed) do
     local has = focused and focus == p.index
     local lane: types.RollLane = {
@@ -264,7 +301,33 @@ local function kernel_lanes(
     if why then
       return nil, why
     end
+    local kind = lanes.kind(p.lane.kind)
+    if lanes.described(kind) then
+      shared = shared or shared_of(self, clip, tw)
+      local ctx = lane_context(shared, p, has)
+      lane.along = kind.along and kind.along(ctx)
+      lane.here = kind.here and kind.here(ctx)
+    end
     out[#out + 1] = lane
+  end
+  return out
+end
+
+--- What each lane of a kind that describes it shows of the cursor after a
+--- move of the cursor alone (`paw.api.roll_moved`), by its place among the
+--- lanes of `placed`, over `tw` columns of time.
+local function moved_lanes(
+  self: PianoRoll, clip: objects.Clip, placed: {lanes.Placed}, focused: boolean, tw: integer
+): {types.RollLaneMoved}
+  local _, focus = lanes.focused(self:lanes(clip))
+  local out: {types.RollLaneMoved} = {}
+  local shared: Context
+  for i, p in ipairs(placed) do
+    local kind = lanes.kind(p.lane.kind)
+    if kind and kind.here then
+      shared = shared or shared_of(self, clip, tw)
+      out[#out + 1] = {lane = i, here = kind.here(lane_context(shared, p, focused and focus == p.index))}
+    end
   end
   return out
 end
@@ -294,25 +357,12 @@ local function draw(
       end
     end
     if not painted or only or paw.ui.can_picture(true) then
-      local info = api.clip_get(L.clip.id)
-      frame.shared = {
-        clip = L.clip,
-        info = info,
-        portions = L.portions,
-        axis = L.axis,
-        x = function(beat: number): integer return L.axis:x_of(beat) end,
-        from = L.from,
-        to = L.to,
-        width = L.width,
-        cursor = timegrid.beat(self.tick) - info.start,
-        under_place = L.under_place,
-        under_portion = L.under_portion,
-        hue = L.hue,
-        lines = lines,
-        chosen = chosen_notes(L.clip),
-        played = self.stack_host
-          and function(portion: Portion): {types.RollChange} return self.stack_host.velocities(self, portion) end,
-      }
+      local shared = shared_of(self, L.clip, L.width)
+      shared.lines = lines
+      shared.chosen = chosen_notes(L.clip)
+      shared.played = self.stack_host
+        and function(portion: Portion): {types.RollChange} return self.stack_host.velocities(self, portion) end
+      frame.shared = shared
     end
     if painted and frame.shared then
       lanes.pictures(buf, frame)
@@ -432,7 +482,9 @@ local function grid(_: PianoRoll): contracts.Grid
   return nil
 end
 
-view.lane_host = {draw = draw, kernel = kernel_lanes, scopes = scopes, describe = describe, grid = grid}
+view.lane_host = {
+  draw = draw, kernel = kernel_lanes, moved = moved_lanes, scopes = scopes, describe = describe, grid = grid
+}
 
 --- Show or hide the lanes, by name or number: velocity, each controller,
 --- the pitch wheel, the pressure, the program, the takes. A lane that

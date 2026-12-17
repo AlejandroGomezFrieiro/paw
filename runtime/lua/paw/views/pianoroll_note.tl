@@ -336,7 +336,7 @@ lanes.define(
     short = function(): string return "note" end,
     before = "producer",
     used = function(clip: objects.Clip): {Lane} return controls.singer(clip:get()) and {{kind = "note"}} or {} end,
-    draw = noteline.draw,
+    here = noteline.here,
     describe = describe_note_line,
     scope = "pianoroll.lane.noteline",
   }

@@ -53,6 +53,8 @@ fn main() {
                 gain: 0.5,
                 fade_in: 0.01,
                 fade_out: 0.01,
+                fade_in_curve: 0.0,
+                fade_out_curve: 0.0,
                 declick_in: true,
                 declick_out: true,
                 hold: Default::default(),

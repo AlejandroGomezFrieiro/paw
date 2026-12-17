@@ -1093,3 +1093,24 @@ fn a_save_refuses_a_clip_that_no_lane_can_hold() {
     let err = layout(&p, &json!({}), None, &SaveFolder::on_disk(&scratch("lost"), &Home::default())).err().expect("refused");
     assert_eq!(err.to_string(), "cannot save clip riff 2 of Keys: no lane of the part has its take 7");
 }
+
+/// The curves of the fades of an audio clip are saved, read back, and
+/// saved again as the same bytes.
+#[test]
+fn a_curved_fade_saves_loads_and_saves_the_same_bytes() {
+    let dir = Path::new("/scratch/fades");
+    let mut part = Part::new(1);
+    part.name = "Guitar".into();
+    let take: Clip = serde_json::from_value(json!({ "id": 2, "name": "take", "start": 0.0, "length": 8.0, "muted": false,
+        "content": { "kind": "audio", "file": "/scratch/fades/media/take.wav", "offset": 0.0, "gain": 0.0 },
+        "fade_in": 2.0, "fade_out": 1.0, "fade_in_curve": 0.5, "fade_out_curve": -0.75 }))
+    .unwrap();
+    part.clips = vec![Arc::new(take)].into();
+    let mut project = Project::default();
+    project.parts.push(Arc::new(part));
+    let first = files_of(&project, dir);
+    let read = read_from(&MemoryFiles::new(dir, first.clone()), &Home::default(), dir).unwrap();
+    let clip = &read.project.parts[0].clips[0];
+    assert_eq!((clip.fade_in_curve, clip.fade_out_curve), (0.5, -0.75), "the curves come back");
+    assert_eq!(files_of(&read.project, dir), first, "the same bytes");
+}

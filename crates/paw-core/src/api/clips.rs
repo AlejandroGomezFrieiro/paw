@@ -20,12 +20,12 @@ use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 use crate::session::snap::{NoteSelection, NoteSpan, Snap};
 use crate::session::search::{ClipWords, FieldTest, NameHit};
-use crate::session::{FoundNotes, ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
+use crate::session::{FoundNotes, ClipEdits, ClipSnapshot, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
 use super::typed::{Data, Last, Many, Raw};
-use super::{LuaResult, from_lua, patch, to_lua};
+use super::{LuaResult, from_lua, patch};
 
 /// A size that a script gives in `unit` bytes, in whole bytes. It is refused
 /// when it is not a number, is below 0, or is more than a disk holds.
@@ -490,10 +490,8 @@ functions! {
     /// The clip as plain data, as `paw.restore_clip` takes it: what
     /// `clip_add` takes, whether it is muted, its takes, and the notes and
     /// moves of a MIDI clip (`Clip:snapshot`).
-    /// @type function(id: integer): types.Meta
-    fn clip_snapshot(lua, sh, id: Id) -> Raw {
-        let snapshot = sh.session.borrow().clip_snapshot(id).lua()?;
-        to_lua(lua, &snapshot).map(Raw)
+    fn clip_snapshot(_, sh, id: Id) -> ClipSnapshot {
+        sh.session.borrow().clip_snapshot(id).lua()
     }
     /// Take a clip away.
     fn clip_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.clip_remove(id).lua() }
