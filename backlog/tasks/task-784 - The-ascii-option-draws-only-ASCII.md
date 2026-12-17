@@ -1,10 +1,10 @@
 ---
 id: TASK-784
 title: The ascii option draws only ASCII
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-17T09:13:00Z'
+updated_date: '2026-12-17T10:21:00Z'
 labels:
   - agent:worker
   - ux
@@ -23,7 +23,7 @@ From the UI review of 12-13: with ascii on, paw still draws ▏ ◆ ↳ ‹ › 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A frame of a dense song with ascii on: every cell is at most U+007E
+- [x] #1 A frame of a dense song with ascii on: every cell is at most U+007E
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,4 +44,6 @@ From the UI review of 12-13: with ascii on, paw still draws ▏ ◆ ↳ ‹ › 
 Review 1: fold by shape in paw-scene plain.rs accepted as the one place (decided). Sent back: wide chars must keep their width, load rust-skills/teal/lua-testing, full suite after regen.
 
 Review 2: wide characters keep their columns (plain::stand_ins, tests in plain.rs and tests/ui.lua); skills checked; full suite passed. paw-scene changed (paused paw-gui may be affected).
+
+Merged (aa381cc).
 <!-- SECTION:NOTES:END -->

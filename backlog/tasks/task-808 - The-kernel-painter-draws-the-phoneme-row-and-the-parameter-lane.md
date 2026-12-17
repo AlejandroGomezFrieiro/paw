@@ -1,9 +1,10 @@
 ---
 id: TASK-808
 title: The kernel painter draws the phoneme row and the parameter lane
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-14T10:18:00Z'
+updated_date: '2026-12-17T09:49:00Z'
 labels:
   - agent:builder
   - perf
