@@ -32,6 +32,9 @@ local record Keys
   choices: {string}
   -- The schema of each value of a map, or true for any value.
   values: Schema | boolean
+  --- The schema of each value of a map by the pattern of its keys:
+  --- schemars gives a map with integer keys as `^\d+$` or `^-?\d+$`.
+  patterns: {string: Schema}
 end
 
 local function keys(s: Schema): Keys
@@ -41,7 +44,26 @@ local function keys(s: Schema): Keys
     ["x-teal"] = words["x-teal"],
     choices = (s as {string: {string}})["enum"],
     values = (s as {string: Schema | boolean})["additionalProperties"],
+    patterns = (s as {string: {string: Schema}})["patternProperties"],
   }
+end
+
+local INTEGER_KEYS: {string: boolean} = {
+  ["^\\d+$"] = true,
+  ["^-?\\d+$"] = true,
+}
+
+--- The schema of the values of a map whose keys are integers, which Lua
+--- gets as integer keys; nil for any other schema.
+local function integer_keyed(k: Keys): Schema
+  local only: Schema = nil
+  for pattern, values in pairs(k.patterns or {}) do
+    if not INTEGER_KEYS[pattern] or only then
+      return nil
+    end
+    only = values
+  end
+  return only
 end
 
 local record schema
@@ -143,7 +165,10 @@ local function teal_of(s: Schema, defs: {string: Schema}, where: string): string
     return "{" .. teal_of(s.items, defs, where) .. "}"
   end
   local values = k.values
-  if kind == "object" and values is Schema then
+  local by_integer = integer_keyed(k)
+  if kind == "object" and by_integer then
+    return "{integer: " .. teal_of(by_integer, defs, where) .. "}"
+  elseif kind == "object" and values is Schema then
     return "{string: " .. teal_of(values, defs, where) .. "}"
   end
   local plain = PLAIN[kind as string]
@@ -199,8 +224,105 @@ local function properties_of(name: string, def: Schema, defs: {string: Schema}):
   return props, enums
 end
 
---- The records and the enums of the definitions `defs`, each sorted by name.
-local function records_of(defs: {string: Schema}): {Record}, {model.SchemaEnum}
+--- The properties of one variant of a `oneOf`: its own, and those of
+--- the type that it wraps (`$ref` beside its tag).
+local function variant_props(variant: Schema, defs: {string: Schema}): {string: Schema}
+  local props: {string: Schema} = {}
+  local ref = keys(variant)["$ref"]
+  local wrapped = ref and defs[ref:match("^#/%$defs/(.+)$")]
+  for field, property in pairs(wrapped and wrapped.properties or {}) do
+    props[field] = property
+  end
+  for field, property in pairs(variant.properties or {}) do
+    props[field] = property
+  end
+  return props
+end
+
+--- The field that tags each variant of the `oneOf` of `def` with a
+--- `const`, when two variants give another field of one name two types
+--- (the `params` of each `op` of a `BakeJob`). One record cannot hold
+--- them, so the definition is a union of records, one for each variant.
+--- Nil when one record holds the variants.
+local function union_tag(def: Schema, defs: {string: Schema}, where: string): string
+  local tag: string
+  local seen: {string: string} = {}
+  local conflict = false
+  for _, variant in ipairs(def.oneOf or {}) do
+    local own_tag: string
+    for field, property in pairs(variant_props(variant, defs)) do
+      if property.const then
+        own_tag = field
+      else
+        local teal = teal_of(property, defs, where .. "." .. field)
+        conflict = conflict or (seen[field] ~= nil and seen[field] ~= teal)
+        seen[field] = teal
+      end
+    end
+    if not own_tag or (tag and tag ~= own_tag) then
+      return nil
+    end
+    tag = own_tag
+  end
+  return conflict and tag or nil
+end
+
+--- The record of the field `field` of `property`.
+local function field_of(field: string, property: Schema, defs: {string: Schema}, where: string): Field
+  return {name = field, teal = teal_of(property, defs, where .. "." .. field), doc = lines(property.description)}
+end
+
+--- The fields of `props`, sorted by name.
+local function fields_of(props: {string: Schema}, defs: {string: Schema}, where: string): {Field}
+  local names: {string} = {}
+  for field in pairs(props) do
+    names[#names + 1] = field
+  end
+  table.sort(names)
+  local fields: {Field} = {}
+  for i, field in ipairs(names) do
+    fields[i] = field_of(field, props[field], defs, where)
+  end
+  return fields
+end
+
+--- The records of a union (see `union_tag`): for each variant, the record
+--- of the definition's own properties and the variant's, named by the
+--- definition and the value of the tag (`BakeJob` and `stretch` give
+--- `BakeJobStretch`), with a `where` on the tag. Gives the records and the
+--- union.
+local function union_of(name: string, def: Schema, tag: string, defs: {string: Schema}): {Record}, model.SchemaUnion
+  local records: {Record} = {}
+  local union: model.SchemaUnion = {name = name, doc = lines(def.description), members = {}}
+  for _, variant in ipairs(def.oneOf) do
+    local props: {string: Schema} = {}
+    for field, property in pairs(def.properties or {}) do
+      props[field] = property
+    end
+    local value: string
+    for field, property in pairs(variant_props(variant, defs)) do
+      if field == tag then
+        value = property.const
+        props[field] = {type = "string"}
+      else
+        props[field] = property
+      end
+    end
+    local member = name .. value:sub(1, 1):upper() .. value:sub(2)
+    records[#records + 1] = {
+      name = member,
+      doc = lines(variant.description),
+      fields = fields_of(props, defs, member),
+      condition = string.format("self.%s == %q", tag, value),
+    }
+    union.members[#union.members + 1] = member
+  end
+  return records, union
+end
+
+--- The records, the enums and the unions of the definitions `defs`, each
+--- sorted by name.
+local function records_of(defs: {string: Schema}): {Record}, {model.SchemaEnum}, {model.SchemaUnion}
   local names: {string} = {}
   for name in pairs(defs) do
     names[#names + 1] = name
@@ -208,13 +330,21 @@ local function records_of(defs: {string: Schema}): {Record}, {model.SchemaEnum}
   table.sort(names)
   local records: {Record} = {}
   local enums: {model.SchemaEnum} = {}
+  local unions: {model.SchemaUnion} = {}
   for _, name in ipairs(names) do
     local def = defs[name]
     local values = choices(def)
+    local tag = not values and union_tag(def, defs, name)
     if keys(def)["x-teal"] then
       -- paw/types/base.tl defines it by hand.
     elseif values then
       enums[#enums + 1] = {name = name, doc = lines(def.description), values = values}
+    elseif tag then
+      local members, union = union_of(name, def, tag, defs)
+      for _, record in ipairs(members) do
+        records[#records + 1] = record
+      end
+      unions[#unions + 1] = union
     elseif def.properties or def.oneOf then
       local props, tags = properties_of(name, def, defs)
       for _, enum in ipairs(tags) do
@@ -239,7 +369,8 @@ local function records_of(defs: {string: Schema}): {Record}, {model.SchemaEnum}
     end
   end
   table.sort(enums, function(a: model.SchemaEnum, b: model.SchemaEnum): boolean return a.name < b.name end)
-  return records, enums
+  table.sort(records, function(a: Record, b: Record): boolean return a.name < b.name end)
+  return records, enums, unions
 end
 
 --- The value of the JSON text that the function `name` of `paw.api` gives.
@@ -252,15 +383,22 @@ local function decoded(name: string): any
   return value
 end
 
---- The records and the enums of the kernel's schema, each sorted by name.
+--- The records, the enums and the unions of the definitions `defs` of a
+--- schema, each sorted by name.
+function schema.of(defs: {string: Schema}): model.Schema
+  local records, enums, unions = records_of(defs)
+  return {records = records, enums = enums, unions = unions}
+end
+
+--- The records, the enums and the unions of the kernel's schema, each
+--- sorted by name.
 function schema.read(): model.Schema
   local json = api.api_schema()
   local value, err = api.json_decode(json)
   if err then
     error("paw.api.api_schema: " .. err)
   end
-  local records, enums = records_of(value as {string: Schema})
-  return {records = records, enums = enums}
+  return schema.of(value as {string: Schema})
 end
 
 --- The words of Teal that name no type of paw.types.

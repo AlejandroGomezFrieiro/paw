@@ -8,6 +8,8 @@ local record base
 
   type ClipKind = string
 
+  type KindValue = any
+
   type StreamProps = {string: boolean | integer | string | {integer}}
 
   record AttrArt
@@ -65,6 +67,7 @@ local record base
     type Meta = Meta
     type FrontendPayload = FrontendPayload
     type ClipKind = ClipKind
+    type KindValue = KindValue
     type StreamProps = StreamProps
     type AttrArt = AttrArt
     type AttrSend = AttrSend

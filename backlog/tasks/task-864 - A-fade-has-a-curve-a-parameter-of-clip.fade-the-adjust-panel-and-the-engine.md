@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T11:19:00Z'
-updated_date: '2026-12-17T09:06:00Z'
+updated_date: '2026-12-17T09:20:00Z'
 labels:
   - agent:builder
   - media
@@ -48,4 +48,6 @@ Design: ADR 0188 and backlog/docs/designs doc-3 (changes R1 to R13). Scope: R8. 
 
 <!-- SECTION:NOTES:BEGIN -->
 Review 1: decided crossfade default curve -1 (equal power, no 3 dB dip); single fades 0. Sent back to apply it in ADR 0207, a test and the docs. Follow-ups filed (interop shape, arrange draws the curve).
+
+Review 2: crossfade default -1 (CROSSFADE_CURVE in defaults/clips.lua), guarded in tests/core.lua (mutation to 0 fails). ADR 0207 accepted. Full suite, paw-mcp 33/33.
 <!-- SECTION:NOTES:END -->

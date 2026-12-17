@@ -20,10 +20,12 @@ use crate::kinds::{KindId, StreamFamily};
 /// A base kind plus properties. A type with no properties writes no
 /// `props`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct StreamType {
     pub base: KindId<StreamFamily>,
     #[serde(default, skip_serializing_if = "Props::is_empty")]
+    #[cfg_attr(feature = "schemars", schemars(with = "BTreeMap<String, String>", extend("x-teal" = "StreamProps")))]
     pub props: Props,
 }
 

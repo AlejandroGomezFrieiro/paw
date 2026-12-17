@@ -89,6 +89,16 @@ local record model
     name: string
     doc: {string}
     fields: {Field}
+    --- The condition of a member of a union of records
+    --- (`self.op == "stretch"`); nil for a record that is not one.
+    condition: string
+  end
+
+  --- A union of records of the kernel's schema, each with its `where`.
+  record SchemaUnion
+    name: string
+    doc: {string}
+    members: {string}
   end
 
   --- A type of string choices of the kernel's schema.
@@ -103,6 +113,7 @@ local record model
   record Schema
     records: {Record}
     enums: {SchemaEnum}
+    unions: {SchemaUnion}
   end
 
   --- A constant of the Rust source that Teal reads: its Teal type and

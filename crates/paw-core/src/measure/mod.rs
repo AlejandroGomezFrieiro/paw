@@ -50,8 +50,12 @@ mod rhythm;
 
 use rhythm::{Find, Request, RhythmOpts};
 
-#[derive(Default, Deserialize)]
+/// What `paw.api.measure` takes: `start` and `end` in beats, `tail` in
+/// seconds. `part` measures the share of that part, and `file` a sound file
+/// in place of the project.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "MeasureOptions")]
 struct MeasureOpts {
     start: f64,
     end: Option<f64>,
@@ -386,6 +390,12 @@ fn rhythm_opts(lua: &Lua, opts: LuaValue) -> mlua::Result<RhythmOpts> {
 }
 
 /// Add the `measure*` functions to the `paw.api` table.
+/// The records that the doc lines of this area name (`types.MeasureOptions`).
+pub(crate) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<MeasureOpts>();
+    generator.subschema_for::<RhythmOpts>();
+}
+
 pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     let jobs: Rc<Jobs> = Rc::default();
 
@@ -416,7 +426,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     // `s` are the onsets at sensitivity 1 with a strength of at least
     // `10 ^ (-3 * s)`, so a script that changes the sensitivity can measure
     // once with sensitivity 1 and keep the strong enough onsets.
-    // @param opts types.OnsetOptions
+    // @param opts types.RhythmOptions
     // @return integer
     api.set(
         "measure_onsets",
@@ -432,7 +442,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     // options of `measure_onsets`, and `min_bpm` and `max_bpm` (60 and 200
     // when not given): the tempo is in that range. `measure_poll` gives
     // the result in its `tempo` field.
-    // @param opts types.TempoOptions
+    // @param opts types.RhythmOptions
     // @return integer
     api.set(
         "measure_tempo",

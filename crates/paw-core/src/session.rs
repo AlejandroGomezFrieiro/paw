@@ -77,7 +77,7 @@ pub(crate) use midi_in::{FilterRule, MidiPortView, TransportChange, TransportPat
 pub(crate) use audition::PreviewView;
 mod engine;
 pub use engine::Threads;
-pub(crate) use engine::short_device_name;
+pub(crate) use engine::{AudioDevices, ChainMeters, EngineView, short_device_name};
 mod audition;
 mod clipops;
 mod snapshot;

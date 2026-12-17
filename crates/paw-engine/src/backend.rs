@@ -110,7 +110,8 @@ impl Default for BackendOptions {
 }
 
 /// An audio device the system offers, as [`list_devices`] reports it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct AudioDevice {
     /// What the system calls it, with runs of spaces made one.
     pub name: String,

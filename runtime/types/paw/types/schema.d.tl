@@ -70,6 +70,13 @@ local record schema
     "set"
   end
 
+  enum ClipContentDataKind
+    "midi"
+    "audio"
+    "custom"
+    "nest"
+  end
+
   --- What a job does with its clips.
   enum ClipJobKind
     "normalize"
@@ -156,6 +163,13 @@ local record schema
     "whole"
     "selection"
     "span"
+  end
+
+  --- What is at a path, as `fs_stat` says: a link is looked at, not followed.
+  enum FileKind
+    "file"
+    "dir"
+    "link"
   end
 
   --- What a press on a cell of a head does (`paw.heads.gestures`): a switch
@@ -491,6 +505,27 @@ local record schema
     "object"
   end
 
+  --- The channels of a rendered file (`channels=`). paw is stereo inside, so
+  --- each choice starts from the two sides that the render hears.
+  enum RenderChannels
+    "stereo"
+    "mono"
+    "auto"
+  end
+
+  --- The point in the signal where a render listens (`tap=`). Each point
+  --- holds all the points before it:
+  ---
+  --- ```text
+  --- clips -> devices -> [pre] -> fader, pan, mute -> [post] -> groups, returns -> [groups] -> master -> [master]
+  --- ```
+  enum RenderTap
+    "pre"
+    "post"
+    "groups"
+    "master"
+  end
+
   --- How a command joins the dot repeat. The kernel and `.` read it.
   enum Repeat
     "atom"
@@ -550,6 +585,11 @@ local record schema
   enum SelectionFamily
     "ranges"
     "objects"
+  end
+
+  enum SignalToKind
+    "kernel"
+    "osc"
   end
 
   --- The shape of a span.
@@ -663,6 +703,12 @@ local record schema
     "stretch"
   end
 
+  --- What a custom clip's own positions count.
+  enum Timeline
+    "beats"
+    "seconds"
+  end
+
   --- How a command joins the undo steps.
   enum Undo
     "own"
@@ -769,6 +815,39 @@ local record schema
     text: string
   end
 
+  --- An audio device the system offers, as [`list_devices`] reports it.
+  record AudioDevice
+    channels: integer
+    --- The backend's own name for it, which stays the same between runs:
+    --- a PipeWire node name, an ALSA device name.
+    id: string
+    max_block: integer
+    --- The block sizes it takes, 0 when it does not say.
+    min_block: integer
+    --- What the system calls it, with runs of spaces made one.
+    name: string
+    --- Its own sample rate, 0 when it does not say.
+    sample_rate: integer
+  end
+
+  --- The audio devices that the system offers, and what is open
+  --- (`paw.api.audio_devices`). The ids are empty when the system's default
+  --- is open. `backends` are the sound systems there are, and `sample_rate`
+  --- the rate that runs.
+  record AudioDevices
+    backend: string
+    backends: {string}
+    buffer_size: integer
+    input: string
+    input_id: string
+    inputs: {AudioDevice}
+    output: string
+    output_id: string
+    outputs: {AudioDevice}
+    rates: {integer}
+    sample_rate: integer
+  end
+
   --- One change in an audio clip's edit list. Times are seconds of the sound
   --- as the edits before it left it, which is the file's time for all but
   --- what comes after a `reverse`.
@@ -780,6 +859,30 @@ local record schema
     kind: AudioEditKind
     to: number
     values: {number}
+  end
+
+  --- The audio device that went away and is waited for (`engine_get().lost`).
+  record AudioLost
+    --- Whether paw goes back to it by itself when it comes back.
+    auto: boolean
+    device: string
+  end
+
+  --- Which devices to change to: `{ output = "UR22", input = "UR22", buffer = 128 }`.
+  record AudioUseOptions
+    --- The sound system: `auto`, `pipewire`, `alsa`, `jack`.
+    backend: string
+    buffer: integer
+    input: string
+    output: string
+    --- Hz, or 0 for the device's own.
+    rate: integer
+  end
+
+  --- How `paw.api.audio_watch` watches the device: `period` in milliseconds.
+  record AudioWatchOptions
+    auto: boolean
+    period: number
   end
 
   --- An automatic mark of a timeline: the subproject (none for the song),
@@ -896,6 +999,18 @@ local record schema
     to: number
   end
 
+  --- Processing times per engine callback, in milliseconds.
+  record BlockStats
+    --- The time one callback of the average size may take in real time.
+    budget: number
+    count: integer
+    max: number
+    mean: number
+    p50: number
+    p99: number
+    p999: number
+  end
+
   --- A value that the kernel reads on each frame and formats itself.
   record Bound
     backend: string
@@ -910,6 +1025,22 @@ local record schema
     ran: boolean
     --- The text that `box.info` shows.
     says: string
+  end
+
+  --- What a build of paw has (`build`): its Lua and the features that the
+  --- `needs` of a manifest names.
+  record Build
+    features: {string}
+    vm: string
+  end
+
+  --- A chain of devices and splits.
+  record Chain
+    --- A split of kind `chain` with one branch.
+    root: ChainSplit
+    --- The devices that take their key (side-chain) from a node of this
+    --- chain, or from the chain's input.
+    taps: {ChainTap}
   end
 
   --- What `paw.api.chain_apply` did.
@@ -943,6 +1074,29 @@ local record schema
     --- the nodes for its links. A text of version 2 gives the inserts of
     --- its head, with the `bypass` and `offline` of each device.
     fresh: boolean
+  end
+
+  --- One path through a split: nodes in series.
+  record ChainBranch
+    --- In dB.
+    gain: number
+    id: integer
+    mute: boolean
+    name: string
+    nodes: {ChainNode}
+    --- -1 (left) to 1 (right).
+    pan: number
+    solo: boolean
+    --- The notes (a `key` split) or velocities (a `vel` split) that the
+    --- branch hears; `None` for all.
+    zone: ChainZone
+  end
+
+  --- What `chain_branch_add` takes.
+  record ChainBranchOptions
+    --- From 1; the end when not given.
+    index: integer
+    name: string
   end
 
   --- One line of the `checks` block: `gain pink -20dB = 0dB +- 1dB`.
@@ -1000,6 +1154,27 @@ local record schema
     title: string
   end
 
+  --- A source of a split (a macro or a modulator) that moves a parameter of
+  --- a device inside the split. The project keeps the base value of the
+  --- parameter: the link adds to it while the engine plays.
+  record ChainLink
+    --- How far the full range of the macro moves the parameter, as a share
+    --- of its range: -1 to 1.
+    depth: number
+    device: integer
+    param: string
+    --- The macro or the modulator.
+    source: integer
+  end
+
+  --- The link from an instance to the definition it follows.
+  record ChainLinked
+    --- The definition.
+    of: integer
+    --- What this instance has of its own.
+    overrides: RackOwn
+  end
+
   --- One node line of a text, as a lint of an extension reads it.
   record ChainLintNode
     --- The codes that `-- allow` turns off on the line of the node.
@@ -1039,6 +1214,118 @@ local record schema
     --- The version of the language that the header of the text gives: 1
     --- for the inserts of a strip, 2 for a part graph.
     version: integer
+  end
+
+  --- A value of a container that links move parameters with.
+  record ChainMacro
+    id: integer
+    name: string
+    --- 0 to 1.
+    value: number
+  end
+
+  --- The meters of a chain as Lua reads them (`paw.api.chain_meters`).
+  record ChainMeters
+    --- The latency of the chain in milliseconds.
+    latency: number
+    --- The loudness of the output of each device, split and branch in
+    --- LUFS: the short-term loudness of EBU R 128 (K-weighted, over about
+    --- the last 3 s that played). -70 is silence.
+    loudness: {integer: number}
+    --- The loudness of what goes into the chain, and of what comes out.
+    loudness_in: number
+    loudness_out: number
+    --- The seconds of sound behind the loudness, from 0 when the watch
+    --- started up to 3.
+    loudness_seconds: number
+    --- Someone watches the loudness (`meter_watch_set`): without a watch, the
+    --- engine does not measure it, and each loudness reads -70.
+    measured: boolean
+    --- The linear peak of the output of each device, split and branch.
+    peaks: {integer: number}
+    --- The nanoseconds each device has run since the engine was made.
+    time: {integer: integer}
+  end
+
+  --- A source of a container that moves by itself. The engine runs the
+  --- kinds it knows (`BuiltinModulator`). A kind that it does not know moves
+  --- nothing: its links leave the base values (`ModulatorFamily::ABSENT`).
+  record ChainModulator
+    id: integer
+    kind: string
+    name: string
+    --- The values of its kind (the `rate` and `shape` of an LFO).
+    values: base.Meta
+  end
+
+  --- A node of a branch.
+  record ChainNode
+    device: integer
+    split: ChainSplit
+  end
+
+  --- A handle of an owner of a chain, as the API gives it (`{ part = 3 }`).
+  record ChainOwner
+    part: integer
+  end
+
+  --- Where a node goes, as Lua gives it: `{ before = id }`, `{ after = id }`
+  --- or `{ branch = id, index = n }` (from 0 here; past the end for the end).
+  record ChainPlace
+    after: integer
+    before: integer
+    branch: integer
+    index: integer
+  end
+
+  --- A container: it splits the signal into its branches, runs each branch,
+  --- and merges them again. A rack is a split of kind `chain` with a name.
+  record ChainSplit
+    branches: {ChainBranch}
+    --- The gain after the merge, in dB.
+    gain: number
+    id: integer
+    --- The kind (`chain`, `band`, an extension's): see `chain/kinds.rs`. A
+    --- kind that no one has defined stays as it was read.
+    kind: string
+    --- The definition this split is an instance of (a linked rack).
+    linked: ChainLinked
+    --- What the macros and the modulators move: parameters of devices
+    --- inside this split.
+    links: {ChainLink}
+    --- The macros of the container: values that links set parameters from.
+    macros: {ChainMacro}
+    --- The dry and wet mix of the whole split, 0 (dry) to 1 (wet).
+    mix: number
+    --- The sources of the container that move by themselves: an LFO, a
+    --- follower, a MIDI source, a random source, or a kind of an extension.
+    modulators: {ChainModulator}
+    name: string
+    --- The values that only the kind has (the crossovers of a band split).
+    values: base.Meta
+  end
+
+  --- A device that takes its key from inside the chain.
+  record ChainTap
+    --- The device that listens.
+    device: integer
+    --- The node whose output it hears; `None` for the input of the chain.
+    from: integer
+  end
+
+  --- What a wrap makes, besides its kind.
+  record ChainWrapOptions
+    --- How many branches; the kind's first count when not given.
+    branches: integer
+    name: string
+    --- Values of the kind, over its first values.
+    values: base.Meta
+  end
+
+  --- A range of notes or velocities, 0 to 127, both ends in it.
+  record ChainZone
+    high: integer
+    low: integer
   end
 
   --- The change that `.` does again.
@@ -1204,6 +1491,34 @@ local record schema
     warp: {WarpMarker}
   end
 
+  --- What a clip holds, as a project file has it.
+  record ClipContentData
+    --- Controller, pitch wheel and pressure moves, in the order they happen.
+    controls: {Control}
+    data: KindData
+    --- Changes to the sound that its file keeps out of, made in order
+    --- (`model/audio_edit.rs`).
+    edits: {AudioEdit}
+    file: string
+    --- Clip gain in dB.
+    gain: number
+    kind: ClipContentDataKind
+    media: {MediaRef}
+    nest: integer
+    notes: {Note}
+    --- Seconds into the file where the clip starts playing.
+    offset: number
+    play: string | base.NestPart
+    --- In the clip's timeline, from the start of its data.
+    signals: {Signal}
+    sound: ClipContentData
+    timeline: Timeline
+    --- The kind, saved as `type` (`kind` says that the content is custom).
+    type: string
+    --- The version of the kind's data, for the kind's migrations.
+    version: integer
+  end
+
   --- What `paw.api.clip_reverse` gives: how many edits the clip has.
   record ClipEdits
     edits: integer
@@ -1282,6 +1597,64 @@ local record schema
     loop_start: number
     offset: number
     shift: number
+  end
+
+  --- What `paw.api.clip_add` takes: `kind` follows from `file` when left
+  --- out, and `cue` keeps the clip off the timeline. A subproject's clip
+  --- (`kind = "nest"`, or `nest` given) places the subproject `nest` and
+  --- plays its mix, or one part with `play = { part = id }`. `offset` is then
+  --- the beat of the subproject where it starts. `lane` puts the clip on the
+  --- playing take of that lane of the part, which must hold clips of its kind.
+  record ClipOptions
+    --- The comp that a MIDI clip is a piece of (`Clip::comp`).
+    comp: integer
+    --- Controller moves of a MIDI clip.
+    controls: {Control}
+    --- Keep it off the timeline, among the part's cues (`session/cues.rs`).
+    cue: boolean
+    data: KindData
+    --- Beats an audio clip fades in and out over.
+    fade_in: number
+    fade_out: number
+    file: string
+    formants: boolean
+    gain: number
+    --- Inferred from `file` when absent.
+    kind: base.ClipKind
+    --- The lane of the part that the clip goes on, on its playing take:
+    --- a lane of the clip's kind. The first lane of its kind when absent.
+    lane: integer
+    length: number
+    loop: boolean
+    loop_length: number
+    loop_start: number
+    media: {MediaRef}
+    meta: base.Meta
+    --- A MIDI clip's modifiers (`model/modifiers.rs`), as `clip_get`
+    --- gives them.
+    modifiers: {Modifier}
+    name: string
+    --- A nest clip: the subproject it places, and what it plays of it
+    --- (its mix when absent). `offset` is then beats into the subproject.
+    nest: integer
+    notes: {Note}
+    offset: number
+    pitch: number
+    play: string | base.NestPart
+    signals: {Signal}
+    sound: ClipContentData
+    source_tempo: number
+    start: number
+    stretch: number
+    stretch_mode: StretchMode
+    --- How it plays, as the clip's fields of these names have it: an
+    --- audio clip's timebase, stretch and pitch, and looping.
+    timebase: Timebase
+    timeline: Timeline
+    --- A clip of a kind that an extension defines: its content (`data` is
+    --- required, `length` too; `offset` is in the kind's timeline).
+    version: integer
+    warp: {WarpMarker}
   end
 
   --- A clip as plain data (`Clip:snapshot`, `paw.restore_clip`): what
@@ -1506,6 +1879,38 @@ local record schema
     x: integer
   end
 
+  --- The content of a clip of a kind that an extension defines.
+  record CustomContent
+    data: KindData
+    media: {MediaRef}
+    --- Where the clip starts in its data, in its timeline: what trimming
+    --- the start or slipping changes. The data does not change.
+    offset: number
+    --- In the clip's timeline, from the start of its data.
+    signals: {Signal}
+    sound: ClipContentData
+    timeline: Timeline
+    --- The kind, saved as `type` (`kind` says that the content is custom).
+    type: string
+    --- The version of the kind's data, for the kind's migrations.
+    version: integer
+  end
+
+  --- What [`Document::clip_set_custom`] gives a custom clip: what its kind
+  --- compiled, replacing data, media, sound and signals together, so that it
+  --- is one edit. `version`, `timeline` and `offset` stay as they are when
+  --- absent.
+  --- What `paw.api.clip_set_custom` takes.
+  record CustomSet
+    data: KindData
+    media: {MediaRef}
+    offset: number
+    signals: {Signal}
+    sound: ClipContentData
+    timeline: Timeline
+    version: integer
+  end
+
   --- A device on a part.
   record Device
     bypass: boolean
@@ -1568,6 +1973,46 @@ local record schema
     sidechain_pre: boolean
     --- The plugin's state in base64, as `device_state` gives it; nil for
     --- none.
+    state: string
+  end
+
+  --- A device as a project file holds it.
+  record DeviceData
+    bypass: boolean
+    --- Files the device keeps beside its state, by name, base64 encoded:
+    --- what an attachment of a plugin keeps (an ARA archive). A project
+    --- folder holds each as `<n>-<kind>.<name>` next to the `.state`.
+    files: {string: string}
+    id: integer
+    --- Which device this is, as registered in the device registry.
+    kind: string
+    --- Counts the presets loaded into the device. When it differs between
+    --- two versions of the project (a preset was loaded, or that was
+    --- undone), `state` is loaded into the running plugin.
+    loaded: integer
+    meta: base.Meta
+    --- A plugin's name, kept so that it can be named where it is not
+    --- installed.
+    name: string
+    --- Not made at all: no process, no sound, passed over; its state and
+    --- parameters are kept as they are.
+    offline: boolean
+    --- Where the device's further output pairs play, by pair number (2 for
+    --- its second) and part. Pairs not named here are not heard.
+    outputs: {integer: integer}
+    --- The device's own id (`ParamInfo::id`) of each parameter key that the
+    --- project uses, where the two differ: a new version of a plugin that
+    --- puts its parameters in another order or names them otherwise still
+    --- gets its values and lanes. Written when the project is saved.
+    param_ids: {string: string}
+    params: {string: number}
+    --- The part whose sound the device listens to as its side-chain, such
+    --- as a kick that a compressor on a bass ducks under.
+    sidechain: integer
+    --- The side-chain is taken after that part's devices but before its
+    --- fader, pan and mute, rather than after them.
+    sidechain_pre: boolean
+    --- A plugin's saved state, base64 encoded.
     state: string
   end
 
@@ -1651,6 +2096,22 @@ local record schema
     removed: integer
   end
 
+  --- One entry of a folder as `read_dir` gives it. `mtime` is the time of
+  --- the last write in seconds since 1970, and is `None` when the caller
+  --- asked for no metadata.
+  record DirEntry
+    is_dir: boolean
+    mtime: number
+    name: string
+  end
+
+  --- The space of a disk, in bytes (`fs_space`). `free` is what a program
+  --- that is not root can use.
+  record DiskSpace
+    free: number
+    total: number
+  end
+
   --- What a command that the kernel ran leaves to Lua at the end of the
   --- turn, or before the next key that Lua takes: the place of the change
   --- list, its message, and a move of the cursor of an editor.
@@ -1687,6 +2148,106 @@ local record schema
     part: integer
     shift: integer
     start: number
+  end
+
+  --- The engine as Lua reads it (`paw.api.engine_get`): latencies in
+  --- milliseconds.
+  record EngineInfo
+    audio_files: integer
+    backend: string
+    --- Frames per callback as the device runs it, 0 until it has.
+    block: integer
+    blocks: BlockStats
+    buffer_size: integer
+    cpu: number
+    device: string
+    device_id: string
+    device_runs: integer
+    --- Whether devices at rest sleep through silence, and the blocks of
+    --- devices run and slept through since the engine started.
+    device_sleep: boolean
+    device_sleeps: integer
+    devices_stopped: integer
+    --- Blocks in which the whole engine rested: stopped and silent.
+    engine_rests: integer
+    input_channels: integer
+    input_device: string
+    input_device_id: string
+    input_latency: number
+    --- What went wrong while playing, for the status line: blocks plugins
+    --- did not deliver in time, MIDI events dropped, frames of the take
+    --- being recorded lost to a slow disk, devices that have stopped, and
+    --- decoded audio files held in memory.
+    late_blocks: integer
+    --- How far the output is behind the transport because of devices that
+    --- look ahead.
+    latency: number
+    leaked: integer
+    --- The device that went away and is waited for.
+    lost: AudioLost
+    --- Frames measured for loudness since the engine started, a stereo
+    --- pair each: it stays still while no meter watch is open.
+    loudness_frames: integer
+    midi: boolean
+    midi_dropped: integer
+    output_latency: number
+    record_dropped: integer
+    sample_rate: integer
+    --- Groups of parts shared out between threads since the engine
+    --- started: one with little work runs on the audio thread alone.
+    shared_groups: integer
+    --- Threads parts are processed on, counting the audio thread, and
+    --- what was asked for (0 leaves it to the machine).
+    threads: integer
+    threads_wanted: integer
+    xruns: integer
+  end
+
+  --- What `paw.api.engine_restart` takes.
+  record EngineOptions
+    backend: string
+    buffer_size: integer
+    --- Open the audio device's input. On by default.
+    input: boolean
+    input_device: string
+    --- Open the real MIDI ports even on the null backend, which otherwise
+    --- leaves them closed.
+    midi: boolean
+    --- Devices by name, id or part of a name; the system's default without.
+    output_device: string
+    sample_rate: integer
+    test_input: TestInput
+    --- MIDI ports for the null backend to list, by name.
+    test_midi: {string}
+  end
+
+  --- `paw.api.env()`: where paw keeps its files, and how it runs.
+  record Env
+    argv: {string}
+    --- paw's folder in the cache directory (`$XDG_CACHE_HOME/paw`): files
+    --- that paw can make again.
+    cache_dir: string
+    clean: boolean
+    config_dir: string
+    --- paw's folder in the data directory (`$XDG_DATA_HOME/paw`).
+    data_dir: string
+    pid: integer
+    runtime_dir: string
+    scripted: boolean
+    --- What tells the safety copies of this session from those of every
+    --- other session: the process id and 64 random bits.
+    session: string
+    --- When this process started, in clock ticks after the boot.
+    started: integer
+    --- paw's folder in the state directory (`$XDG_STATE_HOME/paw`).
+    state_dir: string
+    --- A hash of the Teal declarations and modules of the runtime: it
+    --- changes when the types that an extension in Teal sees change.
+    teal_types: string
+    --- paw draws in the terminal that started it, for a person who works
+    --- there: false for a script (`-l`) and for `--headless` (the window,
+    --- `--keys`).
+    terminal: boolean
   end
 
   --- An event that `input_keys` types, as the terminal sends it: an event
@@ -1809,6 +2370,16 @@ local record schema
     op: TestOp
     --- Any one of them can match, and with `ne` each must.
     values: {TestValue}
+  end
+
+  --- `paw.api.fs_stat(path)`.
+  record FileStat
+    --- Whether a link leads to a directory.
+    dir: boolean
+    kind: FileKind
+    --- Seconds since 1970.
+    mtime: number
+    size: number
   end
 
   --- A fold of a window: a scope drawn in place, as one row (a group, some
@@ -2344,6 +2915,13 @@ local record schema
     pitch: integer
   end
 
+  --- The data of a custom clip: the kind's own, as the kind serialized it.
+  --- The core keeps it and never reads it.
+  record KindData
+    json: base.KindValue
+    text: KindText
+  end
+
   --- One kind as `paw.api.kinds_list` gives it.
   record KindInfo
     --- The ending of the files of a template kind: `json`, `chain`.
@@ -2378,6 +2956,12 @@ local record schema
   --- letter.
   record KindLook
     letter: string
+  end
+
+  --- The data of a custom clip as text in the kind's own format.
+  record KindText
+    ext: string
+    text: string
   end
 
   --- A lane as `paw.api.lane_get` gives it, without its points.
@@ -2654,6 +3238,16 @@ local record schema
     xruns: integer
   end
 
+  --- The files of the log, for `:log`. Each is `None` in a run with no file.
+  record LogFiles
+    --- `paw.log` (or `paw.k.log` in slot `k`): this run.
+    current: string
+    --- `paw.log.1` (or `paw.k.log.1`): the run before of this slot.
+    previous: string
+    --- `stderr.log` (or `stderr.k.log`): what other code prints in this run.
+    stderr: string
+  end
+
   --- Sound that a recording lost, where an audio clip plays it: seconds of
   --- its file, and the beats of the song where the clip plays them.
   record LostSound
@@ -2661,6 +3255,32 @@ local record schema
     beat_end: number
     ["end"]: number
     start: number
+  end
+
+  --- A device script that did not load.
+  record LuaDeviceError
+    error: string
+    kind: string
+    path: string
+  end
+
+  --- What `lua_devices_add` and `lua_devices_rescan` found: the kinds added
+  --- and changed, and the scripts that did not load.
+  record LuaDeviceScan
+    added: {string}
+    changed: {string}
+    errors: {LuaDeviceError}
+  end
+
+  --- A device script found. `active` is false for a script that a script of
+  --- the same name in a directory of a higher rank hides.
+  record LuaDeviceScript
+    active: boolean
+    category: string
+    error: string
+    kind: string
+    name: string
+    path: string
   end
 
   --- A row as Lua reads it (`paw.lanes.lines`): `{ part }`, `{ part, source }`,
@@ -2704,6 +3324,18 @@ local record schema
     priority: integer
   end
 
+  --- What `paw.api.measure` takes: `start` and `end` in beats, `tail` in
+  --- seconds. `part` measures the share of that part, and `file` a sound file
+  --- in place of the project.
+  record MeasureOptions
+    ["end"]: number
+    file: string
+    part: integer
+    sample_rate: integer
+    start: number
+    tail: number
+  end
+
   --- What `media_collect` did: files copied into `dir`, files that play a
   --- copy of the same bytes already there, files missing.
   record MediaCollected
@@ -2736,6 +3368,15 @@ local record schema
     missing: {string}
   end
 
+  --- A file that a custom clip uses.
+  record MediaRef
+    --- Made from other files by the kind, and named by the hash of what
+    --- made it: it can be made again.
+    derived: boolean
+    path: string
+    role: string
+  end
+
   --- A change of the members of a set: from the member at `at` (from 1),
   --- `remove` members go, and the members `insert` take their place.
   record MemberSplice
@@ -2763,6 +3404,16 @@ local record schema
     --- What was in the file that a clip has no place for, said once each:
     --- "3 system exclusive messages".
     skipped: {string}
+  end
+
+  --- A control of MIDI input that parts do not get, as a script names it:
+  --- a key (`note`) or a controller (`cc`), from the port of that name (every
+  --- port without), on a `channel` from 1 to 16 (every channel without).
+  record MidiFilterRule
+    cc: integer
+    channel: integer
+    note: integer
+    port: string
   end
 
   --- MIDI from one port, by its name, and optionally one channel of it.
@@ -2950,11 +3601,46 @@ local record schema
     version: integer
   end
 
+  --- The notes as one array for each value, all of one length. Each note
+  --- that comes back names the note that it comes from, so it keeps the
+  --- other fields of that note (its id, `meta`, lyric and attribute).
+  record ModifierColumns
+    --- For each note, the place (from 1) of the note that it comes from.
+    --- Left out, each note comes from the note at its own place.
+    from: {number}
+    length: {number}
+    pitch: {number}
+    start: {number}
+    velocity: {number}
+  end
+
+  --- The entries of modifier kinds of extensions that wait to run
+  --- (`paw.api.modifier_jobs`): all of them, and those that did not fit in
+  --- the time of a turn.
+  record ModifierJobs
+    stale: integer
+    waiting: integer
+  end
+
   --- The beats of a clip, from `from` up to `to`, in which an entry changes
   --- the notes and the controller moves that start there.
   record ModifierScope
     from: number
     to: number
+  end
+
+  --- An entry of a stack in a few characters (`q16`) and in words
+  --- (`quantize 1/16 60%`), as `paw.api.modifier_words` gives it.
+  record ModifierWords
+    long: string
+    short: string
+  end
+
+  --- What `chain_modulator_add` takes.
+  record ModulatorOpts
+    name: string
+    --- The values of its kind, as `chain_set(owner, id, "values", ...)` takes them.
+    values: base.Meta
   end
 
   --- Where the cursor is after a move of the cursor alone
@@ -3805,6 +4491,58 @@ local record schema
     typed_dir: string
   end
 
+  --- The work that is not done yet (`paw.api.pending`): what the next turn
+  --- does, what other threads and processes do now, and what waits for the
+  --- schedule clock.
+  record Pending
+    --- Bakes that wait for their settle on the schedule clock.
+    bakes_waiting: integer
+    --- Files changed outside paw that wait for their settle.
+    files: integer
+    --- Helper processes at work: piped ones that have not closed their
+    --- output, and others that still run.
+    helpers: integer
+    --- The helpers that paw waits for: a program that has not answered
+    --- what paw wrote to it, or one that works on its own until it ends.
+    --- A language server that answered and waits for more is not counted.
+    helpers_busy: integer
+    --- The work in flight on other threads and in other processes, by
+    --- kind: `bakes`, `hashes`, `loads` (plugins), `renders`, `takes`
+    --- (their writers), `preview`, `measures`. A kind with none is left out.
+    in_flight: {string: integer}
+    --- MIDI that came in from ports and is not heard yet.
+    midi: integer
+    --- How many times a turn found the result of a worker that did not
+    --- ring the loop: it waited for the safety tick. A bug of that worker;
+    --- the log names its kind.
+    missed_wakes: integer
+    --- Milliseconds of schedule time until the next timer or settle delay
+    --- is due; none when nothing waits for the clock.
+    next_ms: number
+    --- Plugins with a thread of their own at work now (a model that loads,
+    --- an analysis): what it makes comes in a later block, so the stepped
+    --- engine waits for it.
+    plugins_busy: integer
+    --- Plugins that took a request (a model, a preset of their own) and
+    --- have not shown their new state yet: their next blocks show it.
+    plugins_owe: integer
+    --- Nothing is in flight, no helper process is at work, no plugin works
+    --- or owes its new state (`plugins_busy`, `plugins_owe`), and the engine
+    --- plays nothing that changes the state: only the timers are left, the
+    --- ones due now (`ready`) and the ones that wait for the clock
+    --- (`next_ms`). After `settle`, a timer due now is a job that looks
+    --- again and again at no delay.
+    quiet: boolean
+    --- The next turn has work: a timer is due, a message came, a delay
+    --- ended. An idle timer is not work.
+    ready: boolean
+    --- All the timers, also the ones that wait for the clock.
+    timers: integer
+    --- Timers due now that are work: the next turn fires them. An idle
+    --- timer is not counted, as in `ready`.
+    timers_due: integer
+  end
+
   --- Where a picker draws, as Lua gives it: the area of the float inside its
   --- box and the part of the screen that it may draw on.
   record PickArea
@@ -3954,6 +4692,15 @@ local record schema
     y: integer
   end
 
+  --- The starts and lengths of notes for `paw.notes.quantize`, with the
+  --- offset of each note on the grid (the start of its clip) when the notes
+  --- are of more than one clip.
+  record PlacedColumns
+    length: {number}
+    offset: {number}
+    start: {number}
+  end
+
   --- Where a node of the tree is, by its number (see [`PlacedWindow::node`]).
   record PlacedNode
     h: integer
@@ -4094,6 +4841,14 @@ local record schema
     outline: {number}
     position: number
     state: PreviewState
+  end
+
+  --- `paw.api.proc_status(id)`: `code` is nil while the process runs or when
+  --- a signal ended it.
+  record ProcStatus
+    code: integer
+    pid: integer
+    running: boolean
   end
 
   --- `paw.api.project_get()`.
@@ -4268,6 +5023,25 @@ local record schema
     total: integer
   end
 
+  --- A linked rack's definition.
+  record RackDef
+    --- The devices that `split` names, with the definition's ids.
+    devices: {DeviceData}
+    id: integer
+    name: string
+    --- The rack, with the ids of the definition. Its `linked` is `None`.
+    split: ChainSplit
+  end
+
+  --- What an instance of a rack has of its own.
+  record RackOwn
+    --- For each id of the definition, the id that stands for it here.
+    ids: {integer: integer}
+    --- The values that the instance keeps.
+    --- The keys of the values, as the file holds them (`5.mix`, `7.params.ratio`).
+    values: {string}
+  end
+
   --- A range of visual mode: the rows from `r0` to `r1` (their numbers in
   --- the scope), whole rows (`line`) or the beats from `c0` to `c1`.
   record Range
@@ -4390,6 +5164,102 @@ local record schema
     key: string
   end
 
+  --- A format that a render can write (`paw.api.render_formats`): `why`
+  --- says what one that is not `available` needs.
+  record RenderFormat
+    available: boolean
+    bits: {integer}
+    extensions: {string}
+    lossy: boolean
+    name: string
+    why: string
+  end
+
+  --- What `paw.api.render` and `render_start` take: `start` and `end` in
+  --- beats, `tail` and `settle` in seconds.
+  record RenderOptions
+    bitrate: integer
+    --- 16 or 24 for integer PCM, 32 for float.
+    bits: integer
+    --- This block of a subproject (a nest clip) as it plays into its row,
+    --- and nothing else: what freezing the block plays (see
+    --- [`crate::model::freeze::block_alone`]).
+    block: integer
+    --- How many channels the file has: see [`Channels`].
+    channels: RenderChannels
+    --- Add dither when writing 16 or 24 bits.
+    dither: boolean
+    --- Beat to stop at. Defaults to the end of the last clip.
+    ["end"]: number
+    ffmpeg: string
+    --- This part and what feeds it, before its fader, and nothing else:
+    --- what freezing it plays (see [`crate::model::freeze::alone`]).
+    freeze: integer
+    --- Raise or lower the whole file by this many dB, as measured
+    --- elsewhere: one gain for each file of a set of stems, so that the
+    --- set still adds up to the mix. It does not go with `normalize` or
+    --- `loudness`.
+    gain: number
+    --- Bring the integrated loudness to this level in LUFS. With `normalize`
+    --- as well, the peak level is a ceiling the loudness gives way to.
+    loudness: number
+    --- Write the marks of the song into the file: in a WAV, a cue point for
+    --- each mark and region; in a FLAC, MP3, Ogg or Opus file, a chapter
+    --- for each mark of the kind `chapter`. When not given, a WAV has no
+    --- cue points and the other formats have their chapters.
+    marks: boolean
+    --- The older word for `tap`: false is `tap = groups`. `paw.render`
+    --- still takes it.
+    master: boolean
+    --- Bring the loudest sample to this level in dB.
+    normalize: number
+    --- Only these parts, heard at `tap`: a stem. All when empty.
+    parts: {integer}
+    --- For MP3, Ogg Vorbis and Opus: "low", "medium", "high" (the default)
+    --- or "best"; or a bitrate in kbit/s instead. They need ffmpeg, which is
+    --- `ffmpeg` when it is not on the PATH.
+    quality: string
+    sample_rate: integer
+    --- The most seconds a render waits for plugins to be ready: at its
+    --- start, and after a state lane gives one a saved state. It waits
+    --- until no thread of a plugin's own works and no plugin says that it
+    --- is busy (`paw.busy`).
+    settle: number
+    --- Whether devices at rest sleep through silence, when not as the
+    --- session has it. The file is the same either way.
+    sleep: boolean
+    start: number
+    --- What the file is tagged with, over the project's own
+    --- (`project.meta.tags`): see [`Tags`].
+    tags: RenderTags
+    --- Extra seconds after `end`, for release and delay tails.
+    tail: number
+    --- Where in the signal the render listens: see [`Tap`]. `master`
+    --- when not given.
+    tap: RenderTap
+    --- Threads to render on, when not as many as the session uses. The file
+    --- is the same whatever the number.
+    threads: integer
+    --- For a `block` inside a subproject: the blocks that place it in the
+    --- song, where it has more than one place (see
+    --- [`crate::model::freeze::block_path`]).
+    through: {integer}
+  end
+
+  --- What a file is tagged with; an empty field is left out of the file.
+  record RenderTags
+    album: string
+    artist: string
+    comment: string
+    --- A PNG or JPEG file; a relative path is from the project's directory.
+    cover: string
+    genre: string
+    title: string
+    --- The track's number, or "3/12".
+    track: string
+    year: string
+  end
+
   --- What a render did, for its message.
   record Rendered
     --- The notes that an entry left out (a transpose out of 0 to 127).
@@ -4398,6 +5268,18 @@ local record schema
     modifiers: integer
     --- The notes of the clip after it.
     notes: integer
+  end
+
+  --- What `measure_onsets` and `measure_tempo` take. `from` and `to` are
+  --- seconds of the file. `min_bpm` and `max_bpm` are for the tempo only.
+  record RhythmOptions
+    clip: integer
+    file: string
+    from: number
+    max_bpm: number
+    min_bpm: number
+    sensitivity: number
+    to: number
   end
 
   --- A note that plays at another start or velocity than its ink note, or
@@ -5162,6 +6044,28 @@ local record schema
     num: integer
   end
 
+  --- A timed message of a custom clip that is not sound.
+  record Signal
+    --- Where it happens, in the clip's timeline from the start of its data.
+    at: number
+    --- Signals with the same latch are states: after a jump, the last one
+    --- before the play position is given again.
+    latch: string
+    --- How many milliseconds early it goes, so that a slow receiver acts
+    --- on time.
+    lead_ms: integer
+    to: SignalTo
+  end
+
+  --- Where a signal goes.
+  record SignalTo
+    address: string
+    args: {boolean | integer | number | string}
+    body: base.KindValue
+    kind: SignalToKind
+    port: string
+  end
+
   --- How `notes_snap` moves the notes: to the nearest of `lines` (beats of
   --- the song, in order), `strength` of the way (0 to 1).
   record Snap
@@ -5169,10 +6073,45 @@ local record schema
     strength: number
   end
 
+  --- The format that the header of a sound file gives (`fs_sound`).
+  record SoundFormat
+    channels: integer
+    rate: integer
+    --- None when the header does not give it.
+    seconds: number
+  end
+
   --- A stretch of beats.
   record Span
     from: number
     to: number
+  end
+
+  --- What `paw.api.proc_spawn` takes. A build without the feature `native`
+  --- reads it and starts no process.
+  record SpawnOptions
+    cwd: string
+    env: {string: string}
+    --- File that receives the program's output and errors, appended to.
+    --- Without it they are discarded. With `pipe` it receives the errors alone.
+    log: string
+    --- Talk to the program over its standard input and output, as a
+    --- language server is talked to.
+    pipe: boolean
+    --- The program runs until something stops it (a tracker, a server): its
+    --- running is not work that paw waits for. Paw waits for it until it
+    --- writes to its `log` for the first time, and after it was asked to
+    --- stop, until it ends. Ignored with `pipe`.
+    until_stopped: boolean
+  end
+
+  --- What a kind of split takes.
+  record SplitKindSpec
+    --- How many branches a new split of the kind gets.
+    first: integer
+    max: integer
+    --- The fewest and the most branches.
+    min: integer
   end
 
   --- The characters of the bound values and of a cut text.
@@ -5206,6 +6145,13 @@ local record schema
     own: integer
     --- The beats of the scope with time, in the window's beats.
     span: {number, number}
+  end
+
+  --- A base kind plus properties. A type with no properties writes no
+  --- `props`.
+  record StreamType
+    base: string
+    props: base.StreamProps
   end
 
   --- The drawing of a surface and its boxes.
@@ -5369,6 +6315,24 @@ local record schema
     bpm: number
     --- Ramp to the next change's tempo instead of holding this one.
     ramp: boolean
+  end
+
+  --- The test device of the null backend (`paw.api.audio_test_device`).
+  record TestDeviceOptions
+    back_after: integer
+    fail_after: integer
+    present: boolean
+  end
+
+  --- What the null backend gives as input: a sine, `{ frequency = 440, level = -12, channels = 2 }`, or
+  --- its own output one block later, `{ loopback = true, channels = 2 }`.
+  record TestInput
+    channels: integer
+    frequency: number
+    --- Peak level in dB.
+    level: number
+    --- Give the output back as the input, one block later, in place of a sine.
+    loopback: boolean
   end
 
   --- One value of a test, as the query reads it.
@@ -5813,6 +6777,16 @@ local record schema
     to: number
   end
 
+  --- A part of the song that a window shows.
+  record ViewRange
+    --- The first beat shown.
+    from: number
+    --- The parts shown; all of them when there is no list.
+    parts: {integer}
+    --- The beat after the last one shown.
+    to: number
+  end
+
   --- A note as the rule of the voices reads it: its start and length in
   --- beats, and its pitch.
   record VoiceNote
@@ -5907,6 +6881,7 @@ local record schema
     type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
     type ChangeKind = ChangeKind
+    type ClipContentDataKind = ClipContentDataKind
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
     type ColumnAlign = ColumnAlign
@@ -5919,6 +6894,7 @@ local record schema
     type ExPartKind = ExPartKind
     type ExPartsKind = ExPartsKind
     type ExTimeKind = ExTimeKind
+    type FileKind = FileKind
     type Gesture = Gesture
     type Grammar = Grammar
     type GrowShape = GrowShape
@@ -5960,6 +6936,8 @@ local record schema
     type Quantize = Quantize
     type RegionKind = RegionKind
     type RegionMade = RegionMade
+    type RenderChannels = RenderChannels
+    type RenderTap = RenderTap
     type Repeat = Repeat
     type RippleMode = RippleMode
     type Role = Role
@@ -5968,6 +6946,7 @@ local record schema
     type SceneNodeT = SceneNodeT
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
+    type SignalToKind = SignalToKind
     type SpanKind = SpanKind
     type StretchMode = StretchMode
     type SurfaceMouse = SurfaceMouse
@@ -5979,6 +6958,7 @@ local record schema
     type TextOperator = TextOperator
     type TextReading = TextReading
     type Timebase = Timebase
+    type Timeline = Timeline
     type Undo = Undo
     type Unit = Unit
     type ViewRows = ViewRows
@@ -5989,7 +6969,12 @@ local record schema
     type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
     type AttrDescription = AttrDescription
+    type AudioDevice = AudioDevice
+    type AudioDevices = AudioDevices
     type AudioEdit = AudioEdit
+    type AudioLost = AudioLost
+    type AudioUseOptions = AudioUseOptions
+    type AudioWatchOptions = AudioWatchOptions
     type AutoMark = AutoMark
     type AutoPlace = AutoPlace
     type BackupQueued = BackupQueued
@@ -5998,18 +6983,35 @@ local record schema
     type BeatsRow = BeatsRow
     type Binding = Binding
     type BlockFold = BlockFold
+    type BlockStats = BlockStats
     type Bound = Bound
     type BoxActed = BoxActed
+    type Build = Build
+    type Chain = Chain
     type ChainApplied = ChainApplied
     type ChainApplyOptions = ChainApplyOptions
+    type ChainBranch = ChainBranch
+    type ChainBranchOptions = ChainBranchOptions
     type ChainCheck = ChainCheck
     type ChainCheckValue = ChainCheckValue
     type ChainDiagnostic = ChainDiagnostic
     type ChainEdit = ChainEdit
     type ChainFix = ChainFix
+    type ChainLink = ChainLink
+    type ChainLinked = ChainLinked
     type ChainLintNode = ChainLintNode
     type ChainLintOptions = ChainLintOptions
     type ChainLinted = ChainLinted
+    type ChainMacro = ChainMacro
+    type ChainMeters = ChainMeters
+    type ChainModulator = ChainModulator
+    type ChainNode = ChainNode
+    type ChainOwner = ChainOwner
+    type ChainPlace = ChainPlace
+    type ChainSplit = ChainSplit
+    type ChainTap = ChainTap
+    type ChainWrapOptions = ChainWrapOptions
+    type ChainZone = ChainZone
     type Change = Change
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
@@ -6017,12 +7019,14 @@ local record schema
     type ChosenNotes = ChosenNotes
     type Clip = Clip
     type ClipChanges = ClipChanges
+    type ClipContentData = ClipContentData
     type ClipEdits = ClipEdits
     type ClipJobApplied = ClipJobApplied
     type ClipJobAsked = ClipJobAsked
     type ClipLane = ClipLane
     type ClipLaneChanges = ClipLaneChanges
     type ClipMoved = ClipMoved
+    type ClipOptions = ClipOptions
     type ClipSnapshot = ClipSnapshot
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
@@ -6037,9 +7041,12 @@ local record schema
     type Cues = Cues
     type Cursor = Cursor
     type CursorCell = CursorCell
+    type CustomContent = CustomContent
+    type CustomSet = CustomSet
     type Device = Device
     type DeviceCallData = DeviceCallData
     type DeviceChanges = DeviceChanges
+    type DeviceData = DeviceData
     type DeviceOptions = DeviceOptions
     type DevicePlugin = DevicePlugin
     type DevicePorts = DevicePorts
@@ -6048,9 +7055,14 @@ local record schema
     type DeviceSnapshot = DeviceSnapshot
     type DeviceType = DeviceType
     type DiffCount = DiffCount
+    type DirEntry = DirEntry
+    type DiskSpace = DiskSpace
     type Done = Done
     type EditNotice = EditNotice
     type EditedClip = EditedClip
+    type EngineInfo = EngineInfo
+    type EngineOptions = EngineOptions
+    type Env = Env
     type EventInput = EventInput
     type ExAddress = ExAddress
     type ExCommand = ExCommand
@@ -6061,6 +7073,7 @@ local record schema
     type ExTime = ExTime
     type ExWord = ExWord
     type FieldTest = FieldTest
+    type FileStat = FileStat
     type Fold = Fold
     type FoldRow = FoldRow
     type FoundNotes = FoundNotes
@@ -6099,8 +7112,10 @@ local record schema
     type KernelEntry = KernelEntry
     type KeyChange = KeyChange
     type KeyName = KeyName
+    type KindData = KindData
     type KindInfo = KindInfo
     type KindLook = KindLook
+    type KindText = KindText
     type Lane = Lane
     type LaneArm = LaneArm
     type LaneArmChanges = LaneArmChanges
@@ -6120,16 +7135,23 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type LogFiles = LogFiles
     type LostSound = LostSound
+    type LuaDeviceError = LuaDeviceError
+    type LuaDeviceScan = LuaDeviceScan
+    type LuaDeviceScript = LuaDeviceScript
     type MapRow = MapRow
     type Mark = Mark
     type MarkLayer = MarkLayer
+    type MeasureOptions = MeasureOptions
     type MediaCollected = MediaCollected
     type MediaFile = MediaFile
     type MediaFound = MediaFound
+    type MediaRef = MediaRef
     type MemberSplice = MemberSplice
     type Message = Message
     type Midi2Clip = Midi2Clip
+    type MidiFilterRule = MidiFilterRule
     type MidiInput = MidiInput
     type MidiOutput = MidiOutput
     type MidiPort = MidiPort
@@ -6145,7 +7167,11 @@ local record schema
     type MixerTitle = MixerTitle
     type MixerWindow = MixerWindow
     type Modifier = Modifier
+    type ModifierColumns = ModifierColumns
+    type ModifierJobs = ModifierJobs
     type ModifierScope = ModifierScope
+    type ModifierWords = ModifierWords
+    type ModulatorOpts = ModulatorOpts
     type MovedCursor = MovedCursor
     type NameHit = NameHit
     type Native = Native
@@ -6197,6 +7223,7 @@ local record schema
     type PathCandidate = PathCandidate
     type PathMatches = PathMatches
     type PathQuery = PathQuery
+    type Pending = Pending
     type PickArea = PickArea
     type PickFound = PickFound
     type PickLine = PickLine
@@ -6208,6 +7235,7 @@ local record schema
     type PitchMapRead = PitchMapRead
     type PitchRow = PitchRow
     type PlacedBorder = PlacedBorder
+    type PlacedColumns = PlacedColumns
     type PlacedNode = PlacedNode
     type PlacedOut = PlacedOut
     type PlacedWindow = PlacedWindow
@@ -6218,6 +7246,7 @@ local record schema
     type PluginDir = PluginDir
     type PresetLoad = PresetLoad
     type Preview = Preview
+    type ProcStatus = ProcStatus
     type Project = Project
     type ProjectChanges = ProjectChanges
     type ProjectFile = ProjectFile
@@ -6228,6 +7257,8 @@ local record schema
     type PromptOpen = PromptOpen
     type PromptRead = PromptRead
     type PromptState = PromptState
+    type RackDef = RackDef
+    type RackOwn = RackOwn
     type Range = Range
     type RangeFill = RangeFill
     type RecipeError = RecipeError
@@ -6239,7 +7270,11 @@ local record schema
     type RegisterPieces = RegisterPieces
     type RenderBake = RenderBake
     type RenderBaked = RenderBaked
+    type RenderFormat = RenderFormat
+    type RenderOptions = RenderOptions
+    type RenderTags = RenderTags
     type Rendered = Rendered
+    type RhythmOptions = RhythmOptions
     type RollChange = RollChange
     type RollClip = RollClip
     type RollContext = RollContext
@@ -6298,11 +7333,17 @@ local record schema
     type Send = Send
     type Separators = Separators
     type SigChange = SigChange
+    type Signal = Signal
+    type SignalTo = SignalTo
     type Snap = Snap
+    type SoundFormat = SoundFormat
     type Span = Span
+    type SpawnOptions = SpawnOptions
+    type SplitKindSpec = SplitKindSpec
     type StatusGlyphs = StatusGlyphs
     type StatusRowIn = StatusRowIn
     type StatusTime = StatusTime
+    type StreamType = StreamType
     type Surface = Surface
     type SurfaceBox = SurfaceBox
     type SurfaceLink = SurfaceLink
@@ -6315,6 +7356,8 @@ local record schema
     type TakesData = TakesData
     type TapView = TapView
     type TempoChange = TempoChange
+    type TestDeviceOptions = TestDeviceOptions
+    type TestInput = TestInput
     type TestValue = TestValue
     type TextBlock = TextBlock
     type TextCursor = TextCursor
@@ -6347,6 +7390,7 @@ local record schema
     type ViewDescription = ViewDescription
     type ViewExtension = ViewExtension
     type ViewMark = ViewMark
+    type ViewRange = ViewRange
     type VoiceNote = VoiceNote
     type Waiting = Waiting
     type WarpMarker = WarpMarker

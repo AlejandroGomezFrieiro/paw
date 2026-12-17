@@ -357,6 +357,27 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
     areas.iter().flat_map(|area| area(generator)).collect()
 }
 
+/// The records that the doc lines of the functions of `define!` name
+/// (`/// @return types.EngineInfo`), in `generator`: each area lists the
+/// Rust types of its own functions.
+pub(crate) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    let areas: &[fn(&mut schemars::SchemaGenerator)] = &[
+        chain::named_types,
+        engine::named_types,
+        fs::named_types,
+        kinds::named_types,
+        luadev::named_types,
+        processes::named_types,
+        screen::named_types,
+        system::named_types,
+        timers::named_types,
+        crate::measure::named_types,
+    ];
+    for area in areas {
+        area(generator);
+    }
+}
+
 /// The version of the scripting interface, `paw.api.version`: the minor
 /// number goes up with additions, the major with anything taken away or
 /// changed, so that an extension can say which it needs (`requires`).

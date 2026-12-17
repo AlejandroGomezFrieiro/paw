@@ -1,10 +1,10 @@
 ---
 id: TASK-206.15
 title: 'Untangle U15: the hand-written records of types.tl come from the Rust schema'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17T00:17:00Z'
-updated_date: '2026-12-17T04:23:00Z'
+updated_date: '2026-12-17T09:30:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,8 +27,8 @@ From U8 (206.8), area-runtime.md F7: runtime/lua/paw/types.tl keeps 145 hand-wri
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 types.tl holds no record that copies a Rust type; each such record is generated
-- [ ] #2 The full checks of the merge pass; any-allowed.txt does not grow
-- [ ] #3 Docs updated; Vale 0 alerts
+- [x] #2 The full checks of the merge pass; any-allowed.txt does not grow
+- [x] #3 Docs updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -47,4 +47,6 @@ From U8 (206.8), area-runtime.md F7: runtime/lua/paw/types.tl keeps 145 hand-wri
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: 69 of 151 records generated (named_types per api area, schemars in paw-core, paw-model, paw-types, paw-engine); four wrong hand records fixed (RenderTags track, ClipContentData custom, RackDef devices, DeviceData.outputs). AC1 partial: the rest goes to the new m-18 ticket. ADR 0206 accepted. part-allowed.txt line for schema.d.tl (album track of RenderTags) confirmed. Skill edit for the owner: teal 'Kernel records' row and the schema path.
+
+Merged (1567d2c). AC1 partial: the rest of the records went to TASK-875 (m-18).
 <!-- SECTION:NOTES:END -->
