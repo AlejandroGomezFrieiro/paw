@@ -1127,7 +1127,7 @@ function T.chain_apply(a)
     end
     fail(table.concat(lines, "\n"))
   end
-  paw.chain.say(r.message)
+  paw.notify(r.message)
   return { part = part, chain = r }
 end
 
