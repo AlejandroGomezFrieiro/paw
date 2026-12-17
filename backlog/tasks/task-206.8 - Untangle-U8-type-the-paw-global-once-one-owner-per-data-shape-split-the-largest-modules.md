@@ -3,10 +3,10 @@ id: TASK-206.8
 title: >-
   Untangle U8: type the paw global once, one owner per data shape, split the
   largest modules
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T00:17:00Z'
+updated_date: '2026-12-17T01:15:00Z'
 labels:
   - agent:builder
   - untangle
@@ -35,9 +35,9 @@ Part U8 of the untangle run (wave 2). The decision log and the area lists are in
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it
-- [ ] #2 The full checks of the merge pass; paw-gui is not changed
-- [ ] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it
+- [x] #2 The full checks of the merge pass; paw-gui is not changed
+- [x] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -56,4 +56,6 @@ Part U8 of the untangle run (wave 2). The decision log and the area lists are in
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: F1 done (107 private Paw records to 0, with a strict-check guard); F7 partly (one schema copy: runtime/types/paw/types/schema.d.tl; the 145 records go to 206.15); F12 partly (paw.time out of objects.tl; layout, ui, scope splits go to U9). Three type errors fixed. Full suite 235/235. Skill edits for the owner: teal SKILL.md, four edits in part 1 of the report (the head of a runtime module uses the typed global paw). Groma types-schema: rescan.
+
+Merged (52ca8c4). Flake check passed.
 <!-- SECTION:NOTES:END -->
