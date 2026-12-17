@@ -9,6 +9,11 @@ local map = paw.keymap.set
 local type Part = paw.Part
 local type Clip = paw.Clip
 
+local enum PartField
+  "volume"
+  "pan"
+end
+
 --- The rows of the devices view that the default keys read.
 local record InspectorRow
   device: types.Device
@@ -113,11 +118,6 @@ function M.param_reader(p: types.ParamInfo): function(string): number
     end
     return tonumber((text:match("^([%+%-]?[%d%.]+)")))
   end
-end
-
-local enum PartField
-  "volume"
-  "pan"
 end
 
 local record FieldKind
