@@ -142,7 +142,6 @@ local function move(by)
   local s = state(win)
   local list = qf.current(stack_of(win))
   s.row = util.clamp(s.row + by, 1, math.max(1, list and #list.entries or 1))
-  api.ui_redraw()
 end
 
 --- Go to the entry under the cursor of the list window, making it the
@@ -174,7 +173,6 @@ function view:on_mouse(event)
     local s = state(win)
     s.row = s.top + event.y
     if event.kind == "double" then return M.choose() end
-    api.ui_redraw()
   end
 end
 

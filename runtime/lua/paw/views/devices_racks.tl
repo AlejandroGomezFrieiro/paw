@@ -267,7 +267,6 @@ function form:on_key(key: string): boolean
   elseif key == "<C-p>" then
     other_part(-1)
   end
-  api.ui_redraw()
   return true
 end
 

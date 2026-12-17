@@ -235,7 +235,6 @@ function M.to(i: integer)
   if row then
     view.row = row.key
   end
-  api.ui_redraw()
 end
 
 --- What a row is called and holds, for the title bar and `K`.
@@ -620,7 +619,6 @@ local function columns(step: function()): function(ctx: KeyContext)
     for _ = 1, ctx.count or 1 do
       step()
     end
-    api.ui_redraw()
   end
 end
 

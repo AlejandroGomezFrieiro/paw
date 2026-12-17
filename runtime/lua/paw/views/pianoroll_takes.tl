@@ -335,7 +335,6 @@ local function ghost_take(count: integer)
       view.ghost_take = k
       paw.notify(string.format("take %d shows as ghosts: %s", k, take_name(takes, k)))
     end
-    api.ui_redraw()
   end
   if count then
     if not takes.list[count] then

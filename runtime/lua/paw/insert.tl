@@ -717,7 +717,6 @@ function M.digit(d: integer)
     return
   end
   session.count = (session.count or 0) * 10 + d
-  api.ui_redraw()
 end
 
 --- The count typed so far in insert mode, or nil.

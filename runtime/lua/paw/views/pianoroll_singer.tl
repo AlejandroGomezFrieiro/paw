@@ -268,7 +268,6 @@ local function by_phoneme(dir: integer): contracts.KeyFn
         lane.field = dir > 0 and 1 or #controls.phonemes(h.singer, next_note)
       end
     end
-    api.ui_redraw()
   end
 end
 

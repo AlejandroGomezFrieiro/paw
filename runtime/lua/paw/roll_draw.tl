@@ -1982,7 +1982,6 @@ function M.digit(d: integer)
     return M.edge("start")
   end
   session.count = (session.count or 0) * 10 + d
-  api.ui_redraw()
 end
 
 --- Every note drawn and kept, the ones being drawn last (with `pending`)

@@ -655,7 +655,6 @@ local function fold(want: string): function()
       view.cursor = id
     end
     paw.notify((open and "opened " or "folded ") .. place.node.name)
-    api.ui_redraw()
   end
 end
 
@@ -671,7 +670,6 @@ map(
       end
     end
     paw.notify("opened every split and rack")
-    api.ui_redraw()
   end,
   "Open every split and rack"
 )
@@ -690,7 +688,6 @@ map(
       view.cursor = path[1].node.id
     end
     paw.notify("folded every split and rack")
-    api.ui_redraw()
   end,
   "Fold every split and rack"
 )
@@ -701,7 +698,6 @@ local function enter(id: integer)
   view.scope, view.cursor = id, id
   view.open[id] = true
   paw.notify("in " .. name_of(id) .. " · `zW` goes out")
-  api.ui_redraw()
 end
 
 local function widen()
@@ -712,7 +708,6 @@ local function widen()
   view.scope = nil
   view.cursor = id
   paw.notify("the whole chain")
-  api.ui_redraw()
 end
 map("zW", widen, "Show the whole chain again")
 map("zw", widen, "Show the whole chain again")
@@ -772,7 +767,7 @@ selection.kind(
       return out
     end,
     name = function(ref: contracts.ObjectRef): string return name_of(ref.id) end,
-    go = function(ref: contracts.ObjectRef) view.cursor = ref.id; api.ui_redraw() end,
+    go = function(ref: contracts.ObjectRef) view.cursor = ref.id end,
   }
 )
 
@@ -1090,7 +1085,6 @@ local function start_insert(caret: devices.Caret)
   made, typed_count = {}, nil
   paw.keymap.set_mode("i")
   view.wire_caret = caret
-  api.ui_redraw()
 end
 
 --- The place of the caret in the chain.
@@ -1711,7 +1705,6 @@ operator(
     paw.notify(
       folded == 0 and "no split or rack there to fold" or ("folded " .. count_of(folded, "container", "containers"))
     )
-    api.ui_redraw()
   end,
   "Fold the containers that a motion covers",
   {repeatable = false}
@@ -2410,7 +2403,6 @@ local function caret_along(n: integer): function()
         view.wire_caret.at = view.wire_caret.at + 1
       end
     end
-    api.ui_redraw()
   end
 end
 
@@ -2429,7 +2421,6 @@ local function caret_across(n: integer): function()
         view.wire_caret = {branch = to.id, at = math.min(c.at, #to.items)}
       end
     end
-    api.ui_redraw()
   end
 end
 
@@ -2466,7 +2457,6 @@ imap(
         view.wire_caret = {branch = split_now(id).branches[2].id, at = 0}
       end
     )
-    api.ui_redraw()
   end,
   "A new branch in the split around the caret"
 )

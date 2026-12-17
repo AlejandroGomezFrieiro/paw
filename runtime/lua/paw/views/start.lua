@@ -120,7 +120,7 @@ layout.buftype("empty", {
     local s = state(win)
     if step then
       s.row = util.clamp(s.row + step, 1, math.max(1, #list))
-      return api.ui_redraw()
+      return
     end
     if event.kind ~= "down" and event.kind ~= "double" then return end
     -- The body starts under the title row.
@@ -129,7 +129,6 @@ layout.buftype("empty", {
     if row < 0 or row >= shown then return end
     s.row = math.max(0, s.row - shown) + row + 1
     if event.kind == "double" then return M.open(win) end
-    api.ui_redraw()
   end,
   keymaps = {
     ["<CR>"] = { function(ctx) M.open(ctx.win) end, desc = "Open the recent project under the cursor" },
@@ -145,7 +144,6 @@ function M.move(win, by)
   if not win then return end
   local s = state(win)
   s.row = util.clamp(s.row + by, 1, math.max(1, #projects()))
-  api.ui_redraw()
 end
 
 --- Open the recent project under the cursor of a start page.

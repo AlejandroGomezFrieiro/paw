@@ -1,7 +1,6 @@
 -- `:help all`: the keys that work where the cursor is, as one long list.
 -- `?` shows them in a picker (paw/pick/sources.tl), and `:help` with a
 -- topic opens the manual (paw/help.tl).
-local api = paw.api
 
 -- `modal` sends every key to `on_key`, bypassing the mappings behind the window.
 local view = { scroll = 0, lines = {}, modal = true }
@@ -79,13 +78,11 @@ function view:on_key(key)
   else
     paw.ui.close()
   end
-  api.ui_redraw()
 end
 
 function view:on_mouse(event)
   if event.kind == "scroll_down" then self.scroll = self.scroll + 3 end
   if event.kind == "scroll_up" then self.scroll = self.scroll - 3 end
-  api.ui_redraw()
 end
 
 paw.ui.view("help", view)

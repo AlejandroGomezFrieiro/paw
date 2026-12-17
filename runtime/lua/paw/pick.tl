@@ -512,7 +512,6 @@ local function toggle_hearing(p: Picker)
   hush(p)
   if on then follow(p) else paw.audition.stop() end
   -- The pane says so at once: `♪ off` gives way to what plays, or to `…`.
-  api.ui_redraw()
 end
 
 --- Keep what is typed, the mode and the selection of the last picker,
@@ -830,7 +829,6 @@ local function act(p: Picker, action: contracts.PickAction<Item>, g: Key)
     api.pick_line_set(entry.index, line_of(entry, p.spec.boost))
   end
   if active == p then follow(p) end
-  api.ui_redraw()
 end
 
 --- A key of the picker in Lua: the picker's own actions, Enter, Escape,
@@ -869,7 +867,6 @@ function view:on_key(key: string): boolean
     refilter(p)
   end
   follow(p)
-  api.ui_redraw()
   return true
 end
 
@@ -899,7 +896,6 @@ function view:on_mouse(event: contracts.MouseEvent): boolean
     end
   end
   follow(p)
-  api.ui_redraw()
   return true
 end
 

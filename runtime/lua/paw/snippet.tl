@@ -815,7 +815,6 @@ function M.expand(name: string, opts?: ContextOptions): Active, string
   active = state
   events.emit(M.expanded, {name = name, clip = c.id})
   paw.notify(describe(state))
-  api.ui_redraw()
   return state
 end
 
@@ -896,7 +895,6 @@ function M.jump(dir?: integer): boolean
   end
   state.current = (state.current - 1 + (dir or 1)) % n + 1
   paw.notify(describe(state))
-  api.ui_redraw()
   return true
 end
 
@@ -927,7 +925,6 @@ function M.step(dir?: integer): boolean
     end
   end
   paw.notify(describe(state))
-  api.ui_redraw()
   return true
 end
 

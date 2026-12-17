@@ -976,7 +976,6 @@ local function changed(buf: TextBuffer)
   if keymap.changed then
     keymap.changed()
   end
-  api.ui_redraw()
 end
 
 -- Motions --------------------------------------------------------------------------
@@ -993,7 +992,6 @@ local function move(name: string): contracts.KeyFn
       return
     end
     api.textbuf_move(buf.id, win.id, name, ctx.count, ctx.mode == "o", ctx.char)
-    api.ui_redraw()
   end
 end
 
@@ -1124,7 +1122,7 @@ insert_key = function(key: string, pasted?: boolean)
   end
   if pasted then
     edit(win, buf, {kind = "paste", text = key})
-    return api.ui_redraw()
+    return
   end
   if key == "<Esc>" or key == "<C-c>" or key == "<C-[>" then
     return insert_finish()
@@ -1139,10 +1137,9 @@ insert_key = function(key: string, pasted?: boolean)
         end
       end
     )
-    return api.ui_redraw()
+    return
   end
   edit(win, buf, {kind = "type", key = key})
-  api.ui_redraw()
 end
 
 --- Hand the keyboard to insert mode in a window, its change begun.
@@ -1150,7 +1147,6 @@ local function begin_insert(win: Window, buf: TextBuffer, block?: Block)
   ins = {win = win.id, buf = buf.id, block = block}
   ins.grab = ui().grab(insert_key, insert_finish)
   keymap.set_mode("i")
-  api.ui_redraw()
 end
 
 --- How insert mode starts, by the key of Vim.
@@ -1243,8 +1239,6 @@ local function edit_here(e: types.TextEdit, repeats: boolean)
   t:changed()
   if repeats then
     changed(buf)
-  else
-    api.ui_redraw()
   end
 end
 
@@ -1564,7 +1558,6 @@ function M.exec(line: string): boolean
   if name == "" and bang == "" and args == "" and ranged then
     s.row = math.tointeger(util.clamp(b, 1, t:count()))
     s.col = first_nonblank(t, s.row)
-    api.ui_redraw()
     return true
   end
   local fn = ex[name]
@@ -1849,7 +1842,6 @@ function confirm:on_key(key: string): boolean
   elseif key == "k" or key == "<Up>" then
     self.scroll = self.scroll - 1
   end
-  api.ui_redraw()
 end
 
 ui().view("textbuf.plan", confirm)
@@ -2209,7 +2201,6 @@ local grid: contracts.Grid = {
     s.col = math.floor(col % BIG)
     clamp(t, s)
     s.want = s.col
-    api.ui_redraw()
   end,
   step = function(): number return 1 end,
   -- A place for marks and jumps names its buffer too, so that `Ctrl-o`
@@ -2261,7 +2252,6 @@ def.on_mouse = function(win: Window, e: contracts.MouseEvent): boolean
     s.top = math.max(1, s.top + step_ * 3)
     s.row = math.tointeger(util.clamp(s.row, s.top, s.top + (s.height or 10) - 1))
     clamp(t, s)
-    api.ui_redraw()
     return
   end
   if e.kind ~= "down" or e.button ~= "left" then
@@ -2280,7 +2270,6 @@ def.on_mouse = function(win: Window, e: contracts.MouseEvent): boolean
       buf.state.kind.open(ctx_of(buf), t:row(s.row) as contracts.TextLine<Fields>, t:line(s.row))
     end
   end
-  api.ui_redraw()
 end
 
 -- Opening ---------------------------------------------------------------------------------

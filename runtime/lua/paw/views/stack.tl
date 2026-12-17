@@ -273,7 +273,6 @@ end
 local function go_to(index: integer)
   view.row = index
   here_row()
-  api.ui_redraw()
 end
 
 view.grid = {
@@ -424,7 +423,6 @@ local function edit(change: function(stack: Stack): string, string)
   if not ok then
     return paw.notify(messages.reason(err), "warn")
   end
-  api.ui_redraw()
   paw.notify(M.name(owner) .. ": " .. said)
 end
 
@@ -578,7 +576,6 @@ M.add = function(owner: Owner, after?: integer)
             end
           end
         end
-        api.ui_redraw()
         paw.notify(string.format("%s: added %s as modifier %d", M.name(owner), name, at))
       end,
     } as contracts.PickSource<string>
@@ -627,7 +624,6 @@ local function render_to(owner: Owner, last?: integer)
     )
   end
   local done = api.clip_render(owner.id, last)
-  api.ui_redraw()
   paw.notify(
     string.format(
       "%s: rendered %d modifiers into its notes: %d notes%s",
@@ -939,7 +935,6 @@ smap(
       return paw.notify("nothing to pin the stack panel to", "warn")
     end
     view.pin = owner
-    api.ui_redraw()
     paw.notify("the stack panel stays on " .. M.name(owner))
   end,
   "Pin the panel to its stack, or follow the cursor again"
