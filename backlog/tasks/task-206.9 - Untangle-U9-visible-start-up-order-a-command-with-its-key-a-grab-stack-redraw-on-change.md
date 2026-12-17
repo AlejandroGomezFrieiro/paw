@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T11:13:00Z'
+updated_date: '2026-12-17T20:16:00Z'
 labels:
   - agent:builder
   - untangle
@@ -55,4 +55,6 @@ Checkpoint 1 reviewed: F8 (one grab stack per seat), F3 part (turn.tl steps, no 
 Checkpoint 1 flake check failed: paw-mcp protocol test chain_apply calls a nil 'say' (MCP tests need PAW_BIN, the Lua suite does not run them). Sent back as checkpoint 1b.
 
 From 808 (for F10 in round 2): the curve editor motions (runtime/lua/paw/views/curve.lua M.move, M.climb, M.to_point) call api.ui_redraw(), so h/l in a controller or parameter lane draw a whole frame. Make them a move request (as paw.cursor.move_tick) with the curve cursor in RollMoved. The new RollMoved.lanes field goes with view:moved.
+
+12-17: F10 (redraw follows state, and the curve editor move request from 808) moves to U16 (206.16), so that two builders run in parallel. U9 round 2 keeps F5, F11, F12, F3 rest and F4 rest; do F12 (the splits) last, after U16 merges, to keep conflicts small.
 <!-- SECTION:NOTES:END -->
