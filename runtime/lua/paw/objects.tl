@@ -103,44 +103,6 @@ local record PointInput is {number}
   value: number
 end
 
---- A clip as `paw.restore_clip` takes it and `Clip:snapshot` gives it:
---- what `paw.api.clip_add` takes, and whether it is muted.
-local record ClipSnapshot
-  name: string
-  start: number
-  length: number
-  kind: types.ClipKind
-  muted: boolean
-  file: string
-  offset: number
-  gain: number
-  fade_in: number
-  fade_out: number
-  timebase: types.Timebase
-  stretch: number
-  pitch: number
-  stretch_mode: types.StretchMode
-  source_tempo: number
-  loop: boolean
-  loop_length: number
-  loop_start: number
-  warp: {types.WarpMarker}
-  formants: boolean
-  --- The comp that a MIDI clip is a piece of (`paw.takes.comp`).
-  comp: integer
-  --- The takes of the clip, each with what it holds (`paw.api.clip_takes`).
-  takes: types.TakesData
-  meta: types.Meta
-  cue: boolean
-  modifiers: {types.Modifier}
-  notes: {types.Note}
-  controls: {types.Control}
-  --- A block: the subproject it places (the copy places it too) and what
-  --- it plays of it.
-  nest: integer
-  play: string | types.NestPart
-end
-
 --- What `Part:add_clip` takes: what `paw.api.clip_add` takes, with notes
 --- as `Clip:add_note` takes each.
 local record ClipInput
@@ -169,32 +131,6 @@ local record ClipInput
   controls: {types.Control}
 end
 
---- A device as `paw.restore_device` takes it and `Device:snapshot` gives
---- it. `outputs` maps a pair number (as text) to a part.
-local record DeviceSnapshot
-  kind: string
-  bypass: boolean
-  state: string
-  params: {string: number}
-  meta: types.Meta
-  sidechain: integer
-  sidechain_pre: boolean
-  outputs: {string: integer}
-end
-
---- An automation lane of a part's snapshot: `device` is the place of its
---- device in the part's chain, from 1.
-local record LaneSnapshot
-  target: types.LaneTarget
-  device: integer
-  --- The send node of a send lane, by its place among the send nodes of
-  --- the part.
-  send: integer
-  param: string
-  enabled: boolean
-  points: {types.LanePoint}
-end
-
 --- What `Device:set_sidechain` and `Part:send` take besides the part.
 local record PreOptions
   pre: boolean
@@ -214,10 +150,11 @@ local record M
   type ControlInput = ControlInput
   type MidiEventInput = MidiEventInput
   type PointInput = PointInput
-  type ClipSnapshot = ClipSnapshot
+  type ClipSnapshot = types.ClipSnapshot
   type ClipInput = ClipInput
-  type DeviceSnapshot = DeviceSnapshot
-  type LaneSnapshot = LaneSnapshot
+  type DeviceSnapshot = types.DeviceSnapshot
+  type LaneSnapshot = types.LaneSnapshot
+  type PartSnapshot = types.PartSnapshot
   type PreOptions = PreOptions
   type AddDeviceOptions = AddDeviceOptions
 
@@ -431,35 +368,6 @@ local record M
     set_state: function(self: Lane, beat: number, which: number | string)
   end
 
-  --- A part as plain data (`Part:snapshot`, `paw.restore_part`).
-  record PartSnapshot
-    name: string
-    volume: number
-    pan: number
-    output: integer
-    color: string
-    mute: boolean
-    sends: {types.Send}
-    input: string
-    monitor: boolean
-    midi_input: types.MidiInput
-    midi_output: types.MidiOutput
-    height: number
-    attr_map: types.AttrMap
-    --- Its kind (`paw.kinds.define("part", ...)`) and the group that holds it.
-    kind: string
-    parent: integer
-    meta: types.Meta
-    --- The role of its head node (`folder` for a part with no head), and
-    --- the VCA heads whose control wires go to the gain of its head
-    --- (`paw.graph`).
-    role: types.HeadRole
-    vcas: {integer}
-    devices: {DeviceSnapshot}
-    clips: {ClipSnapshot}
-    lanes: {LaneSnapshot}
-  end
-
   --- What `paw.add_part` takes: as `paw.api.part_add`, with `output` a
   --- part or an id.
   record PartInput
@@ -569,7 +477,6 @@ local record M
 end
 
 local Part, Device, Clip, Lane = M.Part, M.Device, M.Clip, M.Lane
-local type PartSnapshot = M.PartSnapshot
 
 local part_mt = Part as metatable<Part>
 local device_mt = Device as metatable<Device>
@@ -795,8 +702,8 @@ end
 --- Everything about the part as plain data: its settings, devices (plugins
 --- with their state), clips and automation. `paw.restore_part` makes a
 --- part from it again, in this project or after the original is gone.
-function Part:snapshot(): PartSnapshot
-  return api.part_snapshot(self.id) as PartSnapshot
+function Part:snapshot(): M.PartSnapshot
+  return api.part_snapshot(self.id)
 end
 
 --- Say each route that a restore could not keep.
@@ -809,9 +716,9 @@ end
 --- Make a part from a snapshot, at a 1-based position in the part list.
 --- In a window inside a subproject, the part is made in that subproject.
 --- What it fed and its sends are kept while their parts exist.
-function M.restore_part(snap: PartSnapshot, index?: integer): Part
+function M.restore_part(snap: M.PartSnapshot, index?: integer): Part
   local inside = paw.scope and paw.scope.nest()
-  local id, lost = api.part_restore(snap as types.Meta, index, inside and inside.id)
+  local id, lost = api.part_restore(snap, index, inside and inside.id)
   say_lost(lost)
   return wrap(part_mt, id)
 end
@@ -932,8 +839,8 @@ end
 
 --- The device as plain data, for `paw.restore_device`. For a plugin, the
 --- data contains its state, which holds more than its parameters.
-function Device:snapshot(): DeviceSnapshot
-  return api.device_snapshot(self.id) as DeviceSnapshot
+function Device:snapshot(): M.DeviceSnapshot
+  return api.device_snapshot(self.id)
 end
 
 --- Play the output pair `pair` of the device (2 and more: the first pair
@@ -1430,8 +1337,8 @@ function Clip:add_note(note: NoteInput): integer
 end
 
 --- The clip as plain data, for `paw.restore_clip`.
-function Clip:snapshot(): ClipSnapshot
-  return api.clip_snapshot(self.id) as ClipSnapshot
+function Clip:snapshot(): M.ClipSnapshot
+  return api.clip_snapshot(self.id)
 end
 
 --- Copy the clip. By default the copy goes right after the original. A
@@ -1577,8 +1484,8 @@ function M.notes(notes: {NoteInput}): {types.Note}
 end
 
 --- Add a clip from a snapshot to a part.
-function M.restore_clip(snap: ClipSnapshot, part: integer | Part): Clip
-  return wrap(clip_mt, api.clip_restore(snap as types.Meta, id_of(part)))
+function M.restore_clip(snap: M.ClipSnapshot, part: integer | Part): Clip
+  return wrap(clip_mt, api.clip_restore(snap, id_of(part)))
 end
 
 --- Add a device from a snapshot to a part, at the end of the chain or at
@@ -1586,8 +1493,8 @@ end
 --- parts its further output pairs played into, are kept while they exist
 --- and can still be reached from here; otherwise they are dropped, and
 --- said so.
-function M.restore_device(snap: DeviceSnapshot, part: integer | Part, index?: integer): Device
-  local id, lost = api.device_restore(snap as types.Meta, id_of(part), index)
+function M.restore_device(snap: M.DeviceSnapshot, part: integer | Part, index?: integer): Device
+  local id, lost = api.device_restore(snap, id_of(part), index)
   say_lost(lost)
   return wrap(device_mt, id)
 end

@@ -74,7 +74,7 @@ pub use devices::{DeviceFields, DevicePatch};
 pub use project_graph::ProjectGraphView;
 pub use clips::{check_clip_part, check_pitch, check_ratio, check_tempo, check_warp};
 pub use clips::{ClipChange, ClipKind, ClipOpts, ClipPatch, CustomSet, WarpView};
-pub use graph::{NodePatch, NodeView, WireEnd};
+pub use graph::{HeadRole, NodePatch, NodeView, WireEnd};
 pub use routing::{HeadFields, LineError, Lined, Routing};
 pub use parts::{PartListOpts, PartPatch, PartView};
 pub use project::{ProjectPatch, ProjectView};

@@ -7,7 +7,7 @@ use serde_json::Value;
 use anyhow::Context;
 
 use crate::model::{Id, NestId};
-use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, Promoted, SaveOpts, Saved};
+use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, PartSnapshot, Promoted, SaveOpts, Saved};
 
 use super::typed::{Data, Many, Raw};
 
@@ -74,10 +74,8 @@ functions! {
     /// The part as plain data, as `paw.restore_part` takes it: its
     /// settings, its devices with the state of their plugins, its clips,
     /// its cues and its automation (`Part:snapshot`).
-    /// @type function(id: integer): types.Meta
-    fn part_snapshot(lua, sh, id: Id) -> Raw {
-        let snapshot = sh.session.borrow_mut().part_snapshot(id).lua()?;
-        to_lua(lua, &snapshot).map(Raw)
+    fn part_snapshot(_, sh, id: Id) -> PartSnapshot {
+        sh.session.borrow_mut().part_snapshot(id).lua()
     }
     /// Take a part away.
     fn part_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.part_remove(id).lua() }

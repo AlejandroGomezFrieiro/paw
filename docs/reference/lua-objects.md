@@ -32,7 +32,12 @@ paw.render("mix.wav", { tail = 2 })
 `paw.device_types()` lists every kind of device, with its format and vendor.
 `part:snapshot()` and `paw.restore_part(snapshot, index)` copy a part
 with its devices, clips and automation, the role of its head node and the
-VCAs that control it.
+VCAs that control it. A snapshot is plain data of the Teal type
+`types.PartSnapshot`, and each setting in it has the name and the form
+that `paw.api.part_get` gives. `clip:snapshot()` and `device:snapshot()`
+give `types.ClipSnapshot` and `types.DeviceSnapshot` in the same way, for
+`paw.restore_clip` and `paw.restore_device`. A snapshot of a block keeps
+the subproject that it places.
 
 ## Notes
 

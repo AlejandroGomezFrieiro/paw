@@ -15,14 +15,16 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, bail};
 use schemars::JsonSchema;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Session;
 use super::clips::clip_of;
 use crate::document::ClipChange;
 use crate::document::notes::NotesEdit;
-use super::paste::{LastPaste, PastedOn, pieces_span};
+use super::paste::{LastPaste, PastedOn};
+use super::register::{Pieces, pieces_span};
+use super::snapshot::{list, table};
 use super::words::{NOTHING_TO_PASTE, Notice, not_notes, notes_pasted, say_pieces};
 use crate::model::{Control, Id, Note, NoteAttr, Velocity, de_attr};
 use crate::view_state::tick_of;
@@ -185,13 +187,9 @@ impl Held {
         match value.get("kind").and_then(Value::as_str).unwrap_or("nothing") {
             "notes" => Ok(Self::Notes(HeldNotes::deserialize(value).context("a register of notes")?)),
             "pieces" => {
-                let pieces = value.get("pieces").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-                let piece = |piece: &Value| -> Result<HeldPiece> {
-                    let beat = piece.get("beat").and_then(Value::as_f64).unwrap_or(0.0);
-                    Ok(HeldPiece { beat, value: Self::of(piece.get("value"))? })
-                };
-                let held = pieces.iter().map(piece).collect::<Result<_>>()?;
-                Ok(Self::Pieces(HeldPieces { pieces: held, span: pieces_span(pieces) }))
+                let Pieces { pieces } = Pieces::deserialize(value).context("a register of pieces")?;
+                let held = pieces.iter().map(|piece| Ok(HeldPiece { beat: piece.beat, value: Self::of(Some(&piece.value))? })).collect::<Result<_>>()?;
+                Ok(Self::Pieces(HeldPieces { pieces: held, span: pieces_span(&pieces) }))
             }
             other => Ok(Self::Other(other.to_owned())),
         }
@@ -260,30 +258,6 @@ struct HeldNote {
 pub(crate) struct HeldPiece {
     beat: f64,
     value: Held,
-}
-
-/// A list, or an empty table of Lua, which crosses to JSON as `{}`.
-fn list<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Vec<T>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Given<T> {
-        List(Vec<T>),
-        Table(Map<String, Value>),
-    }
-    match Given::deserialize(deserializer)? {
-        Given::List(list) => Ok(list),
-        Given::Table(table) if table.is_empty() => Ok(Vec::new()),
-        Given::Table(_) => Err(serde::de::Error::custom("a list")),
-    }
-}
-
-/// A table, or an empty table of Lua that crossed as `[]`.
-fn table<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Map<String, Value>, D::Error> {
-    match Value::deserialize(deserializer)? {
-        Value::Object(table) => Ok(table),
-        Value::Array(list) if list.is_empty() => Ok(Map::new()),
-        _ => Err(serde::de::Error::custom("a table")),
-    }
 }
 
 /// Where a paste of notes goes: the top pitch and the beat of the first

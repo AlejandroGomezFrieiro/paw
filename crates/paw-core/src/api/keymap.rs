@@ -8,7 +8,6 @@ use std::rc::Rc;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::keymap::{
     Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, MixerMotion, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
@@ -441,12 +440,11 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
         marks.set(map.nest, AutoName::ChangeStart, AutoPlace { beat: region.c0, part: at.part });
         marks.set(map.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
     }
-    let taken = take_parts(sh, builtin, binding, &parts);
-    let snapshots = match taken {
-        Ok(taken) => taken,
+    let taken = take_parts(sh, builtin, binding, &parts).and_then(|parts| crate::session::Register::Parts { parts }.to_value());
+    let value = match taken {
+        Ok(value) => value,
         Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: Level::Warn }), ..Done::default() },
     };
-    let value = json!({ "kind": "parts", "parts": snapshots });
     let message = crate::session::taken(builtin.verb(), &value).map(|text| Said { text, level: Level::Info });
     let seat = sh.view_state.borrow().seat();
     sh.keymap.borrow_mut().seats.registers(seat).set(value, register, builtin == Operator::Yank);
@@ -463,12 +461,9 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
 
 /// The snapshots and the names of `parts`, which a delete then takes
 /// away in one undo step that the description of `binding` names.
-fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<Vec<serde_json::Value>> {
+fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<Vec<crate::session::PartSnapshot>> {
     let mut session = sh.session.borrow_mut();
-    let mut snapshots = Vec::with_capacity(parts.len());
-    for &part in parts {
-        snapshots.push(serde_json::Value::Object(session.part_snapshot(part)?));
-    }
+    let snapshots = parts.iter().map(|&part| session.part_snapshot(part)).collect::<anyhow::Result<Vec<_>>>()?;
     if builtin == Operator::Delete {
         session.doc.undo_label(None);
         session.doc.undo_label(binding.desc.clone());

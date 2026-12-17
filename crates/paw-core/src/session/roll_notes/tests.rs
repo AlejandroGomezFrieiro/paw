@@ -345,6 +345,7 @@ fn a_register_of_pieces_has_one_span_for_every_kind_of_piece() {
     let pieces = [piece(0.0, notes.clone()), piece(3.0, clip), piece(1.0, notes)];
     let Held::Pieces(held) = held(json!({ "kind": "pieces", "pieces": pieces })) else { panic!("pieces") };
     assert_eq!(held.span.to_bits(), 5.5_f64.to_bits(), "the end of the last piece, whatever its kind: {}", held.span);
+    let pieces: Vec<crate::session::register::Piece> = pieces.into_iter().map(|piece| serde_json::from_value(piece).unwrap()).collect();
     assert_eq!(held.span.to_bits(), crate::session::pieces_span(&pieces).to_bits(), "the span of the value is the span that the paste reads");
 }
 

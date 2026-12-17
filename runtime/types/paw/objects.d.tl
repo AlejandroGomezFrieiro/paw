@@ -62,37 +62,6 @@ local record PointInput is {number}
   beat: number
   value: number
 end
-local record ClipSnapshot
-  name: string
-  start: number
-  length: number
-  kind: types.ClipKind
-  muted: boolean
-  file: string
-  offset: number
-  gain: number
-  fade_in: number
-  fade_out: number
-  timebase: types.Timebase
-  stretch: number
-  pitch: number
-  stretch_mode: types.StretchMode
-  source_tempo: number
-  loop: boolean
-  loop_length: number
-  loop_start: number
-  warp: {types.WarpMarker}
-  formants: boolean
-  comp: integer
-  takes: types.TakesData
-  meta: types.Meta
-  cue: boolean
-  modifiers: {types.Modifier}
-  notes: {types.Note}
-  controls: {types.Control}
-  nest: integer
-  play: string | types.NestPart
-end
 local record ClipInput
   name: string
   start: number
@@ -118,24 +87,6 @@ local record ClipInput
   notes: {NoteInput}
   controls: {types.Control}
 end
-local record DeviceSnapshot
-  kind: string
-  bypass: boolean
-  state: string
-  params: {string: number}
-  meta: types.Meta
-  sidechain: integer
-  sidechain_pre: boolean
-  outputs: {string: integer}
-end
-local record LaneSnapshot
-  target: types.LaneTarget
-  device: integer
-  send: integer
-  param: string
-  enabled: boolean
-  points: {types.LanePoint}
-end
 local record PreOptions
   pre: boolean
 end
@@ -151,10 +102,11 @@ local record M
   type ControlInput = ControlInput
   type MidiEventInput = MidiEventInput
   type PointInput = PointInput
-  type ClipSnapshot = ClipSnapshot
+  type ClipSnapshot = types.ClipSnapshot
   type ClipInput = ClipInput
-  type DeviceSnapshot = DeviceSnapshot
-  type LaneSnapshot = LaneSnapshot
+  type DeviceSnapshot = types.DeviceSnapshot
+  type LaneSnapshot = types.LaneSnapshot
+  type PartSnapshot = types.PartSnapshot
   type PreOptions = PreOptions
   type AddDeviceOptions = AddDeviceOptions
 
@@ -345,30 +297,6 @@ local record M
     add_state: function(self: Lane, state: types.LaneState): integer
     state_index: function(self: Lane, which: number | string): integer
     set_state: function(self: Lane, beat: number, which: number | string)
-  end
-
-  record PartSnapshot
-    name: string
-    volume: number
-    pan: number
-    output: integer
-    color: string
-    mute: boolean
-    sends: {types.Send}
-    input: string
-    monitor: boolean
-    midi_input: types.MidiInput
-    midi_output: types.MidiOutput
-    height: number
-    attr_map: types.AttrMap
-    kind: string
-    parent: integer
-    meta: types.Meta
-    role: types.HeadRole
-    vcas: {integer}
-    devices: {DeviceSnapshot}
-    clips: {ClipSnapshot}
-    lanes: {LaneSnapshot}
   end
 
   record PartInput
