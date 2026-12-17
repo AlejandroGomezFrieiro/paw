@@ -388,10 +388,10 @@ local record api
    marks_auto_replace: function(marks: {types.AutoMark})
    measure: function(opts?: types.MeasureOptions): types.Measurement
    measure_cancel: function(id: integer)
-   measure_onsets: function(opts: types.OnsetOptions): integer
+   measure_onsets: function(opts: types.RhythmOptions): integer
    measure_poll: function(id: integer): types.MeasureStatus
    measure_start: function(opts?: types.MeasureOptions): integer
-   measure_tempo: function(opts: types.TempoOptions): integer
+   measure_tempo: function(opts: types.RhythmOptions): integer
    media_adopt: function(file: string): string
    media_collect: function(): types.MediaCollected
    media_cues: function(file: string): types.Cues
@@ -770,6 +770,7 @@ local record api
    turn_on_redraw: function(name: string, on: boolean)
    ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
+   ui_ascii: function(on: boolean)
    ui_attached: function(): boolean
    ui_caps: function(): types.Caps
    ui_caps_set: function(caps: types.Caps)

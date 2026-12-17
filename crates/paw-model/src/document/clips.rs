@@ -67,10 +67,18 @@ impl TryFrom<String> for ClipKind {
     }
 }
 
-#[derive(Default, Deserialize)]
+/// What `paw.api.clip_add` takes: `kind` follows from `file` when left
+/// out, and `cue` keeps the clip off the timeline. A subproject's clip
+/// (`kind = "nest"`, or `nest` given) places the subproject `nest` and
+/// plays its mix, or one part with `play = { part = id }`. `offset` is then
+/// the beat of the subproject where it starts. `lane` puts the clip on the
+/// playing take of that lane of the part, which must hold clips of its kind.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "ClipOptions")]
 pub struct ClipOpts {
     /// Inferred from `file` when absent.
+    #[schemars(with = "Option<String>", extend("x-teal" = "ClipKind"))]
     pub kind: Option<ClipKind>,
     pub name: Option<String>,
     pub start: f64,
@@ -84,6 +92,7 @@ pub struct ClipOpts {
     pub fade_out: f64,
     /// Controller moves of a MIDI clip.
     pub controls: Vec<Control>,
+    #[schemars(extend("x-teal" = "Meta"))]
     pub meta: Map<String, Value>,
     /// How it plays, as the clip's fields of these names have it: an
     /// audio clip's timebase, stretch and pitch, and looping.
@@ -92,6 +101,7 @@ pub struct ClipOpts {
     pub pitch: f64,
     pub stretch_mode: StretchMode,
     pub source_tempo: Option<f64>,
+    #[schemars(with = "Vec<WarpView>")]
     pub warp: Vec<WarpMarker>,
     pub formants: bool,
     #[serde(rename = "loop")]
@@ -122,29 +132,19 @@ pub struct ClipOpts {
     pub play: Option<crate::model::NestPlay>,
     /// The other takes of a clip that paw makes (a recording round a loop).
     #[serde(skip)]
+    #[schemars(skip)]
     pub takes: Option<crate::model::takes::ClipTakes>,
     /// The sound that a recording lost, which paw marks (`Clip::lost`).
     #[serde(skip)]
     pub lost: Vec<crate::model::LostSound>,
 }
 
-/// The schema of the options names the Teal record `types.ClipOptions`,
-/// which runtime/lua/paw/types.tl writes by hand.
-impl schemars::JsonSchema for ClipOpts {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "ClipOptions".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "x-teal": "ClipOptions" })
-    }
-}
-
 /// What [`Document::clip_set_custom`] gives a custom clip: what its kind
 /// compiled, replacing data, media, sound and signals together, so that it
 /// is one edit. `version`, `timeline` and `offset` stay as they are when
 /// absent.
-#[derive(Default, Deserialize)]
+/// What `paw.api.clip_set_custom` takes.
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CustomSet {
     pub data: Option<KindData>,
@@ -156,17 +156,6 @@ pub struct CustomSet {
     pub signals: Vec<Signal>,
 }
 
-/// The schema names the Teal record `types.CustomSet`, which
-/// runtime/lua/paw/types.tl writes by hand.
-impl schemars::JsonSchema for CustomSet {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "CustomSet".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "x-teal": "CustomSet" })
-    }
-}
 
 impl Document {
     /// Add a clip to `part` and give its id. `source` is the clip file

@@ -11,11 +11,15 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use mlua::{Lua, Table};
+use schemars::JsonSchema;
+use serde::Serialize;
 use paw_proto::dirs::Dirs;
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
 use paw_types::names::{self, Scheme};
 use crate::session::{OwnFile, OwnWrites};
+
+use super::to_lua;
 
 fn fail(what: String) -> mlua::Error {
     mlua::Error::runtime(what)
@@ -265,6 +269,41 @@ fn trash(path: &Path, root: Option<&Path>) -> Result<PathBuf, String> {
     }
 }
 
+/// What is at a path, as `fs_stat` says: a link is looked at, not followed.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum FileKind {
+    File,
+    Dir,
+    Link,
+}
+
+/// `paw.api.fs_stat(path)`.
+#[derive(Serialize, JsonSchema)]
+struct FileStat {
+    kind: FileKind,
+    /// Whether a link leads to a directory.
+    dir: bool,
+    size: f64,
+    /// Seconds since 1970.
+    mtime: Option<f64>,
+}
+
+/// The format that the header of a sound file gives (`fs_sound`).
+#[derive(Serialize, JsonSchema)]
+struct SoundFormat {
+    rate: u32,
+    channels: u32,
+    /// None when the header does not give it.
+    seconds: Option<f64>,
+}
+
+/// The records that the doc lines of this area name (`types.FileStat`).
+pub(crate) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<FileStat>();
+    generator.subschema_for::<SoundFormat>();
+}
+
 pub(crate) fn install(lua: &Lua, api: &Table, files: &Rc<Files>) -> mlua::Result<()> {
     // `{ kind = "file" | "dir" | "link", dir, size, mtime }`, or nil when
     // nothing is there. A link is looked at, not followed, for its kind,
@@ -274,17 +313,20 @@ pub(crate) fn install(lua: &Lua, api: &Table, files: &Rc<Files>) -> mlua::Result
         "fs_stat",
         lua.create_function(guarded!("fs_stat", |lua, path: String| {
             let Ok(meta) = fs::symlink_metadata(&path) else {
-                return Ok(None);
+                return Ok(mlua::Value::Nil);
             };
-            let t = lua.create_table()?;
             let link = meta.file_type().is_symlink();
             let target = if link { fs::metadata(&path).ok() } else { None };
             let dir = target.as_ref().map_or(meta.is_dir(), |m| m.is_dir());
-            t.set("kind", if link { "link" } else if dir { "dir" } else { "file" })?;
-            t.set("dir", dir)?;
-            t.set("size", target.as_ref().map_or(meta.len(), |m| m.len()) as f64)?;
-            t.set("mtime", seconds(meta.modified()))?;
-            Ok(Some(t))
+            let kind = if link {
+                FileKind::Link
+            } else if dir {
+                FileKind::Dir
+            } else {
+                FileKind::File
+            };
+            let size = target.as_ref().map_or(meta.len(), |m| m.len()) as f64;
+            to_lua(lua, &FileStat { kind, dir, size, mtime: seconds(meta.modified()) })
         }))?,
     )?;
     // The format a sound file's header says: `{ rate, channels, seconds }`
@@ -296,11 +338,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, files: &Rc<Files>) -> mlua::Result
         lua.create_function(guarded!("fs_sound", |lua, path: String| {
             let probe =
                 paw_engine::probe::probe(Path::new(&path)).map_err(|e| fail(e.to_string()))?;
-            let t = lua.create_table()?;
-            t.set("rate", probe.sample_rate)?;
-            t.set("channels", probe.channels)?;
-            t.set("seconds", probe.seconds)?;
-            Ok(t)
+            to_lua(lua, &SoundFormat { rate: probe.sample_rate, channels: probe.channels, seconds: probe.seconds })
         }))?,
     )?;
     // Make a directory and the ones above it that are missing.

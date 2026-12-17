@@ -5,24 +5,54 @@ use std::path::Path;
 use std::rc::Rc;
 
 use paw_luadev::Scanned;
-use mlua::{Lua, Table};
+use mlua::{Lua, Table, Value as LuaValue};
+use schemars::JsonSchema;
+use serde::Serialize;
 
-use super::Shared;
+use super::{Shared, to_lua};
 
-fn scanned(lua: &Lua, scanned: Scanned) -> mlua::Result<Table> {
-    let out = lua.create_table()?;
-    out.set("added", scanned.added)?;
-    out.set("changed", scanned.changed)?;
-    let errors = lua.create_table()?;
-    for (kind, path, why) in scanned.errors {
-        let e = lua.create_table()?;
-        e.set("kind", kind)?;
-        e.set("path", path.to_string_lossy().into_owned())?;
-        e.set("error", why)?;
-        errors.push(e)?;
-    }
-    out.set("errors", errors)?;
-    Ok(out)
+/// What `lua_devices_add` and `lua_devices_rescan` found: the kinds added
+/// and changed, and the scripts that did not load.
+#[derive(Serialize, JsonSchema)]
+struct LuaDeviceScan {
+    added: Vec<String>,
+    changed: Vec<String>,
+    errors: Vec<LuaDeviceError>,
+}
+
+/// A device script that did not load.
+#[derive(Serialize, JsonSchema)]
+struct LuaDeviceError {
+    kind: String,
+    path: String,
+    error: String,
+}
+
+/// A device script found. `active` is false for a script that a script of
+/// the same name in a directory of a higher rank hides.
+#[derive(Serialize, JsonSchema)]
+struct LuaDeviceScript {
+    kind: String,
+    path: String,
+    name: String,
+    category: String,
+    error: Option<String>,
+    active: bool,
+}
+
+/// The records that the doc lines of this area name (`types.LuaDeviceScan`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<LuaDeviceScan>();
+    generator.subschema_for::<LuaDeviceScript>();
+}
+
+fn scanned(lua: &Lua, scanned: Scanned) -> mlua::Result<LuaValue> {
+    let errors = scanned
+        .errors
+        .into_iter()
+        .map(|(kind, path, error)| LuaDeviceError { kind, path: path.to_string_lossy().into_owned(), error })
+        .collect();
+    to_lua(lua, &LuaDeviceScan { added: scanned.added, changed: scanned.changed, errors })
 }
 
 pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
@@ -71,18 +101,18 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     api.set(
         "lua_devices",
         lua.create_function(guarded!("lua_devices", |lua, ()| {
-            let list = lua.create_table()?;
-            for s in paw_luadev::scripts() {
-                let t = lua.create_table()?;
-                t.set("kind", s.kind)?;
-                t.set("path", s.path.to_string_lossy().into_owned())?;
-                t.set("name", s.name)?;
-                t.set("category", s.category)?;
-                t.set("error", s.error)?;
-                t.set("active", s.active)?;
-                list.push(t)?;
-            }
-            Ok(list)
+            let scripts: Vec<LuaDeviceScript> = paw_luadev::scripts()
+                .into_iter()
+                .map(|s| LuaDeviceScript {
+                    kind: s.kind,
+                    path: s.path.to_string_lossy().into_owned(),
+                    name: s.name,
+                    category: s.category,
+                    error: s.error,
+                    active: s.active,
+                })
+                .collect();
+            to_lua(lua, &scripts)
         }))?,
     )?;
     Ok(())

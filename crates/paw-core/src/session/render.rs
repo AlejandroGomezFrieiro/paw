@@ -51,7 +51,7 @@ mod job;
 mod span;
 mod thread;
 
-pub(crate) use format::{Format, format_of, formats_json};
+pub(crate) use format::{Format, RenderFormat, format_of, formats};
 pub(super) use job::Job;
 pub(crate) use span::{Progress, Span, Spans, Waits};
 use job::{Ended, JobStart, Owner, Polled};
@@ -62,8 +62,11 @@ use thread::{Encode, Plan, run};
 /// than any reverb or delay rings for.
 const MAX_TAIL: f64 = 600.0;
 
-#[derive(Clone, Deserialize)]
+/// What `paw.api.render` and `render_start` take: `start` and `end` in
+/// beats, `tail` and `settle` in seconds.
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "RenderOptions")]
 pub(crate) struct RenderOpts {
     pub start: f64,
     /// Beat to stop at. Defaults to the end of the last clip.
@@ -221,8 +224,9 @@ pub(crate) struct SpanStart {
 /// ```text
 /// clips -> devices -> [pre] -> fader, pan, mute -> [post] -> groups, returns -> [groups] -> master -> [master]
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RenderTap")]
 pub(crate) enum Tap {
     /// The parts' clips and devices, and the parts that feed them.
     Pre,
@@ -250,8 +254,9 @@ impl Tap {
 
 /// The channels of a rendered file (`channels=`). paw is stereo inside, so
 /// each choice starts from the two sides that the render hears.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RenderChannels")]
 pub(crate) enum Channels {
     /// Two channels, as you hear it.
     #[default]

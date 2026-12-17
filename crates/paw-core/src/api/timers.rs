@@ -124,7 +124,7 @@ pub(crate) fn release_held_timers(shared: &Shared, lua: &mlua::Lua, now: Schedul
 /// The work that is not done yet (`paw.api.pending`): what the next turn
 /// does, what other threads and processes do now, and what waits for the
 /// schedule clock.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Pending {
     /// The next turn has work: a timer is due, a message came, a delay
     /// ended. An idle timer is not work.
@@ -223,6 +223,12 @@ impl Shared {
             missed_wakes: self.waiter.missed.count(),
         }
     }
+}
+
+/// The records that the doc lines of this area name (`types.Pending`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<crate::logging::Files>();
+    generator.subschema_for::<Pending>();
 }
 
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {

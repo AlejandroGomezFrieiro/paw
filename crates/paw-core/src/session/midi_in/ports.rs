@@ -28,8 +28,9 @@ pub(crate) struct MidiPortView {
 /// A control of MIDI input that parts do not get, as a script names it:
 /// a key (`note`) or a controller (`cc`), from the port of that name (every
 /// port without), on a `channel` from 1 to 16 (every channel without).
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "MidiFilterRule")]
 pub struct FilterRule {
     pub port: Option<String>,
     pub channel: Option<u8>,

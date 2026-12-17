@@ -90,7 +90,7 @@ pub(crate) struct Upkeep {
 }
 
 /// A part of the song that a window shows.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub(crate) struct ViewRange {
     /// The first beat shown.
     pub from: f64,
