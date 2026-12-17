@@ -384,4 +384,7 @@ that fails part way rolls back.
 
 The server speaks MCP through `rmcp`, the official Rust SDK. Each tool is
 one entry of the table in [src/tools](src/tools/mod.rs), with its schema and
-its code.
+its code. The answer of each tool in `mcp.lua` has a type in
+[answer.rs](src/answer.rs), and the server reads the answer into that type
+before it writes the text. A changed answer then fails a test of the
+server, not a client.
