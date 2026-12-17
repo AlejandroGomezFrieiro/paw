@@ -60,7 +60,6 @@ end
 function M.step(lane: Lane, by: integer, clip: objects.Clip): Field
   local fields = M.fields(clip)
   lane.field = util.clamp(M.index(lane, fields) + by, 1, #fields) as integer
-  api.ui_redraw()
   return fields[lane.field]
 end
 
