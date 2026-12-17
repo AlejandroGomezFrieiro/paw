@@ -15,6 +15,7 @@ pub fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 /// A factor that is 1 by default: the stretch of a clip, the mix of a
 /// split. The files write it as a plain number.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct Factor(pub f64);
 

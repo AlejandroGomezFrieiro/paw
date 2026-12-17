@@ -41,8 +41,9 @@ fn text<'de, D: Deserializer<'de>>(de: D) -> Result<String, D::Error> {
 }
 
 /// What a file is tagged with; an empty field is left out of the file.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "RenderTags")]
 pub(crate) struct Tags {
     #[serde(deserialize_with = "text")]
     pub title: String,

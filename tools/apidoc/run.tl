@@ -62,7 +62,7 @@ function run.model(): model.Model
   m.props_rs = rust.records("crates/paw-scene/src/props.rs")
   m.schema = schema.read()
   m.consts = schema.consts()
-  m.runtime_events = teal.events(m.modules)
+  m.runtime_events = teal.events(m.modules, m.schema)
   m.has_types = source.read("runtime/lua/paw/types.tl") ~= nil
   m.record_anys = teal.record_anys()
   return m

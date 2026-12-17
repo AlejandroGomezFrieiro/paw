@@ -43,6 +43,7 @@ pub(crate) fn reference(lua: &mlua::Lua) -> Vec<crate::api::reference::Entry> {
 fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     let mut generator = SchemaGenerator::new(SchemaSettings::draft2020_12());
     let functions = crate::api::signatures(&mut generator);
+    crate::api::named_types(&mut generator);
     // What a getter gives and what its setter takes, for each kind of data.
     generator.subschema_for::<ClipView<'static>>();
     generator.subschema_for::<ClipPatch>();
