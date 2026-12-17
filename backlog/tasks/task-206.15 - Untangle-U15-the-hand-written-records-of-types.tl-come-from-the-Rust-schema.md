@@ -1,10 +1,10 @@
 ---
 id: TASK-206.15
 title: 'Untangle U15: the hand-written records of types.tl come from the Rust schema'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17T00:17:00Z'
-updated_date: '2026-12-17T00:17:00Z'
+updated_date: '2026-12-17T03:17:00Z'
 labels:
   - agent:builder
   - untangle
