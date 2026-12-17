@@ -11,8 +11,6 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local registry = require("paw.registry")
-local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type DrawModule = require("paw.draw")
 
@@ -25,36 +23,6 @@ local type EntriesFn = function(): {Entry}
 local type Line = {Entry} | EntriesFn
 --- An entry as the screen shows it: the key as a person reads it, and the text.
 local type Shown = DrawModule.KeyHint
-
--- paw/ui.tl, paw/insert.tl and paw/roll_draw.tl name this module's types
--- (paw/ui.tl keeps it as `paw.ui.keybar`), so this module declares only
--- the parts of them that it reads.
-local record Ui
-  focused: string
-  views: registry.Registry<contracts.View>
-end
-local record InsertKind
-  key: string
-  desc: string
-end
-local record Insert
-  count: function(): integer
-  list: function(): {InsertKind}
-end
-local record RollDraw
-  stepping: function(): boolean
-  grabbing: function(): boolean
-  describe: function(): string
-  edge_now: function(): string
-  list: function(): {InsertKind}
-end
-local record Paw is partial.Paw
-  ui: Ui
-  keymap: KeymapModule
-  insert: Insert
-  roll_draw: RollDraw
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Entry = Entry

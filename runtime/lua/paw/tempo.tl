@@ -18,9 +18,8 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local type types = require("paw.types")
+local type contracts = require("paw.contracts")
 local type CommandModule = require("paw.command")
-local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
 
 --- What `paw.tempo.set` takes besides the beat and the tempo.
 local record SetOptions
@@ -38,38 +37,6 @@ end
 local type Define = function(
   name: string, run: function(ctx: CommandModule.Context): (CommandModule.Result), opts?: CommandModule.Options
 )
-
--- What this module reads of `paw`, which paw/init.lua makes.
---- paw/scope.tl, the part of it that this module reads: bars typed in a
---- scope with time are its own, from 1 at its start.
-local record Scope
-  record Level
-    id: integer
-  end
-  bar_offset: function(): integer
-  nest: function(): Level
-end
---- paw/tempolane.tl, the part of it that the commands call: it finds the
---- map that an edit of the window's time changes, and takes beats of the
---- window. It names the types of this module, so this module cannot name
---- its types.
-local record Lane
-  point_at: function(beat: number): types.TempoPoint, integer
-  add: function(beat: number, bpm: number)
-  remove: function(beat: number): boolean
-  ramp: function(beat: number, on?: boolean): boolean
-  signature_set: function(beat: number, num: integer, den: integer)
-  signature_remove: function(beat: number): boolean
-end
-local record Paw
-  scope: Scope
-  tempolane: Lane
-  cursor: CursorModule
-  project: objects.Project
-  time: objects.Time
-  notify: function(text: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type SetOptions = SetOptions
@@ -255,7 +222,7 @@ local nest_tempo = api.nest_get as function(id: integer, key: string): types.Nes
 
 --- The subproject the window is in when it follows the song's tempo, or
 --- nil: there `:tempo` changes the song's map at its place, and says so.
-local function following(): Scope.Level
+local function following(): contracts.Scope
   local nest = paw.scope and paw.scope.nest()
   if not nest then
     return nil
@@ -269,7 +236,7 @@ end
 
 --- The subproject the window is in when it has a tempo of its own, or
 --- nil: there `:tempo` changes its own map.
-local function owning(): Scope.Level
+local function owning(): contracts.Scope
   local nest = paw.scope and paw.scope.nest()
   if not nest then
     return nil

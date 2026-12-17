@@ -7,17 +7,6 @@ local api = require("paw.api")
 local theme = require("paw.theme")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type MusicModule = require("paw.music")
-local type AuditionModule = require("paw.audition")
-
-local record Paw is partial.Paw
-  time: objects.Time
-  music: MusicModule
-  audition: AuditionModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Line = contracts.PageLine
 

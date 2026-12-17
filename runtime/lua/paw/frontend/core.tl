@@ -15,6 +15,7 @@ local type PanesModule = require("paw.panes")
 local type StatuslineModule = require("paw.statusline")
 local type TempoModule = require("paw.tempo")
 local type host = require("paw.frontend.host")
+local type RecentModule = require("paw.recent")
 
 local type Region = EditModule.Region
 local type Candidate = host.Candidate
@@ -731,7 +732,7 @@ local record M
   closing: function(): Closing
   render_dialog: function(): RenderDialog
   input_menu: function(part: integer): InputMenu
-  recent_menu: function(): {RangeChoice}
+  recent_menu: function(): {RecentModule.MenuEntry}
   layout_get: function(): WindowLayout
   layout_set: function(layout: WindowLayout)
   engine_menu: function(): EngineMenu

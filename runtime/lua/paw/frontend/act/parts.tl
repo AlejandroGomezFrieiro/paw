@@ -10,7 +10,7 @@ local type GroupsModule = require("paw.groups")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local paw = host.paw
+local lua = host.lua
 local A = M.act
 local part_flag = host.part_flag
 local part_number = host.part_number
@@ -75,19 +75,19 @@ end
 --- Choose a part's input from its menu (`M.input_menu`): the `index`th
 --- entry, from 1, under the heading `group`.
 function A.choose_input(part: integer, group: string, index: integer)
-  local choice = nth(paw.audio.choices(part), group, index)
+  local choice = nth(lua.audio.choices(part), group, index)
   if not choice then
     return
   end
-  paw.audio.choose(part, choice)
+  lua.audio.choose(part, choice)
   A.select(part)
 end
 
 --- Choose an audio device or a block size from `M.engine_menu`.
 function A.choose_engine(group: string, index: integer)
-  local choice = nth(paw.audio.engine_choices(), group, index)
+  local choice = nth(lua.audio.engine_choices(), group, index)
   if choice then
-    paw.audio.choose_engine(choice)
+    lua.audio.choose_engine(choice)
   end
 end
 
@@ -125,7 +125,7 @@ function A.move_part(part: integer, index: integer)
   local rows = groups.rows()
   local target = rows[util.clamp(index, 1, #rows) as integer]
   -- `part_move` counts among the parts of the part's place.
-  for place, id in ipairs(paw.routes.peers(part)) do
+  for place, id in ipairs(lua.routes.peers(part)) do
     if id == target then
       api.part_move(part, place)
     end

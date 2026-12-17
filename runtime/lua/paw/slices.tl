@@ -44,14 +44,6 @@ end
 local type Named = function(string, M.Step, number): boolean
 local type Try = function(Named, string, M.Step, number): boolean, boolean
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw
-  defer: function(fn: function(), ms?: number): integer
-  cancel: function(handle: integer)
-  try: Try
-end
-local paw = (_G as {string: Paw}).paw
-
 --- A job that runs: what it calls, how long a slice is, whether it is
 --- idle work, the timer of its next slice.
 local record Running
@@ -99,7 +91,7 @@ slice = function(r: Running)
   r.timer = nil
   local job = r.job
   local t0 = now()
-  local ok, done = paw.try(named, "the job " .. job.name, r.step, r.ms)
+  local ok, done = (paw.try as Try)(named, "the job " .. job.name, r.step, r.ms)
   local took = now() - t0
   job.slices = job.slices + 1
   job.ms = job.ms + took

@@ -11,13 +11,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
-local type partial = require("paw.partial")
-local type CommandModule = require("paw.command")
 
-local record Paw is partial.Paw
-  command: CommandModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M

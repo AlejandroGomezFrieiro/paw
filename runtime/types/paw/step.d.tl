@@ -6,18 +6,28 @@ local record Listen
   port: string
   channel: integer
 end
+local type Source = contracts.StepSource
+local record Binding
+  source: Source
+  action: string
+  keys: string
+  down: string
+  held: string
+  saved: boolean
+end
 local record M
   type Listen = Listen
+  type Binding = Binding
   file: string
   learning: string
   actions: function(): {string}
   source_text: function(s: contracts.StepSource): string
-  action_text: function(b: contracts.StepBinding): string
+  action_text: function(b: Binding): string
   load: function()
   use: function(file?: string)
   bind: function(source: contracts.StepSource, action: string | contracts.StepDo)
   unbind: function(source: contracts.StepSource): boolean
-  bindings: function(): {contracts.StepBinding}
+  bindings: function(): {Binding}
   action: function(name: string, fn: contracts.StepAction)
   said: function(): string
   target: function(name: string, spec: contracts.StepTarget)

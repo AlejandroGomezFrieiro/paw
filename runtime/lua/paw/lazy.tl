@@ -32,9 +32,7 @@
 local api = require("paw.api")
 local events = require("paw.events")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local registry = require("paw.registry")
-local type CommandsModule = require("paw.commands")
 local type KeymapModule = require("paw.keymap")
 
 --- `paw.ext` (paw/ext.lua, in Lua), the part of it that this module calls.
@@ -46,24 +44,6 @@ local record Ext
   bundled_dir: function(): string
   missing_needs: function(manifest: contracts.Manifest): string
 end
-
---- `paw.ex` (paw/ex.tl, which requires paw.commands): the range at the
---- start of a command line, and the text after it.
-local record Ex
-  range: function(line: string): contracts.CommandRange, string, string
-end
-
-local record Ui
-  views: registry.Registry<contracts.View>
-end
-
-local record Paw is partial.Paw
-  commands: CommandsModule
-  keymap: KeymapModule
-  ex: Ex
-  ui: Ui
-end
-local paw = (_G as {string: Paw}).paw
 
 --- The triggers of one extension, each as a list.
 local record Triggers

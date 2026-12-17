@@ -39,13 +39,9 @@ local options = require("paw.options")
 local commands = require("paw.commands")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type KeybarModule = require("paw.keybar")
-local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
 local type QfModule = require("paw.qf")
-local type FormatsModule = require("paw.formats")
 local type TextbufModule = require("paw.textbuf")
 local type LazyModule = require("paw.lazy")
 
@@ -203,15 +199,6 @@ local record Ext
   lazy: LazyModule
 end
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  qf: QfModule
-  formats: FormatsModule
-  textbuf: TextbufModule
-end
-local paw = (_G as {string: Paw}).paw
 local layout = paw.layout as Layout
 local keymap = paw.keymap
 local textbuf = paw.textbuf

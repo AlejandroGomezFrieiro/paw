@@ -4,7 +4,7 @@ title: 'Crash: the JIT profiler test ends with SIGSEGV now and then'
 status: In Progress
 assignee: []
 created_date: '2026-12-17T00:18:00Z'
-updated_date: '2026-12-17T00:31:00Z'
+updated_date: '2026-12-17T01:15:00Z'
 labels:
   - agent:builder
   - bug
@@ -40,3 +40,9 @@ crates/paw-core/src/jit_profile.rs test the_profiler_starts_and_stops_many_times
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: cause from three core dumps (a SIGPROF in the gap between LuaJIT's sigaction and the relay's ran profile_signal on a busy thread; the Lua thread then stopped the profiler and set ps->g to null). Fix: start with a timer that does not expire, arm the real interval after the relay is back. 8/2200 crashes before, 0/2500 after. ADR 0200 accepted, 0160 amended.
+<!-- SECTION:NOTES:END -->

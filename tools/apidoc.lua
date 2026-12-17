@@ -15,7 +15,7 @@
 -- and the flake make them. Git keeps the other files, because the build
 -- of paw and of paw-mcp reads them before a paw exists: the Teal
 -- declarations in runtime/types, the kernel's event descriptors, the
--- records of the kernel's schema in runtime/lua/paw/types/schema.tl, the
+-- records of the kernel's schema in runtime/types/paw/types/schema.d.tl, the
 -- schema of paw-mcp, the rows of the runtime's events in
 -- docs/reference/events.md, and the lowered counts of
 -- runtime/types/any-allowed.txt. `nix flake check` and tests/apidoc.lua

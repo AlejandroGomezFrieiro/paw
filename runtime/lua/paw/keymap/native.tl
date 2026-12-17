@@ -24,21 +24,8 @@ local keymap = require("paw.keymap")
 local motion = require("paw.motion")
 local options = require("paw.options")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type CursorModule = require("paw.cursor")
-local type ScopeModule = require("paw.scope")
-local type StatuslineModule = require("paw.statusline")
-local type UiModule = require("paw.ui")
 local layout = require("paw.layout")
 local surface = require("paw.surface")
-
-local record Paw is partial.Paw
-  cursor: CursorModule
-  scope: ScopeModule
-  statusline: StatuslineModule
-  ui: UiModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local opt = options.opt
 

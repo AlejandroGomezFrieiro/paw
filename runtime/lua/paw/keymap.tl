@@ -39,10 +39,6 @@ local view_state = require("paw.view_state")
 local kernel = require("paw.events.kernel")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type LimitModule = require("paw.limit")
-local type SeatsModule = require("paw.seats")
-local type UtilModule = require("paw.util")
 
 local type Region = contracts.Region
 local type Context = contracts.KeyContext
@@ -276,50 +272,6 @@ end
 
 -- paw/ui.tl and paw/commands.tl name this module's types, so this module
 -- declares only the parts of them that it reads.
-local record Ui
-  focused: string
-  views: registry.Registry<contracts.View>
-  grabber: function(key: string)
-  rects: {contracts.ScreenRect}
-  hovered: contracts.Hover
-  hover_close: function()
-end
-local record Statusline
-  winbar: function(view: string, focused: boolean): string
-end
-local record Commands
-  exec: function(line: string, ctx?: contracts.CommandContext)
-  owner: function(): string
-end
---- A clip as `paw.clip` gives it, which this module only passes on.
-local record ClipObject
-end
---- What a key reads of `paw.editor`: the cursor of the other windows of
---- the subject follows the window with the keys, and `c` opens the clip
---- that it made in the editor of its kind.
-local record Editor
-  follow: function()
-  open: function(clip: ClipObject): boolean, string
-end
---- What the keymap reads of `paw.surface`.
-local record SurfaceShows
-  shows: function(name: string): boolean
-end
-
-local record Paw is partial.Paw
-  surface: SurfaceShows
-  clip: function(id: integer): ClipObject
-  ui: Ui
-  editor: Editor
-  statusline: Statusline
-  commands: Commands
-  limit: LimitModule
-  seats: SeatsModule
-  util: UtilModule
-  undo: function(): boolean
-  try: function<A>(fn: function(...: A), ...: A): boolean
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Mode = Mode

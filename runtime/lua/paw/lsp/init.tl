@@ -32,20 +32,10 @@ local subjects = require("paw.lsp.subjects")
 local standard = require("paw.lsp.standard")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-local type objects = require("paw.objects")
-local type AnnotationModule = require("paw.annotation")
 local type DiagnosticModule = require("paw.diagnostic")
 local type HarmonyModule = require("paw.harmony")
 local type CompleteModule = require("paw.complete")
-local type SeatsModule = require("paw.seats")
-local type MusicModule = require("paw.music")
-local type CursorModule = require("paw.cursor")
 local type DocumentModule = require("paw.lsp.document")
-local type PickModule = require("paw.pick")
-local type FrontendModule = require("paw.frontend")
-local type KeymapModule = require("paw.keymap")
 
 local type Payload = rpc.Payload
 local type Location = contracts.Location
@@ -58,35 +48,10 @@ local type RpcError = rpc.RpcError
 local type Message = rpc.Message
 local type Published = DiagnosticModule.Published
 
---- What paw keeps over a reload (paw/state.lua, in Lua): the processes of
---- the servers, to stop those a reload left running.
-local record State
-  lsp_procs: {integer}
-end
-
 --- The gestures of the window (paw/frontend.tl) that this module adds.
 local record Act
   note_hover: function(clip: integer, place: integer)
 end
-
-local record Paw is partial.Paw
-  ui: UiModule
-  keymap: KeymapModule
-  annotation: AnnotationModule
-  state: State
-  diagnostic: DiagnosticModule
-  harmony: HarmonyModule
-  complete: CompleteModule
-  seats: SeatsModule
-  music: MusicModule
-  cursor: CursorModule
-  pick: PickModule
-  frontend: FrontendModule
-  time: objects.Time
-  version: string
-  wait: function(ms: number)
-end
-local paw = (_G as {string: Paw}).paw
 
 --- A run of a one-shot server: its client and document, what it printed,
 --- the file of its input, and the timer that stops it.
@@ -249,11 +214,20 @@ M.subjects = subjects.list
 M.status_changed = events.event("lsp.status")
 M.analysed = events.event("lsp.analysis")
 
+--- What paw keeps over a reload (`paw.state`, which the kernel keeps): the
+--- processes of the servers, to stop those a reload left running.
+local record State
+  lsp_procs: {integer}
+end
+local function kept_state(): State
+  return paw.state as State
+end
+
 local clients: {string: Client} = {}
 local by_proc: {integer: Client} = {} -- process id -> client
 local runs: {integer: Run} = {} -- process id -> a one-shot run
 
-for _, id in ipairs(paw.state.lsp_procs or {}) do
+for _, id in ipairs(kept_state().lsp_procs or {}) do
   pcall(api.proc_kill, id)
 end
 local function remember_procs()
@@ -264,7 +238,7 @@ local function remember_procs()
   for id in pairs(runs) do
     ids[#ids + 1] = id
   end
-  paw.state.lsp_procs = ids
+  kept_state().lsp_procs = ids
 end
 
 -- Settings are objects to a server, even when they are empty.
@@ -1262,7 +1236,7 @@ start = function(client: Client)
   client.status, client.error = "starting", nil
   local offer: standard.Offer = {
     processId = nil,
-    clientInfo = {name = "paw", version = paw.version},
+    clientInfo = {name = "paw", version = paw.version as string},
     capabilities = {
       paw = {
         subjects = subject_names(),

@@ -21,13 +21,9 @@
 local api = require("paw.api")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
 local type CanvasModule = require("paw.canvas")
-local type DrawModule = require("paw.draw")
 local type RolesModule = require("paw.roles")
-local type SeatsModule = require("paw.seats")
+local type RemoteModule = require("paw.remote")
 
 local type View = contracts.View
 local type Window = contracts.Window
@@ -35,10 +31,6 @@ local type Window = contracts.Window
 --- A value this module passes on and never reads.
 local record Value
 end
-
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules that it calls: their parts that it uses. It keeps a window of
--- paw/layout.tl as a `contracts.Window`, as paw/canvas.tl does.
 
 --- A tree of windows of a tab (paw/layout.tl), which this module only
 --- passes on.
@@ -54,50 +46,8 @@ local record Ui
   render_scene: function(name: string, w: number, h: number, cell: types.Size, win: Window)
   active: function(): boolean
 end
---- A pane of the frontend's main area (`paw.panes.state`): its window,
---- its view, and `native` for one the frontend draws itself.
-local record Pane
-  win: integer
-  view: string
-  kind: string
-end
-local record PanesState
-  panes: {Pane}
-end
-local record Panes
-  state: function(): PanesState
-  pointer: function(id: integer, e: contracts.PointerEvent, drawn: Area)
-end
-local record AudioInput
-  input: string
-end
-local record Audio
-  levels: function(): {number}
-  level: function(t: AudioInput): number
-  load: function(cpu?: number): number
-end
-local record Time
-  clock: function(beat: number): string
-  local_beat: function(song_beat: number): number
-end
 --- A method of the remote API: what the connection `client` sent.
-local type Method = function(client: integer, ...: Value): Value
-local record Remote
-  methods: {string: Method}
-end
-local record Paw is partial.Paw
-  ui: UiModule
-  layout: LayoutModule
-  audio: Audio
-  canvas: CanvasModule
-  draw: DrawModule
-  panes: Panes
-  remote: Remote
-  roles: RolesModule
-  seats: SeatsModule
-  time: Time
-end
-local paw = (_G as {string: Paw}).paw
+local type Method = RemoteModule.Method
 local L = paw.layout as Layout
 
 --- A window a watcher shows, as it gave its size (`scene.area`): `w` and
@@ -568,7 +518,7 @@ input = function(client: integer, name: string | number, event: RolesModule.Scen
   -- The window's area keeps the button held, for a drag in cells.
   local drawn = watcher.areas[id] or {}
   drawn.cell, drawn.cols, drawn.rows = watcher.cell, math.floor(drawn.w or 0), math.floor(drawn.h or 0)
-  paw.panes.pointer(tonumber(id) as integer, e, drawn)
+  paw.panes.pointer(tonumber(id) as integer, e, drawn as CanvasModule.OpenView)
   return true
 end
 

@@ -9,16 +9,7 @@ local api = require("paw.api")
 local options = require("paw.options")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type DiagnosticModule = require("paw.diagnostic")
-local type CommandsModule = require("paw.commands")
-local type TakesModule = require("paw.takes")
-local type GroupsModule = require("paw.groups")
-local type VcaModule = require("paw.vca")
-local type AddressModule = require("paw.address")
-local type TempolaneModule = require("paw.tempolane")
 local type FrontendModule = require("paw.frontend")
-local type LspModule = require("paw.lsp")
 
 local type Entry = contracts.MenuEntry
 local opt = options.opt
@@ -79,20 +70,8 @@ local record MoreFrontend
   menu: function(kind: string, args: {MenuArg}): {Described}
 end
 
-local record Paw is partial.Paw
-  lsp: LspModule
-  diagnostic: DiagnosticModule
-  commands: CommandsModule
-  takes: TakesModule
-  groups: GroupsModule
-  vca: VcaModule
-  address: AddressModule
-  tempolane: TempolaneModule
-  frontend: FrontendModule
-end
 -- The global `paw` of the declarations does not hold this module, so its
 -- local has a name of its own.
-local runtime = (_G as {string: Paw}).paw
 
 local record M
   type Choice = Choice
@@ -105,7 +84,7 @@ local record M
 end
 
 local function frontend(): FrontendModule
-  return runtime.frontend
+  return paw.frontend
 end
 local function act(): FrontendModule.Act
   return frontend().act
@@ -136,16 +115,16 @@ end
 --- (paw/address.tl): its fixes and the servers' actions, and what they say
 --- about it. Empty when nothing is said of it and no server is running.
 function M.lens(location: contracts.Location): {Entry}
-  if not (runtime.lsp and runtime.diagnostic) then
+  if not (paw.lsp and paw.diagnostic) then
     return {}
   end
-  local said = #runtime.diagnostic.get(location.uri) > 0
-  if not said and #runtime.lsp.clients() == 0 then
+  local said = #paw.diagnostic.get(location.uri) > 0
+  if not said and #paw.lsp.clients() == 0 then
     return {}
   end
   return {
-    {label = "Fixes and actions…", run = function() runtime.lsp.code_actions(location) end},
-    {label = "What the language servers say about it", run = function() runtime.lsp.show_hover(location) end},
+    {label = "Fixes and actions…", run = function() paw.lsp.code_actions(location) end},
+    {label = "What the language servers say about it", run = function() paw.lsp.show_hover(location) end},
   }
 end
 
@@ -153,7 +132,7 @@ end
 function M.clip(id: integer, beat: number): {Entry}
   local c = api.clip_get(id)
   local midi = c.kind == "midi"
-  local count, take = runtime.takes.count(id)
+  local count, take = paw.takes.count(id)
   local many = count > 1
   local function run(line: string): function()
     return function() act().clip_command(id, beat, line) end
@@ -220,7 +199,7 @@ function M.part(id: integer): {Entry}
   if t.master then
     return {}
   end
-  local groups, vca = runtime.groups, runtime.vca
+  local groups, vca = paw.groups, paw.vca
   local is_group, depth = groups.is_group(id), groups.depth(id)
   local function run(line: string): function()
     return function() act().part_command(id, line) end
@@ -247,7 +226,7 @@ function M.part(id: integer): {Entry}
   local midi_items: {Entry} = {
     {label = "Learn for the fader…", run = run("learn volume")},
     {label = "Learn for the pan…", run = run("learn pan")},
-    {label = "What is bound…", run = function() runtime.commands.exec("learn.list") end},
+    {label = "What is bound…", run = function() paw.commands.exec("learn.list") end},
   }
   local items: {Entry} = {
     {label = "Rename", run = run("part.rename")},
@@ -285,7 +264,7 @@ function M.part(id: integer): {Entry}
     {label = "New part below", run = run("part.add")},
   }
   append(items, added("part", id, 0, false))
-  local lens = M.lens({uri = runtime.address.part(id)})
+  local lens = M.lens({uri = paw.address.part(id)})
   if #lens > 0 then
     items[#items + 1] = "-"
     append(items, lens)
@@ -300,7 +279,7 @@ end
 function M.timeline(part: integer, beat: number): {Entry}
   local t = api.transport_get()
   local function run(line: string): function()
-    return function() runtime.commands.exec(line) end
+    return function() paw.commands.exec(line) end
   end
   local items: {Entry} = {
     {label = "New clip here", run = run("clip.add")},
@@ -325,7 +304,7 @@ function M.timeline(part: integer, beat: number): {Entry}
         or "Pre-roll two bars before a punch",
       run = run("preroll"),
     },
-    {label = runtime.tempolane.shown() and "Hide the tempo lane" or "Show the tempo lane", run = run("tempo.lane")},
+    {label = paw.tempolane.shown() and "Hide the tempo lane" or "Show the tempo lane", run = run("tempo.lane")},
     {label = "Show or hide the part's take lanes", run = run("take.lanes")},
     "-",
     {label = "New part", run = run("part.add")},
@@ -357,7 +336,7 @@ end
 function M.lane(lane: integer): {Entry}
   local l = api.lane_get(lane)
   return {
-    {label = "Edit the curve…", run = function() added_acts().open_curve(runtime.address.lane(lane)) end},
+    {label = "Edit the curve…", run = function() added_acts().open_curve(paw.address.lane(lane)) end},
     {label = "Clear this lane", run = function() act().clear_lane(lane) end},
     {label = l.enabled and "Turn this lane off" or "Turn this lane on", run = function() act().toggle_lane(lane) end},
     "-",
@@ -383,7 +362,7 @@ end
 --- The tempo lane under the ruler.
 function M.tempo_lane(): {Entry}
   return {
-    {label = "Edit the tempo as a curve…", run = function() added_acts().open_curve(runtime.address.tempo()) end},
+    {label = "Edit the tempo as a curve…", run = function() added_acts().open_curve(paw.address.tempo()) end},
     {label = "Hide the tempo lane", run = function() act().tempo_lane(false) end},
   }
 end
@@ -392,14 +371,14 @@ end
 function M.param(device: integer, key: string): {Entry}
   return {
     {label = "Automate this parameter", run = function() added_acts().automate_param(device, key) end},
-    {label = "Edit its curve…", run = function() added_acts().open_curve(runtime.address.param(device, key)) end},
+    {label = "Edit its curve…", run = function() added_acts().open_curve(paw.address.param(device, key)) end},
   }
 end
 
 --- A mark (`kind` "mark") or a region of the ruler.
 function M.place(m: MenuTable): {Entry}
   local function run(line: string): function()
-    return function() runtime.commands.exec(line .. " id=" .. m.id) end
+    return function() paw.commands.exec(line .. " id=" .. m.id) end
   end
   local region = m.kind == "region"
   return {
@@ -432,13 +411,13 @@ end
 --- can do about the note, and taking the note away.
 function M.note(clip: integer, place: integer): {Entry}
   local items: {Entry} = {}
-  for n, action in ipairs(runtime.diagnostic and runtime.diagnostic.actions(clip, place) or {}) do
+  for n, action in ipairs(paw.diagnostic and paw.diagnostic.actions(clip, place) or {}) do
     items[#items + 1] = {label = action.title, run = function() added_acts().note_action(clip, place, n) end}
   end
   local notes = api.clip_notes(clip)
   local note = notes[place]
-  if note and note.id and runtime.address then
-    append(items, M.lens({uri = runtime.address.note(clip, note.id)}))
+  if note and note.id and paw.address then
+    append(items, M.lens({uri = paw.address.note(clip, note.id)}))
   end
   if #items > 0 then
     items[#items + 1] = "-"

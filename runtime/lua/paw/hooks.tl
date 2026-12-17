@@ -17,9 +17,6 @@ local api = require("paw.api")
 local events = require("paw.events")
 local changes = require("paw.changes")
 local type kernel = require("paw.events.kernel")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
 
 --- The payload of a change event, as far as this module reads it.
 local interface Change
@@ -47,17 +44,6 @@ local record Value
 end
 
 local type KernelFn = function(...: Value): Value
-
--- What this module reads of `paw`, which paw/init.lua makes: the parts of
--- the modules in Lua that their doc comments type (runtime/types/paw.d.tl
--- cannot be named here, as it requires this module).
-local type FrontendModule = require("paw.frontend")
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  frontend: FrontendModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Change = Change

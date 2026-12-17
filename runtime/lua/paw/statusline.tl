@@ -40,17 +40,6 @@ local seats = require("paw.seats")
 local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
-local type UiModule = require("paw.ui")
-local type RulerModule = require("paw.ruler")
-local type MouseModule = require("paw.mouse")
-local type objects = require("paw.objects")
-local type TextbufModule = require("paw.textbuf")
-local type CursorModule = require("paw.cursor")
-local type DrawModule = require("paw.draw")
-local type RenderModule = require("paw.render")
 
 local type Context = contracts.StatusContext
 local type Theme = contracts.StatusContext.Theme
@@ -62,54 +51,6 @@ local type Piece = contracts.Piece
 local record Value
 end
 
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules in Lua that it calls: their parts that it uses.
---- paw/scope.tl, the part of it that this module reads (it names types
---- that lead back here).
-local record ScopeLevel
-  name: string
-end
-local record Scope
-  current: function(): ScopeLevel
-  where: function(s?: ScopeLevel): string
-  place: function(beat: number): string
-  span: function(s?: ScopeLevel): number, number
-  format: function(beat: number): string
-  bar_offset: function(): integer
-  song_beat: function(beat: number): number
-end
-local record Audio
-  load: function(cpu?: number): number
-end
---- paw/folds.tl, the part of it that this module reads: the time fold
---- at the cursor, by its label (`Bridge ▸ 8`).
-local record FoldSpan
-  label: string
-end
-local record Folds
-  time_at: function(beat: number): FoldSpan
-end
-local record Lister
-  status: function(): StatusText
-end
-local record Paw is partial.Paw
-  selection: SelectionModule
-  keymap: KeymapModule
-  ui: UiModule
-  textbuf: TextbufModule
-  audio: Audio
-  cursor: CursorModule
-  diagnostic: Lister
-  draw: DrawModule
-  mouse: MouseModule
-  qf: Lister
-  ruler: RulerModule
-  scope: Scope
-  folds: Folds
-  time: objects.Time
-  render: RenderModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- A function that is a component (`fn(ctx)`).

@@ -40,12 +40,7 @@ local registry = require("paw.registry")
 local timegrid = require("paw.timegrid")
 local note_data = require("paw.note_data")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type LanesModule = require("paw.lanes")
-local type MusicModule = require("paw.music")
-local type objects = require("paw.objects")
 local type AddressModule = require("paw.address")
-local type TempolaneModule = require("paw.tempolane")
 
 --- The shape of the stretch that leaves a point.
 local type Shape = types.LaneShape
@@ -106,28 +101,6 @@ local record WaveOptions
   seed: number
   smooth: boolean
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Params
-  fraction: function(p: types.ParamInfo, value: number): number
-  from_fraction: function(p: types.ParamInfo, fraction: number): number
-end
---- paw/frontend.tl, as far as this module calls it: the frontend names
---- the types of this module, and two modules cannot name each other's types.
-local record Frontend
-  format_value: function(param: types.ParamInfo, value: number): string
-end
-local record Paw is partial.Paw
-  frontend: Frontend
-  lanes: LanesModule
-  music: MusicModule
-  address: AddressModule
-  device: function(id: integer): objects.Device
-  tempolane: TempolaneModule
-  time: objects.Time
-  params: Params
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Shape = Shape

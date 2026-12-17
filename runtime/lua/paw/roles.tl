@@ -35,17 +35,10 @@ local registry = require("paw.registry")
 local time_axis = require("paw.axis")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
 local type MouseModule = require("paw.mouse")
-local type PanesModule = require("paw.panes")
 local type role_props = require("paw.role_props")
 local Buf = require("paw.buf")
-local type CanvasModule = require("paw.canvas")
 local command = require("paw.command")
-local type LimitModule = require("paw.limit")
-local type SeatsModule = require("paw.seats")
 local type UtilModule = require("paw.util")
 
 local type View = contracts.View
@@ -54,19 +47,6 @@ local type HitAction = contracts.HitAction
 local type MouseEvent = contracts.MouseEvent
 local type Axis = contracts.Axis
 local type Data = UtilModule.Data
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  canvas: CanvasModule
-  limit: LimitModule
-  mouse: MouseModule
-  panes: PanesModule
-  seats: SeatsModule
-  util: UtilModule
-end
-local paw = (_G as {string: Paw}).paw
 
 --- Where a terminal's hit region in a plane is (`plane:region()`): the
 --- corner of the plane's buffer on the screen, and the plane.

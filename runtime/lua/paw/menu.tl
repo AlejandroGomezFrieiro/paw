@@ -55,14 +55,6 @@ local record Open
   count: integer
 end
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw
-  ui: UiModule
-end
--- The global `paw` of the declarations does not hold this module, so its
--- local has a name of its own.
-local runtime = (_G as {string: Paw}).paw
-
 local record M
   type Level = Level
 end
@@ -100,8 +92,8 @@ function M.close(keep?: integer)
   for i = #open.levels, keep + 1, -1 do
     open.levels[i] = nil
   end
-  if #open.levels == 0 and runtime.ui.grabber == on_key then
-    runtime.ui.grabber = open.grabber
+  if #open.levels == 0 and paw.ui.grabber == on_key then
+    paw.ui.grabber = open.grabber
     open.grabber = nil
   end
   api.ui_redraw()
@@ -130,11 +122,11 @@ function M.open(items: {Entry}, opts?: contracts.MenuOptions)
     return
   end
   if #open.levels == 0 then
-    open.grabber = runtime.ui.grabber
+    open.grabber = paw.ui.grabber
   end
   open.levels = {}
   open.count = (open.count or 0) + 1
-  runtime.ui.grabber = on_key
+  paw.ui.grabber = on_key
   push(items, opts.x or 0, opts.y or 0)
 end
 
@@ -349,8 +341,8 @@ mouse.overlays[#mouse.overlays + 1] = function(e: contracts.MouseEvent): boolean
   return true
 end
 
-runtime.ui.menu = M.open
-runtime.ui.menu_overlays = M.overlays
-runtime.ui.menu_open = M.is_open
+paw.ui.menu = M.open
+paw.ui.menu_overlays = M.overlays
+paw.ui.menu_open = M.is_open
 
 return M

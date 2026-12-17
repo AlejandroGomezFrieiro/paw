@@ -26,18 +26,10 @@ local statusline = require("paw.statusline")
 local pick = require("paw.pick")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-local type KeymapModule = require("paw.keymap")
 
 local type SpecNode = layout.SpecNode
 local type Saved = types.SavedLayout
 
-local record Paw is partial.Paw
-  ui: UiModule
-  keymap: KeymapModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- The workspace state of a seat. `current` is the workspace on the

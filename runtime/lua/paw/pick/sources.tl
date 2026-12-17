@@ -11,19 +11,11 @@ local project = require("paw.pick.project")
 local preview = require("paw.pick.preview")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
-local type PanesModule = require("paw.panes")
 local type objects = require("paw.objects")
 local type CommandsModule = require("paw.commands")
-local type CursorModule = require("paw.cursor")
-local type HelpModule = require("paw.help")
 local type AuditionModule = require("paw.audition")
-local type MidifileModule = require("paw.midifile")
-local type MusicModule = require("paw.music")
-local type AddressModule = require("paw.address")
-local type FrontendModule = require("paw.frontend")
 local type MarksModule = require("paw.marks")
 
 local opt = options.opt
@@ -62,11 +54,6 @@ local record Register is KeymapModule.Register
   device: Device
 end
 
---- The parts in scope (paw/scope.tl): what this module calls of it.
-local record Scope
-  parts: function(): {integer}
-end
-
 --- A device that can be added, as paw/fx.lua lists it: a device type,
 --- whether it is a favourite, and the extension it came with.
 local record DeviceInfo
@@ -85,8 +72,7 @@ end
 local record AddOptions
   query: string
 end
-
---- The devices (paw/fx.lua, in Lua): what this module calls of them.
+--- `paw.fx` (paw/fx.lua, in Lua), as far as this module calls it.
 local record Fx
   preferred: function(part_id: integer): string
   device_list: function(wanted: string): {DeviceInfo}
@@ -96,6 +82,17 @@ local record Fx
   place: function(part: objects.Part, kind: string): types.Device
   added: function(device: types.Device, kind: string, opts?: AddOptions)
   toggle_favourite: function(kind: string)
+end
+local function fx(): Fx
+  return paw.fx as Fx
+end
+
+--- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+local record PawState
+  last_cmdline: string
+end
+local function kept_state(): PawState
+  return paw.state as PawState
 end
 
 --- The inspector (paw/views/inspector.tl): what this module calls of it.
@@ -108,27 +105,6 @@ local type Message = types.Message
 
 local type InputOptions = UiModule.InputOptions
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  commands: CommandsModule
-  cursor: CursorModule
-  help: HelpModule
-  audition: AuditionModule
-  midifile: MidifileModule
-  music: MusicModule
-  address: AddressModule
-  time: objects.Time
-  project: objects.Project
-  frontend: FrontendModule
-  scope: Scope
-  panes: PanesModule
-  fx: Fx
-  marks: MarksModule
-  open: function(path: string)
-  state: {string: util.Data}
-end
-local paw = (_G as {string: Paw}).paw
 local keymap = paw.keymap
 
 --- A line of the picker of pickers.
@@ -316,7 +292,7 @@ local function edit_command(spec: CommandsModule.Spec)
     opts,
     function(line: string)
       if line:match("%S") then
-        paw.state.last_cmdline = line
+        kept_state().last_cmdline = line
         paw.commands.used(line:match("^%s*:?(%S+)"))
       end
       paw.commands.exec(line)
@@ -573,7 +549,7 @@ local function make(pick: Pick): Sources
       return math.min(paw.commands.uses(name), 10) * 8 + (view_set[name] and 40 or 0)
     end,
     on_choose = function(spec: CommandsModule.Spec)
-      paw.state.last_cmdline = spec.name
+      kept_state().last_cmdline = spec.name
       paw.commands.used(spec.name)
       paw.commands.run(spec.name)
     end,
@@ -899,13 +875,13 @@ local function make(pick: Pick): Sources
     -- Favourites first, then the ones used last; `@instrument`, `@clap`,
     -- `@fav` or `@<vendor>` typed filter (see `paw.fx.rank`).
     items = function(): {DeviceInfo}
-      wanted = paw.fx.preferred(paw.cursor.part_id())
-      return paw.fx.device_list(wanted)
+      wanted = fx().preferred(paw.cursor.part_id())
+      return fx().device_list(wanted)
     end,
-    format = function(info: DeviceInfo): string return paw.fx.device_line(info) end,
+    format = function(info: DeviceInfo): string return fx().device_line(info) end,
     rank = function(info: DeviceInfo, query: string, line: string): number
       typed = query
-      return paw.fx.rank(info, query, line, wanted)
+      return fx().rank(info, query, line, wanted)
     end,
     on_choose = function(info: DeviceInfo)
       local part = need_part()
@@ -913,7 +889,7 @@ local function make(pick: Pick): Sources
         return
       end
       api.undo_label("add " .. info.name .. " to " .. part.name)
-      paw.fx.add(part, info.kind, {query = typed})
+      fx().add(part, info.kind, {query = typed})
       paw.notify("added " .. info.name .. " to " .. part.name)
     end,
     -- Heard on the part, with what it plays around the cursor: added as a
@@ -924,7 +900,7 @@ local function make(pick: Pick): Sources
       if not part then
         return "no part to try it on"
       end
-      local device = paw.audition.try(function(): types.Device return paw.fx.place(part, info.kind) end)
+      local device = paw.audition.try(function(): types.Device return fx().place(part, info.kind) end)
       local hearing: contracts.Hearing<DeviceInfo> = {
         label = info.name .. " · " .. paw.audition.through(part.id),
         loading = function(): boolean
@@ -933,7 +909,7 @@ local function make(pick: Pick): Sources
         end,
         keep = function()
           api.undo_label("add " .. info.name .. " to " .. part.name)
-          paw.fx.added(device, info.kind, {query = typed})
+          fx().added(device, info.kind, {query = typed})
           paw.notify("added " .. info.name .. " to " .. part.name)
         end,
       }
@@ -947,7 +923,7 @@ local function make(pick: Pick): Sources
         desc = "favourite",
         fn = function(info: DeviceInfo, query: string)
           if info then
-            paw.fx.toggle_favourite(info.kind)
+            fx().toggle_favourite(info.kind)
           end
           pick.again(query)
         end,

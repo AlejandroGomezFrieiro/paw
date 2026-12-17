@@ -22,12 +22,6 @@ local command = require("paw.command")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type MarksModule = require("paw.marks")
-local type RegionsModule = require("paw.regions")
-local type MusicModule = require("paw.music")
-local type RegexModule = require("paw.regex")
 local type QueryModule = require("paw.query")
 local type QfModule = require("paw.qf")
 
@@ -71,24 +65,6 @@ local record Meta
   lyric: string
   tags: {string: string}
 end
-
---- `paw.pick` (paw/pick.tl), the part of it that this module calls: how a
---- query matches a line, as the pickers match.
-local record Pick
-  match: function(query: string, text: string, mode?: types.PickMode): number, {integer}
-end
-
-local record Paw is partial.Paw
-  pick: Pick
-  marks: MarksModule
-  regions: RegionsModule
-  music: MusicModule
-  regex: RegexModule
-  time: objects.Time
-  query: QueryModule
-  qf: QfModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Found = Found

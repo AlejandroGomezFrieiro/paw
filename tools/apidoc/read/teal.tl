@@ -19,7 +19,7 @@ end
 teal.RECORDS = {
   {"types", "runtime/lua/paw/types.tl"},
   {"types", "runtime/lua/paw/types/base.tl"},
-  {"types", "runtime/lua/paw/types/schema.tl"},
+  {"types", "runtime/types/paw/types/schema.d.tl"},
   {"contracts", "runtime/lua/paw/contracts.tl"},
 }
 

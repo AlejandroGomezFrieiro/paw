@@ -26,12 +26,8 @@ local A = require("paw.address")
 local type types = require("paw.types")
 local described = require("paw.view")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-local type objects = require("paw.objects")
-local type DrawModule = require("paw.draw")
-local type PartColumnModule = require("paw.partcolumn")
 local editor = require("paw.editor")
+local objects = require("paw.objects")
 
 --- A severity: 1 (error) to 4 (hint), or one of the words `error`,
 --- `warning` (`warn`), `info` (`information`) and `hint`.
@@ -234,40 +230,18 @@ local record PartLayer
   param: string
 end
 
---- The gestures of the window (paw/frontend.tl) that this module adds.
-local record Acts
-  note_action: function(clip: integer, place: integer, n: integer)
-end
-local record Frontend
-  act: Acts
-end
-
---- `paw.qf` (paw/qf.tl), as far as this module calls it. qf.tl names the
---- types of this module, and two modules cannot name each other's types.
+--- The list that `paw.qf.diagnostics` makes, as far as this module gives
+--- it back. paw/qf.tl names the types of this module, so the declaration
+--- of this module cannot name the types of paw/qf.tl.
 local record QfList
   title: string
 end
-local record Qf
-  diagnostics: function(opts: ListOptions): QfList
-end
 
---- `paw.pick` (paw/pick.tl), the part of it that this module calls: opening
---- a picker.
-local record Pick
-  metamethod __call: function<T>(self: Pick, spec: contracts.PickSource<T>)
+--- `paw.qf.diagnostics`, which takes the options of this module: the
+--- declaration of this module (runtime/types) names them as another type.
+local function qf_diagnostics(opts: ListOptions): QfList
+  return (paw.qf.diagnostics as function(ListOptions): QfList)(opts)
 end
-
-local record Paw is partial.Paw
-  ui: UiModule
-  pick: Pick
-  frontend: Frontend
-  draw: DrawModule
-  partcolumn: PartColumnModule
-  qf: Qf
-  time: objects.Time
-  Clip: objects.Clip
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Level = Level
@@ -652,7 +626,7 @@ function M.get(target?: Target, filter?: Filter): {Diagnostic}
     clip = target
   elseif target is A.Thing then
     within = A.of(target)
-    if getmetatable(target as {string: Data}) == paw.Clip as metatable<{string: Data}> then
+    if getmetatable(target as {string: Data}) == objects.Clip as metatable<{string: Data}> then
       clip = (target as ClipOfLayer).id
     end
   end
@@ -978,7 +952,7 @@ end
 --- `opts` has `target`, `severity` (the least severe), `title`, `open`.
 --- `setloclist` puts them in the current window's location list.
 function M.setqflist(opts?: ListOptions): QfList
-  return paw.qf.diagnostics(opts)
+  return qf_diagnostics(opts)
 end
 --- The diagnostics in the current window's location list.
 function M.setloclist(opts?: ListOptions): QfList
@@ -988,7 +962,7 @@ function M.setloclist(opts?: ListOptions): QfList
     (with as {string: Data})[k] = v
   end
   with.win = given.win or true
-  return paw.qf.diagnostics(with)
+  return qf_diagnostics(with)
 end
 
 -- Drawing ----------------------------------------------------------------------
@@ -1276,7 +1250,14 @@ end
 editor.layer("diagnostics", 30, function(p: RollLayer) M.paint_roll(p) end)
 
 -- The window's menu on a note: the `n`th of its fixes, as `actions` lists them.
-local frontend = paw.frontend
+--- The gestures of the window (paw/frontend.tl) that this module adds.
+local record Acts
+  note_action: function(clip: integer, place: integer, n: integer)
+end
+local record Frontend
+  act: Acts
+end
+local frontend = paw.frontend as Frontend
 frontend.act.note_action = function(clip: integer, place: integer, n: integer)
   local action = M.actions(clip, place)[n]
   if action then

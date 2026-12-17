@@ -10,21 +10,14 @@ local util = require("paw.util")
 local preview = require("paw.pick.preview")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
-local type objects = require("paw.objects")
 local type HelpModule = require("paw.help")
 local type RegionsModule = require("paw.regions")
 local type QueryModule = require("paw.query")
 local type LazyModule = require("paw.lazy")
 local type GrepModule = require("paw.grep")
 local type QfModule = require("paw.qf")
-local type MusicModule = require("paw.music")
-local type CursorModule = require("paw.cursor")
 local type AuditionModule = require("paw.audition")
-local type CommandsModule = require("paw.commands")
 local type registry = require("paw.registry")
 
 --- What these pickers call of `paw.pick` (paw/pick.tl, which requires this
@@ -70,31 +63,8 @@ local record Ext
   lazy: LazyModule
 end
 
---- The devices' presets (paw/fx.lua, in Lua): the picker of the device under the cursor.
-local record Fx
-  pick: function()
-end
-
 local type InputOptions = UiModule.InputOptions
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  help: HelpModule
-  regions: RegionsModule
-  query: QueryModule
-  grep: GrepModule
-  qf: QfModule
-  music: MusicModule
-  cursor: CursorModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  audition: AuditionModule
-  commands: CommandsModule
-  fx: Fx
-end
-local paw = (_G as {string: Paw}).paw
 local ext = paw.ext as Ext
 local keymap = paw.keymap
 

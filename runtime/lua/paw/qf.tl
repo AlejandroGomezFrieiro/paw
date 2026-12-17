@@ -30,17 +30,8 @@ local plugins = require("paw.plugins")
 local A = require("paw.address")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
-local type objects = require("paw.objects")
 local type DiagnosticModule = require("paw.diagnostic")
-local type LanesModule = require("paw.lanes")
-local type CursorModule = require("paw.cursor")
 local editor = require("paw.editor")
-local type NestModule = require("paw.nest")
-local type ScopeModule = require("paw.scope")
 
 local type Level = DiagnosticModule.Level
 local type Diagnostic = DiagnosticModule.Diagnostic
@@ -225,19 +216,6 @@ end
 --- What a key's function gets (`paw.keymap.set`).
 local type KeyContext = contracts.KeyContext
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  lanes: LanesModule
-  cursor: CursorModule
-  time: objects.Time
-  diagnostic: DiagnosticModule
-  nest: NestModule
-  scope: ScopeModule
-  render: function(path: string, opts: RenderOptions)
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M
@@ -1189,7 +1167,7 @@ events.on(
               again[k] = v
             end
             (again as {string: boolean}).background = true
-            paw.render(path, again)
+            render.render(path, again as render.Options)
           end,
         },
       },

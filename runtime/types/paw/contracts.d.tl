@@ -650,20 +650,6 @@ local record contracts
     desc: string
   end
 
-  record PromptState
-    prompt: string
-    before: string
-    after: string
-    selected: boolean
-    matches: {PromptCandidate}
-    match: integer
-    note: string
-    note_level: string
-    anchored: boolean
-    history: string
-    ghost: string
-  end
-
   record MenuOptions
     x: number
     y: number
@@ -687,19 +673,6 @@ local record contracts
     top: boolean
     near_cursor: boolean
     back: string
-  end
-
-  record FloatOptions
-    title: string
-    width: integer
-    height: integer
-    top: boolean
-    near_cursor: boolean
-  end
-
-  record Hover
-    title: string
-    lines: {PageLine}
   end
 
 
@@ -1358,15 +1331,6 @@ local record contracts
     held: string
   end
 
-  record StepBinding
-    source: StepSource
-    action: string
-    keys: string
-    down: string
-    held: string
-    saved: boolean
-  end
-
 
   record Hearing<T>
     label: string
@@ -1422,12 +1386,6 @@ local record contracts
     audition_key: string
     audition_default: boolean
     audition_delay: function(item: T, ms: number): number
-  end
-
-  record PickLine
-    text: string
-    desc: string
-    name: string
   end
 
 
@@ -1637,8 +1595,6 @@ local record contracts
   end
 
   type PartHandle = objects.Part
-
-  type DeviceHandle = objects.Device
 
   record PartKind is Kind
     letter: string

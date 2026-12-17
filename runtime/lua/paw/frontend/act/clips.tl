@@ -17,7 +17,7 @@ local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
 local selection = require("paw.selection")
 
-local paw = host.paw
+local lua = host.lua
 local A = M.act
 local snap, press = host.snap, host.press
 local to_arrange = host.to_arrange
@@ -368,7 +368,7 @@ end
 --- How far before an audio clip's start its file begins, in beats of the
 --- tempo map there (a negative number).
 local function file_start(c: types.Clip): number
-  return paw.time.to_beat(math.max(0, paw.time.to_seconds(c.start) - paw.stretch.lead(c))) - c.start
+  return paw.time.to_beat(math.max(0, paw.time.to_seconds(c.start) - lua.stretch.lead(c))) - c.start
 end
 
 --- Drag an edge of a clip, and the same edge of the clips chosen with it:
@@ -394,10 +394,10 @@ function A.trim_clips(id: integer, edge: string, dbeat: number, free?: boolean, 
       local c = api.clip_get(cid)
       if c.loop then
         -- A looped clip's repeats turn round under it.
-        paw.stretch.move_content(cid, -dbeat)
+        lua.stretch.move_content(cid, -dbeat)
       elseif c.kind == "audio" then
         -- Later in the clip is earlier in the file, which has no time before 0.
-        api.clip_set(cid, {offset = math.max(0, c.offset - paw.stretch.file_seconds(c, dbeat))})
+        api.clip_set(cid, {offset = math.max(0, c.offset - lua.stretch.file_seconds(c, dbeat))})
       else
         shift_content(cid, dbeat)
       end
@@ -422,9 +422,9 @@ function A.trim_clips(id: integer, edge: string, dbeat: number, free?: boolean, 
         api.clip_set(cid, {start = c.start + d})
         api.clip_set(cid, {length = c.length - d})
         if c.loop then
-          paw.stretch.move_content(cid, d)
+          lua.stretch.move_content(cid, d)
         elseif c.kind == "audio" then
-          api.clip_set(cid, {offset = math.max(0, c.offset + paw.stretch.file_seconds(c, d))})
+          api.clip_set(cid, {offset = math.max(0, c.offset + lua.stretch.file_seconds(c, d))})
         else
           shift_content(cid, -d)
         end
@@ -448,7 +448,7 @@ end
 --- The right edge of an audio clip dragged with Alt and Shift: what it
 --- plays is stretched to end where the edge lands on the grid, without
 --- changing its pitch, and that of the audio clips chosen with it by as
---- many beats (`paw.stretch.to`). The stretched sound is made once the
+--- many beats (`lua.stretch.to`). The stretched sound is made once the
 --- edge is let go. One undo step. Returns the ids.
 function A.stretch_clips(id: integer, dbeat: number): {integer}
   local ids = grabbed_clips(id)
@@ -461,7 +461,7 @@ function A.stretch_clips(id: integer, dbeat: number): {integer}
   for _, cid in ipairs(ids) do
     local c = api.clip_get(cid)
     if c.kind == "audio" then
-      local ok, err = pcall(paw.stretch.to, cid, math.max(timegrid.step(), c.length + by)) as (boolean, string)
+      local ok, err = pcall(lua.stretch.to, cid, math.max(timegrid.step(), c.length + by)) as (boolean, string)
       if not ok then
         paw.notify(messages.reason(err), "warn")
       end
@@ -493,9 +493,9 @@ function A.stretch_clip(id: integer, what: string)
   local ok, err = pcall(
     function()
       if from then
-        paw.stretch.fit(id, from, to)
+        lua.stretch.fit(id, from, to)
       else
-        paw.stretch.reset(id)
+        lua.stretch.reset(id)
       end
     end
   ) as (boolean, string)
@@ -504,7 +504,7 @@ function A.stretch_clip(id: integer, what: string)
   end
 end
 
---- Warp markers in the window (`paw.stretch.warp_add`): a double click on
+--- Warp markers in the window (`lua.stretch.warp_add`): a double click on
 --- an audio clip's top band puts one at `beat`; a marker's handle dragged
 --- moves marker `index` to `beat` (on the grid unless `free`), stretching
 --- the sound on either side of it; its menu takes it off. Each one undo
@@ -517,16 +517,16 @@ local function warp_run(f: function())
 end
 
 function A.warp_add(id: integer, beat: number)
-  warp_run(function() paw.stretch.warp_add(id, math.max(0, beat)) end)
+  warp_run(function() lua.stretch.warp_add(id, math.max(0, beat)) end)
 end
 
 function A.warp_move(id: integer, index: integer, beat: number, free?: boolean)
   local to = free and math.max(0, beat) or snap(beat)
-  warp_run(function() paw.stretch.warp_move(id, index, to) end)
+  warp_run(function() lua.stretch.warp_move(id, index, to) end)
 end
 
 function A.warp_remove(id: integer, index: integer)
-  warp_run(function() paw.stretch.warp_remove(id, index) end)
+  warp_run(function() lua.stretch.warp_remove(id, index) end)
 end
 
 --- The handle at a top corner of an audio clip: its fade in (`which` "in")

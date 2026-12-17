@@ -17,7 +17,7 @@ local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
 local selection = require("paw.selection")
 
-local paw = host.paw
+local lua = host.lua
 local opt = options.opt
 
 -- Values as text in their unit, and sliders on a log scale for frequencies
@@ -54,8 +54,8 @@ local function device_state(id: integer): DeviceState
   local d = api.device_get(id)
   local params: {ParamState} = {}
   -- The device's own parameters, those the user chose to show first (see
-  -- `paw.fx.card_params`); the host's wet/dry mix and gain are on the header.
-  local own = paw.fx.card_params(d)
+  -- `lua.fx.card_params`); the host's wet/dry mix and gain are on the header.
+  local own = lua.fx.card_params(d)
   for i = 1, math.min(M.max_params, #own) do
     local p = own[i]
     local value = d.params[p.key]
@@ -93,7 +93,7 @@ local function device_state(id: integer): DeviceState
     -- Whether it can listen to a side-chain, and the part it listens to
     -- ("" for its own input); `sidechain_menu` lists the choices.
     keyed = (d.ports and d.ports.sidechain) or d.sidechain ~= nil,
-    sidechain = paw.routes.sidechain_text(d) or "",
+    sidechain = lua.routes.sidechain_text(d) or "",
     -- How many output pairs it has (1 for most), and how many of the
     -- further ones play somewhere; `outputs_menu` routes them.
     pairs = math.max(1, #(d.ports and d.ports.outputs or {})) as integer,
@@ -466,7 +466,7 @@ function M.take_rows(clip: types.Clip): {TakeRow}
     return nil
   end
   local out: {TakeRow} = {}
-  local seconds = clip.kind == "audio" and paw.stretch.file_seconds(clip, clip.length) or 0
+  local seconds = clip.kind == "audio" and lua.stretch.file_seconds(clip, clip.length) or 0
   for i, entry in ipairs(takes.list) do
     local key: string
     if clip.kind == "audio" then
@@ -523,7 +523,7 @@ function M.take_preview(id: integer, take: integer, points?: number): {number}
   end
   local c = paw.takes.content(clip, take)
   local i = 0
-  for _, n in ipairs(paw.stretch.sounding(clip, c.notes, M.preview_notes)) do
+  for _, n in ipairs(lua.stretch.sounding(clip, c.notes, M.preview_notes)) do
     if i >= M.preview_notes then
       break
     end
@@ -585,7 +585,7 @@ function M.preview(id: integer): {number}
   local length = c.length
   -- A looped clip shows its notes over and over, as they sound.
   if ok then
-    notes = paw.stretch.sounding(c, notes, M.preview_notes)
+    notes = lua.stretch.sounding(c, notes, M.preview_notes)
   end
   local i = 0
   for _, n in ipairs(ok and notes or {}) do
@@ -653,7 +653,7 @@ end
 local engine_read: string
 
 local function state_of(known: integer): State
-  M.polled = api.now() -- someone is looking: see `paw.fx.interactive`
+  M.polled = api.now() -- someone is looking: see `lua.fx.interactive`
   local t, e = api.transport_get(), api.engine_get()
   local engine = table.concat(
     {e.backend, e.sample_rate, e.threads, e.xruns, e.device or "", e.lost and e.lost.device or ""}, " "
@@ -679,7 +679,7 @@ local function state_of(known: integer): State
   -- What arrives at each part's audio input, armed or not: 0 without one.
   local inputs: {number} = {}
   for i, id in ipairs(ids) do
-    inputs[i] = not songmaster.is(id) and paw.audio.level({input = part_text(id, "input")}) or 0
+    inputs[i] = not songmaster.is(id) and lua.audio.level({input = part_text(id, "input")}) or 0
   end
   local num, den = paw.tempo.signature_at(t.position)
   local out: State = {
@@ -694,7 +694,7 @@ local function state_of(known: integer): State
     -- The tempo and signature where the playhead is.
     tempo = math.floor(paw.tempo.at(t.position) * 100 + 0.5) / 100,
     signature = num .. "/" .. den,
-    cpu = paw.audio.load(e.cpu),
+    cpu = lua.audio.load(e.cpu),
     levels = levels,
     inputs = inputs,
     modal = same and same.modal or modal(),
@@ -742,7 +742,7 @@ local function state_of(known: integer): State
     threads = e.threads,
     xruns = e.xruns,
     -- The engine in a few words: backend, output device, sample rate.
-    engine = paw.audio.summary(),
+    engine = lua.audio.summary(),
   }
   out.project = project
   -- Bar and beat lines from the tempo map, well past the end and the last
@@ -805,12 +805,12 @@ local function state_of(known: integer): State
       input = part.input,
       monitor = part.monitor,
       -- What the part takes in, in words (`UR22mkII · 1/2`), or nil.
-      input_label = not part.master and paw.audio.label(part) or nil,
+      input_label = not part.master and lua.audio.label(part) or nil,
       -- The colour everything of the part's is drawn in, as in the terminal.
       color = paw.draw.part_colour(part),
       chain = table.concat(chain, " › "),
       -- Its kind, in a few words ("Vocal part · Kitane"), or nil.
-      kind = not part.master and paw.part_kinds.describe(id) or nil,
+      kind = not part.master and lua.part_kinds.describe(id) or nil,
       output = to and to.name or nil,
       -- Its sends, for the mixer's strip: `{ name, level }` in dB each.
       sends = M.send_list(part),
@@ -859,8 +859,8 @@ local function state_of(known: integer): State
     local take_lanes = row.take_rows > 0
     for _, clip in ipairs(api.clip_list(id)) do
       -- Stretched, shifted, looped, or being stretched: in a few characters.
-      local mark = paw.stretch.badge(clip)
-      local notches = paw.stretch.repeats(clip)
+      local mark = lua.stretch.badge(clip)
+      local notches = lua.stretch.repeats(clip)
       -- Its warp markers, in beats from its start.
       local warps: {number} = {}
       for j, m in ipairs(clip.warp or {}) do

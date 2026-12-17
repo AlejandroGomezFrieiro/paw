@@ -26,11 +26,6 @@ local util = require("paw.util")
 local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type LanesModule = require("paw.lanes")
-local type objects = require("paw.objects")
-local type FoldsModule = require("paw.folds")
-local type CursorModule = require("paw.cursor")
 
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
@@ -45,25 +40,6 @@ end
 local record RowOptions
   lanes: boolean
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
--- paw/scope.tl names this module's types, so this one declares only the
--- part of it that it reads.
-local record Scope
-  window: function(): ScopeWindow
-end
---- The window whose scope a view shows: only its id.
-local record ScopeWindow
-  id: integer
-end
-local record Paw is partial.Paw
-  lanes: LanesModule
-  scope: Scope
-  folds: FoldsModule
-  cursor: CursorModule
-  add_part: function(opts?: objects.PartInput): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type PartRef = PartRef

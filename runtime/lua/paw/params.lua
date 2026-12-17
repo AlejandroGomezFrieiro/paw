@@ -53,6 +53,7 @@ local FORMAT = {
 }
 
 --- The value as text, in the parameter's unit.
+--- @type function(p: types.ParamInfo, value: number): string
 function M.format(p, value)
   if value == nil then return "" end
   if #p.choices > 0 then
@@ -66,6 +67,7 @@ function M.format(p, value)
 end
 
 --- Where the value sits on a slider, 0 to 1.
+--- @type function(p: types.ParamInfo, value: number): number
 function M.fraction(p, value)
   if p.max <= p.min then return 0 end
   local f
@@ -78,6 +80,7 @@ function M.fraction(p, value)
 end
 
 --- The value at a slider position, 0 to 1.
+--- @type function(p: types.ParamInfo, fraction: number): number
 function M.from_fraction(p, fraction)
   fraction = math.max(0, math.min(1, fraction))
   if M.is_log(p) then return p.min * (p.max / p.min) ^ fraction end

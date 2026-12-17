@@ -10,7 +10,7 @@ local type types = require("paw.types")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local paw = host.paw
+local lua = host.lua
 local opt = options.opt
 local A = M.act
 local part_text = host.part_text
@@ -33,8 +33,8 @@ function M.routing(part: integer): Routing
   local master = songmaster.id()
   local targets: {Target} = {{id = master, name = "Master"}}
   -- Not a part whose sound reaches this one, by any route.
-  local reaching = paw.routes.reaching(part)
-  for _, id in ipairs(paw.routes.peers(part)) do
+  local reaching = lua.routes.reaching(part)
+  for _, id in ipairs(lua.routes.peers(part)) do
     if id ~= part and not reaching[id] then
       targets[#targets + 1] = {id = id, name = part_text(id, "name")}
     end
@@ -109,7 +109,7 @@ end
 function M.sidechain_menu(device: integer): {Check}
   local d = api.device_get(device)
   local out: {Check} = {{label = "None: its own input", checked = d.sidechain == nil}}
-  for _, source in ipairs(paw.routes.sidechain_sources(device)) do
+  for _, source in ipairs(lua.routes.sidechain_sources(device)) do
     out[#out + 1] = {label = source.name, checked = source.id == d.sidechain}
   end
   out[#out + 1] = {label = "Before the fader", checked = d.sidechain_pre or false}
@@ -124,11 +124,11 @@ end
 function M.outputs_menu(device: integer): {PairMenu}
   local out: {PairMenu} = {}
   local d = api.device_get(device)
-  local reaching = paw.routes.reaching(d.part)
-  for _, o in ipairs(paw.routes.outputs(device)) do
+  local reaching = lua.routes.reaching(d.part)
+  for _, o in ipairs(lua.routes.outputs(device)) do
     if o.pair > 1 then
       local choices: {Check} = {{label = "Nowhere: not heard", checked = o.target == nil}}
-      for _, id in ipairs(paw.routes.peers(d.part)) do
+      for _, id in ipairs(lua.routes.peers(d.part)) do
         if id ~= d.part and not reaching[id] then
           choices[#choices + 1] = {label = part_text(id, "name"), checked = id == o.target}
         end
@@ -145,23 +145,23 @@ end
 --- its menu (`M.outputs_menu`): 1 for nowhere, then the parts it lists.
 function A.route_pair(device: integer, pair: integer, index: integer)
   if index == 1 then
-    return paw.routes.set_output(device, pair, nil)
+    return lua.routes.set_output(device, pair, nil)
   end
   local d = api.device_get(device)
-  local reaching = paw.routes.reaching(d.part)
+  local reaching = lua.routes.reaching(d.part)
   local n = 1
-  for _, id in ipairs(paw.routes.peers(d.part)) do
+  for _, id in ipairs(lua.routes.peers(d.part)) do
     if id ~= d.part and not reaching[id] then
       n = n + 1
       if n == index then
-        return paw.routes.set_output(device, pair, id)
+        return lua.routes.set_output(device, pair, id)
       end
     end
   end
 end
 
 function A.spread_outputs(device: integer)
-  paw.routes.spread(device)
+  lua.routes.spread(device)
 end
 
 --- Choose from a device's side-chain menu (`M.sidechain_menu`), by place
@@ -169,11 +169,11 @@ end
 --- the fader on or off.
 function A.choose_sidechain(device: integer, index: integer)
   local d = api.device_get(device)
-  local sources = paw.routes.sidechain_sources(device)
+  local sources = lua.routes.sidechain_sources(device)
   if index == 1 then
-    paw.routes.set_sidechain(device, nil)
+    lua.routes.set_sidechain(device, nil)
   elseif sources[index - 1] then
-    paw.routes.set_sidechain(device, sources[index - 1].id, d.sidechain_pre)
+    lua.routes.set_sidechain(device, sources[index - 1].id, d.sidechain_pre)
   elseif index == #sources + 2 and d.sidechain then
     api.device_set(device, {sidechain_pre = not d.sidechain_pre})
   end

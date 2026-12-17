@@ -27,12 +27,8 @@ local read = require("paw.harmony.read")
 local voice = require("paw.harmony.voice")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type MusicModule = require("paw.music")
-local type RegionsModule = require("paw.regions")
 local type ReadModule = require("paw.harmony.read")
 local type VoiceModule = require("paw.harmony.voice")
-local type objects = require("paw.objects")
 
 --- A key: its tonic (`root`, a pitch class) and its scale (`mode`), with
 --- the scale's steps above the tonic and its name ("D minor"). A key that
@@ -144,22 +140,8 @@ end
 --- What `paw.opt.chords` may be: "names", "roman", "both" or false.
 local type LabelHow = string | boolean
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Glyphs
-  beat: string
-end
-local record Draw
-  g: Glyphs
-end
 --- A row of cells to draw on (`paw.buf`).
 local type Buf = contracts.Buf
-local record Paw is partial.Paw
-  music: MusicModule
-  regions: RegionsModule
-  time: objects.Time
-  draw: Draw
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Key = Key

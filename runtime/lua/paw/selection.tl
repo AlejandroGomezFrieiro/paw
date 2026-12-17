@@ -23,9 +23,7 @@ local options = require("paw.options")
 local marks = require("paw.keymap.marks")
 local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type types = require("paw.types")
-local type UtilModule = require("paw.util")
 
 local type Region = contracts.Region
 local type Selection = contracts.Selection
@@ -34,27 +32,6 @@ local type ObjectRef = contracts.ObjectRef
 local type Grid = contracts.Grid
 local type Window = contracts.Window
 local type SelectionKind = contracts.SelectionKind
-
-local record Ui
-  focused: string
-end
-local record Layout
-  current: function(): Window
-end
-local record Editor
-  subject_of: function(win: Window): integer
-end
-local record Keymap
-  mode: string
-end
-local record Paw is partial.Paw
-  ui: Ui
-  layout: Layout
-  editor: Editor
-  keymap: Keymap
-  util: UtilModule
-end
-local paw = (_G as {string: Paw}).paw
 
 --- The text object that made the range that grows: the mapping (`key`),
 --- its count, where it was asked from (`row`, `col`), where it left the

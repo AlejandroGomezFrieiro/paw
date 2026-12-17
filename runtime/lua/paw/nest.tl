@@ -26,12 +26,9 @@ local registry = require("paw.registry")
 local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
 local type RegionsModule = require("paw.regions")
 local type ScopeModule = require("paw.scope")
-local type GroupsModule = require("paw.groups")
 local type LoadingModule = require("paw.loading")
 
 --- `paw.part_kinds` (paw/part_kinds.lua), the piece this module calls.
@@ -39,17 +36,6 @@ local record PartKinds
   kinds: registry.Registry<contracts.PartKind>
   add: function(name: string, opts: {string: string}): objects.Part
 end
-
-local record Paw is partial.Paw
-  cursor: CursorModule
-  regions: RegionsModule
-  scope: ScopeModule
-  groups: GroupsModule
-  time: objects.Time
-  loading: LoadingModule
-  add_part: function(opts?: objects.PartInput): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
 
 local clip_list = api.clip_list as function(part: integer, from?: number, to?: number): {types.Clip}
 

@@ -16,13 +16,7 @@ local util = require("paw.util")
 local commands = require("paw.commands")
 local A = require("paw.address")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type QfModule = require("paw.qf")
-
-local record Paw is partial.Paw
-  qf: QfModule
-end
-local paw = (_G as {string: Paw}).paw
 
 --- LuaJIT's `jit.profile`, the part of it that this module calls.
 local record JitProfile
