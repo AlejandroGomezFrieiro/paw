@@ -4,7 +4,7 @@ title: 'Flaky: a command to a MIDI thread that panicked sometimes still goes'
 status: In Progress
 assignee: []
 created_date: '2026-12-17T05:18:00Z'
-updated_date: '2026-12-17T05:33:00Z'
+updated_date: '2026-12-17T05:43:00Z'
 labels:
   - agent:worker
   - bug
@@ -38,3 +38,9 @@ crates/paw-engine/src/midi_thread.rs test a_command_to_a_thread_that_panicked_is
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: the thread closure captured the client and the command receiver separately, and the drop order of captures was not fixed. A Worker struct (commands, then client) fixes it. 3/1000 failures before, 0/1000 after. Test unchanged.
+<!-- SECTION:NOTES:END -->
