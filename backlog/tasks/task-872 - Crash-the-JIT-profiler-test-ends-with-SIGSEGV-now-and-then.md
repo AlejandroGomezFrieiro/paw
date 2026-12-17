@@ -1,9 +1,10 @@
 ---
 id: TASK-872
 title: 'Crash: the JIT profiler test ends with SIGSEGV now and then'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17T00:18:00Z'
+updated_date: '2026-12-17T00:31:00Z'
 labels:
   - agent:builder
   - bug
