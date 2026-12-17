@@ -229,7 +229,12 @@ commands.define(
     end
     choose({name = tostring(name)})
   end,
-  {desc = "Go to a workspace: `workspace mix`; alone, choose one in a picker", complete = complete_names}
+  {
+    desc = "Go to a workspace: `workspace mix`; alone, choose one in a picker",
+    key = "<leader>ww",
+    hint = "Choose a workspace",
+    complete = complete_names,
+  }
 )
 
 --- `:workspace.save` and `:workspace.save!`: with no name, they ask for one.
@@ -265,6 +270,8 @@ commands.define(
   save_command(false),
   {
     desc = "Keep the tabs and windows as a workspace: `workspace.save tracking`; alone, it asks",
+    key = "<leader>ws",
+    hint = "Save the screen as a workspace: type its name",
     complete = complete_names,
   }
 )

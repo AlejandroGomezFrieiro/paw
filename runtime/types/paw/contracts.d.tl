@@ -1920,6 +1920,9 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    key: string | {string}
+    mode: string | {string}
+    hint: string
   end
 
   record Command

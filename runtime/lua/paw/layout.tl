@@ -3601,12 +3601,12 @@ function M.setup()
       end
       M.tab_step(ctx.count or 1)
     end,
-    {desc = "The next tab, or tab n: `tabn 2`"}
+    {desc = "The next tab, or tab n: `tabn 2`", key = "gt", hint = "The next tab"}
   )
   command(
     "tabprevious",
     function(ctx: Ctx): Result M.tab_step(-((tonumber(ctx.args[1]) as integer) or ctx.count or 1)) end,
-    {desc = "The previous tab"}
+    {desc = "The previous tab", key = "gT"}
   )
   alias("tabn", "tabnext")
   alias("tabp", "tabprevious")
@@ -3818,10 +3818,6 @@ function M.setup()
   end
   map("<C-w>w", "view.next", {desc = "The next window"})
   map("<C-w>W", "view.prev", {desc = "The previous window"})
-  map("<C-w>|", "view.maximize", {desc = "Give the window the whole tab, or put the others back"})
-  map("gt", "tabnext", {desc = "The next tab"})
-  map("gT", "tabprevious", {desc = "The previous tab"})
-
   -- The project keeps the tabs and windows of each kind of seat (the
   -- graphical window, a terminal: `paw.seats.kind`), and a default: those
   -- of the seat that saved it. Opening it gives each seat its own, else

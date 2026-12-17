@@ -84,19 +84,23 @@ command("view.width", function(ctx)
   paw.opt.header_width = util.clamp(now + by, 8, 60)
   paw.notify("header width " .. paw.opt.header_width)
 end, { desc = "A wider side panel, or part header in the arrange view: `view.width 4`, `view.width -2`" })
-command("view.equal", function() paw.layout.equalize() end, { desc = "Windows of equal size" })
-command("view.maximize", function()
-  if paw.layout.maximize() then
-    paw.notify(paw.ui.focused .. " fills the screen; `<C-w>_` again puts the others back")
-  end
-end, { desc = "Give the focused window the whole tab, or put the others back" })
-
-map("<C-w>d", "view.dock", { desc = "Put a view in a window of its own back in the main window, as a pane" })
+command("view.equal", function() paw.layout.equalize() end, { desc = "Windows of equal size", key = "<C-w>=" })
+command(
+  "view.maximize",
+  function()
+    if paw.layout.maximize() then
+      paw.notify(paw.ui.focused .. " fills the screen; `<C-w>_` again puts the others back")
+    end
+  end,
+  {
+    desc = "Give the focused window the whole tab, or put the others back",
+    key = { "<C-w>_", "<C-w>|" },
+    hint = "Give the window the whole tab, or put the others back",
+  }
+)
 map("<C-^>", function() paw.layout.alternate() end, { desc = "Show what this window showed before, as `:b #` does" })
 map("<C-w>+", "view.height 1", { desc = "Taller window" })
 map("<C-w>-", "view.height -1", { desc = "Shorter window" })
-map("<C-w>=", "view.equal", { desc = "Windows of equal size" })
-
 -- Vertical zoom (paw/vzoom.tl). `z+` `z-` `z=` work in every terminal.
 -- The terminals herdr and ghostty keep Ctrl with = - 0 for their own font
 -- zoom, so the Ctrl keys are for the graphical window.
@@ -119,4 +123,3 @@ for _, k in ipairs({
 end
 map("<C-w><lt>", "view.width -2", { desc = "Narrower window; with the arrange view alone, part headers" })
 map("<C-w>>", "view.width 2", { desc = "Wider window; with the arrange view alone, part headers" })
-map("<C-w>_", "view.maximize", { desc = "Give the window the whole tab, or put the others back" })

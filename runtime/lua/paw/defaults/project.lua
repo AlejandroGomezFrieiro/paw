@@ -484,7 +484,7 @@ end, { desc = "Quit, unless there are unsaved changes" })
 command("quit!", function()
   paw.autosave.discard = true
   api.quit(0)
-end, { desc = "Quit without saving" })
+end, { desc = "Quit without saving", key = "ZQ" })
 command("reload", function()
   api.reload()
   paw.defer(function() paw.notify("reloaded") end)

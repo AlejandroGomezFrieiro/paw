@@ -12,6 +12,22 @@ paw.commands.exec("5,8bars.color red")                   -- run a line, as typed
 
 A number before the name of a command is its count, so `:3snippet arp` gives `ctx.count = 3`. A command or a key press is one undo step.
 
+### Keys of a command
+
+The `key` option gives the key, or a list of keys, that run the command. `mode` gives their modes, `"n"` when it isn't given, or a list such as `{ "n", "x" }`. The hints and the list of keys show `hint` for the key, or `desc` when there's no `hint`. paw maps each key as `paw.keymap.set(key, name, { mode = mode, desc = hint })` does, and an extension that defines the command owns its keys too.
+
+```lua
+paw.command("part.mute", mute, { desc = "Mute the part", key = "M" })
+paw.command("transport.loop", loop, {
+  desc = "Turn the playback loop on or off: `transport.loop 1 4` sets it to bars 1 to 4",
+  key = "gL",
+  mode = { "n", "x" },
+  hint = "Turn the playback loop on or off",
+})
+```
+
+A key of one view, a motion or a key with arguments after the command is a mapping of its own, with `paw.keymap.set`.
+
 ### Completion of arguments
 
 The `complete` option says what the arguments complete to on the command line, and it takes one of these values:

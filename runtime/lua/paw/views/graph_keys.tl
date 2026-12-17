@@ -426,7 +426,11 @@ paw.command(
     end
     gv.open(nil)
   end,
-  {desc = "Show the project graph over the windows, or close it"}
+  {
+    desc = "Show the project graph over the windows, or close it",
+    key = "<leader>mg",
+    hint = "Show the graph of the routes over the windows, or close it",
+  }
 )
 
 paw.command(

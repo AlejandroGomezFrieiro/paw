@@ -643,7 +643,12 @@ command.define(
     end
     input({prompt = "Region name: ", label = "Make a region"}, function(name: string) add_region(from, to, name) end)
   end,
-  {desc = "Make a region over the selection, or over the loop, asking for its name"}
+  {
+    desc = "Make a region over the selection, or over the loop, asking for its name",
+    key = "<leader>rn",
+    mode = {"n", "x"},
+    hint = "Make a region over the selection or the loop: type its name",
+  }
 )
 
 command.define(
@@ -728,6 +733,8 @@ command.define(
   function(ctx: Context): Result remove_region(ctx, false) end,
   {
     desc = "Remove the region the cursor is in, or the one named: `region.remove Verse`; its clips, the marks and the regions inside it stay",
+    key = "<leader>rX",
+    hint = "Remove the region the cursor is in; its clips stay",
     complete = names,
   }
 )
@@ -886,6 +893,8 @@ command.define(
   end,
   {
     desc = "Set the playback loop to the region at the cursor, or to the one named, and turn looping on: `region.loop Verse`",
+    key = "<leader>rl",
+    hint = "Set the playback loop to the region the cursor is in",
     complete = names,
   }
 )

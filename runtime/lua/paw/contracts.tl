@@ -3024,6 +3024,15 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    --- The key, or the keys, that run the command. paw maps each one with
+    --- the `hint` or the `desc` of the command, as `paw.keymap.set` does.
+    key: string | {string}
+    --- The modes of `key`: "n" when not given, or a list such as
+    --- `{ "n", "x" }`.
+    mode: string | {string}
+    --- The text of `key` in the hints and the key list, when it is shorter
+    --- than `desc`.
+    hint: string
   end
 
   --- `paw.command`: `paw.command(name, fn, opts)` defines a command, and

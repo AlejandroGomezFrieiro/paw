@@ -12,6 +12,7 @@
 local api = require("paw.api")
 local type contracts = require("paw.contracts")
 local registry = require("paw.registry")
+local events = require("paw.events")
 
 -- The types that a command's function and options have are contracts
 -- (paw/contracts.tl), so that `paw.command` is typed for the modules in
@@ -40,6 +41,14 @@ local PATH_COMPLETERS: {string: boolean} = {
   openable = true,
 }
 
+--- The payload of the event `command.keyed`.
+local record Keyed
+  name: string
+  keys: {string}
+  mode: string | {string}
+  desc: string
+end
+
 local record Spec
   name: string
   run: function(Context): Result
@@ -55,6 +64,9 @@ local record Spec
   items: boolean
   previews: boolean
   adjust: {contracts.AdjustParam}
+  --- What `opts.key` maps, for paw/keymap.tl when it loads after the
+  --- command is defined.
+  keyed: Keyed
 end
 
 --- A completion of a command line: the whole line it makes (`text`), the
@@ -78,6 +90,10 @@ local record M
   type Spec = Spec
   type Options = contracts.CommandOptions
   type Entry = Entry
+  type Keyed = Keyed
+  --- The event `command.keyed`: `paw.command` defined a command with
+  --- `opts.key`. paw/keymap.tl maps its keys.
+  keyed: events.Event<Keyed>
 
   --- The commands by name, with the extension that defined each one.
   --- `paw.command` and `alias` put one, and `specs:remove(name)` takes
@@ -123,6 +139,14 @@ M.specs = registry.new(
 )
 local specs = M.specs
 M.completers = registry.new("completers", "completers")
+M.keyed = events.event("command.keyed")
+
+local function keys_of(key: string | {string}): {string}
+  if key is string then
+    return {key}
+  end
+  return key
+end
 
 --- The extension that paw loads now, or whose code registers these commands
 --- and keys later. `:help` goes to its page for them, and an unload removes them.
@@ -136,10 +160,15 @@ end
 --- and `ctx.count` (the number typed before a key mapping, or nil). With
 --- `opts.raw`, the command line gives its text as one string in
 --- `ctx.args[1]`. With `opts.range`, it accepts a range of bars before it
---- (`:5,8name`) as `ctx.range`. See Ranges below.
+--- (`:5,8name`) as `ctx.range`. See Ranges below. With `opts.key`, the
+--- key or the keys in `opts.mode` run the command, and `opts.hint` is
+--- their text in the hints when it is shorter than `opts.desc`:
+---   paw.command("part.mute", mute, { desc = "Mute the part", key = "M" })
 function M.define<C is Context>(name: string, run: function(C): (Result), opts?: M.Options)
   assert(name is string and run is function, "usage: paw.command(name, function, opts)")
   opts = opts or {}
+  local keyed: Keyed = opts.key
+    and {name = name, keys = keys_of(opts.key), mode = opts.mode, desc = opts.hint or opts.desc}
   if opts.paths ~= nil and not PATH_COMPLETERS[opts.paths] then
     error(
       string.format(
@@ -163,8 +192,12 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
       range = opts.range,
       adjust = opts.adjust,
       ext = opts.ext or M.owner(),
+      keyed = keyed,
     }
   )
+  if keyed then
+    events.emit_named(M.keyed, keyed)
+  end
 end
 
 --- Make `alias` another name for `target`.

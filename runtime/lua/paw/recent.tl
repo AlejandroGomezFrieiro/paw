@@ -200,7 +200,11 @@ paw.command(
     end
     pick("recent")
   end,
-  {desc = "Open a recent project: `recent` chooses from a list, `recent 2` opens the second"}
+  {
+    desc = "Open a recent project: `recent` chooses from a list, `recent 2` opens the second",
+    key = "<leader>pr",
+    hint = "Open a recent project",
+  }
 )
 
 -- The picker of them: `Alt-d` forgets one.

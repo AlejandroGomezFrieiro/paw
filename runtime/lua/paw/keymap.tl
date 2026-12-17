@@ -38,6 +38,7 @@ local messages = require("paw.messages")
 local view_state = require("paw.view_state")
 local kernel = require("paw.events.kernel")
 local turn = require("paw.turn")
+local commands_registry = require("paw.command")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 
@@ -2842,6 +2843,18 @@ kernel_typing = function(): types.Typing
 end
 
 turn.on("kernel commands", function() M.take_done() end)
+
+local function map_keyed(keyed: commands_registry.Keyed)
+  for _, lhs in ipairs(keyed.keys) do
+    M.set(lhs, keyed.name, {mode = keyed.mode as Mode | {Mode}, desc = keyed.desc})
+  end
+end
+events.on(commands_registry.keyed, map_keyed)
+for _, spec in ipairs(commands_registry.list()) do
+  if spec.keyed then
+    map_keyed(spec.keyed)
+  end
+end
 
 -- A seat that closes leaves no key waiting to run in it.
 events.on(events.event("seat.closing") as events.Event<events.Payload>, function() reset() end)

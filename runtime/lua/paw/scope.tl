@@ -2249,12 +2249,18 @@ command.define(
   end,
   {
     desc = "Name the scope of this window, so that the picker and `:narrow` find it: `scope.name Strings in bridge`; alone, it asks",
+    key = "<leader>zn",
+    hint = "Name this window's scope: type its name",
   }
 )
 command.define(
   "scope.list",
   function(): contracts.CommandResult command.run("pick", {"scopes"}) end,
-  {desc = "Choose a scope to enter, or a level to go up to, in a picker"}
+  {
+    desc = "Choose a scope to enter, or a level to go up to, in a picker",
+    key = "<leader>zz",
+    hint = "Enter a scope, or go up to a level, from a list",
+  }
 )
 
 return M

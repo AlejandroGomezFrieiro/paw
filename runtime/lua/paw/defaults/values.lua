@@ -46,6 +46,8 @@ command("tempo.set", function()
   end)
 end, {
   desc = "Type the tempo in force at the cursor (the change at or before it) in bpm: a number, or +=2 and -=3 to step",
+  key = "grt",
+  hint = "Type the tempo",
   label = "Set the tempo",
 })
 
@@ -82,7 +84,6 @@ for _, name in ipairs({ "arrange", "mixer" }) do
   map("grv", "part.volume.set", { view = name, desc = "Type the volume" })
   map("grp", "part.pan.set", { view = name, desc = "Type the pan" })
 end
-map("grt", "tempo.set", { desc = "Type the tempo" })
 -- Tapped again and again in time; each tap sets the tempo from the taps so far.
 map("<leader>Tt", "tempo.tap", { desc = "Tap the tempo (the beat): again and again, in time", repeatable = false })
 -- The devices view's `c` and `=` are in paw/device_rows.lua.

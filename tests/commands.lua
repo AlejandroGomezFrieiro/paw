@@ -31,6 +31,33 @@ test("custom commands, mappings and counts work", function()
   fails(function() paw.cmd("no.such.command") end, "no.such.command", "unknown command")
 end)
 
+test("a command with a key runs from the key in its modes, and the hint gives its description", function()
+  T.start()
+  local ran = 0
+  paw.command(
+    "test.keyed",
+    function() ran = ran + 1 end,
+    { desc = "Count a run", key = { "gzq", "gzw" }, mode = { "n", "x" } }
+  )
+  T.after(function()
+    paw.command.specs:remove("test.keyed")
+    for _, lhs in ipairs({ "gzq", "gzw" }) do
+      for _, mode in ipairs({ "n", "x" }) do
+        paw.keymap.del(lhs, { mode = mode })
+      end
+    end
+  end)
+  T.keys("gzq")
+  T.keys("gzw")
+  eq(ran, 2, "each key runs the command")
+  T.keys("v")
+  T.keys("gzq")
+  T.keys("<Esc>")
+  eq(ran, 3, "the key runs in visual mode too")
+  local map = paw.keymap.first("n", function(m) return m.lhs == "gzq" end)
+  eq(map and map.desc, "Count a run", "the mapping has the description of the command")
+end)
+
 test("the command line knows a command from its definition to its removal", function()
   fresh()
   local function known(typed)

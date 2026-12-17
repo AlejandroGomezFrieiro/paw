@@ -13,16 +13,24 @@ command(
   function(ctx) paw.ui.toggle(tostring(ctx.args[1])) end,
   { desc = "Show or hide a view: `view.toggle mixer`", complete = { "views" } }
 )
-command("roll.toggle", function()
-  if paw.ui.visible("pianoroll") then return paw.ui.toggle("pianoroll") end
-  if roll:clip() then return paw.ui.toggle("pianoroll") end
-  -- Nothing was open: the clip under the cursor, or no pane that would
-  -- only say there is none.
-  local clip = cursor.clip()
-  if not clip then return paw.notify("no clip under the cursor to open in the piano roll", "warn") end
-  roll:edit(clip)
-  if clip.kind == "midi" and not paw.ui.visible("pianoroll") then paw.ui.show("pianoroll") end
-end, { desc = "Show or hide the piano roll; with no clip open, it opens on the clip under the cursor" })
+command(
+  "roll.toggle",
+  function()
+    if paw.ui.visible("pianoroll") then return paw.ui.toggle("pianoroll") end
+    if roll:clip() then return paw.ui.toggle("pianoroll") end
+    -- Nothing was open: the clip under the cursor, or no pane that would
+    -- only say there is none.
+    local clip = cursor.clip()
+    if not clip then return paw.notify("no clip under the cursor to open in the piano roll", "warn") end
+    roll:edit(clip)
+    if clip.kind == "midi" and not paw.ui.visible("pianoroll") then paw.ui.show("pianoroll") end
+  end,
+  {
+    desc = "Show or hide the piano roll; with no clip open, it opens on the clip under the cursor",
+    key = "<leader>vp",
+    hint = "Show or hide the piano roll, on the clip under the cursor",
+  }
+)
 command(
   "view.focus",
   function(ctx) paw.ui.focus(tostring(ctx.args[1])) end,
@@ -48,6 +56,8 @@ command("view.dock", function(ctx)
   paw.canvas.dock(name)
 end, {
   desc = "Put a view in a window of its own back in the main window, as a pane: `view.dock notation`; the focused one without a name",
+  key = "<C-w>d",
+  hint = "Put a view in a window of its own back in the main window, as a pane",
   complete = { "views" },
 })
 command("view.open", function(ctx)

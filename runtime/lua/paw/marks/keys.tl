@@ -401,7 +401,12 @@ command.define(
     marks.remove(m.id, m.nest or 0)
     paw.notify("removed mark " .. marks.label(m))
   end,
-  {desc = "Remove the mark at the cursor, or the one named: `mark.remove Solo`", complete = names}
+  {
+    desc = "Remove the mark at the cursor, or the one named: `mark.remove Solo`",
+    key = "<leader>rx",
+    hint = "Remove the mark at the cursor",
+    complete = names,
+  }
 )
 
 command.define(
@@ -422,7 +427,11 @@ command.define(
     end
     M.name_prompt()
   end,
-  {desc = "Name the mark at the cursor, or put a new named mark there (`m Enter`)"}
+  {
+    desc = "Name the mark at the cursor, or put a new named mark there (`m Enter`)",
+    key = "<leader>rm",
+    hint = "Name the mark at the cursor, or put a named mark there",
+  }
 )
 
 --- `:delmarks`: the letters, ranges and names of the spec, or with `all`

@@ -2,6 +2,7 @@
 
 local type contracts = require("paw.contracts")
 local type registry = require("paw.registry")
+local type events = require("paw.events")
 local type Context = contracts.CommandContext
 local type Result = contracts.CommandResult
 local record Item
@@ -9,6 +10,12 @@ local record Item
   desc: string
 end
 local type Completer = function(string, ?contracts.CompleteInfo): {Item}
+local record Keyed
+  name: string
+  keys: {string}
+  mode: string | {string}
+  desc: string
+end
 local record Spec
   name: string
   run: function(Context): Result
@@ -24,6 +31,7 @@ local record Spec
   items: boolean
   previews: boolean
   adjust: {contracts.AdjustParam}
+  keyed: Keyed
 end
 local record Entry
   text: string
@@ -43,6 +51,8 @@ local record M
   type Spec = Spec
   type Options = contracts.CommandOptions
   type Entry = Entry
+  type Keyed = Keyed
+  keyed: events.Event<Keyed>
 
   specs: registry.Registry<Spec>
   completers: registry.Registry<Completer>

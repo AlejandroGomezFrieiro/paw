@@ -65,14 +65,23 @@ end, { desc = "Play from the cursor" })
 command("transport.play_playhead", function() transport.play() end, { desc = "Play from the playhead" })
 -- `<S-CR>` is the other start: the playhead when play starts at the cursor,
 -- the cursor when play starts at the playhead.
-command("transport.play_other", function()
-  if paw.opt.play_from == "cursor" then
-    transport.play()
-  else
-    transport.seek(cursor_beat())
-    transport.play()
-  end
-end, { desc = "Play from the playhead (or, with play_from=playhead, from the cursor)" })
+command(
+  "transport.play_other",
+  function()
+    if paw.opt.play_from == "cursor" then
+      transport.play()
+    else
+      transport.seek(cursor_beat())
+      transport.play()
+    end
+  end,
+  {
+    desc = "Play from the playhead (or, with play_from=playhead, from the cursor)",
+    key = "<S-CR>",
+    mode = { "n", "x" },
+    hint = "Play from the playhead (the other start than <Space><Space>)",
+  }
+)
 command(
   "transport.seek",
   function(ctx) transport.seek(paw.time.bar_start(tonumber(ctx.args[1]) or 1)) end,
@@ -105,6 +114,9 @@ command("transport.loop", function(ctx)
   end
 end, {
   desc = "Turn the playback loop on or off. The playback loop is the stretch of the song that repeats while it plays. `transport.loop 1 4` sets it to bars 1 to 4. It is not `clip.repeat`, which repeats the content of a clip",
+  key = "gL",
+  mode = { "n", "x" },
+  hint = "Turn the playback loop on or off",
 })
 command("transport.loop_beats", function(ctx)
   local from, to = tonumber(ctx.args[1]), tonumber(ctx.args[2])
@@ -141,23 +153,31 @@ command("transport.loop_clip", function()
   local c = clip:get()
   set_loop(c.start, c.start + c.length, "the clip")
 end, { desc = "Set the playback loop to the clip under the cursor and turn looping on" })
-command("transport.record", function()
-  if transport.recording then
-    transport.recording = false
-  else
-    -- From a stop, the take starts where play starts (`play_from`: the
-    -- cursor, or with "playhead" the cursor as before); while the song
-    -- plays, it starts where the song is.
-    if not transport.playing then
-      if paw.opt.play_from == "cursor" then
-        place()
-      else
-        transport.seek(cursor_beat())
+command(
+  "transport.record",
+  function()
+    if transport.recording then
+      transport.recording = false
+    else
+      -- From a stop, the take starts where play starts (`play_from`: the
+      -- cursor, or with "playhead" the cursor as before); while the song
+      -- plays, it starts where the song is.
+      if not transport.playing then
+        if paw.opt.play_from == "cursor" then
+          place()
+        else
+          transport.seek(cursor_beat())
+        end
       end
+      transport.record()
     end
-    transport.record()
-  end
-end, { desc = "Record armed parts from the cursor (or, while the song plays, from the playhead), or stop recording" })
+  end,
+  {
+    desc = "Record armed parts from the cursor (or, while the song plays, from the playhead), or stop recording",
+    key = "R",
+    hint = "Record from the cursor, or stop recording",
+  }
+)
 -- The clip of event `e` when it is a take (its kind, a name that matches)
 -- on an armed part, or nil.
 local function take_on(e, kind, name, armed)

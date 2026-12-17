@@ -19,50 +19,50 @@ end, {
   desc = "Choose from a list: `pick parts`, `pick devices query=reverb`; with no name, every picker",
   complete = { "pickers" },
 })
-command("pick.resume", function() paw.pick.resume() end, { desc = "Open the last picker again, with what was typed" })
+command("pick.resume", function() paw.pick.resume() end, {
+  desc = "Open the last picker again, with what was typed",
+  key = "<leader>f.",
+  hint = "The last picker again",
+})
 
 -- The letter after `f` is the one the same thing has elsewhere on the
 -- leader where it has one: `fc` clips (`<leader>c`), `fd` the part's devices
 -- (`<leader>d`), `fr` regions (`<leader>r`), `ft` parts (`<leader>t`).
 local pick_keys = {
-  { "files", "f", "Open a project or import audio from here" },
-  { "grep", "g", "Find any text in the project" },
-  { "keys", "k", "Find a key mapping for this view" },
-  { "clips", "c", "Go to a clip" },
-  { "regions", "r", "Go to a region" },
-  { "scopes", "z", "Enter a scope, or go up to a level" },
-  { "marks", "'", "Go to a mark" },
-  { "parts", "t", "Go to a part" },
-  { "part_devices", "d", "Show a device of the part" },
-  { "notes", "n", "Find a note by pitch, lyric or articulation" },
-  { "help", "h", "Go to a help tag" },
-  { "options", "o", "Set an option" },
-  { "extensions", "e", "Extensions, loaded or not" },
-  { "symbols", "s", "Find a function of the Lua API" },
-  { "presets", "P", "Load a preset into the device" },
-  { "quickfix", "q", "The entries of the quickfix list" },
-  { "media", "a", "Sound files the project uses" },
-  { "undo", "u", "Go to a state of the undo history" },
-  { "registers", '"', "Paste a register or play a macro" },
-  { "commands", ":", "Run a command" },
-  { "messages", "l", "Earlier messages: the log" },
-  { "pickers", "p", "Every picker" },
-  { "devices", nil, "Add a device or plugin to the part" },
+  { "files", "<leader>ff", "Open a project or import audio from here" },
+  { "grep", "<leader>fg", "Find any text in the project" },
+  { "keys", "<leader>fk", "Find a key mapping for this view" },
+  { "clips", "<leader>fc", "Go to a clip" },
+  { "regions", "<leader>fr", "Go to a region" },
+  { "scopes", "<leader>fz", "Enter a scope, or go up to a level" },
+  { "marks", "<leader>f'", "Go to a mark" },
+  { "parts", "<leader>ft", "Go to a part" },
+  { "part_devices", "<leader>fd", "Show a device of the part" },
+  { "notes", "<leader>fn", "Find a note by pitch, lyric or articulation" },
+  { "help", "<leader>fh", "Go to a help tag" },
+  { "options", "<leader>fo", "Set an option" },
+  { "extensions", "<leader>fe", "Extensions, loaded or not" },
+  { "symbols", "<leader>fs", "Find a function of the Lua API" },
+  { "presets", "<leader>fP", "Load a preset into the device" },
+  { "quickfix", "<leader>fq", "The entries of the quickfix list" },
+  { "media", "<leader>fa", "Sound files the project uses" },
+  { "undo", "<leader>fu", "Go to a state of the undo history" },
+  { "registers", '<leader>f"', "Paste a register or play a macro" },
+  { "commands", "<leader>f:", "Run a command" },
+  { "messages", "<leader>fl", "Earlier messages: the log" },
+  { "pickers", "<leader>fp", "Every picker" },
+  -- Adding a device is the devices' (`<leader>d`).
+  { "devices", "<leader>da", "Add a device or plugin to the part" },
 }
 for _, entry in ipairs(pick_keys) do
   local name, key, desc = entry[1], entry[2], entry[3]
   command(
     "pick." .. name,
     function(ctx) paw.pick(name, { query = ctx.args[1] and table.concat(ctx.args, " ") or nil }) end,
-    { desc = desc .. ", in a picker" }
+    { desc = desc .. ", in a picker", key = key, hint = desc }
   )
-  if key then map("<leader>f" .. key, "pick." .. name, { desc = desc }) end
 end
-map("<leader>f.", "pick.resume", { desc = "The last picker again" })
--- Adding a device is the devices' (`<leader>d`); opening a recent project the project's (`<leader>p`).
-map("<leader>da", "pick.devices", { desc = "Add a device or plugin to the part" })
-map("<leader>pr", "recent", { desc = "Open a recent project" })
-
+-- Opening a recent project is the project's (`<leader>p`).
 -- With no argument, `device.add` chooses from every device in a picker.
 do
   local add_by_name = paw.commands.get("device.add")

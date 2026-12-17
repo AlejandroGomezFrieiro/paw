@@ -128,15 +128,9 @@ local far_lines = { motion = true, linewise = true, jump = true }
 -- Space is the leader: Space Space plays and stops, at once (no other key
 -- starts with it, so it never waits).
 map("<leader><Space>", "transport.toggle", { mode = nx, role = "play", desc = "Play or stop" })
-map(
-  "<S-CR>",
-  "transport.play_other",
-  { mode = nx, desc = "Play from the playhead (the other start than <Space><Space>)" }
-)
 map("gs", "transport.start", { mode = nx, desc = "Playhead to the start" })
 map("g0", "transport.start", { mode = nx, desc = "Playhead to the start, in every view" })
 map("gp", "transport.to_cursor", { mode = nx, desc = "Playhead to the cursor" })
-map("gL", "transport.loop", { mode = nx, desc = "Turn the playback loop on or off" })
 map("gm", "transport.metronome", { mode = nx, desc = "Toggle the metronome" })
 -- The metronome's: `gC` opens curves in every view.
 map("gM", "countin", { mode = nx, desc = "Count a bar in before recording, or not" })
@@ -145,7 +139,6 @@ keymap.classic("gC", "countin", { mode = nx, desc = "Count a bar in before recor
 map("gI", "punch", { desc = "Punch in and out: record only between two points, or not" })
 map("gI", "punch selection", { mode = "x", desc = "Punch in and out over the selection" })
 map("ge", "device.editor", { desc = "Show or hide the plugin's window" })
-map("R", "transport.record", { desc = "Record from the cursor, or stop recording" })
 map(":", "cmdline", { mode = nx, desc = "Type a command" })
 map("?", "pick.keys", { mode = nx, desc = "Show key mappings" })
 map("u", "undo", { desc = "Undo", repeatable = false })
@@ -241,10 +234,16 @@ map(
 )
 map("g;", function(ctx) keymap.change(ctx.count or 1) end, { desc = "Back to where the project was edited before" })
 map("g,", function(ctx) keymap.change(-(ctx.count or 1)) end, { desc = "Forward again through the edits" })
-command("jump.back", function(ctx) keymap.jump(ctx.count or 1) end, { desc = "Back to where the cursor jumped from" })
-command("jump.forward", function(ctx) keymap.jump(-(ctx.count or 1)) end, { desc = "Forward again through the jumps" })
-map("<C-o>", "jump.back", { desc = "Back to where the cursor jumped from" })
-map("<C-i>", "jump.forward", { desc = "Forward again" })
+command(
+  "jump.back",
+  function(ctx) keymap.jump(ctx.count or 1) end,
+  { desc = "Back to where the cursor jumped from", key = "<C-o>" }
+)
+command(
+  "jump.forward",
+  function(ctx) keymap.jump(-(ctx.count or 1)) end,
+  { desc = "Forward again through the jumps", key = "<C-i>", hint = "Forward again" }
+)
 map("v", "visual", { mode = nx, desc = "Select a stretch of time" })
 map("V", "visual line", { mode = nx, desc = "Select whole rows" })
 map("<C-v>", "visual block", { mode = nx, desc = "Select a block" })
@@ -256,7 +255,6 @@ map("<Tab>", "view.next", { mode = nx, desc = "Focus the next view" })
 map("<S-Tab>", "view.prev", { mode = nx, desc = "Focus the previous view" })
 -- Windows and tabs (`Ctrl-w`, `gt`) are mapped in paw/layout.tl.
 map("<leader>mm", "view.toggle mixer", { desc = "Show or hide the mixer" })
-map("<leader>mg", "graph.toggle", { desc = "Show the graph of the routes over the windows, or close it" })
 -- The devices view is the devices view and the inspector under it. The
 -- inspector gets the keys: its rows are the parameters, and `Ctrl-w k`
 -- goes to the graph.
@@ -271,29 +269,21 @@ end
 map("<leader>dd", device_panel, { desc = "Show or hide the devices view" })
 map("<leader>vm", "view.toggle mixer", { desc = "Show or hide the mixer" })
 map("<leader>vd", device_panel, { desc = "Show or hide the devices view" })
-map("<leader>vp", "roll.toggle", { desc = "Show or hide the piano roll, on the clip under the cursor" })
 -- Workspaces: a screen for each task (paw/workspace.tl). The letters of
 -- the three default ones: record, edit and mix. The notation extension
 -- adds score.
-map("<leader>ww", "workspace", { desc = "Choose a workspace" })
 map("<leader>wr", "workspace record", { desc = "The record workspace: the arrange view and the mixer" })
 map("<leader>we", "workspace edit", { desc = "The edit workspace: the arrange view and the piano roll" })
 map("<leader>wm", "workspace mix", { desc = "The mix workspace: the mixer and the devices view" })
-map("<leader>ws", "workspace.save", { desc = "Save the screen as a workspace: type its name" })
 -- Tempo and transport. `gm` and `gM` do the same without the leader.
 map("<leader>Tm", "transport.metronome", { desc = "Turn the metronome on or off" })
 map("<leader>Tc", "countin", { desc = "Count a bar in before recording, or not" })
 -- Marks and regions. `m Enter` names a mark, and `gX` removes a region in the arrange view.
-map("<leader>rm", "mark.name", { desc = "Name the mark at the cursor, or put a named mark there" })
 map(
   "<leader>re",
   function() mark_keys.edit() end,
   { desc = "Edit the marks and the regions as text, at the mark at the cursor" }
 )
-map("<leader>rn", "region.new", { mode = nx, desc = "Make a region over the selection or the loop: type its name" })
-map("<leader>rx", "mark.remove", { desc = "Remove the mark at the cursor" })
-map("<leader>rX", "region.remove", { desc = "Remove the region the cursor is in; its clips stay" })
-map("<leader>rl", "region.loop", { desc = "Set the playback loop to the region the cursor is in" })
 -- Export (paw/export.tl): the mix, the stems, the parts, the regions, a
 -- preset from a list, and the last export again. In visual mode, for the time and parts of the
 -- selection, as `:'<,'>export` is.
@@ -334,8 +324,6 @@ map("<C-y>", "redo", { mode = nx, desc = "Redo", repeatable = false })
 map("<C-s>", "write", { mode = nx, desc = "Save the project" })
 -- As in Vim: text that another program wrote on the terminal goes away.
 map("<C-l>", function() api.ui_repaint() end, { mode = nx, desc = "Draw the whole screen again", repeatable = false })
-map("ZZ", "wq", { desc = "Save and quit" })
-map("ZQ", "quit!", { desc = "Quit without saving" })
 map("zi", "zoom by=2", { mode = nx, desc = "Zoom in" })
 map("zo", "zoom by=0.5", { mode = nx, desc = "Zoom out" })
 map("z]", "grid by=2", { mode = nx, desc = "Coarser grid" })
@@ -471,7 +459,6 @@ for _, how in ipairs({ { "s", "split", "split" }, { "v", "vsplit", "vertical spl
     paw.notify(paw.scope.describe())
   end, { mode = nx, desc = "The scope at the cursor, or the selection, in a new " .. how[3] })
 end
-map("<leader>zn", "scope.name", { desc = "Name this window's scope: type its name" })
 -- Subprojects (paw/nest.tl): `<leader>za` adds one here, and asks its
 -- name, its bars and its meter on the command line (`Ballad 8 6/8`).
 map(
@@ -494,7 +481,6 @@ map(
   "scope.write!",
   { desc = "Save this view as a subproject with its own row: its parts and devices go in" }
 )
-map("<leader>zz", "scope.list", { desc = "Enter a scope, or go up to a level, from a list" })
 amap("]z", "scope.next", "The next scope beside this one: region, group, part", { motion = true, mode = "n" })
 amap("[z", "scope.prev", "The scope before this one, beside it", { motion = true, mode = "n" })
 -- VCAs, and the faders of a group moving together.
