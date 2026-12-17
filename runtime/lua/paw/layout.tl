@@ -24,7 +24,8 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua. This module
 -- owns the records of the tree, the tabs and the arrangement of the screen
 -- (paw/ui.tl lays them out), so paw/ui.tl and the modules above it name
--- them; it declares only the parts of those modules that it calls.
+-- them; it declares only the parts of those modules that it calls. The
+-- commands and keys are in paw/layout_commands.tl.
 local api = require("paw.api")
 local fs = require("paw.fs")
 local registry = require("paw.registry")
