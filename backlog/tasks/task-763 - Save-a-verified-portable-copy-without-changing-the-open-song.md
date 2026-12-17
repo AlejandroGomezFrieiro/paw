@@ -1,9 +1,10 @@
 ---
 id: TASK-763
 title: Save a verified portable copy without changing the open song
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11T21:28:00Z'
+updated_date: '2026-12-17T07:46:00Z'
 labels:
   - agent:builder
   - terminal-first

@@ -3,9 +3,10 @@ id: TASK-864
 title: >-
   A fade has a curve: a parameter of :clip.fade, the adjust panel, and the
   engine
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T11:19:00Z'
+updated_date: '2026-12-17T07:46:00Z'
 labels:
   - agent:builder
   - media

@@ -1,10 +1,10 @@
 ---
 id: TASK-206.13
 title: 'Untangle U13: typed snapshot and paste registers'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T23:56:00Z'
-updated_date: '2026-12-17T02:50:00Z'
+updated_date: '2026-12-17T07:45:00Z'
 labels:
   - agent:builder
   - untangle
@@ -26,9 +26,9 @@ Item 1 of U12, deferred because it needs runtime/lua/paw/objects.tl (Part:snapsh
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A new Part field needs one edit, and a test shows a snapshot and a restore keep it
-- [ ] #2 The full checks of the merge pass; paw-gui is not changed
-- [ ] #3 The ADR is accepted and the docs of paw.restore_* are updated; Vale 0 alerts
+- [x] #1 A new Part field needs one edit, and a test shows a snapshot and a restore keep it
+- [x] #2 The full checks of the merge pass; paw-gui is not changed
+- [x] #3 The ADR is accepted and the docs of paw.restore_* are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -47,4 +47,6 @@ Item 1 of U12, deferred because it needs runtime/lua/paw/objects.tl (Part:snapsh
 
 <!-- SECTION:NOTES:BEGIN -->
 Reviewed: snapshots and paste registers have one typed form (snapshot.rs, register.rs); a new Part setting is one field of PartSettings, guarded by two tests. A copied block keeps its subproject (it lost it before). ADR 0205 accepted. Full suite 235/235.
+
+Merged (b2baae4).
 <!-- SECTION:NOTES:END -->
