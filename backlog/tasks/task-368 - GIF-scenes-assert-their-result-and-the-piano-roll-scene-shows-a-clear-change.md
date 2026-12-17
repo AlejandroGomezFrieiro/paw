@@ -1,9 +1,10 @@
 ---
 id: TASK-368
 title: GIF scenes assert their result, and the piano roll scene shows a clear change
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-24T14:16:00Z'
+updated_date: '2026-12-17T09:49:00Z'
 labels:
   - docs
   - tooling
