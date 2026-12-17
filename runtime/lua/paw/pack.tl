@@ -168,32 +168,29 @@ events.on(
   end
 )
 
---- The count that the last save warned of, by project file: a save warns
+--- The count that the last save warned of, by project folder: a save warns
 --- again only when it changes.
 local warned: {string: integer} = {}
 
-events.on(
-  kernel.project_saved,
-  function(e: kernel.Saved)
-    local n = outside_count(api.project_pack_plan())
-    if n == (warned[e.path] or 0) then
-      return
-    end
-    warned[e.path] = n
-    if n > 0 then
-      paw.notify(
-        string.format(
-          "%s %s outside the project's folder: `:collect` brings %s in, `:pack` writes a copy that holds %s",
-          plural(n, "file"),
-          n == 1 and "is" or "are",
-          n == 1 and "it" or "them",
-          n == 1 and "it" or "them"
-        ),
-        "warn"
-      )
-    end
+--- What a save of `saved` says of the files that the project reads from
+--- outside its folder, or nil: once, and again when their count changes.
+function M.outside_note(saved: string): string
+  local n = outside_count(api.project_pack_plan())
+  if n == (warned[saved] or 0) then
+    return nil
   end
-)
+  warned[saved] = n
+  if n == 0 then
+    return nil
+  end
+  return string.format(
+    "%s %s outside the project's folder: `:collect` brings %s in, `:pack` writes a copy that holds %s",
+    plural(n, "file"),
+    n == 1 and "is" or "are",
+    n == 1 and "it" or "them",
+    n == 1 and "it" or "them"
+  )
+end
 
 command.define(
   "pack",
