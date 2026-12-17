@@ -2778,6 +2778,15 @@ end)
 --- and a note between two lines of the grid.
 local LINE = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 2, length = 1 } }
 
+local CHORDS = {
+  { pitch = 60, start = 0, length = 2 },
+  { pitch = 64, start = 0, length = 1 },
+  { pitch = 67, start = 0, length = 0.5 },
+  { pitch = 59, start = 2, length = 1 },
+  { pitch = 62, start = 2, length = 1 },
+  { pitch = 72, start = 3, length = 1 },
+}
+
 local ROLL_NOTES = {
   { pitch = 60, start = 0, length = 1 },
   { pitch = 64, start = 0.5, length = 0.5 },
@@ -2907,6 +2916,29 @@ for _, row in ipairs({
   { "2yan", pitch = 62, beat = 1 },
   { "din.", undo = false },
   { "yan.", undo = false },
+  { "din", what = "din in a clip with no notes", notes = {}, undo = false },
+  { "yan", what = "yan in a clip with no notes", notes = {}, undo = false },
+  { "din", what = "din on the only note of a clip", notes = { { pitch = 60, start = 0, length = 1 } } },
+  { "dan", what = "dan on the only note of a clip", notes = { { pitch = 60, start = 0, length = 1 } } },
+  {
+    "2din",
+    what = "2din on a middle note of notes that start together with different lengths",
+    notes = CHORDS,
+    pitch = 64,
+  },
+  {
+    "dan",
+    what = "dan on a middle note of notes that start together with different lengths",
+    notes = CHORDS,
+    pitch = 64,
+  },
+  {
+    "yan",
+    what = "yan on a middle note of notes that start together with different lengths",
+    notes = CHORDS,
+    pitch = 64,
+  },
+  { "dan", what = "dan on the lowest of notes that start together with different lengths", notes = CHORDS, pitch = 60 },
 }) do
   local keys = row[1]
   local what = row.what or keys
@@ -2982,6 +3014,119 @@ test("the key after a message of the piano roll takes the message away with no L
   eq(paw.ui.message.text, "piano roll: 2 rows per key", "z+ says what it did")
   local calls = T.input("l")
   eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
+end)
+
+for _, row in ipairs({
+  { "din", { { pitch = 60, start = 0, length = 1 } }, 60, 0, {} },
+  { "2din", CHORDS, 64, 0, { "59@2", "60@0", "62@2", "67@0", "72@3" } },
+  { "din", CHORDS, 67, 0, { "59@2", "60@0", "62@2", "64@0", "72@3" } },
+  { "3din", CHORDS, 60, 0, { "62@2", "64@0", "67@0" } },
+  { "2din", CHORDS, 62, 2, { "59@2", "60@0", "64@0", "67@0" } },
+}) do
+  local keys, notes, pitch, beat, want = table.unpack(row)
+  test(
+    "the notes that "
+      .. keys
+      .. " takes are the voice of the note under the cursor: "
+      .. #notes
+      .. " notes, at "
+      .. pitch
+      .. "@"
+      .. beat,
+    function()
+      local roll = roll_on_riff(false, notes)
+      roll.pitch, roll.tick, roll.want = pitch, (4 + beat) * paw.timegrid.TPQ, (4 + beat) * paw.timegrid.TPQ
+      local calls = T.input(keys)
+      local left = {}
+      for _, n in ipairs(paw.parts()[1]:clips()[1]:notes()) do
+        left[#left + 1] = n.pitch .. "@" .. n.start
+      end
+      table.sort(left)
+      eq({ calls.key, left }, { 0, want }, "the kernel took " .. keys .. " and the notes of the voice went")
+    end
+  )
+end
+
+local function paste_from_another_clip(feed)
+  local RW = require("paw.roll_window")
+  roll_on_riff(false, ROLL_NOTES, {
+    {
+      name = "Bass",
+      clips = { { name = "other", start = 4, length = 4, notes = { { pitch = 40, start = 0, length = 1 } } } },
+    },
+  })
+  paw.keymap.registers['"'], paw.keymap.registers["0"] = nil, nil
+  T.keys("yy")
+  T.keys(":e roll://other<CR>")
+  T.input("<Esc><Esc>")
+  RW.set_folds(RW.window(), nil)
+  local roll = paw.ui.views:get("pianoroll")
+  roll.pitch, roll.tick, roll.want = 40, 4 * paw.timegrid.TPQ, 4 * paw.timegrid.TPQ
+  local calls = feed("p")
+  local notes = {}
+  for _, n in ipairs(paw.parts()[2]:clips()[1]:notes()) do
+    notes[#notes + 1] = n.pitch .. "@" .. n.start
+  end
+  table.sort(notes)
+  return { notes, #paw.parts()[1]:clips()[1]:notes(), calls }
+end
+
+test("p in the roll of one clip puts the notes that yy took in another clip, in the kernel as in Lua", function()
+  local lua = paste_from_another_clip(function(keys) T.keys(keys) end)
+  local kernel = paste_from_another_clip(function(keys) return T.input(keys) end)
+  eq(kernel[3].key, 0, "the kernel took p")
+  eq({ kernel[1], kernel[2] }, { lua[1], lua[2] }, "the kernel does what Lua does")
+  eq(kernel[1], { "40@0", "40@2" }, "the notes of the first clip came at the pitch of the cursor")
+  eq(kernel[2], #ROLL_NOTES, "the first clip keeps its notes")
+end)
+
+test("p in the roll of a clip that an extension locks goes to Lua, which says why, and no note comes", function()
+  roll_on_riff(false, ROLL_NOTES)
+  T.keys("yy")
+  local clips, own = paw.roll_clips, paw.roll_clips.refusal
+  clips.refusal = function() return "the score locks riff" end
+  T.after(function() clips.refusal = own end)
+  T.settle()
+  T.expect_error("the score locks riff")
+  local calls = T.input("p")
+  eq({ calls.key, #paw.parts()[1]:clips()[1]:notes() }, { 1, #ROLL_NOTES }, "the one key of Lua, and no note more")
+end)
+
+test("the key after a message that the kernel made in the piano roll takes it away with no Lua", function()
+  roll_on_riff(false, ROLL_NOTES)
+  T.input("yy")
+  local said = paw.ui.message
+  eq(said and said.text, "yanked 2 notes", "yy says what it did")
+  local calls = T.input("l")
+  eq({ paw.ui.message, calls.key }, { nil, 0 }, "the kernel takes l and the message away")
+end)
+
+test("a message that no view marked stays in the piano roll when a key comes", function()
+  roll_on_riff(false, ROLL_NOTES)
+  api.message_push("kept by the kernel")
+  local calls = T.input("l")
+  eq({ paw.ui.message.text, calls.key }, { "kept by the kernel", 0 }, "the kernel takes l and leaves the message")
+end)
+
+test("a message of a full Lua heap that is shown again in the piano roll goes at the next key", function()
+  roll_on_riff(false, ROLL_NOTES)
+  local cap = paw.opt.lua_memory
+  local held
+  T.after(function()
+    held = nil
+    collectgarbage("collect")
+    paw.opt.lua_memory = cap
+  end)
+  collectgarbage("collect")
+  paw.opt.lua_memory = math.ceil(2 * collectgarbage("count") / 1024) + 12
+  held = string.rep("x", paw.opt.lua_memory * 1024 * 1024)
+  T.input("j")
+  T.input("j")
+  local full = paw.ui.message and paw.ui.message.text
+  eq(type(full), "string", "a full heap says so, key after key")
+  paw.opt.lua_memory = 0
+  local calls = T.input("j")
+  eq({ paw.ui.message, calls.key }, { nil, 0 }, "the key after the cap went takes the message away")
 end)
 
 test("the motions and the edits of normal mode in a text buffer run in the kernel with no call of the key", function()

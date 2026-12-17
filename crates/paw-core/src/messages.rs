@@ -105,12 +105,13 @@ impl Messages {
     }
 
     /// Show the last message on the command row again when it has `text`
-    /// and `level`. True when it did.
-    pub(crate) fn show_again(&mut self, text: &str, level: Level, now: ScheduleTime) -> bool {
+    /// and `level`. True when it did. With `at_key`, or when it was marked
+    /// before, the next key takes it off again.
+    pub(crate) fn show_again(&mut self, text: &str, level: Level, now: ScheduleTime, at_key: bool) -> bool {
         let Some(last) = self.list.back().filter(|m| m.text == text && m.level == level) else { return false };
         let serial = last.serial;
-        let goes_at_key = self.shown.is_some_and(|shown| shown.serial == serial && shown.goes_at_key);
-        self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key });
+        let marked = self.shown.is_some_and(|shown| shown.serial == serial && shown.goes_at_key);
+        self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key: at_key || marked });
         true
     }
 
@@ -265,10 +266,12 @@ mod tests {
         let mut messages = Messages::default();
         let serial = messages.push("full".into(), Level::Warn, at(0)).serial;
         messages.clear_at_key(serial);
-        assert!(messages.show_again("full", Level::Warn, at(10)));
+        assert!(messages.show_again("full", Level::Warn, at(10), false));
         assert!(messages.key_came(), "marked before, marked after");
-        assert!(messages.show_again("full", Level::Warn, at(20)));
+        assert!(messages.show_again("full", Level::Warn, at(20), false));
         assert!(!messages.key_came(), "a message that was not shown has no mark");
+        assert!(messages.show_again("full", Level::Warn, at(30), true));
+        assert!(messages.key_came(), "a view that takes the message at a key marks it again");
     }
 
     #[test]
