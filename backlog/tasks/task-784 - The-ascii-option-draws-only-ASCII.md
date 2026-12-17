@@ -4,7 +4,7 @@ title: The ascii option draws only ASCII
 status: In Progress
 assignee: []
 created_date: '2026-12-13T15:40:00Z'
-updated_date: '2026-12-17T07:47:00Z'
+updated_date: '2026-12-17T09:13:00Z'
 labels:
   - agent:worker
   - ux
@@ -37,3 +37,11 @@ From the UI review of 12-13: with ascii on, paw still draws ▏ ◆ ↳ ‹ › 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Review 1: fold by shape in paw-scene plain.rs accepted as the one place (decided). Sent back: wide chars must keep their width, load rust-skills/teal/lua-testing, full suite after regen.
+
+Review 2: wide characters keep their columns (plain::stand_ins, tests in plain.rs and tests/ui.lua); skills checked; full suite passed. paw-scene changed (paused paw-gui may be affected).
+<!-- SECTION:NOTES:END -->
