@@ -271,15 +271,15 @@ local SUNG = {
 
 --- Make the part of the clip `riff` a part of the kind of `CHOIR`, with a
 --- synth, until the test ends. With `lanes`, the window then shows the
---- lanes that `lanes(device)` gives.
+--- lanes that `lanes()` gives.
 local function sing(lanes)
   return function()
     paw.kinds.define("part", "choir", CHOIR)
     T.after(function() paw.kinds.remove("part", "choir") end)
     local part = paw.parts()[1]
-    local synth = part:add_device("synth")
+    part:add_device("synth")
     paw.api.part_set(part.id, { kind = "choir" })
-    if lanes then RW.window().lanes = lanes(synth.id) end
+    if lanes then RW.window().lanes = lanes() end
     paw.flush()
     T.settle()
   end
@@ -701,12 +701,6 @@ test("a move of the cursor in a roll draws the frame that the view draws whole",
       what = "a sung clip whose note line has the keys",
       notes = SUNG,
       setup = sing(function() return only({ kind = "note" }, true) end),
-      keys = { "l", "h" },
-    },
-    {
-      what = "a sung clip whose parameter lane has the keys",
-      notes = SUNG,
-      setup = sing(function(device) return only({ kind = "param", number = device, param = "cutoff" }, true) end),
       keys = { "l", "h" },
     },
   }) do

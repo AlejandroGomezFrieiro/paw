@@ -4,7 +4,8 @@
 --- the lane of a parameter of the singer). Each key is one turn through
 --- the input of the kernel, with its frame. Prints one JSON line for each
 --- key: the median, the smallest and the largest count of instructions in
---- user space of the kernel thread over `reps` runs, and the calls of the
+--- user space of the kernel thread over `reps` runs (without the whole
+--- frame that `paw.api.input_keys` draws before the keys), and the calls of the
 --- kernel into Lua of the last run (`render` is a whole frame, `moved` a
 --- frame of the move alone).
 ---   paw --clean --no-plugins -l bench/roll_sung.lua [notes] [reps]
@@ -82,16 +83,28 @@ local function at_middle()
   roll:set(64, middle)
 end
 
+--- The count of instructions when the whole frame that `input_keys`
+--- draws first, and does not count in its calls, ended.
+local first_frame_end
+do
+  local render = paw._kernel.render
+  paw._kernel.render = function(...)
+    render(...)
+    first_frame_end = first_frame_end or instructions()
+  end
+end
+
 --- The instructions of one turn of the keys `keys` through the input of
---- the kernel, `reps` times, each after `before`.
+--- the kernel, `reps` times, each after `before`: from the end of the
+--- whole frame that `input_keys` draws first to the end of its call.
 local function measure(name, keys, before)
   local counts, calls = {}, nil
   for i = 1, reps do
     before()
     api.input_keys({})
-    local from = instructions()
+    first_frame_end = nil
     calls = api.input_keys(paw.keymap.parse(keys))
-    counts[i] = instructions() - from
+    counts[i] = instructions() - first_frame_end
   end
   table.sort(counts)
   local lua = {}
