@@ -1,7 +1,7 @@
 -- The default commands and keys: pickers. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
-local command, map = paw.command, paw.keymap.set
+local command = paw.command
 local common = require("paw.defaults.common")
 local need_part = common.need_part
 

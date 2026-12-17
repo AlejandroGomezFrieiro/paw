@@ -85,19 +85,15 @@ command("view.width", function(ctx)
   paw.notify("header width " .. paw.opt.header_width)
 end, { desc = "A wider side panel, or part header in the arrange view: `view.width 4`, `view.width -2`" })
 command("view.equal", function() paw.layout.equalize() end, { desc = "Windows of equal size", key = "<C-w>=" })
-command(
-  "view.maximize",
-  function()
-    if paw.layout.maximize() then
-      paw.notify(paw.ui.focused .. " fills the screen; `<C-w>_` again puts the others back")
-    end
-  end,
-  {
-    desc = "Give the focused window the whole tab, or put the others back",
-    key = { "<C-w>_", "<C-w>|" },
-    hint = "Give the window the whole tab, or put the others back",
-  }
-)
+command("view.maximize", function()
+  if paw.layout.maximize() then
+    paw.notify(paw.ui.focused .. " fills the screen; `<C-w>_` again puts the others back")
+  end
+end, {
+  desc = "Give the focused window the whole tab, or put the others back",
+  key = { "<C-w>_", "<C-w>|" },
+  hint = "Give the window the whole tab, or put the others back",
+})
 map("<C-^>", function() paw.layout.alternate() end, { desc = "Show what this window showed before, as `:b #` does" })
 map("<C-w>+", "view.height 1", { desc = "Taller window" })
 map("<C-w>-", "view.height -1", { desc = "Shorter window" })
