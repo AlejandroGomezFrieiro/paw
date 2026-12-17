@@ -443,3 +443,31 @@ test("qf: the status line counts the list's entries by level while it has some",
   qf.set({}, { title = "Mine" })
   eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
 end)
+
+test(
+  "qf: ]q ]q ]q visits the next three places, from the list's window and from the view that the jump left",
+  function()
+    start()
+    dofile("examples/demo-song.lua")
+    T.keys(":vimgrep /^[CE]$/ clip<CR>")
+    eq(#qf.current().entries, 4, "four places found")
+    for _, from in ipairs({ "qflist", "arrange" }) do
+      ex("cfirst")
+      if from == "qflist" then
+        ex("copen")
+      else
+        ex("cclose")
+        paw.ui.focus("arrange")
+      end
+      eq(L.current().view, from, "the keys start in " .. from)
+      local seen = {}
+      for _ = 1, 3 do
+        T.input("]q")
+        seen[#seen + 1] = qf.current().idx
+      end
+      eq(table.concat(seen, " "), "2 3 4", "from " .. from .. " each ]q goes to the next place")
+      eq(paw.keymap.pending(), "", "no key waits")
+      ex("cclose")
+    end
+  end
+)
