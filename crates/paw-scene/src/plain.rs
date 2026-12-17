@@ -40,6 +40,14 @@ pub fn plain(ch: char) -> char {
     }
 }
 
+/// The characters that a cell run writes for `ch`: `ch` itself, or with
+/// `ascii` one stand-in for each column that `ch` takes, so that the
+/// columns after it do not move. A character of no width gives none.
+pub fn stand_ins(ch: char, ascii: bool) -> impl Iterator<Item = char> {
+    let count = if ascii { unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) } else { 1 };
+    std::iter::repeat_n(if ascii { plain(ch) } else { ch }, count)
+}
+
 fn line(code: u32) -> char {
     match code {
         0x2500 | 0x2501 | 0x2504 | 0x2505 | 0x2508 | 0x2509 | 0x254c | 0x254d => '-',
@@ -144,6 +152,14 @@ mod tests {
         ];
         for (drawn, stand_in) in cases {
             assert_eq!(plain(drawn), stand_in, "U+{:04X}", u32::from(drawn));
+        }
+    }
+
+    #[test]
+    fn a_character_gives_a_stand_in_for_each_column_it_takes() {
+        let cases = [('\u{4e16}', true, "??"), ('a', true, "a"), ('\u{301}', true, ""), ('\u{4e16}', false, "\u{4e16}"), ('\u{2500}', true, "-")];
+        for (ch, ascii, want) in cases {
+            assert_eq!(stand_ins(ch, ascii).collect::<String>(), want, "U+{:04X} ascii {ascii}", u32::from(ch));
         }
     }
 

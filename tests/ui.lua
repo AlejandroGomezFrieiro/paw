@@ -548,3 +548,17 @@ test("with paw.opt.ascii each cell of a dense song in each view is at most U+007
   end
   eq(seen, {}, "cells above U+007E")
 end)
+
+test("with paw.opt.ascii a wide character keeps its columns, so the rows stay aligned", function()
+  fresh()
+  paw.cmd("view.only")
+  local part = paw.add_part({ name = "日本語" })
+  part:add_clip({ start = 0, length = 4, name = "c", notes = { { pitch = 60, start = 0, length = 1 } } })
+  T.after(function() paw.opt.ascii = false end)
+  paw.opt.ascii = true
+  paw.flush()
+  local wide = api.ui_snapshot(100, 20)
+  part.name = "??????"
+  paw.flush()
+  eq(wide, api.ui_snapshot(100, 20), "a name of 3 wide characters takes the columns of 6 stand-ins")
+end)

@@ -311,12 +311,7 @@ pub fn write_text(
     let mut col = x;
     let mut base: Option<usize> = None;
     let ascii = crate::plain::ascii();
-    for ch in text.chars().map(control) {
-        let w = columns(ch);
-        if ascii && w == 0 {
-            continue;
-        }
-        let ch = if ascii { crate::plain::plain(ch) } else { ch };
+    for ch in text.chars().map(control).flat_map(|ch| crate::plain::stand_ins(ch, ascii)) {
         let w = columns(ch);
         if w == 0 {
             if let Some(at) = base {
