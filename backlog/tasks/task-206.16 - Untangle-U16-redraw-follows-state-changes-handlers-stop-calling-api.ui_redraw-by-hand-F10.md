@@ -3,9 +3,10 @@ id: TASK-206.16
 title: >-
   Untangle U16: redraw follows state changes; handlers stop calling
   api.ui_redraw by hand (F10)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17T20:16:00Z'
+updated_date: '2026-12-17T21:38:00Z'
 labels:
   - agent:builder
   - untangle
@@ -41,3 +42,9 @@ Split from U9 (206.9) round 2 so that two builders run in parallel. Plan: .orche
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-17 review: sent back for one fix. MIDI learn run_bound_command (learn.tl) asks no frame after the removal of hand redraws; plus tests of the unasked-key rule and docs lines.
+<!-- SECTION:NOTES:END -->
