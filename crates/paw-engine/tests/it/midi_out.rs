@@ -13,7 +13,7 @@
 //! late the messages arrive is measured by `benches/midi_lateness.rs`.
 
 use paw_engine::midi::port_key;
-use paw_engine::midi_out::{ClockMessage, ClockPorts, Message, MidiOut};
+use paw_engine::midi_out::{ClockMessage, ClockPorts, Message, MidiOut, MidiOutQueue};
 use paw_engine::{
     ClipSet, Engine, EngineHandle, MidiEv, Msg, SchedEntry, Schedule, PartRt, PartSlot,
 };
@@ -34,7 +34,8 @@ const RESET: [EventKind; 3] = [
 /// sends out, read where the MIDI output thread reads it.
 fn engine_sending_to(port: u32) -> (Engine, EngineHandle, rtrb::Consumer<MidiOut>) {
     let (mut engine, mut handle) = Engine::new(RATE).unwrap();
-    let sent = handle.midi_output();
+    let (queue, sent) = MidiOutQueue::unwatched();
+    handle.set_midi_output(queue);
     let mut clips = ClipSet::default();
     clips.midi = vec![
         MidiEv { beat: 0.0, kind: EventKind::NoteOn { key: 50, vel: 0.5, ch: 0, attr: Attr::NONE } },
@@ -120,7 +121,8 @@ const GEAR: &str = "Drums: in";
 /// it sends.
 fn engine_with_clock(map: TempoMap) -> (Engine, EngineHandle, rtrb::Consumer<MidiOut>) {
     let (mut engine, mut handle) = Engine::new(RATE).unwrap();
-    let sent = handle.midi_output();
+    let (queue, sent) = MidiOutQueue::unwatched();
+    handle.set_midi_output(queue);
     let ports = ClockPorts::new(&[port_key(GEAR)]).expect("one port");
     for msg in [Msg::SetTempoMap(Box::new(map)), Msg::SetClockOut(ports)] {
         handle.send_while(msg, &mut engine);

@@ -49,7 +49,7 @@ pub(super) fn played_seconds(project: &crate::model::Project, clip: &Clip, offse
 impl Session {
     /// The file, offset and gain of an audio clip.
     pub(super) fn audio_clip(&self, id: Id) -> Result<(Arc<Clip>, PathBuf, f64, f64)> {
-        let clip = super::clips::clip_of(&self.doc.project, id)?
+        let clip = self.doc.project.need_clip(id)?
             .clone();
         let Some(ClipContent::Audio { file, offset, gain, .. }) = clip.playable() else {
             return Err(not_audio(&clip, id));

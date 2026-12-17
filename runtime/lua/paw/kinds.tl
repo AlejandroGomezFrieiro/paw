@@ -242,27 +242,19 @@ for _, core in ipairs(consts.STREAMS) do
   M.define("stream", core.name, spec)
 end
 
---- The kinds of clip of the core, and the stream that each gives. The
---- kernel keeps their content. They are mirrored here, before any view
---- loads, and the view that draws them defines each with its look
---- (paw/views/clip_looks.tl).
-local CLIPS: {{string, string, string}} = {
-  {"midi", "MIDI clip", "midi"},
-  {"audio", "Audio clip", "audio"},
-  {"nest", "Subproject clip", "audio"},
-  {"curve", "Curve clip", "curve"},
-}
-for _, entry in ipairs(CLIPS) do
-  builtin.clip[entry[1]] = true
-  M.mirror("clip", entry[1], {title = entry[2], gives = entry[3]}, CORE.clip)
+--- The kinds of clip of the core (`consts.CLIPS`). The kernel has them
+--- from its start, and keeps their content. The view that draws them
+--- defines each with its look (paw/views/clip_looks.tl).
+for _, core in ipairs(consts.CLIPS) do
+  builtin.clip[core.name] = true
 end
 
 --- The title of the built-in kind of clip `name` and the stream that it
 --- gives, or nil for a kind that is not built in.
 function M.core_clip(name: string): string, string
-  for _, entry in ipairs(CLIPS) do
-    if entry[1] == name then
-      return entry[2], entry[3]
+  for _, core in ipairs(consts.CLIPS) do
+    if core.name == name then
+      return core.title, core.gives
     end
   end
 end

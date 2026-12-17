@@ -358,6 +358,21 @@ M.CLEF_BOTTOM = {
 }
 M.CLEFS = { "treble", "treble8", "bass", "bass8", "alto", "tenor" }
 
+--- The steps of the ledger lines that the heads from step `low` to step
+--- `high` (`low` when nil) need, as steps from the bottom line of the
+--- staff (its lines are 0 to 8): from -2 down to `low` under the staff,
+--- and from 10 up to `high` above it.
+function M.ledger_steps(low, high)
+  local out = {}
+  for step = -2, low, -2 do
+    out[#out + 1] = step
+  end
+  for step = 10, high or low, 2 do
+    out[#out + 1] = step
+  end
+  return out
+end
+
 -- Where a key signature's sharps and flats go on the treble staff, in order.
 local SHARP_POS = { 8, 5, 9, 6, 3, 7, 4 }
 local FLAT_POS = { 4, 7, 3, 6, 2, 5, 1 }

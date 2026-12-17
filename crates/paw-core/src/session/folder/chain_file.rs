@@ -31,9 +31,11 @@ mod tests;
 
 use std::collections::HashMap;
 
-use chain_syntax::{Field, Number, Spanned, Value};
+use chain_syntax::{Field, Number, Value};
 use serde_json::Value as Json;
 
+use crate::chain_text::print::field;
+use crate::chain_text::values::switch;
 use crate::model::graph::{PartPaths, Wire, owner_of};
 use crate::model::{Id, Part, Project};
 
@@ -94,14 +96,6 @@ impl Paths {
         format!("{outgoing:?}").hash(&mut hasher);
         hasher.finish()
     }
-}
-
-fn field(key: &str, value: Value) -> Field {
-    Field { key: key.to_owned(), value, span: Spanned::default() }
-}
-
-fn switch(on: bool) -> Value {
-    Value::Text(if on { "on" } else { "off" }.into())
 }
 
 fn json_text(key: &str, json: &Json) -> Field {

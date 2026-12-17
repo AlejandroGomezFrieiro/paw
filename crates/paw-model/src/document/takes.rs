@@ -75,7 +75,7 @@ fn take_place(takes: &ClipTakes, number: usize) -> Result<usize> {
 
 impl Document {
     fn clip_ref(&self, id: Id) -> Result<&Arc<Clip>> {
-        self.project.clip(id).with_context(|| format!("no clip {id}"))
+        self.project.need_clip(id)
     }
 
     /// Clip `id`'s takes, each with what it holds (the one that plays holds

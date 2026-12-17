@@ -72,7 +72,7 @@ const UNDO_PINS: usize = 8;
 impl Session {
     /// Make a change of how clip `id` plays ([`ClipChange::is_playing`]).
     pub(super) fn set_playing(&mut self, id: Id, change: ClipChange) -> Result<()> {
-        let clip = super::clips::clip_of(&self.doc.project, id)?
+        let clip = self.doc.project.need_clip(id)?
             .clone();
         let audio = matches!(clip.playable(), Some(ClipContent::Audio { .. }));
         let key = change.key();

@@ -406,10 +406,23 @@ impl Project {
         self.clip_mut(id).ok_or_else(|| anyhow::anyhow!("no clip {id}"))
     }
 
+    /// Clip `id`, on a lane or cued, or the error "no clip `id`".
+    pub fn need_clip(&self, id: Id) -> anyhow::Result<&Arc<Clip>> {
+        self.clip(id).ok_or_else(|| anyhow::anyhow!("no clip {id}"))
+    }
+
+    /// Clip `id` on a lane and the part that holds it, or the error
+    /// "no clip `id`". A cued clip is not on a lane.
+    pub fn need_clip_on_lane(&self, id: Id) -> anyhow::Result<(Id, &Arc<Clip>)> {
+        let (part, index) = self.find_clip(id).ok_or_else(|| anyhow::anyhow!("no clip {id}"))?;
+        let clip = self.part(part).and_then(|p| p.clips.get(index)).ok_or_else(|| anyhow::anyhow!("no clip {id}"))?;
+        Ok((part, clip))
+    }
+
     /// The notes and moves of MIDI clip `id`, or the error that says what
     /// clip `id` is instead.
     pub fn midi(&self, id: Id) -> anyhow::Result<(&Notes, &[Control])> {
-        match &self.clip(id).ok_or_else(|| anyhow::anyhow!("no clip {id}"))?.content {
+        match &self.need_clip(id)?.content {
             ClipContent::Midi { notes, controls } => Ok((notes, controls)),
             other => Err(not_midi(id, other)),
         }

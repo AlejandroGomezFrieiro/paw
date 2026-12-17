@@ -20,10 +20,23 @@
 //! The relay calls LuaJIT's handler only on the Lua thread. On another
 //! thread it sends the signal to the Lua thread. When it keeps no handler,
 //! it does nothing, so a late SIGPROF does not stop paw.
+//!
+//! LuaJIT's start arms the timer and then installs its own handler. Between
+//! that install and the next install of the relay, a SIGPROF can start
+//! LuaJIT's handler on another thread. The kernel can then suspend that
+//! thread, and the handler reads the null state after the Lua thread stops
+//! the profiler. So the wrapper of the start does these steps:
+//!
+//! 1. It stops a profiler of this Lua state, blocks SIGPROF on the Lua
+//!    thread and takes each SIGPROF that waits ([`drain_sigprof`]).
+//! 2. It calls LuaJIT's start with an interval that does not expire
+//!    ([`Mode::without_timer`]).
+//! 3. It installs the relay, and only then arms the timer with the interval
+//!    of the mode ([`arm_timer`]).
 
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
-use mlua::{Function, Lua, MultiValue, Table};
+use mlua::{Function, Lua, MultiValue, Table, Value};
 
 /// A handler of a signal without `SA_SIGINFO`, as LuaJIT installs it.
 type Handler = extern "C" fn(libc::c_int);
@@ -141,6 +154,123 @@ fn profiler_handler(replaced: &libc::sigaction) -> Option<Handler> {
     Some(unsafe { std::mem::transmute::<libc::sighandler_t, Handler>(address) })
 }
 
+/// The mode text of `jit.profile.start`: the sample interval of its `i`
+/// letters, and its other letters.
+#[derive(Debug, PartialEq, Eq)]
+struct Mode {
+    interval_ms: u32,
+    letters: Vec<u8>,
+}
+
+impl Mode {
+    /// The interval of a mode without `i`, as `LJ_PROFILE_INTERVAL_DEFAULT`
+    /// of LuaJIT gives it.
+    const DEFAULT_INTERVAL_MS: u32 = 10;
+
+    /// The largest interval that LuaJIT reads: about 24 days of processor
+    /// time, so the timer does not expire before [`arm_timer`] replaces it.
+    const NEVER_MS: u32 = i32::MAX.unsigned_abs();
+
+    /// Read `text` as `luaJIT_profile_start` reads it: each `i` sets the
+    /// interval from the digits after it, and an interval of 0 becomes 1.
+    fn parse(text: &[u8]) -> Self {
+        let mut interval_ms = Self::DEFAULT_INTERVAL_MS;
+        let mut letters = Vec::with_capacity(text.len());
+        let mut rest = text.iter().copied().peekable();
+        while let Some(letter) = rest.next() {
+            if letter != b'i' {
+                letters.push(letter);
+                continue;
+            }
+            interval_ms = 0;
+            while let Some(digit) = rest.next_if(u8::is_ascii_digit) {
+                interval_ms = interval_ms.saturating_mul(10).saturating_add(u32::from(digit - b'0'));
+            }
+            interval_ms = interval_ms.clamp(1, Self::NEVER_MS);
+        }
+        Self { interval_ms, letters }
+    }
+
+    /// The mode of the first argument of `jit.profile.start`: `nil` is the
+    /// empty mode, a number is its text, and another value gives `None`,
+    /// which LuaJIT refuses before it starts.
+    fn of(lua: &Lua, value: &Value) -> mlua::Result<Option<Self>> {
+        if value.is_nil() {
+            return Ok(Some(Self::parse(b"")));
+        }
+        Ok(lua.coerce_string(value.clone())?.map(|text| Self::parse(&text.as_bytes())))
+    }
+
+    /// The same mode with an interval that does not expire.
+    fn without_timer(&self) -> Vec<u8> {
+        let mut text = self.letters.clone();
+        text.push(b'i');
+        text.extend_from_slice(Self::NEVER_MS.to_string().as_bytes());
+        text
+    }
+}
+
+/// SIGPROF stays pending on this thread while the value lives, and the old
+/// mask comes back at its drop.
+struct SigprofBlocked(libc::sigset_t);
+
+impl SigprofBlocked {
+    fn on_this_thread() -> Self {
+        let set = sigprof_set();
+        // SAFETY: an all-zero `sigset_t` is a valid value for `pthread_sigmask` to fill.
+        let mut old: libc::sigset_t = unsafe { std::mem::zeroed() };
+        // SAFETY: both pointers point to valid sets on this stack.
+        unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, &raw mut old) };
+        Self(old)
+    }
+}
+
+impl Drop for SigprofBlocked {
+    fn drop(&mut self) {
+        // SAFETY: the pointer points to the mask that `on_this_thread` saved.
+        unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &raw const self.0, std::ptr::null_mut()) };
+    }
+}
+
+/// The set that holds only SIGPROF.
+fn sigprof_set() -> libc::sigset_t {
+    // SAFETY: an all-zero `sigset_t` is a valid value that `sigemptyset` then fills.
+    let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
+    // SAFETY: the pointer points to a valid set on this stack.
+    unsafe {
+        libc::sigemptyset(&raw mut set);
+        libc::sigaddset(&raw mut set, libc::SIGPROF);
+    }
+    set
+}
+
+/// Take each SIGPROF that waits for this thread or for the process, and
+/// give their count. Call it while SIGPROF is blocked on this thread: a
+/// SIGPROF of the process that waits could otherwise start LuaJIT's
+/// handler on another thread during the next start.
+fn drain_sigprof() -> usize {
+    let set = sigprof_set();
+    let now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut taken = 0;
+    // SAFETY: the pointers point to valid values on this stack, and a null `siginfo` is allowed; a zero timeout returns at once.
+    while unsafe { libc::sigtimedwait(&raw const set, std::ptr::null_mut(), &raw const now) } == libc::SIGPROF {
+        taken += 1;
+    }
+    taken
+}
+
+/// Arm the profile timer of the process: one SIGPROF each `interval_ms` of
+/// processor time.
+fn arm_timer(interval_ms: u32) {
+    let every = libc::timeval {
+        tv_sec: libc::time_t::from(interval_ms / 1000),
+        tv_usec: libc::suseconds_t::from(interval_ms % 1000 * 1000),
+    };
+    let timer = libc::itimerval { it_interval: every, it_value: every };
+    // SAFETY: the pointer points to a valid `itimerval` on this stack, and a null old value is allowed.
+    unsafe { libc::setitimer(libc::ITIMER_PROF, &raw const timer, std::ptr::null_mut()) };
+}
+
 /// Forget the profiler that this thread started. Call it before the Lua
 /// state closes: `lua_close` stops the profiler, and that stop does not
 /// pass through the wrapper of `jit.profile.stop`.
@@ -156,22 +286,41 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let profile: Table = require.call("jit.profile")?;
     let start: Function = profile.get("start")?;
     let stop: Function = profile.get("stop")?;
-    let relayed_start = lua.create_function(move |_, args: MultiValue| {
-        let thread = this_thread();
-        RELAY.release_on(thread);
-        install_relay();
-        let started = start.call::<MultiValue>(args);
-        if let Some(handler) = profiler_handler(&install_relay()) {
-            RELAY.adopt(handler, thread);
-        }
-        started
-    })?;
+    let stop_before_start = stop.clone();
+    let relayed_start =
+        lua.create_function(move |lua, args: MultiValue| start_relayed(lua, &start, &stop_before_start, args))?;
     let relayed_stop = lua.create_function(move |_, args: MultiValue| {
         release();
         stop.call::<MultiValue>(args)
     })?;
     profile.set("start", relayed_start)?;
     profile.set("stop", relayed_stop)
+}
+
+/// Start LuaJIT's profiler with `start` so that its handler never runs on
+/// another thread: stop the profiler of this state with `stop`, take the
+/// signals that wait, start without a timer, put the relay back, and only
+/// then arm the timer.
+fn start_relayed(lua: &Lua, start: &Function, stop: &Function, mut args: MultiValue) -> mlua::Result<MultiValue> {
+    let thread = this_thread();
+    release();
+    stop.call::<()>(())?;
+    install_relay();
+    let _blocked = SigprofBlocked::on_this_thread();
+    drain_sigprof();
+    let given = args.pop_front().unwrap_or(Value::Nil);
+    let mode = Mode::of(lua, &given)?;
+    let first = match &mode {
+        Some(mode) => Value::String(lua.create_string(mode.without_timer())?),
+        None => given,
+    };
+    args.push_front(first);
+    let started = start.call::<MultiValue>(args);
+    if let (Some(handler), Some(mode)) = (profiler_handler(&install_relay()), mode) {
+        RELAY.adopt(handler, thread);
+        arm_timer(mode.interval_ms);
+    }
+    started
 }
 
 #[cfg(test)]

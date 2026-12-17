@@ -138,7 +138,7 @@ fn sounding<'a>(notes: &'a Notes, range: &NoteRange) -> Vec<(usize, &'a Note)> {
 impl Session {
     fn stacks_of(&self, id: Id) -> Result<Stacks> {
         let project = &self.doc.project;
-        let clip = super::clips::clip_of(project, id)?;
+        let clip = project.need_clip(id)?;
         let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
         Self::stacks_in(part.map(AsRef::as_ref), clip)
     }

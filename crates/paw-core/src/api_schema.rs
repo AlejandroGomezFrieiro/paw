@@ -152,6 +152,12 @@ pub(crate) fn constants() -> serde_json::Result<Constants> {
             serde_json::to_value(crate::session::CORE_STREAMS)?,
         ),
         constant(
+            "CLIPS",
+            "The clip kinds that the core defines, and the stream that each gives.",
+            generator.subschema_for::<Vec<crate::session::CoreClip>>(),
+            serde_json::to_value(crate::session::CORE_CLIPS)?,
+        ),
+        constant(
             "MAX_CLOCK_PORTS",
             "The most MIDI ports that get the song's clock.",
             generator.subschema_for::<usize>(),

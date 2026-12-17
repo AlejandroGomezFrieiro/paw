@@ -17,7 +17,8 @@ pub(crate) mod lane_wires;
 pub(crate) mod print;
 pub(crate) mod producers;
 mod racks;
-mod values;
+pub(crate) mod values;
+pub(crate) mod words;
 
 use anyhow::{Context as _, Result, bail};
 use chain_syntax::{Document, Schema, Severity, VERSION_1, Value};

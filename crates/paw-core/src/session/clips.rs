@@ -5,26 +5,6 @@ use document::ClipChange;
 
 mod warp;
 
-/// The clip `id` of `project`, on a lane or cued.
-///
-/// # Errors
-///
-/// The project has no clip `id`.
-pub(crate) fn clip_of(project: &Project, id: Id) -> Result<&Arc<Clip>> {
-    project.clip(id).with_context(|| format!("no clip {id}"))
-}
-
-/// The clip `id` on a lane of `project`, and the part that holds it.
-///
-/// # Errors
-///
-/// No lane of the project holds the clip `id`.
-pub(crate) fn clip_on_lane(project: &Project, id: Id) -> Result<(Id, &Arc<Clip>)> {
-    let (part, index) = project.find_clip(id).with_context(|| format!("no clip {id}"))?;
-    let clip = project.part(part).and_then(|p| p.clips.get(index)).with_context(|| format!("no clip {id}"))?;
-    Ok((part, clip))
-}
-
 /// A MIDI clip with the notes of it that a query found, and the place of
 /// each note in the clip, from 1 (`paw.api.note_find`).
 #[derive(Serialize, schemars::JsonSchema)]
@@ -133,7 +113,7 @@ impl Session {
         super::take_peaks::check_peak_count(n)?;
         let from = from.map(|b| finite("from", b)).transpose()?;
         let to = to.map(|b| finite("to", b)).transpose()?;
-        let clip = clip_of(&self.doc.project, id)?
+        let clip = self.doc.project.need_clip(id)?
             .clone();
         let ClipContent::Audio { gain, .. } = &clip.content else {
             bail!(
@@ -170,7 +150,7 @@ impl Session {
     /// clip starts playing it: as long as the clip can be made.
     pub(crate) fn clip_source_length(&mut self, id: Id) -> Result<f64> {
         let map = self.doc.project.tempo_map().clone();
-        let clip = clip_of(&self.doc.project, id)?;
+        let clip = self.doc.project.need_clip(id)?;
         let ClipContent::Audio { file, .. } = &clip.content else {
             bail!("clip {id} is not an audio clip");
         };
@@ -184,7 +164,7 @@ impl Session {
     /// plays them to its end.
     pub(crate) fn clip_notes_reach(&self, id: Id) -> Result<f64> {
         let project = &self.doc.project;
-        let clip = clip_of(project, id)?;
+        let clip = project.need_clip(id)?;
         let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
         Ok(part.map_or(clip.length, |part| crate::model::comps::notes_reach(&part.clips, clip)))
     }

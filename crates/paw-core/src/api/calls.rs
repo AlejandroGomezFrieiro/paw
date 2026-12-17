@@ -74,7 +74,7 @@ pub(crate) enum EventKind {
     FocusGained,
     Resize,
     #[serde(untagged)]
-    Mouse(String),
+    Mouse(crate::kernel::MouseKind),
 }
 
 impl From<Typed> for InputEvent {

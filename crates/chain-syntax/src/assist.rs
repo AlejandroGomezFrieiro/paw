@@ -10,11 +10,6 @@
 //! A place is a byte offset in the text. An offset at the end of a word is
 //! in that word, so that a completion continues the word that is typed.
 
-#![expect(
-    clippy::match_same_arms,
-    reason = "debt: pay down"
-)]
-
 use crate::context::{Context, OutsideEnd};
 use crate::diagnostic::Span;
 use crate::lex::{self, Line, Tok, Token};
@@ -423,9 +418,8 @@ impl<'t> Lines<'t> {
         });
         match (first, parent_word.as_deref()) {
             (_, Some("mods")) => Role::Modulator(kind_word(line)),
-            (_, Some("checks")) => Role::Other,
+            (_, Some("checks")) | (Some(Tok::Bar), None) => Role::Other,
             (Some(Tok::Bar), Some(split)) => Role::Branch(split.to_string()),
-            (Some(Tok::Bar), None) => Role::Other,
             _ => Role::Node(kind_word(line)),
         }
     }

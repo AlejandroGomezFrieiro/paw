@@ -478,7 +478,8 @@ fn the_audio_thread_never_allocates() {
     }
     // MIDI output goes into a queue nobody reads here: once it is full,
     // what does not fit is counted and dropped.
-    let _midi_out = handle.midi_output();
+    let (queue, _midi_out) = paw_engine::midi_out::MidiOutQueue::unwatched();
+    handle.set_midi_output(queue);
     // The song's clock goes to two ports: ticks, starts, stops and jumps.
     let clock_ports = paw_engine::midi_out::ClockPorts::new(&[201, 202]).expect("two ports");
     send(&mut handle, Msg::SetClockOut(clock_ports));

@@ -233,7 +233,7 @@ impl Document {
     /// Returns the copy's id.
     pub fn nest_unique(&mut self, clip: Id) -> Result<NestId> {
         let p = &self.project;
-        let block = p.clip(clip).with_context(|| format!("no clip {clip}"))?.clone();
+        let block = p.need_clip(clip)?.clone();
         let ClipContent::Nest { nest: old, .. } = &block.content else {
             bail!("not a block of a subproject: put the cursor on one");
         };

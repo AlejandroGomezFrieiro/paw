@@ -560,16 +560,11 @@ impl<'a> Place<'a> {
     }
 }
 
-/// An end as the text writes it, for a message.
+/// An end as the text writes it, for a message: a node in backticks.
 pub(crate) fn end_text(end: &End) -> String {
     match end {
-        End::Node { id, port: None } => format!("`#{id}`"),
-        End::Node {
-            id,
-            port: Some(port),
-        } => format!("`#{id}.{port}`"),
-        End::Lane(lane) => format!("\"{lane}\""),
-        End::Outside(path) => format!("@\"{path}\""),
+        End::Node { .. } => format!("`{end}`"),
+        End::Lane(_) | End::Outside(_) => end.to_string(),
     }
 }
 

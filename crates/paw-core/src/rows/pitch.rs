@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::closing::Closing;
-use crate::model::modifiers::{Modifier, Stack};
+use crate::model::modifiers::Stack;
 use crate::model::{Clip, ClipContent, Id, Part, Project};
 use crate::view_state::{FoldMode, Look, PitchFolds, RollWindow, ScopeLevel, SeatId, WindowId, parts_of};
 
@@ -170,53 +170,30 @@ fn index_of(rows: &[PitchRow]) -> Vec<Option<u16>> {
 }
 
 /// The top of a stack that the ink holds (`paw.modifiers.prefix`): the
-/// semitones of its `transpose` entries and how many entries it is. An
-/// entry is in the top while each entry before it that is on is a
-/// `transpose` or a `velocity` that only adds, for all of the clip.
+/// semitones of its entries and how many entries it is. An entry is in
+/// the top while each entry before it that is on has a pitch shift
+/// ([`crate::model::modifiers::Modifier::pitch_shift`]).
 struct Prefix {
     transpose: i64,
     entries: usize,
-}
-
-fn in_top(entry: &Modifier) -> bool {
-    if entry.scope.is_some() {
-        return false;
-    }
-    match entry.kind.as_str() {
-        "transpose" => true,
-        "velocity" => entry.params.as_object().is_none_or(|params| params.keys().all(|name| name == "add")),
-        _ => false,
-    }
 }
 
 fn prefix(stack: &Stack) -> Prefix {
     let mut out = Prefix { transpose: 0, entries: 0 };
     for (at, entry) in stack.0.iter().enumerate() {
         if entry.is_on() {
-            if !in_top(entry) {
-                break;
-            }
-            if entry.kind.as_str() == "transpose" {
-                out.transpose += semitones(entry);
-            }
+            let Some(semitones) = entry.pitch_shift() else { break };
+            out.transpose += i64::from(semitones);
         }
         out.entries = at + 1;
     }
     out
 }
 
-/// The semitones of a `transpose` entry: the whole semitone at or under
-/// its value, from -127 to 127.
-fn semitones(entry: &Modifier) -> i64 {
-    let value = entry.params.get("semitones").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
-    let floor = (-127_i8..=127).rev().find(|&n| f64::from(n) <= value);
-    floor.map_or(if value < 0.0 { -127 } else { 0 }, i64::from)
-}
-
 /// True when the clip plays something other than its ink: an entry of its
 /// stack past the top, or an entry of the stack of its lane.
 fn past_ink(clip: &Clip, lane: &Stack) -> bool {
-    clip.stack.0.iter().any(|entry| entry.is_on() && !in_top(entry)) || lane.changes()
+    clip.stack.0.iter().any(|entry| entry.is_on() && entry.pitch_shift().is_none()) || lane.changes()
 }
 
 /// The pitches that the MIDI clip `id` plays through its stacks, after the
