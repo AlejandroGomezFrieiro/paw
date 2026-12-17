@@ -1,5 +1,4 @@
 -- Commands and keys of the drums extension.
-local api = paw.api
 local util = paw.util
 local drums = require("drums")
 local E = require("drums.edit")
@@ -119,7 +118,6 @@ command("drums.kit", function(ctx)
   end
   local pads = kit.pads(kit.device(part))
   paw.notify(string.format("%s plays %d samples from %s", part.name, #pads, dir))
-  if grid:clip() and grid:part_id() == part.id then api.ui_redraw() end
 end, { desc = "Play the drum part from a folder of samples, named by what they are: `drums.kit ~/samples/808`" })
 
 command("drums.pad", function(ctx)

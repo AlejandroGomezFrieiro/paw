@@ -597,7 +597,6 @@ local function hold(self, e, drag, collect)
     up = function()
       self.drag = nil
       finish(self, drag)
-      api.ui_redraw()
     end,
     cancel = function() self.drag = nil end,
   })
@@ -629,7 +628,6 @@ view.gestures = {
     if e.kind ~= "down" then return false end
     self.row = e.hit.row
     self:hear()
-    api.ui_redraw()
   end,
   cell = function(self, e)
     if e.kind ~= "down" or (e.button ~= "left" and e.button ~= "right") then return false end
@@ -644,7 +642,6 @@ view.gestures = {
       drag.cells[k] = paint
       self:set_place(k, cells)
     end)
-    api.ui_redraw()
   end,
   lane = function(self, e)
     if e.kind ~= "down" or e.button ~= "left" then return false end
@@ -658,7 +655,6 @@ view.gestures = {
       { values = { [cell] = velocity_at(rect, e.y) }, last = cell },
       function(drag, k, d) drag.values[k] = velocity_at(rect, d.y) end
     )
-    api.ui_redraw()
   end,
 }
 
@@ -667,7 +663,6 @@ function view:on_mouse(event)
   if not self:clip() then return end
   if event.kind == "scroll_up" then self.first = math.max(1, self.first - 2) end
   if event.kind == "scroll_down" then self.first = self.first + 2 end
-  api.ui_redraw()
 end
 
 --- The row of the grid that shows `pitch`, or nil.

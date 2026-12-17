@@ -134,7 +134,6 @@ command("part", function(ctx)
   local words = ctx.args[1]
   if words == "off" then
     view.parts, view.cache = nil, nil
-    api.ui_redraw()
     return paw.notify("notation: the clip alone, to edit")
   end
   if not words or words == "" then

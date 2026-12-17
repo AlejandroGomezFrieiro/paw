@@ -1,5 +1,4 @@
 -- The singer picker: a list of the engine's singers that filters as you type.
-local api = paw.api
 local util = paw.util
 local utau = require("utau")
 
@@ -60,7 +59,6 @@ function picker:on_key(key)
     self.filter = self.filter .. (key == "<Space>" and " " or key)
     self.row = 1
   end
-  api.ui_redraw()
 end
 
 paw.ui.view("utau_singers", picker)
