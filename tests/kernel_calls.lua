@@ -3023,7 +3023,7 @@ for _, row in ipairs({
   { "3din", CHORDS, 60, 0, { "62@2", "64@0", "67@0" } },
   { "2din", CHORDS, 62, 2, { "59@2", "60@0", "64@0", "67@0" } },
 }) do
-  local keys, notes, pitch, beat, want = table.unpack(row)
+  local keys, notes, pitch, beat, want = unpack(row)
   test(
     "the notes that "
       .. keys
@@ -3124,6 +3124,7 @@ test("a message of a full Lua heap that is shown again in the piano roll goes at
   T.input("j")
   local full = paw.ui.message and paw.ui.message.text
   eq(type(full), "string", "a full heap says so, key after key")
+  eq(#held > 0, true, "the heap stayed full until here")
   paw.opt.lua_memory = 0
   local calls = T.input("j")
   eq({ paw.ui.message, calls.key }, { nil, 0 }, "the key after the cap went takes the message away")
