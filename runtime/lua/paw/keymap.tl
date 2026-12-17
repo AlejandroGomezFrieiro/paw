@@ -37,6 +37,7 @@ local selection = require("paw.selection")
 local messages = require("paw.messages")
 local view_state = require("paw.view_state")
 local kernel = require("paw.events.kernel")
+local turn = require("paw.turn")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 
@@ -1882,7 +1883,7 @@ local kernel_typing: function(): types.Typing
 
 --- True when nothing that this module keeps waits for the next key.
 local function nothing_waits(): boolean
-  return #pending == 0 and not count and not register and not op and not awaiting and not paw.ui.grabber
+  return #pending == 0 and not count and not register and not op and not awaiting and not paw.ui.grabbed()
 end
 
 local function idle(): boolean
@@ -2096,8 +2097,9 @@ end
 
 --- Handle one key press.
 handle = function(key: string)
-  if paw.ui.grabber then
-    return paw.ui.grabber(key)
+  local grab = paw.ui.grabbed()
+  if grab then
+    return grab.key(key)
   end
   local focused = paw.ui.views:get(paw.ui.focused)
   if focused and focused.modal then
@@ -2275,14 +2277,14 @@ end
 --- The modal view that takes the next key with nothing before it: no
 --- prompt, no function that waits for the next key, and no macro that
 --- records. Nil when something else takes the key first. The kernel reads
---- the keys of a picker while it is the picker's view. While a grabber has
+--- the keys of a picker while it is the picker's view. While a grab has
 --- the keys, the reader is `prompt`: the reader of the prompt of the
 --- command line when it has them.
 function M.reader(prompt?: string): string
   if #next_key > 0 or registers.recording() then
     return nil
   end
-  if paw.ui.grabber then
+  if paw.ui.grabbed() then
     return prompt
   end
   local name = paw.ui.focused
@@ -2307,12 +2309,13 @@ function M.dispatch(key: string)
   if #next_key > 0 and outer then
     local due = next_key
     next_key = {}
-    local grabber = paw.ui.grabber
+    local grab = paw.ui.grabbed()
     for _, fn in ipairs(due) do
       paw.try(fn)
     end
     -- What they asked takes the next key; this one only brought it up.
-    if paw.ui.grabber and paw.ui.grabber ~= grabber then
+    local now = paw.ui.grabbed()
+    if now and now ~= grab then
       return
     end
   end
@@ -2837,6 +2840,8 @@ kernel_typing = function(): types.Typing
   end
   return api.keymap_typing()
 end
+
+turn.on("kernel commands", function() M.take_done() end)
 
 -- A seat that closes leaves no key waiting to run in it.
 events.on(events.event("seat.closing") as events.Event<events.Payload>, function() reset() end)

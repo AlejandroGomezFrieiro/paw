@@ -2,6 +2,7 @@
 
 local type L = require("paw.layout")
 local type events = require("paw.events")
+local type grab = require("paw.grab")
 local type registry = require("paw.registry")
 local type messages = require("paw.messages")
 local type Buf = require("paw.buf")
@@ -133,6 +134,8 @@ end
 local record DesktopFocus
   focused: boolean
 end
+local record Poked
+end
 local record M
   type PromptState = PromptState
   type FloatOptions = FloatOptions
@@ -157,9 +160,11 @@ local record M
   messages: function(): {Message}
   message: Message
   notify: function(text: string, level?: string)
-  grabber: function(key: string, pasted?: boolean)
-  grab_keys: function(grabber: function(key: string, pasted?: boolean))
+  grab: function(key: function(key: string, pasted?: boolean), cancel?: function()): grab.Grab
+  grabbed: function(): grab.Grab
+  grab_keys: function(key: function(key: string, pasted?: boolean))
   release_keys: function()
+  overlaid: function(): boolean
   prompt: function(): PromptState
   float: contracts.Float
   hovered: Hover
@@ -187,6 +192,7 @@ local record M
   locators: {string:contracts.Locator}
   has_focus: boolean
   desktop_focus: events.Event<DesktopFocus>
+  poked: events.Event<Poked>
   view_focused: events.Event<ViewFocused>
   start_layout: L.Spec
 

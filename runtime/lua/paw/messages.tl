@@ -102,6 +102,23 @@ function M.notify(text: string, level?: string)
   end
 end
 
+--- Say what the kernel warns of (`paw.api.warnings`): five at most, and
+--- how many more there are, in the log, when one edit warns of thousands
+--- of things.
+function M.say_warnings()
+  local list = api.warnings()
+  for i, warning in ipairs(list) do
+    if i <= 5 then
+      M.notify(warning, "warn")
+    else
+      api.log(warning, "warn")
+    end
+  end
+  if #list > 5 then
+    M.notify(string.format("and %d more warnings, in the log", #list - 5), "warn")
+  end
+end
+
 --- The reason of an error that code raised on purpose, as a message says
 --- it: the first line, without the place in the code (`paw/x.lua:12: `)
 --- and without the `runtime error: ` of the kernel.

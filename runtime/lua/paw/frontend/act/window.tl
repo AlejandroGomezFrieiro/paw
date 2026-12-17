@@ -97,7 +97,7 @@ function A.keys(keys: string)
   -- Keys typed in the main window are not for a view in a window of its
   -- own, which sends its own (`paw.canvas.key`): they go to the window
   -- that had the keyboard before.
-  if paw.canvas.open_views[paw.ui.focused] and not paw.ui.float and not paw.ui.grabber then
+  if paw.canvas.open_views[paw.ui.focused] and not paw.ui.float and not paw.ui.grabbed() then
     paw.canvas.back(paw.ui.focused)
   end
   paw.keymap.feed(keys)

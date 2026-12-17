@@ -141,7 +141,9 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `snippet.finished` | `{ name }` | a snippet stopped, and the notes that it wrote stay | `paw.snippet.finished` |
 | `startup` | `{}` | the runtime, the extensions and the configuration loaded | `paw.events.startup` |
 | `textbuf.changed` | `{ tick }` | the lines of a text buffer changed, by an edit, an undo or a read. For an edit key that the kernel runs itself, the kernel sends it at the end of the turn | `paw.textbuf.changed` |
+| `turn.input` | `{}` | a turn had input of the user, a key, the pointer or a call on the control socket | `require("paw.turn").input` |
 | `ui.focus` | `{ focused }` | the terminal (mode 1004) or the window got the focus of the desktop, or lost it | `paw.ui.desktop_focus` |
+| `ui.poked` | `{}` | something started to move (the song, a note played), so the frontends show it at their pace from now | `paw.ui.poked` |
 | `view.focused` | `{ view, old }` | a view got the keys (`view`, and `old` the view that had them) | `paw.ui.view_focused` |
 
 <!-- The end of the rows from tools/apidoc.lua. -->

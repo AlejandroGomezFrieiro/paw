@@ -15,6 +15,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local turn = require("paw.turn")
 local graph = require("paw.graph")
 local options = require("paw.options")
 local command = require("paw.command")
@@ -129,9 +130,6 @@ local record M
   --- The event `nest.changed`: an edit changed the parts, clips, devices
   --- or lanes of a subproject. It comes once for each undo step.
   changed: events.Event<Changed>
-  --- Sends the events of the edits made until now: `paw.flush`, which
-  --- paw sets here when it starts.
-  flush: function()
 end
 
 local opt = options.opt
@@ -2325,7 +2323,7 @@ function M.open(path: string, opts?: LoadingModule.OpenOptions): string
     -- `project.loaded` gives the windows the song's saved screen and no
     -- scope (paw/layout.tl). Send it now, so that it comes before the
     -- window enters the subproject and does not undo that.
-    M.flush()
+    turn.flush()
   end
   local n = M.get(id)
   if not n then

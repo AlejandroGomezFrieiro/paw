@@ -646,7 +646,7 @@ end
 --- strip. Nil when Lua takes them.
 native.mixer = function(): integer
   local ui = paw.ui
-  if ui.focused ~= "mixer" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+  if ui.focused ~= "mixer" or ui.overlaid() or paw.keymap.mode ~= "n" then
     return nil
   end
   local _, nodes = view.columns()

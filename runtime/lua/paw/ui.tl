@@ -22,6 +22,7 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local theme = require("paw.theme")
 local seats = require("paw.seats")
+local grab = require("paw.grab")
 local util = require("paw.util")
 local registry = require("paw.registry")
 local messages = require("paw.messages")
@@ -244,7 +245,6 @@ local record SeatState
   focused: string
   float: contracts.Float
   hovered: Hover
-  grabber: function(key: string, pasted?: boolean)
   rects: Arrangement
   tabs: {Tab}
   tab: integer
@@ -274,6 +274,9 @@ end
 --- focus of the desktop.
 local record DesktopFocus
   focused: boolean
+end
+--- The payload of the event `ui.poked`: nothing.
+local record Poked
 end
 local view_focused: events.Event<ViewFocused> = events.event("view.focused")
 local win_resized: events.Event<WinResized> = events.event("win.resized")
@@ -310,18 +313,24 @@ local record M
   message: Message
   --- Give a message: the same as `paw.notify` (paw/messages.tl).
   notify: function(text: string, level?: string)
-  --- A function that takes every key while set (prompts). An extension
-  --- takes the keys with `grab_keys`.
-  grabber: function(key: string, pasted?: boolean)
+  --- Push a grab of the keys of the current seat: `key` takes every key
+  --- and every pasted text while the grab is on top (paw/grab.tl).
+  --- `cancel` runs when paw ends the grab from outside.
+  grab: function(key: function(key: string, pasted?: boolean), cancel?: function()): grab.Grab
+  --- The grab on top in the current seat, or nil.
+  grabbed: function(): grab.Grab
   --- Take every key, and every pasted text, until `release_keys`. The
-  --- extension that calls owns the grabber: its unload releases it, and the
-  --- grabber that it took over from comes back. A second call by the same
-  --- extension replaces its grabber.
-  grab_keys: function(grabber: function(key: string, pasted?: boolean))
-  --- Give the keys back: the grabber that the calling extension took goes,
-  --- and the one it took over from comes back. Does nothing when the
-  --- calling extension holds no grabber.
+  --- extension that calls owns the grab: its unload takes it off, and the
+  --- grab below it has the keys again. A second call by the same
+  --- extension replaces its grab.
+  grab_keys: function(key: function(key: string, pasted?: boolean))
+  --- Give the keys back: the grab that the calling extension took goes,
+  --- and the grab below it has the keys again. Does nothing when the
+  --- calling extension holds no grab.
   release_keys: function()
+  --- True when a float, a hover or a grab takes the keys before the view
+  --- with the keyboard.
+  overlaid: function(): boolean
   prompt: function(): PromptState
   --- The floating view, if one is open.
   float: contracts.Float
@@ -376,6 +385,9 @@ local record M
   has_focus: boolean
   --- The event `ui.focus`: the terminal (mode 1004) or the window got the focus of the desktop, or lost it.
   desktop_focus: events.Event<DesktopFocus>
+  --- The event `ui.poked`: something started to move (the song, a note
+  --- played), so the frontends show it at their pace from now.
+  poked: events.Event<Poked>
   --- The event `view.focused`: a view got the keys (`view`, and `old` the view that had them).
   view_focused: events.Event<ViewFocused>
   --- The layout the configuration starts with (`paw.layout.start`).
@@ -418,76 +430,18 @@ M.views = registry.new("views", "views", {
   changed = function() api.ui_redraw() end,
 })
 
-local installing = false
+M.grab = grab.push
+M.grabbed = grab.top
+M.grab_keys = grab.grab_keys
+M.release_keys = grab.release_keys
 
-local type Grabber = function(key: string, pasted?: boolean)
-
-local displaced: {integer: Grabber} = {}
-
-local function grabber_key(seat: integer): string
-  return "keys@" .. seat
-end
-
-local function seat_of(key: string): integer
-  return tonumber(key:match("@(%d+)$")) as integer
-end
-
-local grabbers: registry.Registry<Grabber> = registry.new("key grabbers", "key grabbers", {
-  changed = function(key: string, grabber: Grabber, old: Grabber)
-    local seat = seat_of(key)
-    if seat ~= 0 and not seats.has(seat) then
-      displaced[seat] = nil
-      return
-    end
-    seats.within(seat, function()
-      if installing then
-        M.grabber = grabber
-      elseif M.grabber == old then
-        local prompt_back = grabber == nil and displaced[seat] ~= nil and M.prompt() ~= nil
-        M.grabber = prompt_back and displaced[seat] or grabber
-      end
-    end)
-    if grabber == nil then
-      displaced[seat] = nil
-    end
-  end,
-})
-
-events.on(events.event("seat.closing") as events.Event<events.Payload>, function()
-  local key = grabber_key(seats.current)
-  while grabbers:get(key) do
-    grabbers:remove(key)
-  end
-end)
-
---- Take every key and every pasted text until `release_keys`: `grabber(key,
---- pasted)` gets each one. The extension that calls owns the grabber of the
---- current seat, and its unload gives the keys back in each seat that it
---- took them in. A grabber that another extension held before comes back
---- then. A second call by the same extension in the same seat replaces its
---- grabber.
-function M.grab_keys(grabber: function(key: string, pasted?: boolean))
-  local key = grabber_key(seats.current)
-  if grabbers:get(key) == nil then
-    displaced[seats.current] = M.grabber
-  end
-  installing = true
-  grabbers:put(key, grabber)
-  installing = false
-end
-
---- Give the keys back that the calling extension took with `grab_keys` in
---- the current seat. The grabber that it took over from comes back. When
---- the extension took the keys from a prompt, the prompt has them again if
---- it is still open. If another extension took the keys after it, that
---- extension keeps them, and the grabber of the caller goes from under it.
---- Does nothing when the calling extension holds no grabber in this seat.
-function M.release_keys()
-  grabbers:unload_at(grabber_key(seats.current), registry.owner())
+function M.overlaid(): boolean
+  return M.float ~= nil or M.hovered ~= nil or grab.top() ~= nil
 end
 
 M.stamp_misses = {}
 M.desktop_focus = events.event("ui.focus")
+M.poked = events.event("ui.poked")
 M.view_focused = view_focused
 M.rects = {}
 rawset(M as {string:Buf}, "Buf", Buf)
@@ -507,10 +461,10 @@ M.bars = { { view = "status", size = 1 }, { view = "cmdline", size = 1 } }
 -- and windows of the instance's terminal.
 seats.keep("ui",
   function(): SeatState
-    return { focused = M.focused, float = M.float, hovered = M.hovered, grabber = M.grabber, rects = M.rects, tabs = M.tabs, tab = M.tab, pressed = M.pressed }
+    return { focused = M.focused, float = M.float, hovered = M.hovered, rects = M.rects, tabs = M.tabs, tab = M.tab, pressed = M.pressed }
   end,
   function(s: SeatState)
-    M.focused, M.float, M.hovered, M.grabber, M.rects, M.pressed = s.focused, s.float, s.hovered, s.grabber, s.rects, s.pressed
+    M.focused, M.float, M.hovered, M.rects, M.pressed = s.focused, s.float, s.hovered, s.rects, s.pressed
     M.tabs, M.tab, M.layout = s.tabs, s.tab, s.tabs[s.tab].layout
   end,
   function(s: SeatState): SeatState
@@ -2445,9 +2399,7 @@ end
 --- Keep the screen animated for some time, for example after paw plays a note.
 function M.poke(ms?: number)
   api.ui_poke(ms)
-  -- And what graphical frontends are sent.
-  if paw.scene and paw.scene.wake then paw.scene.wake() end
-  if paw.remote and paw.remote.wake then paw.remote.wake() end
+  events.emit_named(M.poked, {})
 end
 
 --- Tell the kernel what moves: the frame rate, the time a message shows,

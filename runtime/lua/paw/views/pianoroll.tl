@@ -2352,7 +2352,7 @@ view.kernel_paints = true
 --- scope, whose clips and time Lua alone knows.
 local function native_roll(): types.RollNative
   local ui = paw.ui
-  if ui.focused ~= "pianoroll" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+  if ui.focused ~= "pianoroll" or ui.overlaid() or paw.keymap.mode ~= "n" then
     return nil
   end
   local win = roll_window.window()

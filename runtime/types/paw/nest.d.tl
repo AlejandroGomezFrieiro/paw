@@ -59,7 +59,6 @@ local record M
   entered: events.Event<Crossed>
   left: events.Event<Crossed>
   changed: events.Event<Changed>
-  flush: function()
   list: function(): {types.Nest}
   get: function(id: integer): types.Nest
   define_kind: function<D>(name: string, spec: contracts.NestKind<D>): contracts.NestKind<D>

@@ -16,7 +16,8 @@
 local api = require("paw.api")
 local events = require("paw.events")
 local changes = require("paw.changes")
-local type kernel = require("paw.events.kernel")
+local kernel = require("paw.events.kernel")
+local turn_steps = require("paw.turn")
 
 --- The payload of a change event, as far as this module reads it.
 local interface Change
@@ -299,5 +300,8 @@ api.project_save = function(path?: string): string
   end
   return save(path)
 end
+
+events.on(kernel.changes, M.note)
+turn_steps.on("hooks", M.turn)
 
 return M

@@ -24,6 +24,7 @@ local draw = require("paw.draw")
 local mouse = require("paw.mouse")
 local type contracts = require("paw.contracts")
 local type UiModule = require("paw.ui")
+local type GrabModule = require("paw.grab")
 
 local type Entry = contracts.MenuEntry
 local type Item = contracts.MenuItem
@@ -47,11 +48,11 @@ local record Level
   rect: Rect
 end
 
---- The menus open, the first at the bottom, with what took the keys
---- before, and how many menus were opened.
+--- The menus open, the first at the bottom, with the grab of the keys
+--- that they hold, and how many menus were opened.
 local record Open
   levels: {Level}
-  grabber: function(key: string, pasted?: boolean)
+  grab: GrabModule.Grab
   count: integer
 end
 
@@ -59,14 +60,9 @@ local record M
   type Level = Level
 end
 
--- The menus open, the first at the bottom: `{ items, x, y, selected, rect }`,
--- with what took the keys before.
-local open: Open = {levels = {}, grabber = nil}
+local open: Open = {levels = {}}
 seats.keep(
-  "menu",
-  function(): Open return open end,
-  function(o: Open) open = o end,
-  function(): Open return {levels = {}, grabber = nil} end
+  "menu", function(): Open return open end, function(o: Open) open = o end, function(): Open return {levels = {}} end
 )
 
 local function separator(item: Entry): boolean
@@ -92,9 +88,9 @@ function M.close(keep?: integer)
   for i = #open.levels, keep + 1, -1 do
     open.levels[i] = nil
   end
-  if #open.levels == 0 and paw.ui.grabber == on_key then
-    paw.ui.grabber = open.grabber
-    open.grabber = nil
+  if #open.levels == 0 and open.grab then
+    open.grab:release()
+    open.grab = nil
   end
   api.ui_redraw()
 end
@@ -121,12 +117,11 @@ function M.open(items: {Entry}, opts?: contracts.MenuOptions)
   if #items == 0 then
     return
   end
-  if #open.levels == 0 then
-    open.grabber = paw.ui.grabber
-  end
   open.levels = {}
   open.count = (open.count or 0) + 1
-  paw.ui.grabber = on_key
+  if not open.grab then
+    open.grab = paw.ui.grab(on_key, function() open.grab = nil; M.close() end)
+  end
   push(items, opts.x or 0, opts.y or 0)
 end
 

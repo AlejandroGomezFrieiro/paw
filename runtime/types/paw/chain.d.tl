@@ -4,7 +4,6 @@ local type types = require("paw.types")
 local type lint = require("paw.chain_lint")
 local record Chain
   lint: lint
-  say: function(message: string)
   record Done
     id: integer
     message: string

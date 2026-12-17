@@ -33,6 +33,7 @@ require("paw.views.devices_key_list")
 local racks = require("paw.views.devices_racks")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local type GrabModule = require("paw.grab")
 local selection = require("paw.selection")
 local type objects = require("paw.objects")
 local type KeymapModule = require("paw.keymap")
@@ -1477,21 +1478,24 @@ operator(
 local function ask_kind(fn: function(kind: string, branches: integer))
   local digits = ""
   paw.notify("kind of split: r rack, l layer, b band, m mid/side, s left/right, k key, v velocity, x select, o outs")
-  paw.ui.grabber = function(key: string)
-    if key:match("^%d$") then
-      digits = digits .. key
-      return
-    end
-    paw.ui.grabber = nil
-    local kind = SPLIT_LETTERS[key]
-    if not kind then
-      if key ~= "<Esc>" then
-        paw.notify("`" .. key .. "` names no kind of split", "warn")
+  local held: GrabModule.Grab
+  held = paw.ui.grab(
+    function(key: string)
+      if key:match("^%d$") then
+        digits = digits .. key
+        return
       end
-      return
+      held:release()
+      local kind = SPLIT_LETTERS[key]
+      if not kind then
+        if key ~= "<Esc>" then
+          paw.notify("`" .. key .. "` names no kind of split", "warn")
+        end
+        return
+      end
+      fn(kind, math.tointeger(tonumber(digits)))
     end
-    fn(kind, math.tointeger(tonumber(digits)))
-  end
+  )
 end
 
 --- The node or split that holds `id` at once, nil at the top level.

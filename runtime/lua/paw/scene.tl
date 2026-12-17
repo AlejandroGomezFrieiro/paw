@@ -19,6 +19,8 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local turn = require("paw.turn")
+local events = require("paw.events")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type CanvasModule = require("paw.canvas")
@@ -554,5 +556,8 @@ function M.watchers(): {M.WatcherInfo}
   table.sort(out, function(a: M.WatcherInfo, b: M.WatcherInfo): boolean return a.client < b.client end)
   return out
 end
+
+turn.on("scenes", M.turn)
+events.on(require("paw.ui").poked, function() M.wake() end)
 
 return M

@@ -26,6 +26,7 @@ local options = require("paw.options")
 local type types = require("paw.types")
 local layout = require("paw.layout")
 local surface = require("paw.surface")
+local turn = require("paw.turn")
 
 local opt = options.opt
 
@@ -57,7 +58,7 @@ end
 --- operators, the edits and visual mode to Lua.
 local function plain_arrange(): boolean
   local ui = paw.ui
-  if ui.focused ~= "arrange" or ui.float or ui.hovered or ui.grabber then
+  if ui.focused ~= "arrange" or ui.overlaid() then
     return false
   end
   return not (paw.cursor.lens and paw.cursor.lens())
@@ -69,7 +70,7 @@ end
 local function surface_window(): integer
   local ui = paw.ui
   local name = ui.focused
-  if not name or ui.float or ui.hovered or ui.grabber or not surface.shows(name) then
+  if not name or ui.overlaid() or not surface.shows(name) then
     return nil
   end
   local win = layout.current()
@@ -140,5 +141,7 @@ end
 function M.turn()
   api.keymap_native(keymap.kernel_may_take() and M.shape() or nil)
 end
+
+turn.on("kernel keys", M.turn)
 
 return M

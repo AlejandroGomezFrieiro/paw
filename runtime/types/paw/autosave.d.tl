@@ -43,7 +43,6 @@ local record M
   discard: boolean
   alive: function(pid: integer, started?: integer): boolean
   wait: function()
-  flush: function()
   file: function(): string
   copy: function(force?: boolean): string
   left_behind: function(): {Choice}

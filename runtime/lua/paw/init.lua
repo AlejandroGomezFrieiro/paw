@@ -26,8 +26,6 @@ paw.messages = messages
 paw.cmdline = require("paw.cmdline")
 
 local events = require("paw.events")
-local kernel_events = require("paw.events.kernel")
-local changes = require("paw.changes")
 paw.on, paw.once, paw.off, paw.emit = events.on, events.once, events.off, events.emit
 paw.events = events
 -- The descriptors of the kernel's events declare their names.
@@ -52,12 +50,10 @@ paw.after_turn = timers.after_turn
 -- Long work in slices between keys (paw/slices.tl): `paw.slices(name, step)`.
 paw.slices = require("paw.slices")
 -- The garbage collector runs at all times (paw/collector.tl).
-local collector = require("paw.collector")
---- What the kernel can do with the next keys (paw/keymap/native.tl), once the runtime has started.
-local keys_native
--- What paw works out from the project (paw/derived.tl): `settle` gives it
--- the events of the kernel before it sends them.
-local derived = require("paw.derived")
+require("paw.collector")
+-- The end of a turn, its steps and the change events (paw/turn.tl).
+local turn = require("paw.turn")
+paw.flush = turn.flush
 
 -- The command registry (paw/command.tl): `paw.command(name, fn, opts)`
 -- defines a command, and `paw.command.alias(alias, target)` gives it
@@ -218,20 +214,6 @@ paw.state = setmetatable({}, {
   __newindex = function(_, key, value) api.state_set(key, value) end,
 })
 
---- Say what the kernel warns of: a few at most, and how many more there
---- are (in the log), when one edit warns of thousands of things.
-local function warn()
-  local list = api.warnings()
-  for i, warning in ipairs(list) do
-    if i <= 5 then
-      paw.notify(warning, "warn")
-    else
-      api.log(warning, "warn")
-    end
-  end
-  if #list > 5 then paw.notify(string.format("and %d more warnings, in the log", #list - 5), "warn") end
-end
-
 -- Entry points the kernel calls. Not part of the scripting interface. Each
 -- has one row in the table of the kernel (`paw.api.kernel_entries`): the
 -- kernel decides by its kind whether the call may start while the Lua heap
@@ -323,12 +305,8 @@ function K.startup()
   require("paw.ruler_builtin")
   -- The chain of a part's devices: splits, branches, linked racks (paw/chain.tl).
   paw.chain = require("paw.chain")
-  -- paw.chain is below the screen (tools/lint/layers.txt): it shows its messages here.
-  paw.chain.say = paw.notify
   -- Subprojects: parts with a timeline of their own (paw/nest.tl).
   paw.nest = require("paw.nest")
-  -- paw.nest is below this module (tools/lint/layers.txt): it gets paw.flush here.
-  paw.nest.flush = paw.flush
   paw.pick.sources:put("nests", paw.nest.source)
   -- The keys and commands of the marks: they enter subprojects (paw/marks/keys.tl).
   require("paw.marks.keys")
@@ -362,7 +340,6 @@ function K.startup()
   -- What graphical frontends are sent of the views they show (paw/scene.tl).
   paw.scene = require("paw.scene")
   paw.autosave = require("paw.autosave")
-  paw.autosave.flush = paw.flush
   paw.loading = require("paw.loading")
   paw.undofile = require("paw.undofile")
   paw.reconnect = require("paw.reconnect")
@@ -375,7 +352,7 @@ function K.startup()
   -- Searching the project: queries over its tree, and its text.
   paw.query = require("paw.query")
   paw.grep = require("paw.grep")
-  keys_native = require("paw.keymap.native")
+  require("paw.keymap.native")
   paw.action = require("paw.action")
   require("paw.structure")
   -- The manual inside the program (`:help`).
@@ -416,7 +393,7 @@ function K.startup()
     end
     paw.snippet.load_dir(env.config_dir .. "/snippets", "config")
   end
-  warn()
+  messages.say_warnings()
   -- An extension that loads from now on says why in `:extensions`.
   paw.ext.started = true
   -- All modules, extensions and the configuration declared their events
@@ -454,35 +431,23 @@ local function leave_seat()
 end
 paw.seats.on_leave(leave_seat)
 
---- Give `<Esc>` to each grabber that is not the command line's, while
---- that ends it, then drop one that stays.
-local function end_grabbers()
-  for _ = 1, 8 do
-    local grabber = paw.ui.grabber
-    if not grabber or cmdline().grabbing() then return end
-    grabber("<Esc>")
-    if paw.ui.grabber == grabber then break end
-  end
-  if paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
-end
-
 --- A key in the reserve of a full heap: `:` opens the command line also
---- over another grabber (a menu, `:step.learn`), which gets `<Esc>` first,
---- so that its owner ends it.
+--- over another grab (a menu, `:step.learn`): each grab over the prompt
+--- of the command line, or each grab when no prompt is open, ends.
 local function typed_in_reserve(key)
-  if key == ":" and paw.limit.full() then end_grabbers() end
+  if key == ":" and paw.limit.full() then require("paw.grab").cancel_over(cmdline().grab()) end
   paw.keymap.dispatch(key)
 end
 
 --- A key of the user, with `dispatch` for it.
 local function typed(key, dispatch)
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  paw.emit(turn.input, {})
   paw.keymap.screen_kept = false
   paw.keymap.screen_moved = false
   if paw.hooks.key(key) then
     -- The keys of a finished command (`dd`, `3>ic`) label the undo step it makes.
     -- Keys typed into a prompt are text, not commands.
-    local keys = not paw.ui.grabber and paw.keymap.pending() .. key
+    local keys = not paw.ui.grabbed() and paw.keymap.pending() .. key
     -- A key acts in the window with the keyboard, with its state.
     paw.layout.settle()
     paw.try(paw.limit.named, "the key " .. key, dispatch, key)
@@ -535,7 +500,8 @@ function K.replay(keys)
 end
 
 function K.paste(text)
-  if paw.ui.grabber then paw.ui.grabber(text, true) end
+  local grab = paw.ui.grabbed()
+  if grab then grab.key(text, true) end
 end
 
 --- A paste into the command line runs while the Lua heap is full, as its
@@ -546,7 +512,7 @@ function K.cmdline_paste(text)
 end
 
 function K.mouse(event)
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  paw.emit(turn.input, {})
   paw.ui.mouse(event)
 end
 
@@ -557,7 +523,7 @@ function K.animate(name, win, w, h, t) return paw.surface.frame(name, win, w, h,
 --- A press on a box of a surface that the kernel took, or a move of a
 --- drag after it.
 function K.box_press(win, id, event)
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  paw.emit(turn.input, {})
   paw.ui.box_pressed(win, id, event)
 end
 
@@ -569,94 +535,9 @@ end
 
 function K.resize(width, height) paw.emit("ui.resized", { width = width, height = height }) end
 
---- Deliver the change events of the edits pushed to the engine until now.
---- @type function()
-local function deliver_rounds()
-  -- Handlers may edit the project and cause more events, so go round until
-  -- it is quiet, with a limit in case two handlers keep triggering each other.
-  -- The kernel pushed the edits of the turn before the first round; the
-  -- edits of the handlers are pushed before each round after it.
-  for round = 1, 64 do
-    if round > 1 then api.flush() end
-    local list = api.events_take()
-    local count = changes.count(list)
-    if count == 0 then return end
-    derived.taken(list)
-    paw.hooks.note(list)
-    events.emit_named(kernel_events.changes, list)
-    for i = 1, count do
-      local name = list.name[i]
-      if name == "changed" then
-        warn()
-        api.ui_redraw()
-      elseif name == "transport.record" or name == "transport.recorded" or name == "transport.lost" then
-        -- What starting a take has to say (a punch range already passed),
-        -- what making its clips had to say (a writer failed), and an input
-        -- that loses sound while it records (the disk falls behind).
-        warn()
-      end
-      if events.heard(name) then paw.emit(name, changes.payload(list, i)) end
-    end
-  end
-  paw.notify("event handlers keep triggering each other; stopped delivering events for this turn", "error")
-end
-
---- `deliver_rounds`, marked as one delivery for the kernel: what the
---- handlers change as a project opens is part of the opening.
-local function deliver() api.events_deliver(deliver_rounds) end
-
---- Push the edits made until now to the engine, and send their change
---- events. The kernel does this at the end of each turn. Call `paw.flush()`
---- to make handlers run sooner.
-function paw.flush()
-  api.flush()
-  deliver()
-end
-
---- The steps of the end of a turn, each with its name for the time limit.
---- Hooks come before the scenes: `edit.before` may take the turn back, and
---- the scenes sent after it must show what stayed. A step that fails does
---- not stop the steps after it.
-local turn_steps = {
-  { "the commands of the kernel", function() paw.keymap.take_done() end },
-  { "an event handler", deliver },
-  { "the end of a turn", function() paw.hooks.turn() end },
-  { "a function of paw.after_turn", function() timers.run_after_turn(paw.flush) end },
-  {
-    "sending scenes",
-    function()
-      if paw.scene then paw.scene.turn() end
-    end,
-  },
-  {
-    "sending the state",
-    function()
-      if paw.remote and paw.remote.turn then paw.remote.turn() end
-    end,
-  },
-  {
-    "the keys for the kernel",
-    function()
-      if keys_native then keys_native.turn() end
-    end,
-  },
-  { "the collector", function() collector.turn() end },
-  {
-    "the reader of the keys",
-    function()
-      api.keys_reader_set(paw.keymap.reader(cmdline().reader()))
-      api.keys_to_cmdline(cmdline().grabbing())
-    end,
-  },
-}
-
 --- The kernel's own call at the end of a turn, after it pushed the edits to
 --- the engine (docs/reference/the-order-of-a-turn.md).
-function K.close_turn()
-  for _, step in ipairs(turn_steps) do
-    paw.try(paw.limit.named, step[1], step[2])
-  end
-end
+function K.close_turn() turn.close() end
 
 --- The kernel read a key of a picker that hears the item under its
 --- selection, and the selection went to another item.
@@ -691,7 +572,7 @@ function K.surface(name, window, width, height) return paw.surface.make(name, wi
 --- offers a connection (`client` is its number), or any `paw.api` function.
 --- Each has the time limit a key has: the window's gestures come this way.
 local function rpc(method, params, client)
-  local offered = paw.remote and paw.remote.methods[method]
+  local offered = paw.remote.methods[method]
   if offered then
     return offered(client or 0, unpack(params))
   elseif method == "eval" then
@@ -724,7 +605,7 @@ end
 --- limit. Its error goes to the connection.
 local function request(method, params, client)
   if type(params) ~= "table" then params = { params } end
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  paw.emit(turn.input, {})
   return paw.limit.named("the request `" .. tostring(method) .. "`", rpc, method, params, client)
 end
 
@@ -732,8 +613,8 @@ function K.rpc(method, params, client) return request(method, params, client) en
 
 --- A connection on the control socket closed.
 function K.rpc_closed(client)
-  if paw.remote then paw.remote.closed(client) end
-  if paw.scene then paw.scene.closed(client) end
+  paw.remote.closed(client)
+  paw.scene.closed(client)
   paw.seats.close(client)
 end
 

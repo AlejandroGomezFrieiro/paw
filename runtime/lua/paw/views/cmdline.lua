@@ -4,7 +4,7 @@
 local api = paw.api
 local M = {}
 
-local active -- { prompt, on_submit, complete, fill, preview, history, history_name, open, popup, on_key, anchor, ghost, ... }
+local active -- { prompt, on_submit, complete, fill, preview, history, history_name, open, popup, on_key, anchor, ghost, grab, ... }
 -- A prompt open in one seat is that seat's; the history is everyone's.
 -- The kernel keeps the text, the cursor, the completions and the note of
 -- the prompt of each seat (crates/paw-core/src/cmdline.rs).
@@ -29,7 +29,7 @@ local function finish(submit)
   preview(nil)
   active = nil
   api.cmdline_close()
-  paw.ui.grabber = nil
+  if state.grab then state.grab:release() end
   paw.keymap.set_mode(state.back or "n")
   api.ui_redraw()
   if submit and state.on_submit then
@@ -156,9 +156,6 @@ local function on_key(key, pasted)
   redraw()
 end
 
---- The grabber of the prompt that is open, or was open last.
-local own
-
 --- Start a prompt. `opts`: `prompt`, `text` (initial), `complete(text)` which
 --- returns what the text could become, and `history` (a name; prompts with
 --- the same name share their history), `label` (what the undo step the
@@ -187,6 +184,7 @@ function M.open(opts, on_submit)
   opts = opts or {}
   local name = opts.history or opts.prompt or ""
   local held = paw.keymap.inserting()
+  if active and active.grab then active.grab:release() end
   active = {
     prompt = opts.prompt or "",
     on_submit = on_submit,
@@ -221,8 +219,7 @@ function M.open(opts, on_submit)
   }
   api.cmdline_open(active.open)
   if start ~= "" then preview(start) end
-  own = on_key
-  paw.ui.grabber = on_key
+  active.grab = paw.ui.grab(on_key, function() finish(false) end)
   paw.keymap.set_mode("c")
   api.ui_redraw()
 end
@@ -231,20 +228,24 @@ end
 --- prompt shows until a key is typed, and `on_key(key)` gets it (`<Esc>`
 --- too). It may ask again. Asked from insert mode, it keeps the insert.
 function M.ask_key(prompt, on_key)
-  active = { prompt = prompt, history = {}, single = true }
+  if active and active.grab then active.grab:release() end
+  local asked = { prompt = prompt, history = {}, single = true }
+  active = asked
   api.cmdline_open({ prompt = prompt })
   local back = paw.keymap.inserting() and "i" or "n"
-  own = function(key)
-    if active and active.single then
+  local function close()
+    asked.grab:release()
+    if active == asked then
       active = nil
       api.cmdline_close()
-      paw.ui.grabber = nil
       paw.keymap.set_mode(back)
     end
+  end
+  asked.grab = paw.ui.grab(function(key)
+    close()
     on_key(key)
     api.ui_redraw()
-  end
-  paw.ui.grabber = own
+  end, close)
   paw.keymap.set_mode("c")
   api.ui_redraw()
 end
@@ -583,8 +584,11 @@ local function describe_rest(prompt)
 end
 
 --- Whether the keys go to a prompt of the command line, and not to
---- another grabber (a menu, `:step.learn`).
-function M.grabbing() return own ~= nil and paw.ui.grabber == own end
+--- another grab (a menu, `:step.learn`).
+function M.grabbing() return active ~= nil and active.grab ~= nil and paw.ui.grabbed() == active.grab end
+
+--- The grab of the prompt that is open, or nil.
+function M.grab() return active and active.grab end
 
 --- The reader of the keys while a prompt of the command line has them
 --- and the kernel can read them (crates/paw-core/src/cmdline.rs), or nil.
@@ -622,5 +626,10 @@ paw.ui.view("cmdline", {
     if message then buf:text(0, 0, message.text:match("^[^\n]*"), message.level == "error" and "Error" or "Info") end
   end,
 })
+
+require("paw.turn").on("key reader", function()
+  api.keys_reader_set(paw.keymap.reader(M.reader()))
+  api.keys_to_cmdline(M.grabbing())
+end)
 
 return M

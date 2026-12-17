@@ -18,6 +18,7 @@ local api = require("paw.api")
 local commands = require("paw.commands")
 local events = require("paw.events")
 local seats = require("paw.seats")
+local turn = require("paw.turn")
 local type types = require("paw.types")
 
 --- A value that a connection sends or is sent, which this module passes on.
@@ -414,5 +415,9 @@ commands.define(
   end,
   {desc = "Leave a terminal that was attached with `paw attach`; the program runs on"}
 )
+
+turn.on("state", M.turn)
+events.on(require("paw.ui").poked, function() M.wake() end)
+events.on(turn.input, function() M.touch() end)
 
 return M

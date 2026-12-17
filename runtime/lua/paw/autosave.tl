@@ -20,6 +20,7 @@
 ---   paw.opt.autosave = 60     -- seconds from a change to its copy; 0 turns them off
 ---   :recover                  -- list what was left behind, and open one
 local api = require("paw.api")
+local turn = require("paw.turn")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local messages = require("paw.messages")
@@ -112,10 +113,6 @@ local record M
   alive: function(pid: integer, started?: integer): boolean
   --- Wait until the copies that the kernel writes are on the disk.
   wait: function()
-  --- Send the events of the changes until now to their handlers:
-  --- `paw.flush`, which paw/init.lua sets from a higher layer. Nil before
-  --- the start.
-  flush: function()
 end
 
 local env = api.env()
@@ -286,7 +283,7 @@ function M.recover(file: string, opts?: RecoverOptions)
   if not ok then
     error(failed, 0)
   end
-  M.flush()
+  turn.flush()
   copied = nil
   M.offered = nil
   source = not opts.as_path and ended(note) and opened or nil

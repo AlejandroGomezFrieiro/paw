@@ -38,6 +38,7 @@ local seats = require("paw.seats")
 local music = require("paw.music")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local type GrabModule = require("paw.grab")
 
 --- What step input listens to: the port (nil for every port) and the
 --- channel (nil for every channel) of the MIDI input of `part`.
@@ -670,6 +671,17 @@ local function control(e: types.MidiEvent, t: contracts.StepTarget): boolean
   return true
 end
 
+--- The grab of the keys while `:step.learn` waits: the keys of the
+--- computer wait too.
+local learn_grab: GrabModule.Grab
+
+local function end_learn_grab()
+  if learn_grab then
+    learn_grab:release()
+    learn_grab = nil
+  end
+end
+
 -- The wait of `:step.learn`: the next key, pad or pedal pressed is bound,
 -- by its port, channel and note or cc. True when it took the event.
 local function learned(e: types.MidiEvent): boolean
@@ -687,9 +699,7 @@ local function learned(e: types.MidiEvent): boolean
     source.note = e.pitch
   end
   M.learning = nil
-  if paw.ui.grabber then
-    paw.ui.grabber = nil
-  end
+  end_learn_grab()
   local ok, err = pcall(add, source, action, true) as (boolean, string)
   if not ok then
     paw.notify("step.learn: " .. tostring(err), "error")
@@ -811,7 +821,7 @@ function M.learn_cancel()
     return
   end
   M.learning = nil
-  paw.ui.grabber = nil
+  end_learn_grab()
   paw.notify("step.learn: stopped")
   api.ui_redraw()
 end
@@ -831,7 +841,8 @@ function M.learn(action: string)
     return paw.notify("step.learn: no action " .. tostring(action) .. " (<Tab> lists them)", "error")
   end
   M.learning = action
-  paw.ui.grabber = waiting
+  end_learn_grab()
+  learn_grab = paw.ui.grab(waiting, M.learn_cancel)
   paw.notify("step.learn: press a key, pad or pedal of the controller for " .. action .. " (<Esc> stops)")
   api.ui_redraw()
 end

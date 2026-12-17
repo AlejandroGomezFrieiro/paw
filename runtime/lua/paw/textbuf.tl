@@ -33,6 +33,7 @@ local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
+local type GrabModule = require("paw.grab")
 
 local type Data = util.Data
 local type Buf = contracts.Buf
@@ -158,6 +159,9 @@ local record Insert
   win: integer
   buf: integer
   block: Block
+  --- The grab of the keys that insert mode holds, nil while `<C-o>` runs
+  --- one normal command.
+  grab: GrabModule.Grab
 end
 
 --- The cells of a line (`M.cells`).
@@ -942,7 +946,7 @@ local here = M.here
 --- can take its keys: in normal mode, with no float, hover or grab.
 native.text = function(): integer, integer
   local u = ui()
-  if keymap.mode ~= "n" or u.focused ~= "textbuf" or u.float or u.hovered or u.grabber then
+  if keymap.mode ~= "n" or u.focused ~= "textbuf" or u.overlaid() then
     return nil
   end
   local win, buf = here()
@@ -1089,8 +1093,8 @@ end
 local function insert_finish()
   local done = ins
   ins = nil
-  if ui().grabber == insert_key then
-    ui().grabber = nil
+  if done and done.grab then
+    done.grab:release()
   end
   if not done then
     return
@@ -1112,8 +1116,10 @@ insert_key = function(key: string, pasted?: boolean)
   local win = ins and win_by_id(ins.win)
   local buf = ins and layout.buffers[ins.buf] as TextBuffer
   if not (win and buf) then
+    if ins and ins.grab then
+      ins.grab:release()
+    end
     ins = nil
-    ui().grabber = nil
     return
   end
   if pasted then
@@ -1124,11 +1130,12 @@ insert_key = function(key: string, pasted?: boolean)
     return insert_finish()
   end
   if key == "<C-o>" then
-    ui().grabber = nil
+    ins.grab:release()
+    ins.grab = nil
     keymap.insert_once(
       function(resumed: boolean)
         if resumed and ins then
-          ui().grabber = insert_key
+          ins.grab = ui().grab(insert_key, insert_finish)
         end
       end
     )
@@ -1141,7 +1148,7 @@ end
 --- Hand the keyboard to insert mode in a window, its change begun.
 local function begin_insert(win: Window, buf: TextBuffer, block?: Block)
   ins = {win = win.id, buf = buf.id, block = block}
-  ui().grabber = insert_key
+  ins.grab = ui().grab(insert_key, insert_finish)
   keymap.set_mode("i")
   api.ui_redraw()
 end
