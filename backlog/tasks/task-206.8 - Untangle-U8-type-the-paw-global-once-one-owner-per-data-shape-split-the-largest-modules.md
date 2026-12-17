@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T22:42:00Z'
+updated_date: '2026-12-17T00:17:00Z'
 labels:
   - agent:builder
   - untangle
@@ -51,3 +51,9 @@ Part U8 of the untangle run (wave 2). The decision log and the area lists are in
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: F1 done (107 private Paw records to 0, with a strict-check guard); F7 partly (one schema copy: runtime/types/paw/types/schema.d.tl; the 145 records go to 206.15); F12 partly (paw.time out of objects.tl; layout, ui, scope splits go to U9). Three type errors fixed. Full suite 235/235. Skill edits for the owner: teal SKILL.md, four edits in part 1 of the report (the head of a runtime module uses the typed global paw). Groma types-schema: rescan.
+<!-- SECTION:NOTES:END -->
