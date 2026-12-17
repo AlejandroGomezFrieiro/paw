@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-17T00:17:00Z'
 labels:
   - agent:builder
   - untangle
@@ -44,3 +44,9 @@ Part U9 of the untangle run (wave 2). The decision log and the area lists are in
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From U8 (206.8): after F8 and F3, also split layout.tl, ui.tl and scope.tl (area-runtime.md F12): their sections read each other's internals. Scope, Fold, Window and LayoutBuffer stay in contracts.tl until lower layers stop naming them.
+<!-- SECTION:NOTES:END -->
