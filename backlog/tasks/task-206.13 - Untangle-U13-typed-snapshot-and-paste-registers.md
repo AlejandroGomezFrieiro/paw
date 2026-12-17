@@ -4,7 +4,7 @@ title: 'Untangle U13: typed snapshot and paste registers'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T23:56:00Z'
-updated_date: '2026-12-17T01:30:00Z'
+updated_date: '2026-12-17T02:50:00Z'
 labels:
   - agent:builder
   - untangle
@@ -42,3 +42,9 @@ Item 1 of U12, deferred because it needs runtime/lua/paw/objects.tl (Part:snapsh
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: snapshots and paste registers have one typed form (snapshot.rs, register.rs); a new Part setting is one field of PartSettings, guarded by two tests. A copied block keeps its subproject (it lost it before). ADR 0205 accepted. Full suite 235/235.
+<!-- SECTION:NOTES:END -->
