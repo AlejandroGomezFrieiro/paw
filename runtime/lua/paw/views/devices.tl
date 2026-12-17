@@ -30,11 +30,6 @@ local type Node = layout.Node
 local type Branch = layout.Branch
 local type Laid = layout.Laid
 
---- The part of `paw.params` (paw/params.lua, still Lua) that the view reads.
-local record Params
-  format: function(p: types.ParamInfo, value: number): string
-end
-
 --- The parts of `paw.routes` (paw/routes.lua, still Lua) that the view reads.
 local record Routes
   sidechain_text: function(d: types.Device): string
@@ -327,7 +322,7 @@ end
 
 --- The text of a value of a parameter, as the panels write it.
 local function value_text(p: types.ParamInfo, value: number): string
-  return (paw.params as Params).format(p, value)
+  return paw.params.format(p, value)
 end
 
 --- The second row of a device's card: its preset, else its first own

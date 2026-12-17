@@ -304,7 +304,7 @@ local function under_cursor(full?: boolean): Description
   if t.chain_origin then
     lines[#lines + 1] = "  devices copied from " .. t.chain_origin
   end
-  local kind = paw.part_kinds.describe(part.id) as string
+  local kind = paw.part_kinds.describe(part.id)
   if kind then
     lines[#lines + 1] = "  kind    " .. kind
   end

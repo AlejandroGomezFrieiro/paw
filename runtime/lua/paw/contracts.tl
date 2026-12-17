@@ -2496,7 +2496,7 @@ local record contracts
     strip: boolean
     singer: SingerKind
     create: function(part: PartHandle, args: PartKindArgs)
-    editor: function(clip: integer): boolean
+    editor: function(clip: objects.Clip): boolean
     describe: function(part: integer): string
     is: function(part: integer): boolean
   end

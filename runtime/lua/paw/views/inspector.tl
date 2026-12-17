@@ -25,12 +25,6 @@ local pictures = (require as function(name: string): {string: Picture})("paw.vie
 local type Place = devices.Place
 local type Buf = contracts.Buf
 
---- The part of `paw.params` (paw/params.lua, still Lua) that the view reads.
-local record Params
-  fraction: function(p: types.ParamInfo, value: number): number
-  step: function(p: types.ParamInfo, value: number, steps: number): number
-end
-
 --- The part of `paw.routes` (paw/routes.lua, still Lua) that the view reads.
 local record Routes
   sidechain_text: function(d: types.Device): string
@@ -489,7 +483,7 @@ local function shown_value(p: types.ParamInfo, value: number, lane: integer): nu
     end
   end
   local range = p.max - p.min
-  return range ~= 0 and (paw.params as Params).fraction(p, value) or 0, paw.params.format(p, value)
+  return range ~= 0 and paw.params.fraction(p, value) or 0, paw.params.format(p, value)
 end
 
 --- What the live values carry for the parameters drawn bound (paw/scene.tl):
@@ -1232,7 +1226,7 @@ function view:adjust(steps: number)
   -- The value now, not the row's: the rows are kept until the screen is
   -- drawn again, and keys typed faster than that (a macro, `.`) each count.
   local p = row.param
-  local params = paw.params as Params
+  local params = paw.params
   local carried = view.members ~= nil
   local targets, gone = view.targets(row)
   local changed = 0

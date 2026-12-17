@@ -102,7 +102,7 @@ paw.takes>paw.keymap 1 a lower layer reads a higher one, to remove through an ev
 paw.takes>paw.pick 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.takes>paw.selection 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.textbuf>paw 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.part_kinds>paw.frontend 2 a lower layer reads a higher one, to remove through an event or a callback
+paw.part_kinds>paw.frontend.core 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.partcolumn>paw.ext 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.ui>paw.keybar 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.ui>paw.keymap 1 a lower layer reads a higher one, to remove through an event or a callback

@@ -65,6 +65,8 @@ local record MenuEntry
   command: string
   run: function(target: integer, beat: number)
   only: string
+  --- The kind of part that the entry makes (paw/part_kinds.tl).
+  part_kind: string
 end
 
 --- The entries of the menus as the state gives them.

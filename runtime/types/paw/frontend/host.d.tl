@@ -103,20 +103,6 @@ local record Routes
   sidechain_sources: function(device: integer): {Source}
   set_sidechain: function(device: integer, part: integer, pre?: boolean)
 end
-local record Stretch
-  badge: function(clip: types.Clip): string
-  repeats: function(clip: types.Clip): {number}
-  file_seconds: function(clip: types.Clip, beats: number, at?: number): number
-  sounding: function(clip: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-  lead: function(clip: types.Clip): number
-  move_content: function(id: integer, by: number)
-  to: function(id: integer, length: number)
-  fit: function(id: integer, from: number, to: number)
-  reset: function(id: integer)
-  warp_add: function(id: integer, beat: number)
-  warp_move: function(id: integer, index: integer, beat: number)
-  warp_remove: function(id: integer, index: integer)
-end
 local record Controls
   select: function(clip: integer, place: integer, mode: string)
   select_box: function(
@@ -155,9 +141,6 @@ local record Files
   here: function(): string
   project_path: function(name: string): string
 end
-local record PartKinds
-  describe: function(part: integer): string
-end
 local record ImportOptions
   part: integer
   start: number
@@ -166,10 +149,8 @@ local record LuaParts
   audio: Audio
   fx: Fx
   routes: Routes
-  stretch: Stretch
   controls: Controls
   files: Files
-  part_kinds: PartKinds
   is_audio_file: function(path: string): boolean
   import_audio: function(path: string, opts: ImportOptions): objects.Clip
 end

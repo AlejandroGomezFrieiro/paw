@@ -52,6 +52,7 @@ local record MenuEntry
   command: string
   run: function(target: integer, beat: number)
   only: string
+  part_kind: string
 end
 local record MenuLabel
   label: string

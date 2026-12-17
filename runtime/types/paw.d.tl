@@ -83,6 +83,8 @@ local type NotesModule = require("paw.notes")
 local type ObjectsModule = require("paw.objects")
 local type OptionModule = require("paw.options")
 local type PanesModule = require("paw.panes")
+local type ParamsModule = require("paw.params")
+local type PartKindsModule = require("paw.part_kinds")
 local type PartcolumnModule = require("paw.partcolumn")
 local type PickModule = require("paw.pick")
 local type PlotModule = require("paw.plot")
@@ -112,6 +114,7 @@ local type SnippetModule = require("paw.snippet")
 local type StatuslineModule = require("paw.statusline")
 local type StepModule = require("paw.step")
 local type StoreModule = require("paw.store")
+local type StretchModule = require("paw.stretch")
 local type SurfaceModule = require("paw.surface")
 local type TakesModule = require("paw.takes")
 local type TemplatesModule = require("paw.templates")
@@ -246,9 +249,9 @@ global record paw
    opt: OptionModule.Opt
    option: OptionModule
    panes: PanesModule
-   params: Partial.Params
+   params: ParamsModule
    part: function(which: number | string): ObjectsModule.Part
-   part_kinds: Partial.PartKinds
+   part_kinds: PartKindsModule
    partcolumn: PartcolumnModule
    parts: function(): {ObjectsModule.Part}
    pick: PickModule
@@ -287,7 +290,7 @@ global record paw
    statusline: StatuslineModule
    step: StepModule
    store: StoreModule
-   stretch: Partial.Stretch
+   stretch: StretchModule
    surface: SurfaceModule
    tab: LayoutModule.Tabs
    takes: TakesModule

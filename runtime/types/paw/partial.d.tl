@@ -44,18 +44,6 @@ local record partial
       register: function(name: string, fn: contracts.HealthCheck, opts?: contracts.HealthOptions)
       metamethod __index: function(Health, string): Untyped
    end
-   record Params
-      format: function(p: types.ParamInfo, value: number): string
-      fraction: function(p: types.ParamInfo, value: number): number
-      from_fraction: function(p: types.ParamInfo, fraction: number): number
-      metamethod __index: function(Params, string): Untyped
-   end
-   record PartKinds
-      clip_kind: function(part: integer): string
-      of: function(which: integer): string
-      spec: function(which: integer): contracts.PartKind
-      metamethod __index: function(PartKinds, string): Untyped
-   end
    record Routes
       peers: function(part: integer): {integer}
       reached: function(from: integer): {integer: boolean}
@@ -65,13 +53,6 @@ local record partial
       sidechain_text: function(d: types.Device): string
       spread: function(device: integer)
       metamethod __index: function(Routes, string): Untyped
-   end
-   record Stretch
-      file_at: function(c: types.Clip, by: number): number
-      file_seconds: function(c: types.Clip, beats: number, at?: number): number
-      moved: function(c: types.Clip, by: number): types.ClipMoved
-      sounding: function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-      metamethod __index: function(Stretch, string): Untyped
    end
    --- The global `paw`, as far as the modules in Lua type it.
    interface Paw
@@ -90,10 +71,7 @@ local record partial
       health: Health
       notify: function(text: string, level?: string)
       off: function(id: integer)
-      params: Params
-      part_kinds: PartKinds
       routes: Routes
-      stretch: Stretch
       wait: function(ms: number)
    end
 end

@@ -388,8 +388,8 @@ local function wanted(part: integer): string, string
   if songmaster.is(part) then
     return "master", "master"
   end
-  local kind = paw.part_kinds.of(part) as string
-  local spec = kind and paw.part_kinds.spec(part) as contracts.PartKind
+  local kind = paw.part_kinds.of(part)
+  local spec = kind and paw.part_kinds.spec(part)
   return spec and spec.head or nil, kind
 end
 

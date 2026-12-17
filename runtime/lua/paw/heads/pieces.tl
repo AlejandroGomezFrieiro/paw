@@ -156,7 +156,7 @@ end
 
 --- The kind of a part as defined, or nil.
 local function kind_of(ctx: Ctx): contracts.PartKind
-  return not ctx.part.master and paw.part_kinds.spec(ctx.part.id) as contracts.PartKind or nil
+  return not ctx.part.master and paw.part_kinds.spec(ctx.part.id) or nil
 end
 
 --- The name of a part's kind that no loaded extension defines, or nil.

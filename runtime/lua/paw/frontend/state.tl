@@ -462,7 +462,7 @@ function M.take_rows(clip: types.Clip): {TakeRow}
     return nil
   end
   local out: {TakeRow} = {}
-  local seconds = clip.kind == "audio" and lua.stretch.file_seconds(clip, clip.length) or 0
+  local seconds = clip.kind == "audio" and paw.stretch.file_seconds(clip, clip.length) or 0
   for i, entry in ipairs(takes.list) do
     local key: string
     if clip.kind == "audio" then
@@ -519,7 +519,7 @@ function M.take_preview(id: integer, take: integer, points?: number): {number}
   end
   local c = paw.takes.content(clip, take)
   local i = 0
-  for _, n in ipairs(lua.stretch.sounding(clip, c.notes, M.preview_notes)) do
+  for _, n in ipairs(paw.stretch.sounding(clip, c.notes, M.preview_notes)) do
     if i >= M.preview_notes then
       break
     end
@@ -581,7 +581,7 @@ function M.preview(id: integer): {number}
   local length = c.length
   -- A looped clip shows its notes over and over, as they sound.
   if ok then
-    notes = lua.stretch.sounding(c, notes, M.preview_notes)
+    notes = paw.stretch.sounding(c, notes, M.preview_notes)
   end
   local i = 0
   for _, n in ipairs(ok and notes or {}) do
@@ -806,7 +806,7 @@ local function state_of(known: integer): State
       color = paw.draw.part_colour(part),
       chain = table.concat(chain, " › "),
       -- Its kind, in a few words ("Vocal part · Kitane"), or nil.
-      kind = not part.master and lua.part_kinds.describe(id) or nil,
+      kind = not part.master and paw.part_kinds.describe(id) or nil,
       output = to and to.name or nil,
       -- Its sends, for the mixer's strip: `{ name, level }` in dB each.
       sends = M.send_list(part),
@@ -855,8 +855,8 @@ local function state_of(known: integer): State
     local take_lanes = row.take_rows > 0
     for _, clip in ipairs(api.clip_list(id)) do
       -- Stretched, shifted, looped, or being stretched: in a few characters.
-      local mark = lua.stretch.badge(clip)
-      local notches = lua.stretch.repeats(clip)
+      local mark = paw.stretch.badge(clip)
+      local notches = paw.stretch.repeats(clip)
       -- Its warp markers, in beats from its start.
       local warps: {number} = {}
       for j, m in ipairs(clip.warp or {}) do
