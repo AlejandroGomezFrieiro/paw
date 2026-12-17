@@ -2343,7 +2343,9 @@ end
 --- stays in the stretch of the clips edited, which one step past the last
 --- note ends, so that a selection can reach it. With `sound`, a new pitch
 --- sounds. False when the kernel cannot move it: no clip is open, or the
---- move goes over lines of a grid of seconds or frames.
+--- move goes over lines of a grid of seconds or frames. In normal mode the
+--- move asks for the frame of the move alone (`view:moved`), as a key of
+--- the kernel does, and in the other modes the whole frame.
 local function step(over: types.RollUnit, by: integer, sound: boolean): boolean
   local win = roll_window.window()
   local span: types.RollSpan
@@ -2360,7 +2362,11 @@ local function step(over: types.RollUnit, by: integer, sound: boolean): boolean
   if not api.roll_move(paw.layout.kept_window("pianoroll"), ask) then
     return false
   end
-  api.ui_redraw()
+  if paw.keymap.mode == "n" then
+    api.ui_moved()
+  else
+    api.ui_redraw()
+  end
   return true
 end
 

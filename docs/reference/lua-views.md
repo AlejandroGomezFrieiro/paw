@@ -115,6 +115,12 @@ What `stamp` gives is the state of the window that changes without an event, for
 
 A stamp that misses something shows an old picture. With `paw.opt.check_stamps`, paw draws each window anyway and logs each window that drew other cells with the same stamp. The test suite runs with it on, and a test fails on such a window. The arrange view, the piano roll and the mixer give a stamp.
 
+### When a key draws the screen
+
+A key draws the frame that its changes of state ask for, so the function of a key, of a command, of `on_key` or of `on_mouse` doesn't call `paw.api.ui_redraw()`. When nothing that the key changed asks for a frame, paw draws the whole screen after the key. A move of the cursor alone, such as `paw.cursor.move_tick` in normal mode, asks for the frame of the move, and paw then draws again only the parts that show the cursor (`moved`). If a key moves the cursor and also changes something else that the view shows, its function asks for the whole screen with `paw.api.ui_redraw()`.
+
+A change that comes from outside a key, such as a timer, an event of the kernel or the answer of a helper program, asks for its frame itself with `paw.api.ui_redraw()`.
+
 ### A surface of boxes
 
 A view that a description cannot give, for example the staff of a score or the cards of a graph, draws a surface. A surface is a list of nodes, as a scene has, and a list of boxes: the things that the cursor and the pointer can reach. paw keeps the last surface of each window, scrolls it, and draws it with no call into Lua.

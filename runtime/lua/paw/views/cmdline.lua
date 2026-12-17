@@ -31,7 +31,6 @@ local function finish(submit)
   api.cmdline_close()
   if state.grab then state.grab:release() end
   paw.keymap.set_mode(state.back or "n")
-  api.ui_redraw()
   if submit and state.on_submit then
     if value ~= "" and state.history[#state.history] ~= value then table.insert(state.history, value) end
     -- What the answer changes is an undo step named by the question.
@@ -81,10 +80,7 @@ end
 --- before: the other views cost a few ms, and they do not change.
 local function redraw()
   local a = active
-  if a and not a.anchor and not a.on_key and (a.still or not a.preview) then
-    paw.keymap.screen_kept = true
-    return api.ui_redraw_line()
-  end
+  if a and not a.anchor and not a.on_key and (a.still or not a.preview) then return api.ui_redraw_line() end
   api.ui_redraw()
 end
 
@@ -221,7 +217,6 @@ function M.open(opts, on_submit)
   if start ~= "" then preview(start) end
   active.grab = paw.ui.grab(on_key, function() finish(false) end)
   paw.keymap.set_mode("c")
-  api.ui_redraw()
 end
 
 --- Ask a question answered with one key, as Vim's `:s///c` does: the
@@ -244,10 +239,8 @@ function M.ask_key(prompt, on_key)
   asked.grab = paw.ui.grab(function(key)
     close()
     on_key(key)
-    api.ui_redraw()
   end, close)
   paw.keymap.set_mode("c")
-  api.ui_redraw()
 end
 
 --- Where an anchored prompt is drawn now, `{ x, y }` in cells, or nil.
@@ -470,7 +463,6 @@ paw.mouse.overlays[#paw.mouse.overlays + 1] = function(e)
     local step = paw.mouse.wheel(e)
     if step then complete(step) end
   end
-  api.ui_redraw()
   return true
 end
 

@@ -316,13 +316,6 @@ local record M
   --- Set by an inclusive motion (`e`): the place where it landed (`at`) and
   --- where the thing there ends exactly (`to`), in the beats of the grid.
   reach: Reach
-  --- True when this key drew only lines: a prompt's line
-  --- (`paw.views.cmdline`), or the status line and the command line after
-  --- a key that only waits for the next one. Else the key's frame is whole.
-  screen_kept: boolean
-  --- True when this key only moved the cursor: its frame draws the move
-  --- alone (`paw.api.ui_moved`), not the whole screen.
-  screen_moved: boolean
   --- The registers by name.
   registers: {string: registers.Register}
   --- Every mapping by `"<mode> <scope> <lhs>"`, with the extension that
@@ -1488,7 +1481,7 @@ function M.visual_start(kind: string)
       return M.set_mode("n")
     end
     selection.start(kind)
-    return api.ui_redraw()
+    return
   end
   selection.start(kind)
   M.set_mode("x")
@@ -2293,6 +2286,20 @@ function M.reader(prompt?: string): string
   return view and view.modal and name or nil
 end
 
+--- Ask for the frame of a key that no setter of state asked a frame for:
+--- the status line and the command line when the key `only_waits` for the
+--- next one (`d` before its motion, a count, `"a`), else the whole screen.
+--- A key that a setter asked a frame for draws that frame: a move of the
+--- cursor alone (`paw.api.ui_moved`), the line of a prompt
+--- (`paw.api.ui_redraw_line`) or the whole screen.
+local function ask_unasked_frame(only_waits_now: boolean)
+  if only_waits_now then
+    api.ui_redraw_line()
+  else
+    api.ui_redraw()
+  end
+end
+
 --- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
 function M.dispatch(key: string)
   local outer = depth == 0
@@ -2321,8 +2328,6 @@ function M.dispatch(key: string)
     end
   end
   key_serial = key_serial + 1
-  M.screen_kept = false
-  M.screen_moved = false
   local recording = outer and registers.recording() ~= nil
   -- A key of insert mode, or of a prompt that holds the insert: its edits
   -- join the step the insert made first.
@@ -2363,24 +2368,8 @@ function M.dispatch(key: string)
   else
     hint_at = nil
   end
-  -- A key that only waits, outside insert mode, and that nothing else
-  -- asked a frame for, draws the status line and the command line only:
-  -- the views did not change (`d` before its motion, a count, `"a`).
-  if
-    outer
-    and only_waits
-    and mode_before ~= "i"
-    and api.ui_redraws() == redraws
-    and lines_show_waiting(mode_before, hint_up)
-  then
-    M.screen_kept = true
-    api.ui_redraw_line()
-  elseif M.screen_moved and not api.ui_whole_asked() then
-    api.ui_moved()
-  elseif not M.screen_kept then
-    -- Unless a prompt drew only its line (`paw.views.cmdline`), all of it.
-    M.screen_moved = false
-    api.ui_redraw()
+  if api.ui_redraws() == redraws then
+    ask_unasked_frame(outer and only_waits and mode_before ~= "i" and lines_show_waiting(mode_before, hint_up))
   end
   if outer and paw.editor then
     paw.editor.follow()

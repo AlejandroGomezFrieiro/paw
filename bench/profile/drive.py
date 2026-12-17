@@ -1097,6 +1097,7 @@ LAYER_KEYS = [
     ("zl", b"zl", True), ("zh", b"zh", True), ("zi", b"zi", False), ("zo", b"zo", False),
     ("x", b"x", False), ("u", b"u", False), ("dd", b"dd", False), ("u", b"u", False),
     ("open piano roll (CR)", b"\r", False), ("j in roll", b"j", True),
+    (":curve.open lane", b":curve.open lane\r", False), ("l in a lane", b"l", True), ("h in a lane", b"h", True),
     ("close (Esc, :q)", [ESC, b":q\r"], False),
     (":%quantize 1/4", b":%quantize 1/4\r", False), ("u", b"u", False),
     (":set ascii", b":set ascii\r", False), (":set noascii", b":set noascii\r", False),

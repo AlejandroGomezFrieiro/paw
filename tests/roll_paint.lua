@@ -735,6 +735,25 @@ test("a move of the cursor in a roll draws the frame that the view draws whole",
   end
 end)
 
+test("a move of the cursor of a lane of a roll draws a frame of the move and no whole frame", function()
+  for _, case in ipairs({
+    { what = "a controller that has the keys", lanes = only(CC1, true), keys = { "l", "h", "w", "b" } },
+    { what = "the pitch wheel that has the keys", lanes = only(BEND, true), keys = { "l", "h" } },
+    { what = "the notes over a controller", lanes = only(CC1), keys = { "l", "j" } },
+  }) do
+    roll_on(RIFF, nil, case.lanes, nil, MOVES)
+    for _, keys in ipairs(case.keys) do
+      local before = paw.api.ui_frames().moved
+      local calls = T.input(keys)
+      eq(
+        { calls.render, paw.api.ui_frames().moved - before },
+        { 0, 1 },
+        case.what .. ", " .. keys .. ": no whole frame, one frame of the move"
+      )
+    end
+  end
+end)
+
 test("a change of the lanes or of an option between two moves draws the frame that the view draws whole", function()
   local caps = paw.api.ui_caps()
   T.after(function() paw.api.ui_caps_set(caps) end)
