@@ -123,6 +123,24 @@ local RULE_CASES = {
     }, "\n"),
   },
   {
+    "layers: a name that the start-up list puts in paw reads the module of the entry",
+    "layers",
+    "layers-startup",
+    {
+      ["tools/lint/layers.txt"] = "[low]\npaw.low\n[high]\npaw.high\n[boot]\npaw\n",
+      ["tools/lint/layers-allowed.txt"] = "",
+      ["runtime/lua/paw/high.tl"] = "local M = {}\nreturn M\n",
+      ["runtime/lua/paw/low.tl"] = "paw.shown.open()\n",
+      ["runtime/lua/paw/init.lua"] = 'local STARTUP = { { "paw.high", as = "shown" } }\n',
+    },
+    "runtime/lua/paw/low.tl:1: paw.low (layer low, tools/lint/layers.txt:2) reads 1 names of paw.high"
+      .. " (layer high, tools/lint/layers.txt:4), 0 allowed: paw.shown.open."
+      .. " Give paw.low what it needs through an event or a callback."
+      .. " If paw.low belongs higher, move tools/lint/layers.txt:2."
+      .. " If the names moved here from another module, move their count to the line"
+      .. " `paw.low>paw.high 1 ...` of tools/lint/layers-allowed.txt",
+  },
+  {
     "part: the word counts in any case and inside names, and its other senses do not",
     "part",
     "part",
