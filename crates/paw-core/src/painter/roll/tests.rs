@@ -207,7 +207,7 @@ fn a_lane_of_a_controller_or_of_the_program_draws_each_column_as_the_view_draws_
 }
 
 #[test]
-fn a_lane_that_lua_describes_draws_its_marks_levels_line_and_cell() {
+fn a_lane_that_lua_describes_draws_its_description() {
     let mark = |beat: f64, text: &str, note: u64, index: u32| LaneMark { beat, text: text.into(), style: "fg".into(), note: Some(note), index: Some(index) };
     let marks = vec![mark(-1.0, "x", 4, 1), mark(0.0, "k", 1, 1), mark(0.0, "a", 1, 2), mark(2.0, "m", 2, 1), mark(5.0, "far", 3, 1)];
     let along = LaneAlong { marks, levels: Some(LaneLevels { columns: vec![1.0, -1.0, 0.5, 2.0], style: "Faint".into() }) };
