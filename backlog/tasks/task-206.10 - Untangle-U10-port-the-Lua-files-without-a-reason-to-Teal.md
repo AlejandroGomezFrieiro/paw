@@ -4,7 +4,7 @@ title: 'Untangle U10: port the Lua files without a reason to Teal'
 status: To Do
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-16T13:57:00Z'
+updated_date: '2026-12-17T07:41:00Z'
 labels:
   - agent:builder
   - untangle
@@ -13,6 +13,7 @@ labels:
 milestone: m-22
 dependencies:
   - TASK-206.8
+  - TASK-206.9
 parent_task_id: TASK-206
 priority: high
 ordinal: 1134000
@@ -42,3 +43,9 @@ Part U10 of the untangle run (wave 2). The decision log and the area lists are i
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PO 2026-12-17: depends on U9. U9 changes the same Lua files that this ticket ports to Teal. Start after U9 merges.
+<!-- SECTION:NOTES:END -->
