@@ -4,7 +4,7 @@ title: 'Untangle U15: the hand-written records of types.tl come from the Rust sc
 status: In Progress
 assignee: []
 created_date: '2026-12-17T00:17:00Z'
-updated_date: '2026-12-17T03:17:00Z'
+updated_date: '2026-12-17T04:23:00Z'
 labels:
   - agent:builder
   - untangle
@@ -42,3 +42,9 @@ From U8 (206.8), area-runtime.md F7: runtime/lua/paw/types.tl keeps 145 hand-wri
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: 69 of 151 records generated (named_types per api area, schemars in paw-core, paw-model, paw-types, paw-engine); four wrong hand records fixed (RenderTags track, ClipContentData custom, RackDef devices, DeviceData.outputs). AC1 partial: the rest goes to the new m-18 ticket. ADR 0206 accepted. part-allowed.txt line for schema.d.tl (album track of RenderTags) confirmed. Skill edit for the owner: teal 'Kernel records' row and the schema path.
+<!-- SECTION:NOTES:END -->
