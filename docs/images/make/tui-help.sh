@@ -8,13 +8,21 @@ term_start
 key j w; pause 0.4
 rec_start tui-help
 cap "? lists every key of the view you are in"
-pause 0.5; key question; pause 2.0; key Escape; pause 0.3
+pause 0.5; key question; pause 2.0
+expect 'Keys · arrange'
+key Escape; pause 0.3
 cap "<Space> alone waits and lists what can follow it"
-key space; pause 1.8; key Escape; pause 0.3
+key space; pause 1.8
+expect 'Play or stop'
+key Escape; pause 0.3
 cap "K says what is under the cursor"
-key K; pause 1.8; key Escape; pause 0.3
+key K; pause 1.8
+expect 'send +Reverb at -10\.0 dB'
+key Escape; pause 0.3
 cap ":help opens the manual where a topic is described"
 key colon; TYPE_DELAY=100 typ "help motions"; key Return; pause 2.4
+expect 'Help · Motions, operators and modes'
 # The loop: close the help window, back to the start screen.
 key ctrl+w c; pause 0.8
+expect 'NORMAL·arrange +■ 1\.1\.00'
 rec_stop
