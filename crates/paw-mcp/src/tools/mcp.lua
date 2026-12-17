@@ -234,6 +234,8 @@ local function device_view(id, full)
     part = d.part,
     missing = d.missing,
     param_count = #d.param_info,
+    filtered = false,
+    only_changed = false,
   }
   if full then v.params = param_list(d) end
   return v
@@ -284,6 +286,7 @@ local function clip_view(c, notes, filter)
     note_count = c.note_count,
   }
   if c.kind == "midi" then
+    v.filtered = filter ~= nil
     local list = api.clip_notes(c.id)
     for _, n in ipairs(list) do
       v.low = math.min(v.low or 127, n.pitch)
@@ -295,7 +298,6 @@ local function clip_view(c, notes, filter)
       for _, n in ipairs(list) do
         if keep(n) then v.notes[#v.notes + 1] = note_view(n) end
       end
-      if filter then v.filtered = true end
     end
   end
   return v
@@ -698,7 +700,7 @@ function T.duplicate_clip(a)
   for i, copy in ipairs(made) do
     clips[i] = clip_view(api.clip_get(copy), false)
   end
-  return { clips = clips }
+  return { clips = clips, skipped = {} }
 end
 
 function T.repeat_bars(a)
@@ -1162,6 +1164,10 @@ function T.status(a)
       sig_num = p.sig_num,
       sig_den = p.sig_den,
       length = p.length,
+      key = project_key(),
+      tempo_ramp = p.tempo_ramp,
+      tempo_changes = p.tempo_changes,
+      sig_changes = p.sig_changes,
     },
     messages = {},
   }
@@ -1457,7 +1463,7 @@ end
 function T.help_pages()
   local out = {}
   for _, s in ipairs(paw.help.sources()) do
-    if s.path then out[#out + 1] = { name = s.name, aliases = s.aliases, group = s.group, ext = s.ext } end
+    if s.path then out[#out + 1] = { name = s.name, aliases = s.aliases, group = s.group or "manual", ext = s.ext } end
   end
   return { pages = out }
 end

@@ -147,7 +147,7 @@ Middle C is C4. Parts, marks and regions can have names in place of numbers.
 | `get_clip` | the notes of a clip with their ids (filtered by time and pitch), or the file, offset and gain of an audio clip |
 | `get_device` | the parameters of a device with value, range, default, unit and choices. A filter helps for big plugins |
 | `find_devices` | finds the built-in devices and installed plugins that you can add |
-| `get_status` | the transport, the audio engine, unsaved changes, recent messages of paw |
+| `get_status` | the project's name, file, tempo, signature, key and tempo changes, the transport, the audio engine, unsaved changes, recent messages of paw |
 | `find` | parts, clips, notes and other nodes by a `paw.query` selector (`clip[name~=riff] > note[pitch>=c5]`) |
 | `diagnose` | empty parts, silent MIDI parts, empty clips, notes past their clip, missing plugins, orphan or muted sends, automation out of range. With `measure`, silence and clipping in a render |
 | `add_part` | a part with its devices, clips and notes, routing and sends, in one call |
@@ -181,7 +181,9 @@ change, so a model does not need to read again.
 Each failure is a tool error (`isError`), with the message and
 `{"error": ...}` as its structured content, and that includes an unknown
 tool and `undo` with nothing to undo. Only a malformed request is a
-protocol error.
+protocol error. When the answer of paw lacks a field that the text needs,
+as when paw and `paw-mcp` are of different versions, the call fails with a
+message that names the field.
 
 Each call that writes is one undo step named `mcp: <tool> <subject>`, and
 `batch` makes any number of them one step.
