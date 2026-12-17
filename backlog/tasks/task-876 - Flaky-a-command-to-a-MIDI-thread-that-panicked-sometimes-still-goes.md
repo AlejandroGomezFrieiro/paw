@@ -1,9 +1,10 @@
 ---
 id: TASK-876
 title: 'Flaky: a command to a MIDI thread that panicked sometimes still goes'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17T05:18:00Z'
+updated_date: '2026-12-17T05:33:00Z'
 labels:
   - agent:worker
   - bug
