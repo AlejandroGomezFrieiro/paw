@@ -66,18 +66,7 @@ local record M
   completers: registry.Registry<Completer>
 end
 
--- What this module reads of `paw`, which paw/init.lua makes. A module of the
--- runtime in Teal does not see the global `paw`: runtime/types/paw.d.tl
--- declares it from these modules. The modules in Lua type their parts in
--- their doc comments (`partial.Paw`); the rest is here.
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type LimitModule = require("paw.limit")
-local type FormatsModule = require("paw.formats")
-local type CursorModule = require("paw.cursor")
-local record State
-  command_uses: {string: integer}
-end
+local type ExModule = require("paw.ex")
 --- The payload of `command.pre` and `command.post`.
 local record Ran
   name: string
@@ -86,37 +75,15 @@ local record Ran
 end
 local command_pre: events.Event<Ran> = events.event("command.pre")
 local command_post: events.Event<Ran> = events.event("command.post")
---- paw/ex.tl, as far as this module calls it: paw/ex.tl requires this
---- module, so this one names only the part it calls.
-local record Ex
-  range: function(string): Range, string
-  exec: function(string, Context): Result...
-  complete_range: function(string): {Entry}
-  complete_pattern: function(string): {Entry}
+--- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+local record State
+  command_uses: {string: integer}
+end
+local function kept_state(): State
+  return paw.state as State
 end
 -- paw/ui.tl names this module's types (through paw/layout.tl), so this
 -- one declares only the part of it that it reads.
-local record Ui
-  views: registry.Registry<contracts.View>
-end
-
---- `paw.pick` (paw/pick.tl, which requires this module): the pickers
---- by name, which `:pick` completes.
-local record Pick
-  sources: registry.Registry<contracts.PickEntry>
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: Ui
-  pick: Pick
-  state: State
-  limit: LimitModule
-  ex: Ex
-  formats: FormatsModule
-  cursor: CursorModule
-end
-local paw = (_G as {string: Paw}).paw
 
 M.specs = command_registry.specs
 local specs = M.specs
@@ -163,15 +130,16 @@ function M.used(name: string)
   if not specs:get(name) then
     return
   end
-  local uses = paw.state.command_uses or {}
+  local state = kept_state()
+  local uses = state.command_uses or {}
   uses[name] = math.min((uses[name] or 0) + 1, 1000)
-  paw.state.command_uses = uses
+  state.command_uses = uses
 end
 
 --- The number of times that `used` counted a command.
 function M.uses(name: string): integer
-  local uses = paw.state.command_uses
-  return uses is {string: integer} and uses[name] or 0
+  local uses = kept_state().command_uses
+  return uses and uses[name] or 0
 end
 
 M.list = command_registry.list
@@ -603,8 +571,8 @@ end
 
 --- Split a range from the start of a command line. Returns the range and
 --- the rest. The range is nil when there is no range. When the range names
---- nothing, an error message replaces the rest.
-function M.range(line: string): Range, string
+--- nothing, the third value is an error message, and there is no rest.
+function M.range(line: string): Range, string, string
   return paw.ex.range(line)
 end
 
@@ -620,7 +588,7 @@ function M.exec(line: string, ctx?: Context): Result...
       return
     end
   end
-  return paw.ex.exec(line, ctx)
+  return paw.ex.exec(line, ctx as ExModule.Context)
 end
 
 -- Completion ------------------------------------------------------------------

@@ -15,7 +15,6 @@ local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local type Roll = require("paw.views.pianoroll")
 
-local paw = host.paw
 local opt = options.opt
 local A = M.act
 local by_beat = host.by_beat

@@ -13,8 +13,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type contracts = require("paw.contracts")
-local type registry = require("paw.registry")
-local type partial = require("paw.partial")
 local type types = require("paw.types")
 local api = require("paw.api")
 
@@ -41,25 +39,6 @@ end
 
 -- paw/ui.tl and paw/scope.tl name the types of paw/keymap.tl, so this
 -- module declares only the parts of them that it reads.
-local record Ui
-  focused: string
-  views: registry.Registry<contracts.View>
-end
-local record Scope
-  current: function(): contracts.Scope
-  restore: function(s: contracts.Scope)
-  levels_of: function(s: contracts.Scope): {types.ScopeLevel}
-  chain: function(levels: {types.ScopeLevel}): contracts.Scope
-end
-local record Marks
-  timeline: function(): integer
-end
-local record Paw is partial.Paw
-  ui: Ui
-  scope: Scope
-  marks: Marks
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Place = Place

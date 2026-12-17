@@ -28,15 +28,7 @@ local limit = require("paw.limit")
 local options = require("paw.options")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
 local type LayoutModule = require("paw.layout")
-
-local record Paw is partial.Paw
-  ui: UiModule
-  layout: LayoutModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   cpu_ms: function(): number

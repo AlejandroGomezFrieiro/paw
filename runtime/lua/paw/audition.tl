@@ -20,11 +20,6 @@ local events = require("paw.events")
 local options = require("paw.options")
 local seats = require("paw.seats")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type HarmonyModule = require("paw.harmony")
-local type MidifileModule = require("paw.midifile")
-local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
 
 --- A note of a phrase: `start` in beats from the start of the phrase. Its
 --- own `part` wins over the phrase's.
@@ -100,16 +95,6 @@ local record OutlineLine
   text: string
   at: integer
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw is partial.Paw
-  harmony: HarmonyModule
-  midifile: MidifileModule
-  time: objects.Time
-  cursor: CursorModule
-  add_part: function(opts?: objects.PartInput): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
 
 -- Lua 5.1's and LuaJIT's functions that Teal's library leaves out.
 local record Value

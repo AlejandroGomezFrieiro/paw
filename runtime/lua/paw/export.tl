@@ -31,37 +31,12 @@ local families = require("paw.kinds")
 local util = require("paw.util")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type ScopeModule = require("paw.scope")
-local type GroupsModule = require("paw.groups")
-local type VcaModule = require("paw.vca")
 local type RegionsModule = require("paw.regions")
-local type FormatsModule = require("paw.formats")
-local type SeatsModule = require("paw.seats")
-local type UiModule = require("paw.ui")
-local type CursorModule = require("paw.cursor")
-local type MidifileModule = require("paw.midifile")
-local type NestModule = require("paw.nest")
-local type ExModule = require("paw.ex")
 
 --- `paw.files` (paw/views/files.lua): a path from the folder `:cd` set.
 local record Files
   path: function(name: string): string
 end
-local record Paw is partial.Paw
-  scope: ScopeModule
-  groups: GroupsModule
-  vca: VcaModule
-  regions: RegionsModule
-  formats: FormatsModule
-  seats: SeatsModule
-  ui: UiModule
-  cursor: CursorModule
-  midifile: MidifileModule
-  nest: NestModule
-  ex: ExModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Range = contracts.CommandRange
 local type Args = commands.Args

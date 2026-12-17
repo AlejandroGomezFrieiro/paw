@@ -53,16 +53,19 @@ end
 
 --- The parts a part's sound reaches, directly or through others, as a set
 --- of ids: by outputs, sends and side-chains.
+--- @type function(from: integer): {integer: boolean}
 function M.reached(from) return walk(edges(), from) end
 
 --- The parts a part may route to: those of its place, the song or its
 --- subproject (the parts of a subproject route only to each other).
+--- @type function(part: integer): {integer}
 function M.peers(part)
   local ok, nest = pcall(api.part_get, part, "nest")
   return api.part_list({ nest = ok and nest or nil })
 end
 
 --- The parts whose sound reaches a part, as a set of ids.
+--- @type function(into: integer): {integer: boolean}
 function M.reaching(into)
   local back = {}
   for from, list in pairs(edges()) do
@@ -93,6 +96,7 @@ end
 --- What a device listens to, as text: a node of its chain (`@in`, `@3 EQ`),
 --- or the name of the part, with `pre` when it takes the sound before the
 --- fader. Nil if it listens to nothing.
+--- @type function(d: types.Device): string
 function M.sidechain_text(d) return paw.chain.key_text(d) end
 
 --- Let a device listen to a node of its chain: `"in"` for the input of the
@@ -119,6 +123,7 @@ end
 
 --- Set a device's side-chain by a part, a part's id or name ("none" or
 --- nil for none), and `pre`. Errors say why it cannot be.
+--- @type function(device: integer, part: integer, pre?: boolean)
 function M.set_sidechain(device, part, pre) paw.device(device):set_sidechain(part_of(part), { pre = pre }) end
 
 --- The output pairs of a device: `{ pair, name, target, target_name }`
@@ -137,6 +142,7 @@ end
 
 --- Play a device's output pair `pair` (2 and on) into a part (a part, its
 --- id or name; nil or "none" for nowhere). Errors say why it cannot be.
+--- @type function(device: integer, pair: integer, part?: integer)
 function M.set_output(device, pair, part)
   pair = math.floor(tonumber(pair) or 0)
   if pair < 2 then error("output pairs from 2 on can be routed; the first plays on the device's part", 0) end
@@ -156,6 +162,7 @@ end
 --- part of the device). The part of the device cannot be the group,
 --- because its pairs feed the new parts, which would then feed it again.
 --- Returns the new parts.
+--- @type function(device: integer)
 function M.spread(device)
   local d = api.device_get(device)
   local made = {}

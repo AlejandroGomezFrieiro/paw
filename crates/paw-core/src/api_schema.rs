@@ -1,6 +1,6 @@
 //! The JSON Schema of the data that crosses `paw.api`, from the Rust types
 //! that read and write it (schemars). `paw.api.api_schema` gives it:
-//! tools/apidoc.lua makes the records of runtime/lua/paw/types/schema.tl
+//! tools/apidoc.lua makes the records of runtime/types/paw/types/schema.d.tl
 //! from it, and paw-mcp asks the kernel for it to type the fields of its
 //! tools, so that the Teal records, the MCP tools and the kernel cannot
 //! differ.

@@ -25,7 +25,6 @@ local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local view_state = require("paw.view_state")
 
 --- A part: its id, or the part itself (`paw.part`).
@@ -42,33 +41,6 @@ local type Row = types.MapRow
 --- The payload of `lanes.changed`: nothing but that the shown lanes changed.
 local record Changed
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Draw
-  pan_text: function(number): string
-end
-local record Groups
-  rows: function(): {integer}
-  row_map: function(): types.RowMap
-end
---- paw/frontend.tl, as far as this module calls it: the frontend names
---- the types of this module, and two modules cannot name each other's types.
-local record Frontend
-  format_value: function(param: types.ParamInfo, value: number): string
-end
---- paw/takes.tl, as far as this module calls it: takes is the higher
---- module, and names the types of this one.
-local record Takes
-  lane_count: function(part: integer): integer
-  any_lanes_shown: function(): boolean
-end
-local record Paw is partial.Paw
-  draw: Draw
-  groups: Groups
-  frontend: Frontend
-  takes: Takes
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Row = Row

@@ -4,13 +4,6 @@
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local native = require("paw.keymap.native")
-local type partial = require("paw.partial")
-local type CommandsModule = require("paw.commands")
-
-local record Paw is partial.Paw
-  commands: CommandsModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   run: function(name: string, count?: integer)

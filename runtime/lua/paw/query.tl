@@ -46,16 +46,9 @@ local music = require("paw.music")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
 local type MarksModule = require("paw.marks")
 local type RegionsModule = require("paw.regions")
-local type MusicModule = require("paw.music")
-local type AttrModule = require("paw.attr")
-local type LanesModule = require("paw.lanes")
-local type RegexModule = require("paw.regex")
 local type QfModule = require("paw.qf")
-local type ExModule = require("paw.ex")
 
 local type Node = contracts.QueryNode
 local type Data = contracts.QueryData
@@ -135,37 +128,12 @@ end
 --- What `paw.ex` reads its fields from (paw/ex.tl).
 local type ExItem = contracts.ExItem
 
---- paw/scope.tl, the piece of it that this module reads: the parts of the scope shown.
-local record Scope
-  parts: function(): {integer}
-end
-
 --- A note's meta, as far as this module reads it.
 local record NoteMeta
   comment: string
   channel: integer
   articulation: string | {string}
 end
-
---- paw/frontend.tl, as far as this module calls it: the frontend names
---- the types of this module, and two modules cannot name each other's types.
-local record Frontend
-  choose: function(kind: string, refs: {contracts.ObjectRef})
-end
-local record Paw is partial.Paw
-  frontend: Frontend
-  ex: ExModule
-  scope: Scope
-  marks: MarksModule
-  regions: RegionsModule
-  music: MusicModule
-  attr: AttrModule
-  lanes: LanesModule
-  regex: RegexModule
-  time: objects.Time
-  qf: QfModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Node = Node

@@ -14,14 +14,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
-local type partial = require("paw.partial")
 local type types = require("paw.types")
-local type LoadingModule = require("paw.loading")
-
-local record Paw is partial.Paw
-  loading: LoadingModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   dir: function(path: string): string

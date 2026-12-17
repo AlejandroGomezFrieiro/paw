@@ -1,5 +1,5 @@
 -- The shapes of the data that crosses `paw.api` that the kernel's schema
--- names by `x-teal` (runtime/lua/paw/types/schema.tl names them as
+-- names by `x-teal` (runtime/types/paw/types/schema.d.tl names them as
 -- `base.Name`): they are here so that the generated records can name them,
 -- and runtime/lua/paw/types.tl gives each as `types.Name`. It holds types
 -- only.

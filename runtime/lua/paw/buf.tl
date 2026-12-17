@@ -25,13 +25,11 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 
--- What this module reads of `paw`, which paw/init.lua makes. The global
--- `paw` (runtime/types/paw.d.tl) does not name this module, which is
--- `paw.ui.Buf` of paw/ui.tl: so its local has a name of its own. paw/ui.tl
--- names this module's type, so this one declares only the part of it that
--- it calls.
+-- The functions of paw/ui.tl and paw/canvas.tl that this module calls.
+-- Their declarations name `Buf` as the copy in runtime/types/paw/buf.d.tl,
+-- which Teal takes as another type: these records name the `Buf` of this
+-- module.
 local record Canvas
   place: function(buf: Buf, x: number, y: number, w: number, h: number, key: string): boolean
 end
@@ -39,11 +37,12 @@ local record Ui
   surface: function(buf: Buf, x: number, y: number, w: number, h: number, name?: string): boolean
   strip: function(buf: Buf, x: number, y: number, w: number, h: number, opts: contracts.StripOptions): boolean
 end
-local record Runtime is partial.Paw
-  ui: Ui
-  canvas: Canvas
+local function ui(): Ui
+  return paw.ui as Ui
 end
-local runtime = (_G as {string: Runtime}).paw
+local function canvas(): Canvas
+  return paw.canvas as Canvas
+end
 local unpack = (_G as {string: function({Buf}, integer, integer): Buf...}).unpack
 
 local grid_text, grid_fill, hl_id = api.grid_text, api.grid_fill, api.hl_id
@@ -136,7 +135,7 @@ end
 ---   if buf:surface(0, 1, buf.width, buf.height - 1) then return end
 function Buf:surface(x: number, y: number, w: number, h: number, name?: string): boolean
   Buf.writes = Buf.writes + 1
-  return runtime.ui.surface(self, x, y, w, h, name)
+  return ui().surface(self, x, y, w, h, name)
 end
 
 --- Keep an area for pixels that `opts.draw(g, px)` draws, where the
@@ -158,7 +157,7 @@ end
 ---   })
 function Buf:strip(x: number, y: number, w: number, h: number, opts: contracts.StripOptions): boolean
   Buf.writes = Buf.writes + 1
-  return runtime.ui.strip(self, x, y, w, h, opts)
+  return ui().strip(self, x, y, w, h, opts)
 end
 
 --- Show the picture of pixels `key` (`paw.canvas.image`) stretched over
@@ -170,7 +169,7 @@ end
 ---   buf:image(0, 0, buf.width, buf.height, key)
 function Buf:image(x: number, y: number, w: number, h: number, key: string): boolean
   Buf.writes = Buf.writes + 1
-  return runtime.canvas.place(self, x, y, w, h, key)
+  return canvas().place(self, x, y, w, h, key)
 end
 
 --- Buffers side by side across this buffer, each with a width from the

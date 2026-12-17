@@ -20,9 +20,6 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local pick = require("paw.pick")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type CommandModule = require("paw.command")
 
 --- A project that was opened or saved: where it is, its name, and when
 --- (seconds since 1970).
@@ -44,12 +41,6 @@ local record Item
   path: string
 end
 
-local record Paw is partial.Paw
-  project: objects.Project
-  open: function(path: string)
-  command: CommandModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M

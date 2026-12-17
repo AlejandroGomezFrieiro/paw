@@ -2,58 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 use mlua::Lua;
 
-use super::{Relay, install, relay_signal, this_thread};
-
-/// SIGPROF stays pending on this thread while the value lives, and the old
-/// mask comes back at its drop.
-struct Blocked(libc::sigset_t);
-
-impl Blocked {
-    fn sigprof() -> Self {
-        // SAFETY: an all-zero `sigset_t` is a valid value that `sigemptyset` then fills.
-        let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
-        // SAFETY: see above.
-        let mut old: libc::sigset_t = unsafe { std::mem::zeroed() };
-        // SAFETY: the pointers point to valid sets on this stack.
-        unsafe {
-            libc::sigemptyset(&raw mut set);
-            libc::sigaddset(&raw mut set, libc::SIGPROF);
-            libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, &raw mut old);
-        }
-        Self(old)
-    }
-
-    /// Whether a SIGPROF waits for this thread. Takes it when it waits.
-    fn take(&self) -> bool {
-        // SAFETY: see `sigprof`.
-        let mut pending: libc::sigset_t = unsafe { std::mem::zeroed() };
-        // SAFETY: the pointer points to a valid set on this stack.
-        let waits = unsafe {
-            libc::sigpending(&raw mut pending) == 0 && libc::sigismember(&raw const pending, libc::SIGPROF) == 1
-        };
-        if waits {
-            // SAFETY: see `sigprof`.
-            let mut only: libc::sigset_t = unsafe { std::mem::zeroed() };
-            let mut taken = 0;
-            // SAFETY: the pointers point to valid values on this stack; SIGPROF waits, so `sigwait` returns at once.
-            unsafe {
-                libc::sigemptyset(&raw mut only);
-                libc::sigaddset(&raw mut only, libc::SIGPROF);
-                libc::sigwait(&raw const only, &raw mut taken);
-            }
-        }
-        waits
-    }
-}
-
-impl Drop for Blocked {
-    fn drop(&mut self) {
-        // SAFETY: the pointer points to the mask that `sigprof` saved.
-        unsafe {
-            libc::pthread_sigmask(libc::SIG_SETMASK, &raw const self.0, std::ptr::null_mut());
-        }
-    }
-}
+use super::{Mode, Relay, SigprofBlocked, drain_sigprof, install, relay_signal, this_thread};
 
 /// Give a signal to `relay` on a thread of its own.
 fn signal_on_another_thread(relay: &Relay) {
@@ -72,14 +21,14 @@ extern "C" fn counted(_signal: libc::c_int) {
 
 #[test]
 fn the_relay_calls_the_profiler_only_on_the_thread_that_started_it() {
-    let blocked = Blocked::sigprof();
+    let _blocked = SigprofBlocked::on_this_thread();
     let owner = this_thread();
     let relay = Relay::new();
     relay.adopt(counted, owner);
 
     signal_on_another_thread(&relay);
     assert_eq!(CALLS.load(Ordering::SeqCst), 0, "no call on the other thread");
-    assert!(blocked.take(), "the other thread sends the signal to the thread of the profiler");
+    assert_eq!(drain_sigprof(), 1, "the other thread sends the signal to the thread of the profiler");
 
     relay.on_signal(libc::SIGPROF, owner);
     assert_eq!(CALLS.load(Ordering::SeqCst), 1, "one call on the thread of the profiler");
@@ -94,7 +43,7 @@ extern "C" fn counted_after_stop(_signal: libc::c_int) {
 
 #[test]
 fn after_the_stop_a_signal_reaches_no_thread() {
-    let blocked = Blocked::sigprof();
+    let _blocked = SigprofBlocked::on_this_thread();
     let owner = this_thread();
     let relay = Relay::new();
     relay.adopt(counted_after_stop, owner);
@@ -103,8 +52,20 @@ fn after_the_stop_a_signal_reaches_no_thread() {
     signal_on_another_thread(&relay);
     relay.on_signal(libc::SIGPROF, owner);
 
-    assert!(!blocked.take(), "no signal sent to the thread of the profiler");
+    assert_eq!(drain_sigprof(), 0, "no signal sent to the thread of the profiler");
     assert_eq!(CALLS_AFTER_STOP.load(Ordering::SeqCst), 0, "no call");
+}
+
+#[test]
+fn a_mode_reads_as_luajit_reads_it() {
+    let rows: [(&str, u32, &str); 6] =
+        [("", 10, ""), ("i1", 1, ""), ("fi25", 25, "f"), ("i0", 1, ""), ("i5li20", 20, "l"), ("i", 1, "")];
+    for (text, interval_ms, letters) in rows {
+        let mode = Mode::parse(text.as_bytes());
+        assert_eq!(mode.interval_ms, interval_ms, "the interval of {text:?}");
+        assert_eq!(mode.letters, letters.as_bytes(), "the letters of {text:?}");
+    }
+    assert_eq!(Mode::parse(b"fi3").without_timer(), b"fi2147483647", "a mode without a timer");
 }
 
 fn kernel_lua() -> Lua {
@@ -129,6 +90,28 @@ fn a_sigprof_after_the_stop_does_not_stop_the_process() {
     assert_eq!(sigprof_handler(), relay_signal as super::Handler as libc::sighandler_t, "the relay handles SIGPROF");
     // SAFETY: `raise` sends SIGPROF to this thread; the relay keeps no handler, so it returns.
     unsafe { libc::raise(libc::SIGPROF) };
+}
+
+fn profile_timer() -> libc::itimerval {
+    // SAFETY: an all-zero `itimerval` is a valid value for `getitimer` to fill.
+    let mut timer: libc::itimerval = unsafe { std::mem::zeroed() };
+    // SAFETY: the pointer points to a valid `itimerval` on this stack.
+    unsafe { libc::getitimer(libc::ITIMER_PROF, &raw mut timer) };
+    timer
+}
+
+#[test]
+fn a_started_profiler_samples_at_the_interval_of_its_mode() {
+    let lua = kernel_lua();
+    lua.load("jit.off() samples = 0 require('jit.profile').start('i7', function(_, n) samples = samples + n end)")
+        .exec()
+        .expect("start");
+
+    let every = profile_timer().it_interval;
+    assert_eq!((every.tv_sec, every.tv_usec), (0, 7000), "the interval of the timer");
+    lua.load("while samples == 0 do local x = 0 for i = 1, 1000 do x = x + i end end require('jit.profile').stop()")
+        .exec()
+        .expect("a sample, then the stop");
 }
 
 #[test]

@@ -34,9 +34,7 @@ local songmaster = require("paw.songmaster")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type objects = require("paw.objects")
-local type MarksModule = require("paw.marks")
-local type RegionsModule = require("paw.regions")
+local objects = require("paw.objects")
 
 --- A value that this module passes on and never reads.
 local record Value
@@ -139,20 +137,6 @@ local record WithId
   id: integer
   part: integer -- the part of a clip, lane or device, when the event names it
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw
-  Part: objects.Part
-  Clip: objects.Clip
-  Device: objects.Device
-  marks: MarksModule
-  regions: RegionsModule
-  clip: function(id: integer): objects.Clip
-  render: function(path: string, opts: RenderOptions)
-  defer: function(fn: function(), ms?: number): integer
-  cancel: function(handle: integer)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Thing = Thing
@@ -331,13 +315,13 @@ function M.of(object: string | Thing): string, string
   end
   local mt = getmetatable(object as {string: Value}) as Value
   local t = object as Fields
-  if mt == paw.Part as Value then
+  if mt == objects.Part as Value then
     return M.part(t.id)
   end
-  if mt == paw.Clip as Value then
+  if mt == objects.Clip as Value then
     return M.clip(t.id)
   end
-  if mt == paw.Device as Value then
+  if mt == objects.Device as Value then
     return M.device(t.id)
   end
   if t.param_info and t.id then
@@ -786,7 +770,7 @@ function M.edit(changes: {Change}, label?: string): boolean, string
   -- with what was set over the options it was made with.
   for _, r in ipairs(renders) do
     local before = M.renders[r.path] and M.renders[r.path].opts or {}
-    paw.render(r.path, util.merge(util.merge(before, r.opts), {background = true as RenderValue}))
+    render.render(r.path, util.merge(util.merge(before, r.opts), {background = true as RenderValue}) as render.Options)
   end
   return true
 end

@@ -36,7 +36,6 @@ local view_state = require("paw.view_state")
 local command_registry = require("paw.command")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type objects = require("paw.objects")
 
@@ -287,6 +286,7 @@ local record Ui
   focus: function(name: string)
   page: function(title: string, lines: {string | contracts.PageLine})
 end
+--- A window of a view of its own in a graphical frontend (`paw.canvas.open_views`).
 local record OpenView
   win: Node
 end
@@ -294,25 +294,10 @@ local record Canvas
   open_views: {string: OpenView}
   inside: string
 end
+
 --- The options of a key mapping, and its modes (paw/keymap.tl).
 local type MapOptions = KeymapModule.MapOptions
 local type Mode = KeymapModule.Mode
---- What a window's scope is (paw/scope.tl, which names this module's types).
-local record Scopes
-  current: function(win?: contracts.Window): contracts.Scope
-  levels: function(win: contracts.Window): {types.ScopeLevel}
-  start: function(win: contracts.Window, levels: {types.ScopeLevel})
-end
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: Ui
-  canvas: Canvas
-  scope: Scopes
-  clip: function(id: integer): objects.Clip
-  project: objects.Project
-  time: objects.Time
-end
-local paw = (_G as {string: Paw}).paw
 
 -- Lua 5.1's function that Teal's library leaves out.
 local record Lua51
@@ -486,7 +471,11 @@ local next_win, next_buf = 0, 0
 M.min_width, M.min_height = 10, 3
 
 local function ui(): Ui
-  return paw.ui
+  return paw.ui as Ui
+end
+
+local function canvas_of(): Canvas
+  return paw.canvas as Canvas
 end
 
 local function focusable(name: string): boolean
@@ -1072,7 +1061,7 @@ function M.settle()
   if not t then
     return
   end
-  local canvas = paw.canvas
+  local canvas = canvas_of()
   local in_tab: {string: boolean} = {}
   for _, win in ipairs(M.windows(t.layout, true)) do
     in_tab[win.view] = true
@@ -1958,8 +1947,8 @@ function M.enter(win: Node)
   -- The view's table holds this window's state while it has the keyboard.
   M.bind(win)
   -- A view in a window of its own no longer has the keyboard there.
-  if paw.canvas then
-    paw.canvas.inside = nil
+  if canvas_of() then
+    canvas_of().inside = nil
   end
   t.last = t.last or {}
   t.last[win.view] = win.id
@@ -3077,7 +3066,7 @@ end
 --- layout, `paw.opt.layout = "edit"`. Without either, the screen is the
 --- default tree. paw does this once its configuration has run.
 function M.start()
-  local start = paw.ui.start_layout
+  local start = ui().start_layout
   if start ~= nil and not M.restore(M.as_tabs(start)) then
     paw.notify("paw.ui.start_layout has no window that paw can show", "warn")
   end
@@ -3357,14 +3346,14 @@ function M.setup()
   command("vnew", split(true, true), {desc = "A new empty window beside this one"})
 
   local function close_window(): boolean
-    if paw.ui.float then
-      paw.ui.close()
+    if ui().float then
+      ui().close()
       return true
     end
     -- A view in a window of the graphical frontend closes with it.
-    local u = paw.ui
+    local u = ui()
     local docked = M.find(u.layout, u.focused)
-    if not (docked and not docked.hidden) and paw.canvas.open_views[u.focused] then
+    if not (docked and not docked.hidden) and canvas_of().open_views[u.focused] then
       u.close()
       return true
     end
@@ -3383,7 +3372,7 @@ function M.setup()
   for _, view in ipairs({"arrange", "mixer", "pianoroll"}) do
     local word = M.names[view] or view
     if ui().views:get(view) and not command_registry.get(word) then
-      command(word, function(): Result paw.ui.focus(view) end, {desc = "Show " .. M.titles[view] .. " and go to it"})
+      command(word, function(): Result ui().focus(view) end, {desc = "Show " .. M.titles[view] .. " and go to it"})
     end
   end
   command("only", function(): Result M.only() end, {desc = "Close every window but this one"})
@@ -3493,7 +3482,7 @@ function M.setup()
     function(): Result
       local here = M.buf_of(M.current())
       local on_screen: {integer: boolean} = {}
-      for _, t in ipairs(paw.ui.tabs) do
+      for _, t in ipairs(ui().tabs) do
         for _, win in ipairs(M.windows(t.layout)) do
           local buf = M.buf_of(win)
           if buf then
@@ -3530,7 +3519,7 @@ function M.setup()
           style = "Dim",
         }
       end
-      paw.ui.page("Buffers", lines)
+      ui().page("Buffers", lines)
     end,
     {desc = "List the buffers"}
   )
@@ -3559,7 +3548,7 @@ function M.setup()
     "tabclose",
     function(ctx: Ctx): Result
       local n = ctx.args[1] and tonumber(ctx.args[1]) as integer
-      if ctx.args[1] and not (n and paw.ui.tabs[n]) then
+      if ctx.args[1] and not (n and ui().tabs[n]) then
         paw.notify("no tab " .. tostring(ctx.args[1]), "warn")
         return
       end
@@ -3574,7 +3563,7 @@ function M.setup()
   command(
     "tabmove",
     function(ctx: Ctx): Result
-      local u = paw.ui
+      local u = ui()
       local text = ctx.args[1] and tostring(ctx.args[1])
       local to: integer
       if not text then
@@ -3626,9 +3615,9 @@ function M.setup()
     function(): Result
       local lines: {string | contracts.PageLine} = {}
       local here = M.current()
-      for i, t in ipairs(paw.ui.tabs) do
+      for i, t in ipairs(ui().tabs) do
         lines[#lines + 1] = {
-          text = "Tab " .. i .. (t.name and " " .. t.name or "") .. (i == paw.ui.tab and "  (this one)" or ""),
+          text = "Tab " .. i .. (t.name and " " .. t.name or "") .. (i == ui().tab and "  (this one)" or ""),
           style = "Title",
         }
         for _, win in ipairs(M.windows(t.layout)) do
@@ -3638,7 +3627,7 @@ function M.setup()
           end
         end
       end
-      paw.ui.page("Tabs", lines)
+      ui().page("Tabs", lines)
     end,
     {desc = "List the tabs and their windows"}
   )

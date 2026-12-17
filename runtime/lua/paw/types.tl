@@ -12,7 +12,7 @@
 -- leaves out what does not apply.
 --
 -- The records that the kernel's schema gives (from the Rust types, by
--- schemars) are in paw/types/schema.tl, which tools/apidoc.lua writes, and
+-- schemars) are in runtime/types/paw/types/schema.d.tl, which tools/apidoc.lua writes, and
 -- the shapes that the schema names by hand are in paw/types/base.tl. This
 -- record extends the interface of each, so each is `types.Name` too.
 

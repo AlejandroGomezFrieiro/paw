@@ -1,12 +1,12 @@
---- The writer of runtime/lua/paw/types/schema.tl: the records and enums of
---- the kernel's schema (`paw.api.api_schema`, from the Rust types), and the
+--- The writer of runtime/types/paw/types/schema.d.tl, the one copy of the
+--- schema in Teal: the records and enums of the kernel's schema (`paw.api.api_schema`, from the Rust types), and the
 --- interface `Types` that runtime/lua/paw/types.tl extends, so that each is
 --- `types.Name`. A Teal type that the schema gives by `x-teal` names a
 --- record that paw/types/base.tl defines by hand.
 local model = require("apidoc.model")
 local names = require("apidoc.names")
 
-local PATH = "runtime/lua/paw/types/schema.tl"
+local PATH = "runtime/types/paw/types/schema.d.tl"
 
 local BUILTIN: {string: boolean} = {
   any = true,

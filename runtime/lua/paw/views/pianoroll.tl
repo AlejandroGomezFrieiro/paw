@@ -11,7 +11,6 @@
 local api = require("paw.api")
 local axis = require("paw.axis")
 local cursor_focus = require("paw.cursor_focus")
-local type CursorModule = require("paw.cursor")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
@@ -33,22 +32,13 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
 local described = require("paw.view")
-local type partial = require("paw.partial")
 local objects = require("paw.objects")
-local type AttrModule = require("paw.attr")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
-local type HarmonyModule = require("paw.harmony")
-local type KeymapModule = require("paw.keymap")
-local type LayoutModule = require("paw.layout")
 local type MouseModule = require("paw.mouse")
 local type RulerModule = require("paw.ruler")
-local type ScopeModule = require("paw.scope")
 local ruler = require("paw.ruler")
 local marks = require("paw.extmarks")
-local type PluginsModule = require("paw.plugins")
-local type TempoModule = require("paw.tempo")
-local type UiModule = require("paw.ui")
 
 local type Buf = contracts.Buf
 local BufClass = require("paw.buf")
@@ -496,36 +486,6 @@ end
 
 -- What this module reads of the modules that draw on the roll and act on
 -- it: they name this module's types, so it cannot name theirs.
-local record RollDraw
-  active: function(): boolean
-  hidden: function(clip: integer): {integer: boolean}
-  controls_of: function(clip: objects.Clip): {types.Control}
-  moves_of: function(clip: objects.Clip): clip_moves.Moves
-  bend_of: function(moves: clip_moves.Moves, note: types.Note): number, number
-  stepping: function(): boolean
-  grabbing: function(): boolean
-  status: function(): string
-  label: function(): string
-end
-local record Paw is partial.Paw
-  ruler: RulerModule
-  scope: ScopeModule
-  ui: UiModule
-  cursor: CursorModule
-  draw: DrawModule
-  keymap: KeymapModule
-  harmony: HarmonyModule
-  layout: LayoutModule
-  plugins: PluginsModule
-  tempo: TempoModule
-  attr: AttrModule
-  edit: EditModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  roll_clips: clips
-  roll_draw: RollDraw
-end
-local paw = (_G as {string: Paw}).paw
 paw.roll_clips = clips
 
 local view: PianoRoll = {

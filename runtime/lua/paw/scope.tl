@@ -53,17 +53,11 @@ local timegrid = require("paw.timegrid")
 local seats = require("paw.seats")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type objects = require("paw.objects")
 local type LayoutModule = require("paw.layout")
 local type GroupsModule = require("paw.groups")
-local type FoldsModule = require("paw.folds")
-local type VcaModule = require("paw.vca")
-local type CursorModule = require("paw.cursor")
 local type RegionsModule = require("paw.regions")
 local type TextbufModule = require("paw.textbuf")
-local type UiModule = require("paw.ui")
 
 local type Scope = contracts.Scope
 local type Kind = contracts.ScopeKind
@@ -80,43 +74,12 @@ end
 --- A part, by its id or itself.
 local type PartRef = integer | contracts.PartHandle
 
--- paw/routes.lua and paw/freeze.lua, still in Lua: the parts read here.
-local record Routes
-  reached: function(id: integer): {integer: boolean}
-end
-local type RenderOptions = {string: boolean | number | string}
-local record Freeze
-  state: function(id: integer): string
-  render_opts: function(id: integer, opts: RenderOptions): RenderOptions
-end
-local record Frontend
-  refresh: function()
-end
 --- What `paw.ui.input` takes.
 local record InputOptions
   prompt: string
   text: string
   label: string
 end
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  groups: GroupsModule
-  folds: FoldsModule
-  vca: VcaModule
-  cursor: CursorModule
-  regions: RegionsModule
-  textbuf: TextbufModule
-  routes: Routes
-  freeze: Freeze
-  frontend: Frontend
-  time: objects.Time
-  transport: objects.Transport
-  emit: function(name: string, payload: events.Payload)
-  render: function(path: string, opts: RenderOptions)
-end
-local paw = (_G as {string: Paw}).paw
 
 --- An entry of the scope picker (`<leader>zz`): a scope to enter, or a
 --- level of the window's stack to go back up to (`level`, nil `scope` for
@@ -1726,7 +1689,7 @@ local function render_part(id: integer)
   made = made + 1
   local path = string.format("%s/%d-%d-%d.wav", held_dir(), api.env().pid, id, made)
   pending[path] = {id = id, gen = gen_of(id)}
-  local ok, err = pcall(paw.render, path, paw.freeze.render_opts(id, {background = true})) as (boolean, string)
+  local ok, err = pcall(paw.render.render, path, paw.freeze.render_opts(id, {background = true})) as (boolean, string)
   if not ok then
     pending[path] = nil
     paw.notify("could not freeze " .. name_of(id) .. " for the scope: " .. tostring(err), "warn")

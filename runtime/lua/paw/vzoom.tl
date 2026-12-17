@@ -29,43 +29,12 @@ local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
 local events = require("paw.events")
 local view_state = require("paw.view_state")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
 
 local type Window = contracts.Window
 local type types = require("paw.types")
 local type VZoom = types.VZoom
-local type registry = require("paw.registry")
 
 -- The parts of the modules that this one reads.
-local record Layout
-  current: function(): Window
-  bound: function(name: string): Window
-end
-local record Ui
-  focused: string
-  drawing_win: Window
-  views: registry.Registry<contracts.View>
-end
-local record Groups
-  rows: function(): {integer}
-end
-local record Cursor
-  row: function(): integer
-  lane_id: function(): integer
-end
-local record Opt
-  part_height: integer | string
-end
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  layout: Layout
-  ui: Ui
-  groups: Groups
-  cursor: Cursor
-  opt: Opt
-end
-local paw = (_G as {string: Paw}).paw
 
 --- How a step is asked for: the `count` typed before the key (in the
 --- arrange view, the parts from the cursor that change) and the `view`

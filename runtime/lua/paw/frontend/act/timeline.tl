@@ -8,7 +8,6 @@ local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
 
-local paw = host.paw
 local A = M.act
 local snap = host.snap
 local to_arrange = host.to_arrange

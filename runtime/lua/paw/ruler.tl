@@ -37,34 +37,12 @@ local marks = require("paw.extmarks")
 local util = require("paw.util")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type TempoModule = require("paw.tempo")
-local type objects = require("paw.objects")
-local type FoldsModule = require("paw.folds")
-local type CursorModule = require("paw.cursor")
-local type DrawModule = require("paw.draw")
 
 local type Row = contracts.RulerRow
 local type Mark = contracts.RulerMark
 local type Context = contracts.RulerContext
 local type Namespace = contracts.RulerNamespace
 
---- paw/scope.tl, the part of it that this module reads: how many bars of
---- the song come before a scope's bar 1, and the time of the scope.
-local record Scope
-  bar_offset: function(): integer
-  origin: function(): number
-  span: function(): number, number
-end
-local record Paw is partial.Paw
-  scope: Scope
-  tempo: TempoModule
-  time: objects.Time
-  folds: FoldsModule
-  cursor: CursorModule
-  draw: DrawModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M

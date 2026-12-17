@@ -46,11 +46,8 @@ local view_state = require("paw.view_state")
 local reads = require("paw.reads")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type DrawModule = require("paw.draw")
 local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
-local type UtilModule = require("paw.util")
 
 local type Head = contracts.Head
 local type Piece = contracts.HeadPiece
@@ -59,35 +56,6 @@ local type HeadWidth = contracts.HeadWidth
 local type HeadAction = contracts.HeadAction
 local type Buf = contracts.Buf
 
---- paw/cursor.tl, the part of it that this module reads.
-local record Cursor
-  part_id: function(): integer
-  lane_id: function(): integer
-end
---- paw/nest.tl, the part of it that this module reads.
-local record Nest
-  returns: function(row: integer, map?: types.RowMap): integer
-end
---- paw/scope.tl, the part of it that this module reads.
-local record Scope
-  nest: function(): {string: integer}
-end
---- paw/audio.lua, the part of it that this module reads.
-local record Audio
-  level: function(t: types.Part): number
-end
-local record Paw is partial.Paw
-  util: UtilModule
-  audio: Audio
-  draw: DrawModule
-  keymap: KeymapModule
-  ui: UiModule
-  cursor: Cursor
-  nest: Nest
-  scope: Scope
-  cmd: function(line: string)
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- A press of the pointer that a head asked for: the cells in the view's

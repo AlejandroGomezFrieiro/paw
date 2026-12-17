@@ -44,7 +44,6 @@
 local api = require("paw.api")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local objects = require("paw.objects")
 local options = require("paw.options")
 local registry = require("paw.registry")
@@ -52,18 +51,6 @@ local kinds = require("paw.kinds")
 local limit = require("paw.limit")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
-
---- `paw.insert` (paw/insert.tl), the part of it this module calls: a
---- kind with an `insert` key gets that key in the arrange view's insert mode.
-local record Insert
-  add: function(key: string, spec: contracts.InsertKind): contracts.InsertKind
-  remove: function(key: string)
-  get: function(key: string): contracts.InsertKind
-end
-local record Paw is partial.Paw
-  insert: Insert
-end
-local runtime = (_G as {string: Paw}).paw
 
 local record M
   --- A kind's data as this module keeps it: it gives it to the kind's
@@ -336,7 +323,7 @@ function M.migrate(name?: string): integer
           moved[c.kind] = (moved[c.kind] or 0) + 1
           total = total + 1
         else
-          runtime.notify(
+          paw.notify(
             string.format(
               "%s: clip %s stays at data version %d: %s",
               spec.name,
@@ -353,7 +340,7 @@ function M.migrate(name?: string): integer
   for _, kind in ipairs(M.order) do
     local n = moved[kind]
     if n then
-      runtime.notify(
+      paw.notify(
         string.format(
           "%s: %d %s moved to data version %d", kind, n, n == 1 and "clip" or "clips", M.kinds:get(kind).version
         )
@@ -403,9 +390,9 @@ local function define(name: string, spec: contracts.ClipKind<M.Data>): contracts
   spec.version = version
   spec.timeline = spec.timeline or "beats"
   kinds.put(M.kinds, name, spec)
-  if spec.insert and runtime.insert then
+  if spec.insert and paw.insert then
     local editor = spec.editor
-    runtime.insert.add(
+    paw.insert.add(
       spec.insert,
       {
         kind = name,
@@ -428,8 +415,8 @@ end
 local function remove(name: string)
   local spec = M.kinds:remove(name)
   local key = spec and spec.insert
-  if key and runtime.insert and runtime.insert.get(key) and runtime.insert.get(key).kind == name then
-    runtime.insert.remove(key)
+  if key and paw.insert and paw.insert.get(key) and paw.insert.get(key).kind == name then
+    paw.insert.remove(key)
   end
 end
 
@@ -598,7 +585,7 @@ function M.describe(clip: integer | objects.Clip): string
   if spec.describe then
     local ok, words = guarded(spec, "describe", function(): (string, string) return spec.describe(objects.clip(id)) end)
     if not ok then
-      runtime.notify(spec.name .. ": describe failed: " .. tostring(words), "warn")
+      paw.notify(spec.name .. ": describe failed: " .. tostring(words), "warn")
     elseif words and words ~= "" then
       return spec.title .. " · " .. words
     end
@@ -640,7 +627,7 @@ function M.look(ctx: contracts.ClipLookContext): contracts.ClipLook
   end
   if not look_failed[spec.name] then
     look_failed[spec.name] = true
-    runtime.notify(spec.name .. ": look failed: " .. tostring(result), "warn")
+    paw.notify(spec.name .. ": look failed: " .. tostring(result), "warn")
   end
   return unknown(ctx)
 end

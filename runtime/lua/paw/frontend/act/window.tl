@@ -15,7 +15,7 @@ local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local band_entries = require("paw.frontend.state").band_entries
 
-local paw = host.paw
+local lua = host.lua
 local A = M.act
 local project_text = host.project_text
 local render_module = host.render_module
@@ -160,7 +160,7 @@ function A.drop(paths: {string}, row?: integer, beat?: number): Dropped
   local out: Dropped = {clips = {}, refused = 0}
   local sounds, midis: {string}, {string} = {}, {}
   for _, path in ipairs(paths) do
-    if paw.is_audio_file(path) then
+    if lua.is_audio_file(path) then
       sounds[#sounds + 1] = path
     elseif paw.midifile.is_midi_file(path) then
       midis[#midis + 1] = path
@@ -198,7 +198,7 @@ function A.drop(paths: {string}, row?: integer, beat?: number): Dropped
     end
   end
   for _, path in ipairs(sounds) do
-    local ok, got = pcall(paw.import_audio, path, {part = part, start = start})
+    local ok, got = pcall(lua.import_audio, path, {part = part, start = start})
     if ok then
       local clip = got as objects.Clip
       out.clips[#out.clips + 1] = clip.id

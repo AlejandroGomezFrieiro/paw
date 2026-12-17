@@ -4,13 +4,6 @@ local util = require("paw.util")
 local command = require("paw.command")
 local derived = require("paw.derived")
 local marks = require("paw.marks")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
-local type UiModule = require("paw.ui")
-local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type RulerModule = require("paw.ruler")
 
 --- A region: a named time of the song, from `beat` for `length` beats.
 --- `id` is its own for good, `color` a color of the theme or nil, and
@@ -52,17 +45,6 @@ local type Range = function(): number, number
 local record Render
   ranges: {string: Range}
 end
-
-local record Paw is partial.Paw
-  selection: SelectionModule
-  keymap: KeymapModule
-  ui: UiModule
-  cursor: CursorModule
-  time: objects.Time
-  transport: objects.Transport
-  ruler: RulerModule
-end
-local paw = (_G as {string: Paw}).paw
 
 --- A region in the tree (`paw.regions.tree`): the region, its level (1 at
 --- the top), its place among its siblings (1 for the first), the region

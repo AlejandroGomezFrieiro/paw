@@ -62,23 +62,15 @@ local util = require("paw.util")
 local options = require("paw.options")
 local seats = require("paw.seats")
 local slices = require("paw.slices")
-local A = require("paw.address")
 local theme = require("paw.theme")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
-local type AuditionModule = require("paw.audition")
 local type QfModule = require("paw.qf")
-local type CommandsModule = require("paw.commands")
-local type RegexModule = require("paw.regex")
-local type MidifileModule = require("paw.midifile")
 local sources = require("paw.pick.sources")
 local registry = require("paw.registry")
 local type SourcesModule = require("paw.pick.sources")
 local type BufModule = require("paw.buf")
-local type DrawModule = require("paw.draw")
 
 --- An item of a picker that is a table, as this module reads one that the
 --- picker gives no `format`: its `text`, its `name`, or its first value.
@@ -252,23 +244,13 @@ end
 
 local type InputOptions = UiModule.InputOptions
 
---- What paw keeps over the program's run (paw/state.lua, in Lua): the
---- values this module keeps there, by name.
+--- What paw keeps over the program's run (`paw.state`, which paw/init.lua
+--- makes and the kernel keeps): the values this module keeps there, by name.
 local type Kept = {string: util.Data}
-
-local record Paw is partial.Paw
-  ui: UiModule
-  layout: LayoutModule
-  state: Kept
-  audition: AuditionModule
-  qf: QfModule
-  commands: CommandsModule
-  regex: RegexModule
-  midifile: MidifileModule
-  address: A
-  draw: DrawModule
+local function kept_state(): Kept
+  return paw.state as Kept
 end
-local paw = (_G as {string:Paw}).paw
+
 
 local record M
   type Fields = Fields
@@ -467,7 +449,7 @@ end
 
 local function hearing_on(p: Picker): boolean
   if not p.spec.audition then return false end
-  local on = paw.state[hear_key(p)]
+  local on = kept_state()[hear_key(p)]
   if on == nil then return p.spec.audition_default ~= false end
   return on as boolean
 end
@@ -526,7 +508,7 @@ end
 local function toggle_hearing(p: Picker)
   if not p.spec.audition then return paw.notify("nothing to hear in this picker", "warn") end
   local on = not hearing_on(p)
-  paw.state[hear_key(p)] = on
+  kept_state()[hear_key(p)] = on
   hush(p)
   if on then follow(p) else paw.audition.stop() end
   -- The pane says so at once: `♪ off` gives way to what plays, or to `…`.
@@ -620,7 +602,7 @@ local HISTORY = 50
 local function source_key(p: Picker): string return tostring(p.source or p.spec.title or "?") end
 
 local function history_of(p: Picker): {string}
-  return (paw.state["pick.history." .. source_key(p)] or {}) as {string}
+  return (kept_state()["pick.history." .. source_key(p)] or {}) as {string}
 end
 
 --- Remember the query of a picker that was used, unless it is the last one.
@@ -631,7 +613,7 @@ local function remember(p: Picker)
   for _, q in ipairs(history_of(p)) do
     if q ~= query and #list < HISTORY then list[#list + 1] = q end
   end
-  paw.state["pick.history." .. source_key(p)] = list as util.Data
+  kept_state()["pick.history." .. source_key(p)] = list as util.Data
 end
 
 --- Type `query` in the picker, in place of what was typed.
@@ -825,7 +807,7 @@ local function cycle_mode(p: Picker)
     if m == mode then at = i end
   end
   mode = M.MODES[at % #M.MODES + 1]
-  paw.state["pick.mode." .. source_key(p)] = mode
+  kept_state()["pick.mode." .. source_key(p)] = mode as string
   api.pick_set({ mode = mode })
   refilter(p)
 end
@@ -1135,7 +1117,7 @@ open_spec = function(spec: Source, source_name: string): Picker
     multi = spec.multi ~= false, note = spec.more and "reading…" or nil,
   }
   p.footer = footer_of(p)
-  local mode = not spec.rank and (paw.state["pick.mode." .. source_key(p)] or spec.mode) as Mode or "fuzzy"
+  local mode = not spec.rank and (kept_state()["pick.mode." .. source_key(p)] or spec.mode) as Mode or "fuzzy"
   send(p, spec.query or "", mode)
   active, last_spec = p, { spec = spec, query = spec.query, source = source_name }
   local width, height = api.ui_size()

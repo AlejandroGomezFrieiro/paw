@@ -11,7 +11,7 @@ local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
 
-local paw = host.paw
+local lua = host.lua
 local A = M.act
 local by_beat = host.by_beat
 local note_snap = host.note_snap
@@ -162,14 +162,14 @@ function A.clear_controls(clip: integer, kind: types.ControlType, number: intege
 end
 
 -- Moves of the strip chosen, moved and taken away, drawn as a line, and
--- the event list: `paw.controls` says what each does.
+-- the event list: `lua.controls` says what each does.
 -- A window names a mode by number: 0 alone, 1 add, 2 toggle.
 local modes: {integer: string} = {[0] = "only", [1] = "add", [2] = "toggle"}
 local function mode_of(mode: integer | string): string
   return modes[mode as integer] or mode as string
 end
 function A.select_control(clip: integer, place: integer, mode: integer | string)
-  paw.controls.select(clip, place, mode_of(mode))
+  lua.controls.select(clip, place, mode_of(mode))
 end
 function A.select_controls(
   clip: integer,
@@ -181,19 +181,19 @@ function A.select_controls(
   high: number,
   mode: integer | string
 ): integer
-  return paw.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode_of(mode))
+  return lua.controls.select_box(clip, kind, number, beat0, low, beat1, high, mode_of(mode))
 end
 function A.select_all_controls(clip: integer, kind: string, number: integer): integer
-  return paw.controls.select_box(clip, kind, number, -1, 0, paw.clip(clip).length + 1, 1)
+  return lua.controls.select_box(clip, kind, number, -1, 0, paw.clip(clip).length + 1, 1)
 end
 function A.clear_control_selection(clip: integer)
-  paw.controls.clear(clip)
+  lua.controls.clear(clip)
 end
 function A.move_controls(clip: integer, dbeat: number, dfraction: number, free?: boolean | integer): integer
-  return paw.controls.move(clip, dbeat, dfraction, free == true or free == 1, editor.step())
+  return lua.controls.move(clip, dbeat, dfraction, free == true or free == 1, editor.step())
 end
 function A.remove_chosen_controls(clip: integer): integer
-  return paw.controls.remove(clip)
+  return lua.controls.remove(clip)
 end
 function A.line_controls(
   clip: integer,
@@ -205,7 +205,7 @@ function A.line_controls(
   f1: number,
   free?: boolean | integer
 ): integer
-  return paw.controls.line(clip, kind, number, beat0, f0, beat1, f1, free == true or free == 1, editor.step())
+  return lua.controls.line(clip, kind, number, beat0, f0, beat1, f1, free == true or free == 1, editor.step())
 end
 
 --- The event list of a clip, in a window of its own.

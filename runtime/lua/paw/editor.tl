@@ -6,13 +6,10 @@ local A = require("paw.address")
 local timegrid = require("paw.timegrid")
 local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type objects = require("paw.objects")
 local type types = require("paw.types")
 local type util = require("paw.util")
-local type KeymapModule = require("paw.keymap")
 local type LayoutModule = require("paw.layout")
-local type UiModule = require("paw.ui")
 
 local type Editor = contracts.Editor
 local type EditorSpec = contracts.EditorSpec
@@ -21,19 +18,6 @@ local type Subject = contracts.EditorSubject
 local type NoteEditor = contracts.NoteEditor
 local type NoteLayer = contracts.NoteLayer
 local type Location = contracts.Location
-
-local record Commands
-  exec: function(line: string)
-end
-
-local record Paw is partial.Paw
-  clip: function(id: integer): objects.Clip
-  commands: Commands
-  ui: UiModule
-  keymap: KeymapModule
-  layout: LayoutModule
-end
-local paw = (_G as {string: Paw}).paw
 
 --- A layer of the note editors: what `paint(layer)` draws, from back to
 --- front by `order`, then by name.

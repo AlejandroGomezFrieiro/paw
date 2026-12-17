@@ -41,15 +41,10 @@ local selection = require("paw.selection")
 local described = require("paw.view")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type AddressModule = require("paw.address")
 local type QfModule = require("paw.qf")
-local type AttrModule = require("paw.attr")
 local type EditModule = require("paw.edit")
-local type GroupsModule = require("paw.groups")
 local type UiModule = require("paw.ui")
 local editor = require("paw.editor")
 
@@ -142,42 +137,12 @@ local type NoteLayer = contracts.NoteLayer
 local type Arrange = contracts.ArrangeView
 local type ArrangeLayer = contracts.ArrangeLayer
 
---- paw/scope.tl, the part of it that this module reads.
-local record ScopeLevel
-  id: integer
-end
-local record Scope
-  parts: function(): {integer}
-  span: function(): number, number
-  bar_offset: function(): integer
-  nest: function(): ScopeLevel
-end
-
 --- paw/views/cmdline.lua, as far as this module calls it.
 local record Cmdline
   read_value: function(text: string, now: number): number
   ask_key: function(prompt: string, on_key: function(key: string))
 end
 
-local type MarksModule = require("paw.marks")
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  cursor: CursorModule
-  address: AddressModule
-  qf: QfModule
-  attr: AttrModule
-  edit: EditModule
-  groups: GroupsModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  part: function(which: number | string): objects.Part
-  restore_part: function(snap: objects.PartSnapshot, index?: integer): objects.Part
-  restore_clip: function(snap: ClipSnapshot, part: integer | objects.Part): objects.Clip
-  scope: Scope
-  marks: MarksModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local function keymap(): KeymapModule

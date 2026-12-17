@@ -7,7 +7,6 @@ local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type types = require("paw.types")
 local type CurvesModule = require("paw.curves")
-local type AddressModule = require("paw.address")
 
 local type Lane = contracts.EditorLane
 local type Context = lanes.Context
@@ -20,13 +19,6 @@ local record CurveEditor
   current: function(): contracts.CurveWindow
   shown_points: function(win: contracts.CurveWindow, t: Target): {CurvesModule.Point}
 end
-
-local record Paw
-  curves: CurvesModule
-  address: AddressModule
-  time: objects.Time
-end
-local paw = (_G as {string: Paw}).paw
 
 --- `paw.editor.param_lane`: the lane of a parameter of a device of the
 --- part, under the notes of an editor and on its time. The lane is

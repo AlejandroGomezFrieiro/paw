@@ -22,17 +22,6 @@ local modifiers = require("paw.modifiers")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type HarmonyModule = require("paw.harmony")
-local type TempoModule = require("paw.tempo")
-
-local record Paw is partial.Paw
-  harmony: HarmonyModule
-  tempo: TempoModule
-  time: objects.Time
-end
-local paw = (_G as {string: Paw}).paw
 
 --- A note as the protocol has it: ticks from the clip's start, `vel` 1 to
 --- 127, the channel from 0.

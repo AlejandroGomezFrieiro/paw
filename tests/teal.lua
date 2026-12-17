@@ -271,14 +271,11 @@ test("teal: the dev runtime compiler reports each file with an error, and makes 
   eq(compiled["paw/util.tl"]:find("local record", 1, true), nil, "the types are gone from the Lua of a module")
 end)
 
-test("teal: the shadow of the global paw is not counted in a module of the runtime", function()
+test("teal: a private copy of the global paw is a warning in a module of the runtime too", function()
   local text = "local paw = (_G as {string:any}).paw\nreturn paw\n"
   local inside = T.scratch .. "/teal/shadow/runtime/lua/paw/inside.tl"
-  local outside = T.scratch .. "/teal/shadow/other/outside.tl"
   write(inside, text)
-  write(outside, text)
-  eq(#paw.lang.check({ inside }), 0, "a module of the runtime, by an absolute path")
-  local found = paw.lang.check({ outside })
-  eq(#found, 1, "another file still has the warning")
-  eq(found[1].kind, "warning", "a warning")
+  local found = paw.lang.check({ inside })
+  eq(#found, 1, "the module of the runtime has the warning")
+  eq(found[1].msg, "variable shadows previous declaration of 'paw'", "the shadow of the global")
 end)
