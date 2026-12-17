@@ -723,6 +723,7 @@ command("clip.split", function()
     right.offset = moved.offset
     -- The fade out goes with the end, which the right half now has.
     right.fade_out = math.min(c.fade_out, right.length)
+    right.fade_out_curve = c.fade_out_curve
     clip.fade_out = 0
     clip.fade_in = math.min(c.fade_in, at)
   end
@@ -799,17 +800,23 @@ command("clip.insert", function()
   paw.editor.view("midi"):set(nil, math.floor(at / step + 1e-9) * step)
   keymap.set_mode("i")
 end, { desc = "Enter notes at the cursor from the keyboard, in a new clip if there is none" })
+--- How the message of a fade names its curve.
+local function curve_words(curve) return string.format("with the curve %g", curve) end
+--- The parameter of `:adjust` that shapes a fade: + and - in the panel of `<leader>.` change it first.
+local CURVE = { name = "curve", min = -1, max = 1, step = 0.25, default = 0 }
+
 command("clip.fade", function(ctx)
   local clip = need_clip()
   if not clip then return end
   if clip.kind ~= "audio" then return paw.notify("only audio clips fade", "warn") end
   local fade_in, fade_out = tonumber(ctx.args["in"]), tonumber(ctx.args.out)
+  local curve = tonumber(ctx.args.curve or ctx.args[3])
   if ctx.args[1] then
     fade_in, fade_out = tonumber(ctx.args[1]), tonumber(ctx.args[2] or ctx.args[1])
     -- `:adjust` changes one end and keeps the other as the first line gave it.
-    ctx.args = { ["in"] = fade_in, out = fade_out }
+    ctx.args = { ["in"] = fade_in, out = fade_out, curve = curve }
   end
-  if not fade_in and not fade_out then
+  if not fade_in and not fade_out and not curve then
     -- Alone, it asks: one number for both ends, or two.
     return paw.ui.input({
       prompt = string.format("Fade %s in and out, in beats (now %g %g): ", clip.name, clip.fade_in, clip.fade_out),
@@ -822,31 +829,52 @@ command("clip.fade", function(ctx)
   end
   if fade_in then clip.fade_in = math.min(math.max(0, fade_in), clip.length) end
   if fade_out then clip.fade_out = math.min(math.max(0, fade_out), clip.length) end
-  paw.notify(string.format("%s fades in over %g beats and out over %g", clip.name, clip.fade_in, clip.fade_out))
+  if curve then
+    clip.fade_in_curve, clip.fade_out_curve = curve, curve
+  end
+  local curves = clip.fade_in_curve == clip.fade_out_curve and curve_words(clip.fade_in_curve)
+    or string.format("with the curves %g and %g", clip.fade_in_curve, clip.fade_out_curve)
+  paw.notify(
+    string.format("%s fades in over %g beats and out over %g, %s", clip.name, clip.fade_in, clip.fade_out, curves)
+  )
 end, {
-  desc = "Fade an audio clip in and out, in beats: `clip.fade in=1 out=2`, `clip.fade 0.5`, `clip.fade 0`; alone, it asks",
-  adjust = { { name = "in", min = 0, step = 0.25 }, { name = "out", min = 0, step = 0.25 } },
+  desc = "Fade an audio clip in and out, in beats, with a curve from -1 to 1: `clip.fade in=1 out=2 curve=0.5`, `clip.fade 0.5`, `clip.fade 0`; alone, it asks",
+  adjust = {
+    { name = "in", min = 0, step = 0.25 },
+    { name = "out", min = 0, step = 0.25 },
+    { name = "curve", min = -1, max = 1, step = 0.25 },
+  },
 })
 command("clip.fade.cursor", function(ctx)
-  local which = tostring(ctx.args[1] or "")
+  local which = tostring(ctx.args.side or ctx.args[1] or "")
   if which ~= "in" and which ~= "out" then return paw.notify("usage: clip.fade.cursor in|out", "warn") end
   local clip = need_clip()
   if not clip then return end
   if clip.kind ~= "audio" then return paw.notify("only audio clips fade", "warn") end
   -- A count is the length in beats; else the fade reaches the cursor.
-  local beats = ctx.count
+  local beats = tonumber(ctx.args.beats) or ctx.count
   if not beats then beats = which == "in" and cursor.beat - clip.start or clip.start + clip.length - cursor.beat end
   beats = math.min(math.max(0, beats), clip.length)
-  if which == "in" then
-    clip.fade_in = beats
-  else
-    clip.fade_out = beats
-  end
+  local field = "fade_" .. which
+  local curve = tonumber(ctx.args.curve) or clip[field .. "_curve"]
+  ctx.args = { side = which, beats = beats, curve = curve }
+  clip[field], clip[field .. "_curve"] = beats, curve
   if beats == 0 then return paw.notify(string.format("%s has no fade-%s", clip.name, which)) end
-  paw.notify(string.format("%s fades %s over %g beat%s", clip.name, which, beats, beats == 1 and "" or "s"))
+  paw.commands.about("the fade-" .. which .. " of " .. clip.name)
+  paw.notify(
+    string.format(
+      "%s fades %s over %g beat%s, %s",
+      clip.name,
+      which,
+      beats,
+      beats == 1 and "" or "s",
+      curve_words(curve)
+    )
+  )
 end, {
-  desc = "Fade the audio clip in from its start to the cursor (`in`), or out from the cursor to its end (`out`); a count gives the beats",
+  desc = "Fade the audio clip in from its start to the cursor (`in`), or out from the cursor to its end (`out`); a count gives the beats, `curve=` the shape from -1 to 1",
   label = "Fade the clip",
+  adjust = { CURVE, { name = "beats", min = 0, step = 0.25 } },
 })
 command("clip.crossfade", function(ctx)
   local clip = need_clip()
@@ -862,7 +890,9 @@ command("clip.crossfade", function(ctx)
   end
   -- Let this clip run on under the start of the next for as long as its
   -- file has sound, and fade the two across each other there.
-  local beats = tonumber(ctx.args[1]) or ctx.count or paw.timegrid.step()
+  local beats = tonumber(ctx.args.beats or ctx.args[1]) or ctx.count or paw.timegrid.step()
+  local curve = tonumber(ctx.args.curve) or clip.fade_out_curve
+  ctx.args = { beats = beats, curve = curve }
   local overlap = math.min(beats, next_clip.length)
   local file_end = clip.start + api.clip_source_length(clip.id)
   local reach = math.min(next_clip.start + overlap, file_end)
@@ -870,7 +900,16 @@ command("clip.crossfade", function(ctx)
   overlap = clip.start + clip.length - next_clip.start
   if overlap <= 0 then return paw.notify("the clips do not meet: move them together first", "warn") end
   clip.fade_out, next_clip.fade_in = overlap, overlap
-end, { desc = "Fade this audio clip into the next one over some beats: `clip.crossfade 1`" })
+  clip.fade_out_curve, next_clip.fade_in_curve = curve, curve
+  paw.commands.about(clip.name .. " into " .. next_clip.name)
+  paw.notify(
+    string.format("%s fades into %s over %g beats, %s", clip.name, next_clip.name, overlap, curve_words(curve))
+  )
+end, {
+  desc = "Fade this audio clip into the next one over some beats, with a curve from -1 to 1: `clip.crossfade 1 curve=-1`",
+  label = "Crossfade the clips",
+  adjust = { CURVE, { name = "beats", min = 0, step = 0.25 } },
+})
 -- Stretching, pitch shifting and looping: `paw.stretch`.
 local function stretch_run(f, ...)
   local ok, err = pcall(f, ...)

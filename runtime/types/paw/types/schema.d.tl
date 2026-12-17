@@ -1100,7 +1100,9 @@ local record schema
     cue: boolean
     edits: integer
     fade_in: number
+    fade_in_curve: number
     fade_out: number
+    fade_out_curve: number
     file: string
     formants: boolean
     gain: number
@@ -1161,8 +1163,14 @@ local record schema
     comp: integer
     --- Beats an audio clip fades in over.
     fade_in: number
+    --- The shape of the fade in of an audio clip, from -1 (fast at the
+    --- start) to 1 (slow at the start); 0 is a straight line.
+    fade_in_curve: number
     --- Beats an audio clip fades out over.
     fade_out: number
+    --- The shape of the fade out of an audio clip, from -1 (fast at the
+    --- end) to 1 (slow at the end); 0 is a straight line.
+    fade_out_curve: number
     --- The sound file of an audio clip: another take of it.
     file: string
     --- An audio clip keeps the formants of the voice when it is shifted.
@@ -1293,7 +1301,9 @@ local record schema
     controls: {Control}
     cue: boolean
     fade_in: number
+    fade_in_curve: number
     fade_out: number
+    fade_out_curve: number
     file: string
     formants: boolean
     gain: number

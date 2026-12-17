@@ -31,6 +31,13 @@ pub struct Clip {
     pub fade_in: f64,
     #[serde(default, skip_serializing_if = "is_default")]
     pub fade_out: f64,
+    /// The shape of each fade, from -1 to 1: how the level moves near the
+    /// edge of the clip. 0 is a straight line, -1 moves fast at the edge and
+    /// 1 slowly (`paw_engine` gives the formula).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fade_in_curve: f64,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fade_out_curve: f64,
     /// For an audio clip, what it keeps when the tempo before it changes;
     /// `None` is [`Timebase::Time`]. MIDI clips follow beats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,6 +170,8 @@ impl Clip {
             content,
             fade_in: 0.0,
             fade_out: 0.0,
+            fade_in_curve: 0.0,
+            fade_out_curve: 0.0,
             timebase: None,
             stretch: Factor::default(),
             pitch: 0.0,

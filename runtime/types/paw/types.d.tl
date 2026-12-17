@@ -271,6 +271,8 @@ local record types is base.Types, schema.Types
     gain: number
     fade_in: number
     fade_out: number
+    fade_in_curve: number
+    fade_out_curve: number
     controls: {types.Control}
     meta: types.Meta
     timebase: types.Timebase
@@ -600,6 +602,8 @@ local record types is base.Types, schema.Types
     content: ClipContentData
     fade_in: number
     fade_out: number
+    fade_in_curve: number
+    fade_out_curve: number
     timebase: types.Timebase
     stretch: number
     pitch: number

@@ -121,6 +121,10 @@ pub(crate) struct ClipView<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fade_out: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    fade_in_curve: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fade_out_curve: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     timebase: Option<Timebase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stretch: Option<f64>,
@@ -218,6 +222,8 @@ impl<'a> ClipView<'a> {
             gain: None,
             fade_in: None,
             fade_out: None,
+            fade_in_curve: None,
+            fade_out_curve: None,
             timebase: None,
             stretch: None,
             pitch: None,
@@ -262,6 +268,8 @@ impl<'a> ClipView<'a> {
                 v.gain = Some(*gain);
                 v.fade_in = Some(c.fade_in);
                 v.fade_out = Some(c.fade_out);
+                v.fade_in_curve = Some(c.fade_in_curve);
+                v.fade_out_curve = Some(c.fade_out_curve);
                 v.timebase = Some(c.timebase.unwrap_or_default());
                 v.stretch = Some(c.stretch.0);
                 v.pitch = Some(c.pitch);

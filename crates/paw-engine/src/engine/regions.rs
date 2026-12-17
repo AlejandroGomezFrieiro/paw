@@ -15,10 +15,20 @@ use super::clock::Clock;
 
 pub(super) const DECLICK_SECONDS: f64 = 0.003;
 
-/// Gain a fraction `x` of the way into a fade: a quarter sine, so that two
-/// clips fading across each other keep their power.
+/// Gain a fraction `x` of the way into a short fade that hides a cut or a
+/// gap: a quarter sine. The fades of a clip have a curve (`fade_power`).
 pub(super) fn fade_curve(x: f64) -> f32 {
     (x.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2).sin() as f32
+}
+
+/// The power of a fade of `curve` from -1 to 1: a fade `x` of the way from
+/// its silent end has the gain `x` to this power. At 0 the gain is a
+/// straight line. At 1 it is `x²`, and the level moves slowly near the
+/// silent end, which is the edge of the clip. At -1 it is `√x`, and the
+/// level moves fast there: two such fades across each other keep their
+/// power. A curve out of the range counts as its nearest end.
+fn fade_power(curve: f64) -> f64 {
+    curve.clamp(-1.0, 1.0).exp2()
 }
 
 /// Add every audio region overlapping beats `start..end` into the block.
@@ -74,8 +84,8 @@ pub(super) fn mix_audio(
             frames: first..last,
             origin: (at / sr + region.offset) * src_rate,
             step: src_rate / sr,
-            fade_in: fade_in.max(if region.declick_in { declick } else { 0.0 }),
-            fade_out: fade_out.max(if region.declick_out { declick } else { 0.0 }),
+            fade_in: Fade::new(fade_in, region.fade_in_curve, region.declick_in.then_some(declick)),
+            fade_out: Fade::new(fade_out, region.fade_out_curve, region.declick_out.then_some(declick)),
             length,
             at,
         };
@@ -112,14 +122,47 @@ pub(crate) fn mix_audio_constant(
             frames: first..last,
             origin: ((start - region.start) * 60.0 / ctx.tempo + region.offset) * src_rate,
             step: src_rate / sr,
-            fade_in: (region.fade_in / beats_per_frame)
-                .max(if region.declick_in { declick } else { 0.0 }),
-            fade_out: (region.fade_out / beats_per_frame)
-                .max(if region.declick_out { declick } else { 0.0 }),
+            fade_in: Fade::new(region.fade_in / beats_per_frame, region.fade_in_curve, region.declick_in.then_some(declick)),
+            fade_out: Fade::new(region.fade_out / beats_per_frame, region.fade_out_curve, region.declick_out.then_some(declick)),
             length: (region.end - region.start) / beats_per_frame,
             at: (start - region.start) / beats_per_frame,
         };
         span.play(region, left, right);
+    }
+}
+
+/// One fade of a region, in frames. A fade shorter than the declick of a
+/// cut gives way to the declick, which is a quarter sine.
+#[derive(Clone, Copy)]
+struct Fade {
+    frames: f64,
+    shape: Shape,
+}
+
+/// How the gain of a [`Fade`] rises from its silent end.
+#[derive(Clone, Copy)]
+enum Shape {
+    /// The curve of the clip, as the power of [`fade_power`].
+    Power(f64),
+    /// The quarter sine of [`fade_curve`].
+    Declick,
+}
+
+impl Fade {
+    fn new(frames: f64, curve: f64, declick: Option<f64>) -> Self {
+        match declick {
+            Some(declick) if frames < declick => Self { frames: declick, shape: Shape::Declick },
+            _ => Self { frames, shape: Shape::Power(fade_power(curve)) },
+        }
+    }
+
+    /// The gain `from_edge` frames from the silent end of the fade.
+    fn gain(self, from_edge: f64) -> f32 {
+        let x = from_edge / self.frames;
+        match self.shape {
+            Shape::Power(power) => x.clamp(0.0, 1.0).powf(power) as f32,
+            Shape::Declick => fade_curve(x),
+        }
     }
 }
 
@@ -133,8 +176,8 @@ struct Span {
     origin: f64,
     step: f64,
     /// Fades, and the region's length, in frames.
-    fade_in: f64,
-    fade_out: f64,
+    fade_in: Fade,
+    fade_out: Fade,
     length: f64,
     /// Where in the region, in frames, the block's first frame is.
     at: f64,
@@ -155,11 +198,12 @@ impl Span {
 
     /// `gain` through the region's fades, `from_start` frames into it.
     fn fades(&self, mut gain: f32, from_start: f64) -> f32 {
-        if from_start < self.fade_in {
-            gain *= fade_curve(from_start / self.fade_in);
+        if from_start < self.fade_in.frames {
+            gain *= self.fade_in.gain(from_start);
         }
-        if self.length - from_start < self.fade_out {
-            gain *= fade_curve((self.length - from_start) / self.fade_out);
+        let to_end = self.length - from_start;
+        if to_end < self.fade_out.frames {
+            gain *= self.fade_out.gain(to_end);
         }
         gain
     }
