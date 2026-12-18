@@ -1,10 +1,10 @@
 ---
 id: TASK-879
 title: ']q from the quickfix window: the second ]q does not go on'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17T10:35:00Z'
-updated_date: '2026-12-17T10:35:00Z'
+updated_date: '2026-12-17T23:10:00Z'
 labels:
   - agent:worker
   - bug

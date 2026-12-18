@@ -1,10 +1,10 @@
 ---
 id: TASK-206.10
 title: 'Untangle U10: port the Lua files without a reason to Teal'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T07:41:00Z'
+updated_date: '2026-12-17T23:10:00Z'
 labels:
   - agent:builder
   - untangle
