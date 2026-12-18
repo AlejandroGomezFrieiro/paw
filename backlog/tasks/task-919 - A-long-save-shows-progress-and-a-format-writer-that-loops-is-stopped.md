@@ -1,10 +1,10 @@
 ---
 id: TASK-919
 title: A long save shows progress, and a format writer that loops is stopped
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T16:45:00Z'
-updated_date: '2026-12-18T19:57:00Z'
+updated_date: '2026-12-18T21:02:00Z'
 labels:
   - agent:builder
   - export
