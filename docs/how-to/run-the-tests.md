@@ -374,7 +374,8 @@ run:
 - the loaded extensions, so it unloads each extension that the tests
   loaded
 - the audio engine, with its backend, sample rate and buffer size
-- the MIDI test ports that `api.midi_test_ports` lists
+- the MIDI test ports that `api.midi_test_ports` lists, and the MIDI
+  ports that paw opened during the tests
 - the step input controls that Lua code bound and no file saved
 - the parts that the engine plays from a file (`api.engine_hold`)
 - the plugin folders that Lua code added, and the kinds of plugin devices
@@ -384,9 +385,10 @@ an extension can't be unloaded, the runner fails a test named
 `tests/<file>.lua leaves no state behind` or
 `extensions/<name>/ leaves no state behind`. A change of the engine, the
 MIDI test ports, the step input controls, the held parts or the plugins
-fails the same test, whatever code made the change. The `changed:` line
-names what changed, and for all of them except the plugins it also names
-the first test that left the change, for example
+fails the same test, whatever code made the change. paw reads this state
+with `api.test_state`, and it puts the state back with
+`api.test_state_restore`. The `changed:` line names what changed and the
+first test that left the change, for example
 `midi ports {} -> ports {Test Keys} (test "a song with a controller")`. To
 fix the failure, put back the change in the test that made it, with
 `T.after(function() ... end)`.
