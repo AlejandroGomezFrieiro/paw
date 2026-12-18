@@ -1345,7 +1345,7 @@ local record contracts
     hint: string
     describe: function(ctx?: TextContext): Description
     status: function(ctx?: TextContext, line?: StatusContext): string | {Piece}
-    keys: {{string, string}}
+    keys: {{string}}
   end
 
   -- The status line --------------------------------------------------------------

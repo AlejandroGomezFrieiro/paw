@@ -53,16 +53,11 @@ local record Menu
   shown: function(): Value, integer
 end
 local type Cmdline = CmdlineView
-local record Files
-  here: function(): string
-  project_path: function(name: string): string
-end
 local record ImportOptions
   part: integer
   start: number
 end
 local record LuaParts
-  files: Files
   is_audio_file: function(path: string): boolean
   import_audio: function(path: string, opts: ImportOptions): objects.Clip
 end

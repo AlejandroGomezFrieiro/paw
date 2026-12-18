@@ -13,7 +13,6 @@ paw.api.state_get 1 truly any value a script kept with state_set
 paw.api.state_set 1 truly any value a script keeps over a reload
 paw.api.toml_decode 1 truly any data a TOML text holds
 paw.api.toml_encode 1 truly any Lua value that TOML can hold
-paw.files 1 written in Lua: typed when its module is ported to Teal
 paw.import_audio 1 written in Lua: typed when its module is ported to Teal
 paw.is_audio_file 1 written in Lua: typed when its module is ported to Teal
 paw.is_chain_file 1 written in Lua: typed when its module is ported to Teal

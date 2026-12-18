@@ -57,10 +57,12 @@ local function text(m: model.Model, run: model.Run): string
     "",
     'local type Api = require("paw.api")',
     'local type UntypedLua = require("paw.untyped")',
-    'local type Partial = require("paw.partial")',
-    'local type types = require("paw.types")',
-    'local type contracts = require("paw.contracts")',
   }
+  if #m.lua_types.records > 0 then
+    out[#out + 1] = 'local type Partial = require("paw.partial")'
+  end
+  out[#out + 1] = 'local type types = require("paw.types")'
+  out[#out + 1] = 'local type contracts = require("paw.contracts")'
   local tree = node()
   -- The record of each module in Lua that partial.d.tl types, by its table.
   local partial_of: {any: string} = {}

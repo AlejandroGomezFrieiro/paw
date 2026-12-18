@@ -5,7 +5,6 @@
 
 local type Api = require("paw.api")
 local type UntypedLua = require("paw.untyped")
-local type Partial = require("paw.partial")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type ActionModule = require("paw.action")
@@ -42,6 +41,7 @@ local type ExportModule = require("paw.export")
 local type ExtModule = require("paw.ext")
 local type ExternalModule = require("paw.external")
 local type ExtmarksModule = require("paw.extmarks")
+local type FilesModule = require("paw.views.files")
 local type FoldsModule = require("paw.folds")
 local type FormatsModule = require("paw.formats")
 local type FreezeModule = require("paw.freeze")
@@ -192,7 +192,7 @@ global record paw
    external: ExternalModule
    extmarks: ExtmarksModule
    failure: function(err: string): string
-   files: Partial.Files
+   files: FilesModule
    flush: function()
    folds: FoldsModule
    formats: FormatsModule

@@ -13,7 +13,6 @@ local selection = require("paw.selection")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local lua = host.lua
 local opt = options.opt
 local render_module = host.render_module
 local part_flag = host.part_flag
@@ -30,7 +29,7 @@ local type WindowLayout = M.WindowLayout
 
 --- Save the project under a new name: type it at a prompt that starts with
 --- the name of the project. A relative name goes where `:w name` puts it
---- (`lua.files.here()`), `..` and `~` go elsewhere, and Tab completes.
+--- (`paw.files.here()`), `..` and `~` go elsewhere, and Tab completes.
 --- `after` runs once it is saved.
 function M.save_as(after?: function())
   local p = api.project_get()
@@ -38,7 +37,7 @@ function M.save_as(after?: function())
   local name = p.path and (p.path:gsub("/project%.toml$", ""):gsub("%.json$", ""):match("([^/]+)$"))
     or (p.name ~= "" and p.name or "song")
   local home = os.getenv("HOME") or ""
-  local dir = lua.files.here()
+  local dir = paw.files.here()
   if home ~= "" and (dir == home or dir:sub(1, #home + 1) == home .. "/") then
     dir = "~" .. dir:sub(#home + 1)
   end
@@ -54,7 +53,7 @@ function M.save_as(after?: function())
       if typed == "" then
         return
       end
-      local saved, note = paw.project.write(lua.files.project_path(typed))
+      local saved, note = paw.project.write(paw.files.project_path(typed))
       paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
       if after then
         after()
@@ -110,11 +109,11 @@ end
 --- The data that the window needs to open the file dialog of the desktop.
 --- `native` tells if it must use that dialog (the option). When it is off,
 --- the dialogs are those of the kernel. `dir` is the folder to start in:
---- `lua.files.here()`, as in the list picker. `name` is the file name of the project, for
+--- `paw.files.here()`, as in the list picker. `name` is the file name of the project, for
 --- "Save as". `render` is the file endings that a render can write.
 function M.dialog_info(): DialogInfo
   local p = api.project_get()
-  local dir = lua.files.here()
+  local dir = paw.files.here()
   local name = p.path and p.path:match("([^/]+)$") or ((p.name ~= "" and p.name or "song") .. ".json")
   -- What a render can write: wav and flac, and the lossy formats ffmpeg can make.
   local render: {string} = {"wav", "flac"}
@@ -161,7 +160,7 @@ function M.render_dialog(): RenderDialog
   -- A project with no file yet renders in the folder for relative names.
   local path = render_module().default_path()
   if not path:find("/", 1, true) then
-    path = lua.files.here() .. "/" .. path
+    path = paw.files.here() .. "/" .. path
   end
   local formats: {string: boolean} = {}
   for _, f in ipairs(api.render_formats(opt.ffmpeg)) do

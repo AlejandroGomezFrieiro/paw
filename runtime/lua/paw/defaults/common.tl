@@ -66,9 +66,9 @@ end
 function M.plain_folder(path: string): boolean
   return path ~= nil
     and path ~= ""
-    and paw.files.is_dir(path) as boolean
+    and paw.files.is_dir(path)
     and not paw.project.is_folder(path)
-    and not paw.nest.song_of(paw.files.path(path) as string)
+    and not paw.nest.song_of(paw.files.path(path))
 end
 
 --- Pan as it is shown, L30 C R25, read back into -100..100.

@@ -91,11 +91,6 @@ local record RecoverOptions
   force: boolean
 end
 
-local record Files
-  is_dir: function(path: string): boolean
-  path: function(path: string): string
-end
-
 local record M
   type Choice = Choice
   type Alternative = Alternative
@@ -331,8 +326,8 @@ end
 --- the last save), in that order.
 function M.alternatives(path: string): {Alternative}
   local out: {Alternative} = {}
-  if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
-    path = (paw.files as Files).path(fs.project_folder(tostring(path))) .. "/project.toml"
+  if paw.project.is_folder(path) or (paw.files and paw.files.is_dir(path)) then
+    path = paw.files.path(fs.project_folder(tostring(path))) .. "/project.toml"
   end
   for _, copy in ipairs(api.project_backup_list(M.dir).copies) do
     local time, file = copy.note.time or 0, copy.file
