@@ -2597,6 +2597,10 @@ function M.go(r: Range)
   keymap().push_jump()
   if r.parts then
     paw.cursor.set_part(r.parts[1])
+    local focused = ui().focused
+    if r.part_range and focused ~= "arrange" and focused ~= "mixer" and ui().visible("arrange") then
+      ui().focus("arrange")
+    end
   end
   if r.from then
     local a = adapter()

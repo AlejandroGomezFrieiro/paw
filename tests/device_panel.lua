@@ -438,3 +438,23 @@ test("the device panel's cursor starts on the first device of another part and o
   _, row = panel:selected()
   eq(panel.row .. " " .. tostring(row.param), "1 nil", "the same part id in the project opened: the first row")
 end)
+
+test("in the inspector x removes the device under the cursor, and :t1 gives the keys to the arrange view", function()
+  T.start()
+  T.after(done)
+  local keys = paw.add_part({ name = "Keys" })
+  local synth = keys:add_device("synth")
+  keys:add_device("delay")
+  local gain = keys:add_device("gain")
+  shown(keys)
+  paw.ui.focus("inspector")
+  T.keys("wx")
+  local kinds = {}
+  for i, id in ipairs(keys:get().devices) do
+    kinds[i] = api.device_get(id).kind
+  end
+  eq(table.concat(kinds, " "), "synth gain", "x removes the delay, whose heading w went to")
+  eq(synth.id .. " " .. gain.id, keys:get().devices[1] .. " " .. keys:get().devices[2], "the others stay")
+  T.keys(":t1<CR>")
+  eq(paw.ui.focused, "arrange", ":t1 gives the keys to the arrange view, whose cursor it moved")
+end)
