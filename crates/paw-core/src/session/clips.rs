@@ -137,8 +137,9 @@ impl Session {
     /// `to` of the clip (0 is its start): the sound before and after the
     /// clip too, where its file has it. None for a clip that stretches,
     /// warps or loops its file: its hidden sound has no one place in time.
-    /// None too for a file whose length is not known without a decode: the
-    /// kernel thread does not decode it.
+    /// None too for a file whose length is not known without a decode. A
+    /// file that has an overview is drawn without a decode on the kernel
+    /// thread, as `AudioCache::peaks_in` says.
     pub(crate) fn hidden_peaks(&mut self, id: Id, n: usize, from: f64, to: f64) -> Result<Option<Vec<[f32; 3]>>> {
         super::take_peaks::check_peak_count(n)?;
         let (from, to) = (finite("from", from)?, finite("to", to)?);

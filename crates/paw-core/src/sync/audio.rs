@@ -48,7 +48,7 @@ pub struct AudioCache {
     pub(crate) decodes: Decodes,
     /// The header of each file asked for, when the file is decoded apart;
     /// `None` for a file decoded on the kernel thread.
-    long: HashMap<PathBuf, Option<Probe>>,
+    probes: HashMap<PathBuf, Option<Probe>>,
     /// The lengths in seconds that [`length`](Self::length) gave of files
     /// decoded apart, from their headers or guessed, before their decodes
     /// ended.
@@ -206,7 +206,7 @@ impl AudioCache {
             renders: crate::bake::scheduler::Scheduler::new(bakes, 2),
             upkeep: crate::stretched::Upkeep::default(),
             decodes: crate::bake::scheduler::Scheduler::new(bakes, 2),
-            long: HashMap::new(),
+            probes: HashMap::new(),
             told: HashMap::new(),
             corrections: Vec::new(),
             apart: Apart::default(),
@@ -271,15 +271,17 @@ impl AudioCache {
     /// it is. A file whose header cannot be read is decoded on the kernel
     /// thread: the decode stops at the same header, and tells why.
     fn long(&mut self, path: &Path) -> Option<Probe> {
-        if let Some(known) = self.long.get(path) {
-            return *known;
-        }
         let limit = self.apart.0;
-        let probe = paw_engine::probe::probe(path)
-            .ok()
-            .filter(|p| p.seconds.is_none_or(|seconds| seconds * p.sample_rate as f64 * 8.0 > limit));
-        self.long.insert(path.to_path_buf(), probe);
-        probe
+        self.probe(path)
+            .filter(|p| p.seconds.is_none_or(|seconds| seconds * p.sample_rate as f64 * 8.0 > limit))
+    }
+
+    /// The header of `path`, read once. `None` when it cannot be read.
+    fn probe(&mut self, path: &Path) -> Option<Probe> {
+        *self
+            .probes
+            .entry(path.to_path_buf())
+            .or_insert_with(|| paw_engine::probe::probe(path).ok())
     }
 
     /// Ask at `now` for a decode of a long file at a rate. Nothing is asked
@@ -369,12 +371,13 @@ impl AudioCache {
     }
 
     /// A (min, max, rms) triple for each stretch of a file, in seconds, as
-    /// [`peaks`](Self::peaks) gives them, not kept. A file not decoded yet
-    /// is drawn from its overview, and the kernel thread never decodes it:
-    /// a point narrower than a block of the overview takes the value of its
-    /// block, and the file is decoded apart, asked for by `ask`, so that a
-    /// later draw is exact. `None` while the overview of a long file is
-    /// made apart.
+    /// [`peaks`](Self::peaks) gives them, not kept. A file that has an
+    /// overview but is not held is drawn from the overview, and the kernel
+    /// thread does not decode it: a point narrower than a block of the
+    /// overview takes the value of its block, and the file is decoded apart,
+    /// asked for by `ask`, so that a later draw is exact. `None` while the
+    /// overview of a long file is made apart. The first overview of a short
+    /// file is made from its sound, decoded on the kernel thread.
     pub(crate) fn peaks_in(
         &mut self,
         path: &Path,
@@ -410,7 +413,7 @@ impl AudioCache {
         if let Some((summary, _)) = self.summaries.get(path) {
             return Some(summary.seconds());
         }
-        paw_engine::probe::probe(path).ok()?.seconds
+        self.probe(path)?.seconds
     }
 
     /// True when no file, nor anything worked out from one, is kept.
@@ -436,7 +439,7 @@ impl AudioCache {
         self.converted.retain(|key, _| keep.contains(&key.0));
         self.renders.retain(|k| keep.contains(&k.file));
         self.decodes.retain(|(file, _)| keep.contains(file));
-        self.long.retain(|path, _| keep.contains(path));
+        self.probes.retain(|path, _| keep.contains(path));
         self.told.retain(|path, _| keep.contains(path));
         self.onsets.retain(|path, _| keep.contains(path));
     }
@@ -452,7 +455,7 @@ impl AudioCache {
         self.converted.retain(|key, _| key.0 != path);
         self.renders.retain(|key| key.file != path);
         self.decodes.retain(|(file, _)| file != path);
-        self.long.remove(path);
+        self.probes.remove(path);
         self.told.remove(path);
         self.onsets.remove(path);
         self.corrections.retain(|c| c.file != path);
@@ -510,7 +513,7 @@ impl AudioCache {
         self.converted.clear();
         self.renders.retain(|_| false);
         self.decodes.retain(|_| false);
-        self.long.clear();
+        self.probes.clear();
         self.told.clear();
     }
 

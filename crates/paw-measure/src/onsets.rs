@@ -277,7 +277,11 @@ impl OnsetFinder {
         let picker = Picker::new(&self, sensitivity);
         let mut onsets = picker.pick(&self.frames, &rises);
         let samples = |onset: &Onset| (onset.at * self.rate).round() as u64;
-        let all: Vec<u64> = Picker::new(&self, 1.0).pick(&self.frames, &rises).iter().map(samples).collect();
+        let all: Vec<u64> = if sensitivity >= 1.0 {
+            onsets.iter().map(samples).collect()
+        } else {
+            Picker::new(&self, 1.0).pick(&self.frames, &rises).iter().map(samples).collect()
+        };
         for onset in &mut onsets {
             let at = samples(onset);
             let before = all.partition_point(|&other| other < at).checked_sub(1).map(|i| all[i]);

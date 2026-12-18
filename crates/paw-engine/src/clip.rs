@@ -70,7 +70,20 @@ impl AudioData {
             return Ok(Arc::new(data));
         }
         let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
-        decode(path, file, Sink::new(kept)).map(Arc::new)
+        let mut sink = Sink::new(kept);
+        let rate = decode(path, file, &mut sink)?;
+        sink.finish(rate)
+            .with_context(|| format!("keeping the sound of {}", path.display()))
+            .map(Arc::new)
+    }
+
+    /// Decode the file at `path` as [`load`](Self::load) does, but give
+    /// its sound to `each` one decoded block at a time, with the sample
+    /// rate, and keep none of it: the memory of a decode is one block for
+    /// a file of any length. Mono gives the same block as both channels.
+    pub fn decode_blocks(path: &Path, each: impl FnMut(u32, &[f32], &[f32]) -> Result<()>) -> Result<()> {
+        let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+        decode(path, file, &mut Each(each)).map(drop)
     }
 
     /// Whether the samples are read from the disk as they are played.
@@ -122,7 +135,32 @@ pub fn passes_release(from: usize, to: usize) -> bool {
 
 const READABLE: &str = "WAV, AIFF, FLAC, MP3 or Ogg Vorbis";
 
-fn decode(path: &Path, file: File, mut sink: Sink) -> Result<AudioData> {
+/// Where a decode puts its sound, block by block.
+trait Blocks {
+    fn reserve(&mut self, _frames: usize) {}
+    fn push(&mut self, rate: u32, left: &[f32], right: Option<&[f32]>) -> Result<()>;
+}
+
+impl Blocks for Sink {
+    fn reserve(&mut self, frames: usize) {
+        Sink::reserve(self, frames);
+    }
+
+    fn push(&mut self, _rate: u32, left: &[f32], right: Option<&[f32]>) -> Result<()> {
+        Sink::push(self, left, right)
+    }
+}
+
+struct Each<F>(F);
+
+impl<F: FnMut(u32, &[f32], &[f32]) -> Result<()>> Blocks for Each<F> {
+    fn push(&mut self, rate: u32, left: &[f32], right: Option<&[f32]>) -> Result<()> {
+        (self.0)(rate, left, right.unwrap_or(left))
+    }
+}
+
+/// Decode the file into `sink` and give its sample rate.
+fn decode(path: &Path, file: File, sink: &mut impl Blocks) -> Result<u32> {
     let name = path.display();
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
@@ -171,13 +209,14 @@ fn decode(path: &Path, file: File, mut sink: Sink) -> Result<AudioData> {
         sink.reserve(frames as usize);
     }
     let mut planes: Vec<Vec<f32>> = Vec::new();
+    let mut frames = 0usize;
     let mut damaged = None;
     loop {
         let packet = match format.next_packet() {
             Ok(Some(packet)) => packet,
             Ok(None) => break,
             Err(Error::IoError(err)) if err.kind() == ErrorKind::UnexpectedEof => {
-                bail!("{}", truncated(&name, sink.frames(), expected, sample_rate))
+                bail!("{}", truncated(&name, frames, expected, sample_rate))
             }
             Err(Error::ResetRequired) => {
                 bail!("{name} changes its audio format partway through, which is not supported")
@@ -202,24 +241,25 @@ fn decode(path: &Path, file: File, mut sink: Sink) -> Result<AudioData> {
         }
         sample_rate = buffer.spec().rate();
         buffer.copy_to_vecs_planar(&mut planes);
-        sink.push(&planes[0], planes.get(1).map(Vec::as_slice))
+        let right = planes.get(1).map(Vec::as_slice);
+        frames += right.map_or(planes[0].len(), |r| r.len().min(planes[0].len()));
+        sink.push(sample_rate, &planes[0], right)
             .with_context(|| format!("keeping the sound of {name}"))?;
     }
-    if sink.frames() == 0 {
+    if frames == 0 {
         match damaged {
             Some(err) => bail!("{name} is damaged and none of its audio decodes: {err}"),
             None => bail!("{name} holds no audio"),
         }
     }
     // A little slack for decoders that trim a few frames differently.
-    if expected.is_some_and(|n| (sink.frames() as f64) < n as f64 * 0.98) {
-        bail!("{}", truncated(&name, sink.frames(), expected, sample_rate));
+    if expected.is_some_and(|n| (frames as f64) < n as f64 * 0.98) {
+        bail!("{}", truncated(&name, frames, expected, sample_rate));
     }
     if sample_rate == 0 {
         bail!("{name} does not say what its sample rate is");
     }
-    sink.finish(sample_rate)
-        .with_context(|| format!("keeping the sound of {name}"))
+    Ok(sample_rate)
 }
 
 fn truncated(name: &dyn Display, frames: usize, expected: Option<u64>, rate: u32) -> String {

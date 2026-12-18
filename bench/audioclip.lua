@@ -5,7 +5,10 @@
 --- A stereo file of `seconds` (default 600) with a hit every quarter of a
 --- second, one clip of all of it, and the view alone in a screen of 120 by
 --- 40. The script waits for the job that measures the onsets of the file
---- first, as a user waits for the slices to show. Each key is one turn: the
+--- first, as a user waits for the slices to show, and gives the peak of the
+--- resident memory from the clip to the slices: the decode apart and the
+--- job that measures the onsets, each bounded for a file of any length (as
+--- in `memory.lua longclip`). Each key is one turn: the
 --- key, the sync, the undo step and one frame. Prints one JSON line for
 --- each key, with the median, the smallest and the largest processor time
 --- of the kernel thread over `reps` runs.
@@ -42,6 +45,11 @@ end
 
 local path = B.tmp .. "/audioclip-hits.wav"
 hits_wav(path)
+collectgarbage()
+local idle = B.rss()
+local refs = assert(io.open("/proc/self/clear_refs", "w"))
+refs:write("5")
+refs:close()
 local part = paw.add_part({ name = "Drums" })
 local beats = seconds * 2
 local clip = part:add_clip({ name = "long", start = 0, length = beats, file = path })
@@ -59,6 +67,7 @@ while api.clip_slices(clip.id).measuring and waits < 600 do
   api.wait(100)
   waits = waits + 1
 end
+local _, peak = B.rss()
 B.emit({
   bench = "audioclip",
   key = "the onsets of the file",
@@ -66,6 +75,8 @@ B.emit({
   slices = #api.clip_slices(clip.id).slices,
   waited_s = waits / 10,
   cpu_ms = B.cpu_ms() - waited,
+  rss_idle_kb = idle,
+  peak_kb = peak,
 })
 
 --- One turn of `keys`: the keys, the sync, the undo step and a frame.
