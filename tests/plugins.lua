@@ -149,3 +149,56 @@ test("a folder that an extension adds is searched for plugins of each format unt
     eq(#api.plugins_dirs()[format], #before[format], format .. ": not searched once removed")
   end
 end)
+
+test("a project with a VST3 plugin that calls the host from its own thread opens with --plugins-in-process", function()
+  local bin = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN")
+  local built = bin .. "/examples/libstub_vst3.so"
+  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  local dir = scratch .. "/stub-vst3"
+  local library = dir .. "/plugins/stub.vst3/Contents/x86_64-linux"
+  os.execute("mkdir -p '" .. library .. "' '" .. dir .. "/state' && cp '" .. built .. "' '" .. library .. "/stub.so'")
+  T.write_file(
+    dir .. "/make.lua",
+    [[
+local path = ...
+local part = paw.add_part({ name = "Bass" })
+part:add_device("vst3:Paw Stub")
+paw.project.save(path)
+]]
+  )
+  T.write_file(
+    dir .. "/open.lua",
+    [[
+local device = paw.parts()[1]:devices()[1]
+local names = {}
+for _, p in ipairs(device:get().param_info) do
+  names[#names + 1] = p.name
+end
+print("OPENED " .. device.kind .. " " .. table.concat(names, ",") .. " " .. paw.api.engine_get().devices_stopped)
+]]
+  )
+  local function run(args)
+    local pipe = io.popen(
+      string.format(
+        "VST3_PATH='%s/plugins' XDG_STATE_HOME='%s/state' XDG_DATA_HOME='%s/state' XDG_CACHE_HOME='%s/state' '%s/paw' --clean --plugins-in-process --no-listen --audio null %s 2>&1",
+        dir,
+        dir,
+        dir,
+        dir,
+        bin,
+        args
+      )
+    )
+    local out = pipe:read("*a")
+    pipe:close()
+    return out
+  end
+  local project = dir .. "/song"
+  run(string.format("-l '%s/make.lua' '%s'", dir, project))
+  local out = run(string.format("'%s' -l '%s/open.lua'", project, dir))
+  eq(
+    out:match("OPENED [^\n]*"),
+    "OPENED vst3:Paw Stub Level,Tone,Wet,Output 0",
+    "the project opens with the plugin, which works: " .. out
+  )
+end)

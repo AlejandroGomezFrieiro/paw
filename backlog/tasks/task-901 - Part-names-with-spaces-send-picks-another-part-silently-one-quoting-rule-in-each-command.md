@@ -3,9 +3,10 @@ id: TASK-901
 title: >-
   Part names with spaces: :send picks another part silently; one quoting rule in
   each command
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T14:19:00Z'
 labels:
   - agent:builder
   - commands

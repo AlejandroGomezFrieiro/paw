@@ -112,7 +112,7 @@ paw_ready() {
       BIN=$ROOT/target/$PROFILE_DIR
       echo "env.sh: building paw (${PAW_TEST_PROFILE:-dev} profile) in $ROOT" >&2
       (cd "$ROOT" && cargo build -q --profile "${PAW_TEST_PROFILE:-dev}" -p paw-tui -p paw-mcp -p chain-lsp &&
-        cargo build -q --profile "${PAW_TEST_PROFILE:-dev}" -p paw-plugins --example stub_clap) || return 1
+        cargo build -q --profile "${PAW_TEST_PROFILE:-dev}" -p paw-plugins --example stub_clap --example stub_vst3) || return 1
       echo "$want" > "$BIN/paw.stamp"
     fi
   fi
@@ -198,7 +198,7 @@ paw_found() {
   main=${main%/.git}
   BIN=
   for dir in "$ROOT/target/$PROFILE_DIR" "$main/target/$PROFILE_DIR"; do
-    if [ "$(sed -n 's/^rust //p' "$dir/paw.stamp" 2> /dev/null)" = "$1" ] && [ -f "$dir/examples/libstub_clap.so" ]; then
+    if [ "$(sed -n 's/^rust //p' "$dir/paw.stamp" 2> /dev/null)" = "$1" ] && [ -f "$dir/examples/libstub_clap.so" ] && [ -f "$dir/examples/libstub_vst3.so" ]; then
       BIN=$dir
       return 0
     fi
