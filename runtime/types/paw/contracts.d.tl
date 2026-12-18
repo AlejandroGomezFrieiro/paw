@@ -1629,11 +1629,13 @@ local record contracts
   record PartKindArgs is {string}
     name: string
     index: integer
+    words: {string}
   end
 
   type PartHandle = objects.Part
 
   record PartKind is Kind
+    desc: string
     letter: string
     head: string
     clip_kind: string

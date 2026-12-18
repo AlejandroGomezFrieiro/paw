@@ -2518,10 +2518,11 @@ local record contracts
   -- Kinds of part ---------------------------------------------------------------
 
   --- What `create` gets besides the part: the words after
-  --- `:part.add <kind>`, and the options of `paw.part_kinds.add`.
+  --- `:part.add <kind>` (`words`), and the options of `paw.part_kinds.add`.
   record PartKindArgs is {string}
     name: string
     index: integer
+    words: {string}
   end
 
   --- A part as `paw.part(id)` gives it (`paw.Part`).
@@ -2538,6 +2539,8 @@ local record contracts
   --- folder that does not sum, which holds parts and no clips. `singer`
   --- sings the clips of its parts in the piano roll (`SingerKind`).
   record PartKind is Kind
+    --- A few words on the kind, beside its title in `:part.new`.
+    desc: string
     letter: string
     head: string
     clip_kind: string
