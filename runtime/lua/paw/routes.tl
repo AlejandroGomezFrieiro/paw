@@ -16,16 +16,6 @@ local type types = require("paw.types")
 local type commands = require("paw.commands")
 
 local type Part = objects.Part
-local type Device = objects.Device
-
---- The part of `paw.fx` (paw/fx.lua, not in Teal yet) that the commands call.
-local record Fx
-  target: function(): Device
-end
-
-local function fx(): Fx
-  return paw.fx as Fx
-end
 
 local record M
   --- A part that a device can listen to: its id and its name.
@@ -335,7 +325,7 @@ local record PartChoice
 end
 
 local function device_sidechain(ctx: commands.Context)
-  local device = fx().target()
+  local device = paw.fx.target()
   if not device then
     return
   end
@@ -405,7 +395,7 @@ local function device_sidechain(ctx: commands.Context)
 end
 
 local function device_output(ctx: commands.Context)
-  local device = fx().target()
+  local device = paw.fx.target()
   if not device then
     return
   end
@@ -463,7 +453,7 @@ local function device_output(ctx: commands.Context)
 end
 
 local function device_spread()
-  local device = fx().target()
+  local device = paw.fx.target()
   if not device then
     return
   end

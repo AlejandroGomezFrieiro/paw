@@ -18,6 +18,11 @@ local record M
     tags: types.RenderTags
   end
 
+  record DeviceFound
+    kind: string
+    line: string
+  end
+
   record Dropped
     open: string
     clips: {integer}
@@ -176,6 +181,14 @@ local record M
     toggle_bypass: function(device: integer)
     add_device: function(kind: string, query?: string): integer
     move_device: function(device: integer, by: integer)
+    drop_device: function(id: integer, part: integer, copy?: boolean)
+    place_device: function(id: integer, index: integer, copy?: boolean)
+    preset_step: function(id: integer, step: integer)
+    preset_menu: function(id: integer): {string}
+    preset_choose: function(id: integer, index: integer)
+    search_devices: function(query: string): {DeviceFound}
+    toggle_favourite: function(kind: string): boolean
+    device_command: function(id: integer, line: string)
   end
 
   act: Act

@@ -10,27 +10,6 @@ local api = require("paw.api")
 local presets = require("paw.device_presets")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
-local type partial = require("paw.partial")
-
---- A preset as `paw.fx.load` takes it.
-local record PresetLoad
-  name: string
-  params: {string: number | string}
-  factory: boolean
-end
-
---- The part of `paw.fx` (paw/fx.lua, not in Teal yet) that a preset calls.
-local record Fx
-  load: function(device: integer, preset: PresetLoad)
-end
-
-local record Paw is partial.Paw
-  fx: Fx
-end
-
-local function fx(): Fx
-  return (_G as {string: Paw}).paw.fx
-end
 
 local type ParamInfo = types.ParamInfo
 
@@ -220,7 +199,7 @@ function M.apply(device: integer | objects.Device, name: string): presets.Preset
   local d = api.device_get(id)
   for _, preset in ipairs(M.presets(d.kind)) do
     if preset.name == name then
-      fx().load(id, {name = preset.name, params = preset.params, factory = true})
+      paw.fx.load(id, {name = preset.name, params = preset.params, factory = true})
       return preset
     end
   end

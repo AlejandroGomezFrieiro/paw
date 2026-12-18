@@ -128,21 +128,7 @@ local record Grab is MouseModule.Handlers
   strip: function(view: PianoRoll, buf: Buf)
   d: contracts.MouseEvent
 end
-local record NoteMark is contracts.MarkProps
-  label: string
-  style: string
-  color: string
-  velocity: integer
-  selected: boolean
-  member: string
-  cursor: boolean
-  pending: boolean
-  ghost: boolean
-  bend: number
-  bend_at: number
-  late: boolean
-  dropped: boolean
-end
+local type NoteMark = contracts.NoteMark
 local record NoteHit is contracts.HitAction
   place: integer
   pitch: integer

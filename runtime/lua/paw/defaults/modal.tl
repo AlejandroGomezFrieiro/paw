@@ -339,12 +339,7 @@ local function under_cursor(full?: boolean): Description
   for _, c in ipairs(not part.master and api.clip_list(part.id) or {}) do
     midi = midi or c.kind == "midi"
   end
-  if
-    midi
-    and not kind
-    and not (t.midi_output and t.midi_output.port)
-    and paw.fx.preferred(part.id) as string == "instrument"
-  then
+  if midi and not kind and not (t.midi_output and t.midi_output.port) and paw.fx.preferred(part.id) == "instrument" then
     lines[#lines + 1] = {
       text = "  no instrument: its MIDI makes no sound. Press `a` and choose one (synth, a plugin)",
       style = "Warn",

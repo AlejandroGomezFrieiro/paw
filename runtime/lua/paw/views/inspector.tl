@@ -25,12 +25,6 @@ local pictures = (require as function(name: string): {string: Picture})("paw.vie
 local type Place = devices.Place
 local type Buf = contracts.Buf
 
---- The part of `paw.fx` (paw/fx.lua, still Lua) that the view reads: the
---- keys of the parameters that the host adds to each device.
-local record Fx
-  host_params: {string: boolean}
-end
-
 --- A small picture of what a built-in effect does, under its heading
 --- (`paw.views.device_pictures`): how many rows, and its drawing.
 local record Picture
@@ -187,7 +181,7 @@ local function device_rows(rows: {Row}, device: types.Device)
       rows[#rows + 1] = {device = device, picture = picture, line = line}
     end
   end
-  local host = (paw.fx as Fx).host_params
+  local host = paw.fx.host_params
   for _, param in ipairs(device.param_info) do
     rows[#rows + 1] = {device = device, param = param, value = device.params[param.key], host = host[param.key]}
   end

@@ -18,16 +18,7 @@ local type TextbufModule = require("paw.textbuf")
 local layout = paw.layout
 local textbuf = paw.textbuf
 
---- An extension that paw/ext.lua loaded, as far as this module reads it.
-local record Loaded
-  name: string
-end
-
---- paw/ext.lua (Lua), as far as this module calls it.
-local record Ext
-  list: function(): {Loaded}
-end
-local ext = (require as function(string): Ext)("paw.ext")
+local ext = require("paw.ext")
 
 local record M
   header: function()

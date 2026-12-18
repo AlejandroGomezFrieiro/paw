@@ -30,7 +30,6 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type objects = require("paw.objects")
 
 local type Entry = templates.Entry
 local type Place = devices.Place
@@ -46,19 +45,6 @@ local record Preset
   params: {string: number | string}
 end
 
---- The devices of paw/fx.lua (in Lua): what this module calls of them.
-local record UserPreset
-  name: string
-end
-local record Fx
-  factory: {string: {Preset}}
-  presets_dir: function(): string
-  user_presets: function(kind: string): {UserPreset}
-  add: function(part: objects.Part, kind: string): objects.Device
-  load: function(device: objects.Device, name: string)
-  name_rank: function(name: string, typed: string): number
-end
-
 --- An item that the picker of `a` lists besides the devices: a rack
 --- template or a preset.
 local record Extra is contracts.PickInfo
@@ -70,10 +56,6 @@ local record M
   type Extra = Extra
   --- Whether `item` of the picker of `a` is one of `extras`.
   is_extra: function(item: contracts.PickInfo): boolean
-end
-
-local function fx(): Fx
-  return (paw as {string: Fx}).fx
 end
 
 local function owner(): types.ChainOwner
@@ -673,15 +655,15 @@ function M.extras(): {Extra}
     names[info.kind] = info.name
   end
   local kinds: {string} = {}
-  for kind in pairs(fx().factory) do
+  for kind in pairs(paw.fx.factory) do
     kinds[#kinds + 1] = kind
   end
   table.sort(kinds)
   for _, kind in ipairs(kinds) do
-    for _, user in ipairs(fx().user_presets(kind)) do
+    for _, user in ipairs(paw.fx.user_presets(kind)) do
       out[#out + 1] = {preset = {kind = kind, name = user.name, device = names[kind] or kind, user = true}}
     end
-    for _, p in ipairs(fx().factory[kind]) do
+    for _, p in ipairs(paw.fx.factory[kind]) do
       out[#out + 1] = {preset = {kind = kind, name = p.name, device = names[kind] or kind}}
     end
   end
@@ -714,7 +696,7 @@ function M.rank(item: Extra, query: string, line: string): number
     return nil
   end
   local name = item.template and item.template.name or item.preset.name
-  return score + fx().name_rank(name, query)
+  return score + paw.fx.name_rank(name, query)
 end
 
 --- The preview of an extra in the picker.
@@ -743,8 +725,8 @@ function M.choose(item: Extra, place: types.ChainPlace, linked: boolean)
   local p = item.preset
   local part = paw.part(view:part_id())
   api.undo_label("add " .. p.device .. ": " .. p.name .. " to " .. part.name)
-  local device = fx().add(part, p.kind)
-  local ok, err = pcall(fx().load, device, p.name) as (boolean, string)
+  local device = paw.fx.add(part, p.kind)
+  local ok, err = pcall(paw.fx.load, device, p.name) as (boolean, string)
   if not ok then
     return paw.notify(messages.reason(err), "error")
   end

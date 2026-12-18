@@ -24,6 +24,12 @@ local record M
     tags: types.RenderTags
   end
 
+  --- A line of the window's "Add a device" box.
+  record DeviceFound
+    kind: string
+    line: string
+  end
+
   --- What `act.drop` did.
   record Dropped
     open: string
@@ -185,6 +191,23 @@ local record M
     toggle_bypass: function(device: integer)
     add_device: function(kind: string, query?: string): integer
     move_device: function(device: integer, by: integer)
+    --- A device card dropped on a part's header: the device moves there,
+    --- or with Ctrl a copy of it goes there.
+    drop_device: function(id: integer, part: integer, copy?: boolean)
+    --- A device card dropped in the list: before the card at `index`
+    --- (from 1; one past the end for last), or a copy there with Ctrl.
+    place_device: function(id: integer, index: integer, copy?: boolean)
+    preset_step: function(id: integer, step: integer)
+    --- The names in the card's preset menu: the user's presets and those
+    --- around the one loaded, then "All presets…" when there are more.
+    preset_menu: function(id: integer): {string}
+    preset_choose: function(id: integer, index: integer)
+    --- The window's "Add a device" box: the devices matching what is
+    --- typed, each as the line to show and its kind.
+    search_devices: function(query: string): {DeviceFound}
+    toggle_favourite: function(kind: string): boolean
+    --- A preset command, on the device clicked: it is selected in the panel first.
+    device_command: function(id: integer, line: string)
   end
 
   --- The gestures, by name.

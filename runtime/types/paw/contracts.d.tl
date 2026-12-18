@@ -168,6 +168,10 @@ local record contracts
     label: string
   end
 
+  record SelectionMark is MarkProps
+    member: string
+  end
+
   record FaderMark is MarkProps
     at: number
     zero: number
@@ -213,6 +217,39 @@ local record contracts
     jumps: {{number, number, number}}
     cap: boolean
     recording: boolean
+  end
+
+  record NoteMark is MarkProps
+    label: string
+    style: string
+    color: string
+    velocity: integer
+    selected: boolean
+    member: string
+    cursor: boolean
+    pending: boolean
+    ghost: boolean
+    bend: number
+    bend_at: number
+    late: boolean
+    dropped: boolean
+  end
+
+  record KeyboardMark is MarkProps
+    top: integer
+    rows: {{integer}}
+    per: integer
+    cursor: integer
+    names: {{integer | string}}
+    labels: {{integer | string}}
+    sounding: {integer}
+  end
+
+  record ScrollbarMark is MarkProps
+    axis: string
+    from: number
+    span: number
+    total: number
   end
 
 
@@ -1461,7 +1498,7 @@ local record contracts
 
   record Health
     ok: function(text: string)
-    info: function(text: string)
+    info: function(text: string, advice?: string | {string})
     warn: function(text: string, advice?: string | {string})
     error: function(text: string, advice?: string | {string})
   end
@@ -2034,6 +2071,15 @@ local record contracts
     needs_unmet: boolean
     loaded_by: string
     packaged: boolean
+    overrides: {ExtOverride}
+    lua_path: string
+    devices: string
+  end
+
+  record ExtOverride
+    kind: string
+    what: string
+    of: string
   end
 
   enum EditorPlacement

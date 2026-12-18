@@ -43,7 +43,6 @@ local type KeymapModule = require("paw.keymap")
 local type KeybarModule = require("paw.keybar")
 local type QfModule = require("paw.qf")
 local type TextbufModule = require("paw.textbuf")
-local type LazyModule = require("paw.lazy")
 
 --- A kind of page of the manual: its folder of docs/ and its heading.
 local record Kind
@@ -185,24 +184,10 @@ end
 local type KeyRows = {KeybarModule.Entry}
 local type KeyRowsFn = KeybarModule.EntriesFn
 
---- An extension as `paw.ext.list()` gives it.
-local record ExtInfo
-  name: string
-  path: string
-  ok: boolean
-end
-
---- The extensions (paw/ext.lua, in Lua): what this module calls of them.
-local record Ext
-  list: function(): {ExtInfo}
-  bundled_dir: function(): string
-  lazy: LazyModule
-end
-
 local layout = paw.layout as Layout
 local keymap = paw.keymap
 local textbuf = paw.textbuf
-local ext = paw.ext as Ext
+local ext = paw.ext
 
 local record M
   type Kind = Kind

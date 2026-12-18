@@ -8,25 +8,9 @@ local type contracts = require("paw.contracts")
 local type Untyped = require("paw.untyped")
 
 local record partial
-   record Ext
-      bundled: function(): {string}
-      bundled_dir: function(): string
-      caller: function(): string
-      current: contracts.ExtEntry
-      load: function(path: string, why?: string): contracts.ExtEntry
-      loaded: {string:contracts.ExtEntry}
-      missing_needs: function(manifest: contracts.Manifest): string
-      name_of: function(path: string): string
-      use: function(which: string, spec?: contracts.Triggers): contracts.ExtEntry
-      metamethod __index: function(Ext, string): Untyped
-   end
    record Files
       here: function(): string
       metamethod __index: function(Files, string): Untyped
-   end
-   record Health
-      register: function(name: string, fn: contracts.HealthCheck, opts?: contracts.HealthOptions)
-      metamethod __index: function(Health, string): Untyped
    end
    --- The global `paw`, as far as the modules in Lua type it.
    interface Paw
@@ -36,11 +20,9 @@ local record partial
       defer: function(fn: function(), ms?: number): integer
       device_types: function(): {types.DeviceType}
       every: function(ms: number, fn: function()): integer
-      ext: Ext
       failure: function(err: string): string
       files: Files
       flush: function()
-      health: Health
       notify: function(text: string, level?: string)
       off: function(id: integer)
       wait: function(ms: number)

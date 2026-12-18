@@ -82,13 +82,6 @@ local record DevicePanel
   rows: function(self: DevicePanel): {DeviceRow}
   show: function(self: DevicePanel, device: integer, key?: string): integer
 end
-local record AddOptions
-  query: string
-end
-local record Fx
-  card_params: function(device: types.Device): {types.ParamInfo}
-  add: function(part: objects.Part, kind: string, opts: AddOptions): objects.Device
-end
 local record MixerRowInfo
   kind: string
   index: integer
@@ -115,7 +108,6 @@ end
 --- them: the same table as the global `paw`. A module leaves this record
 --- when it is written in Teal.
 local record LuaParts
-  fx: Fx
   files: Files
   is_audio_file: function(path: string): boolean
   import_audio: function(path: string, opts: ImportOptions): objects.Clip

@@ -5,6 +5,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type KeymapModule = require("paw.keymap")
 local type MarksModule = require("paw.marks")
+local type FxModule = require("paw.fx")
 local interface Pick is project.Pick
   again: function(query: string)
   metamethod __call: function(self: Pick, name: string, extra?: contracts.PickExtra)
@@ -26,17 +27,7 @@ local record Register is KeymapModule.Register
   notes: {types.Note}
   device: Device
 end
-local record DeviceInfo
-  kind: string
-  name: string
-  category: string
-  format: string
-  vendor: string
-  params: {types.ParamInfo}
-  favourite: boolean
-  recent: integer
-  from: string
-end
+local type DeviceInfo = FxModule.DeviceInfo
 local record PickerLine
   name: string
   desc: string

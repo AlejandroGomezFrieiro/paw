@@ -35,16 +35,6 @@ local type contracts = require("paw.contracts")
 local registry = require("paw.registry")
 local type KeymapModule = require("paw.keymap")
 
---- `paw.ext` (paw/ext.lua, in Lua), the part of it that this module calls.
-local record Ext
-  loaded: {string: contracts.ExtEntry}
-  load: function(path: string, why?: string): contracts.ExtEntry
-  manifest: function(path: string, name: string): contracts.Manifest, string
-  name_of: function(path: string): string
-  bundled_dir: function(): string
-  missing_needs: function(manifest: contracts.Manifest): string
-end
-
 --- The triggers of one extension, each as a list.
 local record Triggers
   cmd: {contracts.CmdTrigger}
@@ -352,7 +342,7 @@ end
 --- waits again with its stubs. Gives the entry of `paw.ext.loaded`.
 load_waiting = function(name: string, why: string): contracts.ExtEntry
   local w = M.waiting[name]
-  local ext = paw.ext as Ext
+  local ext = paw.ext
   if not w then
     return ext.loaded[name]
   end
@@ -370,7 +360,7 @@ end
 
 M.load = load_waiting
 
---- Stop waiting for `name`: its stubs go. paw/ext.lua calls it when the
+--- Stop waiting for `name`: its stubs go. paw/ext.tl calls it when the
 --- extension loads by any other way (`:ext.load`, a requirement), and to
 --- unload one that waits. Gives true when it waited.
 function M.forget(name: string): boolean
@@ -451,7 +441,7 @@ local function path_of(which: string): string
   if which:find("/", 1, true) then
     return which
   end
-  local dir = (paw.ext as Ext).bundled_dir()
+  local dir = paw.ext.bundled_dir()
   return dir and dir .. "/" .. which or which
 end
 
@@ -461,7 +451,7 @@ end
 --- bundled extension. `why` says what loads it now ("at start"). Gives the
 --- entry of `paw.ext.loaded` when it loaded, or nil when it waits.
 function M.use(which: string, spec?: contracts.Triggers, why?: string): contracts.ExtEntry
-  local ext = paw.ext as Ext
+  local ext = paw.ext
   local path = path_of(which)
   local name = ext.name_of(path)
   spec = spec or {}
