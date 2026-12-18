@@ -713,7 +713,34 @@ command(
   end,
   {desc = "Quit, unless there are unsaved changes"}
 )
-command("quit!", function() paw.autosave.discard = true; api.quit(0) end, {desc = "Quit without saving", key = "ZQ"})
+command("quit!", function() paw.autosave.discard = true; api.quit(0) end, {desc = "Quit without saving"})
+--- A command that saves the project, then runs `leave`. A project with no
+--- file asks for a name first and leaves only after it is saved. A failed
+--- save raises, so paw does not leave.
+local function save_then(leave: string): function(ctx: Context)
+  return function(ctx: Context)
+    local path = ctx.args[1]
+    if not path and not project_text("path") and paw.fx.interactive() then
+      return paw.frontend.save_as(function() paw.commands.run(leave) end)
+    end
+    paw.commands.run(path and "write" or "wall", ctx.args)
+    paw.commands.run(leave)
+  end
+end
+command(
+  "wq",
+  paw.limit.reserve(save_then("q")),
+  {desc = "Save the project and close the window; in the last one, quit", key = "ZZ", hint = "Save and quit"}
+)
+command.alias("x", "wq")
+command("wqa", paw.limit.reserve(save_then("quit")), {desc = "Save the project and quit"})
+command.alias("wqall", "wqa")
+command.alias("xa", "wqa")
+command.alias("xall", "wqa")
+command.alias("qa", "quit")
+command.alias("qall", "quit")
+command.alias("qa!", "quit!")
+command.alias("qall!", "quit!")
 command(
   "reload",
   function() api.reload(); paw.defer(function() paw.notify("reloaded") end) end,

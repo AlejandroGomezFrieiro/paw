@@ -4,7 +4,7 @@ title: A long save shows progress, and a format writer that loops is stopped
 status: In Progress
 assignee: []
 created_date: '2026-12-18T16:45:00Z'
-updated_date: '2026-12-18T21:02:00Z'
+updated_date: '2026-12-18T22:29:00Z'
 labels:
   - agent:builder
   - export
@@ -36,4 +36,6 @@ Left over from the fixes of the user evaluation of 2026-12-18. A save now has a 
 
 <!-- SECTION:NOTES:BEGIN -->
 Merged: paw.opt.format_limit and the loop test. Open: progress during a long write, proposed ADR 0220.
+
+Built ADR 0220: paw.api.progress(text, share), opts.progress of paw.formats for import and export, 'writing <file>…' past lua_limit (paw.limit.long); the RPP and DAWproject writers call opts.progress for each part.
 <!-- SECTION:NOTES:END -->

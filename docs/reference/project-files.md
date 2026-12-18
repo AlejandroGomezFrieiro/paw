@@ -311,6 +311,7 @@ places in the song. In commands and in the files, a subproject is a
 | `:w song.json` | Also save the project as the folder `song`, and say so. |
 | `:w` | In the piano roll: write the file of the clip. In the devices view: write the files of the chain. Also the `part.json`, `lane.json`, `take.json` and `project.toml` of its part if they changed. Elsewhere: write all the files. |
 | `:wa`, `:wall` | Write all the files of the project. |
+| `:wq`, `:x`, `:wqa`, `:xa` | Write the project, then close the window or quit. |
 | `:ls` | Also list the files of the project. `+` marks a file that is different from the file on the disk. |
 
 - paw writes only the files that are different from the files on the
