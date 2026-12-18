@@ -390,11 +390,17 @@ end
 --- notes in order. The syllables after the last note wait for new
 --- notes, and when all fit, no syllable of the clip waits. All of it is
 --- one undo step. The prompt keeps the id of its note, so an edit
---- of the clip while it is open does not move it to another note.
+--- of the clip while it is open does not move it to another note. With
+--- no note at the cursor, the prompt still takes the text, so that the
+--- text does not run as keys, and Enter changes nothing.
 local function type_lyrics()
   local first, _, portion = note_here()
   if not first then
-    return paw.notify(NO_NOTE, "warn")
+    paw.ui.input(
+      {prompt = "lyric: ", label = "Type lyrics", ghost = NO_NOTE},
+      function() paw.notify(NO_NOTE .. ": no lyric typed", "warn") end
+    )
+    return
   end
   local id = first.id
   local group: integer

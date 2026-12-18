@@ -259,7 +259,7 @@ A new window on a sung clip shows the phoneme row, the velocity lane, the note l
 
 | Keys | Effect |
 | --- | --- |
-| `\w` | Types the lyrics from the note under the cursor on. The prompt names the note. The text that you type replaces the lyric, `Tab` keeps it and goes to the next note, `Enter` keeps it and stops, and `Esc` drops the lyric that you are typing. The syllables of the text fill the notes in order, so `twin-kle` fills two notes (see [Syllables and the lyric sheet](#syllables-and-the-lyric-sheet)). The syllables after the last note wait for new notes. All of it is one undo step. |
+| `\w` | Types the lyrics from the note under the cursor on. The prompt names the note. The text that you type replaces the lyric, `Tab` keeps it and goes to the next note, `Enter` keeps it and stops, and `Esc` drops the lyric that you are typing. The syllables of the text fill the notes in order, so `twin-kle` fills two notes (see [Syllables and the lyric sheet](#syllables-and-the-lyric-sheet)). The syllables after the last note wait for new notes. All of it is one undo step. With no note under the cursor, the prompt still opens and takes what you type, and `Enter` says that no lyric was typed and changes nothing. |
 | `\L` | Opens the lyric sheet of the clip. |
 | `gR` | The singer sings the clip again. For a producer, paw makes the lane of its store wire again, as `:lane.derive` does. |
 | `gh` | The singer of a kind of part sings the note under the cursor. With another singer, or with no note there, you hear the pitch under the cursor. |

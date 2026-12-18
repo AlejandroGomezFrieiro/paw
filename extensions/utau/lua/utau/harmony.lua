@@ -157,6 +157,23 @@ function M.key_of(part_id)
   return M.detect_key(list), "detected"
 end
 
+--- Whether the song writes a key somewhere: a key change, or a region
+--- with a key.
+local function keys_written()
+  if #paw.harmony.key_changes() > 0 then return true end
+  for _, r in ipairs(paw.regions.list()) do
+    if r.key then return true end
+  end
+  return false
+end
+
+--- The key at `beat` of the song (`paw.harmony.key`), or `fallback` when it
+--- is not a key of this module.
+local function key_at(beat, fallback)
+  local ok, key = pcall(M.parse_key, paw.harmony.key_name(paw.harmony.key(beat)))
+  return ok and key or fallback
+end
+
 --- A small number from -1 to 1, the same for the same note and take.
 local function wobble(seed, take)
   local s = (seed * 2654435761 + take * 40503) % 4294967296
@@ -170,8 +187,9 @@ M.TIMING_RANGE = 18 -- ticks either way
 M.TUNING_RANGE = 8 -- cents either way
 
 --- Make a harmony or double part of a vocal part. `opts`: `interval`
---- (an id of M.INTERVALS, "3up" by default), `key` (a name; the project's or
---- the melody's when absent), `preset` (a singer preset for the new part),
+--- (an id of M.INTERVALS, "3up" by default), `key` (a name; when absent,
+--- the key at each note where the song writes keys, else the project's or
+--- the melody's), `preset` (a singer preset for the new part),
 --- `gain` (dB, -3), `pan` (±0.3), `take` (which variation a double sings, 1).
 --- Returns the new part and what was done.
 function M.create(part_id, opts)
@@ -184,6 +202,8 @@ function M.create(part_id, opts)
   else
     key, source = M.key_of(part_id)
   end
+  local each_note = not opts.key and keys_written()
+  local keys, named = {}, {}
   local index = 0
   for i, id in ipairs(api.part_list()) do
     if id == part_id then index = i end
@@ -201,7 +221,13 @@ function M.create(part_id, opts)
   for _, clip in ipairs(snap.clips) do
     clip.meta = nil -- a new part, not a copy that should take the source's curves again
     for _, n in ipairs(clip.notes or {}) do
-      n.pitch = math.max(0, math.min(127, M.apply(n.pitch, iv, key)))
+      local here = each_note and key_at(clip.start + n.start, key) or key
+      local name = M.key_name(here)
+      if not named[name] then
+        named[name] = true
+        keys[#keys + 1] = name
+      end
+      n.pitch = math.max(0, math.min(127, M.apply(n.pitch, iv, here)))
       if iv.id == "double" then
         local seed = math.floor(n.start * 480 + 0.5) * 131 + n.pitch
         n.meta = n.meta or {}
@@ -223,7 +249,8 @@ function M.create(part_id, opts)
   local part = paw.restore_part(snap, index + 1)
   if opts.preset then require("utau.singer_presets").apply(part.id, opts.preset) end
   utau.schedule()
-  return part, { notes = count, key = key, key_source = source, interval = iv }
+  if each_note then source = "the key at each note" end
+  return part, { notes = count, key = key, keys = keys, key_source = source, interval = iv }
 end
 
 return M

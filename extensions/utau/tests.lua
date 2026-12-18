@@ -381,6 +381,15 @@ test(
   end
 )
 
+test("utau: \\w with no note at the cursor takes the typed text, changes nothing and says why", function()
+  local _, clip = lead_in_roll()
+  paw.ui.views:get("pianoroll"):set(72, 0)
+  T.keys("\\wCdd<CR>")
+  eq(#clip:notes(), 3, "the text does not run as keys")
+  eq(clip:notes()[1].lyric, nil, "no note gets a lyric")
+  eq(paw.ui.message.text, "no note at the cursor: `w` goes to the next note: no lyric typed")
+end)
+
 test("utau: ~ in the piano roll switches the vibrato that the engine sings on and off, one undo step each", function()
   local _, clip = lead_in_roll()
   local mp = require("utau.msgpack")
@@ -495,6 +504,22 @@ test("utau: English lyrics on a Japanese phonemizer give a warning and one quick
   eq(utau.config(part.id).phonemizer, ENGLISH, "the fix gives the part the English phonemizer of its family")
   eq(#utau_problems("lyric%-language"), 0, "and the notes have no problem then")
   eq(clip:notes()[1].lyric, "love", "the lyrics stay")
+end)
+
+test("utau: a note with its own phonemizer (po) is read by that phonemizer, not by the part's", function()
+  lead_in_roll()
+  local listed = utau.phonemizers
+  T.after(function() utau.phonemizers = listed end)
+  utau.phonemizers =
+    { { id = ENGLISH, name = "EN ARPA", language = "EN" }, { id = JAPANESE, name = "JA VCV", language = "JA" } }
+  T.keys(":utau.phonemizer " .. JAPANESE .. "<CR>\\wlove night<CR>")
+  T.keys(":note.set po=" .. ENGLISH .. "<CR>")
+  T.settle()
+  eq(
+    #utau_problems("lyric%-language"),
+    1,
+    "only night is a problem: love sings with the English phonemizer of its note"
+  )
 end)
 
 test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a problem in the Problems list", function()
@@ -1272,6 +1297,23 @@ test("utau: a harmony part sings the melody a diatonic interval away in the key"
   eq(h.key_name(info.key) .. " " .. info.key_source, "A minor project", "the project's key is used")
   paw.undo()
   eq(#paw.parts(), 2, "one undo removes a harmony part")
+end)
+
+test("utau: a harmony follows the key written at each note: a key change wins over the project's key", function()
+  T.start()
+  load()
+  local part = vocal("Lead", { 60, 62, 64, 65, 62, 66 }, 0)
+  paw.harmony.set_key("C major")
+  paw.harmony.set_key("B minor", 4)
+  paw.flush()
+  paw.cursor.set_part(part)
+  T.keys(":utau.harmony 3up<CR>")
+  local pitches = {}
+  for _, n in ipairs(paw.cursor.part():clips()[1]:notes()) do
+    pitches[#pitches + 1] = n.pitch
+  end
+  eq(table.concat(pitches, " "), "64 65 67 69 66 69", "a third up in C major, then in B minor from beat 4")
+  eq(paw.ui.message.text, "Lead (third above): 6 notes, a third above in C major, B minor (the key at each note)")
 end)
 
 test("utau: a double sings the same notes, a little apart in timing and tuning", function()

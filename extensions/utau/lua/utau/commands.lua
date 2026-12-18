@@ -376,7 +376,7 @@ command("utau.harmony", function(ctx)
       made.name,
       info.notes,
       info.interval.name,
-      harmony.key_name(info.key),
+      #info.keys > 0 and table.concat(info.keys, ", ") or harmony.key_name(info.key),
       info.key_source
     )
   )
