@@ -13,6 +13,13 @@ use super::library::Module;
 
 /// A plugin instance: its component, processor and controller, and what
 /// both halves need to reach them.
+///
+/// The COM pointers are used under the VST3 threading rules: the audio
+/// thread calls only `processor.process`, holding `run`, and reads only
+/// `offline`, `param_ids` and the host's atomics. Every other call, and the
+/// drop, is on the main thread, and the main thread stops, sets up or
+/// starts the processor only while it holds `run`. The plugin calls the
+/// host from any thread (see `Host`).
 pub(super) struct Shared {
     // Declared in the order they must be released: plugins object to the
     // component going away while its other interfaces are still held.
@@ -37,16 +44,6 @@ pub(super) struct Shared {
     pub(super) sample_rate: f64,
     pub(super) _module: Arc<Module>,
 }
-
-// SAFETY: The COM pointers are used under the VST3 threading rules: the audio thread calls only
-// `processor.process`, holding `run`, and reads only `offline`, `param_ids` and the host's atomics
-// (`wake`, `blocks`); every other call, every use of the host's `RefCell`s, `Cell` and `Rc`, and
-// the drop are on the main thread (the convention named at `Module`), and the main thread stops,
-// sets up or starts the processor only while it holds `run`.
-unsafe impl Send for Shared {}
-// SAFETY: See `Send`: what the two threads share is atomics, `run` and fields that do not change
-// after creation; the rest is used from the main thread only.
-unsafe impl Sync for Shared {}
 
 impl Drop for Shared {
     fn drop(&mut self) {

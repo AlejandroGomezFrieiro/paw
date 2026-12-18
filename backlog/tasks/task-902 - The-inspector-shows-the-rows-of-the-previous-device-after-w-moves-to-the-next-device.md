@@ -3,9 +3,10 @@ id: TASK-902
 title: >-
   The inspector shows the rows of the previous device after w moves to the next
   device
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T14:19:00Z'
 labels:
   - agent:worker
   - devices

@@ -13,6 +13,9 @@ anyhow.workspace = true
 bitflags.workspace = true
 hex.workspace = true
 rtrb = "0.4"
+# The bounded lock-free queue of the edits that a VST3 plugin tells from
+# any thread.
+crossbeam-queue = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -49,6 +52,12 @@ tempfile = "3"
 # A CLAP plugin of the tests' own (tests/stub.rs).
 [[example]]
 name = "stub_clap"
+crate-type = ["cdylib"]
+
+# A VST3 plugin of the tests' own (tests/stub_vst3.rs), which calls the
+# host from a thread of its own.
+[[example]]
+name = "stub_vst3"
 crate-type = ["cdylib"]
 
 [lints]
