@@ -3,10 +3,10 @@ id: TASK-237.1
 title: >-
   Audio clip view: open an audio clip, move on its waveform, trim, split, fade
   and gain
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-16T11:20:00Z'
+updated_date: '2026-12-18T05:45:00Z'
 labels:
   - parity
   - size-M
@@ -79,4 +79,8 @@ Design done (branch task-237.1, design doc in backlog/docs/designs; report .orch
 Owner decision 2026-12-16: the audio clip view draws a bipolar waveform (positive and negative halves about a centre line, from min and max per column), as other DAWs do, not a one-sided level.
 
 ADR 0188 accepted 2026-12-16 (time grammar). It replaces decisions 2, 3, 6 and 7 of the proposed ADR 0185. The way out is zw, the cursor is a point, the motions are slices, phrases and finds (doc-1, doc-3).
+
+12-18 orchestrator decided the design's owner questions: 1 yes, one point cursor shared with the arrange view (ADR 0188); 2 ]z [z by paw.editor.scope_keys (ADR 0188, 0191), no other ] [ map; 3 q does not close, zw leaves; 4 gain of a range = split + gain of the piece, a curve in a clip is a later ticket; 5 pixels after m-27 (cells now, bipolar as the owner decided 12-16). Build starts on the design branch.
+
+12-18 checkpoint (steps 1, 2, 2b) reviewed: sent back for small fixes (hits row doc, test of no editor for a kind, the hand vs edits, undo group pcall, design doc id to doc-6). Step 3 adds: no decode on the kernel thread at deep zoom (AudioCache::peaks_in), a Rust test of hidden_peaks, :e audioclip://.
 <!-- SECTION:NOTES:END -->
