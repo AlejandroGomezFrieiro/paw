@@ -1,9 +1,10 @@
 ---
 id: TASK-910
 title: Progress for stems and long exports, and stems of the returns
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T16:45:00Z'
 labels:
   - agent:builder
   - export
