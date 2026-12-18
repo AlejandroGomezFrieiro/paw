@@ -153,16 +153,38 @@ pub(crate) struct Inbox {
     /// and a nested turn leaves the input and the requests here for the
     /// turn around it.
     pub waiting: RefCell<VecDeque<crate::kernel::KernelMsg>>,
+    /// True while the kernel handles a message of input or a request of a
+    /// connection, and false in the other work of a turn: the timers and
+    /// the end of the turn.
+    pub handling: Cell<bool>,
+    /// A sender on the channel of `rx`, for `paw.api.input_send`.
+    pub tx: crate::kernel::KernelSender,
 }
 
 impl Inbox {
-    pub(crate) fn new(rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>) -> Self {
-        Self { rx, waiting: RefCell::default() }
+    pub(crate) fn new(rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>, tx: crate::kernel::KernelSender) -> Self {
+        Self { rx, waiting: RefCell::default(), handling: Cell::new(false), tx }
     }
 
     /// Take what came on the channel into `waiting`, in its order.
     pub(crate) fn take(&self) {
         self.waiting.borrow_mut().extend(self.rx.try_iter());
+    }
+
+    /// Whether a user typed input that no turn took yet, in any seat.
+    pub(crate) fn input_waits(&self) -> bool {
+        self.waiting.borrow().iter().any(|msg| msg.typed_in().is_some())
+    }
+
+    /// Whether the user of `seat` typed input that no turn took yet, while
+    /// the kernel does not handle an input or a request. That input came
+    /// before Lua asks a question now, so it is no answer to it.
+    pub(crate) fn typed_ahead(&self, seat: crate::view_state::SeatId) -> bool {
+        if self.handling.get() {
+            return false;
+        }
+        self.take();
+        self.waiting.borrow().iter().any(|msg| msg.typed_in() == Some(seat))
     }
 
     /// How many MIDI messages wait to be made into `midi.in` events.
@@ -225,5 +247,47 @@ impl Shared {
             log.pop_front();
         }
         log.push_back(line);
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::Inbox;
+    use crate::kernel::{InputEvent, KernelMsg, KernelSender};
+
+    fn request(client: u64, method: &str) -> KernelMsg {
+        KernelMsg::Rpc { client, method: method.into(), params: serde_json::Value::Null, reply: tokio::sync::oneshot::channel().0 }
+    }
+
+    /// A message that comes, the seat asked about, and whether it is
+    /// typed ahead for that seat.
+    struct Row {
+        what: &'static str,
+        msg: fn() -> KernelMsg,
+        seat: u64,
+        typed: bool,
+    }
+
+    #[test]
+    fn only_the_input_that_a_user_of_the_seat_typed_is_typed_ahead_and_not_while_an_input_is_handled() {
+        let key = || KernelMsg::Input(InputEvent::Key(":".into()));
+        let rows = [
+            Row { what: "a key of the terminal, for seat 0", msg: key, seat: 0, typed: true },
+            Row { what: "a paste of the terminal, for seat 0", msg: || KernelMsg::Input(InputEvent::Paste("x".into())), seat: 0, typed: true },
+            Row { what: "a key of the terminal, for another seat", msg: key, seat: 7, typed: false },
+            Row { what: "the input of an attached terminal, for its seat", msg: || request(7, "ui.input"), seat: 7, typed: true },
+            Row { what: "the input of an attached terminal, for seat 0", msg: || request(7, "ui.input"), seat: 0, typed: false },
+            Row { what: "a request that is not input", msg: || request(7, "eval"), seat: 7, typed: false },
+            Row { what: "a new size of the terminal", msg: || KernelMsg::Input(InputEvent::Resize(80, 24)), seat: 0, typed: false },
+            Row { what: "the output of a helper", msg: || KernelMsg::Output, seat: 0, typed: false },
+        ];
+        for Row { what, msg, seat, typed } in rows {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let inbox = Inbox::new(rx, KernelSender::to_nowhere());
+            tx.send(msg()).unwrap();
+            assert_eq!(inbox.typed_ahead(seat), typed, "{what}");
+            inbox.handling.set(true);
+            assert!(!inbox.typed_ahead(seat), "{what}, while the kernel handles an input");
+        }
     }
 }
