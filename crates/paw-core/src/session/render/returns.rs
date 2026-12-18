@@ -17,8 +17,9 @@ pub(crate) enum Returns {
     #[default]
     In,
     /// A stem of one return holds the return alone, and the other stems
-    /// are dry: their sends to the returns are cut. The stems still add up
-    /// to the mix.
+    /// are dry: the returns are muted in them. No send is cut, so each
+    /// stem keeps the paths and the latency of the mix, and the stems
+    /// still add up to the mix.
     Own,
 }
 
