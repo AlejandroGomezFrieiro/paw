@@ -3,10 +3,10 @@ id: TASK-862
 title: >-
   Time grammar core: the auto grid that follows the zoom, the way out of an
   editor, and the mark of the point
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T11:18:00Z'
-updated_date: '2026-12-18T02:30:00Z'
+updated_date: '2026-12-18T04:24:00Z'
 labels:
   - agent:builder
   - ux
@@ -28,12 +28,12 @@ Build the core bundle of the time grammar. Design: ADR 0188 and backlog/docs/des
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Property test of paw.timegrid: at each zoom the auto cell is at least D columns; each line of a coarsened fixed grid is a line of the fixed grid; a key step is never under one column
-- [ ] #2 Lua tests with real keys: Enter, a move, zw gives the arrange cursor the tick of the editor; Enter opens at the arrange tick; a second Esc gives the hint
-- [ ] #3 Lua tests with real keys for the rule of the point: S, ma, P and \fi act at the left edge of the block at a coarse zoom, and the message gives the exact time
-- [ ] #4 Typed places: :3.2.50, :+1/16, :-2 and :+12ms move the cursor, and in the grab mode of the roll they move the held edge
-- [ ] #5 docs/reference grammar.md, key-rule.md, keys.md, piano-roll.md, windows.md, arrange-view.md and options.md tell it; Vale reports 0 alerts
-- [ ] #6 tests/keys_constitution.lua checks zw zW ]z [z in each editor; :lua =paw.keyrule.broken() lists nothing new
+- [x] #1 Property test of paw.timegrid: at each zoom the auto cell is at least D columns; each line of a coarsened fixed grid is a line of the fixed grid; a key step is never under one column
+- [x] #2 Lua tests with real keys: Enter, a move, zw gives the arrange cursor the tick of the editor; Enter opens at the arrange tick; a second Esc gives the hint
+- [x] #3 Lua tests with real keys for the rule of the point: S, ma, P and \fi act at the left edge of the block at a coarse zoom, and the message gives the exact time
+- [x] #4 Typed places: :3.2.50, :+1/16, :-2 and :+12ms move the cursor, and in the grab mode of the roll they move the held edge
+- [x] #5 docs/reference grammar.md, key-rule.md, keys.md, piano-roll.md, windows.md, arrange-view.md and options.md tell it; Vale reports 0 alerts
+- [x] #6 tests/keys_constitution.lua checks zw zW ]z [z in each editor; :lua =paw.keyrule.broken() lists nothing new
 <!-- AC:END -->
 
 ## Definition of Done
@@ -54,4 +54,6 @@ Build the core bundle of the time grammar. Design: ADR 0188 and backlog/docs/des
 PO 2026-12-17: depends on U9 (206.9). Both change the keys, the grab stack and the start-up order of the runtime. Start after U9 merges.
 
 12-18 review: sent back (drums and notation lack zw zW ]z [z; drums README teaches Ctrl-^; meter of coarsen; a test with no grid pin; grid bars cap; follow_arrange redraw; cost of grid builds). Decided: the point glyph ▿, the message at open, the path in the title at 80 columns, a fixed grid under one column doubles.
+
+12-18 merged (1ac3c35). ADR 0213 accepted. Round 2 of review fixed: zw zW ]z [z in drums and notation (paw.editor.scope_keys), coarsen by the whole meter map, a test with no grid pin, grid bars <= 16. Speed: the first +21%/+14% were noise (second sample 0.89 and 0.78).
 <!-- SECTION:NOTES:END -->
