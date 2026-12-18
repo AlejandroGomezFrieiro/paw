@@ -1,6 +1,6 @@
 #!/bin/sh
 # Finding things: the clips picker with its preview, the notes picker, and
-# :vimgrep putting every match in the quickfix list, gone through with )q.
+# :vimgrep putting every match in the quickfix list, gone through with ]q.
 . "$MAKE/rig.sh"
 SETUP=$TUI_DEMO
 rig_start
@@ -18,11 +18,10 @@ cap ":vimgrep finds text anywhere in the project and fills the quickfix list"
 key colon; TYPE_DELAY=70 typ "vimgrep /^[CE]$/ clip"; key Return; pause 0.6
 key colon; TYPE_DELAY=70 typ "copen"; key Return; pause 0.8
 expect 'Quickfix list · vimgrep .* 4 entries'
-cap "]q goes to the first place found, :cnext to the next"
-# After the first ]q the clip's view has the keyboard, and it has no ]q: :cnext goes on.
+cap "]q goes to the first place found, and ]q again to the next"
 TYPE_DELAY=30 typ "]q"; pause 0.8
-key colon; TYPE_DELAY=70 typ "cnext"; key Return; pause 1.0
-expect 'qf 2.4'
+TYPE_DELAY=30 typ "]q"; pause 1.0
+expect 'qf 3.4'
 # The loop: close the list and put the cursor back. The qf item of the status line
 # stays until the next start.
 key colon; TYPE_DELAY=70 typ "cclose"; key Return; pause 0.4; keys 0.2 j 0; pause 0.8

@@ -1,10 +1,10 @@
 ---
 id: TASK-879
 title: ']q from the quickfix window: the second ]q does not go on'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-17T10:35:00Z'
-updated_date: '2026-12-17T10:35:00Z'
+updated_date: '2026-12-18T00:08:00Z'
 labels:
   - agent:worker
   - bug
@@ -24,8 +24,8 @@ Found by the GIF scene checks. After the first ]q from the quickfix window, the 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A test with real keys: :vimgrep, :copen, ]q ]q ]q visits three items in order, from the quickfix window and from the clip view
-- [ ] #2 tui-pickers uses ]q twice again and passes nix run .#gifs -- --check tui-pickers
+- [x] #1 A test with real keys: :vimgrep, :copen, ]q ]q ]q visits three items in order, from the quickfix window and from the clip view
+- [x] #2 tui-pickers uses ]q twice again and passes nix run .#gifs -- --check tui-pickers
 <!-- AC:END -->
 
 ## Definition of Done
@@ -39,3 +39,9 @@ Found by the GIF scene checks. After the first ]q from the quickfix window, the 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-18 merged (ac12f25). The fault does not happen on c00ab11 (after the untangle U9 key changes); the new test in tests/qf.lua guards ]q ]q ]q from the list window and from the view; tui-pickers uses ]q twice again (check passes).
+<!-- SECTION:NOTES:END -->
