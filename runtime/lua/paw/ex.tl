@@ -1801,6 +1801,9 @@ local function shift(ctx: Context, dir: integer)
   else
     items = M.items(r, "clip")
   end
+  if #items == 0 then
+    fail("nothing starts in %s", M.describe(r) ~= "" and M.describe(r) or "the range")
+  end
   local changes: {Changed} = {}
   for i, item in ipairs(items) do
     if item.kind == "note" then
@@ -1810,11 +1813,7 @@ local function shift(ctx: Context, dir: integer)
     end
   end
   M.apply(changes)
-  paw.notify(
-    string.format(
-      "moved %s %s", util.amount(#items, #items > 0 and items[1].kind or "thing"), dir > 0 and "later" or "earlier"
-    )
-  )
+  paw.notify(string.format("moved %s %s", util.amount(#items, items[1].kind), dir > 0 and "later" or "earlier"))
 end
 
 --- Fail with the message for a range that holds no note.

@@ -580,3 +580,22 @@ test(":edit and :e show a known buffer by name even when there is unsaved work",
   eq(paw.layout.buf_of(paw.layout.current()).type, "textbuf", "an address opens its text buffer")
   eq(#api.part_list(), 1, "the work is still there")
 end)
+
+test("ex: a command on a range that holds nothing says so, and changes nothing", function()
+  local t = song()
+  local before = T.melody(t:clips()[1])
+  for _, row in ipairs({
+    { "t1 20,21transpose -24", "no notes in bars 20–21 on T", true },
+    { "20,21quantize", "no notes in bars 20–21", true },
+    { "20,21>", "nothing starts in bars 20–21", true },
+    { "20,21<", "nothing starts in bars 20–21", true },
+    { "20,21j", "nothing to join" },
+    { "20,21 mute", "no clips in bars 20–21" },
+    { "20,21s/c4/d4/", "no notes match `c4` in bars 20–21" },
+  }) do
+    if row[3] then T.expect_error(row[2]:gsub("%p", "%%%0")) end
+    keys(":" .. row[1] .. "<CR>")
+    eq(T.message(), row[2], ":" .. row[1])
+  end
+  eq(T.melody(t:clips()[1]), before, "and nothing changed")
+end)

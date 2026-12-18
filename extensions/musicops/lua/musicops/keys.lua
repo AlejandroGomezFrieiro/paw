@@ -144,6 +144,9 @@ end
 
 --- Every operator: { lhs, desc, views, pitched }, for the help and the tests.
 M.operators = {}
+--- What an operator says when it is done in place of its description and
+--- the count of notes: its `fn` sets it.
+M.said = nil
 
 --- Define a musical operator: `fn(notes, amount, info)` returns the new
 --- notes; `amount` is the count typed in visual mode, or nil; `info.index`
@@ -162,17 +165,25 @@ function M.operator(lhs, desc, views, fn, pitched)
           drums = drums + 1
           return true
         end
+      local count = 0
+      M.said = nil
       M.on_set(sel, function(region, only)
-        M.apply(
-          view,
-          region,
-          function(notes, index, start)
-            return fn(notes, amount, { index = index, view = view, ctx = ctx, start = start })
-          end,
-          skip,
-          only
-        )
+        count = count
+          + M.apply(
+            view,
+            region,
+            function(notes, index, start)
+              return fn(notes, amount, { index = index, view = view, ctx = ctx, start = start })
+            end,
+            skip,
+            only
+          )
       end)
+      if count == 0 and drums == 0 then
+        paw.notify(lhs .. ": no notes here to change", "warn")
+      elseif count > 0 then
+        paw.notify(M.said or string.format("%s: %d note%s", desc, count, count == 1 and "" or "s"))
+      end
       if drums > 0 then
         paw.notify(
           string.format(
@@ -204,7 +215,7 @@ keymap.group("gz", "music ops")
 op("gzh", "Humanize timing and velocity", ALL, function(notes, amount, info)
   if info.index == 1 then
     last_seed = seed()
-    paw.notify(string.format("humanized, seed %d (:lua paw.opt.musicops_seed = %d repeats it)", last_seed, last_seed))
+    M.said = string.format("humanized, seed %d (:lua paw.opt.musicops_seed = %d repeats it)", last_seed, last_seed)
   end
   return mo.humanize(notes, {
     timing = pct(amount) or opt("humanize_timing"),

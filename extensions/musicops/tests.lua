@@ -503,6 +503,16 @@ test("musicops: operators in the arrange view", function()
   T.keys("gzhic")
   eq(T.melody(a), once, "the same seed gives the same result")
   paw.undo()
+  local empty = paw.add_part({ name = "E" })
+  for _, row in ipairs({
+    { t, "gzpp", "Arpeggiate chords up: 6 notes" },
+    { t, "gztt", "Staccato: shorten the notes: 7 notes" },
+    { empty, "gzpp", "gzp: no notes here to change" },
+  }) do
+    paw.cursor.set_part(row[1])
+    T.keys(row[2])
+    eq(T.message(), row[3], row[2] .. " on " .. row[1].name .. " says what it did")
+  end
 end)
 
 test("musicops: apply a function by command", function()

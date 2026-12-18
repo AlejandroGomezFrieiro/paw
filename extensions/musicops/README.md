@@ -114,6 +114,9 @@ before the operator sets its amount: `vip2gzk` is two scale steps, and
 | `gzx` | remove overlapped notes of one pitch | | all | `gzxic` |
 
 - "All" is the piano roll and the arrange view.
+- Each operator says what it did and how many notes it took, for example
+  `Staccato: shorten the notes: 12 notes`. Where there are no notes, it
+  says so and changes nothing.
 - `gzh` uses a new seed each time and gives it (`humanized, seed 1234`).
   `paw.opt.musicops_seed` set to a number makes each humanize the same.
 - Notes that go past the end of their clip (half time, an arpeggio) make
