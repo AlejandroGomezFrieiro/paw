@@ -1,10 +1,10 @@
 ---
 id: TASK-889
 title: Keys typed while paw is busy are lost without a message
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
-updated_date: '2026-12-18T13:12:00Z'
+updated_date: '2026-12-18T16:47:00Z'
 labels:
   - agent:builder
   - bug
@@ -37,3 +37,9 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged. ADR 0217 accepted. Follow-ups: 917 (Alt key), 918 (menus wait for typed keys); the slow utau paste is in 900 and 920.
+<!-- SECTION:NOTES:END -->

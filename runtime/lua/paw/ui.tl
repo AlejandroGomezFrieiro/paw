@@ -26,6 +26,8 @@ local grab = require("paw.grab")
 local util = require("paw.util")
 local registry = require("paw.registry")
 local messages = require("paw.messages")
+local timers = require("paw.timers")
+local turn = require("paw.turn")
 local Buf = require("paw.buf")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -2115,6 +2117,72 @@ events.on(options.changed, function(event: options.Changed)
   if event.name == "ascii" then paw.draw.use_glyphs() end
 end, {names = {"termcolors", "termpalette", "ascii"}})
 
+--- A question that waits for the input that the user typed before it was
+--- asked: `open` asks it in `seat`.
+local record Question
+  seat: integer
+  open: function()
+end
+
+--- The questions that wait, in the order they were asked. A seat opens
+--- the first of its questions when no input of its user waits, no grab
+--- has its keys and no keys of a mapping wait: the input typed before a
+--- question showed is not its answer.
+local questions: {Question} = {}
+
+--- True when the current seat can show a question now.
+local function free_for_question(): boolean
+  return not api.typed_ahead() and not grab.top() and keymap().pending() == ""
+end
+
+local ask_waiting: function()
+
+--- Ask the questions that wait in the next turn, after its input. A key
+--- of the user makes it ask again.
+local check_due = false
+local function check_questions()
+  if check_due then
+    return
+  end
+  check_due = true
+  timers.defer(function()
+    check_due = false
+    ask_waiting()
+  end)
+end
+
+ask_waiting = function()
+  local waiting = questions
+  questions = {}
+  local asked: {integer: boolean} = {}
+  local left: {Question} = {}
+  for _, question in ipairs(waiting) do
+    local open = question.seat == 0 or seats.has(question.seat)
+    if open and (asked[question.seat] or not seats.within(question.seat, free_for_question)) then
+      left[#left + 1] = question
+    elseif open then
+      asked[question.seat] = true
+      seats.within(question.seat, function() messages.try(question.open) end)
+    end
+  end
+  for _, question in ipairs(questions) do
+    left[#left + 1] = question
+  end
+  questions = left
+end
+
+turn.on_input(function()
+  if #questions > 0 then
+    check_questions()
+  end
+end)
+
+--- Ask with `open` after the input that waits, in the current seat.
+local function ask_later(open: function())
+  questions[#questions + 1] = {seat = seats.current, open = open}
+  check_questions()
+end
+
 --- Ask for a line of text on the command line.
 ---   paw.ui.input({ prompt = "Name: ", text = "Bass" }, function(text) ... end)
 --- paw does not call the callback when the user cancels the prompt. The
@@ -2122,11 +2190,21 @@ end, {names = {"termcolors", "termpalette", "ascii"}})
 --- `complete`, `history`, `on_change` (live preview), `anchor` (draw it
 --- next to its subject), `on_key`, `still` (the preview asks for a whole
 --- frame itself when it changes another view).
+---
+--- A prompt that an event handler or a timer opens while keys that you
+--- typed wait (paw was busy) opens after those keys ran, when no other
+--- prompt is open: keys typed before the question showed are no answer.
 function M.input(opts: InputOptions, on_submit: function(text: string))
   local record Cmdline
     open: function(opts: InputOptions, on_submit: function(text: string))
   end
-  (require as function(string): Cmdline)("paw.views.cmdline").open(opts, on_submit)
+  local function open()
+    (require as function(string): Cmdline)("paw.views.cmdline").open(opts, on_submit)
+  end
+  if api.typed_ahead() then
+    return ask_later(open)
+  end
+  open()
 end
 
 --- The prompt that is open (`paw.ui.input`, or the command line), for a
