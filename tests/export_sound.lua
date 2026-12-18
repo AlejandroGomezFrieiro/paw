@@ -584,40 +584,102 @@ test("normalize= on stems gives each file the gain of the mix, so they still add
   eq(plan("in=Verse normalize=-1").renders[1].set, nil, "one file keeps its own gain")
 end)
 
-test("returns=own makes a file for each return, with a limiter, that adds up to the mix with the dry stems", function()
+--- `song()` with built-in devices that do not add up when a stem misses
+--- a part: a compressor on the group Drums, a side-chain of Kick on Bass,
+--- Arp that plays into Drums from outside it, and two returns, Verb and
+--- Echo (with a limiter), fed by a part in the group, by the group itself,
+--- and before the fader of Bass.
+local function mixed_song()
   local s = song()
+  s.drums:add_device("compressor", { threshold = -30, ratio = 8, attack = 1, release = 80 })
+  s.bass:add_device("compressor", { threshold = -30, ratio = 8, attack = 2, release = 120 }):set_sidechain(s.kick)
+  local arp = T.tone("Arp", 8, "E5")
+  arp:add_device("saturation")
+  arp.output = s.drums
   local verb = paw.add_part({ name = "Verb" })
-  verb:add_device("delay")
-  verb:add_device("limiter")
+  verb:add_device("reverb")
+  local echo = paw.add_part({ name = "Echo" })
+  echo:add_device("delay")
+  echo:add_device("limiter")
   s.kick:send(verb, -6)
-  s.bass:send(verb, -3)
-  eq(shown(plan("stems returns=own"), s), {
-    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | auto",
-    "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
-    "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | master | auto",
-  }, "a file for the return, after the groups")
-  local before = paw.export.last()
-  keys(":export stems returns=own channels=stereo bits=32 tail=0 wait=true<CR>")
-  keys("y")
-  local done = exported(before)
-  local m, n = T.float_samples(T.render({ bits = 32, tail = 0 }).path)
-  local sum = {}
-  for _, r in ipairs(done.results) do
-    local x, k = T.float_samples(r.path)
-    n = math.min(n, k)
-    for i = 0, k - 1 do
-      sum[i] = (sum[i] or 0) + x[i]
+  s.drums:send(echo, -8)
+  s.bass.sends = { { target = verb.id, level = -3, pre = true }, { target = echo.id, level = -10 } }
+  s.bass.volume = -6
+  paw.flush()
+  return s
+end
+
+test(
+  "the stems add up to the mix with each returns=, through a group, a side-chain and a part that plays into a group",
+  function()
+    local s = mixed_song()
+    eq(shown(plan("stems returns=own"), s), {
+      "renders/stems/Drums.wav | Kick, Snare, Arp | song | nil-nil | master | auto",
+      "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
+      "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | master | auto",
+      "renders/stems/Echo.wav | Echo (from Drums, Bass) | song | nil-nil | master | auto",
+    }, "a file for each return, after the groups, and Arp in the file of the group it plays into")
+    local m, n = T.float_samples(T.render({ bits = 32, tail = 0 }).path)
+    for _, row in ipairs({ { "returns=own", 4 }, { "returns=in", 2 } }) do
+      local before = paw.export.last()
+      keys(":export stems " .. row[1] .. " channels=stereo bits=32 tail=0 wait=true<CR>")
+      keys("y")
+      local done = exported(before)
+      eq(#done.results, row[2], row[1] .. " writes its files")
+      local sum = {}
+      for _, r in ipairs(done.results) do
+        local x, k = T.float_samples(r.path)
+        eq(k, n, r.path:match("[^/]+$") .. " is as long as the mix")
+        for i = 0, k - 1 do
+          sum[i] = (sum[i] or 0) + x[i]
+        end
+      end
+      local worst = 0
+      for i = 0, n - 1 do
+        worst = math.max(worst, math.abs(sum[i] - m[i]))
+      end
+      eq(worst < 1e-5, true, "the files of " .. row[1] .. " add up to the mix: " .. worst)
     end
+    T.fails(function() plan("parts returns=own") end, "tap=post hears no returns", "a tap before the returns")
   end
-  local worst, verb_peak = 0, 0
-  local v = T.float_samples(done.results[3].path)
+)
+
+test("two renders of one range with built-in devices are the same to the bit", function()
+  mixed_song()
+  local a, n = T.float_samples(T.render({ bits = 32, tail = 0.5, start = 2, ["end"] = 6 }).path)
+  local b, k = T.float_samples(T.render({ bits = 32, tail = 0.5, start = 2, ["end"] = 6 }).path)
+  eq(k, n, "the same length")
+  local differ = 0
   for i = 0, n - 1 do
-    worst = math.max(worst, math.abs(sum[i] - m[i]))
-    verb_peak = math.max(verb_peak, math.abs(v[i]))
+    if a[i] ~= b[i] then differ = differ + 1 end
   end
-  eq(verb_peak > 0.01, true, "the return's file holds the return: " .. verb_peak)
-  eq(worst < 1e-5, true, "the stems and the return add up to the mix: " .. worst)
-  T.fails(function() plan("parts returns=own") end, "tap=post hears no returns", "a tap before the returns")
+  eq(differ, 0, "samples that differ")
+end)
+
+test("an export that waits for a freeze goes on when the freeze ends, and says that it is done", function()
+  local s = song()
+  local before = paw.export.last()
+  paw.freeze.freeze(s.keys)
+  keys(":export! parts channels=stereo<CR>")
+  local done = exported(before)
+  eq(#done.results, 3, "each file is written")
+  eq(done.message:match("^wrote 3 files to renders/parts ") ~= nil, true, done.message)
+end)
+
+test("the plan of stems names the plugins, which can play differently in each render", function()
+  local built = os.getenv("PAW_TEST_STUB")
+  if not (built and io.open(built)) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  local s = song()
+  local dir = T.scratch .. "/stub-export"
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  eq(plan("stems").notes, {}, "built-in devices play the same in each render")
+  s.bass:add_device("clap:dev.paw.stub")
+  T.settle()
+  local notes = plan("stems").notes
+  eq(#notes, 1, "one note")
+  eq(notes[1]:match("^plugins in the files: .+ %(Bass%)%. A plugin can play at random") ~= nil, true, notes[1])
 end)
 
 test("<Space>tf freezes the part at the cursor and <Space>tF unfreezes it, one undo step each", function()

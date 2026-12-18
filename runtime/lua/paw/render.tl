@@ -64,6 +64,10 @@ local record Batch
   total: integer
   --- What the status line says in place of the name of the file.
   label: string
+  --- The file that the export renders now. The status line counts only
+  --- while the render that runs is of this file: a freeze can render
+  --- between two files of an export.
+  file: string
 end
 
 --- A thing of the project that `paw.render` makes into source data, in
@@ -534,6 +538,15 @@ events.on(
     next_in_queue()
   end
 )
+-- A freeze or a glue of clips renders on the same thread as `paw.render`,
+-- and says nothing of a render when it ends: a render that waits starts then.
+local function after_bake()
+  if not api.render_status() then
+    next_in_queue()
+  end
+end
+events.on(kernel.bake_rendered, after_bake)
+events.on(kernel.clip_job, after_bake)
 events.on(
   kernel.render_cancelled,
   function(e: kernel.RenderEnd)

@@ -420,15 +420,40 @@ local function sounds(id: integer): boolean
   return false
 end
 
+--- The part that the output of `id` goes into in place of its group: nil
+--- for a part that plays into its group, or into the master.
+local function plays_into(id: integer): integer
+  local out = api.part_get(id).output
+  if out == nil or out == paw.groups.of(id) or songmaster.is(out) then
+    return nil
+  end
+  return out
+end
+
+--- True when the sound of `other` reaches the part `id` through outputs
+--- and groups.
+local function feeds(other: integer, id: integer): boolean
+  local at = plays_into(other) or paw.groups.of(other)
+  local seen: {integer: boolean} = {}
+  while at and not seen[at] do
+    if at == id then
+      return true
+    end
+    seen[at] = true
+    at = plays_into(at) or paw.groups.of(at)
+  end
+  return false
+end
+
 --- The names of the parts with clips that a render of `id` holds: the
---- part, or the parts inside the group.
+--- part, or the parts inside the group and the parts that play into it.
 local function holds_of(id: integer): {string}
   if not paw.groups.is_group(id) then
     return {name_of(id)}
   end
   local out: {string} = {}
   for _, other in ipairs(api.part_list()) do
-    if other ~= id and paw.scope.contains(other, id) and #api.clip_list(other) > 0 then
+    if other ~= id and feeds(other, id) and #api.clip_list(other) > 0 then
       out[#out + 1] = name_of(other)
     end
   end
@@ -559,7 +584,9 @@ local function units(kind: Each, given: {integer}, left_out: {string}, own_retur
         wanted = not paw.groups.is_group(id) or #api.clip_list(id) > 0
       else
         -- The top of each branch: the parts of the scope's group, or of the song.
-        wanted = paw.groups.of(id) == scope
+        -- A part that plays into a group is in the file of that group.
+        local into = plays_into(id)
+        wanted = paw.groups.of(id) == scope and (into == nil or into == scope)
       end
       if wanted then
         ids[#ids + 1] = id
@@ -870,6 +897,41 @@ local function dynamics_notes(renders: {Render}): {string}
     end
   end
   return notes
+end
+
+--- A note that names the plugins that play in the files of a plan of
+--- stems, with their parts: a built-in device plays the same in each
+--- render, but a plugin can play at random, and then the files differ a
+--- little from the mix. Nil with no plugin.
+local function plugins_note(): string
+  local parts_of: {string: {string}} = {}
+  local order: {string} = {}
+  for _, id in ipairs(api.part_list()) do
+    if not api.part_get(id).mute then
+      for _, d in ipairs(api.part_get(id).devices or {}) do
+        local device = api.device_get(d)
+        if device and device.plugin and not device.bypass then
+          local name = device.plugin.name or device.name or device.kind
+          if not parts_of[name] then
+            parts_of[name] = {}
+            order[#order + 1] = name
+          end
+          table.insert(parts_of[name], name_of(id))
+        end
+      end
+    end
+  end
+  if #order == 0 then
+    return nil
+  end
+  local each: {string} = {}
+  for _, name in ipairs(order) do
+    each[#each + 1] = name .. " (" .. table.concat(parts_of[name], ", ") .. ")"
+  end
+  return string.format(
+    "plugins in the files: %s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
+    table.concat(each, ", ")
+  )
 end
 
 -- The presets ---------------------------------------------------------------------------
@@ -1300,6 +1362,10 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     confirm = confirm or r.replaces
   end
   local notes = #renders > 1 and dynamics_notes(renders) or {}
+  local plugins = #renders > 1 and plugins_note()
+  if plugins then
+    notes[#notes + 1] = plugins
+  end
   if gain_sets(renders) > 0 then
     notes[#notes + 1] = gain_note(words)
   end
@@ -1621,7 +1687,8 @@ local function start_next()
     job.failed[#job.failed + 1] = {file = r.file, error = "no gain: the mix of its set was not rendered"}
     return start_next()
   end
-  render.batch = {index = job.index, total = #job.queue, label = step.measures and MEASURING or nil}
+  local total, done = files_of(job)
+  render.batch = {index = done + 1, total = total, label = step.measures and MEASURING or nil, file = r.file}
   tell_file(step)
   local opts = render_options(r)
   opts.background, opts.quiet = true, true
@@ -1691,7 +1758,7 @@ function M.run(plan: Plan)
       job.queue[#job.queue + 1] = step
     end
     if render.batch then
-      render.batch.total = #job.queue
+      render.batch.total = files_of(job)
     end
     return
   end
@@ -1704,7 +1771,7 @@ function M.run(plan: Plan)
   end
   for i, step in ipairs(steps) do
     local r = step.render
-    render.batch = {index = i, total = #steps, label = step.measures and MEASURING or nil}
+    render.batch = {index = i, total = #steps, label = step.measures and MEASURING or nil, file = r.file}
     local ok, info = pcall(write, r.file, render_options(r)) as (boolean, types.RenderResult)
     if ok then
       took(step, info)

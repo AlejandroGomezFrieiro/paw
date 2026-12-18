@@ -40,6 +40,7 @@ local record Batch
   index: integer
   total: integer
   label: string
+  file: string
 end
 local record Source
   clip: integer
