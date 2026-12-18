@@ -544,6 +544,13 @@ test("extensions load from a directory", function()
   eq(paw.ext.loaded.hello.ok, true, "and does not stop the others")
 end)
 
+test("an Alt key that nothing takes in normal mode says so, as Esc and a key typed together", function()
+  T.start()
+  T.input("<A-q>")
+  eq(paw.ui.message and paw.ui.message.text, "<A-q> is not mapped in normal mode", "the typed key is named")
+  eq(paw.keymap.mode, "n", "and normal mode stays")
+end)
+
 test(
   "a sequence that matches nothing says so and drops what follows it, and a mapping that ends it still runs",
   function()
