@@ -12,5 +12,5 @@ extensions/tutor/lua/tutor/lessons/moving.lua 2 a lesson of the piano roll check
 extensions/tutor/lua/tutor/lessons/pianoroll.lua 1 a lesson of the piano roll checks its cursor
 extensions/tutor/lua/tutor/look.lua 1 what the lessons of the piano roll look at
 runtime/lua/paw/defaults/keys.lua 1 the default keys of the piano roll
-runtime/lua/paw/defaults/views.lua 2 the commands of the piano roll's window (roll.toggle, the zoom of its notes)
+runtime/lua/paw/defaults/views.tl 2 the commands of the piano roll's window (roll.toggle, the zoom of its notes)
 runtime/lua/paw/frontend/act/notes.tl 2 the pointer's gestures in the piano roll

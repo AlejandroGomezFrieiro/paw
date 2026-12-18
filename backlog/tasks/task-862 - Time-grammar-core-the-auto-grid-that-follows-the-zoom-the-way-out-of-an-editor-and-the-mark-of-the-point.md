@@ -3,10 +3,10 @@ id: TASK-862
 title: >-
   Time grammar core: the auto grid that follows the zoom, the way out of an
   editor, and the mark of the point
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T11:18:00Z'
-updated_date: '2026-12-17T07:41:00Z'
+updated_date: '2026-12-18T00:44:00Z'
 labels:
   - agent:builder
   - ux

@@ -25,17 +25,6 @@ local pictures = (require as function(name: string): {string: Picture})("paw.vie
 local type Place = devices.Place
 local type Buf = contracts.Buf
 
---- The part of `paw.params` (paw/params.lua, still Lua) that the view reads.
-local record Params
-  fraction: function(p: types.ParamInfo, value: number): number
-  step: function(p: types.ParamInfo, value: number, steps: number): number
-end
-
---- The part of `paw.routes` (paw/routes.lua, still Lua) that the view reads.
-local record Routes
-  sidechain_text: function(d: types.Device): string
-end
-
 --- The part of `paw.fx` (paw/fx.lua, still Lua) that the view reads: the
 --- keys of the parameters that the host adds to each device.
 local record Fx
@@ -115,6 +104,7 @@ local record Chip
 end
 
 local record Inspector is contracts.View
+  type Row = Row
   row: integer
   scroll: integer
   --- The part and the series of the graph that the rows show.
@@ -153,12 +143,11 @@ local graph = devices.view
 -- Each window of the inspector has its own row and scroll. `row_node` is
 -- the part and the series of the graph that the rows show, and `seen` the
 -- node of the graph that the row was put on last.
-local view: Inspector = {
-  row = 1,
-  scroll = 0,
-  window_state = {"row", "scroll", "geometry", "row_node", "seen"},
-  window_fresh = {"geometry"},
-}
+local view = Inspector
+view.row = 1
+view.scroll = 0
+view.window_state = {"row", "scroll", "geometry", "row_node", "seen"}
+view.window_fresh = {"geometry"}
 -- A parameter that a lane moves is drawn bound to its live value: a
 -- window moves it as the song plays with no new scene.
 view.live_roles = {"param"}
@@ -489,7 +478,7 @@ local function shown_value(p: types.ParamInfo, value: number, lane: integer): nu
     end
   end
   local range = p.max - p.min
-  return range ~= 0 and (paw.params as Params).fraction(p, value) or 0, paw.params.format(p, value)
+  return range ~= 0 and paw.params.fraction(p, value) or 0, paw.params.format(p, value)
 end
 
 --- What the live values carry for the parameters drawn bound (paw/scene.tl):
@@ -595,7 +584,7 @@ local function routing_chips(d: types.Device): {Chip}
   if further > 0 then
     chips[#chips + 1] = {text = string.format("outs %d/%d", routed, further), kind = "outputs"}
   end
-  local sidechain = (paw.routes as Routes).sidechain_text(d)
+  local sidechain = paw.routes.sidechain_text(d)
   if sidechain then
     chips[#chips + 1] = {text = "key " .. sidechain, kind = "sidechain"}
   end
@@ -1232,7 +1221,7 @@ function view:adjust(steps: number)
   -- The value now, not the row's: the rows are kept until the screen is
   -- drawn again, and keys typed faster than that (a macro, `.`) each count.
   local p = row.param
-  local params = paw.params as Params
+  local params = paw.params
   local carried = view.members ~= nil
   local targets, gone = view.targets(row)
   local changed = 0
@@ -1337,4 +1326,4 @@ function view.close_float(): boolean
 end
 
 paw.ui.view("inspector", view)
-return view
+return Inspector

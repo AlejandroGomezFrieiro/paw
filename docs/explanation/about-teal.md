@@ -360,6 +360,12 @@ Some code stays in Lua, each part for its own reason:
     license, `runtime/lua/tl.LICENSE`).
   - `runtime/lua/compat53`, lua-compat-5.3 (release 0.14.4, MIT license,
     `runtime/lua/compat53/LICENSE`), with no change.
+- `runtime/lua/paw/portable.lua`. The kernel runs it before the runtime,
+  in place of a module, where LuaJIT cannot run, and it defines global names,
+  which Teal does not allow.
+- `runtime/lua/paw/untyped.lua`, the empty table at run time behind the
+  type `paw.Untyped` that `runtime/types/paw/untyped.d.tl` declares. It
+  goes with the last module in Lua.
 - Generated files, which are `runtime/meta/paw.lua` (for LuaLS) and the
   files of `runtime/types`.
 - The test files. The runner loads them with `loadfile`, and they can move
@@ -449,7 +455,8 @@ each other.
 | Done | The mixer | `views/mixer`, `views/mixer_strip`, which the port split from the view, and `mixer_rows`, when the mixer came to show the part graph: 1,620 lines of Teal, 1 fewer entry on the allow-list, the global `paw.mixer_rows` gone (a module requires it), and no `any` or `paw.Untyped` in these modules | 950 | the keys |
 | Done | Safety copies | `autosave`, when a recovered copy came to stay until a save: 650 lines of Teal, 3 fewer entries on the allow-list (`paw.autosave`, and the `any` of `project_backup` and `project_recover`, which now take and give a typed note), the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 400 | wave 5 |
 | Done | Controller learn | `learn`, when a pad came to run a command: 896 lines of Teal, 1 fewer entry on the allow-list, the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 510 | wave 3 |
-| 5 | Views | the rest of `defaults/`, `views/` and `roles/` | 11,000 | the keys |
+| Done | Devices, routes and inputs | `stretch`, `params`, `device_presets`, `part_kinds`, `routes`, `audio`, `controls`, `device_rows`, and the small files of `defaults/` (`common`, `automation`, `values`, `sizes`, `views`, `pickers`, `cursor`, `devices`, `modal`): 5,200 lines of Teal, 7 fewer entries on the allow-list, the stand-in records that the gestures and the views kept of them gone, and no `any` or `paw.Untyped` in these modules | 3,900 | the keys |
+| 5 | Views | the rest of `defaults/`, `views/` and `roles/`, `fx`, `ext`, `health` and `init` | 11,400 | the keys |
 | Done | Extensions: `interop` | the readers and writers of REAPER and DAWproject files: 6,300 lines of Teal, no `any` or `paw.Untyped`, and no function over 100 lines (the longest had 196) | 4,300 | the modules of paw that it uses |
 | Done | Extensions: `plugstate` | the adapters, the library, the snapshots, the readers of the state of each framework and the client of TONE3000: 9,550 lines of Teal, no `any` or `paw.Untyped`, and no function over 50 lines | 6,400 | the modules of paw that it uses |
 | Done | Tools: the generator | `tools/apidoc.lua` as readers that fill one model and one writer for each file it makes, in `tools/apidoc/`: 2,330 lines of Teal, files the same to the byte, and `apidoc check` in `nix flake check` | 1,660 | none |

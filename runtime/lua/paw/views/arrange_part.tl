@@ -194,7 +194,7 @@ end
 --- (`×1.5 ↻ drums`).
 local function clip_label(clip: Clip, look: contracts.ClipLook, named: string): string
   local label = look and look.label or named
-  local mark = paw.stretch.badge(clip) as string
+  local mark = paw.stretch.badge(clip)
   if mark then
     label = mark .. " " .. label
   end
@@ -242,7 +242,7 @@ function M.clip_props(
     mark = paw.takes.badge(clip),
     per = ax.zoom,
     phase = phase,
-    repeats = clip.loop and paw.stretch.repeats(clip) as {number} or nil,
+    repeats = clip.loop and paw.stretch.repeats(clip) or nil,
     warps = warps,
     moves = look and look.moves,
     cut_in = cut_in,

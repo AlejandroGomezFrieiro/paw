@@ -57,85 +57,12 @@ local record DevicePanel
   rows: function(self: DevicePanel): {DeviceRow}
   show: function(self: DevicePanel, device: integer, key?: string): integer
 end
-local record Choice
-  group: string
-  label: string
-  checked: boolean
-end
-local record InputOf
-  input: string
-end
-local record Audio
-  levels: function(): {number}
-  level: function(part: InputOf, levels?: {number}): number
-  load: function(cpu?: number): number
-  summary: function(): string
-  label: function(part: types.Part): string
-  choices: function(part: integer): {Choice}
-  choose: function(part: integer, choice: Choice)
-  engine_choices: function(): {Choice}
-  choose_engine: function(choice: Choice)
-end
 local record AddOptions
   query: string
 end
 local record Fx
   card_params: function(device: types.Device): {types.ParamInfo}
   add: function(part: objects.Part, kind: string, opts: AddOptions): objects.Device
-end
-local record Output
-  pair: integer
-  name: string
-  target: integer
-  target_name: string
-end
-local record Source
-  id: integer
-  name: string
-end
-local record Routes
-  sidechain_text: function(device: types.Device): string
-  reaching: function(part: integer): {integer: boolean}
-  peers: function(part: integer): {integer}
-  outputs: function(device: integer): {Output}
-  set_output: function(device: integer, pair: integer, target: integer)
-  spread: function(device: integer)
-  sidechain_sources: function(device: integer): {Source}
-  set_sidechain: function(device: integer, part: integer, pre?: boolean)
-end
-local record Stretch
-  badge: function(clip: types.Clip): string
-  repeats: function(clip: types.Clip): {number}
-  file_seconds: function(clip: types.Clip, beats: number, at?: number): number
-  sounding: function(clip: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-  lead: function(clip: types.Clip): number
-  move_content: function(id: integer, by: number)
-  to: function(id: integer, length: number)
-  fit: function(id: integer, from: number, to: number)
-  reset: function(id: integer)
-  warp_add: function(id: integer, beat: number)
-  warp_move: function(id: integer, index: integer, beat: number)
-  warp_remove: function(id: integer, index: integer)
-end
-local record Controls
-  select: function(clip: integer, place: integer, mode: string)
-  select_box: function(
-    clip: integer, kind: string, number: integer, beat0: number, low: number, beat1: number, high: number, mode?: string
-  ): integer
-  clear: function(clip: integer)
-  move: function(clip: integer, dbeat: number, dfraction: number, free: boolean, grid?: number): integer
-  remove: function(clip: integer): integer
-  line: function(
-    clip: integer,
-    kind: string,
-    number: integer,
-    beat0: number,
-    f0: number,
-    beat1: number,
-    f1: number,
-    free: boolean,
-    grid?: number
-  ): integer
 end
 local record MixerRowInfo
   kind: string
@@ -155,21 +82,13 @@ local record Files
   here: function(): string
   project_path: function(name: string): string
 end
-local record PartKinds
-  describe: function(part: integer): string
-end
 local record ImportOptions
   part: integer
   start: number
 end
 local record LuaParts
-  audio: Audio
   fx: Fx
-  routes: Routes
-  stretch: Stretch
-  controls: Controls
   files: Files
-  part_kinds: PartKinds
   is_audio_file: function(path: string): boolean
   import_audio: function(path: string, opts: ImportOptions): objects.Clip
 end
@@ -182,7 +101,6 @@ local record Host
   type RangeChoice = RangeChoice
   type Point = Point
   type Portion = Portion
-  type Choice = Choice
   type MixerRows = MixerRows
   type Menu = Menu
   type Cmdline = Cmdline

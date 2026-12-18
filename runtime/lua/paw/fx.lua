@@ -193,7 +193,7 @@ end
 -- preset discovery, `.vstpreset` files, LV2 presets) or, for built-in
 -- devices, the tables in `paw/device_presets.lua` (also `paw.params.presets`).
 
-M.factory = require("paw.device_presets") -- the built-in devices' presets, by kind
+M.factory = require("paw.device_presets").by_kind -- the built-in devices' presets, by kind
 M.menu_size = 16 -- presets in the window's menu around the one loaded
 
 --- Where presets are kept: `paw.opt.presets_dir`, or `presets` in the data directory.
