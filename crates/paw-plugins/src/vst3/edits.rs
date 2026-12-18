@@ -140,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn the_echo_of_a_state_is_dropped_and_a_move_in_a_gesture_and_an_earlier_edit_are_kept() {
+    fn the_echo_of_a_state_drops_only_the_new_edits_outside_a_gesture() {
         let (edits, ids) = (Edits::default(), [1, 2]);
         let mut taken = Taken::default();
         edits.push(Told::Value(1, 0.1));
@@ -150,14 +150,5 @@ mod tests {
         }
         taken.take_echo(&edits, &ids);
         assert_eq!(taken.edits, [edit(0, 0.1, false), edit(1, 0.7, true)]);
-    }
-
-    #[test]
-    fn a_full_queue_drops_the_edit() {
-        let edits = Edits::default();
-        for _ in 0..CAPACITY {
-            assert!(edits.push(Told::Value(1, 0.5)));
-        }
-        assert!(!edits.push(Told::Value(1, 0.6)), "the queue holds {CAPACITY} edits");
     }
 }

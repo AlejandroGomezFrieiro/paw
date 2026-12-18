@@ -54,7 +54,7 @@ fn plays(instance: &mut Instance, level: f32, what: &str) {
 }
 
 #[test]
-fn a_plugin_that_calls_the_host_from_its_own_thread_plays_and_its_edits_reach_the_main_thread() {
+fn a_plugin_that_calls_the_host_from_its_own_thread_is_served_on_the_main_thread() {
     let dir = stub_dir();
     let mut registry = Registry::default();
     let mut dirs = PluginDirs::default();
