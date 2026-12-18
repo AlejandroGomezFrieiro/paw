@@ -3,9 +3,10 @@ id: TASK-887
 title: >-
   A VST3 plugin that calls the host from its own thread (yabridge) panics paw:
   queue IComponentHandler calls to the main thread
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
+updated_date: '2026-12-18T14:16:00Z'
 labels:
   - agent:builder
   - plugins
@@ -38,3 +39,9 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The evaluation also saw Surge XT Effects (CLAP) abort with the same main-thread panic of lib.rs:55. Check it after the merge.
+<!-- SECTION:NOTES:END -->

@@ -1,9 +1,10 @@
 ---
 id: TASK-888
 title: Undo covers the changes made in a plugin's editor
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
+updated_date: '2026-12-18T13:20:00Z'
 labels:
   - agent:builder
   - plugins
@@ -36,3 +37,9 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-18: design done; ADR 0215 accepted (amends 0040). Build plan B1-B6 in the orchestrator's report; B1 measures the memory of the value-before walk first. Decisions: label with the part only when two devices share a name; no timer (values with no gesture join one step until a boundary); read back before undo only for devices whose window is or was open.
+<!-- SECTION:NOTES:END -->
