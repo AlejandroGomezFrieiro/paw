@@ -205,7 +205,7 @@ The `initializationOptions` of the editor come before these options. Without a s
 
 | Variable | Effect |
 | --- | --- |
-| `PAW_HOME` | The source tree, or the `share/paw` directory of the package. paw finds the extensions, the examples and the manual there. The package sets it. |
+| `PAW_HOME` | The source tree, or the `share/paw` directory of the package. paw finds the extensions, the examples and the manual there. The package sets it. Without it, paw looks in `share/paw` beside the folder of the program (`bin/paw` and `share/paw`), and then in the folders above the program (a source tree, where the program is in `target/debug` or `target/release`). |
 | `PAW_LANG_BUILT` | The folders, with `:` between them, of the Lua that the build made of the Teal files that paw ships (`tools/lang-build.lua`). paw loads that Lua in place of a compile. The package sets it to its `share/paw/lang`. |
 | `PAW_TOKEN` | The token for a network connection. |
 | `PAW_LOG` | The levels of the log for this run, in the form of [`paw.opt.loglevel`](options.md#the-log), for example `debug` or `info,plugin=debug`. It wins over the option. For `paw-mcp`, the levels of its standard error. |

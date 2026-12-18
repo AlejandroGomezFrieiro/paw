@@ -549,8 +549,7 @@ end
 
 --- Bring the engine up to date with the project now. Starts the engine when
 --- there is a vocal part to sing.
-function M.sync()
-  dirty = false
+local function sync_engine()
   M.assign_voices()
   if #M.vocal_parts() == 0 and engine.state == "off" then return end
   if engine.state == "off" then engine.start() end
@@ -561,6 +560,14 @@ function M.sync()
   else
     send_delta(snap)
   end
+end
+
+--- Bring the engine up to date with the project now, and publish what the
+--- notes cannot sing (utau.problems).
+function M.sync()
+  dirty = false
+  sync_engine()
+  require("utau.problems").refresh()
 end
 
 --- Sync at the end of this turn, once, however many edits it made.
@@ -712,6 +719,7 @@ engine.handlers.Phonemes = function(m)
     fresh_after[waiting.part] = arrivals
     resent[clip] = nil
   end
+  require("utau.problems").refresh()
   api.ui_redraw()
 end
 
@@ -769,9 +777,39 @@ engine.handlers.RendererList = function(m) M.renderers = m end
 engine.handlers.PhonemizerList = function(m) M.phonemizers = m end
 engine.handlers.Progress = function(m) M.progress = m end
 
+-- The errors that the engine logged since the last message told them. A
+-- failed render has a message of its own (handlers.Error).
+local logged_errors = { count = 0 }
+
 engine.handlers.Log = function(m)
   M.log[#M.log + 1] = m
   if #M.log > 500 then table.remove(M.log, 1) end
+  if (m.level or 0) < proto.log_level.error or m.source == "render" then return end
+  logged_errors.count, logged_errors.last = logged_errors.count + 1, m.message
+  if logged_errors.count > 1 then return end
+  paw.defer(function()
+    local count = logged_errors.count
+    paw.notify(
+      string.format(
+        "utau: the engine logged %d %s, the last: %s (:utau.status lists them)",
+        count,
+        count == 1 and "error" or "errors",
+        tostring(logged_errors.last)
+      ),
+      "warn"
+    )
+    logged_errors.count = 0
+  end, 0)
+end
+
+--- The errors of the engine's log, newest last, at most `limit`.
+function M.log_errors(limit)
+  local out = {}
+  for i = #M.log, 1, -1 do
+    if #out >= limit then break end
+    if (M.log[i].level or 0) >= proto.log_level.error then table.insert(out, 1, M.log[i].message) end
+  end
+  return out
 end
 
 engine.handlers.Error = function(m)

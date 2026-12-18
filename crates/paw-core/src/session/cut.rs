@@ -19,7 +19,7 @@ use super::clip_time::{ClipTime, EPS, Moved};
 use super::snapshot::{ClipFields, ClipSnapshot, retyped};
 use crate::document::controls::owner_places;
 use crate::rows::WindowTime;
-use crate::model::{Clip, ClipContent, Control, Id, Note};
+use crate::model::{Clip, ClipContent, Control, Id, Note, freeze};
 
 /// A clip as a cut reads it: the clip, the fields of its view as
 /// `clip_get` gives them, how it plays, and its notes when it is a MIDI
@@ -178,10 +178,12 @@ impl Session {
 
     /// What `part` holds between two beats: snapshots of the pieces of its
     /// clips, each from `from`, with their takes (`paw.edit.arrange.copy`).
+    /// The clip of a freeze is not in it: the freeze belongs to the part,
+    /// and a put on another part would freeze that part to this sound.
     pub(crate) fn arrange_copy(&self, part: Id, (from, to): (f64, f64), time: WindowTime) -> Result<Vec<ClipSnapshot>> {
         let mut out = Vec::new();
         for clip in self.doc.clips_in_order(part)? {
-            if clip.start.max(from) + EPS >= (clip.start + clip.length).min(to) {
+            if clip.start.max(from) + EPS >= (clip.start + clip.length).min(to) || freeze::freeze_of(clip).is_some() {
                 continue;
             }
             let c = self.cutting_of(clip, part)?;

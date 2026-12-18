@@ -217,3 +217,42 @@ test("a part with a lane of its own named Freeze freezes on a lane of another na
   eq(paw.freeze.state(t), "frozen", "u brings the freeze back")
   eq(lane_names(t), "Notes:midi Freeze 2:audio Freeze:curve", "with its lane")
 end)
+
+test("yit on a frozen part and P on another part put the clip only, not the freeze or its lane", function()
+  start()
+  local pad = synth("Str Pad")
+  local strings = synth("Hi Strings")
+  paw.freeze.freeze(pad, { wait = true })
+  api.undo_checkpoint()
+  paw.cursor.set_part(pad)
+  paw.cursor.set_beat(0)
+  keys("yitjP")
+  eq(paw.freeze.state(pad), "frozen", "the yanked part stays frozen")
+  eq(paw.freeze.state(strings), nil, "the other part is not frozen")
+  eq(freeze_lanes(strings.id), 0, "and has no lane Freeze")
+  local kinds = {}
+  for _, c in ipairs(strings:clips()) do
+    kinds[c:get().kind] = true
+  end
+  eq(kinds, { midi = true }, "it has the clip of the notes, and no clip of a file")
+  eq(label(), "Paste at the cursor, or parts above", "P put the clip")
+end)
+
+test("an edit of a frozen part that leaves what it plays as it was asks nothing", function()
+  start()
+  local pad = synth("Str Pad")
+  paw.freeze.freeze(pad, { wait = true })
+  api.undo_checkpoint()
+  local clip
+  for _, c in ipairs(pad:clips()) do
+    if c:get().kind == "midi" then clip = c end
+  end
+  api.clip_set(clip.id, "name", "renamed")
+  paw.flush()
+  T.settle()
+  eq(paw.ui.prompt(), nil, "no question")
+  clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
+  T.settle()
+  eq(T.screen(120, 40):find("Str Pad is frozen: unfreeze it", 1, true) ~= nil, true, "an edit of what it plays asks")
+  keys("<Esc>")
+end)

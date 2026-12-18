@@ -85,7 +85,7 @@ The `skills` folder holds one folder for each skill, with a `SKILL.md` in it. Wh
 | `paw.ext.unload(name, { force = true })`, `:ext.unload! name` | unloads an extension when its devices are on parts |
 | `paw.ext.loaded[name]` | the entry of a loaded extension: `version`, `ok`, `error`, and `loaded_by`, the words that say what loaded it (`at start`, `paw.ext.use`, `:ext.load`, `:notation`, `<leader>nn`, `event project.loaded`, `kind film`, `view tutor`, `required by tutor`) |
 | `paw.ext.lazy.waiting[name]` | the record of an extension that waits for its first use, with its `triggers` |
-| `paw.ext.bundled()` | the names of the bundled extensions, in `$PAW_HOME/extensions` or in `extensions` under the working directory |
+| `paw.ext.bundled()` | the names of the bundled extensions: in `extensions` of the folder that `PAW_HOME` names, else under the working directory, else in `extensions` of the `share/paw` folder beside the program or of the source tree of the program |
 | `paw.ext.provides(name)` | what an extension registered |
 
 A command of an extension that is not loaded tells you so, instead of saying "no command". `:help name` and the extension picker (`:pick extensions`) say whether an extension is loaded, waits for its first use, or failed. Extensions have no separate interface. An extension is Lua that calls `paw.command`, `paw.keymap.set`, `paw.on` and `paw.ui.view` in the same way as a configuration does. [How to load an extension](../how-to/load-an-extension.md) gives the steps.
@@ -297,6 +297,7 @@ paw stops Lua that uses more than two seconds of processor time and does not ret
 
 - The limit counts the processor time of the thread that runs Lua. While the kernel waits, for example for a render or a measure of the mix, the code uses no processor time. Other programs on a busy computer change the processor time much less than the time on the wall.
 - Work that the kernel does for the code doesn't count either: the read and the save of a project, the start of a plugin, a job that the code waits for, and the turns of `paw.wait`. Code that runs in those turns, such as a timer, has a limit of its own.
+- A file of another program that you open, bring in or write, such as `:w song.rpp` or `:export song.dawproject`, gets five minutes of processor time, because a big song takes longer than two seconds to read or write.
 - Code that waits for paw uses no processor time, so the limit can't stop it, for example code that waits for a plugin that doesn't answer. After `paw.opt.stall_ms` (10 seconds) of such a wait, paw writes one line to the log with the name of the code and the function of `paw.api` that it waits in, for example `stall: the key gZ waited 10.0 s in paw.api.device_add and used no processor time`. The message line shows the same warning when the code returns.
 - `:lua` that you type gets one minute, and scripts that run with `-l` have no limit.
 - `paw.opt.budget_ms` is a much shorter time that warns and doesn't stop the code. See [The budget of a callback](lua-other.md#the-budget-of-a-callback).

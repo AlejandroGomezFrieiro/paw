@@ -75,6 +75,35 @@ test("w b e ^ move over the slices of the sound: from the start of each burst to
   end
 end)
 
+test("a clip of :bounce has slices: <CR> opens it, and w goes from note to note", function()
+  local parts = T.start({ engine = true, parts = { { name = "Keys" } }, opts = { grid = "auto" } })
+  local keys = parts[1]
+  keys:add_device("synth", { attack = 0.001, release = 0.05 })
+  keys:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 0.5 }, { pitch = 64, start = 2, length = 0.5 } },
+  })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(keys)
+  T.keys(":bounce<CR>")
+  local bounced = paw.cursor.part()
+  T.after(function()
+    os.remove(bounced:clips()[1].file)
+    paw.ui.focus("arrange")
+  end)
+  paw.cursor.set_tick(TPQ)
+  T.keys("<CR>")
+  eq(paw.ui.focused, "audioclip", "<CR> opens the bounced clip")
+  T.screen(80, 20)
+  T.settle()
+  T.keys("w")
+  T.near(paw.cursor.tick, 2 * TPQ, TPQ / 100, "w: the start of the second note")
+  T.keys("b")
+  T.near(paw.cursor.tick, 0, TPQ / 100, "b: the start of the first note")
+end)
+
 test(":e audioclip://loop opens the audio clip named loop in the window", function()
   local parts = T.start({ parts = { { name = "drums" } } })
   local clip = parts[1]:add_clip({ start = 2, length = 3.5, file = bursts_file(), name = "loop" })

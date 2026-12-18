@@ -69,6 +69,7 @@ pub(super) fn scratch_opts(home: &tempfile::TempDir) -> KernelOpts {
         free_pages: || {},
         threads: crate::Threads::FIXED,
         program: None,
+        bundle_dir: None,
     }
 }
 

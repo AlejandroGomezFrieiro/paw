@@ -63,6 +63,11 @@ struct Build {
 struct Env<'a> {
     config_dir: String,
     runtime_dir: Option<String>,
+    /// The folder with the extensions, the examples and the manual that
+    /// come with paw: `$PAW_HOME`, the `share/paw` folder of the package,
+    /// or the source tree that the program was built in. Nil when paw
+    /// found none.
+    bundle_dir: Option<String>,
     clean: bool,
     scripted: bool,
     /// paw draws in the terminal that started it, for a person who works
@@ -193,6 +198,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             let env = Env {
                 config_dir: lua_path(&sh.env.config_dir),
                 runtime_dir: sh.env.runtime_dir.as_deref().map(lua_path),
+                bundle_dir: sh.env.bundle_dir.as_deref().map(lua_path),
                 clean: sh.env.clean,
                 scripted: sh.env.scripted,
                 terminal: sh.env.terminal,

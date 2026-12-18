@@ -28,9 +28,11 @@ local record M
     mode: Mode
   end
 
-  --- A phonemizer as the engine lists it.
+  --- A phonemizer as the engine lists it: `id` is the name of its type,
+  --- `name` the name that OpenUtau shows.
   record Phonemizer
     id: string
+    name: string
     language: string
   end
 
@@ -57,27 +59,39 @@ local TICK = paw.timegrid.TPQ // 480
 --- The languages whose phonemizers read one syllable on each note.
 local SYLLABLE_LANGUAGES: {string: boolean} = {JA = true, ZH = true, KO = true}
 
---- Words in the id of a phonemizer of syllables, for a phonemizer that the
---- engine did not list.
-local SYLLABLE_NAMES = {"Japanese", "Chinese", "Cantonese", "Korean"}
+--- Words in the id of a phonemizer and its language, for a phonemizer
+--- that the engine did not list.
+local LANGUAGE_NAMES: {{string}} = {
+  {"Japanese", "JA"},
+  {"Chinese", "ZH"},
+  {"Cantonese", "ZH"},
+  {"Korean", "KO"},
+  {"English", "EN"},
+  {"Arpasing", "EN"},
+}
 
 local EPS = 1e-9
 
---- The mode of the phonemizer `id`: by the language that the engine lists
---- for it in `list`, else by its name. Words when neither tells.
-function M.mode(id: string, list: {M.Phonemizer}): M.Mode
+--- The language of the phonemizer `id` (its id or its name) in capitals:
+--- the language that the engine lists for it in `list`, else the language
+--- that its id names. Nil when neither tells.
+function M.language(id: string, list: {M.Phonemizer}): string
   for _, p in ipairs(list) do
-    if p.id == id and p.language and p.language ~= "" then
-      local language = p.language:upper():match("^(%a+)")
-      return SYLLABLE_LANGUAGES[language] and "syllables" or "words"
+    if (p.id == id or p.name == id) and p.language and p.language ~= "" then
+      return p.language:upper():match("^(%a+)")
     end
   end
-  for _, name in ipairs(SYLLABLE_NAMES) do
-    if (id or ""):find(name, 1, true) then
-      return "syllables"
+  for _, pair in ipairs(LANGUAGE_NAMES) do
+    if (id or ""):find(pair[1], 1, true) then
+      return pair[2]
     end
   end
-  return "words"
+end
+
+--- The mode of the phonemizer `id`: syllables for a language of
+--- syllables (`M.language`), else words.
+function M.mode(id: string, list: {M.Phonemizer}): M.Mode
+  return SYLLABLE_LANGUAGES[M.language(id, list)] and "syllables" or "words"
 end
 
 local function is_hold(lyric: string): boolean

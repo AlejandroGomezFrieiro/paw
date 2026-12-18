@@ -1333,6 +1333,8 @@ local record Job
   results: {types.RenderResult}
   failed: {Failure}
   cancelled: boolean
+  --- When the export started, in ms of `api.now()`.
+  started: number
 end
 local job: Job
 local last: Last
@@ -1490,6 +1492,36 @@ local function finish()
   api.ui_redraw()
 end
 
+--- The files that the queue of `j` writes, and the files that it wrote:
+--- the mixes that only measure a gain are not counted.
+local function files_of(j: Job): integer, integer
+  local total, done = 0, 0
+  for i, step in ipairs(j.queue) do
+    if not step.measures then
+      total = total + 1
+      if i < j.index then
+        done = done + 1
+      end
+    end
+  end
+  return total, done
+end
+
+--- Say which file of an export of many files starts now, and the time
+--- that the export still needs at the speed of the files before it.
+local function tell_file(step: Step)
+  local total, done = files_of(job)
+  if total < 2 or step.measures then
+    return
+  end
+  local elapsed = (api.now() - job.started) / 1000
+  local left = ""
+  if done > 0 and elapsed >= 1 then
+    left = ", about " .. length(elapsed / done * (total - done)) .. " left"
+  end
+  paw.notify(string.format("exporting %d of %d: %s%s · <Esc> cancels", done + 1, total, shown(step.render.file), left))
+end
+
 --- Start the next render of the export that runs, or end it.
 local function start_next()
   if not job then
@@ -1509,6 +1541,7 @@ local function start_next()
     return start_next()
   end
   render.batch = {index = job.index, total = #job.queue, label = step.measures and MEASURING or nil}
+  tell_file(step)
   local opts = render_options(r)
   opts.background, opts.quiet = true, true
   local ok, err = pcall(write, r.file, opts) as (boolean, string)
@@ -1581,13 +1614,11 @@ function M.run(plan: Plan)
     end
     return
   end
-  job = {plan = plan, queue = steps, index = 0, results = {}, failed = {}}
+  job = {plan = plan, queue = steps, index = 0, results = {}, failed = {}, started = api.now()}
   if not plan.wait then
-    local n = #plan.renders
-    paw.notify(
-      (n == 1 and ("exporting " .. shown(plan.renders[1].file)) or string.format("exporting %d files", n))
-        .. " · <Esc> cancels"
-    )
+    if #plan.renders == 1 then
+      paw.notify("exporting " .. shown(plan.renders[1].file) .. " · <Esc> cancels")
+    end
     return start_next()
   end
   for i, step in ipairs(steps) do

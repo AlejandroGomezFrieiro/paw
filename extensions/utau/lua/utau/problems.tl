@@ -1,0 +1,363 @@
+--- What the notes of a vocal part cannot sing, as diagnostics of their
+--- clips (namespace `utau`): a lyric in a language that the phonemizer of
+--- the note does not read, a phoneme that the voicebank does not have, and
+--- a note that the phonemizer gives no phonemes. The diagnostics mark the
+--- notes in the piano roll and go into the Problems list. A part that gets
+--- more problems says so in a message.
+local type DiagnosticModule = require("paw.diagnostic")
+local type types = require("paw.types")
+local sung = require("utau.sung")
+
+local type Published = DiagnosticModule.Published
+
+local record EnginePhoneme
+  phoneme: string
+  alias: string
+  flags: integer
+end
+
+local record ClipPhonemes
+  notes: {integer: {EnginePhoneme}}
+end
+
+local record SentNote
+  id: integer
+  payload: string
+end
+
+local record SentVpart
+  notes: {SentNote}
+end
+
+local record Config
+  singer: string
+  phonemizer: string
+end
+
+local record Singer
+  name: string
+  phonemizer: string
+end
+
+local record Vocal
+  part: integer
+end
+
+--- The part of the module `utau` that the problems read.
+local record Utau
+  phonemizers: {sung.Phonemizer}
+  phonemes: {integer: ClipPhonemes}
+  config: function(part: integer): Config
+  frozen: function(part: integer): boolean
+  configure: function(part: integer, changes: {string: string})
+  find_singer: function(query: string): Singer
+  sent_vpart: function(clip: integer): SentVpart
+  phonemizing: function(clip: integer): boolean
+  vocal_parts: function(): {Vocal}
+end
+
+local record Payload
+  ly: string
+end
+
+local record NoteMeta
+  utau: {string: string}
+end
+
+local record Kana
+  to_hiragana: function(romaji: string): string
+end
+
+local record Msgpack
+  decode: function(bytes: string, at: integer): Payload
+end
+
+local record M
+  namespace: string
+  refresh: function()
+end
+
+M.namespace = "utau"
+
+--- The phoneme flag of the engine for a phoneme that the voicebank does
+--- not have (`PhonemeFlags.Error` of the protocol).
+local PHONEME_ERROR = 1
+
+--- The name of each language of a lyric or a phonemizer.
+local LANGUAGE_NAMES: {string: string} = {
+  JA = "Japanese",
+  ZH = "Chinese",
+  KO = "Korean",
+  EN = "English",
+  LATIN = "in Latin letters",
+  CJK = "in Chinese characters",
+}
+
+--- For each language of a phonemizer, the lyrics that it cannot read.
+--- A lyric in romaji reads in Japanese and in the languages of Latin
+--- letters, and pinyin is Latin letters, so a Chinese phonemizer reads
+--- Latin letters too.
+local CANNOT_READ: {string: {string: boolean}} = {
+  JA = {LATIN = true, KO = true},
+  ZH = {JA = true, KO = true},
+  KO = {JA = true, LATIN = true},
+}
+local LETTERS_CANNOT_READ: {string: boolean} = {JA = true, KO = true, CJK = true}
+
+local utau = package.loaded["utau"] as Utau
+local kana = (require as function(string): Kana)("utau.kana")
+local mp = (require as function(string): Msgpack)("utau.msgpack")
+
+--- The language of a lyric of paw: `JA` (kana), `KO` (hangul), `CJK`
+--- (Chinese characters), `ROMAJI` (Latin letters that read as kana),
+--- `LATIN`, or nil for a lyric that tells no language (a hold, a rest, a
+--- phoneme in `[ ]`, no lyric).
+local function lyric_language(lyric: string): string
+  if not lyric or lyric == "" or lyric:find("^%[") or lyric:find("^[%-%+_]+$") or lyric == "R" or lyric == "r" then
+    return nil
+  end
+  local lead, second = lyric:byte(1), lyric:byte(2)
+  if lead == 0xE3 and second and second >= 0x81 and second <= 0x83 then
+    return "JA"
+  end
+  if lead and lead >= 0xEA and lead <= 0xED then
+    return "KO"
+  end
+  if lead and lead >= 0xE4 and lead <= 0xE9 then
+    return "CJK"
+  end
+  local letters = lyric:gsub("[%-_']", ""):lower()
+  if not letters:find("^%a+$") then
+    return nil
+  end
+  if kana.to_hiragana(letters) then
+    return "ROMAJI"
+  end
+  return "LATIN"
+end
+
+--- Whether a phonemizer of `language` cannot read a lyric of `lyric`.
+local function cannot_read(language: string, lyric: string): boolean
+  if not language or not lyric or lyric == "ROMAJI" then
+    return false
+  end
+  local list = CANNOT_READ[language]
+  if list then
+    return list[lyric] == true
+  end
+  return LETTERS_CANNOT_READ[lyric] == true
+end
+
+--- The phonemizer of the part with `config` that sings a note with the
+--- properties `props`: the note's own (`po`), the part's, else the
+--- singer's.
+local function phonemizer_of(config: Config, props: {string: string}): string
+  local own = props.po
+  if own and own ~= "" then
+    return own
+  end
+  if config.phonemizer and config.phonemizer ~= "" then
+    return config.phonemizer
+  end
+  local singer = config.singer and utau.find_singer(config.singer)
+  return singer and singer.phonemizer or ""
+end
+
+--- The namespace of the type of a phonemizer: its family (DiffSinger,
+--- the classic ones).
+local function family(id: string): string
+  return id:match("^(.*)%.[^.]+$") or ""
+end
+
+--- A phonemizer that the engine lists in the family of `id` that reads
+--- `language`, or nil.
+local function phonemizer_for(id: string, language: string): sung.Phonemizer
+  local want = language == "LATIN" and "EN" or language
+  for _, p in ipairs(utau.phonemizers) do
+    if family(p.id) == family(id) and sung.language(p.id, utau.phonemizers) == want then
+      return p
+    end
+  end
+end
+
+local function quoted(lyric: string): string
+  return "`" .. lyric .. "`"
+end
+
+--- A diagnostic of a lyric that the phonemizer `id` cannot read, with the
+--- fix that gives the part a phonemizer of the same family that reads it.
+local function wrong_language(
+  part: integer, place: integer, lyric: string, id: string, reads: string, is: string
+): Published
+  local fixes: {DiagnosticModule.Fix} = {}
+  local other = phonemizer_for(id, is)
+  if other then
+    fixes[1] = {
+      title = "Sing the part with the phonemizer " .. (other.name ~= "" and other.name or other.id),
+      apply = function() utau.configure(part, {phonemizer = other.id}) end,
+    }
+  end
+  return {
+    notes = {place},
+    severity = "warning",
+    rule = "lyric-language",
+    source = "utau",
+    message = string.format(
+      "%s is %s, and the phonemizer reads %s: `:utau.phonemizer` changes it",
+      quoted(lyric),
+      LANGUAGE_NAMES[is] or is,
+      LANGUAGE_NAMES[reads] or reads
+    ),
+    fixes = fixes,
+  }
+end
+
+--- The phonemes of a list as text: `ja/w ja/e`.
+local function names(list: {EnginePhoneme}): string
+  local out: {string} = {}
+  for i, p in ipairs(list) do
+    out[i] = p.phoneme ~= "" and p.phoneme or p.alias
+  end
+  return table.concat(out, " ")
+end
+
+local function has_error(list: {EnginePhoneme}): boolean
+  for _, p in ipairs(list) do
+    if (p.flags or 0) % 2 == PHONEME_ERROR then
+      return true
+    end
+  end
+  return false
+end
+
+--- Whether a note sent to the engine holds the word of the note before it
+--- (`+`), so that it has no phonemes of its own.
+local function holds(note: SentNote): boolean
+  local ok, decoded = pcall(mp.decode, note.payload, 1) as (boolean, Payload)
+  return ok and decoded and (decoded.ly or ""):sub(1, 1) == "+"
+end
+
+--- The diagnostics of the phonemes that the engine sang for `clip`, for
+--- the notes that are not in `flagged` yet.
+local function phoneme_problems(
+  clip: integer, notes: {types.Note}, flagged: {integer: boolean}, singer: string, out: {Published}
+)
+  local got = utau.phonemes[clip]
+  local vpart = utau.sent_vpart(clip)
+  if not got or not vpart or utau.phonemizing(clip) then
+    return
+  end
+  for _, sent in ipairs(vpart.notes) do
+    local list = got.notes[sent.id]
+    local note = notes[sent.id]
+    if list and note and not flagged[sent.id] then
+      local lyric = quoted(note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a")
+      local message: string
+      if #list == 0 and not holds(sent) then
+        message = lyric .. " sings nothing: the phonemizer gives it no phonemes"
+      elseif has_error(list) then
+        message = string.format("%s sings `%s`, which %s does not have", lyric, names(list), singer)
+      end
+      if message then
+        out[#out + 1] = {
+          notes = {sent.id},
+          severity = "warning",
+          rule = "phonemes",
+          source = "utau",
+          message = message,
+        }
+      end
+    end
+  end
+end
+
+--- The diagnostics of one vocal clip of `part`.
+local function clip_problems(part: integer, config: Config, clip: integer): {Published}
+  local out: {Published} = {}
+  local flagged: {integer: boolean} = {}
+  local notes = paw.api.clip_notes(clip)
+  for place, note in ipairs(notes) do
+    local meta = note.meta as NoteMeta
+    local props = meta and meta.utau or {}
+    local id = phonemizer_of(config, props)
+    local reads = sung.language(id, utau.phonemizers)
+    local is = lyric_language(note.lyric)
+    if cannot_read(reads, is) then
+      out[#out + 1] = wrong_language(part, place, note.lyric, id, reads, is)
+      flagged[place] = true
+    end
+  end
+  local singer = config.singer and utau.find_singer(config.singer)
+  phoneme_problems(clip, notes, flagged, singer and singer.name or "the voicebank", out)
+  return out
+end
+
+--- A text that is the same for the same diagnostics, to publish a clip
+--- only when its problems change.
+local function key_of(list: {Published}): string
+  local out: {string} = {}
+  for i, d in ipairs(list) do
+    out[i] = tostring(d.notes[1]) .. ":" .. d.message
+  end
+  return table.concat(out, "\n")
+end
+
+--- The diagnostics of each clip as they were published, by clip id.
+local published: {integer: string} = {}
+--- The count of problems that a message told for each part.
+local told: {integer: integer} = {}
+
+local function tell(part: integer, count: integer, first: Published)
+  if count <= (told[part] or 0) then
+    told[part] = count
+    return
+  end
+  told[part] = count
+  local name = paw.api.part_get(part).name
+  paw.notify(
+    string.format(
+      "utau: %s: %d %s cannot be sung (%s). ]q goes to %s",
+      name,
+      count,
+      count == 1 and "note" or "notes",
+      first.message,
+      count == 1 and "it" or "them"
+    ),
+    "warn"
+  )
+end
+
+--- Publish the problems of every vocal part that is not frozen, and say
+--- when a part has more than before.
+function M.refresh()
+  local seen: {integer: boolean} = {}
+  for _, vocal in ipairs(utau.vocal_parts()) do
+    local config = utau.config(vocal.part)
+    local count = 0
+    local first: Published
+    if not utau.frozen(vocal.part) then
+      for _, clip in ipairs(paw.api.clip_list(vocal.part)) do
+        if clip.kind == "midi" then
+          seen[clip.id] = true
+          local list = clip_problems(vocal.part, config, clip.id)
+          local key = key_of(list)
+          if published[clip.id] ~= key then
+            published[clip.id] = key
+            paw.diagnostic.set(M.namespace, clip.id, list)
+          end
+          count = count + #list
+          first = first or list[1]
+        end
+      end
+    end
+    tell(vocal.part, count, first)
+  end
+  for clip in pairs(published) do
+    if not seen[clip] then
+      published[clip] = nil
+      paw.diagnostic.reset(M.namespace, clip)
+    end
+  end
+end
+
+return M

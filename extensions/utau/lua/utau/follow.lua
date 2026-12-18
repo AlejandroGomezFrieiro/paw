@@ -67,6 +67,9 @@ end
 
 local function part_exists(id) return id and pcall(api.part_get, id) end
 
+--- Whether `id` is a vocal part that is there.
+local function vocal(id) return part_exists(id) and utau().device_of(id) ~= nil end
+
 local function lanes_of(part, device)
   local out = {}
   if not part_exists(part) then return out end
@@ -335,7 +338,13 @@ function M.attach()
     if event and event.restored then return M.refresh() end
     M.follow()
   end
-  paw.on("clip.*", on_change)
+  -- A clip edit off the vocal parts moves no curves: most clips of a big
+  -- song are not vocal, and a follow reads every vocal clip.
+  local function on_clip(event)
+    if event and not event.restored and not M.known[event.id] and not vocal(event.part) then return end
+    on_change(event)
+  end
+  paw.on("clip.*", on_clip)
   paw.on("part.*", on_change)
   paw.on("device.*", on_change)
   paw.on("edit.ripple", M.rippled)

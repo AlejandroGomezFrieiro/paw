@@ -187,6 +187,20 @@ extension gives each its own:
 - An imported OpenUtau project turns `+` into `-`, so `twinkle` `+` stays
   `twinkle` `-`.
 
+### Notes that can't be sung
+
+The extension marks each note that the singer can't sing, in the piano roll
+and in the Problems list (`]q`, `:copen`), and a message names the part when
+it gets more such notes. A note is marked in these cases:
+
+| Rule | When |
+| --- | --- |
+| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
+| `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. |
+
+The errors that the engine writes in its log come in one message for each
+turn, and `:utau.status` shows the last ten.
+
 ### Commands of the voice
 
 | Command | Effect |
@@ -207,7 +221,7 @@ extension gives each its own:
 | `utau.freeze`, `utau.unfreeze` | renders the vocal part to audio on a part below it, "Vocal (frozen)", mutes the vocal part and stops its voice. `utau.unfreeze` sings it again and removes the audio |
 | `utau.singer_save <name>`, `utau.singer_preset [name]`, `utau.singer_delete <name>` | saves the voice of the part as a singer preset, gives a part a preset (with no name, from a list), or deletes a preset |
 | `utau.install <archive or folder>`, `utau.singers` | installs a voicebank (zip, rar, 7z, uar, a folder), a Vogen singer (`.vogeon`) or a dependency package (`.oudep`). `utau.singers` lists the installed singers, so that you can choose one for the part |
-| `utau.harmony [3up\|3down\|5up\|4down\|6down\|8up\|8down] [key=Dm] [preset=name]`, `utau.double [take=2]` | make a part under this one that sings a harmony in the key, or doubles it |
+| `utau.harmony [3up\|3down\|5up\|4down\|6down\|8up\|8down] [key=Dm] [preset=name]`, `utau.double [take=2]` | make a part under this one that sings a harmony in the key, or doubles it. Without `key=`, a song with key changes or regions with a key gives each note the key written at its place, and else the harmony is in the project's key or the key read from the melody |
 | `utau.ai_pitch [on\|off]` | starts AI pitch, where the pitch model of the renderer sings and paw adds the drawn pitch to it |
 | `utau.retake [new\|prev\|next\|info] [kind=timbre] [whole=1]` | a new AI pitch (or timbre) take of the phrases of the vocal clip under the cursor. The command also steps between takes |
 | `utau.timing [take]` | makes a timing take, which humanizes the starts of the notes by up to 18 ticks, the same for the same take. `0` removes it |

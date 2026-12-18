@@ -8,6 +8,14 @@ namespace PawUtau.Engine;
 /// <summary>NoteMsg (+ its payload) -> UNote.</summary>
 static class NoteMapper
 {
+    /// <summary>The name that OpenUtau finds a note's phonemizer by (UPart matches PhonemizerFactory.name).
+    /// paw keeps the name of the type; an imported .ustx keeps the name. Null for none.</summary>
+    internal static string? OverrideName(string id)
+    {
+        if (id.Length == 0) return null;
+        return OpenUtau.Api.PhonemizerFactory.Get(id)?.name ?? id;
+    }
+
     /// <param name="keyShift">track key shift in semitones (added to the tone)</param>
     public static UNote Build(UProject project, UTrack track, NoteMsg m, int keyShift = 0)
     {
@@ -20,7 +28,7 @@ static class NoteMapper
         }
         n.lyric = p.Lyric;
         n.tuning = p.Tuning;
-        n.PhonemizerOverride = p.PhonemizerOverride.Length > 0 ? p.PhonemizerOverride : null;
+        n.PhonemizerOverride = OverrideName(p.PhonemizerOverride);
         if (p.HasPitch && p.Pitch.Count > 0)
         {
             n.pitch = new UPitch { snapFirst = p.SnapFirst };

@@ -184,7 +184,10 @@ A range of only muted parts writes nothing, and the message says so.
 ### Progress and the result
 
 The files render one at a time, in one queue. The status line shows
-`exporting 3/12 Bass.wav 43% · Esc cancels`. `Esc` in normal mode, or
+`exporting 3/12 Bass.wav 43% · Esc cancels`. When an export of many files
+starts each file, a message names it, with the time that the export still
+needs at the speed of the files before it, for example `exporting 3 of 12:
+renders/stems/Bass.wav, about 4:10 left · <Esc> cancels`. `Esc` in normal mode, or
 `:export.cancel`, stops the whole queue. At the end, one message names the
 files, their length and the peak, for example `wrote 2 files to
 renders/stems (3:21 each, peak -0.8 dB)`. `:messages` keeps it.
