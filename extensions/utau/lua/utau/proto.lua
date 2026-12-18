@@ -47,6 +47,7 @@ end
 
 M.state = { pending = 0, rendering = 1, draft = 2, final = 3, error = 4 }
 M.state_name = { [0] = "pending", "rendering", "draft", "final", "error" }
+M.log_level = { trace = 0, debug = 1, info = 2, warn = 3, error = 4 }
 
 --- One frame around an encoded body.
 function M.frame(kind, body) return mp.le32(#body + 1) .. string.char(kind) .. body end

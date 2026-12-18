@@ -187,6 +187,20 @@ extension gives each its own:
 - An imported OpenUtau project turns `+` into `-`, so `twinkle` `+` stays
   `twinkle` `-`.
 
+### Notes that can't be sung
+
+The extension marks each note that the singer can't sing, in the piano roll
+and in the Problems list (`]q`, `:copen`), and a message names the part when
+it gets more such notes. A note is marked in these cases:
+
+| Rule | When |
+| --- | --- |
+| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
+| `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. |
+
+The errors that the engine writes in its log come in one message for each
+turn, and `:utau.status` shows the last ten.
+
 ### Commands of the voice
 
 | Command | Effect |

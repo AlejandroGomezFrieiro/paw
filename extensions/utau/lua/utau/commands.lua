@@ -538,6 +538,11 @@ command("utau.status", function()
     end
     lines[#lines + 1] = string.format("%s: %s %s", api.part_get(vocal.part, "name"), state, table.concat(parts, ", "))
   end
+  local errors = utau.log_errors(10)
+  if #errors > 0 then lines[#lines + 1] = "the last errors of the engine:" end
+  for _, message in ipairs(errors) do
+    lines[#lines + 1] = "  " .. message
+  end
   paw.notify(table.concat(lines, "\n"))
 end, { desc = "Show what the singing engine is doing" })
 

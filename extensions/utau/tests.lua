@@ -459,6 +459,93 @@ test("utau: a phoneme start that moved is sent again when the phonemes arrive, a
   eq(sent_offsets(), { { index = 1, offset = 5 } }, "it is sent when the phonemes of the new place come")
 end)
 
+--- The entries of the Problems list about the notes of utau, by rule.
+local function utau_problems(rule)
+  local out = {}
+  for _, e in ipairs(paw.qf.fed("diagnostic") or {}) do
+    if e.text:find("^" .. rule .. ": ") then out[#out + 1] = e.text end
+  end
+  return out
+end
+
+test("utau: English lyrics on a Japanese phonemizer give a warning and one quickfix entry per note", function()
+  local part, clip = lead_in_roll()
+  local listed = utau.phonemizers
+  T.after(function() utau.phonemizers = listed end)
+  utau.phonemizers = {
+    { id = ENGLISH, name = "EN ARPA", language = "EN" },
+    { id = JAPANESE, name = "JA VCV", language = "JA" },
+  }
+  T.keys(":utau.phonemizer " .. JAPANESE .. "<CR>\\wlove night ka<CR>")
+  T.settle()
+  local entries = utau_problems("lyric%-language")
+  eq(#entries, 2, "love and night have an entry, ka reads as kana")
+  eq(
+    entries[1],
+    "lyric-language: `love` is in Latin letters, and the phonemizer reads Japanese: `:utau.phonemizer` changes it"
+  )
+  eq(
+    paw.ui.message.text:match("^utau: Lead: 2 notes cannot be sung") ~= nil,
+    true,
+    "a message says it: " .. paw.ui.message.text
+  )
+  local d = paw.diagnostic.get({ namespace = "utau" })[1]
+  paw.diagnostic.apply(d)
+  T.settle()
+  eq(utau.config(part.id).phonemizer, ENGLISH, "the fix gives the part the English phonemizer of its family")
+  eq(#utau_problems("lyric%-language"), 0, "and the notes have no problem then")
+  eq(clip:notes()[1].lyric, "love", "the lyrics stay")
+end)
+
+test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a problem in the Problems list", function()
+  local _, clip = lead_in_roll()
+  local engine = utau.engine
+  local was = { connected = engine.connected, send = engine.send, state = engine.state }
+  engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
+  T.after(function()
+    engine.connected, engine.send, engine.state = was.connected, was.send, was.state
+    engine.on_connect()
+    utau.phonemes[clip.id] = nil
+  end)
+  engine.on_connect()
+  T.keys("\\wwe go now<CR>")
+  T.settle()
+  engine.handlers.Phonemes({
+    vpart = tostring(clip.id),
+    seq = 1000000,
+    notes = {
+      {
+        id = 1,
+        phonemes = {
+          { phoneme = "ja/w", alias = "", start = 0, flags = 1 },
+          { phoneme = "ja/e", alias = "", start = 30, flags = 0 },
+        },
+      },
+      { id = 2, phonemes = { { phoneme = "g", alias = "", start = 480, flags = 0 } } },
+      { id = 3, phonemes = {} },
+    },
+  })
+  T.settle()
+  eq(utau_problems("phonemes"), {
+    "phonemes: `we` sings `ja/w ja/e`, which the voicebank does not have",
+    "phonemes: `now` sings nothing: the phonemizer gives it no phonemes",
+  }, "one entry for each note that does not sing")
+end)
+
+test("utau: the errors that the engine logs in one turn are told in one message", function()
+  T.fresh()
+  load()
+  local log = utau.log
+  T.after(function() utau.log = log end)
+  utau.log = {}
+  for i = 1, 3 do
+    utau.engine.handlers.Log({ level = 4, source = "openutau", message = "phonemizer failed " .. i })
+  end
+  utau.engine.handlers.Log({ level = 4, source = "render", message = "told by the failed render" })
+  T.settle()
+  eq(paw.ui.message.text, "utau: the engine logged 3 errors, the last: phonemizer failed 3 (:utau.status lists them)")
+end)
+
 test("utau: gR in the piano roll says why the engine cannot sing the clip again", function()
   lead_in_roll()
   T.keys("gR")
