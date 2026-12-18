@@ -42,7 +42,8 @@ use clap_sys::events::{
     CLAP_EVENT_PARAM_MOD, CLAP_EVENT_PARAM_VALUE, clap_event_param_gesture, clap_event_param_mod, clap_event_param_value, clap_output_events,
 };
 use clap_sys::ext::params::{
-    CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_MODULATABLE, clap_param_info, clap_plugin_params,
+    CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_MODULATABLE, clap_host_params, clap_param_info,
+    clap_plugin_params,
 };
 
 use clap_sys::ext::render::{
@@ -145,6 +146,20 @@ unsafe fn mark_dirty(plugin: *const clap_plugin) {
         let state = (*host).get_extension.unwrap()(host, CLAP_EXT_STATE.as_ptr()).cast::<clap_host_state>();
         if let Some(mark) = state.as_ref().and_then(|state| state.mark_dirty) {
             mark(host);
+        }
+    }
+}
+
+/// Ask the host for a flush of the parameters: a block or a call of
+/// `flush`.
+unsafe fn request_flush(plugin: *const clap_plugin) {
+    // SAFETY: the host that `create_plugin` was given lives as long as the plugin (CLAP), and its
+    // params extension, when it gives one, is a `clap_host_params`.
+    unsafe {
+        let host = instance(plugin).host;
+        let params = (*host).get_extension.unwrap()(host, CLAP_EXT_PARAMS.as_ptr()).cast::<clap_host_params>();
+        if let Some(flush) = params.as_ref().and_then(|params| params.request_flush) {
+            flush(host);
         }
     }
 }
@@ -330,6 +345,10 @@ unsafe extern "C" fn paw_call(
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
         // is an `Instance`.
         unsafe { wake(plugin) };
+    } else if method == c"stub.flush" {
+        // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
+        // is an `Instance`.
+        unsafe { request_flush(plugin) };
     } else if method == c"stub.restart" {
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
         // is an `Instance`.

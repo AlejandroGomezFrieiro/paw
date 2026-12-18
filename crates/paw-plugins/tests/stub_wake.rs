@@ -1,8 +1,8 @@
 //! A CLAP plugin that asks the host for something from outside a block
 //! while the engine rests: stopped, with nothing that sounds, the engine
 //! runs no device until something wakes it. The stub plugin
-//! (examples/stub_clap.rs) asks for a block on `stub.tell`, and for a
-//! restart on `stub.restart`.
+//! (examples/stub_clap.rs) asks for a block on `stub.tell`, for a flush
+//! of its parameters on `stub.flush`, and for a restart on `stub.restart`.
 //!
 //! A file of its own: the stub keeps the values it tells in statics, which
 //! the tests in stub.rs and stub_state.rs read and hold.
@@ -139,6 +139,19 @@ fn a_plugin_that_asks_for_a_block_while_the_engine_rests_gets_the_next_block() {
 
     // The plugin changes by itself and asks for a block (`request_process`).
     rig.controller.call("stub.tell", b"5").unwrap();
+    rig.callback();
+
+    assert_eq!(rig.runs(), runs + 1, "the next callback runs the stub");
+}
+
+#[test]
+fn a_plugin_that_asks_for_a_flush_while_the_engine_rests_gets_the_next_block() {
+    let mut rig = Rig::new();
+    rig.rest();
+    let runs = rig.runs();
+
+    // A person moves a parameter in the plugin's window (`request_flush`).
+    rig.controller.call("stub.flush", b"1").unwrap();
     rig.callback();
 
     assert_eq!(rig.runs(), runs + 1, "the next callback runs the stub");
