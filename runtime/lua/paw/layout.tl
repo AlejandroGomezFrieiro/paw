@@ -1607,14 +1607,32 @@ events.on(
   end
 )
 
---- Delete a buffer (`:bd`): its windows close, and a buffer of a type that
---- has more than one is forgotten. A view's buffer stays, as the view does.
+--- What the window `win` showed before, when it is not the buffer `buf`
+--- and it is there still: the window shows it again when `buf` goes.
+local function shown_before(win: Node, buf: Buffer): Alt
+  local alt = win.alt
+  if not alt or (alt.buf and (alt.buf == buf.id or not M.buffers[alt.buf])) then
+    return nil
+  end
+  if not alt.buf and (alt.view == buf.type or alt.view == "empty") then
+    return nil
+  end
+  return alt
+end
+
+--- Delete a buffer (`:bd`): a window that showed another buffer before
+--- shows it again, as `Ctrl-^` would, and the other windows of the buffer
+--- close. A buffer of a type that has more than one is forgotten. A
+--- view's buffer stays, as the view does.
 function M.buf_delete(buf: Buffer)
   for _, tab_win in ipairs(M.all_windows()) do
     local win = tab_win.win
     if (buf.single and win.view == buf.type and not win.buf) or win.buf == buf.id then
       if not win.hidden then
-        if not M.close(win) then
+        local before = shown_before(win, buf)
+        if before then
+          M.show_in(win, before.view, before.buf)
+        elseif not M.close(win) then
           M.show_in(win, "empty")
         end
       end

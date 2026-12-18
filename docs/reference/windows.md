@@ -81,7 +81,7 @@ A name that is not a clip or a part shows a message, and the window shows the vi
 | `:e roll://riff`, `:vs notation://7` | Show a view on a clip (see [Names of a clip in a view](#names-of-a-clip-in-a-view)). |
 | `:bn`, `:bp` | Show the next or the previous buffer. |
 | `:ls` | Lists the buffers. |
-| `:bd roll` | Closes every window of a buffer. |
+| `:bd roll` | Closes every window of a buffer. A window that showed another buffer before shows that one again, as `Ctrl-^` does. |
 | `Ctrl-^`, `:b #` | Shows again what this window showed before (for example, from `paw://parts` back to the arrange view). |
 | `:close`, `Ctrl-w c` | Closes the window. |
 | `:q`, `Ctrl-w q` | Closes the window. In the last window, quits (and asks about unsaved changes). |

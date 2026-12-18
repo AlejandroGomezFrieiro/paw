@@ -358,6 +358,21 @@ test("buffers are listed, named and gone through", function()
   eq(paw.ui.float and paw.ui.float.title, "Buffers", ":ls lists them")
 end)
 
+test(":bd on a text buffer shows again what the window showed, and :b1 shows buffer 1", function()
+  start()
+  riff()
+  keys(":only<CR>:e paw://parts<CR>")
+  eq(T.windows(W, H), "textbuf", "the list is in the window of the arrange view")
+  keys(":bd<CR>")
+  eq(T.windows(W, H), "arrange", ":bd shows the arrange view again, not an empty window")
+  local first = L.buffers[1]
+  keys(first.type == "mixer" and ":b arrange<CR>" or ":b mixer<CR>")
+  keys(":b1<CR>")
+  eq(T.windows(W, H), first.type, ":b1 is :b 1")
+  keys(":b999<CR>")
+  eq(T.message(), "no buffer `999`: `:ls` lists them", "a number that no buffer has")
+end)
+
 test("a buffer type of its own has a buffer for each target and any number of windows", function()
   start()
   local drawn = {}

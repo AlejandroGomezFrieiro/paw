@@ -2654,7 +2654,7 @@ function M.exec(line: string, ctx?: Context): Result
       name, {command.args}, with(ctx, {range = range, steps = steps, line = ":" .. text, register = command.register})
     )
   end
-  local _, parsed = commands.parse(rest)
+  local _, parsed = commands.parse(name .. " " .. command.args)
   if not range then
     return commands.run(name, parsed, ctx)
   end
