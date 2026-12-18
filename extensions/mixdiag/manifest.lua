@@ -18,6 +18,11 @@ return {
     { "<leader>ml", desc = "Measure the loop" },
     { "<leader>mr", desc = "The mix report" },
     { "<leader>mp", desc = "The painted report (pixels, where the terminal shows them)" },
+    { "<leader>mx", desc = "List the mix findings" },
+    { "<leader>ms", desc = "Loudness, true peak and range of the last measurement" },
+    { "<leader>mt", desc = "Next delivery target" },
+    { "<leader>mc", desc = "Forget the mix findings" },
+    { "<leader>mq", desc = "Stop measuring" },
   },
   view = { "mixdiag", "mixdiag_strip" },
 }
