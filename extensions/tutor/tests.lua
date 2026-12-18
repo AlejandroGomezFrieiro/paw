@@ -566,7 +566,7 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
     if token == "<" then token = "<lt>" end
     if token:match("^:.") then
       local name = token:sub(2):match("^%S+")
-      return name:match("^%d+$") ~= nil or paw.commands.get(name) ~= nil
+      return name:match("^%d+$") ~= nil or paw.commands.get(name) ~= nil or paw.time.place(name, 0) ~= nil
     end
     if token:find(" ") then
       for piece in token:gmatch("%S+") do

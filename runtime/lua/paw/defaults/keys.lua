@@ -1359,7 +1359,7 @@ command("notes.list", function()
   end
   if not ok then return paw.notify(why, "warn") end
 end, {
-  desc = "Show the piano roll's notes and controller moves as a list in its window, each cell changed in place (<CR>); <C-^> goes back",
+  desc = "Show the piano roll's notes and controller moves as a list in its window, each cell changed in place (<CR>); zw goes up",
   key = "E",
   view = "pianoroll",
   hint = "The clip's notes and controller moves as a list, to change in place",
@@ -1538,8 +1538,8 @@ command("roll.rulerrows", function(ctx)
 end, {
   desc = "Set the rows of the ruler of this piano roll window: `roll.rulerrows bars chords`; none gives back the rows for its height",
 })
--- Escape cancels and stays, as in every view: `<C-w>p` goes back to the
--- window before, `<leader>vp` hides the roll.
+-- Escape cancels and stays, as in every view: `zw` goes up to the
+-- arrange view, `<C-w>p` to the window before, `<leader>vp` hides the roll.
 pmap("<Esc>", function() keymap.escape_hint() end, "Cancel", { repeatable = false })
 -- In the classic keys Escape leaves the roll, but first it ends what
 -- records, as in every view: the next Escape leaves.
@@ -1768,6 +1768,32 @@ drawmap("}", function() drawing.velocity(1) end, "Louder notes")
 drawmap("{", function() drawing.velocity(-1) end, "Softer notes")
 drawmap("I", function() drawing.toggle_step() end, "Step input on or off: notes played on a MIDI keyboard go in")
 drawmap("<C-o>", function() keymap.insert_once() end, "One command of normal mode, then draw again")
+roll:key_scope("pianoroll.grab", 30, function() return drawing.grabbing() end)
+--- A motion of normal mode in grab mode: it moves the cursor from the held
+--- edge, and the edge goes where the cursor lands.
+local function grabmap(lhs, move, desc)
+  map(lhs, function(ctx)
+    move(ctx)
+    drawing.edge_to(roll.tick)
+  end, { view = "pianoroll.grab", mode = "i", desc = desc })
+end
+grabmap("w", function(ctx) roll:to_note(1, ctx.count) end, "The held edge to the start of the next note")
+grabmap("W", function(ctx) roll:to_bar(ctx.count or 1) end, "The held edge to the next bar")
+grabmap("B", function(ctx) roll:to_bar(-(ctx.count or 1)) end, "The held edge to the bar before")
+map("b", function(ctx)
+  if drawing.accidental(-1) then return end
+  roll:to_note(-1, ctx.count)
+  drawing.edge_to(roll.tick)
+end, {
+  view = "pianoroll.grab",
+  mode = "i",
+  desc = "The held edge to the start of the note before; after r and a name: flat",
+})
+map(
+  ":",
+  "cmdline",
+  { view = "pianoroll.grab", mode = "i", desc = "Type a place for the held edge: :3.2.50, :+1/16, :+12ms" }
+)
 
 -- Piano roll: snippets (runtime/lua/paw/snippet.tl). While one is active its
 -- keys come first; otherwise each key does what it does everywhere else.

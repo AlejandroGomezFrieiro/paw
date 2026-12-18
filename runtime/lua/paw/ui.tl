@@ -631,20 +631,27 @@ function M.focus(name: string)
   api.ui_redraw()
 end
 
---- Go to the editor of a clip, the view `name`, as `paw.opt.roll_open`
+--- Go to the editor of a clip, the view `name`, as `paw.opt.editor_open`
 --- says. With "replace", the editor opens in the current window, and
---- `<C-^>` shows again what the window showed. With "split", it opens at
+--- `zw` shows again what the window showed (the window keeps it as its
+--- `origin`). With "split", it opens at
 --- its own place beside the current window. A window that shows the
 --- editor already gets the keyboard in both cases.
 ---   paw.ui.edit("pianoroll")
 function M.edit(name: string)
   local shown = L.find(M.layout, name, true)
   local cur = L.current()
-  if opt.roll_open == "split" or shown or not cur or cur.view == name then
+  if opt.editor_open == "split" or shown or not cur or cur.view == name then
     return M.focus(name)
   end
+  local from = cur.view
   L.show_in(cur, name)
-  if cur.alt then cur.alt.edit = true end
+  if cur.alt then
+    cur.alt.edit = true
+    if not cur.origin or cur.origin.view == from then
+      cur.origin = cur.alt
+    end
+  end
 end
 
 --- Focus the next (or with -1 the previous) window that takes the keyboard.

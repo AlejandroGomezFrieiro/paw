@@ -29,7 +29,7 @@ fn song() -> Project {
 
 /// A grid of a line each beat.
 fn grid() -> RollNative {
-    let beats = NoteGrid { step: Some(grid::Step { num: BEAT, den: 1 }), swing: 0, meter: Vec::new() };
+    let beats = NoteGrid { step: Some(grid::Step { num: BEAT, den: 1 }), bars: 1, swing: 0, meter: Vec::new() };
     RollNative { grid: Some(beats), velocity: 100.0, custom_refusal: false, step: 1.0 }
 }
 

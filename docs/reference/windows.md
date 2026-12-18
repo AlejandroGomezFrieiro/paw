@@ -103,7 +103,8 @@ A name that is not a clip or a part shows a message, and the window shows the vi
 | `:tabmove`, `:tabmove 0`, `:tabmove 2`, `:tabmove +1` | Moves the tab to the end, to the start, after tab 2, or one place on. |
 | `:tabs` | Lists the tabs and their windows. |
 | `:narrow Strings`, `znn` | Shows only the parts of one group in this window (`znn`: the scope at the cursor). |
-| `:widen`, `zw` | Goes up one level of scope in this window. |
+| `:widen`, `zw` | Goes up one level of scope in this window. In an editor of a clip that opened in place of the arrange view, such as the piano roll after `Enter`, the clip is the innermost scope: `zw` shows the arrange view again, at the part of the clip and the time of the editor. |
+| `zW` | Goes up to the whole song. In an editor of a clip, it shows the arrange view first. |
 | `<Space>zs` `<Space>zv` `<Space>zt` | Show the scope at the cursor in a new split, vertical split or tab. |
 | `:view.open undotree` | Shows a view where it docks, else in a window split from this window (the More menu of the graphical window). |
 | `:layout save edit`, `:layout edit` | Write the tabs and windows as layout `edit`. Put them back. |

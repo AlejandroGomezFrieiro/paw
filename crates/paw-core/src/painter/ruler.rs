@@ -241,7 +241,9 @@ impl Line<'_> {
     }
 
     /// Put the marks of the line in their groups, and give each column the
-    /// sign of its highest mark with a sign.
+    /// sign of its highest mark with a sign. A soft sign does not show in a
+    /// column where a mark of a higher priority has a label, so that the
+    /// label keeps its column.
     fn group(&mut self, mut list: Vec<usize>) {
         list.sort_by(|&a, &b| self.mark(a).by_priority(self.mark(b)));
         for p in list {
@@ -254,9 +256,10 @@ impl Line<'_> {
                     self.groups.len() - 1
                 }
             };
+            let labelled = self.groups[group].list.iter().any(|&q| self.mark(q).label.is_some() && self.mark(q).priority > self.mark(p).priority);
             self.groups[group].list.push(p);
             if self.mark(p).sign.is_some() {
-                if self.groups[group].top.is_none() {
+                if self.groups[group].top.is_none() && !(self.mark(p).soft && labelled) {
                     self.groups[group].top = Some(p);
                     self.cells.signs.insert(x, p);
                     self.placed[p].top = true;

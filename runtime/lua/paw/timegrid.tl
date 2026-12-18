@@ -25,9 +25,17 @@
 --   1/4 1/8 1/16 ...   a note value: a line each step from the start of each bar
 --   1/8t               a triplet: 2/3 of the note value
 --   bar                the bar lines only
---   auto               the finest note value whose cell is 2 columns or more
+--   auto               the finest rung of the ladder whose cell is D columns or more
 --   frame              a line at each video frame
 --   1s 500ms           a line at each multiple of a time, from 0 seconds
+--
+-- The ladder of "auto": 16, 8, 4 and 2 bars, the bar, the note values
+-- that divide the bar down to the beat, then halves of the beat down to
+-- 1/4096 of a beat (15 ticks). A view of notes or clips stops at 1/64 of
+-- a beat. D is the density (`paw.opt.grid_density`, 2 by default). A
+-- fixed grid whose cell is under one column doubles in the window until
+-- its cell is one column or more: each line of the doubled grid is a line
+-- of the fixed grid, so no key moves under one column.
 --
 -- Lines start again at each bar line, and each bar line is a line: a 7/8
 -- bar on a 1/4 grid has a short last cell. `paw.opt.swing` (50 to 75 %)
@@ -61,8 +69,13 @@ local record Setting
   den: integer
   --- The period of a "time" grid, in seconds.
   period: number
+  --- The bars of a cell of a "bar" grid: 1, or 2, 4, 8 or 16 for a
+  --- coarse rung. The groups start again at each meter change.
+  bars: integer
   --- The text or the number that was read.
   source: number | string
+  --- True when the window doubled a fixed grid that is under one column.
+  coarse: boolean
 end
 
 --- A meter change: from this tick, bars of `num`/`den`.
@@ -90,8 +103,17 @@ local record Spec
   folds: {Span}
   --- The scope: its start and its end are lines, and no line is outside.
   scope: Span
-  --- Columns a beat, for the setting "auto".
+  --- Columns a beat: the setting "auto" follows it, and a fixed grid
+  --- doubles until its cell is one column or more. With no zoom, a fixed
+  --- grid stays as it is and "auto" takes 2 columns a beat.
   zoom: number
+  --- The least columns of a cell of "auto" (2 when not given).
+  density: number
+  --- True: a fixed grid stays as it is at any zoom.
+  exact: boolean
+  --- The finest step of "auto", in ticks: 960 (1/64 of a beat) when not
+  --- given, 15 (1/4096 of a beat) in a view of sound.
+  finest: integer
   --- Frames a second, for the setting "frame" (30 when not given; NTSC
   --- video is 30000 / 1001).
   frame_rate: number
@@ -126,6 +148,12 @@ local record WindowOptions
   scope: Span
   --- Columns per beat in place of the option's, for the setting "auto".
   zoom: number
+  --- The density in place of the option's (`grid_density` or
+  --- `note_grid_density`).
+  density: number
+  --- The grid as it is set: a fixed grid under one column does not
+  --- double (a quantize keeps the lines that the user chose).
+  exact: boolean
 end
 
 local record M
@@ -143,6 +171,9 @@ local record M
   FRAME_RATE: number
   --- What a grid setting can be, in words.
   TAKES: string
+  --- The finest step of "auto" in a view of notes or clips, in ticks:
+  --- 1/64 of a beat.
+  FINEST: integer
   --- True in the tests: a tick with a fraction is an error, not rounded.
   strict: boolean
   --- A function that gives the closed time folds of the window, in beats
@@ -251,12 +282,20 @@ function M.parse(value: number | string): Setting, string
   return nil, why
 end
 
+--- The densities of "auto": the least columns of a cell.
+local DENSITIES: {integer: boolean} = {[1] = true, [2] = true, [4] = true, [8] = true, [16] = true}
+
 -- The setting checks the options grid and note_grid: text that is no
 -- setting is refused with what a setting can be.
 for _, name in ipairs({"grid", "note_grid"}) do
   options.checks[name] = function(value: options.Value): string
     if value is string and not M.parse(value) then
       return M.TAKES
+    end
+  end
+  options.checks[name .. "_density"] = function(value: options.Value): string
+    if value is number and not DENSITIES[value as integer] then
+      return "1, 2, 4, 8 or 16 columns"
     end
   end
 end
@@ -292,6 +331,36 @@ function Grid:bar(t: integer): integer, integer
     after = change.tick
   end
   return start, after
+end
+
+--- The group of `bars` bars that holds tick `t`: its start, and the start
+--- of the next group. A group starts again at each meter change.
+function Grid:group(t: integer): integer, integer
+  local bars = self.setting.bars or 1
+  local start, after = self:bar(t)
+  if bars <= 1 then
+    return start, after
+  end
+  local meter = self.meter
+  local lo, hi = 1, #meter
+  while lo < hi do
+    local mid = (lo + hi + 1) // 2
+    if meter[mid].tick <= t then
+      lo = mid
+    else
+      hi = mid - 1
+    end
+  end
+  local m = meter[lo]
+  local length = bar_ticks(m)
+  local index = (start - m.tick) // length
+  local first = m.tick + (index // bars) * bars * length
+  local last = first + bars * length
+  local change = meter[lo + 1]
+  if change and change.tick < last then
+    last = change.tick
+  end
+  return first, last
 end
 
 -- The lines of the setting, before folds and the scope ------------------
@@ -335,10 +404,10 @@ function Grid:raw_floor(t: integer): integer
     end
     return best
   end
-  local start, after = self:bar(t)
   if kind == "bar" then
-    return start
+    return (self:group(t))
   end
+  local start, after = self:bar(t)
   local s = self.setting
   local j = ((t - start) * s.den) // s.num
   for i = j + 1, math.max(0, j - 1), -1 do
@@ -363,9 +432,13 @@ function Grid:raw_ceil(t: integer): integer
     end
     return self:time_line(k + 4)
   end
-  local start, after = self:bar(t)
-  if t == start or kind == "bar" then
+  if kind == "bar" then
+    local start, after = self:group(t)
     return t == start and start or after
+  end
+  local start, after = self:bar(t)
+  if t == start then
+    return start
   end
   local s = self.setting
   local j = ((t - start) * s.den) // s.num
@@ -506,16 +579,102 @@ end
 
 -- Making a grid ---------------------------------------------------------------
 
---- The note value of the setting "auto" at a zoom: the finest power of
---- two of a beat, from 1/64 note to a whole note, whose cell is two
---- columns wide or more.
-local function auto(zoom: number): Setting
+--- The rungs of bars over the bar, from the bar up.
+local BARS: {integer} = {1, 2, 4, 8, 16}
+
+M.FINEST = TPQ // 64
+
+--- A "bar" grid of `bars` bars a cell.
+local function bar_setting(bars: integer, source: number | string, coarse?: boolean): Setting
+  return {kind = "bar", bars = bars, source = source, coarse = coarse}
+end
+
+--- The setting "auto" at a zoom: the finest rung of the ladder whose cell
+--- is `density` columns or more. Under the bar, the rungs are the powers
+--- of two of a beat, from `finest` ticks up, that divide each bar of the
+--- meter, so that no bar line cuts a cell; then the bar and the groups
+--- of bars, measured by the shortest bar.
+local function auto(zoom: number, density: number, finest: integer, meter: {Meter}): Setting
   local columns = axis.new(0, zoom)
-  local beats = 1 / 16
-  while beats < 4 and columns:cells(beats) < 2 do
-    beats = beats * 2
+  local bar = bar_ticks(meter[1])
+  for _, m in ipairs(meter) do
+    bar = math.min(bar, bar_ticks(m))
   end
-  return note(beats, "auto")
+  local function divides(ticks: integer): boolean
+    for _, m in ipairs(meter) do
+      if bar_ticks(m) % ticks ~= 0 then
+        return false
+      end
+    end
+    return true
+  end
+  local ticks = finest
+  while ticks < bar do
+    if divides(ticks) and columns:cells(ticks / TPQ) >= density then
+      return note(ticks / TPQ, "auto")
+    end
+    ticks = ticks * 2
+  end
+  for _, bars in ipairs(BARS) do
+    if columns:cells(bars * bar / TPQ) >= density then
+      return bar_setting(bars, "auto")
+    end
+  end
+  return bar_setting(BARS[#BARS], "auto")
+end
+
+--- A fixed setting doubled until its cell is one column or more at
+--- `zoom`. A note step that reaches the bar becomes the bar lines, and
+--- bars double up to 16. Each line of the result is a line of `setting`.
+local function coarsen(
+  setting: Setting, zoom: number, meter: Meter, tick_at: function(seconds: number): number
+): Setting
+  local columns = axis.new(0, zoom)
+  local function wide(ticks: number): boolean
+    return columns:cells(ticks / TPQ) >= 1
+  end
+  local kind = setting.kind
+  if kind == "note" then
+    local num = setting.num
+    if wide(num / setting.den) then
+      return setting
+    end
+    local bar = bar_ticks(meter)
+    while not wide(num / setting.den) and num // setting.den < bar do
+      num = num * 2
+    end
+    if wide(num / setting.den) and num // setting.den < bar then
+      return {kind = "note", num = num, den = setting.den, source = setting.source, coarse = true}
+    end
+    setting = bar_setting(1, setting.source, true)
+    kind = "bar"
+  end
+  if kind == "bar" then
+    local bar = bar_ticks(meter)
+    local bars = setting.bars or 1
+    while bars < BARS[#BARS] and not wide(bars * bar) do
+      bars = bars * 2
+    end
+    if bars == (setting.bars or 1) then
+      return setting
+    end
+    return bar_setting(bars, setting.source, true)
+  end
+  if kind == "time" then
+    local period = setting.period
+    local start = tick_at(0)
+    for _ = 1, 40 do
+      if wide(tick_at(period) - start) then
+        break
+      end
+      period = period * 2
+    end
+    if period == setting.period then
+      return setting
+    end
+    return {kind = "time", period = period, source = setting.source, coarse = true}
+  end
+  return setting
 end
 
 local function default_seconds(tick: integer): number
@@ -526,24 +685,38 @@ local function default_tick_at(seconds: number): number
   return seconds * 2 * TPQ
 end
 
+--- The setting that makes the lines of a spec: "auto" at the zoom of the
+--- spec, a frame as its period, and a fixed setting doubled until its cell
+--- is one column or more (not with `exact`, and only with a zoom).
+local function resolve(
+  setting: Setting, spec: Spec, meter: {Meter}, tick_at: function(seconds: number): number
+): Setting
+  if setting.kind == "auto" then
+    return auto(spec.zoom or 2, spec.density or 2, spec.finest or M.FINEST, meter)
+  elseif setting.kind == "frame" then
+    setting = {kind = "time", period = 1 / (spec.frame_rate or M.FRAME_RATE), source = setting.source}
+  end
+  if spec.zoom and not spec.exact then
+    return coarsen(setting, spec.zoom, meter[1], tick_at)
+  end
+  return setting
+end
+
 --- A grid from a spec. A setting that is no setting is an error.
 function M.new(spec: Spec): Grid
   local setting, why = M.parse(spec.setting)
   if not setting then
     error(why, 2)
   end
-  if setting.kind == "auto" then
-    setting = auto(spec.zoom or 2)
-  elseif setting.kind == "frame" then
-    setting = {kind = "time", period = 1 / (spec.frame_rate or M.FRAME_RATE), source = setting.source}
-  end
+  local meter = spec.meter and #spec.meter > 0 and spec.meter or FOUR
+  local tick_at = spec.tick_at or default_tick_at
+  setting = resolve(setting, spec, meter, tick_at)
   local swing = 0
-  if setting.kind == "note" and spec.swing and spec.swing > 50 then
+  if setting.kind == "note" and not setting.coarse and spec.swing and spec.swing > 50 then
     -- Later by (swing - 50%) x 2 steps: half a step at 75 %.
     local percent = math.min(spec.swing, 75)
     swing = math.floor(setting.num * (percent - 50) / (50 * setting.den) + 0.5)
   end
-  local meter = spec.meter and #spec.meter > 0 and spec.meter or FOUR
   local scope = spec.scope
   local g: Grid = {
     setting = setting,
@@ -553,7 +726,7 @@ function M.new(spec: Spec): Grid
     lo = scope and scope.from or 0,
     hi = scope and scope.to or math.huge as integer,
     seconds = spec.seconds or default_seconds,
-    tick_at = spec.tick_at or default_tick_at,
+    tick_at = tick_at,
   }
   return setmetatable(g, GridMeta)
 end
@@ -605,6 +778,8 @@ function M.window(opts?: WindowOptions): Grid
       folds = not bare and window_folds() or nil,
       scope = opts.scope or (not bare and window_scope() or nil),
       zoom = opts.zoom or (opts.note and opt.note_zoom or opt.zoom),
+      density = opts.density or (opts.note and opt.note_grid_density or opt.grid_density) as number,
+      exact = opts.exact,
       frame_rate = M.FRAME_RATE,
       seconds = function(t: integer): number return time.to_seconds(t / TPQ) end,
       tick_at = function(s: number): number return time.to_beat(s) * TPQ end,
@@ -617,7 +792,7 @@ end
 --- beat `at` (the start when not given).
 function M.step_of(g: Grid, at?: number): number
   local source = g.setting.source
-  if source is number then
+  if source is number and not g.setting.coarse then
     return source
   end
   if g.setting.kind == "note" then
@@ -633,25 +808,69 @@ function M.step(which?: string, at?: number): number
   return M.step_of(M.window({note = which == "note", bare = true}), at)
 end
 
---- A number of beats as a note value: 1 is `1/4`, 0.25 is `1/16`, and
---- one that is no note value is `0.3 beats`.
+--- A number of beats as a note value: 1 is `1/4`, 0.25 is `1/16`, 1/3 is
+--- `1/8t`, and one that is no note value is `0.3 beats`.
 function M.note_text(beats: number): string
   local n = 4 / beats
   if math.abs(n - math.floor(n + 0.5)) < 1e-6 and n >= 1 then
-    return "1/" .. math.floor(n + 0.5)
+    local whole = math.floor(n + 0.5)
+    local straight = whole * 2 // 3
+    if whole % 3 == 0 and straight & (straight - 1) == 0 then
+      return "1/" .. straight .. "t"
+    end
+    return "1/" .. whole
   end
   return string.format("%g beats", beats)
 end
 
---- The window's grid setting as text, for the status line and the
---- messages: `1/8t`, `bar`, or a number of beats as a note value. `which`
---- is "note" for the note editors' grid.
-function M.label(which?: string): string
-  local value = which == "note" and options.opt.note_grid or options.opt.grid
+--- A grid setting as it was set, in words: `1/8t`, `bar`, `auto`, or a
+--- number of beats as a note value.
+local function setting_text(value: number | string): string
   if value is number then
     return M.note_text(value)
   end
   return value
+end
+
+--- The step that the lines of `g` make, in words: a note value, `bar`,
+--- `4 bars`, a time, or the time of a step under a 1/64 note at the tempo
+--- of tick `at` (`0.98 ms`).
+local function step_text(g: Grid, at: integer): string
+  local s = g.setting
+  if s.kind == "bar" then
+    return (s.bars or 1) > 1 and string.format("%d bars", s.bars) or "bar"
+  elseif s.kind == "time" then
+    return string.format("%g ms", s.period * 1000)
+  end
+  local ticks = s.num / s.den
+  local source = s.source
+  if ticks >= TPQ / 16 or source is number then
+    return M.note_text(ticks / TPQ)
+  end
+  local from = at or 0
+  local ms = (g.seconds(from + math.floor(ticks + 0.5)) - g.seconds(from)) * 1000
+  return string.format("%.3g ms", ms)
+end
+
+--- The grid `g` in words, for the status line and the messages, at tick
+--- `at` (0 when not given): the setting, and the step that the keys use
+--- when the zoom chose it (`auto 1/16`) or doubled it (`1/64 → 1/16`).
+function M.label_of(g: Grid, at?: integer): string
+  local s = g.setting
+  if s.source == "auto" then
+    return "auto " .. step_text(g, at)
+  end
+  local text = setting_text(s.source)
+  if s.coarse then
+    return text .. " → " .. step_text(g, at)
+  end
+  return text
+end
+
+--- The window's grid in words (`label_of`): `which` is "note" for the
+--- note editors' grid at `paw.opt.note_zoom`.
+function M.label(which?: string, at?: integer): string
+  return M.label_of(M.window({note = which == "note", bare = true}), at)
 end
 
 return M

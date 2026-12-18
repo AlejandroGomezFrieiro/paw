@@ -1,7 +1,7 @@
 --- The event list: every note and controller move of a clip, a row each in
 --- time order, with its time, kind, which note or controller, value and
 --- length. Each cell is changed in place. It is an editor of MIDI clips
---- (`paw.editor`): `E` in the piano roll and `\v` open it in the window,
+--- (`paw.editor`): `E` in the piano roll and `<Space>ve` open it in the window,
 --- each window has its own clip and cursor, and its cursor follows the
 --- other editors of the clip (`paw.opt.editor_follow`).
 local api = require("paw.api")
@@ -251,7 +251,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   buf:fill(0, 0, w, h, " ", "Normal")
   if not clip then
     paw.ui.titlebar(buf, {name = "Event list", focused = ctx.focused})
-    buf:text(1, HEAD, "No clip. Open one with Enter on a clip, then E or \\v.", "Empty")
+    buf:text(1, HEAD, "No clip. Open one with Enter on a clip, then E or <Space>ve.", "Empty")
     return
   end
   draw_title(self, buf, clip, ctx.focused)
@@ -501,7 +501,7 @@ lmap("q", close, "Close the list, or show what the window showed before")
 paw.ui.keybar.set(
   "eventlist",
   "n",
-  {{"j", "row"}, {"l", "column"}, {"<CR>", "change"}, {"x", "delete"}, {"a", "add"}, {"<localleader>v", "editor"}}
+  {{"j", "row"}, {"l", "column"}, {"<CR>", "change"}, {"x", "delete"}, {"a", "add"}, {"<leader>ve", "editor"}}
 )
 
 function view:on_mouse(event: contracts.MouseEvent): boolean

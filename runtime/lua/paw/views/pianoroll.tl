@@ -587,10 +587,12 @@ function view:portions(): {Portion}
   return clips.portions()
 end
 
---- Open `clip` in this window: the cursor at its start, on its first note.
+--- Open `clip` in this window: the cursor at the tick of the arrange
+--- cursor when it is in the clip, else at its start
+--- (`paw.editor.start_tick`), on its first note.
 local function open(self: PianoRoll, clip: objects.Clip)
   self.clip_id, self.scroll = clip.id, 0
-  self.tick = timegrid.tick(clip.start)
+  self.tick = editor.start_tick(clip)
   self.want = self.tick
   self.fit_next = true
   clips.only()
@@ -600,7 +602,7 @@ local function open(self: PianoRoll, clip: objects.Clip)
 end
 
 --- Open a MIDI clip in the piano roll, alone: in the current window or
---- beside it, as `paw.opt.roll_open` says (`paw.ui.edit`).
+--- beside it, as `paw.opt.editor_open` says (`paw.ui.edit`).
 function view:edit(clip: objects.Clip)
   if not paw.clip_kinds.can(clip.kind, "notes") then
     local article = clip.kind:match("^[aeiou]") and "an" or "a"
@@ -1236,7 +1238,7 @@ local function tool_list(self: PianoRoll, titled: boolean): {ToolButton}
     },
     {
       name = "grid",
-      text = "Grid " .. timegrid.label("note"),
+      text = "Grid " .. timegrid.label_of(self:time_grid(), self.tick),
       menu = true,
       tip = "the grid notes snap to and the lines it draws (also :grid)",
     },
@@ -1604,7 +1606,7 @@ local function draw_title(
     music.name(self.pitch),
     paw.time.format(beat),
     note and " v" .. note.velocity or "",
-    timegrid.label("note")
+    timegrid.label_of(self:time_grid(), self.tick)
   )
   local takes, take_here: string, string
   if self.takes_label then
@@ -1618,7 +1620,7 @@ local function draw_title(
       paw.time.format(beat),
       note and " v" .. note.velocity or "",
       take_here,
-      timegrid.label("note")
+      timegrid.label_of(self:time_grid(), self.tick)
     )
   end
   local title_row = buf:sub(0, 0, w, 1)
@@ -1632,7 +1634,7 @@ local function draw_title(
     buf,
     {
       focused = ctx.focused,
-      name = string.format("%s › %s", part_name, c.name)
+      name = (editor.in_place(win) and editor.path(clip, win) or string.format("%s › %s", part_name, c.name))
         .. (stack and " " .. stack or "")
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
         .. (takes and " · " .. takes or "")
@@ -1918,7 +1920,7 @@ local function native_grid(g?: timegrid.Grid): types.RollGrid
   if s.kind == "note" then
     return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
   elseif s.kind == "bar" then
-    return {meter = g.meter as {types.GridMeter}}
+    return {bars = s.bars or 1, meter = g.meter as {types.GridMeter}}
   end
 end
 
@@ -2818,7 +2820,7 @@ view.grid = {
     end
     return motion.offset(view.tick, view:time_grid())
   end,
-  label = function(): string return timegrid.label("note") end,
+  label = function(): string return timegrid.label_of(view:time_grid(), view.tick) end,
   time = true,
   origin = function(): number return timegrid.beat(view:origin()) end,
   part = function(): integer local clip = view:clip(); return clip and clip:part().id end,

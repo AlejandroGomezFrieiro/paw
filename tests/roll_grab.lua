@@ -108,6 +108,11 @@ local ROWS = {
     want = "60 0+1.25, 64 0+1.25, 60 2+1.25, 64 2+1.25",
   },
   { notes = ONE, keys = "az[l<Esc>", said = "end +1 step", want = "60 0+1.125" },
+  { notes = "60 0+1, 62 2+1", keys = "aw<Esc>", want = "60 0+2, 62 2+1" },
+  { notes = ONE, keys = "aW<Esc>", want = "60 0+4" },
+  { notes = "60 0+1, 62 2+1", at = "62@2", keys = "ib<Esc>", want = "60 0+1, 62 0+3" },
+  { notes = ONE, keys = "a:+1/16<CR><Esc>", want = "60 0+1.25" },
+  { notes = ONE, keys = "i:1.1.50<CR><Esc>", want = "60 0.5+0.5" },
 }
 
 T.test("each row of grab mode holds notes, moves them, and writes one undo step at Esc", function()

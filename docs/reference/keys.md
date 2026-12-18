@@ -26,7 +26,8 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `]'` `['` | next mark, the one before (marks only) | |
 | `` ]` `` `` [` `` | next mark, the one before, on the part of the mark | |
 | `]r` `[r` | next region at the same level, the one before | |
-| `]z` `[z` | the next scope beside this window's scope, the one before (a region, a group, a part; `3]z` three on): [Scopes](narrowing.md) | |
+| `]z` `[z` | the next scope beside this window's scope, the one before (a region, a group, a part; `3]z` three on): [Scopes](narrowing.md) | the next clip of the part, the clip before, in the same editor |
+| `:3.2.50` `:+2` `:+1/16` `:+12ms` | a bar, beat and hundredths; two bars on; a sixteenth note on; 12 milliseconds on (`-` goes back) | the same; in grab mode, the held edge goes there |
 | `]f` `[f` | | next phrase, start of this phrase or the one before |
 | `zs` `zz` `ze` | put the cursor at the left, in the middle, at the right of the timeline | |
 | `zh` `zl` | scroll a bar | |
@@ -62,7 +63,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `<A-j>` `<A-k>` | move the part down, up | |
 | `M` `s` `r` | mute, solo, arm the part; on a clip lane row, the lane, and `s` hears only that lane | |
 | `zn` `znn` | `zn` and a motion: enter what the motion covers as a scope, in this window: `znar` the region, `znag` the group, `znit` the part, `Vjjzn` the selected parts; `znn` the innermost scope at the cursor ([Scopes](narrowing.md)) | |
-| `zw` `zW` | up one level of scope; up to the whole song | |
+| `zw` `zW` | up one level of scope; up to the whole song | leave the editor: the window shows the arrange view again, and its cursor takes the time of the editor; `zW` also shows the whole song |
 | `zf` | `zf` and a motion: fold what the motion covers: `zfar` the region into one column (`Bridge ▸ 8`), `zfag` the group into one row, `Vjjzf` the selected parts into one row (`Fold 1`), a visual block into one frame over its parts and bars (`Piano, Pad 9-24`) ([Folds](narrowing.md#folds)) | |
 | `za` `zc` | close the fold, group or region at the cursor, or open it; close it. `za` on a clip with takes in none of them shows or hides its take lanes, and on a take lane hides them. `za` on a part with two or more clip lanes (in no fold) shows or hides its lanes as rows, but on a clip with takes it shows the take lanes, and on a clip lane row hides them. In the mixer, `za` on the column of a group's bus folds or opens the group | |
 | `zm` `zr` | close one more level of regions, the deepest first; open one level | |
@@ -252,6 +253,8 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `i` `a` on a note | hold its start, its end; a count holds the next notes of its voice too: `3a` |
 | `I` `A` in visual mode | hold the start, the end of each note that starts in the selection |
 | `l` `h` | the held edge of every held note a step right, left; a held note keeps one grid step |
+| `w` `b` `W` `B` | the held edge to the start of the next note, of the note before, to the next bar, to the bar before. `b` after `r` and a note name is still a flat |
+| `:3.2.50` `:+1/16` `:+12ms` | the held edge to a typed place, or by a typed amount |
 | `z[` `z]` | a finer, a coarser grid: the step of `l` `h` `>` `<` |
 | `k` `j` `+` `-` | the held notes up, down a semitone; nothing moves when one meets a note |
 | `{` `}` | softer, louder (the velocity of new notes stays) |
@@ -350,7 +353,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | t: parts (A) | `<Space>ts` send, `<Space>to` output, `<Space>tS` a strip of its own for the clip lane at the cursor, `<Space>tf` `<Space>tF` freeze, unfreeze the part or the selected parts, `<Space>tg` `<Space>tG` make a group, remove the part from its group, `<Space>tv` a new VCA, `<Space>ta` `<Space>tr` add to a VCA, remove from it, `<Space>tx` remove the VCA, `<Space>tl` link the faders, `<Space>tb` bounce to audio |
 | T: tempo and transport | `<Space>Tt` tap the tempo, `<Space>Tm` the metronome, `<Space>Tc` the count-in |
 | u: utau | `<Space>ut` add a vocal part, `<Space>uv` make the part vocal, `<Space>us` the singer, `<Space>ul` the lyric sheet of the clip, `<Space>ur` render again, `<Space>uf` `<Space>uF` freeze, unfreeze, `<Space>uo` OpenUtau, `<Space>ui` the engine |
-| v: views | `<Space>vm` mixer, `<Space>vd` devices view, `<Space>vp` piano roll, `<Space>vs` session view, `<Space>vn` notation, `<Space>vu` undo tree |
+| v: views | `<Space>vm` mixer, `<Space>vd` devices view, `<Space>vp` piano roll, `<Space>ve` another editor for the clip (`:editor`), `<Space>vs` session view, `<Space>vn` notation, `<Space>vu` undo tree |
 | w: workspaces | `<Space>ww` choose a workspace, `<Space>wr` record, `<Space>we` edit, `<Space>wm` mix, `<Space>wn` score, `<Space>ws` save the screen as a workspace (see [Workspaces](windows.md#workspaces)) |
 | z: scopes | `<Space>zz` a scope from a list, `<Space>za` add a subproject here, `<Space>zp` promote the subproject at the cursor to a view, `<Space>zw` save this window's view as a subproject per part (`.` saves the next view beside it), `<Space>zW` save it as a subproject with its own row (see [Subprojects](subprojects.md)), `<Space>zs` `<Space>zv` `<Space>zt` the scope at the cursor (or of the selection) in a new split, vertical split, tab, `<Space>zn` name this window's scope |
 
@@ -417,7 +420,7 @@ Stop half way through a sequence and the keys that can follow are listed.
 | `<C-^>` | show again what this window showed before (`:b #`) |
 | `<Space>mm` `<Space>dd` `<Space>vp` `<Space>vs` | mixer, devices view, piano roll, session view (with the clip launcher extension) |
 | `E` | in R: the clip's notes and controller moves as a list to change in place |
-| `<C-w>c` `<C-w>o` | close this window (in the only window of a tab, an editor that opened in place of a view, as `Enter` opens the piano roll, gives the window back to that view, as `<C-^>` does), close every other window |
+| `<C-w>c` `<C-w>o` | close this window (in the only window of a tab, an editor that opened in place of a view, as `Enter` opens the piano roll, gives the window back to that view, as `zw` does), close every other window |
 | `<C-w>s` `<C-w>v` | split the window, one above the other, side by side (`:vs roll` shows the piano roll beside) |
 | `<C-w>h` `<C-w>j` `<C-w>k` `<C-w>l` | the window left, below, above, right |
 | `<C-w>H` `<C-w>J` `<C-w>K` `<C-w>L` | move the window to the far left, bottom, top, right |
@@ -425,7 +428,7 @@ Stop half way through a sequence and the keys that can follow are listed.
 | `<C-w>d` | in the graphical window: a view in a window of its own back into the main window, as a pane |
 | `gt` `gT` | next tab, previous tab (`:tabnew` makes one) |
 | `ge` | the part's plugin window |
-| `zi` `zo` `z[` `z]` | zoom in, out; finer, coarser grid |
+| `zi` `zo` `z[` `z]` | zoom in, out; finer, coarser grid (on the `auto` grid, narrower or wider cells) |
 | `z+` `z-` `z=` | taller rows, shorter rows, rows as tall as the options say: parts in the arrange view (on a selection or with a count, those parts), the lane at the cursor, keys in the piano roll. `<C-=>` `<C-->` `<C-0>` do the same in the graphical window: herdr and ghostty keep them for their font zoom |
 | `<C-s>` `:w` | save |
 | `<C-l>` | draw the whole screen again, over text that another program wrote on the terminal |

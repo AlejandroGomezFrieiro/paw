@@ -1897,7 +1897,8 @@ local record schema
   --- The cell of the cursor in the columns of the timeline: its first
   --- column, its columns, and its highlight group. `from` and `to` are the
   --- beats of the window that the cell shows, for a scroll or a zoom in the
-  --- kernel. A cursor off the grid has no `to`: it takes one column.
+  --- kernel: from the point up to the next line of the grid. A cell with no
+  --- `to` takes one column.
   record CursorCell
     from: number
     style: string
@@ -5537,6 +5538,9 @@ local record schema
   --- The note grid of a window (`paw.roll_window.grid`), when its setting is
   --- a note value or the bar lines.
   record RollGrid
+    --- With no step, the bars of a cell: 0 or 1 for one bar, or a group of
+    --- 2, 4, 8 or 16 bars that starts again at each meter change.
+    bars: integer
     --- The meter changes in order (4/4 from tick 0 when empty).
     meter: {GridMeter}
     --- The step of a line, or none for the bar lines alone.

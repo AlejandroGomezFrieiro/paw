@@ -93,12 +93,24 @@ command(
   function(ctx) paw.ui.views:get("arrange"):scroll_by((tonumber(ctx.args.by) or 1) * (ctx.count or 1)) end,
   { desc = "Scroll the arrange view by bars and leave the cursor where it is: `scroll by=-2`" }
 )
+--- `z[` `z]` on the grid "auto": the density halves or doubles, from 1
+--- to 16 columns. Gives the message when it cannot go further.
+local function scale_density(name, by)
+  local key = name .. "_density"
+  local density = paw.opt[key] / by
+  if density < 1 then return "the grid is as fine as the zoom shows: `zi` zooms in" end
+  if density > 16 then return "the grid is as coarse as auto goes: `zo` zooms out" end
+  paw.opt[key] = density
+end
+
 command("grid", function(ctx)
   local note = paw.ui.focused == "pianoroll"
   local name = note and "note_grid" or "grid"
-  local which = note and "note" or nil
   local text = ctx.args[1]
-  if ctx.args.by then
+  if ctx.args.by and paw.opt[name] == "auto" then
+    local why = scale_density(name, ctx.args.by)
+    if why then return paw.notify(why, "warn") end
+  elseif ctx.args.by then
     -- A note value stays one (`1/8t` by 2 is `1/4t`); else the step in beats.
     local d, t = tostring(paw.opt[name]):match("^1/(%d+)(t?)$")
     local den = d and tonumber(d) / ctx.args.by
@@ -114,9 +126,10 @@ command("grid", function(ctx)
     if not ok then return paw.notify(why, "error") end
     paw.opt[name] = value
   end
-  paw.notify("grid " .. paw.timegrid.label(which))
+  local grid = note and paw.editor.grid() or paw.timegrid.window({ bare = true })
+  paw.notify("grid " .. paw.timegrid.label_of(grid, paw.cursor.tick))
 end, {
-  desc = "Set the grid: beats, a note value, bar, auto, frame or a time, or scale it: `grid 1/8t`, `grid bar`, `grid by=2`",
+  desc = "Set the grid: beats, a note value, bar, auto, frame or a time, or scale it: `grid 1/8t`, `grid bar`, `grid by=2`; on auto, `by` scales the least columns of a cell",
 })
 
 -- The default workspaces (paw/workspace.tl): a layout for each task, which

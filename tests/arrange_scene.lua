@@ -271,17 +271,13 @@ test(
     input("down", x, 0.5)
     input("up", x, 0.5)
     eq(api.transport_get().position, 6, "the playhead on the step under the pointer")
-    -- On a grid of quarter beats: where the pointer was, not the cells it
-    -- was in (which would be 2 to 5.75).
-    paw.opt.grid = 0.25
+    -- On a grid of half beats, a column at this zoom: where the pointer
+    -- was, not the cells it was in (which would be 2 to 6).
+    paw.opt.grid = 0.5
     paw.mouse.forget()
     drag(at(a, 2.2), 0.5, at(a, 5.6), 0.5)
     local t = api.transport_get()
-    eq(
-      t.loop_start .. " " .. t.loop_end,
-      "2.25 5.5",
-      "the loop from where the drag began to where it ended, on the grid"
-    )
+    eq(t.loop_start .. " " .. t.loop_end, "2 5.5", "the loop from where the drag began to where it ended, on the grid")
     x = at(a, 8)
     input("wheel", x, 10, { dy = 1, ctrl = true })
     eq(paw.opt.zoom > 3, true, "zoomed in")

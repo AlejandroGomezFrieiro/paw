@@ -36,7 +36,7 @@ test("ma in the arrange view and 'a in the piano roll go to the same beat of the
   paw.cursor.set_beat(8)
   keys("ma")
   eq(paw.marks.get("a").beat, 8, "ma puts mark a at the cursor")
-  eq(message(), "set mark a, m Enter names it", "and says so")
+  eq(message(), "set mark a at 3.1.00 · 0:04.000, m Enter names it", "and says where")
   paw.cursor.set_beat(4)
   keys("<CR>")
   local roll = paw.ui.views:get("pianoroll")

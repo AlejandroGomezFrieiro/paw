@@ -2,7 +2,11 @@
 
 <!-- tags: pianoroll roll -->
 
-The piano roll shows the notes of a MIDI clip, with pitches as rows and time as columns. `Enter` on a clip in the arrange view opens it in the same window, and `Ctrl-^` shows the arrange view again, with its cursor and scroll as they were. With `paw.opt.roll_open = "split"`, `Enter` opens the piano roll in a window under the arrange view. A window that shows the piano roll already gets the clip in both cases.
+The piano roll shows the notes of a MIDI clip, with pitches as rows and time as columns. `Enter` on a clip in the arrange view opens it in the same window, with the cursor at the time of the arrange cursor when that time is in the clip, else at the start of the clip.
+
+The header names where the clip is, for example `Song › Keys › verse`. `zw` goes up: the window shows the arrange view again, and its cursor goes to the part of the clip at the time of the piano roll. `zW` also shows the whole song. A second `Esc` in normal mode says that `zw` goes up. `]z` and `[z` show the next clip of the part in the piano roll, or the clip before.
+
+With `paw.opt.editor_open = "split"`, `Enter` opens the piano roll in a window under the arrange view. A window that shows the piano roll already gets the clip in both cases. A piano roll in a window of its own, beside the arrange view, shows the clip under the arrange cursor while the arrange view has the keys.
 
 The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens the clip under the cursor, or the clip of the editor with the keyboard, in the editor of that name, and `:editor` alone opens a picker of the editors of its kind, which marks the default. `paw.opt.editors` makes another editor the default of a kind, and an extension adds an editor with `paw.editor.define` (see [Editors of clips](lua-views.md#editors-of-clips)).
 
@@ -19,12 +23,12 @@ The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens th
 | `}` `{` | Changes the velocity of the note, by 10. |
 | `K` | Describes the note: its start as bar, beat and hundredths, how far that is after the grid, its length as a note value and in beats, its velocity, and its own pitch bend in cents. |
 | `gh` | Plays the pitch. |
-| `E` | Shows the clip in the event list, in the same window, which lists the notes and controller moves of the clip and lets you change them in place. `Ctrl-^` shows the piano roll again. See [The event list](midi.md#the-event-list). |
-| `\v` | Opens a picker of the editors of MIDI clips. The editor that you choose shows the clip in this window, with the same cursor. See [Two editors of one clip](#two-editors-of-one-clip). |
+| `E` | Shows the clip in the event list, in the same window, which lists the notes and controller moves of the clip and lets you change them in place. `Ctrl-^` shows the piano roll again, and `zw` goes up to the arrange view. See [The event list](midi.md#the-event-list). |
+| `<Space>ve` | Opens a picker of the editors of MIDI clips. The editor that you choose shows the clip in this window, with the same cursor. See [Two editors of one clip](#two-editors-of-one-clip). |
 | `gC` | Gives the keys to the lane of the controller that moves last before the cursor, or adds that lane. With no controller there, it's the lane of modulation (CC 1). See [Lanes](#lanes). |
 | `gX` | Gives the keys to the pitch bend lane of the note under the cursor, and adds the lane when it isn't there. See [The data of a note](#the-data-of-a-note). |
 | `Esc` | In visual mode, ends the set, also the notes that the pointer chose. The view stays. |
-| `Ctrl-w p` | Returns to the window before (the arrange view). When the piano roll is the only window, it shows the arrange view again, as `Ctrl-^` does. |
+| `Ctrl-w p` | Returns to the window before (the arrange view). When the piano roll is the only window, it shows the arrange view again, as `zw` does. |
 | `Ctrl-s` | Writes a snippet, e.g., the dominant of the next chord, and `Tab` and `Ctrl-n` step through its choices. See [Completion](completion.md). |
 | `z+` `z-` `z=` | Gives each key more rows, fewer rows, one row again. See [Vertical zoom](#vertical-zoom). |
 | `zx` | Fits the time and the rows to the notes again, as at open. See [Fit and folds](#fit-and-folds). |
@@ -38,7 +42,7 @@ The piano roll is the default editor of MIDI clips. `:editor pianoroll` opens th
 
 ## Two editors of one clip
 
-Two windows can show one clip, in the piano roll or in another editor of MIDI clips, such as the event list. `Ctrl-w v` shows the piano roll in a second window, and `\v` in one of them shows the clip in another editor. While `paw.opt.editor_follow` is on (the default), the cursor of each window of the clip follows the window that has the keys: its time and its pitch. Each window keeps its own zoom, folds and lanes.
+Two windows can show one clip, in the piano roll or in another editor of MIDI clips, such as the event list. `Ctrl-w v` shows the piano roll in a second window, and `<Space>ve` in one of them shows the clip in another editor. While `paw.opt.editor_follow` is on (the default), the cursor of each window of the clip follows the window that has the keys: its time and its pitch. Each window keeps its own zoom, folds and lanes.
 
 ## Vertical zoom
 
@@ -62,7 +66,7 @@ The header names the fold, for example `fit, 2 gaps`, `zM` or `zK`. The folds an
 
 ## What the view shows
 
-The first row is the header. It names the part and the clip (`Keys › verse`), and the fold. On the right it gives the note at the cursor, its place in bars and beats, its velocity, and the grid, for example `C3 1.1.00 v80 · 1/16`.
+The first row is the header. It names the part and the clip (`Keys › verse`), and the fold. A piano roll that opened in place of the arrange view names the scope of the window first (`Song › Keys › verse`). On the right it gives the note at the cursor, its place in bars and beats, its velocity, and the grid, for example `C3 1.1.00 v80 · auto 1/16`. The grid of the piano roll is `auto` by default, and it follows the zoom of the roll (see [The grid that follows the zoom](grammar.md#the-grid-that-follows-the-zoom)).
 
 Under the header is the ruler, with the bar numbers and the edges of the clips (`[` at a start, `]` at an end). In a window of 30 rows or more, the ruler has a second row with the key of the song at the left (`key C`) and the chords that sound, read over every pitched part. In a smaller window the chord names go on the row of the bars, where there is room. The chords show when `paw.opt.chords` asks for them. `:roll.rulerrows` sets the rows of the ruler of one window, from the top, for example `:roll.rulerrows bars chords tempo`, and the window keeps them until you give `:roll.rulerrows` with no names.
 
@@ -385,6 +389,8 @@ Grab mode has the keys of insert mode, and these keys work in their own way.
 | --- | --- |
 | `l` `h` | Move the held edge of every held note to the next line of the grid, or the line before. A held note keeps one grid step, or its own length when that is shorter. |
 | `z[` `z]` | Make the grid finer or coarser, which is the step of `l` `h` `>` `<`. |
+| `w` `b` `W` `B` | Move the held edge to the start of the next note, of the note before, to the next bar, or to the bar before. After `r` and a note name, `b` is still a flat. |
+| `:3.2.50`, `:+1/16`, `:+12ms` | Move the held edge to a typed place, or by a typed amount. |
 | `k` `j`, `+` `-` | Move every held note a semitone. When one of them would meet a note at its new pitch, no note moves, and paw names that pitch. |
 | `{` `}` | Change the velocity of the held notes. The velocity of new notes stays as it is. |
 | `x` | Removes the held notes when insert mode ends, and the pencil draws again (`INSERT`). |

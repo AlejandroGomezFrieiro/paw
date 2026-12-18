@@ -23,7 +23,11 @@ A motion moves the cursor. A count repeats it: `3W` moves three bars.
 | `]c` `[c` | | the next chord, the chord before: where two or more notes start together |
 | `9\|`, `:9` | bar 9; in a scope with time, its bar 9 | |
 | `@9\|`, `:@9` | bar 9 of the song, also in a scope with its own bars | |
-| `]z` `[z` | the next scope beside this window's scope, the one before ([Scopes](narrowing.md)) | |
+| `]z` `[z` | the next scope beside this window's scope, the one before ([Scopes](narrowing.md)) | the next clip of the part, the clip before, in the same editor |
+| `:3.2.50` | bar 3, beat 2, and 50 hundredths of a beat | the same |
+| `:+2` `:-2` | two bars later or earlier, at the same place in the bar | the same |
+| `:+1/16` `:-1/8t` | a sixteenth note later, an eighth triplet earlier | the same |
+| `:+12ms` `:-12ms` | 12 milliseconds later or earlier, by the tempo of the song | the same |
 | `/name`, `n` `N`, `*` | finds a clip or part by name, the next match, the previous match, the next clip with the name of this clip | finds a note by its pitch name (`/c4`) |
 | `gP` | the playhead | |
 
@@ -43,11 +47,19 @@ In the arrange view, on its lanes and in the piano roll, each key that moves in 
 
 A new clip, a split, a paste and a recording start at the exact place of the cursor, and paw doesn't move the end of a take onto the grid. An operator takes the time from the cursor up to where the motion goes, and the end isn't part of it, so `dl` deletes up to the next line. A selection that didn't grow takes the time up to the next line.
 
-When the cursor is between two lines, it's one column wide, in amber. The status line then gives how far it is after its line in hundredths of a beat (`grid 1/4 · +.31`), the window bar gives the position with its hundredths (`Song 2.2.31`), and `K` on an empty place gives the bar, the beat and the ticks of 1/960 of a beat. Press `h` or `l` to put the cursor back on a line.
+The cursor is a block from its point up to the next line of the grid. The point is the left edge of the block, drawn brighter, and the ruler marks it with `▿`. Each action at the cursor acts at the point, not at the line of the grid before it: a split (`S`), a mark (`ma`), a paste (`P`) and the fades `\fi` `\fo`. Their messages give the exact place and time, for example `split loop at 1.2.50 · 0:00.750`.
 
-The piano roll shows the same: the cursor is one column in amber, the status line gives the offset (`grid 1/16 · +.15`), and the title of the roll gives the pitch and the position (`G4  2.2.40`). A note that starts in the second half of its first column starts with `▐`, and `K` on a note gives its start, how far that is after the grid, and its length.
+When the cursor is between two lines, its block is in amber. The status line then gives how far it is after its line in hundredths of a beat (`grid 1/4 · +.31`), the window bar gives the position with its hundredths (`Song 2.2.31`), and `K` on an empty place gives the bar, the beat and the ticks of 1/960 of a beat. Press `h` or `l` to put the cursor back on a line.
+
+The piano roll shows the same: the block of the cursor is in amber, the status line gives the offset (`grid 1/16 · +.15`), and the title of the roll gives the pitch and the position (`G4  2.2.40`). A note that starts in the second half of its first column starts with `▐`, and `K` on a note gives its start, how far that is after the grid, and its length.
 
 The [drum grid](../../extensions/drums/README.md#the-grid) and the [score](../../extensions/notation/doc/reference.md) draw cells, not a stretch of time, and `h` `l` put their cursor on a line. Their lines start at the bars of the song too: the drum grid has the grid of its step, and the score has the grid of the chosen value. A hit of the drum grid that starts between two lines shows in the cell that holds it, with a dot after it (`▇·`).
+
+### The grid that follows the zoom
+
+The grid is `auto` by default (`paw.opt.grid` in the arrange view, `paw.opt.note_grid` in the piano roll). An `auto` grid picks its step from the zoom, so that each cell is at least `paw.opt.grid_density` columns wide (`paw.opt.note_grid_density` in the piano roll, 2 by default). The steps go from 1/4096 of a beat up to a beat, then a bar, then 2, 4, 8 and 16 bars. A step under the bar divides each bar of the time signature, so that a bar line never cuts a cell. `zi` and `zo` change the step, and `z[` `z]` make the cells narrower or wider: they halve or double the density, from 1 to 16 columns. The status line gives the step that the grid has now (`grid auto 1/16`).
+
+A grid of a fixed step, such as `1/16`, keeps its step while it's wider than one column. When you zoom out further, its step doubles until a cell is one column wide, and the status line gives both (`grid 1/64 → 1/16`). Each line of the doubled grid is a line of the grid that you set, so `h` and `l` never move less than one column. `:grid 1/16` sets a fixed step, and `:grid auto` gives the `auto` grid back.
 
 To see the counts, `:set relativenumber` shows how many `j` or `k` go to each part, and `:set relativebar` shows how many `W` or `B` go to each bar. [The part column](arrange-view.md#the-part-column) has the details.
 

@@ -43,12 +43,20 @@ test("<Space>. after \\fi changes the curve of the fade with + in one undo step"
   paw.cursor.set_beat(2)
   api.undo_checkpoint()
   keys("<localleader>fi")
-  eq(message(), "Guitar fades in over 2 beats, with the curve 0", "\\fi says the curve")
+  eq(
+    message(),
+    "Guitar fades in over 2 beats, with the curve 0, to 1.3.00 · 0:01.000",
+    "\\fi says the curve and the exact end"
+  )
   keys("<Space>.")
   eq(paw.ui.float.title, "Fade the clip · the fade-in of Guitar", "the panel names the fade")
   keys("++<Esc>")
   eq(clip.fade_in .. " " .. clip.fade_in_curve, "2 0.5", "two steps of 0.25 make the fade slower at its start")
-  eq(message(), "Guitar fades in over 2 beats, with the curve 0.5", "the message gives the curve")
+  eq(
+    message(),
+    "Guitar fades in over 2 beats, with the curve 0.5, to 1.3.00 · 0:01.000",
+    "the message gives the curve"
+  )
   keys("u")
   eq(clip.fade_in .. " " .. clip.fade_in_curve, "0 0", "one u undoes the fade and its curve")
 end)
@@ -85,10 +93,11 @@ test(
     eq(c:notes()[1].velocity, 110, "} is louder at once")
     T.input("}")
     eq(c:notes()[1].velocity, 120, "a second } is louder again")
-    local grids = paw.opt.grid .. " " .. paw.opt.note_grid
+    local function grids() return paw.opt.note_grid .. " " .. paw.opt.note_grid_density end
+    local before = grids()
     T.input("z[")
     eq(c:notes()[1].velocity, 120, "z[ leaves the velocity as it is")
-    eq(paw.opt.grid .. " " .. paw.opt.note_grid ~= grids, true, "and z[ made the grid finer")
+    eq(grids() ~= before, true, "and z[ made the grid finer")
     paw.undo()
     eq(c:notes()[1].velocity, 110, "each press is one undo step")
   end

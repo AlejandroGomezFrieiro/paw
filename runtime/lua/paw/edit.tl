@@ -345,8 +345,9 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
   elseif pasted.beat then
     cursor.set_beat(pasted.beat)
   end
-  for _, said in ipairs(pasted.said) do
-    paw.notify(said.text, said.warn and "warn" or nil)
+  local at = before and not pasted.part and " at " .. paw.time.at_text(spot.beat) or ""
+  for i, said in ipairs(pasted.said) do
+    paw.notify(said.text .. (i == 1 and not said.warn and at or ""), said.warn and "warn" or nil)
   end
 end
 
@@ -379,7 +380,7 @@ end
 --- the song's time. It's the one edit that puts a clip that's between two
 --- lines back on the grid.
 function A.quantize(region: Region, only?: {integer: boolean})
-  local note_lines = timegrid.window({note = true, bare = true})
+  local note_lines = timegrid.window({note = true, bare = true, exact = true})
   for _, id in ipairs(A.parts(region)) do
     for _, c in ipairs(starting_in(id, region, only)) do
       local start = motion.nearest(timegrid.tick(c.start))

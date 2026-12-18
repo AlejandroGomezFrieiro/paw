@@ -118,8 +118,8 @@ A vocal part is a kind of part (`paw.part_kinds`).
   the graphical window tell who sings.
 - Enter, or a double click in the graphical window, on a clip of a vocal part opens the piano roll, with the rows and
   the keys of the singer (see [The piano roll](#the-piano-roll)). The roll
-  opens in the same window, and `Ctrl-^` shows the arrange view again. With
-  `paw.opt.roll_open = "split"`, it opens in a window of its own beside the
+  opens in the same window, and `zw` shows the arrange view again. With
+  `paw.opt.editor_open = "split"`, it opens in a window of its own beside the
   arrange view.
 - In insert mode of the arrange view (`i`), `u` inserts a vocal clip at
   the cursor, and Enter after it opens it in the piano roll. On a part that

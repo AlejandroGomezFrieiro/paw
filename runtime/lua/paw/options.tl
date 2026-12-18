@@ -147,8 +147,12 @@ local defaults: {string: Value} = {
   -- and the clip light read the peak in each mode.
   strip_meter = "peak",
   -- The grid of the time views and of the note editors: a number of
-  -- beats, or text such as "1/8t", "bar" or "500ms" (paw/timegrid.tl).
-  grid = 1,
+  -- beats, or text such as "1/8t", "bar", "500ms" or "auto", which
+  -- follows the zoom (paw/timegrid.tl).
+  grid = "auto",
+  -- The least columns of a cell of the grid "auto": 1, 2, 4, 8 or 16.
+  -- `z[` `z]` change it while the grid is "auto".
+  grid_density = 2,
   -- Arrange columns per beat. The kernel keeps it for each seat (`kept`).
   zoom = columns_default,
   part_height = "auto", -- arrange rows per part; "auto" fits the parts to the screen, 1 to 3
@@ -211,11 +215,12 @@ local defaults: {string: Value} = {
   -- The selected part plays the MIDI keyboard while no part is armed, as
   -- if its input were monitored; false: only an armed or monitored part.
   midi_follows_selection = true,
-  note_grid = 0.25, -- the grid of the note editors, as grid
+  note_grid = "auto", -- the grid of the note editors, as grid
+  note_grid_density = 2, -- the density of the note editors' "auto", as grid_density
   swing = 50, -- percent: each second line of a bar of the grid moves later, from 50 (none) to 75
   snap = true, -- a press of the pointer goes to a grid line, and what it drags moves by lines
   note_zoom = 8, -- piano roll columns per beat
-  roll_open = "replace",
+  editor_open = "replace",
   phrase_rest = 0.5, -- beats: a longer rest ends a phrase (`ip`, `(` `)` in the piano roll)
   message_time = 4000, -- ms a message stays on the command line
   -- A sound file whose decoded audio is larger than this many megabytes is
@@ -246,6 +251,7 @@ local specs: {string: Spec} = {
   hint_delay = {min = 0, max = 10000},
   threads = {min = 0, max = 256, integer = true},
   grid = {type = {"number", "string"}, min = 1 / 128, max = 64},
+  grid_density = {min = 1, max = 16, integer = true},
   zoom = {min = columns_min, max = columns_max},
   part_height = {type = {"number", "string"}, min = 1, max = 12, integer = true, values = {"auto"}},
   header_width = {type = {"number", "string"}, min = 8, max = 60, integer = true, values = {"auto"}},
@@ -272,9 +278,10 @@ local specs: {string: Spec} = {
   velocity = {min = 1, max = 127, integer = true},
   send_level = {min = -150, max = 24},
   note_grid = {type = {"number", "string"}, min = 1 / 128, max = 64},
+  note_grid_density = {min = 1, max = 16, integer = true},
   swing = {min = 50, max = 75},
   note_zoom = {min = 0.125, max = 64},
-  roll_open = {values = {"replace", "split"}},
+  editor_open = {values = {"replace", "split"}},
   phrase_rest = {min = 0, max = 64},
   message_time = {min = 0, max = 600000},
   media_stream = {min = 0},

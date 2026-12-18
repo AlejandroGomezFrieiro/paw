@@ -634,7 +634,11 @@ local tool_actions: {string: function(
   self: PianoRoll, clip: objects.Clip, where: contracts.MenuOptions, hit: Roll.ToolHit
 )} = {
   grid = function(_: PianoRoll, _: objects.Clip, where: contracts.MenuOptions)
-    paw.ui.menu(choices(view.grids, opt.note_grid, function(v: number) opt.note_grid = v end), where)
+    local items = choices(view.grids, opt.note_grid, function(v: number) opt.note_grid = v end)
+    table.insert(
+      items, 1, {label = "Auto", checked = opt.note_grid == "auto", run = function() opt.note_grid = "auto" end}
+    )
+    paw.ui.menu(items, where)
   end,
   length = function(self: PianoRoll, _: objects.Clip, where: contracts.MenuOptions)
     local list: {Roll.GridChoice} = {{"Grid", 0}}

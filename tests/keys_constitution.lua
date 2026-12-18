@@ -135,6 +135,39 @@ test("Escape cancels and stays in every view", function()
   end
 end)
 
+test("each editor in a window has zw zW ]z [z, and zw from each goes up to the arrange view", function()
+  start()
+  local part = paw.add_part({ name = "Keys" })
+  local clip = part:add_clip({ name = "c", start = 4, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  local mapped, names = {}, {}
+  for _, map in ipairs(keymap.every()) do
+    if map.mode == "n" then mapped[map.scope .. " " .. table.concat(map.keys)] = true end
+  end
+  local missing = {}
+  for name, editor in pairs(paw.editor.editors:entries()) do
+    if editor.placement == "view" then
+      names[#names + 1] = name
+      for _, key in ipairs({ "zw", "zW", "]z", "[z" }) do
+        if not mapped[editor.view .. " " .. key] then missing[#missing + 1] = name .. " " .. key end
+      end
+    end
+  end
+  table.sort(names)
+  eq(table.concat(names, " "), "eventlist pianoroll", "the editors in a window")
+  eq(table.concat(missing, ", "), "", "the keys that an editor lacks")
+  local at = { pianoroll = 5, eventlist = 4 }
+  for _, name in ipairs(names) do
+    paw.ui.focus("arrange")
+    paw.cursor.set_part(part.id)
+    paw.cursor.set_beat(5)
+    eq(paw.editor.open(clip, name), true, name .. " opens")
+    keys("zw")
+    eq(paw.ui.focused, "arrange", "zw from " .. name)
+    eq(paw.cursor.tick, at[name] * paw.timegrid.TPQ, "at the time of " .. name .. ", its row in a list")
+  end
+  eq(table.concat(broken(), "\n"), "", "the keys keep the rule")
+end)
+
 -- The mixer as a grid -----------------------------------------------------------------------
 
 local function mixer(parts)

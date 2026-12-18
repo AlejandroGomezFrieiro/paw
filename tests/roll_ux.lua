@@ -426,13 +426,13 @@ test("roll frame: Ctrl-w c, :q and :view.close on the only window leave the roll
 end)
 
 test(
-  "roll frame: <leader>vp hides the roll that opened in place, and with roll_open split leaves the arrange view",
+  "roll frame: <leader>vp hides the roll that opened in place, and with editor_open split leaves the arrange view",
   function()
     song()
     open()
     T.keys("<leader>vp")
     eq(shown(), "arrange · arrange", "<leader>vp: the arrange view again")
-    paw.opt.roll_open = "split"
+    paw.opt.editor_open = "split"
     open()
     eq(shown(), "arrange pianoroll · pianoroll", "split: the roll under the arrange view")
     T.keys("<C-w>p")
@@ -1056,7 +1056,7 @@ local function second_editor()
   song()
   open()
   roll:set(76, 4)
-  T.keys("<C-w>v<C-w>l<localleader>veventlist<CR><C-w>h")
+  T.keys("<C-w>v<C-w>l<leader>veventlist<CR><C-w>h")
   T.settle()
 end
 

@@ -1789,7 +1789,9 @@ local record contracts
   --- cell before the column of its time, as the loop's edges are. A label
   --- never covers a sign, except a `soft` one of a lower priority: a mark
   --- of the grid, as the ticks of the beats and the edges of the loop are,
-  --- that shows only in a cell no such label takes.
+  --- that shows only in a cell no such label takes. A `soft` sign doesn't
+  --- show in the column of a label of a higher priority either, as the
+  --- point of the cursor doesn't show on the number of a bar.
   ---
   --- A mark with `to` colors the background of its stretch in `style`,
   --- and gives no text. A sign or a label in the stretch takes the style

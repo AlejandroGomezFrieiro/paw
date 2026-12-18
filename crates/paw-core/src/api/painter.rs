@@ -198,7 +198,8 @@ enum Overlays {
 /// The cell of the cursor in the columns of the timeline: its first
 /// column, its columns, and its highlight group. `from` and `to` are the
 /// beats of the window that the cell shows, for a scroll or a zoom in the
-/// kernel. A cursor off the grid has no `to`: it takes one column.
+/// kernel: from the point up to the next line of the grid. A cell with no
+/// `to` takes one column.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct CursorCell {
     x: i32,
@@ -211,6 +212,13 @@ pub(crate) struct CursorCell {
 }
 
 impl CursorCell {
+    /// True when the block of the cursor is wider than its point, in a
+    /// style that fills it: the painter draws its left edge, the point
+    /// where each action at the cursor acts, in `CursorEdge`.
+    fn shows_point(&self) -> bool {
+        self.w > 1 && matches!(self.style.as_str(), "Cursor" | "CursorOff" | "InsertCursor")
+    }
+
     /// Put the cell on the columns of its beats on `axis`, as
     /// `paw.axis` puts it (`Axis:range`).
     fn place(&mut self, axis: &TimeAxis<'_>) {
@@ -796,6 +804,9 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place<'_
         if let Some(row) = on_row {
             let (y, h) = row.lines();
             fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });
+            if cursor.shows_point() {
+                fills.push(Fill { rect: lane(cursor.x, (y, 1), 1), glyph: None, style: "CursorEdge".into() });
+            }
             if h > 1 && cursor.style != "CursorHollow" {
                 fills.push(Fill { rect: lane(cursor.x, (y + 1, h - 1), cursor.w), glyph: None, style: "CursorTail".into() });
             }

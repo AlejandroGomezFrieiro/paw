@@ -120,6 +120,19 @@ command("cursor.bar", function(ctx)
   -- In a scope with time, its own bars: bar 1 is where it starts.
   cursor.set_beat(paw.time.bar_start(paw.scope.song_bar(ctx.count or tonumber(ctx.args[1]) or 1)))
 end, { desc = "Start of a bar: `cursor.bar 9` (in a scope with time, its bar 9)" })
+command("cursor.place", function(ctx)
+  local text = table.concat(ctx.args, " ")
+  local roll = paw.ui.focused == "pianoroll" and paw.editor.focused() or nil
+  local from = roll and roll.tick or cursor.tick
+  local beat = paw.time.place(text, timegrid.beat(from), paw.scope.song_bar)
+  if not beat then return paw.notify(paw.time.PLACES, "warn") end
+  local at = math.max(0, timegrid.tick(beat))
+  if roll and paw.roll_draw.grabbing() then return paw.roll_draw.edge_to(at) end
+  if roll then return roll:set_tick(at) end
+  cursor.set_tick(at)
+end, {
+  desc = "Go to a place typed after `:`: `3.2.50` (bar, beat, hundredths), `+2` bars, `+1/16` a note value, `+12ms` a time; in grab mode the held edge goes there",
+})
 command("cursor.first_part", function(ctx)
   local list = paw.scope.parts()
   if #list > 0 then cursor.set_part(list[util.clamp(ctx.count or 1, 1, #list)]) end

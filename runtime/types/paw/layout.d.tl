@@ -30,6 +30,7 @@ local record Node is {Node}, contracts.Window
   float_below: integer
   instances: {string: Instance}
   alt: Alt
+  origin: Alt
   pending: string
   holds: string
 end
@@ -167,6 +168,7 @@ local record M
   type Dir = Dir
   type Kept = Kept
   type Node = Node
+  type Alt = Alt
   type Tab = Tab
   type Home = Home
   type DockOptions = DockOptions

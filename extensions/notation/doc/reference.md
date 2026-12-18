@@ -33,7 +33,7 @@ every view, and the extension adds the score workspace to the domain
 | `<Space>wn` | `workspace score` | the score workspace: a screen with the notation view |
 
 The view opens in the window that you are in, and `Ctrl-^` shows again what
-the window showed. With `paw.opt.roll_open = "split"`, it opens at the bottom
+the window showed. With `paw.opt.editor_open = "split"`, it opens at the bottom
 of the terminal and takes two thirds of the height. In the graphical
 frontend, it opens in a window of its own. `\n` returns to the window before. `:q`, `ZZ` and `Ctrl-w c`
 close the view. When you close its window, the view closes too.

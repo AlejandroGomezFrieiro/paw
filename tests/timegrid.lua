@@ -119,6 +119,56 @@ test("timegrid: lines are whole ticks, sorted and unique, and next and prev go t
   end
 end)
 
+test(
+  "timegrid: auto keeps a cell of the density at each zoom, and a fixed grid doubles only to its own lines",
+  function()
+    local random = generator(23)
+    local fixed = { "1/16", "1/8t", "1/7", 0.75, "bar", "1s" }
+    for step = -12, 24 do
+      local zoom = 2 ^ (step / 4)
+      for _, meter in ipairs({ false, CHANGES }) do
+        for _, density in ipairs({ 1, 2, 4, 8, 16 }) do
+          local g = timegrid.new({ setting = "auto", zoom = zoom, density = density, meter = meter or nil })
+          local what = string.format("auto at %g columns a beat, density %d", zoom, density)
+          for _ = 1, 20 do
+            local from, to = g:cell(random(SPAN))
+            local cut = meter and (to == CHANGES[2].tick or to == CHANGES[3].tick)
+            local columns = (to - from) / TPQ * zoom
+            eq(
+              columns >= density or cut or (g.setting.bars or 0) == 16,
+              true,
+              what .. ": a cell of " .. columns .. " columns"
+            )
+          end
+        end
+        for _, setting in ipairs(fixed) do
+          local spec = { setting = setting, meter = meter or nil }
+          local exact = timegrid.new(spec)
+          spec.zoom = zoom
+          local g = timegrid.new(spec)
+          local what = string.format("%s at %g columns a beat", tostring(setting), zoom)
+          local is_line = {}
+          for _, line in ipairs(exact:lines(0, SPAN)) do
+            is_line[line] = true
+          end
+          for _, line in ipairs(g:lines(0, SPAN)) do
+            eq(is_line[line], true, what .. ": line " .. line .. " is a line of " .. tostring(setting))
+          end
+          local capped = (g.setting.bars or 0) == 16
+          for _ = 1, 20 do
+            local t = g:floor(random(SPAN))
+            local columns = (g:next(t) - t) / TPQ * zoom
+            local _, bar_end = g:bar(t)
+            local cut = bar_end == g:next(t)
+              or (meter and (g:next(t) == CHANGES[2].tick or g:next(t) == CHANGES[3].tick))
+            eq(columns >= 1 or capped or cut, true, what .. ": a step of " .. columns .. " columns")
+          end
+        end
+      end
+    end
+  end
+)
+
 test("timegrid: n lines forward and n back give the same tick, and a whole move keeps its offset", function()
   for _, spec in ipairs(GRIDS) do
     local g = timegrid.new(spec)
@@ -240,7 +290,7 @@ test("timegrid: the window's grid follows the meter, and zoom and scroll change 
 end)
 
 test("timegrid: :grid 1/8t and swing 60, 999l then 999h, gives back the same whole tick", function()
-  T.start()
+  T.start({ opts = { zoom = 8 } })
   T.keys(":grid 1/8t<CR>")
   T.keys(":set swing=60<CR>")
   eq(paw.opt.grid, "1/8t", "the grid")

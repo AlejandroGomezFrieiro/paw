@@ -88,6 +88,10 @@ local record Node is {Node}, contracts.Window
   float_below: integer
   instances: {string: Instance}
   alt: Alt
+  --- What the window showed before an editor of a clip opened in it in
+  --- its place (`paw.ui.edit`): `zw` shows it again. It stays while the
+  --- window shows another editor of the clip (`paw.editor.switch`).
+  origin: Alt
   pending: string
   --- On a split that a view and the windows beside it share (a home's
   --- `of`): that view. The split takes the view's place and its size.
@@ -338,6 +342,7 @@ local record M
   type Dir = Dir
   type Kept = Kept
   type Node = Node
+  type Alt = Alt
   type Tab = Tab
   type Home = Home
   type DockOptions = DockOptions

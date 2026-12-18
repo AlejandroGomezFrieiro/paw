@@ -1857,8 +1857,9 @@ end
 --- After an Escape that had nothing to cancel in the view: the listeners
 --- of the `escape` event end what goes on (a count-in, a take, a render,
 --- a snippet). When none of them ended anything, a second one within two
---- seconds outside the arrange view says how to leave: `how`, or the keys
---- that leave any view. A view that maps `<Esc>` calls it when it has
+--- seconds outside the arrange view says how to leave: `how`, `zw` in an
+--- editor of a clip that opened in its place, or the keys that leave any
+--- view. A view that maps `<Esc>` calls it when it has
 --- nothing of its own to cancel.
 function M.escape_hint(how?: string)
   if M.escape_ends() then
@@ -1866,6 +1867,10 @@ function M.escape_hint(how?: string)
   end
   local now = api.now()
   if now - escaped_at < 2000 and paw.ui.focused and paw.ui.focused ~= "arrange" then
+    local origin = paw.layout.current() and paw.layout.current().origin
+    if not how and origin then
+      how = "zw goes up to the " .. (origin.view == "arrange" and "arrange view" or origin.view)
+    end
     paw.notify("normal mode: " .. (how or "<C-w>p goes back to the window before, :q closes this one"))
     escaped_at = -math.huge
     return
