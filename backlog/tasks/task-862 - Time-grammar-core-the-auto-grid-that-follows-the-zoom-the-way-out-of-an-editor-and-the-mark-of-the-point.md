@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-16T11:18:00Z'
-updated_date: '2026-12-18T00:44:00Z'
+updated_date: '2026-12-18T02:30:00Z'
 labels:
   - agent:builder
   - ux
@@ -52,4 +52,6 @@ Build the core bundle of the time grammar. Design: ADR 0188 and backlog/docs/des
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-12-17: depends on U9 (206.9). Both change the keys, the grab stack and the start-up order of the runtime. Start after U9 merges.
+
+12-18 review: sent back (drums and notation lack zw zW ]z [z; drums README teaches Ctrl-^; meter of coarsen; a test with no grid pin; grid bars cap; follow_arrange redraw; cost of grid builds). Decided: the point glyph ▿, the message at open, the path in the title at 80 columns, a fixed grid under one column doubles.
 <!-- SECTION:NOTES:END -->

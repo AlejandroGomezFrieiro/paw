@@ -4,7 +4,7 @@ title: 'Untangle U10: port the Lua files without a reason to Teal'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T23:10:00Z'
+updated_date: '2026-12-18T01:40:00Z'
 labels:
   - agent:builder
   - untangle
@@ -48,4 +48,6 @@ Part U10 of the untangle run (wave 2). The decision log and the area lists are i
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-12-17: depends on U9. U9 changes the same Lua files that this ticket ports to Teal. Start after U9 merges.
+
+12-18: checkpoint 1 merged (0b5fd85): 17 files to Teal (defaults small files, stretch, params, device presets, part kinds, routes, audio, controls, device rows); any-allowed 37 -> 30. Groma rescan for the new .tl paths.
 <!-- SECTION:NOTES:END -->
