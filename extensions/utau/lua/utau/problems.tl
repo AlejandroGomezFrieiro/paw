@@ -302,6 +302,53 @@ local function key_of(list: {Published}): string
   return table.concat(out, "\n")
 end
 
+--- What the problems of a clip are made from. A clip whose inputs are
+--- the same as at the last refresh keeps its problems, and its notes are
+--- not read again.
+local record Inputs
+  stamp: integer
+  singer: string
+  phonemizer: string
+  voicebank: Singer
+  phonemizers: {sung.Phonemizer}
+  phonemes: ClipPhonemes
+  sent: boolean
+  phonemizing: boolean
+end
+
+local function inputs_of(config: Config, clip: types.Clip): Inputs
+  local id = clip.id
+  return {
+    stamp = clip.stamp,
+    singer = config.singer,
+    phonemizer = config.phonemizer,
+    voicebank = config.singer and utau.find_singer(config.singer),
+    phonemizers = utau.phonemizers,
+    phonemes = utau.phonemes[id],
+    sent = utau.sent_vpart(id) ~= nil,
+    phonemizing = utau.phonemizing(id),
+  }
+end
+
+local function same_inputs(a: Inputs, b: Inputs): boolean
+  return a.stamp == b.stamp
+    and a.singer == b.singer
+    and a.phonemizer == b.phonemizer
+    and a.voicebank == b.voicebank
+    and a.phonemizers == b.phonemizers
+    and a.phonemes == b.phonemes
+    and a.sent == b.sent
+    and a.phonemizing == b.phonemizing
+end
+
+--- The problems of a clip at the last refresh, and what they were made from.
+local record Made
+  inputs: Inputs
+  list: {Published}
+end
+
+--- The problems of each clip at the last refresh, by clip id.
+local made: {integer: Made} = {}
 --- The diagnostics of each clip as they were published, by clip id.
 local published: {integer: string} = {}
 --- The count of problems that a message told for each part.
@@ -328,7 +375,8 @@ local function tell(part: integer, count: integer, first: Published)
 end
 
 --- Publish the problems of every vocal part that is not frozen, and say
---- when a part has more than before.
+--- when a part has more than before. Only the clips whose notes, voice,
+--- phonemizers or phonemes changed are read again.
 function M.refresh()
   local seen: {integer: boolean} = {}
   for _, vocal in ipairs(utau.vocal_parts()) do
@@ -339,7 +387,13 @@ function M.refresh()
       for _, clip in ipairs(paw.api.clip_list(vocal.part)) do
         if clip.kind == "midi" then
           seen[clip.id] = true
-          local list = clip_problems(vocal.part, config, clip.id)
+          local inputs = inputs_of(config, clip)
+          local last = made[clip.id]
+          local list = last and same_inputs(last.inputs, inputs) and last.list
+          if not list then
+            list = clip_problems(vocal.part, config, clip.id)
+            made[clip.id] = {inputs = inputs, list = list}
+          end
           local key = key_of(list)
           if published[clip.id] ~= key then
             published[clip.id] = key
@@ -355,6 +409,7 @@ function M.refresh()
   for clip in pairs(published) do
     if not seen[clip] then
       published[clip] = nil
+      made[clip] = nil
       paw.diagnostic.reset(M.namespace, clip)
     end
   end

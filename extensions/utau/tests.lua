@@ -522,6 +522,39 @@ test("utau: a note with its own phonemizer (po) is read by that phonemizer, not 
   )
 end)
 
+test("utau: a sync reads again only the vocal clips whose notes or voice changed", function()
+  local part, clip = lead_in_roll()
+  local chorus = part:add_clip({ name = "Chorus", start = 8, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  local listed = utau.phonemizers
+  utau.phonemizers =
+    { { id = ENGLISH, name = "EN ARPA", language = "EN" }, { id = JAPANESE, name = "JA VCV", language = "JA" } }
+  T.settle()
+  local problems = require("utau.problems")
+  local refresh, notes_of = problems.refresh, api.clip_notes
+  local reads = {}
+  problems.refresh = function()
+    api.clip_notes = function(id, ...)
+      reads[#reads + 1] = id
+      return notes_of(id, ...)
+    end
+    local ok, err = pcall(refresh)
+    api.clip_notes = notes_of
+    if not ok then error(err, 0) end
+  end
+  T.after(function()
+    problems.refresh, utau.phonemizers = refresh, listed
+  end)
+  T.keys("\\wlove night<CR>")
+  T.settle()
+  eq(reads, { clip.id }, "the lyrics read the clip they changed, and not the chorus")
+  reads = {}
+  T.keys(":utau.phonemizer " .. JAPANESE .. "<CR>")
+  T.settle()
+  table.sort(reads)
+  eq(reads, { clip.id, chorus.id }, "a new phonemizer reads each clip of the part")
+  eq(#utau_problems("lyric%-language"), 2, "and finds the lyrics it cannot read")
+end)
+
 test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a problem in the Problems list", function()
   local _, clip = lead_in_roll()
   local engine = utau.engine
