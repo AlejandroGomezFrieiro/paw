@@ -1,9 +1,10 @@
 ---
 id: TASK-889
 title: Keys typed while paw is busy are lost without a message
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
+updated_date: '2026-12-18T13:12:00Z'
 labels:
   - agent:builder
   - bug
