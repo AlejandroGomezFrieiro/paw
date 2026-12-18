@@ -1,14 +1,6 @@
 local T = ...
 local test, eq = T.test, T.eq
 
-local function lines_of(path)
-  local out = {}
-  for line in io.lines(path) do
-    out[#out + 1] = line
-  end
-  return out
-end
-
 local function listing(root)
   local out = {}
   for _, entry in ipairs(paw.api.read_dir(root)) do
@@ -24,21 +16,12 @@ local function listing(root)
   return out
 end
 
-local function tagged(path)
-  for _, line in ipairs(lines_of(path)) do
-    if not line:match("^%-%-") then return false end
-    if line:match("^%-%-+%s*@internal%s*$") then return true end
-  end
-  return false
-end
+local rule = assert(loadfile("tools/lint/internal.lua"))()
 
 local function internal_modules()
   local out = {}
   for _, path in ipairs(listing("runtime/lua/paw")) do
-    if tagged(path) then
-      local name = path:match("^runtime/lua/(.*)%.%w+$"):gsub("/init$", ""):gsub("/", ".")
-      out[name] = true
-    end
+    if rule.tagged(T.read_file(path)) then out[rule.module(path)] = true end
   end
   return out
 end
