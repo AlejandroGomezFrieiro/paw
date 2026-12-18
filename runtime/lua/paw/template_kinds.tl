@@ -169,6 +169,10 @@ local function make_part(data: PartData, at: contracts.TemplateAt): contracts.Te
     error("the template holds no part", 0)
   end
   local made = unpack_part(data, at.index and at.index + 1 or nil, nil)
+  local home = at.index and at.part and groups.home(at.part)
+  if home then
+    groups.add(made.id, home)
+  end
   return {
     part = made.id,
     message = string.format("%s “%s” made from a template", data.members and "group" or "part", made.name),

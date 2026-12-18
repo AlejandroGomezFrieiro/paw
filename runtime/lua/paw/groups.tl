@@ -210,14 +210,21 @@ local function place_of(id: integer): integer
 end
 
 --- The group that a new part goes into when it is added next to `part`
---- (`o`, `O`, `:nest.new`): below an open group's own row, that group;
---- else the group of `part`. Nil at the top level, and for a group in
---- another place (a subproject) than `part`.
+--- (`o`, `O`, `:nest.new`, a part template): below an open group's own
+--- row, that group; below the last member of a group, the group around
+--- that group; else the group of `part`. So a new part is in a group
+--- exactly when it sits among its members. Nil at the top level, and for
+--- a group in another place (a subproject) than `part`.
 function M.home(part: PartRef, above?: boolean): integer
   local id = id_of(part)
   local group = M.of(id)
   if not above and M.is_group(id) and not M.folded(id) then
     group = id
+  elseif not above and group then
+    local members = M.members(group)
+    if members[#members] == id then
+      group = M.of(group)
+    end
   end
   if group and place_of(group) == place_of(id) then
     return group
