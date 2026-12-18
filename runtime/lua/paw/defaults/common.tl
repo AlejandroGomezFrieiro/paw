@@ -62,7 +62,7 @@ function M.need_clip(): Clip
 end
 
 --- Pan as it is shown, L30 C R25, read back into -100..100.
-function M.read_pan(text: string): number
+function M.read_pan(text: string): number, string
   text = text:upper()
   if text == "C" then
     return 0
@@ -74,9 +74,12 @@ function M.read_pan(text: string): number
   return tonumber((text:match("^([%+%-]?[%d%.]+)")))
 end
 
---- Read a parameter's value as it is shown: a choice by name, or a number.
-function M.param_reader(p: types.ParamInfo): function(string): number
-  return function(text: string): number
+--- Read a value of the parameter `p` of the device `device` as it is
+--- shown: a choice by name or by the start of its name, or the text that
+--- the kernel reads (`paw.api.device_param_parse`: a number with or
+--- without a unit). Nil and the reason when the text is not a value.
+function M.param_reader(device: integer, p: types.ParamInfo): function(string): (number, string)
+  return function(text: string): number, string
     if #p.choices > 0 then
       local low = text:lower()
       for i, choice in ipairs(p.choices) do
@@ -90,7 +93,11 @@ function M.param_reader(p: types.ParamInfo): function(string): number
         end
       end
     end
-    return tonumber((text:match("^([%+%-]?[%d%.]+)")))
+    local ok, value = pcall(paw.api.device_param_parse, device, p.key, text) as (boolean, number)
+    if ok then
+      return value
+    end
+    return nil, tostring(value):match("^[^\n]*")
   end
 end
 

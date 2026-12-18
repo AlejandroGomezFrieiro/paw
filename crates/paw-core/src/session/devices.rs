@@ -5,7 +5,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use crate::events::{DeviceTrouble, Item, KernelEvent as E, ParamTouched, StateApplied};
-use paw_engine::DeviceFormat;
+use paw_engine::{DeviceFormat, ParseError};
 use super::device_view::{DevicePlugin, DeviceStatus, EditorState, PairOutputs, TapView};
 use crate::model::ids::NodeId;
 use super::*;
@@ -344,13 +344,13 @@ impl Session {
         let live = self.host.live.get_mut(&id).context("the device is not loaded")?;
         let at = find_param(&live.params, &param.key).unwrap();
         let own = !crate::sync::is_host(&live.params, at);
-        let value = live
-            .controller
-            .as_mut()
-            .filter(|_| own)
-            .and_then(|c| c.text_value(at, text))
-            .or_else(|| param.parse(text));
-        value.with_context(|| format!("`{text}` is not a value of `{}`", param.name))
+        if let Some(value) = live.controller.as_mut().filter(|_| own).and_then(|c| c.text_value(at, text)) {
+            return Ok(value);
+        }
+        param.parse(text).map_err(|err| match err {
+            ParseError::NotANumber => anyhow!("`{text}` is not a value of `{}`", param.name),
+            ParseError::Unit { .. } => anyhow!("{} {err}", param.name),
+        })
     }
 
     /// Set a parameter by key, or by its display name.

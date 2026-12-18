@@ -171,7 +171,7 @@ local record AskOptions
   min: number
   max: number
   show: function(value: number): string
-  parse: function(text: string): number
+  parse: function(text: string): (number, string)
 end
 
 --- What `paw.ui.page` takes besides the lines (paw/views/help.tl).

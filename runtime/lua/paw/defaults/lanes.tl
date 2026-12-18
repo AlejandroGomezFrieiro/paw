@@ -404,7 +404,7 @@ command(
     else
       local p = paw.lanes.param_of(l)
       if p then
-        opts.parse = param_reader(p)
+        opts.parse = param_reader(l.device, p)
         opts.show = function(v: number): string return paw.params.format(p, v) end
       end
     end

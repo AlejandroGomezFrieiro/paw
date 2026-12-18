@@ -81,7 +81,7 @@ local record M
   resume: function(state: Prompt, line: string)
   draw_popup: function(buf: Buf)
   draw_anchored: function(buf: Buf, a: Prompt, at: types.Point)
-  read_value: function(text: string, now: number, parse?: function(text: string): number): number
+  read_value: function(text: string, now: number, parse?: function(text: string): (number, string)): number, string
   ask_value: function(opts: UiModule.AskOptions, set: function(value: number))
   unread_error: function(): types.Message
   read_errors: function()
@@ -655,19 +655,20 @@ end
 --- Read a typed value against the one there is now. A number is the value
 --- itself, with its sign: `-6` is -6, `+3` is 3 (`=-6` is -6 too). `+=2`
 --- and `-=3` change `now` by a step. `parse(text)` reads one absolute
---- value (default: a number, with any unit after it ignored). Nil when the
---- text says nothing usable.
-function M.read_value(typed: string, now: number, parse?: function(text: string): number): number
-  parse = parse or function(t: string): number return tonumber((t:match("^%s*([%+%-]?[%d%.]+)"))) end
+--- value, or gives nil and the reason (default: a number, with any unit
+--- after it ignored). Nil and the reason of `parse`, if it gives one, when
+--- the text says nothing usable.
+function M.read_value(typed: string, now: number, parse?: function(text: string): (number, string)): number, string
+  parse = parse or function(t: string): number, string return tonumber((t:match("^%s*([%+%-]?[%d%.]+)"))) end
   local line = typed:match("^%s*(.-)%s*$")
   if line == "" then
     return nil
   end
   local sign, rest = line:match("^([%+%-])=%s*(.+)$")
   if sign then
-    local by = parse(rest)
+    local by, why = parse(rest)
     if not by then
-      return nil
+      return nil, why
     end
     return now + (sign == "-" and -by or by)
   end
@@ -679,30 +680,40 @@ end
 --- by a step.
 ---   paw.ui.ask_value({ label = "Volume", now = -8, unit = "dB", min = -60, max = 12 }, function(v) ... end)
 --- The options are `show(value)`, which writes the current value,
---- `parse(text)`, which reads one absolute value, and `min` and `max`, the
---- limits of the value.
+--- `parse(text)`, which reads one absolute value or gives nil and the
+--- reason, and `min` and `max`, the limits of the value. A value past a
+--- limit is set to the limit, and a message says so.
 function M.ask_value(opts: UiModule.AskOptions, set: function(value: number))
   local now = opts.now
-  local shown = opts.show and opts.show(now)
-    or (string.format("%g", now) .. (opts.unit and opts.unit ~= "" and " " .. opts.unit or ""))
+  local function show(value: number): string
+    return opts.show and opts.show(value)
+      or (string.format("%g", value) .. (opts.unit and opts.unit ~= "" and " " .. opts.unit or ""))
+  end
   M.open(
     {
-      prompt = string.format("%s %s → (-6 sets, +=2 -=3 step): ", opts.label, shown),
+      prompt = string.format("%s %s → (-6 sets, +=2 -=3 step): ", opts.label, show(now)),
       history = "value",
       label = "Set " .. opts.label,
     },
     function(answer: string)
-      local value = M.read_value(answer, now, opts.parse)
-      if not value then
-        return paw.notify("not a value: `" .. answer .. "`", "warn")
+      local typed, why = M.read_value(answer, now, opts.parse)
+      if not typed then
+        return paw.notify(why or ("not a value: `" .. answer .. "`"), "warn")
       end
-      if opts.min then
-        value = math.max(opts.min, value)
-      end
-      if opts.max then
-        value = math.min(opts.max, value)
-      end
+      local value = math.min(opts.max or typed, math.max(opts.min or typed, typed))
       set(value)
+      if value ~= typed then
+        paw.notify(
+          string.format(
+            "%s set to %s, the %s: %s is past it",
+            opts.label,
+            show(value),
+            value == opts.max and "most" or "least",
+            show(typed)
+          ),
+          "warn"
+        )
+      end
     end
   )
 end
