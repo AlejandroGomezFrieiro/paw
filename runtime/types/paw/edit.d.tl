@@ -70,6 +70,7 @@ end
 local record Pieces is registers.Register
   pieces: {Piece}
 end
+local type Only = {integer: {integer: boolean}}
 local record M
   type Region = Region
   type Yanked = Yanked
@@ -78,11 +79,11 @@ local record M
   type YankedNote = YankedNote
   type Portion = Portion
   type Target = Target
+  type Only = Only
   arrange: A
   roll: R
   pieces_span: function(value: Pieces): number
   say_pieces: function(landed: integer, total: integer, span: number)
 end
-local type Only = {integer: {integer: boolean}}
 
 return M

@@ -223,7 +223,7 @@ fn aim_of(sh: &Shared, target: &Target, typing: &Typing, roll: &RollWindow, map:
 /// Run the built-in operator `operator` (`d` or `y`) on the notes that
 /// `target` gives after the keys of `typing` and the last key `key`, in
 /// the window of the roll that `native` describes, as the operators of
-/// runtime/lua/paw/defaults/keys.lua do: the notes go to the register, and
+/// runtime/lua/paw/defaults/keys.tl do: the notes go to the register, and
 /// a delete is one undo step and the change that `.` does again. Lua
 /// takes the key when the kernel cannot find the region, and for a delete
 /// that a clip refuses, because Lua gives the words of the refusal.

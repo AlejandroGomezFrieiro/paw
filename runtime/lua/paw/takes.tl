@@ -125,7 +125,7 @@ local record M
   type Takes = Takes
   type Content = Content
   --- Keys as the user types them, for the messages: the keymap sets it
-  --- (paw/defaults/keys.lua), as this module is under it.
+  --- (paw/defaults/keys.tl), as this module is under it.
   key_name: function(keys: string): string
   type ClipRef = ClipRef
 end
