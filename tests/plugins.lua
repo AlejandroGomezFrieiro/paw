@@ -141,7 +141,8 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     local t = paw.add_part({ name = "surge" })
     t:add_device(kind)
     t:add_clip({ start = 1, length = 3, notes = { { pitch = "A3", start = 0, length = 0.25 } } })
-    local pedal = t:add_clip({ start = 0, length = 1, controls = { { start = 0, type = "cc", number = 64, value = 1 } } })
+    local pedal =
+      t:add_clip({ start = 0, length = 1, controls = { { start = 0, type = "cc", number = 64, value = 1 } } })
     pedal.muted = true
     local released = channel_peaks(render({ tail = 0, bits = 16 }), 1.5, 2)
     pedal.muted = false
