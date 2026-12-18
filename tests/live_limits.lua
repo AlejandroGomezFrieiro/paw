@@ -133,6 +133,36 @@ test("a file that the user writes in a format gets more time than a callback", f
   eq(paw.ui.message.text, "wrote " .. path, "and said so")
 end, { live = "it spins in Lua to pass a limit of time" })
 
+test("a writer of a file that loops is stopped after paw.opt.format_limit", function()
+  start()
+  local limit, file_limit = paw.opt.lua_limit, paw.opt.format_limit
+  paw.opt.lua_limit, paw.opt.format_limit = 100, 300
+  T.after(function()
+    paw.opt.lua_limit, paw.opt.format_limit = limit, file_limit
+    paw.formats.unregister("zz_loop")
+  end)
+  local path = T.scratch .. "/song.zzloop"
+  local spins = 0
+  paw.formats.register({
+    name = "zz_loop",
+    extensions = { "zzloop" },
+    export = function()
+      while true do
+        busy(10)
+        spins = spins + 1
+      end
+    end,
+  })
+  paw.defer(function() paw.commands.run("export", { path }) end)
+  T.settle()
+  local said = paw.ui.message
+  eq(said.level, "error", "the save failed: " .. said.text)
+  eq(said.text:sub(1, #("could not write " .. path)), "could not write " .. path, "and the message names the file")
+  eq(said.text:find("stopped", 1, true) ~= nil, true, "and says that paw stopped it: " .. said.text)
+  eq(api.fs_exists(path), false, "no file is written")
+  eq(spins >= 25, true, "it ran past lua_limit, to format_limit: " .. spins .. " spins of 10 ms")
+end, { live = "it spins in Lua to pass a limit of time" })
+
 --- The `slow:` warnings written since message `from` that match `part`
 --- (on a loaded machine, other callbacks can be slow too).
 local function slow_since(from, part)

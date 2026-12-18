@@ -29,6 +29,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 
 local messages = require("paw.messages")
+local options = require("paw.options")
 local registry = require("paw.registry")
 
 local record M
@@ -228,11 +229,11 @@ end
 --- The processor time in ms that the reader or the writer of a file gets:
 --- the user asked for the file, and a big song takes more than the limit of
 --- a callback (`paw.opt.lua_limit`). A format that loops is still stopped.
-local FILE_LIMIT_MS = 300000
+local file_limit = options.define("format_limit", 300000, {min = 0})
 
 local function run(f: Format, side: M.Side, path: string, opts: Options): M.Result
   opts.args = opts.args or {}
-  paw.limit.extend(FILE_LIMIT_MS)
+  paw.limit.extend(file_limit:get())
   local ok, result = pcall(f[side], path, opts)
   if not ok then
     paw.notify(
