@@ -109,6 +109,30 @@ local function busy(ms)
   end
 end
 
+test("a file that the user writes in a format gets more time than a callback", function()
+  start()
+  local limit = paw.opt.lua_limit
+  paw.opt.lua_limit = 100
+  T.after(function()
+    paw.opt.lua_limit = limit
+    paw.formats.unregister("zz_slow")
+  end)
+  local path = T.scratch .. "/song.zzslow"
+  paw.formats.register({
+    name = "zz_slow",
+    extensions = { "zzslow" },
+    export = function(to)
+      busy(300)
+      T.write_file(to, "song")
+      return "wrote " .. to
+    end,
+  })
+  paw.defer(function() paw.commands.run("export", { path }) end)
+  T.settle()
+  eq(T.read_file(path), "song", "the writer ran to its end")
+  eq(paw.ui.message.text, "wrote " .. path, "and said so")
+end, { live = "it spins in Lua to pass a limit of time" })
+
 --- The `slow:` warnings written since message `from` that match `part`
 --- (on a loaded machine, other callbacks can be slow too).
 local function slow_since(from, part)
