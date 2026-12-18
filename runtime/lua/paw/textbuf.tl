@@ -1690,9 +1690,6 @@ function M.exec(line: string): boolean
   ) ~= false
 end
 
---- True while `:g` runs a command on its lines: the command's change is
---- a part of the one change of `:g`.
-
 local function edit_lines(fn: function(c: ExLine): string): ExFn
   return function(c: ExLine): boolean
     if not global_marks then
