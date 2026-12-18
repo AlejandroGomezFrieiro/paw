@@ -356,6 +356,19 @@ function panel:describe(): contracts.Description
   out[#out + 1] = string.format(
     "  %s%s, %d parameters", d.format or "", d.bypass and ", bypassed" or "", #(d.param_info or {})
   )
+  local hidden = d.hidden_params
+  if hidden and hidden.midi_controllers > 0 then
+    out[#out + 1] = string.format(
+      "  hidden   %d MIDI controllers: CC from a clip or a lane moves them", hidden.midi_controllers
+    )
+  end
+  if hidden and #hidden.flagged > 0 then
+    out[#out + 1] = "  hidden   by the plugin: " .. table.concat(hidden.flagged, ", ")
+  end
+  local note = panel.empty_note(d)
+  if note then
+    out[#out + 1] = "  " .. note
+  end
   local meta = d.meta
   local preset = meta is {string: string} and meta.preset
   if preset then

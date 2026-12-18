@@ -172,7 +172,11 @@ impl HostLogImpl for HostShared {
 }
 
 impl HostParamsImplShared for HostShared {
-    fn request_flush(&self) {}
+    /// The plugin changed a parameter while it does not process: its next
+    /// block takes the change.
+    fn request_flush(&self) {
+        self.flags.wake();
+    }
 }
 
 impl HostParamsImplMainThread for HostMain<'_> {

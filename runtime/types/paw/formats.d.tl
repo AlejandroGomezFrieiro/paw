@@ -7,6 +7,7 @@ local record M
   record Options
     merge: boolean
     args: {string | integer: Arg}
+    progress: function(share?: number, what?: string)
   end
 
   record Said

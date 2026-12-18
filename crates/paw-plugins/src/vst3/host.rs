@@ -33,7 +33,13 @@ bitflags::bitflags! {
     /// The flags of `IComponentHandler::restartComponent`.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) struct RestartFlags: i32 {
+        const RELOAD_COMPONENT = 1 << 0;
+        const IO_CHANGED = 1 << 1;
         const PARAM_VALUES_CHANGED = 1 << 2;
+        const LATENCY_CHANGED = 1 << 3;
+        /// The flags after which the host deactivates the component and
+        /// activates it again.
+        const ACTIVATE_AGAIN = Self::RELOAD_COMPONENT.bits() | Self::IO_CHANGED.bits() | Self::LATENCY_CHANGED.bits();
     }
 }
 
@@ -45,6 +51,9 @@ pub(super) struct Host {
     /// The flags of each `restartComponent` since the main thread took
     /// them.
     restart: AtomicI32,
+    /// A full queue lost an edit since the main thread took the edits:
+    /// the end of a gesture can be lost with it.
+    lost: AtomicBool,
     /// Tells the main loop that the plugin recorded something. Set once,
     /// on the main thread, as the device goes into the session.
     bell: OnceLock<Bell>,
@@ -75,6 +84,11 @@ impl Host {
         self.restart(RestartFlags::PARAM_VALUES_CHANGED.bits());
     }
 
+    /// Whether a full queue lost an edit since the last take. Main thread.
+    pub(super) fn take_lost(&self) -> bool {
+        self.lost.swap(false, Relaxed)
+    }
+
     /// The restart flags since the last take. Main thread.
     pub(super) fn take_restart(&self) -> RestartFlags {
         RestartFlags::from_bits_retain(self.restart.swap(0, Relaxed))
@@ -91,6 +105,7 @@ impl Host {
         if self.edits.push(told) {
             self.mark();
         } else {
+            self.lost.store(true, Relaxed);
             self.ask_rescan();
         }
     }

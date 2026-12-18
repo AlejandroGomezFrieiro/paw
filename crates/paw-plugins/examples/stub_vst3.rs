@@ -13,6 +13,16 @@
 //! from a new thread: the level in a gesture, the tone with a restart.
 //! `stub_vst3_foreign_calls` counts the host's calls of its controller that
 //! came on another thread than the one that created it.
+//! `stub_vst3_long_gesture` tells of a gesture with many edits in it.
+//! `stub_vst3_restart` sets the latency of the processor and asks for a
+//! restart, and `stub_vst3_activations` counts the activations.
+//!
+//! A second class, `Paw Stub MIDI`, is played by MIDI only, as a JUCE
+//! instrument with no parameters of its own: it has a hidden `Bypass`
+//! and a parameter `MIDI CC <channel>|<controller>` for each of the 16
+//! channels and 130 controllers, which `IMidiMapping` assigns. It puts out
+//! the value of controller 1 on the second channel (`MOD_ON_2`), from
+//! the frame of each point of the parameter's queue.
 
 #![expect(clippy::unwrap_used, reason = "the stub plugin of the tests: a failed unwrap is a failed test")]
 #![expect(clippy::cast_possible_truncation, reason = "a level of 0 to 1 as a sample")]
@@ -38,6 +48,20 @@ const MAIN: BusType = 0;
 const LEVEL: ParamID = 100;
 const TONE: ParamID = 200;
 const CLASS: TUID = [7; 16];
+const MIDI_CLASS: TUID = [8; 16];
+/// The id of the hidden bypass of `Paw Stub MIDI`.
+const BYPASS: ParamID = 1;
+/// The id of the first `MIDI CC` parameter: channel 0, controller 0.
+const FIRST_CC: ParamID = 1000;
+/// MIDI channels, and controllers on each (128, aftertouch and the pitch wheel).
+const CHANNELS: i32 = 16;
+const CONTROLLERS: i32 = 130;
+/// The parameter of controller 1 on the second channel.
+const MOD_ON_2: ParamID = FIRST_CC + CONTROLLERS as ParamID + 1;
+
+fn cc_param(channel: i32, controller: i32) -> ParamID {
+    FIRST_CC + ParamID::try_from(channel * CONTROLLERS + controller).unwrap()
+}
 
 /// The controller's values of `LEVEL` and `TONE`, as `f64` bits.
 static VALUES: [AtomicU64; 2] = [AtomicU64::new(0x3FE0_0000_0000_0000), AtomicU64::new(0x3FE0_0000_0000_0000)];
@@ -46,6 +70,10 @@ static PLAYED: AtomicU64 = AtomicU64::new(0x3FE0_0000_0000_0000);
 static HANDLER: Mutex<Option<ComPtr<IComponentHandler>>> = Mutex::new(None);
 static CREATOR: OnceLock<ThreadId> = OnceLock::new();
 static FOREIGN_CALLS: AtomicU32 = AtomicU32::new(0);
+/// The frames of latency that the processor says it has.
+static LATENCY: AtomicU32 = AtomicU32::new(0);
+/// The times the component was activated.
+static ACTIVATIONS: AtomicU32 = AtomicU32::new(0);
 
 fn slot(id: ParamID) -> Option<&'static AtomicU64> {
     match id {
@@ -106,6 +134,39 @@ pub extern "C" fn stub_vst3_move(level: f64, tone: f64) {
     });
 }
 
+/// Tell the host, from another thread, of a gesture on the level with
+/// `edits` values in it: more than the host's queue holds loses its end.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_long_gesture(edits: u32) {
+    from_another_thread(|handler| {
+        // SAFETY: The handler is the host's, which lives while the plugin does.
+        unsafe {
+            handler.beginEdit(LEVEL);
+            for _ in 0..edits {
+                handler.performEdit(LEVEL, value(LEVEL));
+            }
+            handler.endEdit(LEVEL);
+        }
+    });
+}
+
+/// Set the latency of the processor, and ask the host for a restart with
+/// `flags` from another thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_restart(flags: i32, latency: u32) {
+    LATENCY.store(latency, Relaxed);
+    from_another_thread(|handler| {
+        // SAFETY: The handler is the host's, which lives while the plugin does.
+        unsafe { handler.restartComponent(flags) };
+    });
+}
+
+/// How many times the host activated the component.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_activations() -> u32 {
+    ACTIVATIONS.load(Relaxed)
+}
+
 /// How many calls of the controller came on another thread than the one
 /// that created the plugin.
 #[unsafe(no_mangle)]
@@ -127,10 +188,31 @@ fn put_wide(to: &mut [TChar], text: &str) {
     }
 }
 
-struct Stub;
+/// The plugin. `midi` is the class `Paw Stub MIDI`.
+struct Stub {
+    midi: bool,
+}
 
 impl Class for Stub {
-    type Interfaces = (IComponent, IAudioProcessor, IEditController);
+    type Interfaces = (IComponent, IAudioProcessor, IEditController, IMidiMapping);
+}
+
+impl IMidiMappingTrait for Stub {
+    unsafe fn getMidiControllerAssignment(
+        &self,
+        bus: int32,
+        channel: int16,
+        controller: CtrlNumber,
+        id: *mut ParamID,
+    ) -> tresult {
+        let (channel, controller) = (i32::from(channel), i32::from(controller));
+        if !self.midi || bus != 0 || !(0..CHANNELS).contains(&channel) || !(0..CONTROLLERS).contains(&controller) {
+            return kResultFalse;
+        }
+        // SAFETY: The host gives a `ParamID` to fill.
+        unsafe { *id = cc_param(channel, controller) };
+        kResultOk
+    }
 }
 
 impl IPluginBaseTrait for Stub {
@@ -180,7 +262,10 @@ impl IComponentTrait for Stub {
         kResultOk
     }
 
-    unsafe fn setActive(&self, _state: TBool) -> tresult {
+    unsafe fn setActive(&self, state: TBool) -> tresult {
+        if state != 0 {
+            ACTIVATIONS.fetch_add(1, Relaxed);
+        }
         kResultOk
     }
 
@@ -218,7 +303,7 @@ impl IAudioProcessorTrait for Stub {
     }
 
     unsafe fn getLatencySamples(&self) -> uint32 {
-        0
+        LATENCY.load(Relaxed)
     }
 
     unsafe fn setupProcessing(&self, _setup: *mut ProcessSetup) -> tresult {
@@ -230,6 +315,7 @@ impl IAudioProcessorTrait for Stub {
     }
 
     unsafe fn process(&self, data: *mut ProcessData) -> tresult {
+        let mut points = Vec::new();
         // SAFETY: The host gives live process data, with its parameter changes and output buses, for the call.
         unsafe {
             let data = &*data;
@@ -238,19 +324,27 @@ impl IAudioProcessorTrait for Stub {
                     let Some(queue) = ComRef::from_raw(changes.getParameterData(index)) else {
                         continue;
                     };
-                    let (mut offset, mut value) = (0, 0.0);
-                    let last = queue.getPointCount() - 1;
-                    if queue.getParameterId() == LEVEL && queue.getPoint(last, &raw mut offset, &raw mut value) == kResultOk {
-                        PLAYED.store(value.to_bits(), Relaxed);
+                    if queue.getParameterId() == self.played_param() {
+                        for point in 0..queue.getPointCount() {
+                            let (mut offset, mut value) = (0, 0.0);
+                            if queue.getPoint(point, &raw mut offset, &raw mut value) == kResultOk {
+                                points.push((usize::try_from(offset).unwrap_or(0), value));
+                            }
+                        }
                     }
                 }
             }
             if data.numOutputs > 0 {
                 let out = &*data.outputs;
-                let level = f64::from_bits(PLAYED.load(Relaxed)) as f32;
+                let frames = usize::try_from(data.numSamples).unwrap_or(0);
+                let mut levels = vec![f64::from_bits(PLAYED.load(Relaxed)) as f32; frames];
+                for &(offset, value) in &points {
+                    levels[offset.min(frames)..].fill(value as f32);
+                    PLAYED.store(value.to_bits(), Relaxed);
+                }
                 for channel in 0..usize::try_from(out.numChannels).unwrap_or(0) {
                     let buffer = *out.__field0.channelBuffers32.add(channel);
-                    std::slice::from_raw_parts_mut(buffer, usize::try_from(data.numSamples).unwrap_or(0)).fill(level);
+                    std::slice::from_raw_parts_mut(buffer, frames).copy_from_slice(&levels);
                 }
             }
         }
@@ -277,22 +371,28 @@ impl IEditControllerTrait for Stub {
     }
 
     unsafe fn getParameterCount(&self) -> int32 {
-        2
+        if self.midi { 1 + CHANNELS * CONTROLLERS } else { 2 }
     }
 
     unsafe fn getParameterInfo(&self, index: int32, info: *mut ParameterInfo) -> tresult {
-        let (id, title) = match index {
-            0 => (LEVEL, "Level"),
-            1 => (TONE, "Tone"),
+        use ParameterInfo_::ParameterFlags_::{kCanAutomate, kIsBypass, kIsHidden};
+        let (id, title, flags) = match (self.midi, index) {
+            (false, 0) => (LEVEL, "Level".to_owned(), kCanAutomate),
+            (false, 1) => (TONE, "Tone".to_owned(), kCanAutomate),
+            (true, 0) => (BYPASS, "Bypass".to_owned(), kIsBypass | kIsHidden),
+            (true, 1..) if index <= CHANNELS * CONTROLLERS => {
+                let (channel, controller) = ((index - 1) / CONTROLLERS, (index - 1) % CONTROLLERS);
+                (cc_param(channel, controller), format!("MIDI CC {channel}|{controller}"), 0)
+            }
             _ => return kInvalidArgument,
         };
         // SAFETY: The host gives a `ParameterInfo` to fill.
         let info = unsafe { &mut *info };
         info.id = id;
-        put_wide(&mut info.title, title);
-        put_wide(&mut info.shortTitle, title);
+        put_wide(&mut info.title, &title);
+        put_wide(&mut info.shortTitle, &title);
         info.defaultNormalizedValue = 0.5;
-        info.flags = ParameterInfo_::ParameterFlags_::kCanAutomate as int32;
+        info.flags = flags as int32;
         kResultOk
     }
 
@@ -347,7 +447,17 @@ impl IEditControllerTrait for Stub {
     }
 }
 
+impl Stub {
+    /// The parameter whose value it puts out.
+    fn played_param(&self) -> ParamID {
+        if self.midi { MOD_ON_2 } else { LEVEL }
+    }
+}
+
 struct Factory;
+
+/// The classes of the module: their ids and names.
+const CLASSES: [(TUID, &str); 2] = [(CLASS, "Paw Stub"), (MIDI_CLASS, "Paw Stub MIDI")];
 
 impl Class for Factory {
     type Interfaces = (IPluginFactory, IPluginFactory2);
@@ -362,19 +472,19 @@ impl IPluginFactoryTrait for Factory {
     }
 
     unsafe fn countClasses(&self) -> int32 {
-        1
+        int32::try_from(CLASSES.len()).unwrap()
     }
 
     unsafe fn getClassInfo(&self, index: int32, info: *mut PClassInfo) -> tresult {
-        if index != 0 {
+        let Some(&(cid, name)) = usize::try_from(index).ok().and_then(|i| CLASSES.get(i)) else {
             return kInvalidArgument;
-        }
+        };
         // SAFETY: The host gives a `PClassInfo` to fill.
         let info = unsafe { &mut *info };
-        info.cid = CLASS;
+        info.cid = cid;
         info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances.cast_signed();
         put_chars(&mut info.category, "Audio Module Class");
-        put_chars(&mut info.name, "Paw Stub");
+        put_chars(&mut info.name, name);
         kResultOk
     }
 
@@ -382,11 +492,12 @@ impl IPluginFactoryTrait for Factory {
         // SAFETY: The host gives a class id and an interface id of 16 bytes each, and a place for the object.
         unsafe {
             *obj = ptr::null_mut();
-            if *cid.cast::<TUID>() != CLASS {
+            let cid = *cid.cast::<TUID>();
+            if !CLASSES.iter().any(|&(class, _)| class == cid) {
                 return kInvalidArgument;
             }
             let _ = CREATOR.set(std::thread::current().id());
-            let stub = ComWrapper::new(Stub);
+            let stub = ComWrapper::new(Stub { midi: cid == MIDI_CLASS });
             let iid = (*iid.cast::<TUID>()).map(i8::cast_unsigned);
             if iid == IComponent::IID {
                 *obj = stub.to_com_ptr::<IComponent>().unwrap().into_raw().cast();
@@ -402,14 +513,14 @@ impl IPluginFactoryTrait for Factory {
 
 impl IPluginFactory2Trait for Factory {
     unsafe fn getClassInfo2(&self, index: int32, info: *mut PClassInfo2) -> tresult {
-        if index != 0 {
+        let Some(&(cid, name)) = usize::try_from(index).ok().and_then(|i| CLASSES.get(i)) else {
             return kInvalidArgument;
-        }
+        };
         // SAFETY: The host gives a `PClassInfo2` to fill.
         let info = unsafe { &mut *info };
-        info.cid = CLASS;
+        info.cid = cid;
         put_chars(&mut info.category, "Audio Module Class");
-        put_chars(&mut info.name, "Paw Stub");
+        put_chars(&mut info.name, name);
         put_chars(&mut info.subCategories, "Instrument");
         put_chars(&mut info.vendor, "paw tests");
         put_chars(&mut info.version, "1.0");

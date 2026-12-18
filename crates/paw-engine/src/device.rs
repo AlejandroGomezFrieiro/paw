@@ -402,6 +402,31 @@ pub trait Controller {
     fn ports(&self) -> Ports {
         Ports::default()
     }
+    /// The parameters that the device has and that [`params`](Self::params)
+    /// does not give, by the reason. None when it gives all of them.
+    fn hidden_params(&self) -> Option<&HiddenParams> {
+        None
+    }
+}
+
+/// The parameters of a plugin that the host does not show, by the reason,
+/// so that a device with an empty list of parameters can say why.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenParams {
+    /// Parameters that only stand for a MIDI controller on a channel, as a
+    /// JUCE plugin gives one for each channel and controller. A MIDI
+    /// controller from a clip or a lane moves them.
+    pub midi_controllers: u32,
+    /// The names of the parameters that the plugin marks hidden or read
+    /// only.
+    pub flagged: Vec<String>,
+}
+
+impl HiddenParams {
+    /// Whether no parameter is hidden.
+    pub fn is_empty(&self) -> bool {
+        self.midi_controllers == 0 && self.flagged.is_empty()
+    }
 }
 
 /// A new device, with its controller if it has one.

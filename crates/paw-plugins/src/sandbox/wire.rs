@@ -8,7 +8,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use anyhow::Result;
-use paw_engine::device::ParamInfo;
+use paw_engine::device::{HiddenParams, ParamInfo};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use super::*;
@@ -251,6 +251,9 @@ pub(super) struct Hello {
     pub(super) follows_state: bool,
     pub(super) sidechain: bool,
     pub(super) outputs: Vec<String>,
+    /// The parameters that `params` does not give, by the reason.
+    #[serde(skip_serializing_if = "HiddenParams::is_empty")]
+    pub(super) hidden: HiddenParams,
 }
 
 impl Hello {
@@ -428,6 +431,7 @@ mod tests {
             follows_state: false,
             sidechain: true,
             outputs: vec!["Aux".into()],
+            hidden: HiddenParams::default(),
         };
         let today = concat!(
             r#"{"follows_state":false,"has_editor":true,"outputs":["Aux"],"params":["#,

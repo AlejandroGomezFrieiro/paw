@@ -461,6 +461,21 @@ end)
 
 -- Commands --------------------------------------------------------------------------
 
+test("interop: the writers of both formats tell their progress for each part", function()
+  load()
+  local dir = project_dir("song.rpp")
+  paw.project.new()
+  paw.commands.exec("e " .. dir .. "/song.rpp")
+  local want = { { 0, "part 1 of 4" }, { 0.25, "part 2 of 4" }, { 0.5, "part 3 of 4" }, { 0.75, "part 4 of 4" } }
+  for _, ext in ipairs({ "rpp", "dawproject" }) do
+    local told = {}
+    require("interop." .. ext).export(dir .. "/told." .. ext, {
+      progress = function(share, what) told[#told + 1] = { share, what } end,
+    })
+    eq(told, want, ext)
+  end
+end)
+
 test(
   "interop: :import, :e, :export and :w take REAPER and DAWproject files, their ending choosing the format",
   function()

@@ -16,7 +16,7 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{ComPtr, ComWrapper};
 
-use super::events::{Discard, EventList, ParamChanges, context};
+use super::events::{ControlMove, Discard, EventList, MidiMap, ParamChanges, context};
 use super::shared::Shared;
 use super::{AUDIO, AUX, INPUT, OFFLINE, OK, OUTPUT, REALTIME, SAMPLE_32, wide};
 use crate::{HeldNotes, Mix, write_output};
@@ -132,12 +132,10 @@ pub(super) struct Vst3Device {
     pub(super) discard: ComWrapper<Discard>,
     /// Parameter changes waiting for the next block: index and value.
     pub(super) pending: Vec<(u32, f32)>,
-    /// The parameter each MIDI controller moves, by controller number, with
-    /// aftertouch at 128 and the pitch wheel at 129;
-    /// [`NO_PARAM`](super::events::NO_PARAM) for none.
-    pub(super) midi_map: Box<[ParamID; 130]>,
-    /// Controller moves of this block, as parameter and value.
-    pub(super) controls: Vec<(ParamID, f64)>,
+    /// The parameter each MIDI controller moves, by channel and controller.
+    pub(super) midi_map: Box<MidiMap>,
+    /// Controller moves of this block.
+    pub(super) controls: Vec<ControlMove>,
     pub(super) held: HeldNotes,
     pub(super) sample_rate: f64,
     pub(super) samples: i64,

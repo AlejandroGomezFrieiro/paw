@@ -134,6 +134,10 @@ pub(crate) struct Screen {
     /// last showed alone: a move of the cursor alone draws it again in the
     /// kernel, with no call into Lua (`super::mixer::move_frame`).
     pub mixer_move: RefCell<Option<super::mixer::MixerMove>>,
+    /// When a line of progress was shown last (`paw.api.progress`), or
+    /// none since the last frame of the loop: the first line of progress
+    /// after a frame shows at once.
+    pub progress_shown: Cell<Option<crate::clock::ScheduleTime>>,
 }
 
 impl Default for Screen {
@@ -171,6 +175,7 @@ impl Default for Screen {
             driven: Cell::new(false),
             whole_frames: Cell::new(0),
             mixer_move: RefCell::new(None),
+            progress_shown: Cell::new(None),
         }
     }
 }

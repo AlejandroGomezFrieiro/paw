@@ -32,6 +32,10 @@ const LONGEST_POKE_MS: f64 = 60_000.0;
 /// The most frames that one call of `ui_ticks` draws.
 const MOST_TICKS: u32 = 100_000;
 
+/// The shortest time between two lines of progress that go to the
+/// terminals (`paw.api.progress`): five a second at most.
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
+
 impl Shared {
     /// What the ticker reads of the kernel now.
     pub(crate) fn moves(&self) -> Moves {
@@ -229,6 +233,23 @@ pub(crate) fn poke(sh: &Shared, ms: Option<f64>) {
     sh.screen.ticker.borrow_mut().poke(time, moves, sh.clock.now());
 }
 
+/// Show `progress` on the terminals at once, inside a callback, at most
+/// once in [`PROGRESS_EVERY`]. Each such frame counts as a frame of the
+/// live parts, and the next frame of the loop is whole.
+fn show_progress(shared: &Shared, progress: &bars::Progress) {
+    let now = shared.clock.now();
+    if shared.screen.progress_shown.get().is_some_and(|shown| now - shown < PROGRESS_EVERY) {
+        return;
+    }
+    let Ok(mut desk) = shared.desk.try_borrow_mut() else { return };
+    shared.screen.progress_shown.set(Some(now));
+    let shown = desk.show_progress(progress, &shared.screen.highlights.borrow(), |line| shared.log(tracing::Level::WARN, line));
+    let mut frames = shared.screen.frames.get();
+    frames[1] += shown;
+    shared.screen.frames.set(frames);
+    shared.screen.dirty.set(true);
+}
+
 /// Draw the live parts that the kernel draws (the status row, the command
 /// row, the playhead and the meters of a window that it painted) again
 /// over the frame drawn last, with no call into Lua: the other live parts
@@ -385,6 +406,16 @@ functions! {
     /// only when this is false.
     fn ui_live_lua(_, sh, ask: bool) -> () {
         sh.screen.bars.live_lua.set(ask);
+        Ok(())
+    }
+    /// Show `text` on the status row at once, while a callback that takes
+    /// long runs, such as the writer of a file. `share` is how much of the
+    /// work is done, from 0 to 1, shown as a percent, or nil when it is
+    /// not known. paw draws no other frame until the callback returns, and
+    /// then the line goes away. Called often, it shows the line five times
+    /// a second at most.
+    fn progress(_, sh, text: String, share: Option<f64>) -> () {
+        show_progress(&sh, &bars::Progress { text, share });
         Ok(())
     }
     /// Keep the frames of what moves going for `ms` milliseconds (1500 when

@@ -217,6 +217,32 @@ pub(crate) fn paint_status(grid: &mut Grid, highlights: &Highlights, area: Rect,
     }
 }
 
+/// A line of progress of a long callback, such as the write of a file
+/// (`paw.api.progress`): what runs, and the share of it that is done, from
+/// 0 to 1, when it is known.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Progress {
+    pub text: String,
+    pub share: Option<f64>,
+}
+
+impl Progress {
+    /// The row that shows it: the text at the left, the share as a percent
+    /// at the right.
+    fn line(&self) -> Line {
+        let percent = self.share.filter(|share| share.is_finite()).map(|share| format!("{:.0}%", share.clamp(0.0, 1.0) * 100.0));
+        Line {
+            left: vec![(format!(" {}", self.text), "StatusLine".to_owned())],
+            right: percent.into_iter().map(|percent| (percent, "StatusLine".to_owned())).collect(),
+        }
+    }
+}
+
+/// Draw `progress` along `area` in place of the status row.
+pub(crate) fn paint_progress(grid: &mut Grid, highlights: &Highlights, area: Rect, progress: &Progress) {
+    paint_status(grid, highlights, area, &progress.line());
+}
+
 /// Draw the tab line `tabs` along `area`, with `right`, its sections
 /// fitted with the values of now.
 pub(crate) fn paint_tabs(grid: &mut Grid, highlights: &Highlights, area: Rect, tabs: &TabRow, right: Option<&Line>) {

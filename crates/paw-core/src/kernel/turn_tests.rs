@@ -345,6 +345,37 @@ fn a_frame_of_the_live_parts_draws_the_rows_of_each_terminal_from_its_own_seat()
     );
 }
 
+#[test]
+fn a_line_of_progress_in_a_callback_shows_at_once_until_the_next_frame() {
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::default();
+    let mut kernel = Kernel::new(scratch_opts(&home)).unwrap();
+    let lua = Lua::new();
+    api::install(&lua, &kernel.shared).unwrap();
+    lua.load(SEAT_ROWS).exec().unwrap();
+    kernel.lua = lua;
+    kernel.attach(Box::new(LastRow(0, log.clone())), 80, 24);
+    kernel
+        .lua
+        .load(
+            r#"
+            paw.api.ui_poke(1000)
+            paw.api.ui_ticks(1)
+            paw.api.progress("writing song.rpp…")
+            paw.api.progress("writing song.rpp… part 2 of 2")
+            paw.api.ui_ticks(1)
+            paw.api.progress("writing song.rpp… again")
+            "#,
+        )
+        .exec()
+        .unwrap();
+    assert_eq!(
+        log.take(),
+        ["0: k seat0", "0: writing song.rpp…", "0: k seat0", "0: writing song.rpp… again"],
+        "a line shows at once on the bottom row, a second at the same time waits, the next frame of the loop is whole, and after it a line shows at once again"
+    );
+}
+
 /// The hooks of a runtime whose whole frame is the command row, with the
 /// keys that wait: each seat enters as in the runtime, so the kernel draws
 /// the row from the keys of the seat that it draws.

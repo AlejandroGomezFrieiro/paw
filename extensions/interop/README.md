@@ -81,7 +81,7 @@ extension or from your `init.lua`:
 | `project` | true when a file holds a whole project: then `:w song.rpp` writes one too |
 | `detect(path)` | optional: true when the file is of this format, whatever its ending |
 | `import(path, opts)` | optional: reads the file. `opts.merge` is true for `:import` (add to the project) and false for `:open` and `:e` (in place of the project). `opts.args` holds the `key=value` words after the path |
-| `export(path, opts)` | optional: writes the project to the file. `opts.args` as above |
+| `export(path, opts)` | optional: writes the project to the file. `opts.args` as above. `opts.progress(share, what)` shows on the status row how far the work is, from 0 to 1, with `what` after the name of the file, for example `part 3 of 12`. `import` gets it too |
 
 `import` and `export` return what to say, as text or as `{ said, lost }`,
 where `lost` is the lines of what did not carry over, and paw shows them on a

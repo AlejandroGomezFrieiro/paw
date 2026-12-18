@@ -61,6 +61,12 @@ paw.formats.register({
   carry over, return `{ said = "...", lost = { "a line", ... } }`.
 - An error that they raise shows as a message, and the project stays as
   it was.
+- paw draws nothing while they run. To show how far a long read or write
+  is, call `opts.progress(share, what)`, where `share` goes from 0 to 1
+  and `what` is an optional text such as `"part 3 of 12"`. The status row
+  then shows `writing copy.notes… part 3 of 12` and the share as a
+  percent. If the format doesn't call it and runs past
+  `paw.opt.lua_limit`, the status row shows `writing copy.notes…`.
 
 A format can leave out `import` or `export`, so that it only writes or
 only reads. Add `project = true` when a file holds a whole project, so
