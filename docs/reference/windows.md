@@ -85,6 +85,12 @@ A name that is not a clip or a part shows a message, and the window shows the vi
 | `Ctrl-^`, `:b #` | Shows again what this window showed before (for example, from `paw://parts` back to the arrange view). |
 | `:close`, `Ctrl-w c` | Closes the window. |
 | `:q`, `Ctrl-w q` | Closes the window. In the last window, quits (and asks about unsaved changes). |
+| `:q!`, `ZQ` | Closes the window without a check for unsaved work. In the last window, quits and discards the work that is not saved. |
+| `:wq`, `:x`, `ZZ` | Saves the project, then closes the window as `:q` does. In the last window, quits. A project with no file asks for a name first, and the window closes after the save. |
+| `:wa`, `:wall` | Saves the project and leaves the windows as they are. |
+| `:qa`, `:qall` | Quits paw, and asks about unsaved changes. |
+| `:qa!`, `:qall!` | Quits paw and discards the work that is not saved. |
+| `:wqa`, `:wqall`, `:xa`, `:xall` | Saves the project, then quits paw. |
 | `:only`, `Ctrl-w o` | Closes every other window. |
 | `Ctrl-w h` `Ctrl-w j` `Ctrl-w k` `Ctrl-w l` | Go to the window to the left, below, above, to the right. A count goes further. |
 | `Ctrl-w w` `Ctrl-w W`, `Tab` | Go to the next and the previous window. |

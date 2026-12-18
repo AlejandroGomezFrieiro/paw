@@ -76,7 +76,8 @@ Some prompts ask for a number, for example `grv`, `grp`, `grt`, and `c` on a par
 Work is unsaved when the project has changes, and also when a project with no file is not empty, for example a project opened from a MIDI file or a REAPER project. The commands `:open`, `:edit`, `:new`, `:recent`, `:recover`, `:tutor` and `:q` do not replace a project with unsaved work. They show a message and stop.
 
 - `:w` saves the work first.
-- The same command with `!` discards the work: `:open! song`, `:new!`, `:q!`.
+- The same command with `!` discards the work: `:open! song`, `:new!`, `:q!`, `:qa!`.
+- `:wq`, `:x`, `ZZ`, `:wqa` and `:xa` save the project and then leave, as [Windows](windows.md#keys-and-commands) tells. A save that fails does not leave.
 - `:e!` alone opens the project again as you saved it last, the same as in Vim.
 
 The graphical window asks in a dialog box.

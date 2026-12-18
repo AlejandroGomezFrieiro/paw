@@ -159,7 +159,7 @@ function C.setup()
         command_registry.run("quit!")
       end
     end,
-    {desc = "Close the window; in the last one, quit without saving"}
+    {desc = "Close the window; in the last one, quit without saving", key = "ZQ", hint = "Quit without saving"}
   )
   -- `:e roll` shows a buffer here; `:e song` opens a project.
   command(
