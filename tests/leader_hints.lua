@@ -262,8 +262,6 @@ test("a named group shows its name in the hints, and an unnamed one how many key
   paw.opt.hint_delay = 0
   paw.keymap.set("<leader>yq1", "noop", { desc = "one" })
   paw.keymap.set("<leader>yq2", "noop", { desc = "two" })
-  -- The name of a group is no function of a test file: the runner does not
-  -- take it away, and the key rule's check of named groups would find it.
   T.after(function()
     paw.keymap.del("<leader>yq1")
     paw.keymap.del("<leader>yq2")

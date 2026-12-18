@@ -170,15 +170,19 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             Ok(())
         }
         /// Put back each kind of state that differs from the mark of
-        /// `test_state_mark`. Gives the plugin folders that it took away.
-        /// @return {string}
+        /// `test_state_mark`. Gives the plugin folders that it took away,
+        /// and the kinds that did not come back in words, or nil.
+        /// @return {string}, string
         fn test_state_restore(_, sh, () => ()) {
+            let _outside = crate::watchdog::outside();
             let mark = sh.test_mark.borrow();
-            let removed = match mark.as_ref() {
-                Some(mark) => sh.session.borrow_mut().test_state_restore(mark),
-                None => Err(anyhow::anyhow!("no mark: call test_state_mark first")),
+            let Some(mark) = mark.as_ref() else {
+                return Err(mlua::Error::runtime("no mark: call test_state_mark first"));
             };
-            removed.map(|folders| folders.iter().map(|f| f.to_string_lossy().into_owned()).collect::<Vec<_>>()).lua()
+            let done = sh.session.borrow_mut().test_state_restore(mark);
+            let removed: Vec<String> = done.removed.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+            let errors = (!done.errors.is_empty()).then(|| done.errors.join("; "));
+            Ok((removed, errors))
         }
         /// Only these parts heard for now, as a solo would, or all with nil.
         /// @return nil

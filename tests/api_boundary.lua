@@ -33,6 +33,8 @@ local NOT_CALLED = {
   midi_select = "selects the MIDI ports of the machine that paw hears",
   proc_spawn = "starts a program of the machine",
   which = "looks for a program in the PATH of the machine",
+  test_state_mark = "it replaces the mark of the suite",
+  test_state_restore = "it puts back the state to the mark of the suite",
 }
 
 -- What a call with a good value changes outside the project, and how the

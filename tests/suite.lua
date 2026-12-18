@@ -1496,9 +1496,12 @@ end
 -- made, the extensions (those loaded since are unloaded), and the state of
 -- the kernel.
 local function reset(base, now)
-  local ok, removed = pcall(api.test_state_restore)
+  local ok, removed, failed = pcall(api.test_state_restore)
   for _, dir in ipairs(ok and removed or {}) do
     paw.plugins.remove_dir(dir)
+  end
+  if not ok or failed then
+    io.stderr:write("the runner could not put back the kernel: ", tostring(failed or removed), "\n")
   end
   for _, state in ipairs(runtime_state) do
     if base.kernel[state.kind].label ~= state.read() then pcall(state.put, base.kernel[state.kind].value) end

@@ -446,7 +446,6 @@ T.test("the playhead over a take lane keeps the letters of the take's name", fun
   paw.takes.show_lanes(t.id, true)
   api.undo_checkpoint()
   paw.cursor.set_part(t)
-  -- Two columns in: on the "i" of each take's name.
   for _, beat in ipairs({ 2 / 16, 3 / 16, 7 / 16 }) do
     paw.transport.seek(beat)
     paw.flush()
@@ -473,7 +472,6 @@ T.test("a short clip with takes keeps room for its name, says which take plays, 
     end
     return ""
   end
-  -- A bar at the default zoom has room for four letters and the take.
   eq(line():find("▏tak…‹1›", 1, true) ~= nil, true, "the name and the mark of a one-bar clip: " .. line())
   T.keys("]t")
   eq(line():find("▏tak…‹2›", 1, true) ~= nil, true, "]t shows on the clip: " .. line())

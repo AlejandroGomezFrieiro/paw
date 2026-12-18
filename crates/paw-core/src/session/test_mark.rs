@@ -24,6 +24,24 @@ pub(crate) struct TestMark {
     plugin_kinds: BTreeSet<String>,
 }
 
+/// What [`Session::test_state_restore`] did.
+#[derive(Default)]
+pub(crate) struct Restored {
+    /// The plugin folders that it took away, for the record of Lua
+    /// (`paw.plugins.dirs`).
+    pub(crate) removed: Vec<PathBuf>,
+    /// The kinds that did not come back, in words.
+    pub(crate) errors: Vec<String>,
+}
+
+impl Restored {
+    fn failed<T>(&mut self, result: Result<T>) {
+        if let Err(e) = result {
+            self.errors.push(format!("{e:#}"));
+        }
+    }
+}
+
 impl Session {
     /// The state of each kind in words: two readings are the same state
     /// when their words are the same.
@@ -63,41 +81,34 @@ impl Session {
     }
 
     /// Put back each kind of state whose words differ from those of
-    /// `mark`. Gives the plugin folders that it took away, for the record
-    /// of Lua (`paw.plugins.dirs`).
-    ///
-    /// # Errors
-    ///
-    /// The engine does not start again, or a port does not close.
-    pub(crate) fn test_state_restore(&mut self, mark: &TestMark) -> Result<Vec<PathBuf>> {
+    /// `mark`. Each kind comes back even when an earlier kind fails, and
+    /// the engine starts again last.
+    pub(crate) fn test_state_restore(&mut self, mark: &TestMark) -> Restored {
         let now = self.test_state();
         let differs = |kind: &str| now.get(kind) != mark.labels.get(kind);
-        if differs("engine") {
+        let mut out = Restored::default();
+        if differs("midi") || differs("engine") {
             self.set_test_ports(mark.test_ports.clone());
-            self.set_midi_without_audio(mark.without_audio);
-            self.engine_restart(&mark.engine)?;
         }
         if differs("midi") {
-            self.set_test_ports(mark.test_ports.clone());
             for name in self.midi.own_ports() {
                 if !mark.own_ports.contains(&name) {
-                    self.midi_close_port(&name)?;
+                    out.failed(self.midi_close_port(&name));
                 }
             }
         }
         if differs("held") {
             for part in self.held() {
                 if !mark.held.contains(&part) {
-                    self.hold(part, None)?;
+                    out.failed(self.hold(part, None));
                 }
             }
         }
-        let mut removed = Vec::new();
         if differs("plugins") {
             for folder in self.plugin_folders() {
                 if !mark.plugin_folders.contains(&folder) {
                     self.host.registry.remove_dir(&folder, &[]);
-                    removed.push(folder);
+                    out.removed.push(folder);
                 }
             }
             let added: Vec<String> = self.plugin_kinds().difference(&mark.plugin_kinds).cloned().collect();
@@ -105,7 +116,11 @@ impl Session {
                 self.host.registry.unregister(kind);
             }
         }
-        Ok(removed)
+        if differs("engine") {
+            self.set_midi_without_audio(mark.without_audio);
+            out.failed(self.engine_restart(&mark.engine));
+        }
+        out
     }
 
     /// The folders where paw looks for plugins, of each format.
@@ -118,5 +133,66 @@ impl Session {
     fn plugin_kinds(&self) -> BTreeSet<String> {
         let plugin = |format| matches!(format, DeviceFormat::Clap | DeviceFormat::Lv2 | DeviceFormat::Vst3);
         self.host.registry.iter().map(|f| f.info()).filter(|i| plugin(i.format)).map(|i| i.kind.clone()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use paw_engine::Registry;
+    use paw_engine::backend::BackendChoice;
+    use paw_engine::device::{DeviceFactory, DeviceInfo, Instance};
+
+    use super::*;
+    use crate::document::PartOpts;
+
+    /// A kind of plugin device that the registry lists and that makes no device.
+    struct Plugin(DeviceInfo);
+
+    impl DeviceFactory for Plugin {
+        fn info(&self) -> &DeviceInfo {
+            &self.0
+        }
+        fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
+            anyhow::bail!("a plugin of the test makes no device")
+        }
+    }
+
+    /// A session on the null backend that looks for plugins in the folders of `dirs`.
+    fn session(dirs: &Rc<RefCell<Vec<PathBuf>>>) -> Session {
+        let mut registry = Registry::with_builtins();
+        let read = Rc::clone(dirs);
+        registry.set_plugin_dirs(Rc::new(move || vec![("clap".into(), read.borrow().clone())]));
+        let removed = Rc::clone(dirs);
+        registry.set_remove_dir(Rc::new(move |dir| removed.borrow_mut().retain(|d| d != dir)));
+        Session::for_test(BackendChoice::Null, registry)
+    }
+
+    #[test]
+    fn each_kind_that_a_test_changed_comes_back_to_the_mark_in_one_restore() {
+        let dirs = Rc::default();
+        let mut session = session(&dirs);
+        let part = session.doc.part_add(PartOpts::default()).unwrap();
+        let before = session.test_state();
+        let mark = session.test_state_mark();
+
+        session.set_test_ports(vec!["zz keys".into()]);
+        session.hold(part, Some("held.wav".into())).unwrap();
+        dirs.borrow_mut().push("/plugins of the test".into());
+        let info = DeviceInfo { kind: "clap:zz".into(), format: DeviceFormat::Clap, ..Default::default() };
+        session.host.registry.register(Rc::new(Plugin(info)));
+        let other = BackendOptions { sample_rate: Some(44100), ..session.engine.backend.clone() };
+        session.engine_restart(&other).unwrap();
+        let changed = session.test_state();
+        for kind in ["engine", "midi", "held", "plugins"] {
+            assert_ne!(changed[kind], before[kind], "the test changed the {kind}");
+        }
+
+        let done = session.test_state_restore(&mark);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!(done.removed, [PathBuf::from("/plugins of the test")], "the folder for the record of Lua");
+        assert_eq!(session.test_state(), before);
     }
 }

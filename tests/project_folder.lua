@@ -1057,23 +1057,25 @@ test("a project whose lane has no take, or plays a take it does not have, is ref
   end
 end)
 
-test(":w with a folder of other files says to name a project folder in it instead of taking it over", function()
-  T.start({ engine = true })
-  local folder = T.scratch .. "/a-folder"
-  os.execute("mkdir -p '" .. folder .. "' && touch '" .. folder .. "/notes.txt'")
-  T.keys(":w " .. folder .. "<CR>")
-  eq(
-    paw.ui.message.text,
-    folder .. " has files and is not a project: `:w " .. folder .. "/song` makes a project folder in it",
-    "the message"
-  )
-  eq(paw.ui.message.level, "warn", "a warning, not an error with a trace")
-  -- An empty folder becomes the project's folder.
-  local empty = T.scratch .. "/an-empty-folder"
-  os.execute("mkdir -p '" .. empty .. "'")
-  T.keys(":w " .. empty .. "<CR>")
-  eq(paw.ui.message.text, "saved " .. empty .. "/project.toml", "saved into it")
-end)
+test(
+  ":w with a folder of other files says to name a project folder in it, and an empty folder becomes the project",
+  function()
+    T.start({ engine = true })
+    local folder = T.scratch .. "/a-folder"
+    os.execute("mkdir -p '" .. folder .. "' && touch '" .. folder .. "/notes.txt'")
+    T.keys(":w " .. folder .. "<CR>")
+    eq(
+      paw.ui.message.text,
+      folder .. " has files and is not a project: `:w " .. folder .. "/song` makes a project folder in it",
+      "the message"
+    )
+    eq(paw.ui.message.level, "warn", "a warning, not an error with a trace")
+    local empty = T.scratch .. "/an-empty-folder"
+    os.execute("mkdir -p '" .. empty .. "'")
+    T.keys(":w " .. empty .. "<CR>")
+    eq(paw.ui.message.text, "saved " .. empty .. "/project.toml", "saved into it")
+  end
+)
 
 test("opening a project puts the cursor back at its start", function()
   T.start({ reset = T.restore_layout })

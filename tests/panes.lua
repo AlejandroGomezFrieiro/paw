@@ -312,7 +312,6 @@ test(
       end
       return out
     end
-    -- The panels' places stacked under the arrange view, the whole width.
     paw.layout.restore({
       {
         layout = {

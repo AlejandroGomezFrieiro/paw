@@ -330,7 +330,6 @@ test("dd on a part names it in the removal of its devices, and the clips above d
   api.undo_checkpoint()
   paw.cursor.set_part(lead)
   paw.ui.focus("arrange")
-  -- The rows under the clip's name: its small piano roll.
   local function roll()
     local lines = api.ui_snapshot(160, 48)
     for i, line in ipairs(lines) do
@@ -348,7 +347,6 @@ test("dd on a part names it in the removal of its devices, and the clips above d
   paw.keymap.feed("u")
   paw.flush()
   eq(roll(), before, "the part back: the roll as it was")
-  -- The clip's notes change: its small roll draws them, not what was kept.
   api.clip_set_notes(tune.id, { { pitch = 60, start = 2, length = 1 } })
   paw.flush()
   eq(roll() ~= before, true, "the moved note is drawn where it is now")

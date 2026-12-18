@@ -120,7 +120,7 @@ local function focus_is_drawn(after)
   )
 end
 
-test("focus only ever goes to a view that is drawn", function()
+test("focus only ever goes to a view that is drawn, by commands and by the Lua calls", function()
   T.fresh()
   paw.add_part({ name = "Lead" })
   for _, line in ipairs({
@@ -159,7 +159,6 @@ test("focus only ever goes to a view that is drawn", function()
     paw.commands.exec(line)
     focus_is_drawn(line)
   end
-  -- The same through the Lua calls: hiding the only window leaves one.
   paw.commands.exec("view.only")
   for _, name in ipairs({ "arrange", "mixer", "arrange" }) do
     paw.ui.hide(name)
