@@ -34,6 +34,15 @@ local function names()
   return table.concat(out, " ")
 end
 
+--- The first word of each line of the buffer.
+local function names_in_buffer()
+  local out = {}
+  for i, l in ipairs(T.buffer_lines()) do
+    out[i] = l:match("^%S+")
+  end
+  return table.concat(out, " ")
+end
+
 local function band()
   local drums = paw.add_part({ name = "Drums", volume = -3 })
   drums:add_device("synth")
@@ -316,7 +325,7 @@ test("visual block and :s edit several lines at once", function()
   start()
   band()
   keys(":e paw://parts<CR>")
-  keys(":%s/vol %-?%d+%.%d/vol -9.0/<CR>")
+  keys(":%s/vol -\\?\\d\\+\\.\\d/vol -9.0/<CR>")
   eq(
     line(1):find("vol -9.0", 1, true) ~= nil and line(3):find("vol -9.0", 1, true) ~= nil,
     true,
@@ -341,6 +350,34 @@ test("visual block and :s edit several lines at once", function()
     plan:find("Drums: mute on", 1, true) ~= nil and plan:find("Pad: mute on", 1, true) ~= nil,
     true,
     "the plan mutes all: " .. plan
+  )
+end)
+
+test(":s and :g in a text buffer read Vim's patterns, and :g runs a command on each line that matches", function()
+  start()
+  band()
+  paw.add_part({ name = "Pad Lift" })
+  keys(":e paw://parts<CR>")
+  local before = table.concat(T.buffer_lines(), "\n")
+  keys(":%s/0 ---/0 ---/<CR>")
+  eq(table.concat(T.buffer_lines(), "\n"), before, "- is itself, so a replacement by the same text changes nothing")
+  keys(":%s/Pad\\|Bass/X/<CR>")
+  eq(T.message():find("no `\\|`", 1, true) ~= nil, true, "what Lua cannot match is refused: " .. T.message())
+  keys(":g/Pad Lift/<CR>")
+  eq(
+    #paw.qf.current().entries .. " " .. line(L.current().state.row):match("^%S+ %S+"),
+    "1 Pad Lift",
+    ":g/pattern/ lists the lines, and the cursor goes to the first"
+  )
+  keys(":g/^Pad/d<CR>")
+  eq(names_in_buffer(), "Drums Bass", ":g/pattern/d deletes each line that matches")
+  keys("u")
+  eq(names_in_buffer(), "Drums Bass Pad Pad", "one u puts back all of them")
+  keys(":v/Pad/s/$/ solo/<CR>")
+  eq(
+    line(1):match("solo$") ~= nil and line(2):match("solo$") ~= nil and line(3):match("solo$") == nil,
+    true,
+    ":v takes the lines that do not match"
   )
 end)
 

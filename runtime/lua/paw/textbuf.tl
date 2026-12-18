@@ -1345,7 +1345,7 @@ end
 --
 -- What `:` takes in a text buffer, before the commands do: `:w`, `:w!`,
 -- `:e!`, a line number, and ranges of lines (`%`, `.`, `$`, `'<,'>`,
--- numbers, `+n`) for `:s`, `:sort`, `:d`, `:y`, `:m`, `:normal`.
+-- numbers, `+n`) for `:s`, `:g`, `:v`, `:sort`, `:d`, `:y`, `:m`, `:normal`.
 
 local function address(text: string, t: Text, s: Cursor): integer, string
   local base: integer
@@ -1404,27 +1404,82 @@ local function range(line: string, t: Text, s: Cursor): integer, integer, string
   return a, b, rest, true
 end
 
---- Vim's patterns as Lua's, as far as they go: `\d` `\s` `\w` `\(` `\)`;
---- a Lua pattern's `%` works as it is.
+--- What a `\` before a letter means in a Vim pattern, as Lua's.
 local VIM_CLASSES: {string: string} = {
   d = "%d",
-  s = "%s",
-  w = "[%w_]",
   D = "%D",
+  s = "%s",
   S = "%S",
+  w = "[%w_]",
   W = "[^%w_]",
   a = "%a",
-  ["("] = "(",
-  [")"] = ")",
-  ["."] = "%.",
-  ["*"] = "%*",
-  ["["] = "%[",
-  ["]"] = "%]",
-  ["/"] = "/",
+  A = "%A",
+  l = "%l",
+  u = "%u",
+  x = "%x",
+  t = "\t",
+  ["<"] = "%f[%w_]",
+  [">"] = "%f[^%w_]",
 }
-local function lua_pattern(pat: string): string
-  local out = pat:gsub("\\([dswDSWa%(%)%.%*%[%]/])", VIM_CLASSES)
-  return out
+--- What a `\` before a sign means in a Vim pattern, as Lua's: a repeat or a group.
+local VIM_SIGNS: {string: string} = {["+"] = "+", ["?"] = "?", ["="] = "?", ["("] = "(", [")"] = ")"}
+--- What Vim cannot say in a Lua pattern, with what to write in place of it.
+local VIM_REFUSED: {string: string} = {
+  ["|"] = "`\\|` (one of two): run `:s` once for each",
+  ["{"] = "`\\{n,m}` (a count): write the item again, or `\\{-}` for as few as can be",
+}
+local LUA_MAGIC = "^$()%.[]*+-?"
+
+--- A pattern of Vim (`magic`, as `:s` takes it) as a Lua pattern, or nil
+--- and what it cannot be. `.` `*` `[...]`, `^` at the start, `$` at the
+--- end and `\+ \? \= \( \) \{-} \< \> \d \s \w` keep their sense; every
+--- other sign is itself.
+local function lua_pattern(pat: string): string, string
+  local out: {string} = {}
+  local i, n = 1, #pat
+  local function literal(ch: string)
+    out[#out + 1] = LUA_MAGIC:find(ch, 1, true) and "%" .. ch or ch
+  end
+  while i <= n do
+    local ch = pat:sub(i, i)
+    if ch == "\\" then
+      local nx = pat:sub(i + 1, i + 1)
+      if pat:sub(i + 1, i + 3) == "{-}" then
+        out[#out + 1], i = "-", i + 4
+      elseif VIM_CLASSES[nx] then
+        out[#out + 1], i = VIM_CLASSES[nx], i + 2
+      elseif VIM_SIGNS[nx] then
+        out[#out + 1], i = VIM_SIGNS[nx], i + 2
+      elseif VIM_REFUSED[nx] then
+        return nil, "Lua patterns have no " .. VIM_REFUSED[nx]
+      else
+        literal(nx ~= "" and nx or "\\")
+        i = i + 2
+      end
+    elseif ch == "[" and pat:find("]", i + 2, true) then
+      local close = pat:find("]", i + 2, true)
+      local body = pat:sub(i + 1, close - 1)
+      body = body:gsub("%%", "%%%%"):gsub(
+        "\\([dswDSWa])",
+        function(c: string): string local class = VIM_CLASSES[c]; return class:match("^%[(.*)%]$") or class end
+      )
+      out[#out + 1], i = "[" .. body .. "]", close + 1
+    elseif ch == "." or ch == "*" then
+      out[#out + 1], i = ch, i + 1
+    elseif ch == "^" and i == 1 then
+      out[#out + 1], i = ch, i + 1
+    elseif ch == "$" and i == n then
+      out[#out + 1], i = ch, i + 1
+    else
+      literal(ch)
+      i = i + 1
+    end
+  end
+  local lua = table.concat(out)
+  if not pcall(string.find, "", lua) then
+    return nil, "the pattern does not read: " .. pat
+  end
+  return lua
 end
 
 local function replacement(rep: string): string
@@ -1455,12 +1510,12 @@ local function substitute(t: Text, a: integer, b: integer, args: string): intege
   if pat == "" then
     return nil, nil, "no pattern"
   end
-  pat = lua_pattern(pat)
-  rep = replacement(rep)
-  local ok = pcall(string.find, "", pat)
-  if not ok then
-    return nil, nil, "the pattern does not read: " .. pat
+  local lua, why = lua_pattern(pat)
+  if not lua then
+    return nil, nil, why
   end
+  pat = lua
+  rep = replacement(rep)
   local count, lines = 0, 0
   for r = a, b do
     local text = t:line(r)
@@ -1484,7 +1539,7 @@ local function sort_lines(t: Text, a: integer, b: integer, flags: string)
   local function key(l: Line): string | number
     local text = l.text
     if pat then
-      local _, e = text:find(lua_pattern(pat))
+      local _, e = text:find(lua_pattern(pat) or "")
       text = e and text:sub(e + 1) or text
     end
     if numeric then
@@ -1564,7 +1619,7 @@ function M.exec(line: string): boolean
   if not fn then
     return false
   end
-  local default_all = name == "sort"
+  local default_all = name == "sort" or name == "g" or name == "global" or name == "v" or name == "vglobal"
   if not ranged then
     if default_all then
       a, b = 1, t:count()
@@ -1579,11 +1634,19 @@ function M.exec(line: string): boolean
   ) ~= false
 end
 
+--- True while `:g` runs a command on its lines: the command's change is
+--- a part of the one change of `:g`.
+local in_global = false
+
 local function edit_lines(fn: function(c: ExLine): string): ExFn
   return function(c: ExLine): boolean
-    c.t:begin(c.s.row, c.s.col)
+    if not in_global then
+      c.t:begin(c.s.row, c.s.col)
+    end
     local err = fn(c)
-    c.t:finish()
+    if not in_global then
+      c.t:finish()
+    end
     clamp(c.t, c.s)
     changed(c.buf)
     if err then
@@ -1661,6 +1724,82 @@ ex.normal = function(c: ExLine): boolean
   end
 end
 ex.norm = ex.normal
+
+--- The lines from `a` to `b` that match the Lua pattern `pat`, or with
+--- `invert` that do not.
+local function matching_rows(t: Text, a: integer, b: integer, pat: string, invert: boolean): {integer}
+  local rows: {integer} = {}
+  for r = a, b do
+    if (t:line(r):find(pat) ~= nil) ~= invert then
+      rows[#rows + 1] = r
+    end
+  end
+  return rows
+end
+
+--- Put the lines `rows` of the buffer in the quickfix list, and the cursor on the first.
+local function list_rows(c: ExLine, rows: {integer}, title: string)
+  local entries: {paw.qf.Item} = {}
+  for i, r in ipairs(rows) do
+    entries[i] = {location = {uri = c.buf.name, selector = {line = r, col = 1}}, text = c.t:line(r), source = "g"}
+  end
+  paw.qf.set(entries, {title = title, source = "g"})
+  c.s.row, c.s.col = rows[1], first_nonblank(c.t, rows[1])
+end
+
+--- `:g/pattern/command` in a text buffer, as in Vim: the command runs on
+--- each line that matches, in one change that one `u` takes back. With no
+--- command, the lines go to the quickfix list. `:g!` and `:v` take the lines
+--- that do not match.
+local function global(invert: boolean): ExFn
+  return function(c: ExLine): boolean
+    invert = invert or c.bang
+    local sep = c.args:sub(1, 1)
+    local pattern, command = c.args:sub(2):match("^(.-)" .. sep:gsub("%p", "%%%0") .. "(.*)$")
+    if sep == "" or sep:match("[%w%s]") or not pattern or pattern == "" then
+      paw.notify("usage: g/pattern/command: `:g/Pad/d`, `:g/Pad/s/-6/-9/`; alone, `:g/Pad/` lists the lines", "warn")
+      return
+    end
+    local pat, why = lua_pattern(pattern)
+    if not pat then
+      paw.notify(why, "warn")
+      return
+    end
+    local rows = matching_rows(c.t, c.a, c.b, pat, invert)
+    if #rows == 0 then
+      paw.notify("no line " .. (invert and "without" or "with") .. " /" .. pattern .. "/", "warn")
+      return
+    end
+    local title = (invert and ":v/" or ":g/") .. pattern .. "/"
+    if not command:match("%S") then
+      list_rows(c, rows, title)
+      paw.notify(string.format("%d line%s with /%s/: `]q` goes to the next", #rows, #rows == 1 and "" or "s", pattern))
+      return
+    end
+    c.t:begin(c.s.row, c.s.col)
+    in_global = true
+    local ok, err = pcall(
+      function()
+        for k = #rows, 1, -1 do
+          M.exec(tostring(rows[k]) .. command)
+        end
+      end
+    ) as (boolean, string)
+    in_global = false
+    c.t:finish()
+    clamp(c.t, c.s)
+    changed(c.buf)
+    if not ok then
+      paw.notify(tostring(err), "warn")
+      return
+    end
+    paw.notify(string.format("%s%s on %d line%s", title, command, #rows, #rows == 1 and "" or "s"))
+  end
+end
+ex.g = global(false)
+ex.global = ex.g
+ex.v = global(true)
+ex.vglobal = ex.v
 -- `:w file`, `:e name` and the like are the commands', not the buffer's.
 ex.w = function(c: ExLine): boolean
   if c.args ~= "" or c.ranged then

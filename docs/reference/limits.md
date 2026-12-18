@@ -115,8 +115,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The input, MIDI ports, height and automation of a part are not fields of its line. The side-chain, outputs and parameters of a device are not fields either. The place of a send among the sends of a part is not a field. A copy keeps all of them.
   - An edit of the name of a device does not rename or replace the device.
   - paw puts the lines in columns again only when it reads the buffer again (`:w`, `:e!`).
-  - `:s` takes Lua patterns with `\d` `\s` `\w` `\(` `\)` of Vim, not the full syntax of Vim.
-  - These buffers have no `:g`, and they do not complete part and device names while you type.
+  - `:s`, `:g` and `:v` take Vim's patterns as far as Lua patterns can match them. They have no `\|` and no count `\{n,m}`, and a group cannot repeat. paw says so when a pattern has one of these.
+  - These buffers do not complete part and device names while you type.
   - paw has no buffer of clips, lanes or notes yet.
   - The graphical frontend draws a text buffer as the terminal does, in the monospace font, not with its own widgets.
 - The key rule ([The key rule](key-rule.md)):
