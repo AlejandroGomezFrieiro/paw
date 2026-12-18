@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
+updated_date: '2026-12-18T23:09:00Z'
 labels:
   - agent:builder
   - utau
@@ -33,3 +34,9 @@ Second evaluation, sessions 16 and 18 (six vocal parts, 51 parts). (1) On open a
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+review-2: warn when a lyric's language does not match the phonemizer, not only its script (Spanish read as English).
+<!-- SECTION:NOTES:END -->
