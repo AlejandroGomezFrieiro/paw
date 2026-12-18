@@ -704,6 +704,27 @@ fn a_command_that_the_kernel_runs_for_an_attached_terminal_sends_it_one_frame_wi
     }
 }
 
+/// The kernel takes the first key of a terminal that attaches, with no
+/// call of Lua for the key. The turn of the attach ends in the seat of the
+/// instance, and it gives the kernel the keys of the seat of the terminal
+/// too. The clock is manual, and no call over the terminal's connection
+/// comes before the key.
+#[test]
+fn the_kernel_takes_the_first_key_of_a_terminal_that_attaches() {
+    let instance = start_with("first-key", None, &["--clock", "manual"]);
+    let mut ctl = instance.tcp().unwrap();
+    let mut b = instance.tcp().unwrap();
+    ctl.call("eval", json!(["paw.add_part({ name = 'Drums' }); paw.add_part({ name = 'Bass' })"])).unwrap();
+    b.call("ui.attach", json!([90, 24])).unwrap();
+    screen(&b, &mut Grid::new(1, 1), |t| t.contains("Bass") && t.contains("NORMAL"));
+    let lua_keys = |c: &mut Connection| c.call("eval", json!(["return paw.api.kernel_calls().key"])).unwrap();
+    let before = lua_keys(&mut ctl);
+    type_keys(&mut b, &["j"]);
+    let at = b.call("eval", json!(["return paw.cursor.part().name"])).unwrap();
+    assert_eq!(at, json!("Bass"), "the key moved the cursor of the terminal");
+    assert_eq!(lua_keys(&mut ctl), before, "the kernel took the key");
+}
+
 #[test]
 fn while_the_song_plays_terminals_are_sent_only_what_moves() {
     /// The frames of 60 a second that take the song at 120 beats a minute

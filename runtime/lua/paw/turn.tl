@@ -10,6 +10,7 @@ local events = require("paw.events")
 local kernel_events = require("paw.events.kernel")
 local limit = require("paw.limit")
 local messages = require("paw.messages")
+local seats = require("paw.seats")
 local timers = require("paw.timers")
 
 local record M
@@ -130,13 +131,44 @@ end
 M.on("events", deliver)
 M.on("after turn", function() timers.run_after_turn(M.flush) end)
 
---- Run each step of the end of a turn, in order, each with the time limit.
---- A step that fails does not stop the steps after it.
-function M.close()
+--- The steps that give the kernel the state of one seat. They run in the
+--- seat of the end of the turn, and again in each other seat in which Lua
+--- ran in the turn.
+local SEAT_STEPS: {M.Step: boolean} = {["kernel keys"] = true, ["key reader"] = true}
+
+--- Run the steps of `STEPS` for which `wanted` is true, in order, each
+--- with the time limit. A step that fails does not stop the steps after
+--- it.
+local function run(wanted: function(M.Step): boolean)
   for _, step in ipairs(STEPS) do
     local fn = work[step[1]]
-    if fn then
+    if fn and wanted(step[1]) then
       messages.try(function() limit.named(step[2], fn) end)
+    end
+  end
+end
+
+local function every(): boolean
+  return true
+end
+
+local function of_seat(step: M.Step): boolean
+  return SEAT_STEPS[step]
+end
+
+local function close_seat()
+  run(of_seat)
+end
+
+--- Run each step of the end of a turn. Then run the steps of one seat in
+--- each seat of `others` (the seats in which Lua ran in the turn) that is
+--- open and is not the current seat: the input of an attached terminal
+--- runs in its own seat, and the turn ends in the seat of the instance.
+function M.close(others?: {integer})
+  run(every)
+  for _, seat in ipairs(others or {}) do
+    if seat ~= seats.current and (seat == 0 or seats.has(seat)) then
+      seats.within(seat, close_seat)
     end
   end
 end
