@@ -1336,6 +1336,36 @@ mod tests {
     }
 
     #[test]
+    fn a_number_takes_the_unit_of_its_parameter_or_another_of_the_same_kind() {
+        let unit_error = |typed: &str, wants: &str| Err(ParseError::Unit { typed: typed.into(), wants: wants.into() });
+        let rows: [(&str, &str, Result<f64, ParseError>); 14] = [
+            ("Hz", "440", Ok(440.0)),
+            ("Hz", "440 Hz", Ok(440.0)),
+            ("Hz", "2.5 kHz", Ok(2500.0)),
+            ("Hz", "2.5khz", Ok(2500.0)),
+            ("kHz", "500 Hz", Ok(0.5)),
+            ("s", "250 ms", Ok(0.25)),
+            ("ms", "1.5 s", Ok(1500.0)),
+            ("ms", "20 MS", Ok(20.0)),
+            ("dB", "-6 dB", Ok(-6.0)),
+            ("Hz", "20 ms", unit_error("ms", "a frequency (Hz, kHz)")),
+            ("ms", "2 kHz", unit_error("kHz", "a time (ms, s)")),
+            ("dB", "3 Hz", unit_error("Hz", "a value in dB")),
+            ("", "3 dB", unit_error("dB", "a number with no unit")),
+            ("Hz", "much", Err(ParseError::NotANumber)),
+        ];
+        for (unit, text, want) in rows {
+            let param = ParamInfo::new("P").range(-100000.0, 100000.0).default_value(0.0).unit(unit);
+            assert_eq!(param.parse(text), want, "{text:?} for a parameter in {unit:?}");
+        }
+        assert_eq!(
+            unit_error("ms", "a frequency (Hz, kHz)").unwrap_err().to_string(),
+            "takes a frequency (Hz, kHz): `ms` does not fit it",
+            "the message of a unit that does not fit"
+        );
+    }
+
+    #[test]
     fn values_read_as_text_and_back() {
         let freq = ParamInfo::new("Freq").range(20.0, 20000.0).default_value(1000.0).unit("Hz");
         assert_eq!(freq.format(2500.0), "2.5 kHz");
