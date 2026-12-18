@@ -524,7 +524,8 @@ end)
 
 test("utau: a sync reads again only the vocal clips whose notes or voice changed", function()
   local part, clip = lead_in_roll()
-  local chorus = part:add_clip({ name = "Chorus", start = 8, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  local chorus =
+    part:add_clip({ name = "Chorus", start = 8, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
   local listed = utau.phonemizers
   utau.phonemizers =
     { { id = ENGLISH, name = "EN ARPA", language = "EN" }, { id = JAPANESE, name = "JA VCV", language = "JA" } }
