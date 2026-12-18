@@ -4,7 +4,7 @@ title: Codebase improvement run (untangle-codebase skill)
 status: In Progress
 assignee: []
 created_date: '2026-11-23T06:04:00Z'
-updated_date: '2026-12-16T13:43:00Z'
+updated_date: '2026-12-18T11:10:00Z'
 labels:
   - agent:worker
   - needs-owner
@@ -73,4 +73,6 @@ Milestone moved from m-10 to m-22: the run removes duplicate code and large file
 12-15 PO: the owner must start this run (see above); it stays out of the sprint.
 
 Owner 2026-12-16: start the run. Step 1 answers: Tests yes (last, after the structure fixes), Comments no (the no-comments rule and its hook already cover it). The orchestrator follows the skill's steps on the owner's word.
+
+12-18: every part U1-U16 is merged (U11 last). Open: AC3 (the 91 Rust duplicate findings of groma lint) needs a recount after a groma rescan; then Done.
 <!-- SECTION:NOTES:END -->
