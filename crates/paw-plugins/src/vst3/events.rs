@@ -39,6 +39,27 @@ bitflags::bitflags! {
 /// No parameter: a MIDI controller that the plugin maps to none.
 pub(super) const NO_PARAM: ParamID = ParamID::MAX;
 
+/// The MIDI channels.
+pub(super) const CHANNELS: usize = 16;
+/// The MIDI controllers of a channel that a plugin can map: the 128
+/// controllers, aftertouch at 128 and the pitch wheel at 129.
+pub(super) const CONTROLLERS: usize = 130;
+/// The most points one queue holds in a block: the moves of one parameter.
+const POINTS: usize = 32;
+
+/// The parameter that each MIDI controller of each channel moves;
+/// [`NO_PARAM`] for none.
+pub(super) type MidiMap = [[ParamID; CONTROLLERS]; CHANNELS];
+
+/// A move of a parameter that a MIDI controller makes: the parameter, the
+/// frame in the block and the value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ControlMove {
+    pub(super) id: ParamID,
+    pub(super) offset: i32,
+    pub(super) value: f64,
+}
+
 /// The transport as of the block's first frame, which is `samples` frames
 /// after the plugin's first block.
 pub(super) fn context(ctx: &ProcessCtx, sample_rate: f64, samples: i64) -> ProcessContext {
@@ -88,8 +109,8 @@ impl EventList {
 
     /// The note events of the next block, from the block's events in
     /// `input`. A controller move goes to `controls` as the parameter that
-    /// `midi_map` names for it, and its value, since VST3 has no controller
-    /// messages.
+    /// `midi_map` names for its channel and controller, with its frame and
+    /// its value, since VST3 has no controller messages.
     ///
     /// # Safety
     ///
@@ -99,8 +120,8 @@ impl EventList {
         &self,
         held: &mut HeldNotes,
         input: &[paw_engine::Event],
-        midi_map: &[ParamID; 130],
-        controls: &mut Vec<(ParamID, f64)>,
+        midi_map: &MidiMap,
+        controls: &mut Vec<ControlMove>,
     ) {
         // SAFETY: The caller is the only user of the list (see `# Safety`); the zeroed `Event` is
         // plain data, filled before use.
@@ -109,7 +130,7 @@ impl EventList {
             events.clear();
             controls.clear();
             held.expand(input, |frame, kind| {
-                if let EventKind::Control { ctl, value, .. } = kind {
+                if let EventKind::Control { ctl, value, ch } = kind {
                     let (number, value) = match ctl {
                         Ctl::Cc(number) => ((number & 127) as usize, value),
                         Ctl::Pressure => (128, value),
@@ -117,8 +138,9 @@ impl EventList {
                         // VST3 has nowhere to put these.
                         Ctl::Registered(..) | Ctl::Assignable(..) => return,
                     };
-                    if midi_map[number] != NO_PARAM && controls.len() < controls.capacity() {
-                        controls.push((midi_map[number], value.clamp(0.0, 1.0)));
+                    let id = midi_map[ch as usize % CHANNELS][number];
+                    if id != NO_PARAM && controls.len() < controls.capacity() {
+                        controls.push(ControlMove { id, offset: frame as i32, value: value.clamp(0.0, 1.0) });
                     }
                     return;
                 }
@@ -228,10 +250,12 @@ impl IEventListTrait for EventList {
     }
 }
 
-/// One parameter change at the start of the block.
+/// The changes of one parameter in a block: its points, each a frame and
+/// a value, in the order of the frames.
 struct ParamQueue {
     id: Cell<ParamID>,
-    value: Cell<f64>,
+    points: [Cell<(i32, f64)>; POINTS],
+    used: Cell<usize>,
 }
 
 // SAFETY: A ParamQueue is written by the audio thread before `process` and read by the plugin
@@ -239,6 +263,29 @@ struct ParamQueue {
 unsafe impl Send for ParamQueue {}
 // SAFETY: See `Send`: only the audio thread uses a queue.
 unsafe impl Sync for ParamQueue {}
+
+impl ParamQueue {
+    /// Start the queue of `id` with one point.
+    fn start(&self, id: ParamID, offset: i32, value: f64) {
+        self.id.set(id);
+        self.points[0].set((offset, value));
+        self.used.set(1);
+    }
+
+    /// Add a point after the others. A point at the frame of the last one
+    /// takes its place: the last value set at a frame wins. A full queue
+    /// keeps its last point with the newest value, a frame early.
+    fn add(&self, offset: i32, value: f64) {
+        let used = self.used.get();
+        let last = &self.points[used - 1];
+        if last.get().0 >= offset || used == POINTS {
+            last.set((last.get().0, value));
+            return;
+        }
+        self.points[used].set((offset, value));
+        self.used.set(used + 1);
+    }
+}
 
 impl Class for ParamQueue {
     type Interfaces = (IParamValueQueue,);
@@ -250,17 +297,17 @@ impl IParamValueQueueTrait for ParamQueue {
     }
 
     unsafe fn getPointCount(&self) -> i32 {
-        1
+        self.used.get() as i32
     }
 
     unsafe fn getPoint(&self, index: i32, offset: *mut i32, value: *mut ParamValue) -> tresult {
-        if index != 0 {
+        let Some(point) = usize::try_from(index).ok().filter(|&i| i < self.used.get()).map(|i| self.points[i].get()) else {
             return FALSE;
-        }
+        };
         // SAFETY: The plugin passes non-null `offset` and `value` to write to, as the ABI requires.
         unsafe {
-            *offset = 0;
-            *value = self.value.get();
+            *offset = point.0;
+            *value = point.1;
         }
         OK
     }
@@ -290,7 +337,8 @@ impl ParamChanges {
                 .map(|_| {
                     ComWrapper::new(ParamQueue {
                         id: Cell::new(0),
-                        value: Cell::new(0.0),
+                        points: std::array::from_fn(|_| Cell::new((0, 0.0))),
+                        used: Cell::new(0),
                     })
                 })
                 .collect(),
@@ -299,41 +347,35 @@ impl ParamChanges {
     }
 
     /// The changes of the next block: the parameter changes in `pending`
-    /// (index and value), then the controller moves in `controls`. Both are
-    /// emptied, and what finds no free queue is dropped. Audio thread.
+    /// (index and value) at its first frame, then the controller moves in
+    /// `controls` at their frames. Both are emptied, and what finds no free
+    /// queue is dropped. Audio thread.
     pub(super) fn fill(
         &self,
         pending: &mut Vec<(u32, f32)>,
-        controls: &mut Vec<(ParamID, f64)>,
+        controls: &mut Vec<ControlMove>,
         param_ids: &[ParamID],
     ) {
-        let mut used = 0;
+        self.used.set(0);
         for (index, value) in pending.drain(..) {
-            let Some(&id) = param_ids.get(index as usize) else {
-                continue;
-            };
-            // One queue for each parameter: the last value set wins (a
-            // value a state gave comes after one set before it).
-            if let Some(queue) = self.queues[..used].iter().find(|q| q.id.get() == id) {
-                queue.value.set(value as f64);
-                continue;
+            if let Some(&id) = param_ids.get(index as usize) {
+                self.put(id, 0, value as f64);
             }
-            let Some(queue) = self.queues.get(used) else {
-                continue;
-            };
-            queue.id.set(id);
-            queue.value.set(value as f64);
-            used += 1;
         }
-        for (id, value) in controls.drain(..) {
-            let Some(queue) = self.queues.get(used) else {
-                break;
-            };
-            queue.id.set(id);
-            queue.value.set(value);
-            used += 1;
+        for ControlMove { id, offset, value } in controls.drain(..) {
+            self.put(id, offset, value);
         }
-        self.used.set(used);
+    }
+
+    /// Add a point to the queue of `id`, or to a free queue.
+    fn put(&self, id: ParamID, offset: i32, value: f64) {
+        let used = self.used.get();
+        if let Some(queue) = self.queues[..used].iter().find(|q| q.id.get() == id) {
+            queue.add(offset, value);
+        } else if let Some(queue) = self.queues.get(used) {
+            queue.start(id, offset, value);
+            self.used.set(used + 1);
+        }
     }
 }
 

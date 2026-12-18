@@ -124,3 +124,17 @@ fn a_plugin_played_by_midi_only_shows_no_parameters_and_tells_why() {
     );
 }
 
+#[test]
+fn a_midi_controller_moves_the_parameter_of_its_channel_at_its_frame() {
+    let dir = stub_dir();
+    let mut registry = Registry::default();
+    paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+    let mut instance = registry.get("vst3:Paw Stub MIDI").unwrap().create(48000.0, 64).unwrap();
+    let modulation = |frame, ch, value| Event { frame, kind: EventKind::Control { ctl: Ctl::Cc(1), value, ch } };
+    let left = block(&mut instance, &[modulation(8, 0, 0.25), modulation(32, 1, 0.75)]);
+    assert_eq!(
+        (left[31], left[32], left[63]),
+        (0.5, 0.75, 0.75),
+        "the stub plays the modulation of the second channel, from its frame; the first channel's moves another parameter"
+    );
+}

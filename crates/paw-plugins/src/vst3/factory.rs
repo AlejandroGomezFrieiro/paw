@@ -19,7 +19,7 @@ use vst3::{ComPtr, ComWrapper, Interface};
 
 use super::controller::Vst3Controller;
 use super::device::{Buses, Vst3Device};
-use super::events::{Discard, EventList, NO_PARAM, ParamChanges};
+use super::events::{CHANNELS, CONTROLLERS, Discard, EventList, MidiMap, NO_PARAM, ParamChanges};
 use super::edits::Taken;
 use super::host::Host;
 use super::library::load;
@@ -106,23 +106,25 @@ unsafe fn read_params(controller: &ComPtr<IEditController>) -> ReadParams {
     read
 }
 
-/// The parameter each MIDI controller moves, as the device keeps it
-/// (`Vst3Device::midi_map`). VST3 has no controller messages: a plugin
-/// names the parameter each MIDI controller moves, and the host moves that
-/// instead.
+/// The parameter each MIDI controller of each channel moves, as the
+/// device keeps it (`Vst3Device::midi_map`). VST3 has no controller
+/// messages: a plugin names the parameter each MIDI controller moves, and
+/// the host moves that instead. A JUCE plugin has one for each channel.
 ///
 /// # Safety
 ///
 /// `controller` is `None` or a live, initialized controller. Main thread.
-unsafe fn midi_map(controller: Option<&ComPtr<IEditController>>) -> Box<[ParamID; 130]> {
-    let mut midi_map = Box::new([NO_PARAM; 130]);
+unsafe fn midi_map(controller: Option<&ComPtr<IEditController>>) -> Box<MidiMap> {
+    let mut midi_map = Box::new([[NO_PARAM; CONTROLLERS]; CHANNELS]);
     if let Some(mapping) = controller.and_then(|c| c.cast::<IMidiMapping>()) {
-        for (number, slot) in midi_map.iter_mut().enumerate() {
-            let mut id: ParamID = 0;
-            // SAFETY: `mapping` is the live controller's own interface (see `# Safety`), and
-            // `id` is a live local that the plugin writes.
-            if unsafe { mapping.getMidiControllerAssignment(0, 0, number as i16, &raw mut id) } == OK {
-                *slot = id;
+        for (channel, numbers) in midi_map.iter_mut().enumerate() {
+            for (number, slot) in numbers.iter_mut().enumerate() {
+                let mut id: ParamID = 0;
+                // SAFETY: `mapping` is the live controller's own interface (see `# Safety`), and
+                // `id` is a live local that the plugin writes.
+                if unsafe { mapping.getMidiControllerAssignment(0, channel as i16, number as i16, &raw mut id) } == OK {
+                    *slot = id;
+                }
             }
         }
     }
