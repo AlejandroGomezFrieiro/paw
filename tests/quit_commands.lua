@@ -64,7 +64,9 @@ test(":wq and :wqa on a project with no file ask for a name, and leave only once
   local real_interactive, real_save_as = paw.fx.interactive, paw.frontend.save_as
   local asked, after = 0, nil
   paw.fx.interactive = function() return true end
-  paw.frontend.save_as = function(then_run) asked, after = asked + 1, then_run end
+  paw.frontend.save_as = function(then_run)
+    asked, after = asked + 1, then_run
+  end
   local quits = watching_quit(function()
     for _, line in ipairs({ ":wq<CR>", ":wqa<CR>" }) do
       keys(line)
