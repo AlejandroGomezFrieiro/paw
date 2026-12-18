@@ -61,7 +61,7 @@ local record M
   resume: function(state: Prompt, line: string)
   draw_popup: function(buf: Buf)
   draw_anchored: function(buf: Buf, a: Prompt, at: types.Point)
-  read_value: function(text: string, now: number, parse?: function(text: string): number): number
+  read_value: function(text: string, now: number, parse?: function(text: string): (number, string)): number, string
   ask_value: function(opts: UiModule.AskOptions, set: function(value: number))
   unread_error: function(): types.Message
   read_errors: function()

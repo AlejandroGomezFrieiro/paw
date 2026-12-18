@@ -30,7 +30,9 @@ verb:set("dry_level", 80)       -- by key, or by the name the plugin shows
 
 - paw reads the plugin files in a separate process and keeps each result immediately. If a file stops the scan process, paw records it.
 - paw remembers a file that crashed or hung during the scan, or that was in the scan when paw stopped, with its modification time. At later starts, paw does not read the file again and shows one line that names it, and it reads the file again when the file changes or when you type `:plugins.rescan`.
+- At the start in the terminal, while paw reads plugin files that it does not know yet, one line on the screen names the file that it reads. Text that the plugins print goes to the log, not to the screen.
 - `:plugins.rescan` reads every file again, and `:plugins.rescan <name>` reads the files and plugins whose name contains `<name>`.
+- paw skips a VST3 bundle that has no library at `Contents/x86_64-linux/<name>.so`, the place where the VST3 layout puts it, and a `.clap` that is a folder. The quickfix list gives one line for each skipped bundle, with the reason, for example `its library is MyDrums.so, and the VST3 layout puts it at Contents/x86_64-linux/MyDrums.so`.
 
 ### Libraries
 
@@ -41,6 +43,8 @@ A plugin that is built for a different system needs the libraries that it names.
 - the directories where the build found them (`PAW_PLUGIN_LIB_DIRS`, which the dev shell sets)
 - the usual directories of other systems
 - the directories in `PAW_PLUGIN_LIBS`
+
+paw looks in the same places for the libraries of an LV2 plugin. When the library of a plugin does not load, the message gives the reason of the loader, for example `its library does not load: ... version 'GLIBC_2.44' not found`.
 
 paw loads the display libraries (`libX11` and related libraries) before each plugin, because the toolkit of a plugin opens them by name when it makes its window. Without them, an editor is an empty black window.
 
@@ -92,7 +96,7 @@ The method names are in `paw_engine::device::method`, where each host finds them
 
 | Way | Effect |
 | --- | --- |
-| `ge` on a part or on a device in the panel | show or hide the editor of the plugin |
+| `ge` on a part or on a device in the panel | show or hide the editor of the plugin, or say why a plugin that is not loaded has none |
 | `Enter` on a device row in the panel | the same |
 | the `edit` button in the graphical window | the same |
 | `device:open_editor()` | open the editor |

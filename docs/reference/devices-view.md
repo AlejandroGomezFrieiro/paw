@@ -209,7 +209,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `e` | Goes to the last parameter of the device. |
 | `gg` `G` | Go to the first and the last row. |
 | `+` `-` | Change the parameter by 1/100 of its range (`10+`, `5 Ctrl-x`). On the row of a device, change its wet mix. On a macro, change its value by 1 %, and on a link its depth by 1 %. On an LFO or a random modulator, change its rate by 0.1, and on a follower its release by 10 ms. An LFO with a `sync` keeps its rate, and `:mod` edits it. A count multiplies each step. |
-| `c` | Types the value of the parameter in its own unit. A choice takes its name. `-6` is the value -6. `+=2` and `-=3` step from the value. |
+| `c` | Types the value of the parameter. A number alone is in the unit of the parameter, and a number with a unit of the same kind is read in that unit (`250 ms` or `0.25 s` for a time, `2.5 kHz` for a frequency). A unit of another kind is refused with a message. A choice takes its name. `-6` is the value -6. `+=2` and `-=3` step from the value. A value past the limits of the parameter is set to the limit, and the message says so. |
 | `x` | Sets the parameter to its default. On the row of a device, removes the device. |
 | `Enter`, `gC` | Open the curve of the parameter in the [curve editor](curve-editor.md). On the row of a device, `Enter` shows the window of the device. |
 | `A` | Automates the parameter (`:param.automate`): makes its lane with a point at its value, at the beat of the arrange cursor, and shows the lanes of the part with the cursor on the new lane. On a macro, makes the lane of the macro. When the macro goes, its lane goes with it. |
@@ -217,7 +217,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `gm` | Links a source of the container of the device to the parameter at 25 %, as `gm` in the devices view does. |
 | `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
-| `ge` | Shows the window of the plugin. |
+| `ge` | Shows the window of the plugin. On a plugin that is not loaded, it says why, for example that the plugin is not installed. |
 | `[p` `]p` | Step through the presets. |
 | `<Space>dw` | Saves a preset. |
 | `<Space>dW` | Makes the preset the default of the device. |

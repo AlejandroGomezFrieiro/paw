@@ -659,18 +659,23 @@ impl ParamInfo {
     }
 
     /// The value text stands for, where the device has no reading of its
-    /// own: the name of a step, `on` or `off`, or a number, with the
-    /// parameter's unit or a larger or smaller one after it ("2.5 kHz" for
-    /// a parameter in Hz). None when the text is none of these.
-    pub fn parse(&self, text: &str) -> Option<f64> {
+    /// own: the name of a step, `on` or `off`, or a number, with no unit,
+    /// with the parameter's unit, or with a larger or smaller unit of the
+    /// same kind ("2.5 kHz" or "250 ms" for a parameter in Hz or in s).
+    ///
+    /// # Errors
+    ///
+    /// [`ParseError::NotANumber`] when the text is none of these, and
+    /// [`ParseError::Unit`] for a unit that does not fit the parameter.
+    pub fn parse(&self, text: &str) -> Result<f64, ParseError> {
         let text = text.trim();
         if let Some(at) = self.choices.iter().position(|c| c.eq_ignore_ascii_case(text)) {
-            return Some(self.step_value(at));
+            return Ok(self.step_value(at));
         }
         if self.boolean {
             match text.to_ascii_lowercase().as_str() {
-                "on" | "true" | "yes" => return Some(self.max as f64),
-                "off" | "false" | "no" => return Some(self.min as f64),
+                "on" | "true" | "yes" => return Ok(self.max as f64),
+                "off" | "false" | "no" => return Ok(self.min as f64),
                 _ => {}
             }
         }
@@ -681,16 +686,70 @@ impl ParamInfo {
                 !(c.is_ascii_digit() || c == '.' || sign || c == 'e' || c == 'E')
             })
             .map_or(text.len(), |(i, _)| i);
-        let value: f64 = text[..end].parse().ok()?;
-        // A unit of another size than the parameter's: "2.5 kHz", "1.2 s".
-        let scale = match (text[end..].trim(), self.unit.as_str()) {
-            ("kHz" | "khz", "Hz") | ("s", "ms") => 1000.0,
-            ("Hz" | "hz", "kHz") | ("ms", "s") => 0.001,
-            _ => 1.0,
-        };
-        let value = value * scale;
-        value.is_finite().then_some(value)
+        let value: f64 = text[..end].parse().map_err(|_| ParseError::NotANumber)?;
+        let value = value * self.scale_of(text[end..].trim())?;
+        if value.is_finite() { Ok(value) } else { Err(ParseError::NotANumber) }
     }
+
+    /// What one of the unit `typed` is in the unit of the parameter: 1 for
+    /// no unit or the parameter's own, the ratio of the two for a unit of
+    /// the same kind.
+    fn scale_of(&self, typed: &str) -> Result<f64, ParseError> {
+        if typed.is_empty() || typed.eq_ignore_ascii_case(&self.unit) {
+            return Ok(1.0);
+        }
+        let own = UnitKind::of(&self.unit);
+        match (UnitKind::of(typed), own) {
+            (Some((kind, typed_size)), Some((own_kind, own_size))) if kind == own_kind => Ok(typed_size / own_size),
+            _ => Err(ParseError::Unit {
+                typed: typed.to_owned(),
+                wants: match own {
+                    Some((kind, _)) => kind.words().to_owned(),
+                    None if self.unit.is_empty() => "a number with no unit".to_owned(),
+                    None => format!("a value in {}", self.unit),
+                },
+            }),
+        }
+    }
+}
+
+/// A kind of quantity whose value can be typed in more than one unit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum UnitKind {
+    Time,
+    Frequency,
+}
+
+impl UnitKind {
+    /// The kind of `unit` and the size of one of it in the first unit of
+    /// the kind (seconds, hertz).
+    fn of(unit: &str) -> Option<(Self, f64)> {
+        match unit.to_ascii_lowercase().as_str() {
+            "ms" => Some((Self::Time, 0.001)),
+            "s" => Some((Self::Time, 1.0)),
+            "hz" => Some((Self::Frequency, 1.0)),
+            "khz" => Some((Self::Frequency, 1000.0)),
+            _ => None,
+        }
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Self::Time => "a time (ms, s)",
+            Self::Frequency => "a frequency (Hz, kHz)",
+        }
+    }
+}
+
+/// Why a text is not a value of a parameter ([`ParamInfo::parse`]).
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ParseError {
+    /// The text is not a step, a switch or a number.
+    #[error("not a value")]
+    NotANumber,
+    /// The number has a unit that the parameter does not take.
+    #[error("takes {wants}: `{typed}` does not fit it")]
+    Unit { typed: String, wants: String },
 }
 
 /// A number with at most `digits` decimals and no zeros at the end.
@@ -1281,14 +1340,14 @@ mod tests {
         let freq = ParamInfo::new("Freq").range(20.0, 20000.0).default_value(1000.0).unit("Hz");
         assert_eq!(freq.format(2500.0), "2.5 kHz");
         assert_eq!(freq.format(80.0), "80 Hz");
-        assert_eq!(freq.parse("2.5 kHz"), Some(2500.0));
+        assert_eq!(freq.parse("2.5 kHz"), Ok(2500.0));
         let gain = ParamInfo::new("Gain").range(-24.0, 24.0).default_value(0.0).unit("dB");
         assert_eq!(gain.format(-18.0), "-18.0 dB");
-        assert_eq!(gain.parse("-6 dB"), Some(-6.0));
-        assert_eq!(gain.parse("loud"), None);
+        assert_eq!(gain.parse("-6 dB"), Ok(-6.0));
+        assert_eq!(gain.parse("loud"), Err(ParseError::NotANumber));
         let wave = ParamInfo::choice("Wave", &["Sine", "Saw", "Square"], 1);
         assert_eq!(wave.format(2.0), "Square");
-        assert_eq!(wave.parse("saw"), Some(1.0));
+        assert_eq!(wave.parse("saw"), Ok(1.0));
         // Steps of a range that is not one apart, as a VST3 list is (0 to 1).
         let list = ParamInfo {
             choices: vec!["A".into(), "B".into(), "C".into()],
@@ -1297,14 +1356,14 @@ mod tests {
             ..ParamInfo::new("List").range(0.0, 1.0).default_value(0.0)
         };
         assert_eq!(list.format(0.5), "B");
-        assert_eq!(list.parse("C"), Some(1.0));
+        assert_eq!(list.parse("C"), Ok(1.0));
         let switch = ParamInfo {
             boolean: true,
             steps: 1,
             ..ParamInfo::new("On").range(0.0, 1.0).default_value(0.0)
         };
         assert_eq!(switch.format(1.0), "on");
-        assert_eq!(switch.parse("off"), Some(0.0));
+        assert_eq!(switch.parse("off"), Ok(0.0));
     }
 
 }

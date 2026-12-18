@@ -82,7 +82,7 @@ local record AskOptions
   min: number
   max: number
   show: function(value: number): string
-  parse: function(text: string): number
+  parse: function(text: string): (number, string)
 end
 local record PageOptions
   bottom: boolean

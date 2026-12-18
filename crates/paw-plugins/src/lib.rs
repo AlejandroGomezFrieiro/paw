@@ -62,7 +62,9 @@ pub(crate) fn debug_assert_main_thread() {
 
 /// Find installed plugins and add a device kind for each: `clap:<id>`,
 /// `lv2:<uri>` and `vst3:<name>`. Call from the main thread. Returns notes
-/// about plugins that were found but could not be used.
+/// about plugins that were found but could not be used. `progress` is told
+/// each file or folder that the scan looks into because the cache does not
+/// know it, before the scan does.
 ///
 /// Listing what a CLAP or VST3 file contains means loading it, which for some
 /// plugins is slow and noisy (bridged Windows plugins start Wine). The result
@@ -73,9 +75,11 @@ pub fn register(
     registry: &mut Registry,
     cache_file: Option<&Path>,
     dirs: &PluginDirs,
+    progress: impl FnMut(&Path) + 'static,
 ) -> Vec<String> {
     MAIN_THREAD.get_or_init(|| std::thread::current().id());
     let mut cache = Cache::load(cache_file);
+    cache.progress = Some(Box::new(progress));
     let mut notes = Vec::new();
     scan::<clap::Clap>(registry, &mut cache, &mut notes, dirs);
     lv2::scan(registry, &mut cache, &mut notes, dirs);
@@ -129,7 +133,7 @@ pub fn rescan(
     // name of a VST3 plugin, and the plugin would come back as
     // `vst3:<name> (2)`: a kind that no helper knows.
     registry.unregister_where(|info| info.format.is_plugin());
-    let notes = register(registry, cache_file, dirs);
+    let notes = register(registry, cache_file, dirs, |_| {});
     sandbox::wrap(registry, dirs);
     notes
 }
@@ -230,9 +234,9 @@ pub(crate) trait PluginFormat {
     const FORMAT: DeviceFormat;
     /// The same plugin found in two places is registered once (the first).
     const ONE_PER_ID: bool;
-    /// The file in `bundle` that the cache is keyed by, or `None` to pass
-    /// the bundle over.
-    fn library(bundle: &Path) -> Option<PathBuf>;
+    /// The file in `bundle` that the cache is keyed by, or why the bundle
+    /// is passed over: the scan gives the reason as a note.
+    fn library(bundle: &Path) -> Result<PathBuf, String>;
     /// The usual folders of the format in `dirs`.
     fn usual(dirs: &PluginDirs) -> &[PathBuf];
     /// Load `bundle` and list the plugins in it, in this process. The
@@ -278,8 +282,12 @@ pub(crate) fn scan_in<F: PluginFormat>(
         .map(|info| info.id.clone())
         .collect();
     for bundle in find_bundles(folders, F::NAME) {
-        let Some(library) = F::library(&bundle) else {
-            continue;
+        let library = match F::library(&bundle) {
+            Ok(library) => library,
+            Err(reason) => {
+                notes.push(format!("{}: skipped: {reason}", bundle.display()));
+                continue;
+            }
         };
         match cache.plugins(&library, || {
             list_apart(F::NAME, &bundle, || F::list(&bundle, &dirs.libraries))
@@ -341,7 +349,15 @@ pub(crate) struct Cache {
     /// Files passed over because they failed before, by name.
     #[serde(skip)]
     skipped: Vec<String>,
+    /// Told each file or folder that the scan looks into because this
+    /// cache does not know it, before it does: a scan that loads plugins
+    /// can take long.
+    #[serde(skip)]
+    progress: Option<ScanProgress>,
 }
+
+/// What the scan tells each file or folder it looks into.
+type ScanProgress = Box<dyn FnMut(&Path)>;
 
 /// Why a file is passed over that was being looked into when the program ended.
 const ENDED_WHILE_SCANNING: &str = "the program ended while this was looked into";
@@ -399,6 +415,13 @@ impl Cache {
         self.write();
     }
 
+    /// Tell the progress of the scan that it looks into `path` now.
+    pub(crate) fn looking_into(&mut self, path: &Path) {
+        if let Some(progress) = &mut self.progress {
+            progress(path);
+        }
+    }
+
     /// Note that the cache must be written out.
     pub(crate) fn mark_changed(&mut self) {
         self.changed = true;
@@ -424,6 +447,7 @@ impl Cache {
             }
             return known.plugins.clone();
         }
+        self.looking_into(&real);
         self.scanning = Some(real.clone());
         self.write();
         let plugins = scan().map_err(|err| format!("{err:#}"));
@@ -777,6 +801,76 @@ mod tests {
         assert_eq!(registry.iter().count(), 0, "no plugin is registered");
     }
 
+    #[test]
+    fn a_vst3_bundle_with_no_library_where_the_layout_puts_it_is_noted_with_the_reason() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("vst3");
+        let arch = std::env::consts::ARCH;
+        let rows: [(&str, &[&str], String); 3] = [
+            (
+                "Root.vst3",
+                &["Root.so"],
+                format!(
+                    "skipped: its library is Root.so, and the VST3 layout puts it at Contents/{arch}-linux/Root.so: paw reads only that layout"
+                ),
+            ),
+            ("Empty.vst3", &["Contents/Resources/x.txt"], format!("skipped: it has no library for Linux at Contents/{arch}-linux/Empty.so")),
+            ("Single.vst3", &[], "skipped: it is a file, and a VST3 plugin is a folder (a bundle)".to_owned()),
+        ];
+        for (bundle, files, _) in &rows {
+            if files.is_empty() {
+                broken_plugin(&folder, bundle);
+            }
+            for file in *files {
+                let path = folder.join(bundle).join(file);
+                broken_plugin(path.parent().unwrap(), &path.file_name().unwrap().to_string_lossy());
+            }
+        }
+        let dirs = PluginDirs {
+            vst3: vec![folder.clone()],
+            ..PluginDirs::default()
+        };
+
+        let (mut cache, mut notes) = (Cache::load(None), Vec::new());
+        scan::<vst3::Vst3>(&mut Registry::default(), &mut cache, &mut notes, &dirs);
+
+        let mut want: Vec<String> = rows
+            .iter()
+            .map(|(bundle, _, reason)| format!("{}: {reason}", folder.join(bundle).display()))
+            .collect();
+        want.sort();
+        notes.sort();
+        assert_eq!(notes, want);
+    }
+
+    #[test]
+    fn an_lv2_plugin_whose_library_does_not_load_gives_the_reason_of_the_loader() {
+        let root = tempfile::tempdir().unwrap();
+        let bundle = root.path().join("lv2/broken.lv2");
+        broken_plugin(&bundle, "broken.so");
+        std::fs::write(
+            bundle.join("manifest.ttl"),
+            "@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n\
+             @prefix doap: <http://usefulinc.com/ns/doap#> .\n\
+             <urn:paw:test:broken> a lv2:Plugin ; lv2:binary <broken.so> ; doap:name \"Broken\" .\n",
+        )
+        .unwrap();
+        let dirs = PluginDirs {
+            lv2: vec![root.path().join("lv2")],
+            ..PluginDirs::default()
+        };
+        let mut registry = Registry::default();
+        let (mut cache, mut notes) = (Cache::load(None), Vec::new());
+        lv2::scan(&mut registry, &mut cache, &mut notes, &dirs);
+        let factory = registry.get("lv2:urn:paw:test:broken").expect("the plugin is listed");
+
+        let Err(error) = factory.create(48000.0, 256) else { panic!("a library that is no library loaded") };
+
+        let text = format!("{error:#}");
+        assert!(text.starts_with("its library does not load: "), "{text}");
+        assert!(text.contains("broken.so"), "the reason names the library: {text}");
+    }
+
     /// A VST3 bundle `<name>.vst3` in `dir` with one plugin, `name` with
     /// the class `id`, which the cache in `cache_file` knows already: a scan
     /// registers it and loads nothing. The cache also knows that there are
@@ -831,8 +925,30 @@ mod tests {
     /// the plugins in a new registry.
     fn helper_kinds(cache_file: &Path, dirs: &PluginDirs) -> Vec<(String, String)> {
         let mut helper = Registry::default();
-        register(&mut helper, Some(cache_file), dirs);
+        register(&mut helper, Some(cache_file), dirs, |_| {});
         vst3_kinds(&helper)
+    }
+
+    #[test]
+    fn the_scan_tells_its_progress_for_each_file_that_the_cache_does_not_know() {
+        let root = tempfile::tempdir().unwrap();
+        let cache_file = root.path().join("plugins.json");
+        let file = broken_plugin(&root.path().join("clap"), "new.clap");
+        let dirs = PluginDirs {
+            clap: vec![root.path().join("clap")],
+            ..PluginDirs::default()
+        };
+        let scan = || {
+            let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let told = seen.clone();
+            register(&mut Registry::default(), Some(&cache_file), &dirs, move |path| {
+                told.borrow_mut().push(path.to_path_buf());
+            });
+            seen.take()
+        };
+
+        assert_eq!(scan(), [std::fs::canonicalize(&file).unwrap()], "the first scan looks into the new file");
+        assert_eq!(scan(), Vec::<PathBuf>::new(), "the next scan knows it from the cache");
     }
 
     #[test]
@@ -845,7 +961,7 @@ mod tests {
             ..PluginDirs::default()
         };
         let mut registry = Registry::with_builtins();
-        register(&mut registry, Some(&cache_file), &dirs);
+        register(&mut registry, Some(&cache_file), &dirs, |_| {});
 
         rescan(&mut registry, Some(&cache_file), Some("no such plugin"), &dirs);
 
@@ -866,7 +982,7 @@ mod tests {
             ..PluginDirs::default()
         };
         let mut registry = Registry::default();
-        register(&mut registry, Some(&cache_file), &dirs);
+        register(&mut registry, Some(&cache_file), &dirs, |_| {});
         // Another plugin with the name of the first, and a copy of the first.
         known_vst3(&added, &cache_file, "Same", TWO);
         known_vst3(&added, &cache_file, "Copy", ONE);

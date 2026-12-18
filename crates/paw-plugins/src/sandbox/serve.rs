@@ -247,10 +247,10 @@ impl AudioSide {
 /// file descriptors that this process owns and that nothing else takes,
 /// and no other thread is running yet.
 pub unsafe fn serve(args: &[String], dirs: &crate::PluginDirs) -> i32 {
-    let cache = args.get(5).map(PathBuf::from);
+    let cache = cache_of(args);
     let make = |kind: &str, rate: f32, max_block: usize| {
         let mut registry = Registry::default();
-        crate::register(&mut registry, cache.as_deref(), dirs);
+        crate::register(&mut registry, cache.as_deref(), dirs, |_| {});
         registry
             .get(kind)
             .with_context(|| format!("no plugin `{kind}` here"))
@@ -283,6 +283,14 @@ pub unsafe fn serve_with(
             tracing::error!("plugin-host: {err:#}");
             1
         }
+    }
+}
+
+/// The plugin cache that the DAW gives after the test word, if it gives one.
+fn cache_of(args: &[String]) -> Option<PathBuf> {
+    match args {
+        [_kind, _sock, _shm, _rate, _block, _test, cache, ..] => Some(PathBuf::from(cache)),
+        _ => None,
     }
 }
 
@@ -559,4 +567,18 @@ fn take_frame(pending: &mut Vec<u8>) -> Option<Vec<u8>> {
         return None;
     }
     Some(pending.drain(..4 + length).skip(4).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_helper_reads_the_cache_that_follows_the_test_word() {
+        let args = |rest: &[&str]| {
+            ["clap:x", "3", "4", "48000", "512", "-"].iter().chain(rest).map(ToString::to_string).collect::<Vec<_>>()
+        };
+        assert_eq!(cache_of(&args(&["/cache/plugins.json"])), Some(PathBuf::from("/cache/plugins.json")));
+        assert_eq!(cache_of(&args(&[])), None, "no cache given: the test word is not a cache");
+    }
 }

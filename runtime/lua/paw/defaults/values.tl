@@ -79,7 +79,7 @@ command(
         now = api.device_get(row.device.id).params[p.key],
         min = p.min,
         max = p.max,
-        parse = param_reader(p),
+        parse = param_reader(row.device.id, p),
         show = function(v: number): string return paw.params.format(p, v) end,
       },
       function(v: number)

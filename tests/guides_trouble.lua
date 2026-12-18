@@ -109,6 +109,12 @@ test("guide: deal with a plugin that crashes or hangs", function()
   eq(said(before):find("could not save plugin state", 1, true), nil, "a save says nothing more of the crash")
   keys("<Space>dd")
   keys("w")
+  keys("ge")
+  eq(
+    T.message(),
+    "Guide FX is not loaded: it was killed. `:device.restart` tries again",
+    "ge says why there is no window"
+  )
   keys("gR")
   T.until_(function() return fx:get().stopped == nil end, "the restart", 5000)
   eq(fx:get().status, "running", "gR in the device panel starts it again")

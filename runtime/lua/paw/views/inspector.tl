@@ -298,18 +298,20 @@ end
 --- cursor, the node of the graph and the key of its series. On another
 --- series the row starts again on the first row. When the cursor of the
 --- graph moved since the last `rows()`, the row is the heading of its
---- device.
-local function current(self: Inspector): {Row}, integer, Place, string
+--- device, and the last result is true: the list scrolls to put that
+--- heading at its top.
+local function current(self: Inspector): {Row}, integer, Place, string, boolean
   local id, place = graph_node()
   local key = series_key(id, place)
   local rows = rows_for(id, place)
   local again = self.row_node ~= key
   local row = again and 1 or self.row
   local cursor = place and place.node.id
-  if again or cursor ~= self.seen then
+  local moved = again or cursor ~= self.seen
+  if moved then
     row = place and place.device and heading_of(rows, cursor) or row
   end
-  return rows, row, place, key
+  return rows, row, place, key, moved
 end
 
 --- Put the cursor of the graph on the device of the row, when the row is
@@ -325,9 +327,9 @@ end
 --- The rows, after the row and the cursor of the graph agree: keys and
 --- commands call it before they act. A window draws with `current`.
 function view:rows(): {Row}
-  local rows, row, place, key = current(self)
-  if self.row_node ~= key then
-    self.scroll = 0
+  local rows, row, place, key, moved = current(self)
+  if moved then
+    self.scroll = row - 1
   end
   self.row_node, self.row = key, row
   if (place and place.node.id) ~= self.seen then
@@ -1056,9 +1058,9 @@ end
 function view:render(buf: Buf, ctx: contracts.RenderContext)
   local g = paw.draw.g
   local part = self:part()
-  local rows, row_now, place, key = current(self)
-  if self.row_node ~= key then
-    self.scroll = 0
+  local rows, row_now, place, _, moved = current(self)
+  if moved then
+    self.scroll = row_now - 1
   end
   local device_count = part and #api.part_get(part.id).devices or 0
   local inner = paw.ui.titlebar(

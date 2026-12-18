@@ -5,12 +5,13 @@
 
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_void};
+use std::ffi::{CStr, CString, OsStr, c_void};
+use std::os::unix::ffi::OsStrExt;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use paw_engine::{DeviceFactory, DeviceInfo, Instance, ParamInfo, Ports, Rest};
 use lilv_sys::*;
 
@@ -33,7 +34,7 @@ pub(super) struct Lv2Factory {
     pub(super) plugin: OnceLock<usize>,
     /// The folders that lilv's world reads, when this factory makes it.
     pub(super) folders: Arc<[PathBuf]>,
-    /// Where the libraries that the editor needs are looked for.
+    /// Where the libraries that the plugin and its editor need are looked for.
     pub(super) libraries: Arc<[PathBuf]>,
 }
 
@@ -261,6 +262,32 @@ fn out_pairs(out_names: &[String]) -> Vec<crate::OutPair> {
         .collect()
 }
 
+/// Open the shared library of `plugin` before lilv does, so that the
+/// libraries it needs are looked for in `libraries` too, and a library that
+/// does not load gives the loader's reason (a missing library, a version
+/// of glibc) in place of a null instance.
+///
+/// # Safety
+///
+/// `plugin` is a live plugin of the lilv world. Main thread.
+unsafe fn open_library(plugin: *const LilvPlugin, libraries: &[PathBuf]) -> Result<()> {
+    // SAFETY: The caller gives a live plugin; lilv owns the node, and the parsed path is freed here.
+    let path = unsafe {
+        let parsed = lilv_file_uri_parse(lilv_node_as_uri(lilv_plugin_get_library_uri(plugin)), std::ptr::null_mut());
+        if parsed.is_null() {
+            return Ok(());
+        }
+        let path = PathBuf::from(OsStr::from_bytes(CStr::from_ptr(parsed).to_bytes()));
+        lilv_free(parsed.cast());
+        path
+    };
+    let library = crate::libs::open_library(&path, libraries)
+        .map_err(|err| anyhow!("its library does not load: {err:#}"))?;
+    // Never unloaded, like the plugins themselves: lilv opens the same library again.
+    std::mem::forget(library);
+    Ok(())
+}
+
 impl DeviceFactory for Lv2Factory {
     fn info(&self) -> &DeviceInfo {
         &self.info
@@ -275,6 +302,7 @@ impl DeviceFactory for Lv2Factory {
         // after the worker has stopped; `Shared` is built after all ports are connected. This block
         // is on the main thread, which is the one thread lilv may be called from.
         unsafe {
+            open_library(plugin, &self.libraries)?;
             let host = host_data(sample_rate, max_block);
             let instance = lilv_plugin_instantiate(
                 plugin,

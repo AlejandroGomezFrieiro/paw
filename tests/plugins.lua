@@ -133,6 +133,23 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     paw.project.load(path)
     eq(render({ tail = 0.3 }).peak > 0.05, true, "sounds after loading")
   end)
+
+  test(format .. " instruments take the MIDI controllers of a clip", function()
+    local kind = T.plugin_kind(format, "^Surge XT$")
+    if not kind then return "skipped: test plugins not found" end
+    fresh()
+    local t = paw.add_part({ name = "surge" })
+    t:add_device(kind)
+    t:add_clip({ start = 1, length = 3, notes = { { pitch = "A3", start = 0, length = 0.25 } } })
+    local pedal =
+      t:add_clip({ start = 0, length = 1, controls = { { start = 0, type = "cc", number = 64, value = 1 } } })
+    pedal.muted = true
+    local released = channel_peaks(render({ tail = 0, bits = 16 }), 1.5, 2)
+    pedal.muted = false
+    local held = channel_peaks(render({ tail = 0, bits = 16 }), 1.5, 2)
+    eq(released < 0.005, true, "the note ends without the pedal")
+    eq(held > 0.05, true, "the sustain pedal (cc 64) holds the note")
+  end)
 end
 
 test("a folder that an extension adds is searched for plugins of each format until it is removed", function()

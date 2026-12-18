@@ -67,8 +67,11 @@ impl PluginFormat for Clap {
     const FORMAT: DeviceFormat = DeviceFormat::Clap;
     const ONE_PER_ID: bool = false;
 
-    fn library(bundle: &Path) -> Option<PathBuf> {
-        (!bundle.is_dir()).then(|| bundle.to_path_buf())
+    fn library(bundle: &Path) -> Result<PathBuf, String> {
+        if bundle.is_dir() {
+            return Err("it is a folder, and a CLAP plugin on Linux is one library file".into());
+        }
+        Ok(bundle.to_path_buf())
     }
 
     fn usual(dirs: &PluginDirs) -> &[PathBuf] {

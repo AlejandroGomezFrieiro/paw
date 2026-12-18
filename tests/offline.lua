@@ -205,6 +205,13 @@ test("a plugin that is not installed is kept as it was: named, passed over, save
   eq(d.params.cutoff, 0.25, "it holds its parameter values")
   fails(function() device:restart() end, "not installed", "restarting a plugin that is not there")
   paw.cursor.set_part(paw.parts()[1])
+  T.keys("<Space>dd")
+  T.keys("ge")
+  eq(
+    T.message(),
+    "Gone Synth is not loaded: the plugin is not installed on this machine",
+    "ge says why it has no window"
+  )
   local devices = paw.frontend.state(-1).devices
   eq(devices[1].status, "missing", "the frontend's state says so")
   local saved = paw.project.save(T.scratch .. "/missing-saved")

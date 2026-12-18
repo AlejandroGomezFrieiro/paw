@@ -68,6 +68,26 @@ local function view(): string
   return ui.focused
 end
 
+--- The part that the focused window shows alone: the part of a buffer of
+--- a part graph (`paw://part/<name>/devices`), or nil. Its templates are
+--- the ones at the cursor, not those of the part of the arrange cursor.
+local function part_of_window(): integer
+  local textbuf = require("paw.textbuf")
+  local _, buf = textbuf.here()
+  return buf and require("paw.graph_text").part_of_buffer(buf.name)
+end
+
+--- Where the cursor is for templates: the place of `paw.templates.here`,
+--- on the part of the focused window when it shows one part alone.
+local function here(): contracts.TemplateAt
+  local at = templates.here(view())
+  local part = part_of_window()
+  if part then
+    at.part, at.index, at.lane = part, nil, nil
+  end
+  return at
+end
+
 --- True when the kind of `e` is made in the view `name`.
 local function made_in(e: Entry, name: string): boolean
   local spec = templates.kinds:get(e.kind)
@@ -136,7 +156,7 @@ end
 local function insert(e: Entry)
   api.undo_label(nil)
   api.undo_label(":template.insert " .. e.name)
-  local ok, made = pcall(templates.insert, e, templates.here(view())) as (boolean, contracts.TemplateMade)
+  local ok, made = pcall(templates.insert, e, here()) as (boolean, contracts.TemplateMade)
   if not ok then
     return notify(messages.reason(tostring(made)), "error")
   end
@@ -175,7 +195,7 @@ end
 
 local function save(w: Words)
   local kind = w.kind or "part"
-  local at = templates.here(view())
+  local at = here()
   local part = at.part and objects.part(at.part)
   named(
     w.name,
@@ -230,7 +250,7 @@ end
 
 --- The template that a name gives, or a message when there is none.
 local function by_name(w: Words): Entry
-  local e = templates.find(w.kind, w.name, templates.here(view()))
+  local e = templates.find(w.kind, w.name, here())
   if not e then
     notify("no template `" .. w.name .. "`", "warn")
   end
@@ -338,7 +358,7 @@ command(
         notify(string.format("%s template “%s” deleted", e.kind, e.name))
       end
       if w.name then
-        for _, e in ipairs(templates.list(w.kind, templates.here(view()))) do
+        for _, e in ipairs(templates.list(w.kind, here())) do
           if e.name == w.name then
             return delete(e)
           end
@@ -366,7 +386,7 @@ end
 local function link(e: Entry)
   api.undo_label(nil)
   api.undo_label(":template.link " .. e.name)
-  local ok, made = pcall(templates.link, e, templates.here(view())) as (boolean, contracts.TemplateMade)
+  local ok, made = pcall(templates.link, e, here()) as (boolean, contracts.TemplateMade)
   if not ok then
     return notify(messages.reason(tostring(made)), "error")
   end
@@ -387,10 +407,10 @@ end
 --- Choose a linked instance of a template at the cursor, and call `done`
 --- with it. A part with one goes at once; a part with none says so.
 local function with_instance(none: string, done: function(i: contracts.TemplateInstance))
-  local here = templates.here(view())
-  local list = templates.instances(here)
+  local at = here()
+  local list = templates.instances(at)
   if #list == 0 then
-    local part = here.part and objects.part(here.part)
+    local part = at.part and objects.part(at.part)
     return notify(string.format(none, part and part.name or "the cursor"), "warn")
   elseif #list == 1 then
     return done(list[1])

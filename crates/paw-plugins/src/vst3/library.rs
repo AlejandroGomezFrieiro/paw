@@ -34,6 +34,31 @@ pub(super) fn library_path(bundle: &Path) -> PathBuf {
         .with_extension("so")
 }
 
+/// The shared library of `bundle` where the VST3 layout puts it, or why it
+/// is not there: a bundle can be a file, or have its library in another
+/// folder than `Contents/<arch>-linux`.
+pub(super) fn find_library(bundle: &Path) -> Result<PathBuf, String> {
+    if !bundle.is_dir() {
+        return Err("it is a file, and a VST3 plugin is a folder (a bundle)".into());
+    }
+    let path = library_path(bundle);
+    if path.is_file() {
+        return Ok(path);
+    }
+    let expected = path.strip_prefix(bundle).unwrap_or(&path).display().to_string();
+    let elsewhere = walkdir::WalkDir::new(bundle)
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|entry| entry.path().extension().is_some_and(|e| e == "so"))
+        .map(|entry| entry.path().strip_prefix(bundle).unwrap_or(entry.path()).display().to_string());
+    Err(match elsewhere {
+        Some(found) => format!(
+            "its library is {found}, and the VST3 layout puts it at {expected}: paw reads only that layout"
+        ),
+        None => format!("it has no library for Linux at {expected}"),
+    })
+}
+
 /// Load the module of `bundle`, or return it if it is loaded already. The
 /// libraries that it needs are looked for in `libraries`.
 pub(super) fn load(bundle: &Path, libraries: &[PathBuf]) -> Result<Arc<Module>> {

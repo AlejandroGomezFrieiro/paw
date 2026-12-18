@@ -1251,3 +1251,14 @@ test(
     eq(header(), nil, "no figure once the song stops")
   end
 )
+
+test("w to the next device puts its heading at the top of the inspector, with its own rows under it", function()
+  T.start()
+  local t = T.part_with("Lead", { "synth", "compressor" })
+  open(t)
+  keys("ggw")
+  local text = T.screen(100, 26)
+  local top = text:match("Inspector  Compressor[^\n]*\n([^\n]*)")
+  eq(top and top:find("Compressor", 1, true) ~= nil, true, "the first row is the heading of the compressor:\n" .. text)
+  eq(text:find("Threshold", 1, true) ~= nil, true, "its parameters show")
+end)

@@ -198,3 +198,29 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
     eq(found, true, "the copied chain is saved in the project with the ids")
   end, { tier = "release" })
 end
+
+test(
+  "c on a parameter reads the unit typed after the number, and says why a value is refused or held at a limit",
+  function()
+    T.start()
+    local part = paw.add_part({ name = "lead" })
+    local synth = part:add_device("synth")
+    paw.cursor.set_part(part)
+    T.keys("<Space>dd")
+    local panel = paw.ui.views:get("inspector")
+    for _, row in ipairs({
+      { "decay", "250 ms", 0.25, "decay 250 ms" },
+      { "decay", "250ms", 0.25, "decay 250 ms" },
+      { "decay", "0.5 s", 0.5, "decay 500 ms" },
+      { "cutoff", "2.5 kHz", 2500, "cutoff 2.5 kHz" },
+      { "decay", "4 kHz", 0.5, "decay takes a time (ms, s): `kHz` does not fit it" },
+      { "decay", "250", 2, "decay set to 2 s, the most: 250 s is past it" },
+    }) do
+      local key, typed, value, said = row[1], row[2], row[3], row[4]
+      paw.ui.focus("inspector")
+      panel:show(synth.id, key)
+      T.keys("c" .. typed .. "<CR>")
+      eq({ synth:get().params[key], T.message() }, { value, said }, key .. " typed as " .. typed)
+    end
+  end
+)

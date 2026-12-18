@@ -182,6 +182,23 @@ command(
   end,
   {desc = "Bypass the device under the cursor of the devices view"}
 )
+--- Why `device` cannot show its own window, or nil when it can. A plugin
+--- that does not run reports no editor, so its status comes first.
+local function no_window(device: paw.Device): string
+  local name = device.name
+  if device.status == "stopped" then
+    return name .. " is not loaded: " .. (device.stopped or "it stopped") .. ". `:device.restart` tries again"
+  elseif device.status == "missing" then
+    return name .. " is not loaded: the plugin is not installed on this machine"
+  elseif device.status == "offline" then
+    return name .. " is offline: `:device.offline` sets it back online"
+  elseif device.status == "loading" then
+    return name .. " is still loading"
+  elseif not device.editor then
+    return name .. " has no window of its own: its parameters are in the panel"
+  end
+end
+
 command(
   "device.editor",
   function()
@@ -191,8 +208,9 @@ command(
     elseif paw.ui.focused == "mixer" then
       device = require("paw.mixer_rows").device()
     end
-    if device and not device.editor then
-      return paw.notify(device.name .. " has no window of its own: its parameters are in the panel", "warn")
+    local refusal = device and no_window(device)
+    if refusal then
+      return paw.notify(refusal, "warn")
     end
     if not device then
       local part = need_part()

@@ -845,10 +845,7 @@ mmap(
       paw.commands.exec("part.pan.set")
       return
     elseif row.kind == "insert" then
-      if not paw.device(row.device).editor then
-        return paw.notify("this device has no window of its own", "warn")
-      end
-      api.device_editor(row.device)
+      paw.commands.exec("device.editor")
       return
     elseif row.kind == "send" then
       local name = M.describe_row(id, row)
