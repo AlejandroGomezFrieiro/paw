@@ -4,7 +4,6 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
 
@@ -17,7 +16,7 @@ use vst3::{ComPtr, ComWrapper};
 use super::OK;
 use super::controller::Vst3Controller;
 use super::host::Frame;
-use crate::window::{HostWindow, WindowEvent, ui_scale};
+use crate::window::{HostWindow, PendingSize, WindowEvent, ui_scale};
 
 const X11_EMBED: &std::ffi::CStr = c"X11EmbedWindowID";
 
@@ -102,7 +101,7 @@ impl Vst3Controller {
                 bail!("the plugin's editor cannot be embedded in an X11 window");
             }
             let frame = ComWrapper::new(Frame {
-                resize: Cell::new(None),
+                resize: PendingSize::default(),
                 watches: self.shared.host.watches.clone(),
             });
             view.setFrame(
@@ -132,7 +131,7 @@ impl Vst3Controller {
                 view.setFrame(ptr::null_mut());
                 bail!("the plugin refused the editor window");
             }
-            self.shared.host.rescan.set(true);
+            self.shared.host.ask_rescan();
             self.editor = Some(Editor {
                 view,
                 frame,

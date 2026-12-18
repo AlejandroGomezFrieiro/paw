@@ -23,7 +23,7 @@ use paw_engine::{Bell, Waker};
 
 use crate::echo::Blocks;
 use crate::is_main_thread;
-use crate::window::Watches;
+use crate::window::{PendingSize, Watches};
 
 /// What the plugin has asked the host for, to be acted on from the main thread.
 pub(super) struct HostFlags {
@@ -54,7 +54,7 @@ pub(super) struct HostFlags {
     /// The plugin closed its editor itself.
     pub(super) closed: AtomicBool,
     /// A size the plugin wants its editor window to be.
-    pub(super) resize: Mutex<Option<(u32, u32)>>,
+    pub(super) resize: PendingSize,
     /// File descriptors and timers the plugin's editor runs on.
     pub(super) watches: Mutex<Watches<(), clap_id>>,
     pub(super) next_timer: AtomicU32,
@@ -72,7 +72,7 @@ impl HostFlags {
             blocks: Blocks::default(),
             loads: AtomicU64::new(0),
             closed: AtomicBool::new(false),
-            resize: Mutex::new(None),
+            resize: PendingSize::default(),
             watches: Mutex::new(Watches::default()),
             next_timer: AtomicU32::new(0),
         }
@@ -184,11 +184,7 @@ impl HostGuiImpl for HostShared {
     fn resize_hints_changed(&self) {}
 
     fn request_resize(&self, size: GuiSize) -> Result<(), HostError> {
-        *self
-            .flags
-            .resize
-            .lock()
-            .expect("a thread panicked while it held the lock") = Some((size.width, size.height));
+        self.flags.resize.ask(size.width, size.height);
         Ok(())
     }
 

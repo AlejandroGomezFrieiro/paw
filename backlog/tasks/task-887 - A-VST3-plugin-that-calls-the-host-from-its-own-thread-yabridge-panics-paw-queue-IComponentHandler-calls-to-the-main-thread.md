@@ -3,10 +3,10 @@ id: TASK-887
 title: >-
   A VST3 plugin that calls the host from its own thread (yabridge) panics paw:
   queue IComponentHandler calls to the main thread
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
-updated_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T15:37:00Z'
 labels:
   - agent:builder
   - plugins
@@ -25,7 +25,7 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A test double plugin that calls restartComponent and performEdit from another thread loads and plays in a debug build; the work runs on the main thread
+- [x] #1 A test double plugin that calls restartComponent and performEdit from another thread loads and plays in a debug build; the work runs on the main thread
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,4 +44,6 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 
 <!-- SECTION:NOTES:BEGIN -->
 The evaluation also saw Surge XT Effects (CLAP) abort with the same main-thread panic of lib.rs:55. Check it after the merge.
+
+Merged. ADR 0216 accepted. Check after the merge: Surge XT Effects (CLAP) abort seen in the evaluation.
 <!-- SECTION:NOTES:END -->

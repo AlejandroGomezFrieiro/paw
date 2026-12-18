@@ -19,6 +19,6 @@ esac
 
 export INSTA_UPDATE=no SCCACHE_CACHE_SIZE=2G
 cargo build --locked --jobs 2 --profile "$profile" -p paw-tui -p paw-mcp -p chain-lsp
-cargo build --locked --jobs 2 --profile "$profile" -p paw-plugins --example stub_clap
+cargo build --locked --jobs 2 --profile "$profile" -p paw-plugins --example stub_clap --example stub_vst3
 tools/stamp.sh . > "target/$dir/paw.stamp"
 TMPDIR=/tmp PAW_TEST_PROFILE=$profile tests/tools/suite.sh "$@"

@@ -9,7 +9,10 @@
 //!
 //! - `library.rs`: the load of a `.vst3` bundle and the list of its plugins.
 //! - `host.rs`: what the host gives the plugin: the host application, the
-//!   component handler, the editor's frame and the run loop.
+//!   component handler, the editor's frame and the run loop. A plugin can
+//!   call them from any thread; the main thread does the work.
+//! - `edits.rs`: the parameter edits that the plugin tells from any thread,
+//!   in a lock-free queue, and the main thread's side of them.
 //! - `shared.rs`: the plugin's COM objects, which both halves hold.
 //! - `factory.rs`: the creation of an instance, and its parameters.
 //! - `device.rs`: the audio thread only: `process` and its buses.
@@ -24,6 +27,7 @@
 mod controller;
 mod device;
 mod editor;
+mod edits;
 mod events;
 mod factory;
 mod host;
