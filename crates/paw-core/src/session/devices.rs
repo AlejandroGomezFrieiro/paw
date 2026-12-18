@@ -6,7 +6,7 @@
 
 use crate::events::{DeviceTrouble, Item, KernelEvent as E, ParamTouched, StateApplied};
 use paw_engine::{DeviceFormat, ParseError};
-use super::device_view::{DevicePlugin, DeviceStatus, EditorState, PairOutputs, TapView};
+use super::device_view::{DevicePlugin, DeviceStatus, EditorState, HiddenParamsView, PairOutputs, TapView};
 use crate::model::ids::NodeId;
 use super::*;
 use super::editor_steps::{WindowMove, WindowNews};
@@ -204,6 +204,10 @@ impl Session {
             params,
             overrides: &d.params,
             param_info,
+            hidden_params: live
+                .and_then(|l| l.controller.as_ref())
+                .and_then(|c| c.hidden_params())
+                .map(HiddenParamsView::from),
             meta: &d.meta,
             editor,
             missing: live.is_none() && !loading && !d.offline,

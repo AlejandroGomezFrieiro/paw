@@ -1,10 +1,10 @@
 ---
 id: TASK-914
 title: VST3 restartComponent flags other than kParamValuesChanged are ignored
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T15:37:00Z'
-updated_date: '2026-12-18T20:54:00Z'
+updated_date: '2026-12-18T22:34:00Z'
 labels:
   - agent:worker
   - plugins

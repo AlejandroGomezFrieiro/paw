@@ -198,6 +198,8 @@ A click on a card puts the cursor on it.
 
 The inspector is a grid of rows, with the heading of a device, then its parameters, then the next device. On a device, it shows that device and the devices in series with it, so on a part with no splits it shows the whole chain. On a split or a rack, it shows its macros, each with a slider, its modulators with their values, and a row for each link with its depth. On a branch, it shows the gain and the pan of the branch, then its devices. Under the last row are the add line, the part that this part plays into, and its sends.
 
+The inspector does not show some parameters of a VST3 plugin. A JUCE plugin gives a parameter for each MIDI controller on each channel, named `MIDI CC <channel>|<controller>`, and a MIDI controller from a clip or a lane moves it. A plugin can also mark a parameter hidden or read only. When a plugin shows no parameters for these reasons, the row under its heading says why, for example `Played by MIDI: its 2080 parameters are MIDI controllers.`, and `K` on the plugin gives the count of each kind and the names of the parameters that the plugin hides.
+
 The row of the inspector and the cursor of the devices view go together. When the row goes to another device, the cursor of the devices view goes there too.
 
 ## Keys of the inspector

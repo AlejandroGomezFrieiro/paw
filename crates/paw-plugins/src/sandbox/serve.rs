@@ -394,6 +394,7 @@ impl Helper {
             follows_state: controller.follows_state(),
             sidechain: ports.sidechain,
             outputs: ports.outputs,
+            hidden: controller.hidden_params().cloned().unwrap_or_default(),
         };
         shm.header()
             .latency

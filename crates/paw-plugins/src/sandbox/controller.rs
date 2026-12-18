@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use paw_engine::Waker;
-use paw_engine::device::{Change, Controller, ParamInfo, Ports, test_deadline};
+use paw_engine::device::{Change, Controller, HiddenParams, ParamInfo, Ports, test_deadline};
 use rustix::process::Signal;
 use super::*;
 use super::shm::*;
@@ -34,6 +34,8 @@ pub(super) struct RemoteController {
     pub(super) has_editor: bool,
     pub(super) follows_state: bool,
     pub(super) ports: Ports,
+    /// The parameters that `params` does not give, by the reason.
+    pub(super) hidden: HiddenParams,
     pub(super) pending: Vec<Change>,
     /// Why the helper is gone, once it is.
     pub(super) ended: Option<HelperError>,
@@ -184,6 +186,10 @@ fn describe(status: std::process::ExitStatus) -> String {
 impl Controller for RemoteController {
     fn params(&self) -> Vec<ParamInfo> {
         self.params.clone()
+    }
+
+    fn hidden_params(&self) -> Option<&HiddenParams> {
+        Some(&self.hidden).filter(|hidden| !hidden.is_empty())
     }
 
     fn value(&self, index: usize) -> Option<f64> {

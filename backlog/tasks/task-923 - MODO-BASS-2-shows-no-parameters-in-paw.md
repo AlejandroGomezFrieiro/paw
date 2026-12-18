@@ -3,10 +3,10 @@ id: TASK-923
 title: >-
   A plugin whose parameters are only MIDI controllers (MODO BASS 2) shows an
   empty panel with no reason
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T20:48:00Z'
-updated_date: '2026-12-18T21:02:00Z'
+updated_date: '2026-12-18T22:34:00Z'
 labels:
   - agent:builder
   - plugins

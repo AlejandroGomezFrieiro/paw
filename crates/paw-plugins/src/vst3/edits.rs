@@ -94,6 +94,13 @@ impl Taken {
         }
     }
 
+    /// Forget the parameters inside a gesture: a full queue lost an edit,
+    /// and the end of a gesture can be lost with it. A later edit of the
+    /// parameter then is no gesture, until the plugin begins one again.
+    pub(super) fn let_go(&mut self) {
+        self.held.clear();
+    }
+
     /// Take what waits in `from` as the echo of a state that the host
     /// gave: the new edits outside a gesture are dropped, and the edits
     /// taken before stay. Main thread.

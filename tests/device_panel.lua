@@ -466,3 +466,31 @@ test(":t1 from the inspector gives the keys to the arrange view", function()
   T.keys(":t1<CR>")
   eq(paw.ui.focused, "arrange", ":t1 gives the keys to the arrange view, whose cursor it moved")
 end)
+
+test("a plugin played by MIDI only tells why it shows no parameters", function()
+  local built = (os.getenv("PAW_TEST_BIN") or "") .. "/examples/libstub_vst3.so"
+  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  fresh()
+  T.after(done)
+  local dir = T.scratch .. "/stub-vst3-midi"
+  local library = dir .. "/stub.vst3/Contents/x86_64-linux"
+  os.execute("mkdir -p '" .. library .. "' && cp '" .. built .. "' '" .. library .. "/stub.so'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_device("vst3:Paw Stub MIDI")
+  T.until_(function() return bass:devices()[1]:get().status == "running" end, "the plugin to run")
+  local _, lines = shown(bass)
+  local screen = table.concat(lines, "\n")
+  eq(
+    screen:find("Played by MIDI: its 2080 parameters", 1, true) ~= nil,
+    true,
+    "the row under the plugin says why it shows none: " .. screen
+  )
+  paw.ui.focus("inspector")
+  T.keys("jK")
+  local said = T.hover_text()
+  eq(said:find("hidden   2080 MIDI controllers", 1, true) ~= nil, true, "K counts them: " .. said)
+  eq(said:find("hidden   by the plugin: Bypass", 1, true) ~= nil, true, "and names what the plugin hides: " .. said)
+  eq(said:find("Send CC from a lane, or use its window (ge).", 1, true) ~= nil, true, "and what to do: " .. said)
+end)

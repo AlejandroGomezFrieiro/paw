@@ -123,6 +123,7 @@ local record Inspector is contracts.View
   layout: function(w: integer): Layout
   depth: function(link: types.ChainLink, steps: number)
   value: function(row: Row): number
+  empty_note: function(d: types.Device): string
   float_full: function()
   close_float: function(): boolean
 end
@@ -167,6 +168,39 @@ end
 -- read each other's again.
 local cache: Cache = {revision = -1, parts = {}}
 
+--- Why a plugin shows none of its own parameters, only those that paw
+--- adds, in one line: the parameters that it has and that paw does not
+--- show. Nil when it shows some, or has none.
+function view.empty_note(d: types.Device): string
+  local hidden = d.hidden_params
+  if not hidden then
+    return nil
+  end
+  for _, param in ipairs(d.param_info) do
+    if not paw.fx.host_params[param.key] then
+      return nil
+    end
+  end
+  if hidden.midi_controllers > 0 then
+    return string.format(
+      "Played by MIDI: its %d parameters are MIDI controllers. Send CC from a lane, or use its window (ge).",
+      hidden.midi_controllers
+    )
+  end
+  return string.format("The plugin hides %s. Use its window (ge).", util.amount(#hidden.flagged, "parameter"))
+end
+
+--- The rows under a plugin that shows no parameters: why it shows none,
+--- wrapped to the width of the inspector.
+local empty_note: Picture = {
+  rows = 3,
+  draw = function(buf: Buf, d: types.Device)
+    for y, line in ipairs(util.wrap(view.empty_note(d), buf.width)) do
+      buf:text(0, y - 1, util.fit(line, buf.width), "Dim")
+    end
+  end,
+}
+
 --- The rows of a device: its heading, its picture, then its parameters.
 local function device_rows(rows: {Row}, device: types.Device)
   rows[#rows + 1] = {device = device}
@@ -174,6 +208,11 @@ local function device_rows(rows: {Row}, device: types.Device)
   if picture and not device.missing then
     for line = 1, picture.rows do
       rows[#rows + 1] = {device = device, picture = picture, line = line}
+    end
+  end
+  if view.empty_note(device) then
+    for line = 1, empty_note.rows do
+      rows[#rows + 1] = {device = device, picture = empty_note, line = line}
     end
   end
   local host = paw.fx.host_params
@@ -1129,7 +1168,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
     if row.picture then
       -- Drawn whole from its first row, or from the top when scrolled into it.
       inner:hit(0, y, w, 1, {kind = "row", index = index})
-      drawn_pictures = true
+      drawn_pictures = drawn_pictures or row.picture ~= empty_note
       if row.line == 1 or y == 0 then
         local box = inner:sub(2, y - (row.line - 1), math.max(1, w - 3), row.picture.rows)
         row.picture.draw(box, d, chosen)
