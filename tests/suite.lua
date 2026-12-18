@@ -1017,8 +1017,8 @@ end
 --- turn of the test ends: its edits, its events and the shape of the view
 --- that the kernel takes keys in. Then the frame that waits is drawn, then
 --- one turn for each input and the frame that the turn asks for. With
---- `opts.one_turn`, all inputs come in one turn, as inputs that come at
---- once. Gives how many times the kernel called each entry point of the
+--- `opts.one_turn`, all inputs come at once, and they share a turn until
+--- one of them gives a message. Gives how many times the kernel called each entry point of the
 --- runtime in the turns of the inputs, and how many change events Lua
 --- took: `T.input("x").key` is 1.
 local function input(text, opts)

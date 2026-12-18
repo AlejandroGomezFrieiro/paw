@@ -502,8 +502,8 @@ functions! {
     /// First the turn of the caller ends, and the frame that waits is drawn
     /// whole, as the program draws it after the turn before the key. These
     /// are not counted. Then each input goes into the input of the kernel,
-    /// one a turn, or with `one_turn` all in one turn, as inputs that come
-    /// at once. After each turn, the turns that are ready at once run, and
+    /// one a turn, or with `one_turn` all at once, as inputs that come
+    /// together: they share a turn until one of them gives a message. After each turn, the turns that are ready at once run, and
     /// the screen is drawn as the program draws it after a turn, also with
     /// no terminal. Gives the calls into the runtime and the change events
     /// of those turns. A reload or a quit that a key asks for is not done.
@@ -527,5 +527,20 @@ functions! {
             }
         }
         Ok(sh.kernel_calls().since(before))
+    }
+    /// Send `keys` to the input of the kernel as the terminal sends them
+    /// while a turn runs, for tests: the turn after this one takes them.
+    fn input_send(_, sh, keys: Data<Vec<Typed>>) -> () {
+        for typed in keys.0 {
+            sh.inbox.tx.send(KernelMsg::Input(typed.into())).map_err(|_| mlua::Error::runtime("the input of the kernel is closed"))?;
+        }
+        Ok(())
+    }
+    /// Whether the user of the seat typed keys, clicks or a paste that no
+    /// turn took yet, while Lua runs for no input: a timer or the end of a
+    /// turn. Such input came before what Lua shows now, so a question that
+    /// Lua asks now waits for it (`paw.ui.input`).
+    fn typed_ahead(_, sh) -> bool {
+        Ok(sh.inbox.typed_ahead(sh.view_state.borrow().seat()))
     }
 }

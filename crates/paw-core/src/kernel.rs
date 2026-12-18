@@ -143,6 +143,19 @@ pub enum KernelMsg {
     Gone(ClientId),
 }
 
+impl KernelMsg {
+    /// The seat whose user typed this message: a key, a click or a paste
+    /// of the program's terminal (seat 0), or the input of an attached
+    /// terminal (`ui.input`). None for other messages.
+    pub(crate) fn typed_in(&self) -> Option<crate::view_state::SeatId> {
+        match self {
+            Self::Input(InputEvent::Key(_) | InputEvent::Mouse { .. } | InputEvent::Paste(_)) => Some(0),
+            Self::Rpc { client, method, .. } if method == "ui.input" => Some(*client),
+            _ => None,
+        }
+    }
+}
+
 /// The sending end of the kernel's channel, for other threads: a message
 /// sent wakes the loop. Cheap to clone.
 #[derive(Clone)]
@@ -223,7 +236,6 @@ pub struct KernelOpts {
 pub struct Kernel {
     shared: Rc<Shared>,
     lua: Lua,
-    tx: KernelSender,
 }
 
 impl Drop for Kernel {
@@ -274,7 +286,7 @@ impl Kernel {
             started,
             clock: opts.clock,
             free_pages: opts.free_pages,
-            inbox: Inbox::new(rx),
+            inbox: Inbox::new(rx, tx.clone()),
             turning: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
             seats: Seats::new(clients),
@@ -312,16 +324,16 @@ impl Kernel {
             },
         });
         // What a helper writes waits with it; the message only wakes the loop.
-        let output_tx = tx.clone();
+        let output_tx = tx;
         shared.io.borrow_mut().on_output(Arc::new(move || {
             let _ = output_tx.send(KernelMsg::Output);
         }));
-        Ok(Self { shared, lua: Lua::new(), tx })
+        Ok(Self { shared, lua: Lua::new() })
     }
 
     /// A handle for other threads to send input and RPC calls to the kernel.
     pub fn sender(&self) -> KernelSender {
-        self.tx.clone()
+        self.shared.inbox.tx.clone()
     }
 
     /// Show the screen on a frontend of the given size.

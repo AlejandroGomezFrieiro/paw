@@ -115,6 +115,11 @@ impl Messages {
         true
     }
 
+    /// The number of the last message, or 0 before the first.
+    pub(crate) fn last_serial(&self) -> u64 {
+        self.next - 1
+    }
+
     /// The messages that the kernel keeps, oldest first.
     pub(crate) fn list(&self) -> impl ExactSizeIterator<Item = &Message> {
         self.list.iter()
