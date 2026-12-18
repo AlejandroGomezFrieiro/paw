@@ -338,7 +338,7 @@ mod tests {
         let bytes = u32::from_le_bytes(data[40..44].try_into().unwrap()) as usize;
         assert_eq!(bytes, data.len() - 44);
         assert!(bytes >= 48000 * 4 / 2, "at least half a second written");
-        let loud = data[44..].chunks_exact(2).filter(|b| i16::from_le_bytes([b[0], b[1]]).abs() > 10000).count();
+        let loud = data[44..].as_chunks::<2>().0.iter().filter(|b| i16::from_le_bytes(**b).abs() > 10000).count();
         assert!(loud > 1000, "the tone is in it");
     }
 }

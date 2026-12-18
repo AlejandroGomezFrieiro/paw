@@ -664,7 +664,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn a_hit_finds_the_last_region_drawn_and_says_where_in_its_plane() {
         let scene = roll();
         let on_note = scene.hit([4.5, 3.5]).unwrap();
@@ -694,7 +693,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn a_plane_may_run_time_down_and_its_hits_say_where_in_time() {
         // A tracker: lanes across, three units each; beats down, four rows
         // a beat from beat 2.
@@ -720,7 +718,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn what_is_drawn_over_a_painted_role_is_found_to_paint_over_it_again() {
         let mut scene = roll();
         scene.lower(&|role| role == "note");

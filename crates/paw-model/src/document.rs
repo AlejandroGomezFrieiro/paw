@@ -21,7 +21,6 @@
 //! attribute map, the clip file, the events and `paw-types`, so that it
 //! can go into the crate of the model with them. The ast-grep rule
 //! `document-names-model-side` refuses another module of paw-core.
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

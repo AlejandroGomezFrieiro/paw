@@ -24,8 +24,10 @@ fn utf8_of(text: &[u8]) -> Cow<'_, str> {
     // UTF-16 by its byte order mark, a UTF-8 one left out.
     let utf16 = |be: bool| {
         let units: Vec<u16> = text[2..]
-            .chunks_exact(2)
-            .map(|c| if be { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| if be { u16::from_be_bytes(*c) } else { u16::from_le_bytes(*c) })
             .collect();
         Cow::Owned(String::from_utf16_lossy(&units))
     };

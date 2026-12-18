@@ -694,7 +694,7 @@ mod tests {
     /// The frames of a take file, each as its samples.
     fn frames_of(path: &Path, channels: usize) -> Vec<Vec<f32>> {
         let bytes = std::fs::read(path).unwrap();
-        let samples: Vec<f32> = bytes[44..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let samples: Vec<f32> = bytes[44..].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         samples.chunks_exact(channels).map(<[f32]>::to_vec).collect()
     }
 

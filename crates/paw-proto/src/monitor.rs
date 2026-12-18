@@ -54,7 +54,7 @@ impl Encoder {
     /// they finished, as `audio.frame` payloads.
     pub fn push(&mut self, interleaved: &[f32]) -> Vec<Value> {
         let mut out = Vec::new();
-        for pair in interleaved.chunks_exact(2) {
+        for pair in interleaved.as_chunks::<2>().0 {
             self.sum[0] += pair[0];
             self.sum[1] += pair[1];
             self.taken += 1;
@@ -108,8 +108,10 @@ pub fn decode(payload: &Value) -> Result<Frame> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(payload["pcm"].as_str().context("a frame without sound")?)?;
     let samples = bytes
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32767.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes(*b) as f32 / 32767.0)
         .collect();
     Ok(Frame { seq, rate, samples })
 }
@@ -141,7 +143,7 @@ mod tests {
         let samples: Vec<f32> = decoded.iter().flat_map(|f| f.samples.clone()).collect();
         let peak = samples.iter().step_by(2).fold(0f32, |m, v| m.max(v.abs()));
         assert!((peak - 0.5).abs() < 0.01, "the level is kept: {peak}");
-        assert!(samples.chunks_exact(2).all(|p| (p[0] + p[1]).abs() < 1e-3), "left and right in place");
+        assert!(samples.as_chunks::<2>().0.iter().all(|p| (p[0] + p[1]).abs() < 1e-3), "left and right in place");
         // The bytes of one frame: 960 samples of two bytes, in base64.
         assert_eq!(frames[0]["pcm"].as_str().unwrap().len(), 1920 / 3 * 4);
         assert!(decode(&json!({ "seq": 1, "rate": 24000, "channels": 1, "pcm": "" })).is_err());

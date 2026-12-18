@@ -40,14 +40,14 @@ pub fn process(device: &mut dyn Device, ctx: &ProcessCtx, io: &mut Io) -> bool {
 #[inline]
 pub fn finite(samples: &[f32]) -> bool {
     let mut acc = [0f32; 8];
-    let mut chunks = samples.chunks_exact(8);
-    for chunk in &mut chunks {
+    let (chunks, remainder) = samples.as_chunks::<8>();
+    for chunk in chunks {
         for i in 0..8 {
             acc[i] += chunk[i] * 0.0;
         }
     }
     let mut sum: f32 = acc.iter().sum();
-    for x in chunks.remainder() {
+    for x in remainder {
         sum += x * 0.0;
     }
     sum == 0.0

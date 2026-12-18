@@ -21,7 +21,6 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::collections::HashMap;
 
@@ -644,8 +643,10 @@ pub fn decode(bytes: &[u8]) -> Result<Clip> {
         bail!("the clip file is cut short");
     }
     let words: Vec<u32> = body
-        .chunks_exact(4)
-        .map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| u32::from_be_bytes(*c))
         .collect();
     let mut reader = Reader::new();
     let mut i = 0;
@@ -846,8 +847,10 @@ mod tests {
     /// line, in hexadecimal.
     fn packets(bytes: &[u8]) -> String {
         let words: Vec<u32> = bytes[MAGIC.len()..]
-            .chunks_exact(4)
-            .map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_be_bytes(*c))
             .collect();
         let mut lines = Vec::new();
         let mut i = 0;

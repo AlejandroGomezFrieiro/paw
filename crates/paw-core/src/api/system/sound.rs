@@ -66,8 +66,8 @@ pub(crate) fn sound_write(file: &OwnFile, opts: &Table, source: LuaValue) -> mlu
         .map_err(|e| fail(format!("{path}: {e:#}")))?;
     let mut samples = 0usize;
     let mut put = |bytes: &[u8]| -> mlua::Result<usize> {
-        for c in bytes.chunks_exact(4) {
-            w.write(f32::from_ne_bytes([c[0], c[1], c[2], c[3]])).map_err(|e| fail(format!("{path}: {e:#}")))?;
+        for c in bytes.as_chunks::<4>().0 {
+            w.write(f32::from_ne_bytes(*c)).map_err(|e| fail(format!("{path}: {e:#}")))?;
         }
         samples += bytes.len() / 4;
         Ok(bytes.len() / 4)

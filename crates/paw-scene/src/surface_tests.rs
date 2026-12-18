@@ -426,7 +426,6 @@ fn a_box_becomes_the_cells_of_the_window_where_it_shows_and_a_point_of_the_windo
 type RevealRow = ([f64; 4], [f64; 2], [f64; 2], &'static str);
 
 #[test]
-#[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
 fn a_reveal_scrolls_the_least_that_shows_a_box() {
     let rows: &[RevealRow] = &[
         ([2.0, 1.0, 3.0, 2.0], [0.0, 0.0], [0.0, 0.0], "it shows: no scroll"),

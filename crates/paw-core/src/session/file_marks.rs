@@ -320,7 +320,7 @@ fn le32(bytes: &[u8]) -> u32 {
 
 /// The id and the sample offset of each point of a `cue ` chunk.
 fn cue_points(body: &[u8]) -> Vec<(u32, u32)> {
-    body.get(4..).unwrap_or_default().chunks_exact(24).map(|p| (le32(p), le32(&p[20..]))).collect()
+    body.get(4..).unwrap_or_default().as_chunks::<24>().0.iter().map(|p| (le32(p), le32(&p[20..]))).collect()
 }
 
 /// Add the `labl` and `note` texts of the body of a `LIST` of `adtl` to

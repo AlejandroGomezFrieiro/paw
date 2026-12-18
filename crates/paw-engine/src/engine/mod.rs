@@ -619,7 +619,7 @@ mod tests {
 
     fn live(engine: &mut Engine, slot: PartSlot) -> Vec<EventKind> {
         let part = engine.parts[slot.index()].get_mut().as_deref_mut().unwrap();
-        part.live.drain(..).collect()
+        part.live.split_off(0)
     }
 
     #[test]

@@ -130,7 +130,7 @@ impl Controller for SlowController {
         Ok(())
     }
     fn threads_working(&self) -> Option<bool> {
-        Some(self.0.work.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1)).is_ok())
+        Some(self.0.work.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1)).is_ok())
     }
 }
 
@@ -224,8 +224,8 @@ impl Controller for KnobsController {
     }
     fn load_state(&mut self, state: &[u8]) -> anyhow::Result<()> {
         let mut held = self.0.held();
-        for (slot, bytes) in held.values.iter_mut().zip(state.chunks_exact(8)) {
-            *slot = f64::from_le_bytes(bytes.try_into()?);
+        for (slot, bytes) in held.values.iter_mut().zip(state.as_chunks::<8>().0) {
+            *slot = f64::from_le_bytes(*bytes);
         }
         held.secret = state.get(16).copied().unwrap_or(0);
         Ok(())
