@@ -18,7 +18,7 @@ local record M
   had_input: function()
   on_changes: function(fn: function(kernel_events.Changes))
   flush: function()
-  close: function()
+  close: function(others?: {integer})
 end
 
 return M

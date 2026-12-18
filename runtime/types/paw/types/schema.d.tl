@@ -2840,7 +2840,7 @@ local record schema
     animate: integer
     --- A press on a box of a surface that the kernel took, or a move of a drag after it: the window gets the keyboard, and the view hears the box.
     box_press: integer
-    --- The end of a turn: the events, the hooks and the scenes.
+    --- The end of a turn: the events, the hooks, the scenes, and the keys of each seat in which Lua ran.
     close_turn: integer
     --- A key that the kernel read in a prompt changed its text, and Lua hears the change: it finds the completions or shows what the line acts on.
     cmdline_changed: integer
