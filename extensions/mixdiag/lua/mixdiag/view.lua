@@ -133,6 +133,7 @@ actions["<Down>"], actions["<Up>"], actions["<Enter>"] = actions.j, actions.k, a
 function list:on_key(key)
   local action = actions[key]
   if action then action() end
+  return action ~= nil
 end
 
 function list:on_mouse(event)
