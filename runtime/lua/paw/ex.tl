@@ -136,12 +136,7 @@ local type NoteLayer = contracts.NoteLayer
 --- The arrange view (paw/views/arrange.tl), and what a layer of it gets.
 local type Arrange = contracts.ArrangeView
 local type ArrangeLayer = contracts.ArrangeLayer
-
---- paw/views/cmdline.lua, as far as this module calls it.
-local record Cmdline
-  read_value: function(text: string, now: number): number
-  ask_key: function(prompt: string, on_key: function(key: string))
-end
+local type CmdlineView = require("paw.views.cmdline")
 
 local opt = options.opt
 
@@ -151,8 +146,8 @@ end
 local function ui(): UiModule
   return paw.ui
 end
-local function cmdline(): Cmdline
-  return (require as function(string): Cmdline)("paw.views.cmdline")
+local function cmdline(): CmdlineView
+  return require("paw.views.cmdline")
 end
 
 local record M

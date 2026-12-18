@@ -1,10 +1,10 @@
 ---
 id: TASK-206.10
 title: 'Untangle U10: port the Lua files without a reason to Teal'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-18T03:37:00Z'
+updated_date: '2026-12-18T07:00:00Z'
 labels:
   - agent:builder
   - untangle
@@ -27,9 +27,9 @@ Part U10 of the untangle run (wave 2). The decision log and the area lists are i
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it
-- [ ] #2 The full checks of the merge pass; paw-gui is not changed
-- [ ] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it
+- [x] #2 The full checks of the merge pass; paw-gui is not changed
+- [x] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -52,4 +52,6 @@ PO 2026-12-17: depends on U9. U9 changes the same Lua files that this ticket por
 12-18: checkpoint 1 merged (0b5fd85): 17 files to Teal (defaults small files, stretch, params, device presets, part kinds, routes, audio, controls, device rows); any-allowed 37 -> 30. Groma rescan for the new .tl paths.
 
 12-18: checkpoint 2 merged (c85e796): fx, ext, health, roles, defaults/transport, defaults/lanes to Teal; any-allowed 28.
+
+12-18 final merged (44e78ac). The runtime is Teal except dsp.lua (FFI), portable.lua (runs before Teal) and untyped.lua. init.lua is init.tl; new paw.opening. Bugs fixed: :clip.transpose moved the notes of a clip over it; :complete.accept next took the whole suggestion. Follow-ups: TASK-884 (comments, paw.Untyped). Owner skill edits: .claude/skills/paw-code/layers.md:38,134 and .claude/skills/teal/SKILL.md:208 name paw/init.lua (now init.tl).
 <!-- SECTION:NOTES:END -->

@@ -57,7 +57,7 @@ end
 
 local type DeviceInfo = FxModule.DeviceInfo
 
---- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+--- The part of `paw.state` (paw/init.tl, kept by the kernel) that this module keeps.
 local record PawState
   last_cmdline: string
 end

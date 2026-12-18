@@ -5,7 +5,6 @@
 
 local type Api = require("paw.api")
 local type UntypedLua = require("paw.untyped")
-local type Partial = require("paw.partial")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type ActionModule = require("paw.action")
@@ -42,6 +41,7 @@ local type ExportModule = require("paw.export")
 local type ExtModule = require("paw.ext")
 local type ExternalModule = require("paw.external")
 local type ExtmarksModule = require("paw.extmarks")
+local type FilesModule = require("paw.views.files")
 local type FoldsModule = require("paw.folds")
 local type FormatsModule = require("paw.formats")
 local type FreezeModule = require("paw.freeze")
@@ -87,6 +87,7 @@ local type MusicModule = require("paw.music")
 local type NestModule = require("paw.nest")
 local type NotesModule = require("paw.notes")
 local type ObjectsModule = require("paw.objects")
+local type OpeningModule = require("paw.opening")
 local type OptionModule = require("paw.options")
 local type PanesModule = require("paw.panes")
 local type ParamsModule = require("paw.params")
@@ -192,7 +193,7 @@ global record paw
    external: ExternalModule
    extmarks: ExtmarksModule
    failure: function(err: string): string
-   files: Partial.Files
+   files: FilesModule
    flush: function()
    folds: FoldsModule
    formats: FormatsModule
@@ -209,11 +210,11 @@ global record paw
    health: HealthModule
    help: HelpModule
    hooks: HooksModule
-   import_audio: Untyped
+   import_audio: function(path: string, opts?: OpeningModule.ImportOptions): Clip, integer, integer, integer
    insert: InsertModule
    inspect: function<T>(value: T, indent?: string, seen?: {UtilModule.Data: boolean}): string
-   is_audio_file: Untyped
-   is_chain_file: Untyped
+   is_audio_file: function(path: string): boolean
+   is_chain_file: function(path: string): boolean
    json: Untyped
    keymap: KeymapModule
    keyrule: KeyruleModule
@@ -251,8 +252,8 @@ global record paw
    off: function(id: integer)
    on: function<P>(event: EventsModule.Event<P>, fn: function(P, string), opts?: EventsModule.OnOptions): integer
    once: function<P>(event: EventsModule.Event<P>, fn: function(P, string)): integer
-   open: Untyped
-   open_chain: Untyped
+   open: function(path: string, opts?: OpeningModule.OpenOptions)
+   open_chain: function(path: string): Part
    opt: OptionModule.Opt
    option: OptionModule
    panes: PanesModule
@@ -321,7 +322,7 @@ global record paw
    undofile: UndofileModule
    util: UtilModule
    vca: VcaModule
-   version: Untyped
+   version: string
    view: ViewModule
    vzoom: VzoomModule
    wait: function(ms: number)

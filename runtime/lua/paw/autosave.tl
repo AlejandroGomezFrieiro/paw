@@ -31,12 +31,6 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 
---- What `paw.import_audio` (paw/defaults/clips.lua) takes, as far as a take needs it.
-local record ImportOptions
-  start: number
-  part: integer
-end
-local type ImportAudio = function(file: string, opts: ImportOptions): objects.Clip
 --- What `:recover` lists: a copy, a backup or a take. `path` is the
 --- project's file (nil when it was never saved), or the take's name.
 --- `older` holds the older copies of the same session, newest first.
@@ -89,11 +83,6 @@ local record RecoverOptions
   plugins_offline: boolean
   offline: {integer}
   force: boolean
-end
-
-local record Files
-  is_dir: function(path: string): boolean
-  path: function(path: string): string
 end
 
 local record M
@@ -331,8 +320,8 @@ end
 --- the last save), in that order.
 function M.alternatives(path: string): {Alternative}
   local out: {Alternative} = {}
-  if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
-    path = (paw.files as Files).path(fs.project_folder(tostring(path))) .. "/project.toml"
+  if paw.project.is_folder(path) or (paw.files and paw.files.is_dir(path)) then
+    path = paw.files.path(fs.project_folder(tostring(path))) .. "/project.toml"
   end
   for _, copy in ipairs(api.project_backup_list(M.dir).copies) do
     local time, file = copy.note.time or 0, copy.file
@@ -568,7 +557,7 @@ function M.import_take(file: string): objects.Clip
       part = t
     end
   end
-  local clip = (paw.import_audio as ImportAudio)(file, {start = 0, part = part and part.id})
+  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
   paw.notify(
     string.format(
       "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name

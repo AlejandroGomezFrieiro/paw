@@ -109,6 +109,9 @@ local record Pieces is registers.Register
   pieces: {Piece}
 end
 
+--- Note ids by clip id: the notes of a selection of notes.
+local type Only = {integer: {integer: boolean}}
+
 local record M
   type Region = Region
   type Yanked = Yanked
@@ -117,6 +120,7 @@ local record M
   type YankedNote = YankedNote
   type Portion = Portion
   type Target = Target
+  type Only = Only
   arrange: A
   roll: R
   pieces_span: function(value: Pieces): number
@@ -594,9 +598,6 @@ function A.span(region: Region): number, number
 end
 
 -- Piano roll ------------------------------------------------------------------
-
---- Note ids by clip id: the notes of a selection of notes.
-local type Only = {integer: {integer: boolean}}
 
 --- The notes of a selection of notes as the kernel takes them.
 local function chosen(only?: Only): {types.ChosenNotes}

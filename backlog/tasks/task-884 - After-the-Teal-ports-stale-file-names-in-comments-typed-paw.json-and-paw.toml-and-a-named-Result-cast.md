@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-18T05:36:00Z'
+updated_date: '2026-12-18T06:13:00Z'
 labels:
   - agent:worker
   - untangle
@@ -37,3 +38,9 @@ From the review of the last Teal ports (12-18). (1) Comments that name the old .
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Also (from the U10 final report): remove paw.Untyped and untyped.lua: type paw.json and paw.toml (encode/decode of paw.api), a typed record for paw.state (state_get/state_set), write/paw_d.tl errors where it now falls back to Untyped, delete write/untyped_d.tl and the Untyped header of write/partial_d.tl, update anys.tl, delete untyped.lua and untyped.d.tl, drop 'paw.Untyped 6' from any-allowed.txt, update about-teal.md. About half a day.
+<!-- SECTION:NOTES:END -->

@@ -33,11 +33,6 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type RegionsModule = require("paw.regions")
 
---- `paw.files` (paw/views/files.lua): a path from the folder `:cd` set.
-local record Files
-  path: function(name: string): string
-end
-
 local type Range = contracts.CommandRange
 local type Args = commands.Args
 
@@ -684,11 +679,11 @@ end
 --- goes there.
 local function place(target: string, typed: boolean): string
   if typed and (target:find("/", 1, true) or target:sub(1, 1) == "~") then
-    return (paw.files as Files).path(target)
+    return paw.files.path(target)
   end
   local dir = render.renders_dir()
   if not dir then
-    return (paw.files as Files).path(target)
+    return paw.files.path(target)
   end
   return dir .. "/" .. target
 end
@@ -2090,7 +2085,7 @@ local function export(ctx: commands.Context, bang: boolean): commands.Result
     if range then
       error(target .. " holds the whole project: a range is for sound and MIDI files", 0)
     end
-    return paw.formats.export((paw.files as Files).path(target), {args = args as {string | integer: commands.Arg}})
+    return paw.formats.export(paw.files.path(target), {args = args as {string | integer: commands.Arg}})
       as commands.Result
   end
   local plan = M.plan_args(ctx.args, range)

@@ -17,7 +17,6 @@ local record M
   need_part: function(): Part
   chosen_parts: function(): {integer}
   need_clip: function(): Clip
-  plain_folder: function(path: string): boolean
   read_pan: function(text: string): number
   param_reader: function(p: types.ParamInfo): function(string): number
   change_parts: function(ids: {integer}, field: PartField, by?: number, value?: number)

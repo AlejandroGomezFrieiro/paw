@@ -9,7 +9,7 @@ use crate::events::{KernelEvent as E, ModelEvent};
 use crate::session::Session;
 
 /// One delivery of events to the handlers of Lua (`deliver` in
-/// runtime/lua/paw/init.lua, from the end of a turn, `paw.flush` or a
+/// runtime/lua/paw/init.tl, from the end of a turn, `paw.flush` or a
 /// handler), for as long as it lives: each exit ends it, also a panic.
 pub(crate) struct Delivery<'a>(&'a RefCell<Session>);
 

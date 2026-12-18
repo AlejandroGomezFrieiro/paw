@@ -1426,7 +1426,7 @@ local marks: {string: function(kernel.Changes, integer)} = {
   [kernel.project_changed.name] = project,
 }
 
---- The kernel gave the events of the edits made until now (paw/init.lua
+--- The kernel gave the events of the edits made until now (paw/init.tl
 --- calls this before it sends them). Their sources are marked at once: a
 --- handler of the first event that reads a value (a text buffer that reads
 --- its lines again, for example) then gets it made from all of the edits,

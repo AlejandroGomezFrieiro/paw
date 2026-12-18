@@ -898,7 +898,7 @@ local record contracts
     hint: string
     describe: function(ctx?: TextContext): Description
     status: function(ctx?: TextContext, line?: StatusContext): string | {Piece}
-    keys: {{string, string}}
+    keys: {{string}}
   end
 
 
@@ -1631,11 +1631,13 @@ local record contracts
   record PartKindArgs is {string}
     name: string
     index: integer
+    words: {string}
   end
 
   type PartHandle = objects.Part
 
   record PartKind is Kind
+    desc: string
     letter: string
     head: string
     clip_kind: string

@@ -5,13 +5,8 @@
 
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type Untyped = require("paw.untyped")
 
 local record partial
-   record Files
-      here: function(): string
-      metamethod __index: function(Files, string): Untyped
-   end
    --- The global `paw`, as far as the modules in Lua type it.
    interface Paw
       after_turn: function(fn: function())
@@ -21,10 +16,12 @@ local record partial
       device_types: function(): {types.DeviceType}
       every: function(ms: number, fn: function()): integer
       failure: function(err: string): string
-      files: Files
       flush: function()
+      is_audio_file: function(path: string): boolean
+      is_chain_file: function(path: string): boolean
       notify: function(text: string, level?: string)
       off: function(id: integer)
+      version: string
       wait: function(ms: number)
    end
 end

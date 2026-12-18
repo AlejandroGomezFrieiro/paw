@@ -6,7 +6,7 @@
 //! The kernel completes the names of commands itself. It calls Lua after
 //! a change only when Lua must hear it (`Prompt::settle`).
 //!
-//! Lua keeps the rest of a prompt (runtime/lua/paw/views/cmdline.lua):
+//! Lua keeps the rest of a prompt (runtime/lua/paw/views/cmdline.tl):
 //! what Enter runs, a key of the prompt's own, the drawing, and where the
 //! prompt shows.
 

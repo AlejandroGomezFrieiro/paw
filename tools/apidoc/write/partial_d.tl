@@ -23,10 +23,12 @@ local function text(m: model.Model, run: model.Run): string
     "",
     'local type types = require("paw.types")',
     'local type contracts = require("paw.contracts")',
-    'local type Untyped = require("paw.untyped")',
-    "",
-    "local record partial",
   }
+  if #m.lua_types.records > 0 then
+    out[#out + 1] = 'local type Untyped = require("paw.untyped")'
+  end
+  out[#out + 1] = ""
+  out[#out + 1] = "local record partial"
   local paw_fields: {string} = {}
   for _, rec in ipairs(m.lua_types.records) do
     out[#out + 1] = "   record " .. rec.record

@@ -466,7 +466,7 @@ Other fields of a kind:
 
 `paw.textbuf.open(name, opts)` shows a buffer, with the options `here`, `vertical` and `window`. `paw.textbuf.buf()` is the current text buffer, and its `state.text.lines` are its lines, each `{ text, id }`.
 
-The file manager is a kind of text buffer (`paw/views/files.lua`), with `paw.files.open(folder, { tree = true })` and `paw.files.sound_info(path)`. It uses `paw.api.fs_stat`, `fs_sound`, `fs_move`, `fs_copy`, `fs_trash` and the other `fs_` functions.
+The file manager is a kind of text buffer (`paw/views/files.tl`), with `paw.files.open(folder, { tree = true })` and `paw.files.sound_info(path)`. It uses `paw.api.fs_stat`, `fs_sound`, `fs_move`, `fs_copy`, `fs_trash` and the other `fs_` functions.
 
 ## The status line
 

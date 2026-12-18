@@ -26,7 +26,6 @@ local part_text = host.part_text
 local type BandEntry = M.BandEntry
 local type BandState = M.BandState
 local type Bands = M.Bands
-local type Cmdline = host.Cmdline
 local type Completions = M.Completions
 local type DeviceState = M.DeviceState
 local type FloatText = M.FloatText
@@ -300,7 +299,7 @@ local function modal(): Modal
     -- What `:learn` is waiting to bind a controller to, in words.
     learning = paw.learn and paw.learn.learning and paw.learn.target_name(paw.learn.learning) or nil,
   }
-  local prompt = ((require as function(string): Cmdline)("paw.views.cmdline")).state()
+  local prompt = require("paw.views.cmdline").state()
   if prompt then
     local shown = prompt as PromptState
     shown.matches = M.completions(prompt)

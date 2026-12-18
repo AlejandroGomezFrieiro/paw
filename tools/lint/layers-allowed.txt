@@ -10,7 +10,7 @@
 paw.annotation>paw.views.arrange 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.audio>paw.pick 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.audition>paw 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.autosave>paw.defaults.clips 1 a lower layer reads a higher one, to remove through an event or a callback
+paw.autosave>paw.opening 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.autosave>paw.pick 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.autosave>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.autosave>paw.views.files 3 a lower layer reads a higher one, to remove through an event or a callback
@@ -65,11 +65,10 @@ paw.objects>paw.ui 1 a lower layer reads a higher one, to remove through an even
 paw.panes>paw.keymap 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.pick>paw 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.pick.sources>paw 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.pick.sources>paw.defaults.clips 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.query>paw.ex 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.query>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.query>paw.qf 2 a lower layer reads a higher one, to remove through an event or a callback
-paw.recent>paw.defaults.clips 1 a lower layer reads a higher one, to remove through an event or a callback
+paw.recent>paw.opening 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.recent>paw.pick 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.regions>paw.ruler 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.regions>paw.selection 1 a lower layer reads a higher one, to remove through an event or a callback
@@ -113,7 +112,6 @@ paw.views.arrange_part>paw.frontend 1 a lower layer reads a higher one, to remov
 paw.views.arrange_takes>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.views.inspector>paw.frontend 2 a lower layer reads a higher one, to remove through an event or a callback
 paw.views.effect_windows>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.views.files>paw.defaults.clips 2 a lower layer reads a higher one, to remove through an event or a callback
 paw.views.panels_mouse>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.views.partlist>paw 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.window_menus>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback

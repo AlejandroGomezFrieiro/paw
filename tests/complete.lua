@@ -211,6 +211,17 @@ test("ctrl-l accepts exactly the next onset, a chord or a note, and the rest sta
   end)
 end)
 
+test(":complete.accept next takes only the next onset, as ctrl-l does", function()
+  local _, clip = start()
+  with({ fixed("fixed", { { label = "on", notes = { n(60, 4), n(62, 5) } } }) }, {}, function()
+    local before = T.melody(clip)
+    paw.keymap.feed("<C-Space>")
+    T.keys(":complete.accept next<CR>")
+    eq(T.melody(clip), before .. " 60@4+1", "the first note only")
+    eq(shown_notes(), "62@5", "the rest still shows")
+  end)
+end)
+
 test("alternatives are stepped through with ctrl-n and ctrl-p and picked with alt and a digit", function()
   start()
   local three = { next_bar[1], next_bar[2], { label = "stay", notes = { n(65, 4) } } }

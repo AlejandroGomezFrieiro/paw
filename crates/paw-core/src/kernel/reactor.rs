@@ -640,7 +640,7 @@ impl<'a> Reactor<'a> {
         if !matches!(event, InputEvent::Key(_) | InputEvent::CellSize(..)) {
             self.give_to_lua(self.shared.view_state.borrow().seat());
         }
-        // A key asks for its own frame (`K.key` in paw/init.lua, or
+        // A key asks for its own frame (`K.key` in paw/init.tl, or
         // `keys.rs`): the whole screen, or only the lines when it only
         // waits for the next key.
         let key = matches!(event, InputEvent::Key(_));

@@ -2,15 +2,53 @@
 -- in the devices view: the equaliser's curve, gain reduction, loudness and
 -- the tuner's needle. Each is `{ rows = n, draw = function(buf, device) }`,
 -- reading the device live through `paw.params.read`.
-local M = {}
+local type contracts = require("paw.contracts")
+local type types = require("paw.types")
 
-local function read(device, method, data)
+local type Buf = contracts.Buf
+local type Device = types.Device
+
+local record M
+  --- A picture: how many rows it takes, and how it draws a device.
+  record Picture
+    rows: integer
+    draw: function(buf: Buf, device: Device, chosen?: boolean)
+  end
+  eq: Picture
+  compressor: Picture
+  gate: Picture
+  limiter: Picture
+  meter: Picture
+  tuner: Picture
+end
+
+--- What the meters of a dynamics device or of the loudness meter read.
+local record Meters
+  gr: number
+  momentary: number
+  short_term: number
+  integrated: number
+  true_peak: number
+  correlation: number
+end
+
+--- What the tuner reads: the note, how sure it is, the cents and the frequency.
+local record Pitch
+  confidence: number
+  note: string
+  cents: number
+  freq: number
+end
+
+local function read(device: Device, method: string, data?: number): paw.params.Reading
   local ok, value = pcall(paw.params.read, device.id, method, data)
   return ok and value or nil
 end
 
-local function db_text(v, unit)
-  if not v or v <= -150 then return "-inf" .. (unit and " " .. unit or "") end
+local function db_text(v: number, unit?: string): string
+  if not v or v <= -150 then
+    return "-inf" .. (unit and " " .. unit or "")
+  end
   return string.format("%.1f", v) .. (unit and " " .. unit or "")
 end
 
@@ -19,23 +57,32 @@ end
 local EQ_RANGE = 18
 M.eq = {
   rows = 5,
-  draw = function(buf, device)
+  draw = function(buf: Buf, device: Device)
     local g = paw.draw.g
     local w = buf.width
     local rows = buf.height - 1
-    if w < 8 then return end
-    local curve = read(device, "curve", w * 2) or {}
+    if w < 8 then
+      return
+    end
+    local curve: {number} = read(device, "curve", w * 2) or {}
     local mid = math.floor(rows / 2)
     buf:fill(0, mid, w, 1, g.meter_off, "MeterOff")
-    paw.draw.curve(buf:sub(0, 0, w, rows), 0, rows, function(i)
-      local v = curve[i + 1]
-      return v and (v + EQ_RANGE) / (2 * EQ_RANGE)
-    end, "ParamBar")
+    paw.draw.curve(
+      buf:sub(0, 0, w, rows),
+      0,
+      rows,
+      function(i: integer): number local v = curve[i + 1]; return v and (v + EQ_RANGE) / (2 * EQ_RANGE) end,
+      "ParamBar"
+    )
     -- Frequencies along the bottom.
-    local function col(f) return math.floor(math.log(f / 20) / math.log(1000) * (w - 1) + 0.5) end
-    for _, mark in ipairs({ { 100, "100" }, { 1000, "1k" }, { 10000, "10k" } }) do
+    local function col(f: number): integer
+      return math.floor(math.log(f / 20) / math.log(1000) * (w - 1) + 0.5)
+    end
+    for _, mark in ipairs({{100, "100"}, {1000, "1k"}, {10000, "10k"}}) do
       local x = col(mark[1])
-      if x + #mark[2] <= w then buf:text(x, rows, mark[2], "Faint") end
+      if x + #mark[2] <= w then
+        buf:text(x, rows, mark[2], "Faint")
+      end
     end
     -- The bands that are on, by number, at their frequency and gain.
     local p = device.params
@@ -43,7 +90,9 @@ M.eq = {
       if (p["b" .. b .. "_on"] or 0) >= 0.5 then
         local gain = p["b" .. b .. "_gain"] or 0
         local kind = math.floor((p["b" .. b .. "_type"] or 3) + 0.5)
-        if kind < 2 or kind > 4 then gain = 0 end
+        if kind < 2 or kind > 4 then
+          gain = 0
+        end
         local y = math.floor((1 - (gain + EQ_RANGE) / (2 * EQ_RANGE)) * (rows - 1) + 0.5)
         buf:text(
           paw.util.clamp(col(p["b" .. b .. "_freq"] or 1000), 0, w - 1),
@@ -58,9 +107,9 @@ M.eq = {
 }
 
 -- Gain reduction: a bar growing from the left over 24 dB, and the number.
-local function reduction(buf, device)
+local function reduction(buf: Buf, device: Device)
   local g = paw.draw.g
-  local m = read(device, "meters") or {}
+  local m = (read(device, "meters") or {}) as Meters
   local gr = math.min(0, m.gr or 0)
   local text = string.format("%5.1f dB", gr)
   buf:text(0, 0, "GR", "Dim")
@@ -73,16 +122,16 @@ local function reduction(buf, device)
   end
   buf:text(buf.width - #text, 0, text, gr < -0.05 and "Bright" or "Dim")
 end
-M.compressor = { rows = 1, draw = reduction }
-M.gate = { rows = 1, draw = reduction }
-M.limiter = { rows = 1, draw = reduction }
+M.compressor = {rows = 1, draw = reduction}
+M.gate = {rows = 1, draw = reduction}
+M.limiter = {rows = 1, draw = reduction}
 
 -- The loudness meter: momentary, short-term and integrated, then the peaks
 -- and the correlation.
 M.meter = {
   rows = 2,
-  draw = function(buf, device)
-    local m = read(device, "meters") or {}
+  draw = function(buf: Buf, device: Device)
+    local m = (read(device, "meters") or {}) as Meters
     local x = buf:text(0, 0, "M ", "Dim")
     x = x + buf:text(x, 0, db_text(m.momentary), "Bright")
     x = x + buf:text(x, 0, "  S ", "Dim")
@@ -102,14 +151,16 @@ M.meter = {
 -- the cents and the frequency.
 M.tuner = {
   rows = 2,
-  draw = function(buf, device)
+  draw = function(buf: Buf, device: Device)
     local g = paw.draw.g
-    local p = read(device, "pitch") or {}
+    local p = (read(device, "pitch") or {}) as Pitch
     local sure = (p.confidence or 0) > 0.6 and p.note ~= "-"
     local note = sure and tostring(p.note) or "-"
     buf:text(0, 0, string.format("%-4s", note), sure and "Bright" or "Dim")
     local width = math.max(5, buf.width - 6)
-    if width % 2 == 0 then width = width - 1 end
+    if width % 2 == 0 then
+      width = width - 1
+    end
     local centre = math.floor(width / 2)
     buf:fill(5, 0, width, 1, g.slider_off, "ParamBarOff")
     buf:text(5 + centre, 0, g.pan_mark, "Dim")

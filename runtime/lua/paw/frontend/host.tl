@@ -7,35 +7,15 @@ local api = require("paw.api")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
-local type objects = require("paw.objects")
 local type EditModule = require("paw.edit")
 local type RenderModule = require("paw.render")
 local type RollClipsModule = require("paw.roll_clips")
 
 local type Region = EditModule.Region
 
---- A candidate of a prompt (paw/views/cmdline.lua).
-local record Candidate
-  label: string
-  desc: string
-end
-
---- A prompt being typed (`paw.views.cmdline.state`).
-local record Prompt
-  prompt: string
-  before: string
-  after: string
-  selected: boolean
-  matches: {Candidate}
-  first: integer
-  total: integer
-  match: integer
-  note: string
-  note_level: string
-  anchored: boolean
-  history: string
-  ghost: string
-end
+local type CmdlineView = require("paw.views.cmdline")
+local type Candidate = types.PromptMatch
+local type Prompt = CmdlineView.Shown
 
 local record Message
   text: string
@@ -93,25 +73,7 @@ end
 local record Menu
   shown: function(): Value, integer
 end
-local record Cmdline
-  state: function(): Prompt
-end
-local record Files
-  here: function(): string
-  project_path: function(name: string): string
-end
-local record ImportOptions
-  part: integer
-  start: number
-end
---- The modules in Lua that the gestures call, typed as far as they call
---- them: the same table as the global `paw`. A module leaves this record
---- when it is written in Teal.
-local record LuaParts
-  files: Files
-  is_audio_file: function(path: string): boolean
-  import_audio: function(path: string, opts: ImportOptions): objects.Clip
-end
+local type Cmdline = CmdlineView
 
 -- One field of the kernel's tables, read alone: quicker than the whole
 -- table where the state is made, which runs for every frame.
@@ -169,8 +131,6 @@ local record Host
   type Menu = Menu
   type Cmdline = Cmdline
   type Region = Region
-  --- The modules in Lua that the gestures call (`LuaParts`).
-  lua: LuaParts
   part_text: function(id: integer, key: string): string
   part_flag: function(id: integer, key: string): boolean
   part_number: function(id: integer, key: string): number
@@ -185,7 +145,6 @@ local record Host
   devices: function(): DevicePanel
 end
 
-Host.lua = paw as LuaParts
 Host.part_text = part_text
 Host.part_flag = part_flag
 Host.part_number = part_number

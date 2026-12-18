@@ -30,7 +30,16 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type LayoutModule = require("paw.layout")
 
+--- How one call of an animation went (`paw._kernel.animate`): the
+--- outcome, the layer that it gave, and its error.
+local record AnimateFrame
+  outcome: string
+  layer: types.Surface
+  error: string
+end
+
 local record M
+  type AnimateFrame = AnimateFrame
   cpu_ms: function(): number
 end
 
@@ -136,14 +145,6 @@ local record AnimateOptions
   --- The most calls a second; 0 stops the animation. paw calls the view
   --- at most `paw.opt.fps` times a second.
   fps: number
-end
-
---- How one call of an animation went (`paw._kernel.animate`): the
---- outcome, the layer that it gave, and its error.
-local record AnimateFrame
-  outcome: string
-  layer: types.Surface
-  error: string
 end
 
 --- The processor clock in ms that a frame of an animation is measured

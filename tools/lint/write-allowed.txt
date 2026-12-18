@@ -23,4 +23,4 @@ runtime/lua/paw/fx.tl 1 the presets of devices, in the data folder
 runtime/lua/paw/lang.tl 2 the compiled Teal, in the cache
 runtime/lua/paw/lsp/init.tl 4 the files that a language server reads, in the temporary folder
 runtime/lua/paw/scope.tl 1 the held renders of the scope, in the data folder
-runtime/lua/paw/views/files.lua 2 the record of a file in the trash, and an empty folder that an undo removes: the watch counts no folder
+runtime/lua/paw/views/files.tl 2 the record of a file in the trash, and an empty folder that an undo removes: the watch counts no folder

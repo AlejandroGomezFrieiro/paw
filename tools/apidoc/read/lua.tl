@@ -313,8 +313,7 @@ function lua.types(modules: {Module}, teal_modules: {model.TealModule}, teal_val
   end
   local out: model.LuaTypes = {records = {}, forms = {}, top = {}}
   local function file_of(module: string): string
-    local file = "runtime/lua/" .. module:gsub("%.", "/")
-    return source.read(file .. ".lua") and file .. ".lua" or file .. "/init.lua"
+    return source.module_file(module, {".lua", "/init.lua", ".tl", "/init.tl"})
   end
   local function members(t: Table, module: string): {{string}}, string
     local lines: {{string}} = {}

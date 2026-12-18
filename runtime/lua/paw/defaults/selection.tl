@@ -4,7 +4,7 @@
 --- `s` selects the things in it, `g/` and `g!` keep the members that a
 --- query finds or does not, `Alt-s` and `Alt-S` split its ranges, and
 --- `gv` in normal mode opens the last set again. A key of a set changes
---- no project data and makes no undo step. Loaded by paw/defaults.lua.
+--- no project data and makes no undo step. Loaded by paw/defaults.tl.
 local type contracts = require("paw.contracts")
 local selection = require("paw.selection")
 local structure = require("paw.structure")

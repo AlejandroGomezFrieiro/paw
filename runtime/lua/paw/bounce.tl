@@ -11,7 +11,7 @@
 -- time cuts their clips at its edges and mutes only the parts in it; each
 -- muted part keeps the id of the new part in `meta.bounced`, for `K`.
 -- The notes across its edges play whole in the new clip (see `sounding`).
--- The `:bounce` command is in paw/defaults/project.lua.
+-- The `:bounce` command is in paw/defaults/project.tl.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")

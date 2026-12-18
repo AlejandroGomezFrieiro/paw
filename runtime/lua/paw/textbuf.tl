@@ -239,7 +239,7 @@ local record Ops
   increment: function(by: integer): Operator
 end
 
---- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+--- The part of `paw.state` (paw/init.tl, kept by the kernel) that this module keeps.
 local record PawState
   last_cmdline: string
 end

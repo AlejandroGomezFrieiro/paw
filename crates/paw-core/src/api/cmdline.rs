@@ -1,5 +1,5 @@
 //! `paw.api`: the prompts of the command line (`crate::cmdline`). The
-//! prompt view (runtime/lua/paw/views/cmdline.lua) opens a prompt here,
+//! prompt view (runtime/lua/paw/views/cmdline.tl) opens a prompt here,
 //! and reads and changes its text through these functions.
 
 use crate::cmdline::{Heard, Match, Prompt, PromptOpen, PromptState, Read};
