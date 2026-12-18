@@ -42,7 +42,7 @@ pub use backend::no_denormals;
 pub use bell::Bell;
 pub use clip::{AudioData, AudioRegion, ClipSet, Direction, MidiEv, Piece, PieceEdit, RELEASE_FRAMES, Switch, passes_release};
 pub use device::{
-    Category, Controller, Device, DeviceFactory, DeviceFormat, DeviceInfo, Instance, Io, MAX_PAIRS,
+    Category, Controller, Device, DeviceFactory, DeviceFormat, DeviceInfo, HiddenParams, Instance, Io, MAX_PAIRS,
     ParamInfo, ParamKind, ParseError, Ports, ProcessCtx, Quality, Registry, Rest,
 };
 pub use engine::{

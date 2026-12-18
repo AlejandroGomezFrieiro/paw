@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::device::{Category, DeviceFactory, DeviceInfo, Instance, Ports, Rest, Spawner, StartTest, Starting};
+use paw_engine::device::{Category, DeviceFactory, DeviceInfo, HiddenParams, Instance, Ports, Rest, Spawner, StartTest, Starting};
 use rustix::process::Signal;
 use super::*;
 use super::shm::*;
@@ -162,6 +162,7 @@ impl RemoteFactory {
             has_editor: false,
             follows_state: false,
             ports: Ports::default(),
+            hidden: HiddenParams::default(),
             pending: Vec::new(),
             ended: None,
             late_seen: 0,
@@ -184,6 +185,7 @@ impl RemoteFactory {
             sidechain: hello.sidechain,
             outputs: hello.outputs,
         };
+        controller.hidden = hello.hidden;
         Instance {
             device: Box::new(RemoteDevice {
                 link: controller.link.clone(),

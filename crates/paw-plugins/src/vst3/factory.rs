@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
 use paw_engine::device::{Rest, assign_keys};
-use paw_engine::{DeviceFactory, DeviceInfo, Instance, ParamInfo, Ports};
+use paw_engine::{DeviceFactory, DeviceInfo, HiddenParams, Instance, ParamInfo, Ports};
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{ComPtr, ComWrapper, Interface};
@@ -51,32 +51,43 @@ pub(super) struct Vst3Factory {
     pub(super) preset_roots: Arc<[PathBuf]>,
 }
 
-/// The parameters the controller shows: their ids, and what paw tells of
-/// them.
+/// The parameters of a controller: the ids and the descriptions of those
+/// that paw shows, and the count of the others by the reason.
+#[derive(Default)]
+struct ReadParams {
+    ids: Vec<ParamID>,
+    params: Vec<ParamInfo>,
+    hidden: HiddenParams,
+}
+
+/// The parameters the controller has, and which of them paw shows.
 ///
 /// # Safety
 ///
 /// `controller` is a live, initialized controller. Main thread.
-unsafe fn read_params(controller: &ComPtr<IEditController>) -> (Vec<ParamID>, Vec<ParamInfo>) {
-    let (mut ids, mut params) = (Vec::new(), Vec::new());
+unsafe fn read_params(controller: &ComPtr<IEditController>) -> ReadParams {
+    let mut read = ReadParams::default();
     // SAFETY: `controller` is live (see `# Safety`); `getParameterInfo` is called with an index
     // below the count and a zeroed plain-data `ParameterInfo` that the plugin fills.
     unsafe {
         let units = unit_paths(controller);
         for index in 0..controller.getParameterCount() {
             let mut info: ParameterInfo = std::mem::zeroed();
-            if controller.getParameterInfo(index, &raw mut info) != OK
-                || ParamFlags::from_bits_retain(info.flags).intersects(ParamFlags::HIDDEN | ParamFlags::READ_ONLY)
-            {
+            if controller.getParameterInfo(index, &raw mut info) != OK {
                 continue;
             }
             let title = wide(&info.title);
+            if ParamFlags::from_bits_retain(info.flags).intersects(ParamFlags::HIDDEN | ParamFlags::READ_ONLY) {
+                read.hidden.flagged.push(title);
+                continue;
+            }
             // JUCE plugins expose every MIDI controller on every channel
             // as a parameter: two thousand entries nobody sets by hand.
             if title.starts_with("MIDI CC ") {
+                read.hidden.midi_controllers += 1;
                 continue;
             }
-            ids.push(info.id);
+            read.ids.push(info.id);
             let mut param =
                 ParamInfo::new(&title)
                     .range(0.0, 1.0)
@@ -88,11 +99,11 @@ unsafe fn read_params(controller: &ComPtr<IEditController>) -> (Vec<ParamID>, Ve
             param.steps = info.stepCount.max(0) as u32;
             param.enumeration = ParamFlags::from_bits_retain(info.flags).contains(ParamFlags::IS_LIST) && param.steps > 0;
             param.boolean = param.steps == 1 && !param.enumeration;
-            params.push(param);
+            read.params.push(param);
         }
     }
-    assign_keys(&mut params);
-    (ids, params)
+    assign_keys(&mut read.params);
+    read
 }
 
 /// The parameter each MIDI controller moves, as the device keeps it
@@ -209,6 +220,7 @@ impl DeviceFactory for Vst3Factory {
                     }
                 }
             }
+            let mut hidden = HiddenParams::default();
             let mut shared = Shared {
                 processor,
                 controller,
@@ -232,7 +244,8 @@ impl DeviceFactory for Vst3Factory {
                     state.pos.set(0);
                     controller.setComponentState(stream_ptr(&state));
                 }
-                (shared.param_ids, shared.params) = read_params(controller);
+                let read = read_params(controller);
+                (shared.param_ids, shared.params, hidden) = (read.ids, read.params, read.hidden);
             }
             let midi_map = midi_map(shared.controller.as_ref());
 
@@ -301,6 +314,7 @@ impl DeviceFactory for Vst3Factory {
                 taken: Taken::default(),
                 editor: None,
                 ports,
+                hidden,
             });
             // What it starts with is a state too: its first words of its
             // values are no edit.

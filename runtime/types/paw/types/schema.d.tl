@@ -1976,6 +1976,9 @@ local record schema
     --- Whether its own window shows; nil for a device with no window.
     editor: EditorState
     format: string
+    --- The parameters of the running plugin that `param_info` does not
+    --- give, by the reason; nil when it gives all of them.
+    hidden_params: HiddenParams
     id: integer
     --- Its place in the chain of its part, from 1.
     index: integer
@@ -2796,6 +2799,16 @@ local record schema
     audio: integer
     --- The MIDI lane whose input the strip plays and records.
     midi: integer
+  end
+
+  --- The parameters of a plugin that paw does not show.
+  record HiddenParams
+    --- The names of the parameters that the plugin marks hidden or read
+    --- only.
+    flagged: {string}
+    --- Parameters that only stand for a MIDI controller on a channel. A
+    --- MIDI controller from a clip or a lane moves them.
+    midi_controllers: integer
   end
 
   --- What the shades read besides the color: the colors of the palette, and
@@ -7372,6 +7385,7 @@ local record schema
     type HeadHit = HeadHit
     type HeadScope = HeadScope
     type HeardLanes = HeardLanes
+    type HiddenParams = HiddenParams
     type HuePalette = HuePalette
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow

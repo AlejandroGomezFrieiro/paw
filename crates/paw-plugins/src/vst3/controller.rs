@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 
 use anyhow::Result;
 use paw_engine::device::Change;
-use paw_engine::{Controller, ParamInfo, Ports};
+use paw_engine::{Controller, HiddenParams, ParamInfo, Ports};
 use vst3::ComPtr;
 use vst3::Steinberg::Vst::*;
 
@@ -44,6 +44,8 @@ pub(super) struct Vst3Controller {
     pub(super) reported: Vec<Change>,
     pub(super) editor: Option<Editor>,
     pub(super) ports: Ports,
+    /// The parameters that `params` does not give, by the reason.
+    pub(super) hidden: HiddenParams,
 }
 
 impl Vst3Controller {
@@ -83,6 +85,10 @@ impl Controller for Vst3Controller {
 
     fn params(&self) -> Vec<ParamInfo> {
         self.shared.params.clone()
+    }
+
+    fn hidden_params(&self) -> Option<&HiddenParams> {
+        Some(&self.hidden).filter(|hidden| !hidden.is_empty())
     }
 
     fn value_text(&mut self, index: usize, value: f64) -> Option<String> {

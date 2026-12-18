@@ -62,6 +62,7 @@ local record Inspector is contracts.View
   layout: function(w: integer): Layout
   depth: function(link: types.ChainLink, steps: number)
   value: function(row: Row): number
+  empty_note: function(d: types.Device): string
   float_full: function()
   close_float: function(): boolean
 end

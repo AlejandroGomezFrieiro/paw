@@ -6,7 +6,8 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
 use paw_engine::device::Change;
-use paw_engine::{EventBuf, Instance, Io, ProcessCtx, Registry};
+use paw_engine::{Event, EventBuf, HiddenParams, Instance, Io, ProcessCtx, Registry};
+use paw_types::{Ctl, EventKind};
 use paw_plugins::PluginDirs;
 use tempfile::TempDir;
 
@@ -37,20 +38,31 @@ fn library_of(dir: &TempDir) -> std::path::PathBuf {
 
 /// Play one block of the instance, and check that it puts out `level`.
 fn plays(instance: &mut Instance, level: f32, what: &str) {
-    let mut events = EventBuf::with_capacity(4);
+    let left = block(instance, &[]);
+    assert!((left[63] - level).abs() < 1e-6, "{what}: {} is not {level}", left[63]);
+}
+
+/// Play one block of 64 frames of the instance with `events`, and give
+/// what it puts out.
+fn block(instance: &mut Instance, events: &[Event]) -> Vec<f32> {
+    let mut buf = EventBuf::with_capacity(4);
+    for &event in events {
+        buf.push(event);
+    }
+    let events = &mut buf;
     let (mut left, mut right) = (vec![0.0; 64], vec![0.0; 64]);
     instance.device.process(
         &ProcessCtx::at(48000.0, 120.0, 4, 4, false),
         &mut Io {
             left: &mut left,
             right: &mut right,
-            events: &mut events,
+            events,
             sidechain: None,
             outputs: &mut [],
         },
     );
     assert_eq!(left, right, "the stub plays one level on both channels");
-    assert!((left[63] - level).abs() < 1e-6, "{what}: {} is not {level}", left[63]);
+    left
 }
 
 /// What a plugin told: the index, the value, whether it is an edit and
@@ -65,7 +77,7 @@ fn a_plugin_that_calls_the_host_from_its_own_thread_is_served_on_the_main_thread
     let mut registry = Registry::default();
     let mut dirs = PluginDirs::default();
     let (kinds, notes) = paw_plugins::add_dir(&mut registry, None, &mut dirs, dir.path());
-    assert_eq!(kinds, ["vst3:Paw Stub"], "{notes:?}");
+    assert_eq!(kinds, ["vst3:Paw Stub", "vst3:Paw Stub MIDI"], "{notes:?}");
     let mut instance = registry.get("vst3:Paw Stub").unwrap().create(48000.0, 64).unwrap();
     plays(&mut instance, 0.5, "the level it starts with");
     let controller = instance.controller.as_mut().unwrap();
@@ -96,3 +108,19 @@ fn a_plugin_that_calls_the_host_from_its_own_thread_is_served_on_the_main_thread
     // SAFETY: as above.
     assert_eq!(unsafe { foreign_calls() }, 0, "the host called the controller on the main thread only");
 }
+
+#[test]
+fn a_plugin_played_by_midi_only_shows_no_parameters_and_tells_why() {
+    let dir = stub_dir();
+    let mut registry = Registry::default();
+    paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+    let instance = registry.get("vst3:Paw Stub MIDI").unwrap().create(48000.0, 64).unwrap();
+    let controller = instance.controller.as_ref().unwrap();
+    assert_eq!(controller.params(), [], "no parameter of its own to show");
+    assert_eq!(
+        controller.hidden_params(),
+        Some(&HiddenParams { midi_controllers: 2080, flagged: vec!["Bypass".into()] }),
+        "one MIDI controller parameter for each channel and controller, and the bypass that it hides"
+    );
+}
+

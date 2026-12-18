@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use paw_engine::{DeviceInfo, ParamInfo, ParamKind, Ports};
+use paw_engine::{DeviceInfo, HiddenParams, ParamInfo, ParamKind, Ports};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -106,6 +106,9 @@ pub(crate) struct DeviceView<'a> {
     /// says.
     pub(super) overrides: &'a BTreeMap<String, f64>,
     pub(super) param_info: Vec<ParamView<'a>>,
+    /// The parameters of the running plugin that `param_info` does not
+    /// give, by the reason; nil when it gives all of them.
+    pub(super) hidden_params: Option<HiddenParamsView<'a>>,
     #[schemars(extend("x-teal" = "Meta"))]
     pub(super) meta: &'a Map<String, Value>,
     /// Whether its own window shows; nil for a device with no window.
@@ -137,6 +140,24 @@ impl<'a> DeviceView<'a> {
     /// The description of the parameter `key`, as `param_info` lists it.
     pub(super) fn into_param(self, key: &str) -> Option<ParamView<'a>> {
         self.param_info.into_iter().find(|p| p.key == key)
+    }
+}
+
+/// The parameters of a plugin that paw does not show.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "HiddenParams")]
+pub(crate) struct HiddenParamsView<'a> {
+    /// Parameters that only stand for a MIDI controller on a channel. A
+    /// MIDI controller from a clip or a lane moves them.
+    midi_controllers: u32,
+    /// The names of the parameters that the plugin marks hidden or read
+    /// only.
+    flagged: &'a [String],
+}
+
+impl<'a> From<&'a HiddenParams> for HiddenParamsView<'a> {
+    fn from(hidden: &'a HiddenParams) -> Self {
+        HiddenParamsView { midi_controllers: hidden.midi_controllers, flagged: &hidden.flagged }
     }
 }
 
