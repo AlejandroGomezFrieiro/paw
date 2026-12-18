@@ -717,3 +717,43 @@ test(
     eq(T.buffer_lines()[1]:match('^chain 2 "Lead Vox"') ~= nil, true, "an address takes a name with a space")
   end
 )
+
+test(
+  ":send.remove, :part.into and :vca take a name by the rule of a part's name, and refuse a name that fits two",
+  function()
+    T.start({ hide = { "pianoroll", "mixer", "devices" } })
+    local lead = paw.add_part({ name = "Lead" })
+    local plate, room = paw.add_part({ name = "Vox Plate" }), paw.add_part({ name = "Vox Room" })
+    lead:send(plate)
+    lead:send(room)
+    paw.groups.make({ paw.add_part({ name = "Keys" }) }, "Keys A")
+    paw.groups.make({ paw.add_part({ name = "Pad" }) }, "Keys B")
+    paw.cursor.set_part(lead)
+    local function state()
+      local out = {}
+      for i, send in ipairs(lead:get().sends) do
+        out[i] = api.part_get(send.target).name
+      end
+      local group = paw.groups.of(lead.id)
+      return table.concat(out, ", ") .. " in " .. (group and api.part_get(group).name or "no group")
+    end
+    for _, row in ipairs({
+      {
+        ":send.remove Vox<CR>",
+        "Vox Plate, Vox Room in no group",
+        "“Vox” names 2 sends: Vox Plate, Vox Room; give the whole name",
+      },
+      { ":send.remove Vox Room<CR>", "Vox Plate in no group", "Lead no longer sends to Vox Room" },
+      {
+        ":part.into Keys<CR>",
+        "Vox Plate in no group",
+        "“Keys” names 2 groups: Keys A, Keys B; give the whole name",
+      },
+      { ":part.into keys b<CR>", "Vox Plate in Keys B", nil },
+    }) do
+      T.keys(row[1])
+      eq(state(), row[2], row[1])
+      if row[3] then eq(T.message(), row[3], row[1] .. ": the message") end
+    end
+  end
+)

@@ -163,6 +163,8 @@ playback on any number of threads.
   `:send room` finds Room Verb. When the words fit two parts or none, paw
   says so and changes nothing. The same rule holds for `:part.output`,
   `:chain.copy`, `:chain.link` and the address `paw://part/<name>/devices`.
+  `:send.remove`, `:part.into` and the commands of VCAs use it for the
+  name of a send, a group and a VCA.
 - `:send Reverb -6` on a part that already sends to Reverb sets the level
   of that send, and without a level the send does not change and paw says so.
 - With a selection of parts (`V` in the arrange view or in the mixer),

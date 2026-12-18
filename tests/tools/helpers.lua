@@ -14,6 +14,14 @@ return function(T)
     return last and last.text or ""
   end
 
+  --- True when a message that paw kept holds `text`.
+  function T.said(text)
+    for _, m in ipairs(paw.ui.messages()) do
+      if m.text:find(text, 1, true) then return true end
+    end
+    return false
+  end
+
   --- A mark in the list of messages: give it to `T.messages_since`.
   function T.message_mark() return paw.ui.messages()[#paw.ui.messages()] end
 

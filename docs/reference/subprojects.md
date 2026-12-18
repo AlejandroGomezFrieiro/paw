@@ -33,7 +33,8 @@ entering a subproject and moving around in it, see
    name, and one block on it over the time of the subproject. The row goes
    where `o` puts a part. On a part of a group, the row goes into the
    group and plays into it, and the message says
-   `on its own row in the group Keys`.
+   `on its own row in the group Keys`. On the last part of a group, the
+   row goes after the group, outside it.
 3. With a meter, it writes the meter into the tempo map of the song at the
    start of the block, and the meter that was there back at its end. The
    bar numbers of the song then count the bars of the section, so that bar

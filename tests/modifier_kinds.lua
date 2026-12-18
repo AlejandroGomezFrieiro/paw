@@ -80,13 +80,7 @@ test("a kind of paw is not defined again, and a kind with no run is refused", fu
   T.fails(function() paw.kinds.define("modifier", "nothing", {}) end, "give `run`", "no run")
 end)
 
---- True when a message of paw holds `text`.
-local function said(text)
-  for _, m in ipairs(paw.ui.messages()) do
-    if m.text:find(text, 1, true) then return true end
-  end
-  return false
-end
+local said = T.said
 
 test(
   "the jobs of a turn share paw.opt.modifier_limit: a job that the turn cuts short runs again in the next",

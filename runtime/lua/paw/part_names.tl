@@ -25,11 +25,12 @@ local function list(ids: {integer}): string
   return table.concat(names, ", ") .. (#ids > 4 and ", …" or "")
 end
 
---- The parts whose name is `name` (`exact`), else the parts whose name holds it.
-local function matches(name: string, exact: boolean): {integer}
+--- The parts of `ids` (else every part) whose name is `name` (`exact`),
+--- else whose name holds it.
+local function matches(name: string, exact: boolean, ids?: {integer}): {integer}
   local wanted = name:lower()
   local out: {integer} = {}
-  for _, id in ipairs(api.part_list()) do
+  for _, id in ipairs(ids or api.part_list()) do
     local known = name_of(id):lower()
     if (exact and known == wanted) or (not exact and known:find(wanted, 1, true)) then
       out[#out + 1] = id
@@ -44,28 +45,35 @@ function M.unquote(text: string): string
   return inner or (text:match("^%s*(.-)%s*$"))
 end
 
---- The part that `name` names, or nil and the message that tells why not.
-function M.find(name: string): integer, string
+--- The one of the parts `ids` that `name` names by the rule of this
+--- module, or nil and the message that tells why not. `what` names the
+--- kind in the messages: "part", "group", "VCA", "send".
+function M.among(name: string, ids: {integer}, what: string): integer, string
   name = M.unquote(name or "")
   if name == "" then
-    return nil, "give the name of a part"
+    return nil, "give the name of a " .. what
   end
-  if name:lower() == "master" then
-    return songmaster.id()
-  end
-  local exact = matches(name, true)
+  local exact = matches(name, true, ids)
   if #exact == 1 then
     return exact[1]
   elseif #exact > 1 then
-    return nil, string.format("%d parts are called “%s”: rename one", #exact, name)
+    return nil, string.format("%d %ss are called “%s”: rename one", #exact, what, name)
   end
-  local found = matches(name, false)
+  local found = matches(name, false, ids)
   if #found == 1 then
     return found[1]
   elseif #found > 1 then
-    return nil, string.format("“%s” names %d parts: %s; give the whole name", name, #found, list(found))
+    return nil, string.format("“%s” names %d %ss: %s; give the whole name", name, #found, what, list(found))
   end
-  return nil, string.format("no part named “%s”", name)
+  return nil, string.format("no %s named “%s”", what, name)
+end
+
+--- The part that `name` names, or nil and the message that tells why not.
+function M.find(name: string): integer, string
+  if M.unquote(name or ""):lower() == "master" then
+    return songmaster.id()
+  end
+  return M.among(name, api.part_list(), "part")
 end
 
 --- The part that the first words of `words` name, and the number of words

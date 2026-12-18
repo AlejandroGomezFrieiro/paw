@@ -41,7 +41,7 @@ All keys of the text work as in Vim, and the list below names the main groups.
 | `af` | The whole field. |
 | `Ctrl-a` `Ctrl-x` | Add or subtract 1 (or the count) to the number under or after the cursor, and keep its decimals. On a volume it is a dB, on the position of a mark a bar. On a selection, the number of each line. |
 | `:s/vol -6/vol -9/g` | Changes text, over a range of lines. The pattern is Vim's: `.`, `*`, `[...]`, `^`, `$`, `\+`, `\?`, `\(...\)`, `\{-}`, `\<`, `\>`, `\d`, `\s` and `\w`. Any other sign, such as `-` or `+`, matches itself. |
-| `:g/Pad/d`, `:v/Pad/d`, `:g/Pad/` | Runs a command on each line that matches, or with `:v` that does not, in one undo step. With no command, the lines go to the quickfix list. |
+| `:g/Pad/d`, `:v/Pad/d`, `:g/Pad/` | Runs a command on each line that matches, or with `:v` that does not, from the first line down, in one undo step. A line that the command removed before its turn is left out, so `:g/^/m0` turns the lines around. With no command, the lines go to the quickfix list. |
 | `:sort` | Sorts the lines. `!` reverses, `n` sorts by number, `i` ignores case. |
 | `:d`, `:y`, `:m 0`, `:normal` | Take ranges of lines, e.g., `:%s`, `:2,4d` and `:.,$sort`, and `:'<,'>` after `:` in a selection. |
 | `:5` | Goes to line 5. |

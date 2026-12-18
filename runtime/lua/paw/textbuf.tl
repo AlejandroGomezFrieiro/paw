@@ -390,6 +390,46 @@ function Text:reset(lines: {Line})
   self:changed()
 end
 
+--- The rows that `:g` has still to run its command on, as Vim marks them:
+--- each change of lines moves them, and a row whose line goes is 0. Nil
+--- when no `:g` runs.
+local global_marks: {integer} = nil
+
+--- The lines `r0` to `r1` are gone: the marks on them go, the marks below move up.
+local function marks_removed(r0: integer, r1: integer)
+  if not global_marks or r1 < r0 then
+    return
+  end
+  for i = 1, #global_marks do
+    local m = global_marks[i]
+    if m >= r0 and m <= r1 then
+      global_marks[i] = 0
+    elseif m > r1 then
+      global_marks[i] = m - (r1 - r0 + 1)
+    end
+  end
+end
+
+--- `n` lines came before row `at`: the marks from there move down.
+local function marks_added(at: integer, n: integer)
+  if not global_marks or n <= 0 then
+    return
+  end
+  for i = 1, #global_marks do
+    if global_marks[i] >= at then
+      global_marks[i] = global_marks[i] + n
+    end
+  end
+end
+
+--- The rows `r0` to `r1` are now the rows of `text`: the lines joined to
+--- `r0` lose their marks, and the lines that `text` makes move the others.
+local function marks_spliced(r0: integer, r1: integer, text: string)
+  local _, made = text:gsub("\n", "")
+  marks_removed(r0 + 1, r1)
+  marks_added(r0 + 1, made)
+end
+
 -- A text that cannot be changed (a page of help, `readonly` being what to
 -- say) stays as it is, and says so.
 local function frozen(t: Text): boolean
@@ -404,6 +444,7 @@ function Text:set(row: integer, text: string)
   if frozen(self) then
     return
   end
+  marks_spliced(row, row, text)
   api.textbuf_splice(self.buffer, row, 0, row, self:len(row), text)
 end
 
@@ -420,6 +461,7 @@ function Text:delete_span(r0: integer, c0: integer, r1: integer, c1: integer): s
     return ""
   end
   local gone = self:get_span(r0, c0, r1, c1)
+  marks_spliced(r0, r1, "")
   api.textbuf_splice(self.buffer, r0, c0, r1, c1, "")
   return gone
 end
@@ -430,6 +472,7 @@ function Text:insert(row: integer, col: integer, text: string): integer, integer
   if frozen(self) then
     return row, col
   end
+  marks_spliced(row, row, text)
   return api.textbuf_splice(self.buffer, row, col, row, col, text)
 end
 
@@ -438,6 +481,7 @@ function Text:delete_lines(r0: integer, r1: integer): {Line}
   if frozen(self) then
     return {}
   end
+  marks_removed(r0, r1)
   return api.textbuf_delete_rows(self.buffer, r0, r1) as {Line}
 end
 
@@ -447,6 +491,7 @@ function Text:insert_lines(at: integer, lines: {Line})
   if frozen(self) then
     return
   end
+  marks_added(at, #lines)
   api.textbuf_insert_rows(self.buffer, at, copy_lines(lines) as {types.TextLine})
 end
 
@@ -1430,10 +1475,17 @@ local VIM_REFUSED: {string: string} = {
 }
 local LUA_MAGIC = "^$()%.[]*+-?"
 
+--- True when the Vim pattern `pat` has a repeat at `i`: `*`, `\+`, `\?`, `\=` or `\{`.
+local function repeat_at(pat: string, i: integer): boolean
+  local ch = pat:sub(i, i)
+  return ch == "*" or (ch == "\\" and ("+?={"):find(pat:sub(i + 1, i + 1), 1, true) ~= nil)
+end
+
 --- A pattern of Vim (`magic`, as `:s` takes it) as a Lua pattern, or nil
 --- and what it cannot be. `.` `*` `[...]`, `^` at the start, `$` at the
 --- end and `\+ \? \= \( \) \{-} \< \> \d \s \w` keep their sense; every
---- other sign is itself.
+--- other sign is itself. A repeat of a group, and a `\` before another
+--- letter or a digit, are refused: Lua cannot say them.
 local function lua_pattern(pat: string): string, string
   local out: {string} = {}
   local i, n = 1, #pat
@@ -1448,10 +1500,14 @@ local function lua_pattern(pat: string): string, string
         out[#out + 1], i = "-", i + 4
       elseif VIM_CLASSES[nx] then
         out[#out + 1], i = VIM_CLASSES[nx], i + 2
+      elseif nx == ")" and repeat_at(pat, i + 2) then
+        return nil, "Lua patterns have no repeat of a group: write the group again"
       elseif VIM_SIGNS[nx] then
         out[#out + 1], i = VIM_SIGNS[nx], i + 2
       elseif VIM_REFUSED[nx] then
         return nil, "Lua patterns have no " .. VIM_REFUSED[nx]
+      elseif nx:match("%w") then
+        return nil, "Lua patterns have no `\\" .. nx .. "`: write the character itself, or a class such as `\\s`"
       else
         literal(nx ~= "" and nx or "\\")
         i = i + 2
@@ -1636,15 +1692,14 @@ end
 
 --- True while `:g` runs a command on its lines: the command's change is
 --- a part of the one change of `:g`.
-local in_global = false
 
 local function edit_lines(fn: function(c: ExLine): string): ExFn
   return function(c: ExLine): boolean
-    if not in_global then
+    if not global_marks then
       c.t:begin(c.s.row, c.s.col)
     end
     local err = fn(c)
-    if not in_global then
+    if not global_marks then
       c.t:finish()
     end
     clamp(c.t, c.s)
@@ -1748,12 +1803,17 @@ local function list_rows(c: ExLine, rows: {integer}, title: string)
 end
 
 --- `:g/pattern/command` in a text buffer, as in Vim: the command runs on
---- each line that matches, in one change that one `u` takes back. With no
+--- each line that matches, from the first down, in one change that one
+--- `u` takes back. A line that an earlier run removed is left out. With no
 --- command, the lines go to the quickfix list. `:g!` and `:v` take the lines
 --- that do not match.
 local function global(invert: boolean): ExFn
   return function(c: ExLine): boolean
-    invert = invert or c.bang
+    if global_marks then
+      paw.notify(":g cannot run inside :g", "warn")
+      return
+    end
+    local inverted = invert or c.bang
     local sep = c.args:sub(1, 1)
     local pattern, command = c.args:sub(2):match("^(.-)" .. sep:gsub("%p", "%%%0") .. "(.*)$")
     if sep == "" or sep:match("[%w%s]") or not pattern or pattern == "" then
@@ -1765,27 +1825,29 @@ local function global(invert: boolean): ExFn
       paw.notify(why, "warn")
       return
     end
-    local rows = matching_rows(c.t, c.a, c.b, pat, invert)
+    local rows = matching_rows(c.t, c.a, c.b, pat, inverted)
     if #rows == 0 then
-      paw.notify("no line " .. (invert and "without" or "with") .. " /" .. pattern .. "/", "warn")
+      paw.notify("no line " .. (inverted and "without" or "with") .. " /" .. pattern .. "/", "warn")
       return
     end
-    local title = (invert and ":v/" or ":g/") .. pattern .. "/"
+    local title = (inverted and ":v/" or ":g/") .. pattern .. "/"
     if not command:match("%S") then
       list_rows(c, rows, title)
       paw.notify(string.format("%d line%s with /%s/: `]q` goes to the next", #rows, #rows == 1 and "" or "s", pattern))
       return
     end
     c.t:begin(c.s.row, c.s.col)
-    in_global = true
+    global_marks = rows
     local ok, err = pcall(
       function()
-        for k = #rows, 1, -1 do
-          M.exec(tostring(rows[k]) .. command)
+        for k = 1, #rows do
+          if rows[k] > 0 then
+            M.exec(tostring(rows[k]) .. command)
+          end
         end
       end
     ) as (boolean, string)
-    in_global = false
+    global_marks = nil
     c.t:finish()
     clamp(c.t, c.s)
     changed(c.buf)
