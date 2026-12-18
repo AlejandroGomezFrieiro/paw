@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
+updated_date: '2026-12-18T21:37:00Z'
 labels:
   - agent:worker
   - bug
@@ -38,3 +39,9 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Second evaluation: the first ge on MODO, Loki and SINE opens nothing, the second opens; also Loki's window opens half off the screen and takes no click.
+<!-- SECTION:NOTES:END -->
