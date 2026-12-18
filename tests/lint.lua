@@ -263,6 +263,18 @@ local RULE_CASES = {
       .. " folder of paw, give the file a line in tools/lint/xdg-allowed.txt with the reason",
   },
   {
+    "internal: an extension that requires or reads a module with the tag @internal fails; its tests and comments do not",
+    "internal",
+    "internal",
+    {
+      ["runtime/lua/paw/inner.tl"] = "-- The kernel's own.\n-- @internal\nreturn {}\n",
+      ["runtime/lua/paw/open.tl"] = "-- A public module.\nreturn {}\n",
+      ["extensions/ext/lua/ext/init.lua"] = 'local a = require("paw.open")\nlocal b = paw.inner.x -- paw.inner\n',
+      ["extensions/ext/tests.lua"] = 'local b = require("paw.inner")\n',
+    },
+    "extensions/ext/lua/ext/init.lua:2: the extension uses the internal module paw.inner: use its public form",
+  },
+  {
     "testhelpers: a helper written the same way in two test files fails, also with other numbers;"
       .. " a fixture of one file and a call of a helper of T with a file's values do not",
     "testhelpers",

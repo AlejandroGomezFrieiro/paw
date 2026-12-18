@@ -77,7 +77,6 @@ tests/record_mix.lua
 tests/robust.lua
 tests/roll_takes.lua
 tests/roll_ux.lua
-tests/roughedges.lua
 tests/routing.lua
 tests/ruler.lua
 tests/runner.lua
@@ -92,7 +91,6 @@ tests/stretch.lua
 tests/teal.lua
 tests/teal_shipped.lua
 tests/time_axis.lua
-tests/uifix.lua
 tests/undofile.lua
 tests/unsaved.lua
 tests/vca.lua

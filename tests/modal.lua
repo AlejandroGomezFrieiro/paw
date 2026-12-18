@@ -543,3 +543,28 @@ test("extensions load from a directory", function()
   eq(paw.ext.loaded.broken.ok, false, "a failing extension is recorded")
   eq(paw.ext.loaded.hello.ok, true, "and does not stop the others")
 end)
+
+test(
+  "a sequence that matches nothing says so and drops what follows it, and a mapping that ends it still runs",
+  function()
+    T.start()
+    local ran = {}
+    paw.keymap.set("<leader>yz", function() ran.mapped = true end, { desc = "test" })
+    paw.keymap.set("Q", function() ran.last = (ran.last or 0) + 1 end, { desc = "test" })
+    paw.keymap.feed("<leader>yQ")
+    eq(ran.last, nil, "the last key did not run alone")
+    eq(ran.mapped, nil, "nor the mapping it was heading for")
+    eq(paw.keymap.pending(), "", "nothing is left half typed")
+    eq(paw.ui.message and paw.ui.message.text, "<Space>yQ is not mapped", "the message says what was typed")
+    paw.keymap.set("wm", function() ran.wm = (ran.wm or 0) + 1 end, { desc = "test" })
+    paw.keymap.set("wmm", function() ran.wmm = true end, { desc = "test" })
+    paw.keymap.feed("wmQ")
+    eq(ran.wm, 1, "a complete mapping that is also a prefix runs")
+    eq(ran.last, 1, "and the key after it is a new command")
+    eq(ran.wmm, nil, "not the longer one")
+    paw.keymap.del("<leader>yz")
+    paw.keymap.del("Q")
+    paw.keymap.del("wm")
+    paw.keymap.del("wmm")
+  end
+)

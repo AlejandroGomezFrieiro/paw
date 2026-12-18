@@ -768,3 +768,17 @@ test("takes of a project whose folder moved are not offered when the project use
     eq(clip.file:find(dir .. "-moved/media/", 1, true) == 1, true, "and plays from the moved folder: " .. clip.file)
   end)
 end)
+
+test("autosave keeps a copy of an imported project that was never modified", function()
+  T.start({ reset = T.restore_layout })
+  local dir = T.scratch .. "/ux-autosave"
+  os.execute("mkdir -p '" .. dir .. "'")
+  local old = paw.autosave.dir
+  paw.autosave.dir = dir
+  T.after(function() paw.autosave.dir = old end)
+  paw.commands.exec("open! " .. T.one_note_midi_file())
+  paw.flush()
+  eq(api.project_get().modified, false, "nothing was changed")
+  eq(paw.project.unsaved(), true, "yet it is not on disk")
+  eq(paw.autosave.copy() ~= nil, true, "a copy is written")
+end)

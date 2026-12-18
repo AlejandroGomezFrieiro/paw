@@ -107,3 +107,63 @@ test("the mixer beside the arrange view: only the window with the keys has a fil
   T.eq(cursors(), { "arrange filled", "arrange hollow", "mixer hollow" }, "the cursor of each window")
   T.expect_screen("mixer-lacks-keys", W, H)
 end)
+
+--- The focused view is drawn, and the keyboard is in it.
+local function focus_is_drawn(after)
+  local focused = paw.ui.focused
+  T.eq(paw.ui.visible(focused), true, "`" .. tostring(focused) .. "` has focus but is not drawn, after " .. after)
+  local win = paw.layout.current()
+  T.eq(
+    win ~= nil and win.view == focused,
+    true,
+    "the current window shows `" .. tostring(focused) .. "` after " .. after
+  )
+end
+
+test("focus only ever goes to a view that is drawn, by commands and by the Lua calls", function()
+  T.fresh()
+  paw.add_part({ name = "Lead" })
+  for _, line in ipairs({
+    "e paw://parts",
+    "view.focus arrange",
+    "bprevious",
+    "view.focus mixer",
+    "bnext",
+    "view.only",
+    "view.focus mixer",
+    "copen",
+    "view.focus qflist",
+    "cclose",
+    "split",
+    "vsplit",
+    "wincmd j",
+    "close",
+    "only",
+    "view.focus devices",
+    "view.close",
+    "view.toggle mixer",
+    "view.toggle mixer",
+    "view.toggle arrange",
+    "view.toggle arrange",
+    "view.next",
+    "tabnew",
+    "view.focus arrange",
+    "tabclose",
+    "view.only",
+    "view.toggle arrange",
+    "view.focus arrange",
+    "view.window arrange",
+    "view.maximize",
+    "view.equal",
+  }) do
+    paw.commands.exec(line)
+    focus_is_drawn(line)
+  end
+  paw.commands.exec("view.only")
+  for _, name in ipairs({ "arrange", "mixer", "arrange" }) do
+    paw.ui.hide(name)
+    focus_is_drawn("ui.hide " .. name)
+    paw.ui.focus(name)
+    focus_is_drawn("ui.focus " .. name)
+  end
+end)

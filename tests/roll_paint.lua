@@ -306,7 +306,63 @@ local ARTICULATED = {
   { pitch = 65, start = 3, length = 1, attr = { type = 2, data = 5 } },
 }
 
-test("the kernel paints the roll as the view draws it, for each edge of a window", function()
+--- Set up the roll of `case`, paint it in Lua and in the kernel, and check
+--- that the kernel paints each cell as the view draws it.
+local function paints_as_view(case)
+  local roll, win = roll_on(case.notes or RIFF, case.grid, case.lanes, case.others, case.controls)
+  paw.api.ui_frame_snapshot(80, case.height or 24)
+  local before = {}
+  for name, value in pairs(case.opts or {}) do
+    before[name] = paw.opt[name]
+    paw.opt[name] = value
+  end
+  if case.caps then
+    local caps = paw.api.ui_caps()
+    T.after(function() paw.api.ui_caps_set(caps) end)
+    paw.api.ui_caps_set(case.caps)
+  end
+  if case.folds then RW.set_folds(win, case.folds()) end
+  if case.rows then paw.vzoom.step(case.rows, { view = "pianoroll" }) end
+  for name, def in pairs(case.hl or {}) do
+    paw.ui.hl(name, def)
+  end
+  if case.zoom then RW.set_zoom(win, case.zoom) end
+  if case.scroll then roll.scroll = case.scroll end
+  if case.pitch then roll.pitch = case.pitch end
+  if case.off then roll.tick = roll.tick + 7 end
+  if case.at_beat then roll.tick = roll.tick + case.at_beat * paw.timegrid.TPQ end
+  if case.choose then paw.controls.select(paw.parts()[1]:clips()[1].id, case.choose, "only") end
+  if case.setup then case.setup(roll, win) end
+  if case.stack then
+    paw.api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
+    paw.flush()
+    T.settle()
+  end
+  roll.look = case.look
+  if case.keys then T.input(case.keys) end
+  if case.at then
+    paw.api.transport_seek(case.at)
+    T.after(function() paw.api.transport_seek(0) end)
+  end
+  local lua, kernel, declined = frames(roll, case.height)
+  eq(declined, nil, case.what .. ": the kernel paints it")
+  for y, row in ipairs(lua.cells) do
+    eq(kernel.cells[y], row, case.what .. ", line " .. y .. ":\n" .. kernel.text[y] .. "\n" .. lua.text[y])
+  end
+  eq(kernel, lua, case.what)
+  if case.lacks then
+    eq(table.concat(kernel.text, "\n"):find(case.lacks, 1, true), nil, case.what .. ": the frame has no " .. case.lacks)
+  end
+  for name, value in pairs(before) do
+    paw.opt[name] = value
+  end
+  for name in pairs(case.hl or {}) do
+    paw.ui.hl(name, paw.theme.groups[name])
+  end
+  if case.rows then paw.vzoom.fit({ view = "pianoroll" }) end
+end
+
+test("the kernel paints the notes of the roll as the view draws them, at each edge of a window", function()
   local cases = {
     { what = "notes on a plain roll" },
     {
@@ -452,8 +508,14 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
     },
     { what = "notes that a kind of an extension plays twice", notes = RIFF, stack = TWICE_STACK, setup = load_twice },
   }
+  for _, case in ipairs(cases) do
+    paints_as_view(case)
+  end
+end)
+
+test("the kernel paints the lanes under the roll as the view draws them", function()
   local lane = { kind = "velocity" }
-  local lanes = {
+  local cases = {
     { what = "a lane of velocity", lanes = "default" },
     {
       what = "a lane with the cursor on a note that is played twice at its start",
@@ -552,7 +614,13 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       caps = PIXELS,
     },
   }
-  local takes = {
+  for _, case in ipairs(cases) do
+    paints_as_view(case)
+  end
+end)
+
+test("the kernel paints takes and articulations as the view draws them, and lanes it does not know", function()
+  local cases = {
     { what = "a take behind the notes", setup = show_a_ghost_take },
     { what = "a take behind the notes in plain text", setup = show_a_ghost_take, opts = { ascii = true } },
     { what = "a comp with its band and a take behind the notes", setup = show_a_ghost_take, keys = "vl\\c" },
@@ -576,68 +644,8 @@ test("the kernel paints the roll as the view draws it, for each edge of a window
       height = 32,
     },
   }
-  for _, case in ipairs(lanes) do
-    cases[#cases + 1] = case
-  end
-  for _, case in ipairs(takes) do
-    cases[#cases + 1] = case
-  end
   for _, case in ipairs(cases) do
-    local roll, win = roll_on(case.notes or RIFF, case.grid, case.lanes, case.others, case.controls)
-    paw.api.ui_frame_snapshot(80, case.height or 24)
-    local before = {}
-    for name, value in pairs(case.opts or {}) do
-      before[name] = paw.opt[name]
-      paw.opt[name] = value
-    end
-    if case.caps then
-      local caps = paw.api.ui_caps()
-      T.after(function() paw.api.ui_caps_set(caps) end)
-      paw.api.ui_caps_set(case.caps)
-    end
-    if case.folds then RW.set_folds(win, case.folds()) end
-    if case.rows then paw.vzoom.step(case.rows, { view = "pianoroll" }) end
-    for name, def in pairs(case.hl or {}) do
-      paw.ui.hl(name, def)
-    end
-    if case.zoom then RW.set_zoom(win, case.zoom) end
-    if case.scroll then roll.scroll = case.scroll end
-    if case.pitch then roll.pitch = case.pitch end
-    if case.off then roll.tick = roll.tick + 7 end
-    if case.at_beat then roll.tick = roll.tick + case.at_beat * paw.timegrid.TPQ end
-    if case.choose then paw.controls.select(paw.parts()[1]:clips()[1].id, case.choose, "only") end
-    if case.setup then case.setup(roll, win) end
-    if case.stack then
-      paw.api.clip_set(paw.parts()[1]:clips()[1].id, { modifiers = case.stack })
-      paw.flush()
-      T.settle()
-    end
-    roll.look = case.look
-    if case.keys then T.input(case.keys) end
-    if case.at then
-      paw.api.transport_seek(case.at)
-      T.after(function() paw.api.transport_seek(0) end)
-    end
-    local lua, kernel, declined = frames(roll, case.height)
-    eq(declined, nil, case.what .. ": the kernel paints it")
-    for y, row in ipairs(lua.cells) do
-      eq(kernel.cells[y], row, case.what .. ", line " .. y .. ":\n" .. kernel.text[y] .. "\n" .. lua.text[y])
-    end
-    eq(kernel, lua, case.what)
-    if case.lacks then
-      eq(
-        table.concat(kernel.text, "\n"):find(case.lacks, 1, true),
-        nil,
-        case.what .. ": the frame has no " .. case.lacks
-      )
-    end
-    for name, value in pairs(before) do
-      paw.opt[name] = value
-    end
-    for name in pairs(case.hl or {}) do
-      paw.ui.hl(name, paw.theme.groups[name])
-    end
-    if case.rows then paw.vzoom.fit({ view = "pianoroll" }) end
+    paints_as_view(case)
   end
 end)
 

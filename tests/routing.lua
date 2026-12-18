@@ -658,3 +658,26 @@ test(":keys says how to choose a key when no device listens to one, and gS lists
   end
   close_floats()
 end)
+
+test("the send picker lists returns before parts that play an instrument, and a new send starts at -12 dB", function()
+  T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } })
+  local source = paw.add_part({ name = "Source" })
+  local synth = paw.add_part({ name = "Synth" })
+  synth:add_device("synth")
+  local verb = paw.add_part({ name = "Verb" })
+  verb:add_device("reverb")
+  paw.cursor.set_part(source)
+  local seen
+  local pick = paw.pick
+  paw.pick = setmetatable({}, { __index = pick, __call = function(_, spec) seen = spec end })
+  paw.commands.run("send")
+  paw.pick = pick
+  eq(seen.items[1].name, "Verb", "the return is first")
+  eq(seen.items[2].name, "Synth", "the instrument after it")
+  paw.commands.run("send", { "Verb" })
+  eq(source:get().sends[1].level, -12, "a send starts at -12 dB")
+  paw.opt.send_level = -3
+  paw.commands.run("send", { "Synth" })
+  eq(source:get().sends[2].level, -3, "or at what `send_level` says")
+  paw.opt.send_level = -12
+end)

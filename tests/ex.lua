@@ -540,3 +540,43 @@ test("ex: in a text buffer a line's ranges are lines, as the buffer reads them",
   keys(":%s/Drums/Kit/<CR>")
   eq(api.part_get(api.part_list()[2]).name, "Drums", "and :s edits the text, not the notes, until :w")
 end)
+
+test(":messages keeps every message and lists the newest last", function()
+  T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } })
+  local before = #paw.ui.messages()
+  paw.notify("added Synth to Part 1")
+  local long = "one two three four five six seven eight nine ten " .. ("long "):rep(30) .. "end"
+  paw.notify(long)
+  eq(#paw.ui.messages(), math.min(500, before + 2), "both are kept")
+  eq(paw.ui.messages()[#paw.ui.messages() - 1].text, "added Synth to Part 1", "the one a picker made too")
+  paw.commands.run("messages")
+  local pager = paw.ui.views:get("pager")
+  eq(pager.lines[#pager.lines - 1].text, "added Synth to Part 1", "the page lists them, the newest last")
+  paw.ui.close()
+end)
+
+test(":messages shows a message with a long path", function()
+  T.start({ reset = T.restore_layout })
+  paw.notify("saved /" .. string.rep("long-directory-name/", 12) .. "song.json")
+  paw.cmd("messages")
+  eq(T.screen(160, 48):find("song.json", 1, true) ~= nil, true, "the end of the path is on the screen")
+  paw.ui.close()
+end)
+
+test(":edit and :e show a known buffer by name even when there is unsaved work", function()
+  T.start({ reset = T.restore_layout })
+  paw.add_part({ name = "Keys" })
+  paw.ui.show("mixer")
+  paw.commands.exec("e mixer")
+  eq(paw.layout.buf_of(paw.layout.current()).name, "mixer", "`:e` shows the mixer here")
+  paw.commands.exec("edit arrange")
+  eq(
+    paw.layout.buf_of(paw.layout.current()).name,
+    "arrange",
+    "`:edit` shows the arrange view here, not the project guard"
+  )
+  eq(api.project_get().path, nil, "no file was read")
+  paw.commands.exec("edit paw://parts")
+  eq(paw.layout.buf_of(paw.layout.current()).type, "textbuf", "an address opens its text buffer")
+  eq(#api.part_list(), 1, "the work is still there")
+end)

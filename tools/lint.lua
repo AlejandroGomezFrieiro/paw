@@ -40,6 +40,7 @@ M.RULES = {
   "listkeys",
   "xdg",
   "testhelpers",
+  "internal",
 }
 
 local function read(path)

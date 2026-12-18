@@ -85,6 +85,14 @@ return function(T)
     return "needs " .. program
   end
 
+  --- A Standard MIDI file of one note under the scratch folder: its path.
+  function T.one_note_midi_file()
+    local path = T.scratch .. "/one-note.mid"
+    local data = "\0\144\60\64" .. "\96\128\60\0" .. "\0\255\47\0"
+    T.write_file(path, "MThd\0\0\0\6\0\0\0\1\0\96" .. "MTrk\0\0\0" .. string.char(#data) .. data)
+    return path
+  end
+
   --- The path of python3, or nil and the reason to skip (see `T.need`).
   function T.python()
     local why = T.need("python3")

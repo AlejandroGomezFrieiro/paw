@@ -1042,3 +1042,15 @@ test("a clip layer of the arrange view gets the same fields on a kept row and on
   eq(seen[lead], "id", "the selected row: only the id")
   eq(seen[bass], "id", "the kept row: only the id")
 end)
+
+test("a bare extension name opens its main view, or suggests what it could mean", function()
+  local ran = 0
+  paw.command("uxext.open", function() ran = ran + 1 end, { desc = "the view" })
+  paw.command("uxext.other", function() end, { desc = "another" })
+  paw.command("uxonly.first", function() end, { desc = "one" })
+  paw.commands.exec("uxext")
+  eq(ran, 1, "`:uxext` ran `uxext.open`")
+  local ok, why = pcall(paw.commands.exec, "uxonly")
+  eq(ok, false, "without one it is still an error")
+  eq(tostring(why):find("did you mean :uxonly.first", 1, true) ~= nil, true, "which suggests: " .. tostring(why))
+end)

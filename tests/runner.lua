@@ -240,23 +240,39 @@ test("a shuffle prints its seed, and the same seed gives the same order", functi
   eq(order(first) ~= "1 2 3 4 5 6", true, "the order is shuffled: " .. order(first))
 end)
 
-test("the leak check names a key, a hook and a timer that a test file leaves", function()
-  local printed, passed = run_fixture({
-    ["leak.lua"] = [[
+test(
+  "the leak check names a key, a hook, a timer and a MIDI port that a test file leaves, and puts them back",
+  function()
+    local printed, passed = run_fixture({
+      ["leak.lua"] = [[
 local T = ...
 T.test("a test that leaves state", function()
   paw.keymap.set("gZ", function() end, { desc = "zz leaked key" })
   paw.on("zz.leaked", function() end)
   paw.defer(function() end, 60000)
+  paw.api.midi_test_ports({ "zz port" })
 end)
 ]],
-  })
-  eq(passed, false, "the run fails")
-  local changed = printed:match("leak%.lua leaves no state behind\n%s*changed: ([^\n]*)") or ""
-  for _, kind in ipairs({ "keys", "hooks", "timers" }) do
-    eq(changed:find(kind .. " ", 1, true) ~= nil, true, kind .. " in: " .. printed)
-  end
+      ["next.lua"] = [[
+local T = ...
+T.test("the next file starts with the ports of the start", function()
+  T.eq(#paw.api.midi_inputs(), 0, "the ports")
 end)
+]],
+    })
+    eq(passed, false, "the run fails")
+    local changed = printed:match("leak%.lua leaves no state behind\n%s*changed: ([^\n]*)") or ""
+    for _, kind in ipairs({ "keys", "hooks", "timers" }) do
+      eq(changed:find(kind .. " ", 1, true) ~= nil, true, kind .. " in: " .. printed)
+    end
+    eq(
+      changed:find('midi ports {} -> ports {zz port} (test "a test that leaves state")', 1, true) ~= nil,
+      true,
+      printed
+    )
+    eq(printed:find("ok    the next file starts with the ports of the start", 1, true) ~= nil, true, printed)
+  end
+)
 
 test("a frame that a test draws at a size of its own is not a timer in the key of the next test", function()
   local printed, passed = run_fixture({

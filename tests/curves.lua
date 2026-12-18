@@ -619,3 +619,23 @@ test("where the terminal shows pictures the plot is a strip under the cells, one
   api.ui_snapshot(W, H)
   eq(paw.ui.rects.surfaces, nil, "paw.opt.graphics off keeps cells")
 end)
+
+test("a window whose curve is gone with the project closes", function()
+  T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } })
+  local t = paw.add_part({ name = "A" })
+  local lane = t:automate("volume")
+  local uri = paw.address.lane(lane.id)
+  paw.commands.run("vs", { uri })
+  local function shows()
+    for _, entry in ipairs(paw.layout.all_windows()) do
+      local buf = paw.layout.buf_of(entry.win)
+      if buf and buf.target == uri then return true end
+    end
+    return false
+  end
+  eq(shows(), true, "a window shows the lane")
+  fresh()
+  eq(shows(), false, "after a new project it does not")
+  paw.keymap.feed("<Esc><Esc>")
+  paw.commands.run("only")
+end)

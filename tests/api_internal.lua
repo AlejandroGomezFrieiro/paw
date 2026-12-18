@@ -1,14 +1,6 @@
 local T = ...
 local test, eq = T.test, T.eq
 
-local function lines_of(path)
-  local out = {}
-  for line in io.lines(path) do
-    out[#out + 1] = line
-  end
-  return out
-end
-
 local function listing(root)
   local out = {}
   for _, entry in ipairs(paw.api.read_dir(root)) do
@@ -24,21 +16,12 @@ local function listing(root)
   return out
 end
 
-local function tagged(path)
-  for _, line in ipairs(lines_of(path)) do
-    if not line:match("^%-%-") then return false end
-    if line:match("^%-%-+%s*@internal%s*$") then return true end
-  end
-  return false
-end
+local rule = assert(loadfile("tools/lint/internal.lua"))()
 
 local function internal_modules()
   local out = {}
   for _, path in ipairs(listing("runtime/lua/paw")) do
-    if tagged(path) then
-      local name = path:match("^runtime/lua/(.*)%.%w+$"):gsub("/init$", ""):gsub("/", ".")
-      out[name] = true
-    end
+    if rule.tagged(T.read_file(path)) then out[rule.module(path)] = true end
   end
   return out
 end
@@ -68,37 +51,6 @@ test("the reference lists no internal module, and no function with the tag", fun
     end
   end
   eq(hidden > 0, true, "the generator saw functions with the tag")
-end)
-
-local function uses(name, token) return token == name or token:sub(1, #name + 1) == name .. "." end
-
-test("no bundled extension requires or reads an internal module", function()
-  local internal = internal_modules()
-  local found = {}
-  local scanned = {}
-  for _, path in ipairs(listing("extensions")) do
-    local base = path:match("[^/]+$")
-    if not (base:match("^tests") or path:find("/tests/", 1, true)) then
-      scanned[path] = true
-      for _, line in ipairs(lines_of(path)) do
-        local tokens = {}
-        for name in line:gmatch("require%s*%(?%s*[\"']([%w_.]+)[\"']") do
-          tokens[#tokens + 1] = name
-        end
-        for name in line:gmatch("paw%.[%a_][%w_.]*") do
-          tokens[#tokens + 1] = name
-        end
-        for _, token in ipairs(tokens) do
-          for name in pairs(internal) do
-            if uses(name, token) then found[#found + 1] = path .. " uses " .. name end
-          end
-        end
-      end
-    end
-  end
-  table.sort(found)
-  eq(table.concat(found, "\n"), "", "extensions use the public forms")
-  eq(scanned["extensions/utau/lua/utau/commands.lua"], true, "the scan reads the files of the extensions")
 end)
 
 test("paw.cmdline.ran records a line for @: and for the history of the command line", function()

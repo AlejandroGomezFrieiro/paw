@@ -154,6 +154,36 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         /// @return {integer}
         fn engine_held(_, sh, () => ()) { Ok(sh.session.borrow().held()) }
+        /// The state that a test can change outside the project, in words by
+        /// kind: `engine`, `midi`, `held` and `plugins`. Two readings with
+        /// the same words are the same state. The Lua suite reads it.
+        /// @return {string: string}
+        fn test_state(_, sh, () => ()) {
+            let state = sh.session.borrow().test_state();
+            Ok(state.into_iter().map(|(kind, words)| (kind.to_owned(), words)).collect::<std::collections::BTreeMap<_, _>>())
+        }
+        /// Keep the state of `test_state` now, for `test_state_restore`.
+        /// @return nil
+        fn test_state_mark(_, sh, () => ()) {
+            let mark = sh.session.borrow().test_state_mark();
+            *sh.test_mark.borrow_mut() = Some(mark);
+            Ok(())
+        }
+        /// Put back each kind of state that differs from the mark of
+        /// `test_state_mark`. Gives the plugin folders that it took away,
+        /// and the kinds that did not come back in words, or nil.
+        /// @return {string}, string
+        fn test_state_restore(_, sh, () => ()) {
+            let _outside = crate::watchdog::outside();
+            let mark = sh.test_mark.borrow();
+            let Some(mark) = mark.as_ref() else {
+                return Err(mlua::Error::runtime("no mark: call test_state_mark first"));
+            };
+            let done = sh.session.borrow_mut().test_state_restore(mark);
+            let removed: Vec<String> = done.removed.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+            let errors = (!done.errors.is_empty()).then(|| done.errors.join("; "));
+            Ok((removed, errors))
+        }
         /// Only these parts heard for now, as a solo would, or all with nil.
         /// @return nil
         fn engine_audible(_, sh, parts => Option<Vec<Id>>) {

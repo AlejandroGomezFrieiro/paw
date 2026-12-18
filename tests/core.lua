@@ -1432,3 +1432,55 @@ test("parts are grouped: members sound through the group, stand under it, and fo
   paw.cmd("part.into", { "pai" })
   eq(order(), "Pair >T1 >T2 >T3", "part.into moves a part into a group by name")
 end)
+
+test("\\fi and \\fo fade the audio clip up to the cursor and from it; a count gives the beats", function()
+  T.start({ read_errors = true })
+  local s = {}
+  for i = 1, 48000 * 4 do
+    s[i] = 0.25
+  end
+  local file = T.write_wav(T.scratch .. "/fade-keys.wav", s)
+  local t = paw.add_part({ name = "Guitar" })
+  local clip = t:add_clip({ file = file, start = 0, length = 8 })
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(2)
+  T.keys("<localleader>fi")
+  eq(clip.fade_in, 2, "\\fi fades in from the start of the clip to the cursor")
+  paw.cursor.set_beat(5)
+  T.keys("<localleader>fo")
+  eq(clip.fade_out, 3, "\\fo fades out from the cursor to the end")
+  T.keys("1<localleader>fo")
+  eq(clip.fade_out, 1, "a count is the beats")
+  eq(T.message():find("fades out over 1 beat", 1, true) ~= nil, true, "it says what it did: " .. T.message())
+  paw.undo()
+  eq(clip.fade_out, 3, "one undo step")
+  T.keys("<localleader>ff1 2<CR>")
+  eq(clip.fade_in .. " " .. clip.fade_out, "1 2", "\\ff types both lengths")
+end)
+
+test("<Space>. after \\fi changes the curve of the fade with + in one undo step", function()
+  T.start({ read_errors = true })
+  local file = T.write_wav(T.scratch .. "/Guitar.wav", { 0.25, 0.25, 0.25, 0.25 })
+  local t = paw.add_part({ name = "Guitar" })
+  local clip = t:add_clip({ file = file, start = 0, length = 8 })
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(2)
+  api.undo_checkpoint()
+  T.keys("<localleader>fi")
+  eq(
+    T.message(),
+    "Guitar fades in over 2 beats, with the curve 0, to 1.3.00 · 0:01.000",
+    "\\fi says the curve and the exact end"
+  )
+  T.keys("<Space>.")
+  eq(paw.ui.float.title, "Fade the clip · the fade-in of Guitar", "the panel names the fade")
+  T.keys("++<Esc>")
+  eq(clip.fade_in .. " " .. clip.fade_in_curve, "2 0.5", "two steps of 0.25 make the fade slower at its start")
+  eq(
+    T.message(),
+    "Guitar fades in over 2 beats, with the curve 0.5, to 1.3.00 · 0:01.000",
+    "the message gives the curve"
+  )
+  T.keys("u")
+  eq(clip.fade_in .. " " .. clip.fade_in_curve, "0 0", "one u undoes the fade and its curve")
+end)

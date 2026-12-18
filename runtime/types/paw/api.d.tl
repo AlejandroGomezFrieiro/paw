@@ -728,6 +728,9 @@ local record api
    tempo_signature: function(beat: number): integer, integer
    test_devices: function()
    test_panic: function(why: string, inside?: boolean)
+   test_state: function(): {string: string}
+   test_state_mark: function()
+   test_state_restore: function(): {string}, string
    text_find: function(places: {types.TextPlace}, query: types.TextQuery): {types.TextFound}
    text_hash: function(text: string): string
    textbuf_add_number: function(text: string, col: integer, by: integer, limit?: integer): types.TextNumbered

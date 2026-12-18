@@ -239,3 +239,17 @@ test("in touch mode + on a send row of the mixer writes the send lane, and u tak
   T.keys("u")
   eq(#api.lane_list(keys.id), 0, "one undo takes the lane back")
 end)
+
+test("the arrange view draws a volume curve only on the part the cursor is on", function()
+  fresh()
+  local pad = paw.add_part({ name = "Pad" })
+  local lead = paw.add_part({ name = "Lead" })
+  lead:add_clip({ start = 0, length = 2, name = "tune", notes = { { pitch = 60, start = 0, length = 1 } } })
+  pad:automate("volume"):set_points({ { beat = 0, value = -12 }, { beat = 8, value = 0 } })
+  paw.cursor.set_part(lead)
+  paw.ui.focus("arrange")
+  local braille = "[\240][\159][\172-\175]"
+  eq(T.screen(160, 48):find(braille) == nil, true, "no curve on a part the cursor is not on")
+  paw.cursor.set_part(pad)
+  eq(T.screen(160, 48):find(braille) ~= nil, true, "the curve of the part the cursor is on")
+end)

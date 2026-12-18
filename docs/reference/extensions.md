@@ -681,7 +681,7 @@ The flake makes a package of each extension, which holds
 
 ### The public surface
 
-A module whose source file starts with the doc tag `@internal` is for the runtime, and so is a function whose doc comment has the tag. `tools/apidoc.lua` leaves them out of [the Lua API](api.md) and out of `runtime/meta/paw.lua`, and the API lock does not cover them. They stay in the declarations that the runtime uses. No bundled extension requires an internal module, and a test checks this. An extension that needs something from an internal module needs a public form first. The following forms exist for what extensions used to take from internal modules.
+A module whose source file starts with the doc tag `@internal` is for the runtime, and so is a function whose doc comment has the tag. `tools/apidoc.lua` leaves them out of [the Lua API](api.md) and out of `runtime/meta/paw.lua`, and the API lock does not cover them. They stay in the declarations that the runtime uses. No bundled extension requires an internal module, and the rule `internal` of `tools/lint.lua` checks this. An extension that needs something from an internal module needs a public form first. The following forms exist for what extensions used to take from internal modules.
 
 | Name | Effect |
 | --- | --- |

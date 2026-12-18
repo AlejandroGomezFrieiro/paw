@@ -136,6 +136,8 @@ pub(crate) use document::{Detached, Place, Rendered, TakeData, TakesData, WrapOp
 mod monitor;
 mod statelanes;
 mod stretching;
+mod test_mark;
+pub(crate) use test_mark::TestMark;
 pub(crate) use stretching::BakeRow;
 mod delivery;
 pub(crate) use delivery::Delivery;

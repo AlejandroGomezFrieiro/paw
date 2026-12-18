@@ -208,3 +208,99 @@ test("a mixer that plays sends its meters, peaks and clip lights as live values 
   eq(frame(0.5, 0.4) ~= nil, true, "cells move with the meters")
   api.scene_forget(0)
 end)
+
+--- The character in a cell of the screen of `w` by `h`.
+local function cell(x, y, w, h)
+  local col = 0
+  for ch in (api.ui_snapshot(w, h)[y + 1] or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    if col == x then return ch end
+    col = col + api.str_width(ch)
+  end
+end
+
+test("the mixer's fader scale labels the rows its cap takes", function()
+  T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } })
+  paw.add_part({ name = "A" })
+  paw.ui.show("mixer")
+  local mixer = paw.ui.views:get("mixer")
+  api.undo_checkpoint()
+  api.ui_snapshot(160, 60)
+  local rect
+  for _, r in ipairs(paw.ui.rects) do
+    if r.name == "mixer" then rect = r end
+  end
+  local s = mixer.geometry.strips[#mixer.geometry.strips]
+  local fx = s.x + math.floor(s.w / 2) + 1
+  for _, mark in ipairs({ 6, 0, -6, -12, -24, -48 }) do
+    paw.master.volume = mark
+    local y = rect.y + 1 + s.y + s.rows - 1 - mixer.fader_row(mark, s.rows)
+    eq(cell(rect.x + fx, y, 160, 60), paw.draw.g.fader, mark .. " dB: the cap is on its row")
+    local label = (mark > 0 and "+" or "") .. mark
+    eq(cell(rect.x + 3 - #label, y, 160, 60), label:sub(1, 1), mark .. " dB: and the scale names it there")
+  end
+  paw.master.volume = 0
+end)
+
+test("the mixer's scale and every strip's fader cap agree, whatever the strip holds", function()
+  fresh()
+  local plain = paw.add_part({ name = "Plain" })
+  local with_fx = paw.add_part({ name = "Fx" })
+  with_fx:add_device("synth")
+  with_fx.volume = -6
+  plain.volume = 0
+  paw.flush()
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  local lines = api.ui_snapshot(160, 45)
+  local function caps(line) return select(2, line:gsub("━━━", "")) end
+  local zero, minus6
+  for _, line in ipairs(lines) do
+    if line:find("^%s*0%s") and line:find("━━━", 1, true) then zero = line end
+    if line:find("^%s*%-6%s") and line:find("━━━", 1, true) then minus6 = line end
+  end
+  eq(zero ~= nil and caps(zero), 2, "the 0 dB caps (the plain part, the master) are on the row the scale calls 0")
+  eq(minus6 ~= nil and caps(minus6), 1, "the -6 dB cap is on the row the scale calls -6")
+  paw.ui.hide("mixer")
+end)
+
+test(
+  "} and { act at once in the mixer and on velocity, also pressed fast, and z[ after them changes only the grid",
+  function()
+    T.start({ read_errors = true })
+    local t = paw.add_part({ name = "A" })
+    paw.cursor.set_part(t)
+    paw.ui.focus("mixer")
+    T.after(function()
+      paw.ui.hide("mixer")
+      paw.ui.focus("arrange")
+    end)
+    paw.keymap.feed("{")
+    T.near(t.pan, -0.1, 1e-9, "one { pans at once, with no wait")
+    paw.keymap.feed("{{")
+    T.near(t.pan, -0.3, 1e-9, "{ pressed fast three times is three steps")
+    paw.keymap.feed("}}}")
+    T.near(t.pan, 0, 1e-9, "and } the same")
+    paw.ui.hide("mixer")
+    local c = t:add_clip({ start = 0, length = 8, notes = { { "C4", 0, 1 }, { "C4", 3, 1 } } })
+    local roll = paw.ui.views:get("pianoroll")
+    roll:edit(c)
+    T.after(function()
+      roll.clip_id = nil
+      paw.ui.hide("pianoroll")
+    end)
+    paw.ui.focus("pianoroll")
+    roll:set(60, 0)
+    api.undo_checkpoint()
+    T.input("}")
+    eq(c:notes()[1].velocity, 110, "} is louder at once")
+    T.input("}")
+    eq(c:notes()[1].velocity, 120, "a second } is louder again")
+    local function grids() return paw.opt.note_grid .. " " .. paw.opt.note_grid_density end
+    local before = grids()
+    T.input("z[")
+    eq(c:notes()[1].velocity, 120, "z[ leaves the velocity as it is")
+    eq(grids() ~= before, true, "and z[ made the grid finer")
+    paw.undo()
+    eq(c:notes()[1].velocity, 110, "each press is one undo step")
+  end
+)

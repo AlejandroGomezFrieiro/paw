@@ -285,3 +285,37 @@ test(":clip.transpose moves the notes of the clip at the cursor, not those of a 
   eq(under:notes()[1].pitch, 62, "the clip at the cursor moved")
   eq(over:notes()[1].pitch, 67, "the clip over it kept its notes")
 end)
+
+test("a count before Alt-j and Alt-k moves the part that many places, and before & makes that many copies", function()
+  T.start({ read_errors = true })
+  for _, name in ipairs({ "A", "B", "C", "D", "E" }) do
+    paw.add_part({ name = name })
+  end
+  local function order()
+    local out = {}
+    for _, t in ipairs(paw.parts()) do
+      out[#out + 1] = t.name
+    end
+    return table.concat(out)
+  end
+  paw.cursor.set_part(paw.parts()[1])
+  T.keys("3<A-j>")
+  eq(order(), "BCDAE", "3 Alt-j moves A down three places")
+  eq(paw.cursor.part().name, "A", "the cursor goes with it")
+  T.keys("9<A-j>")
+  eq(order(), "BCDEA", "a count past the end stops at the last place")
+  T.keys("2<A-k>")
+  eq(order(), "BCADE", "2 Alt-k moves it up two")
+  paw.undo()
+  eq(order(), "BCDEA", "one undo step")
+  local t = paw.parts()[1]
+  t:add_clip({ start = 0, length = 4, name = "riff" })
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(0)
+  T.keys("3&")
+  eq(T.layout(t), "riff@0+4 riff@4+4 riff@8+4 riff@12+4", "3& makes three copies, one after the other")
+  eq(paw.cursor.beat, 12, "the cursor goes to the last")
+  paw.undo()
+  eq(#t:clips(), 1, "one undo step")
+end)
