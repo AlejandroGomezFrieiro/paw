@@ -145,17 +145,16 @@ command(
   end,
   {desc = "Scroll the arrange view by bars and leave the cursor where it is: `scroll by=-2`"}
 )
---- `z[` `z]` on the grid "auto": the density halves or doubles, from 1
---- to 16 columns. Gives the message when it cannot go further.
+--- `z[` `z]` on the grid "auto": the density of the option `name` (the
+--- grid of the time views or of the note editors) halves or doubles.
+--- Gives the message when it cannot go further.
 local function scale_density(name: string, by: number): string
   local key = name .. "_density"
-  local density = (paw.opt[key] as number) / by
-  if density < 1 then
-    return "the grid is as fine as the zoom shows: `zi` zooms in"
-  elseif density > 16 then
-    return "the grid is as coarse as auto goes: `zo` zooms out"
+  local density, why = paw.timegrid.scale_density(paw.opt[key] as number, by)
+  if density then
+    paw.opt[key] = density
   end
-  paw.opt[key] = density
+  return why
 end
 
 command(
@@ -170,15 +169,8 @@ command(
         return paw.notify(why, "warn")
       end
     elseif ctx.args.by then
-      local by = tonumber(ctx.args.by)
-      local d, t = tostring(paw.opt[name]):match("^1/(%d+)(t?)$")
-      local den = d and tonumber(d) / by
-      if den and den >= 1 and den % 1 == 0 then
-        paw.opt[name] = "1/" .. den .. t
-      else
-        local step = note and paw.editor.step() or paw.timegrid.step()
-        paw.opt[name] = util.clamp(step * by, 1 / 32, 16)
-      end
+      local step = note and paw.editor.step() or paw.timegrid.step()
+      paw.opt[name] = paw.timegrid.scale_setting(paw.opt[name] as (number | string), step, tonumber(ctx.args.by))
     elseif text then
       local value: string | number = tonumber(text) or tostring(text)
       local ok, why = paw.option.check(name, value)

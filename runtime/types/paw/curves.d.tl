@@ -67,7 +67,7 @@ local record M
   splice: function(points: {Point}, from: number, to: number, new: {Point}): {Point}
   thin: function(points: {Point}, tolerance: number, frac?: function(number): number): {Point}
   smooth: function(points: {Point}, times?: integer): {Point}
-  quantize: function(points: {Point}, grid: number): {Point}
+  quantize: function(points: {Point}, snap: function(beat: number): number): {Point}
   generate: function(wave: string, from: number, to: number, opts: WaveOptions): {Point}
 end
 

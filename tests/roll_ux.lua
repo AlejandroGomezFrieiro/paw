@@ -814,7 +814,7 @@ test(
       paw.address.clip(s.verse.id) .. "/control/cc/1",
       "the lane gives the curve editor its curve"
     )
-    eq(roll:curve_window().state.beat, 2, "at the roll's cursor, eight sixteenths on")
+    eq(roll:curve_window().state.tick, 2 * TPQ, "at the roll's cursor, eight sixteenths on")
     T.keys("o")
     local function moves()
       local out = {}
@@ -830,13 +830,13 @@ test(
     T.keys("uu")
     eq(moves(), "0:13 4:44 8:76 12:108", "one u for each")
     T.keys("8l")
-    eq(roll:curve_window().state.beat, 4, "l moves the roll's cursor a step of its grid")
+    eq(roll:curve_window().state.tick, 4 * TPQ, "l moves the roll's cursor a step of its grid")
     T.keys("x")
     eq(moves(), "0:13 8:76 12:108", "x removes the point at the cursor")
     T.keys("u")
     eq(moves(), "0:13 4:44 8:76 12:108", "one u puts back what x took")
     T.keys("w")
-    eq(roll:curve_window().state.beat, 8, "w goes to the next point")
+    eq(roll:curve_window().state.tick, 8 * TPQ, "w goes to the next point")
     eq(roll:beat(), 8, "and the roll's cursor with it")
   end
 )

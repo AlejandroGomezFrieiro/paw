@@ -101,6 +101,8 @@ local record M
   window: function(opts?: WindowOptions): Grid
   step_of: function(g: Grid, at?: number): number
   step: function(which?: string, at?: number): number
+  scale_density: function(density: number, by: number): number, string
+  scale_setting: function(setting: number | string, step: number, by: number): number | string
   note_text: function(beats: number): string
   label_of: function(g: Grid, at?: integer): string
   label: function(which?: string, at?: integer): string
