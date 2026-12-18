@@ -3,10 +3,10 @@ id: TASK-885
 title: >-
   A key that takes the Lua heap past its cap: the message of the frame can come
   before the message of the key
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T09:05:00Z'
-updated_date: '2026-12-18T10:39:00Z'
+updated_date: '2026-12-18T12:07:00Z'
 labels:
   - agent:worker
   - flake
@@ -24,7 +24,7 @@ Seen once 12-18 in a full suite run on the audio clip view branch (after U11 mer
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The cause is named with file:line and fixed; the test passes 50 runs in a loaded suite (seed noted)
+- [x] #1 The cause is named with file:line and fixed; the test passes 50 runs in a loaded suite (seed noted)
 <!-- AC:END -->
 
 ## Definition of Done
@@ -45,4 +45,6 @@ Seen once 12-18 in a full suite run on the audio clip view branch (after U11 mer
 12-18: seen a second time on a branch after the U11 checkpoint (fbd2d26) merged; passes alone 10 of 10. Lead from the builder: the test's single string.rep allocates past the cap, and the heap check can fire first while the screen is drawn ('drawing the screen took the Lua heap past').
 
 Cause (12-18): crates/paw-core/src/admission.rs admit(): after a key stopped at the cap, LuaJIT still held the key's string.rep buffer; one full cycle frees half of it, and the loop released the reserve when the heap went under the cap after cycle 1. The next callback (the frame) had about 9 MiB of room instead of 25 and was stopped. Fix: at least 3 cycles while over the cap, more while a cycle frees >= 1 MiB (max 16).
+
+12-18: merged (9e80bcb; flake ok). Deterministic Rust test a_start_after_a_stop_frees_the_buffer_of_the_call_of_c_that_caused_it; heap assertion in tests/flow.lua; 50 runs with shuffle seed 885 passed. ADR 0152 amended.
 <!-- SECTION:NOTES:END -->
