@@ -27,6 +27,10 @@ local record M
   bars: function(from: number, to: number): {BarLine}
   lines: function(from: number, to: number, limit?: integer): {types.TempoLine}
   format: function(beats: number): string
+  --- What a place typed after `:` can be, in words (`place`).
+  PLACES: string
+  at_text: function(beat: number): string
+  place: function(text: string, from: number, song_bar?: function(n: integer): integer): number
   seconds: function(beats: number, at?: number): number
   to_seconds: function(beat: number): number
   to_beat: function(seconds: number): number
@@ -265,6 +269,53 @@ function M.format(beats: number): string
     part = 99
   end
   return string.format("%d.%d.%02d", bar + 1, beat + 1, part)
+end
+
+--- The exact place of a beat for a message of an action at the cursor:
+--- its bar, beat and hundredths, and its time from the start of the song
+--- to the millisecond: `1.2.37 · 0:00.897`.
+function M.at_text(beat: number): string
+  local seconds = M.to_seconds(beat)
+  return string.format("%s · %d:%06.3f", M.format(beat), math.floor(seconds / 60), seconds % 60)
+end
+
+--- What a place typed after `:` can be, in words.
+M.PLACES = "a place is bar.beat.hundredths (3.2.50), or an offset: bars (+2), a note value (+1/16) or a time (+12ms)"
+
+--- The beat of a place typed after `:`, from the beat `from`: `3.2.50`
+--- (bar, beat of the meter, hundredths), `+2` `-1` (bars, with the same
+--- place in the bar), `+1/16` `-3/8t` (note values) or `+12ms` `-1.5s`
+--- (time, by the tempo map). `song_bar` gives the bar of the window for
+--- a typed bar (its scope's bar 1 is its start). Nil when the text is no
+--- place.
+function M.place(text: string, from: number, song_bar?: function(n: integer): integer): number
+  text = text:match("^%s*(.-)%s*$")
+  local bar, beat, part = text:match("^(%d+)%.(%d+)%.?(%d*)$")
+  if bar then
+    local at = M.bar_start(song_bar and song_bar(math.tointeger(tonumber(bar))) or math.tointeger(tonumber(bar)))
+    local _, den = M.signature_at(at)
+    return at + (tonumber(beat) - 1 + (tonumber(part) or 0) / 100) * 4 / den
+  end
+  local sign, rest = text:match("^([+-])(.+)$")
+  if not sign then
+    return nil
+  end
+  local dir = sign == "+" and 1 or -1
+  local bars = rest:match("^(%d+)$")
+  if bars then
+    local n = M.bar_of(from)
+    local start = M.bar_start(n)
+    return M.bar_start(n + dir * math.tointeger(tonumber(bars))) + from - start
+  end
+  local num, den, triplet = rest:match("^(%d+)/(%d+)(t?)$")
+  if num and tonumber(den) > 0 then
+    return from + dir * tonumber(num) * 4 / tonumber(den) * (triplet == "t" and 2 / 3 or 1)
+  end
+  local amount, unit = rest:match("^(%d*%.?%d+)(m?s)$")
+  if amount then
+    local seconds = tonumber(amount) / (unit == "ms" and 1000 or 1)
+    return M.to_beat(M.to_seconds(from) + dir * seconds)
+  end
 end
 
 --- Seconds that `beats` beats take from beat `at` (the start if left out).

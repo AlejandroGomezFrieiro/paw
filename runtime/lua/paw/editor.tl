@@ -298,6 +298,29 @@ local function note_locator(name: string): contracts.Locator
   return locator
 end
 
+--- The keys of the scope of an editor in a view (paw/editor/scope.tl):
+--- the key, the command and the hint.
+local SCOPE_KEYS: {{string}} = {
+  {"zw", "editor.up", "Up to the view that the editor opened from, at the time of the editor"},
+  {"zW", "editor.song", "Up to the whole song"},
+  {"]z", "editor.next_clip", "The next clip of the part in this editor"},
+  {"[z", "editor.prev_clip", "The clip before this one on the part"},
+}
+
+--- Map the keys of the scope of an editor in the view `view`: `zw` and
+--- `zW` go up to the arrange view and to the whole song, and `]z` `[z`
+--- show the next and the previous clip of the part. Each editor of
+--- placement view gets them. A view that edits a clip and is no editor of
+--- `paw.editor` (the drum grid, notation) maps them with this function.
+--- Its view gives `clip()` and `edit(clip)`, and `play_beat()` for the
+--- time of its cursor.
+---   paw.editor.scope_keys("drums")
+function M.scope_keys(view: string)
+  for _, key in ipairs(SCOPE_KEYS) do
+    paw.keymap.set(key[1], key[2], {view = view, desc = key[3]})
+  end
+end
+
 --- Define an editor of clips, or define it again (the same extension).
 ---   paw.editor.define("pianoroll", { kinds = { "midi" }, placement = "view", view = "pianoroll", default = true })
 --- `kinds` are the kinds of clip that it edits, `subject` is `"clip"`
@@ -335,11 +358,7 @@ function M.define(name: string, spec: EditorSpec): Editor
   }
   M.editors:put(name, entry)
   if entry.placement == "view" then
-    paw.keymap.set(
-      "<localleader>v",
-      function() paw.commands.exec("editor") end,
-      {view = entry.view, desc = "Show the clip in another editor of its kind, in this window"}
-    )
+    M.scope_keys(entry.view)
   end
   if entry.placement == "view" and edits(entry, "midi") and not paw.ui.locators[entry.view] then
     paw.ui.locator(entry.view, note_locator(entry.view))
@@ -511,6 +530,32 @@ local CANNOT: {string: string} = {
   program = "this paw cannot run an outside program as an editor yet",
 }
 
+--- True when the window `win` shows an editor of a clip that opened in
+--- its place, so that `zw` gives the window back (paw/editor/scope.tl).
+function M.in_place(win: contracts.Window): boolean
+  return win ~= nil and (win as LayoutModule.Node).origin ~= nil
+end
+
+--- Where the clip of an editor is, in words, for the window bar of an
+--- editor that opened in its place: the scope of the window `win` (the
+--- current one when nil), the part and the clip: `Song › Bridge › Drums ›
+--- loop`.
+function M.path(clip: objects.Clip, win?: contracts.Window): string
+  return paw.scope.breadcrumb(paw.scope.current(win)) .. " › " .. clip:part().name .. " › " .. clip.name
+end
+
+--- Where an editor that opens `clip` puts its cursor: at the tick of the
+--- arrange cursor when that tick is in the clip, else at the start of
+--- the clip. So `Enter` keeps the place in the song.
+function M.start_tick(clip: objects.Clip): integer
+  local from = timegrid.tick(clip.start)
+  local at = paw.cursor.tick
+  if at > from and at < timegrid.tick(clip.start + clip.length) then
+    return at
+  end
+  return from
+end
+
 --- Open `clip` in the editor `name`, or in the default editor of its kind
 --- (`paw.opt.editors`): the view of the editor in the window, then its
 --- `open`, else `view:edit(clip)`. Gives false and the reason when it
@@ -542,6 +587,10 @@ function M.open(clip: objects.Clip, name?: string): boolean, string
     e.open({editor = e.name, owner = clip:part().id, clip = clip.id}, win as contracts.Window)
   else
     v:edit(clip)
+  end
+  local cur = paw.layout.current()
+  if M.in_place(cur) and cur.view == e.view then
+    paw.notify(M.path(clip) .. " · `zw` goes up")
   end
   return true
 end
@@ -602,7 +651,41 @@ local function remember(win: LayoutModule.Node, v: NoteEditor)
   seen[win] = {clip = v.clip_id, tick = v.tick, pitch = v.pitch}
 end
 
---- After a key: while `paw.opt.editor_follow` is on, each other window of
+--- The windows of note editors at their own place, which show the clip
+--- under the arrange cursor: with the part and the tick of that cursor
+--- when they took it last.
+local arrange_seen: {LayoutModule.Node: string} = setmetatable({}, {__mode = "k"})
+
+--- While the arrange view has the keys, each window of a note editor that
+--- did not open in its place shows the clip under the arrange cursor,
+--- when the editor edits its kind, with the cursor at the arrange tick.
+--- It asks for the whole frame: `open_target` only sets the fields of the
+--- view, and the key of the arrange view asked for a move frame, which
+--- does not draw the other window (ADR 0211, point 3).
+local function follow_arrange()
+  if paw.ui.focused ~= "arrange" then
+    return
+  end
+  local place: string
+  for _, win in ipairs(paw.layout.windows()) do
+    local v, e = editor_in(win)
+    if v and not win.origin then
+      place = place or string.format("%d %d", paw.cursor.part_id() or 0, paw.cursor.tick)
+      if arrange_seen[win] ~= place then
+        arrange_seen[win] = place
+        local clip = paw.cursor.clip()
+        if clip and clip.id ~= v.clip_id and edits(e, clip.kind as string) then
+          paw.layout.within(win, function() v:open_target(tostring(clip.id)) end)
+          api.ui_redraw()
+        end
+      end
+    end
+  end
+end
+
+--- After a key: while `paw.opt.editor_follow` is on, a window of a note
+--- editor at its own place shows the clip under the arrange cursor
+--- (`follow_arrange`). And each other window of
 --- an editor that shows the clip of the window with the keys takes its
 --- cursor, its tick of the song and its pitch. Nothing moves when the
 --- cursor of the window with the keys is where it was after the last call.
@@ -610,6 +693,7 @@ function M.follow()
   if not options.opt.editor_follow then
     return
   end
+  follow_arrange()
   local cur = paw.layout.current()
   local from = editor_in(cur)
   local clip = from and from.clip_id

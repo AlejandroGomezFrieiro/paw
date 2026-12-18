@@ -20,6 +20,9 @@ local record M
   bars: function(from: number, to: number): {BarLine}
   lines: function(from: number, to: number, limit?: integer): {types.TempoLine}
   format: function(beats: number): string
+  PLACES: string
+  at_text: function(beat: number): string
+  place: function(text: string, from: number, song_bar?: function(n: integer): integer): number
   seconds: function(beats: number, at?: number): number
   to_seconds: function(beat: number): number
   to_beat: function(seconds: number): number

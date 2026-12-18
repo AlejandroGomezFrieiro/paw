@@ -742,6 +742,7 @@ command("clip.split", function()
   local added = clip:part():add_clip(right)
   -- Both halves keep every take, lined up.
   if comped then api.clip_takes_piece(added.id, c.id, at, c.length, c.loop and moved.shift or nil) end
+  paw.notify(string.format("split %s at %s", c.name, paw.time.at_text(cursor.beat)))
 end, { desc = "Split the clip at the cursor" })
 --- The clips over a clip (a take over it), and over those, on its part.
 local function clips_over(clip)
@@ -873,14 +874,17 @@ command("clip.fade.cursor", function(ctx)
   clip[field], clip[field .. "_curve"] = beats, curve
   if beats == 0 then return paw.notify(string.format("%s has no fade-%s", clip.name, which)) end
   paw.commands.about("the fade-" .. which .. " of " .. clip.name)
+  local edge = which == "in" and clip.start + beats or clip.start + clip.length - beats
   paw.notify(
     string.format(
-      "%s fades %s over %g beat%s, %s",
+      "%s fades %s over %g beat%s, %s, %s %s",
       clip.name,
       which,
       beats,
       beats == 1 and "" or "s",
-      curve_words(curve)
+      curve_words(curve),
+      which == "in" and "to" or "from",
+      paw.time.at_text(edge)
     )
   )
 end, {

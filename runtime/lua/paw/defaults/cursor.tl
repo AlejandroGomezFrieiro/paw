@@ -181,6 +181,30 @@ command(
   {desc = "Start of a bar: `cursor.bar 9` (in a scope with time, its bar 9)"}
 )
 command(
+  "cursor.place",
+  function(ctx: Context)
+    local text = table.concat(ctx.args as {string}, " ")
+    local roll = paw.ui.focused == "pianoroll" and paw.editor.focused() or nil
+    local from = roll and roll.tick or cursor.tick
+    local beat = paw.time.place(text, timegrid.beat(from), paw.scope.song_bar)
+    if not beat then
+      paw.notify(paw.time.PLACES, "warn")
+      return
+    end
+    local at = math.max(0, timegrid.tick(beat))
+    if roll and paw.roll_draw.grabbing() then
+      paw.roll_draw.edge_to(at)
+    elseif roll then
+      roll:set(roll.pitch, timegrid.beat(at))
+    else
+      cursor.set_tick(at)
+    end
+  end,
+  {
+    desc = "Go to a place typed after `:`: `3.2.50` (bar, beat, hundredths), `+2` bars, `+1/16` a note value, `+12ms` a time; in grab mode the held edge goes there",
+  }
+)
+command(
   "cursor.first_part",
   function(ctx: Context)
     local list = paw.scope.parts()

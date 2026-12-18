@@ -811,18 +811,12 @@ local function least(d: Drawn): number
   return math.min(roll():grid_step(), d.source.length)
 end
 
---- Move the edge under the cursor `steps` lines of the grid right, or
---- left with a negative count: at the end, the note grows; at its start,
---- it shrinks. No note grows over the next note of its pitch, and all the
---- notes of the pen move by the same amount.
-function M.grow(steps: integer)
-  if not begin() then
-    return
-  end
-  remember()
-  local first, n = session.pen[1], steps * take_count()
+--- Move the edge of the pen to the tick `to`: at the end, the notes grow
+--- or shrink; at the start, they shrink or grow. No note grows over the
+--- next note of its pitch, and each note of the pen moves the same.
+local function move_edge(to: integer)
+  local first = session.pen[1]
   local edge = session.edge == "end" and finish_of(first) or first.start
-  local to = motion.edge(timegrid.tick(edge), n > 0 and 1 or -1, math.abs(n), roll():time_grid())
   local delta = timegrid.beat(to) - edge
   local hit: Drawn
   local short: Drawn
@@ -862,6 +856,32 @@ function M.grow(steps: integer)
     paw.notify(music.name(short.pitch) .. " is as short as the grid lets it be", "warn")
   end
   place()
+end
+
+--- Move the edge under the cursor `steps` lines of the grid right, or
+--- left with a negative count: at the end, the note grows; at its start,
+--- it shrinks. No note grows over the next note of its pitch, and all the
+--- notes of the pen move by the same amount.
+function M.grow(steps: integer)
+  if not begin() then
+    return
+  end
+  remember()
+  local first, n = session.pen[1], steps * take_count()
+  local edge = session.edge == "end" and finish_of(first) or first.start
+  move_edge(motion.edge(timegrid.tick(edge), n > 0 and 1 or -1, math.abs(n), roll():time_grid()))
+end
+
+--- Move the edge under the cursor to the tick `to` of the song, where a
+--- motion of normal mode (`w`, `B`) or a typed place (`:+1/16`) lands,
+--- as far as the notes let it, as `grow` does.
+function M.edge_to(to: integer)
+  if not begin() then
+    return
+  end
+  session.count = nil
+  remember()
+  move_edge(to)
 end
 
 --- Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.

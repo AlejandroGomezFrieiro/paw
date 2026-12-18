@@ -13,7 +13,9 @@ local record Setting
   num: integer
   den: integer
   period: number
+  bars: integer
   source: number | string
+  coarse: boolean
 end
 local record Meter
   tick: integer
@@ -31,6 +33,9 @@ local record Spec
   folds: {Span}
   scope: Span
   zoom: number
+  density: number
+  exact: boolean
+  finest: integer
   frame_rate: number
   seconds: function(tick: integer): number
   tick_at: function(seconds: number): number
@@ -45,6 +50,7 @@ local record Grid
   seconds: function(tick: integer): number
   tick_at: function(seconds: number): number
   bar: function(self: Grid, t: integer): integer, integer
+  group: function(self: Grid, t: integer): integer, integer
   note_line: function(self: Grid, start: integer, after: integer, j: integer): integer
   time_line: function(self: Grid, k: integer): integer
   time_index: function(self: Grid, t: integer): integer
@@ -68,6 +74,8 @@ local record WindowOptions
   bare: boolean
   scope: Span
   zoom: number
+  density: number
+  exact: boolean
 end
 local record M
   type Kind = Kind
@@ -80,6 +88,7 @@ local record M
   TPQ: integer
   FRAME_RATE: number
   TAKES: string
+  FINEST: integer
   strict: boolean
   spans: function(): {axis.Folded}
   bounds: function(): number, number
@@ -93,7 +102,8 @@ local record M
   step_of: function(g: Grid, at?: number): number
   step: function(which?: string, at?: number): number
   note_text: function(beats: number): string
-  label: function(which?: string): string
+  label_of: function(g: Grid, at?: integer): string
+  label: function(which?: string, at?: integer): string
 end
 
 return M

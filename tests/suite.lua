@@ -1724,6 +1724,9 @@ paw.opt.check_stamps = true
 -- (paw/timegrid.tl): the motions must give whole ticks.
 paw.timegrid.strict = true
 paw.opt.termpalette = false
+--- The tests run on a fixed grid of a beat and of a sixteenth, as they
+--- did before the grid followed the zoom: a test of the `auto` grid sets it.
+paw.opt.grid, paw.opt.note_grid = 1, 0.25
 if not live_pass then paw.opt.stall_ms = 0 end
 if MANUAL then paw.opt.lua_limit = 30000 end
 local start_options = paw.option.snapshot()

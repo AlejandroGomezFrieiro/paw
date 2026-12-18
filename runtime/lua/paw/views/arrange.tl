@@ -608,19 +608,32 @@ local function fold_cursor_style(): string
   return (style == "CursorVisual" or style == "CursorHollow") and style or "Cursor"
 end
 
---- The cursor's cells at `beat`: its first column, how many, and its
---- style. On the grid, the cells of its grid cell, up to the next line.
---- Off the grid, the one column that holds it, in `CursorOff`, so that it
---- never covers two cells of the ruler.
+--- The cursor's cells at `beat`: its first column, how many, its style
+--- and the beat of its end. The block goes from the point up to the next
+--- line of the grid: on the grid, its cell; off the grid, the rest of the
+--- cell, in `CursorOff`. The painter draws its left edge, the point, in
+--- `CursorEdge`.
 local function cursor_cells(ax: Axis, beat: number): integer, integer, string, number
   local style = cursor_style()
   local t = timegrid.tick(beat)
-  if motion.off(t) then
-    return ax:x_of(beat), 1, style == "Cursor" and "CursorOff" or style, nil
-  end
   local _, to = motion.cell(t)
   local x0, x1 = ax:range(beat, timegrid.beat(to))
+  if motion.off(t) and style == "Cursor" then
+    style = "CursorOff"
+  end
   return x0, x1 - x0, style, timegrid.beat(to)
+end
+
+local POINTED: {string: boolean} = {Cursor = true, CursorOff = true, InsertCursor = true}
+
+--- Fill the block of the cursor on the row `y` of `buf`, with its point,
+--- its left edge, in `CursorEdge` when the block is wider than one
+--- column, as the painter of the kernel draws it.
+local function fill_cursor(buf: contracts.Buf, x: integer, y: integer, w: integer, style: string)
+  buf:fill(x, y, w, 1, nil, style)
+  if w > 1 and POINTED[style] then
+    buf:fill(x, y, 1, 1, nil, "CursorEdge")
+  end
 end
 
 --- The cell of the cursor at `beat` for the painter of the kernel, with
@@ -1503,7 +1516,7 @@ function view:draw_tempo_row(headers: Buf, timeline: Buf, y: integer, lines: {Gr
     }
   )
   local x, cw, style = cursor_cells(ax, beat)
-  timeline:fill(x, y, cw, 1, nil, style)
+  fill_cursor(timeline, x, y, cw, style)
 end
 
 -- The tempo lane is the ruler's row `tempo`: two lines while it is shown,
@@ -2103,7 +2116,7 @@ local function cursor_cell(self: Arrange, F: Frame, y: integer, h: integer)
   end
   local x, cw, style = cursor_cells(F.ax, F.cursor_beat)
   self.caret = {x = F.lanes.x + math.max(0, x), y = F.lanes.y + y, w = cw, h = 1}
-  F.lanes:fill(x, y, cw, 1, nil, style)
+  fill_cursor(F.lanes, x, y, cw, style)
   if h > 1 and style ~= "CursorHollow" then
     F.lanes:fill(x, y + 1, cw, h - 1, nil, "CursorTail")
   end
@@ -3377,7 +3390,7 @@ view.grid = {
   step = function(): number return timegrid.step() end,
   cell = function(col: number): number local _, to = motion.cell(timegrid.tick(col)); return timegrid.beat(to) end,
   offset = function(): integer return motion.offset() end,
-  label = function(): string return timegrid.label() end,
+  label = function(): string return timegrid.label(nil, paw.cursor.tick) end,
   -- A mark stays with its part when parts are moved around.
   mark = function(): contracts.GridMark return {part = paw.cursor.part_id(), beat = paw.cursor.beat} end,
   time = true,

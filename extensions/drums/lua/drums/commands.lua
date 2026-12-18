@@ -256,6 +256,7 @@ table.insert(paw.frontend.menus.part, { label = "Drum map…", command = "drums.
 local motion, linewise = { motion = true }, { motion = true, linewise = true }
 local far_lines = { motion = true, linewise = true, jump = true }
 local function gmap(lhs, rhs, desc, opts) map(lhs, rhs, util.merge({ view = "drums", desc = desc }, opts)) end
+paw.editor.scope_keys("drums")
 local function move(dsteps, drows)
   return function(ctx)
     local n = ctx.count or 1

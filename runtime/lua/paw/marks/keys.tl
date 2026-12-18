@@ -137,13 +137,14 @@ function M.goto_key(char: string, exact?: boolean, keep?: boolean)
   end
 end
 
---- What a new mark says: `set mark a, m Enter names it`, or the name that
---- it has.
+--- What a new mark says: `set mark a at 1.2.37 · 0:00.897, m Enter names
+--- it`, or the name that it has.
 local function set_text(m: Mark): string
+  local at = " at " .. paw.time.at_text(m.beat)
   if m.name then
-    return "set mark " .. m.letter .. " on " .. m.name
+    return "set mark " .. m.letter .. " on " .. m.name .. at
   end
-  return "set mark " .. m.letter .. ", m Enter names it"
+  return "set mark " .. m.letter .. at .. ", m Enter names it"
 end
 
 --- Put the letter mark `letter` at the cursor, as `ma` does: on the mark

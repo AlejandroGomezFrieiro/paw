@@ -547,7 +547,7 @@ local UNDER = { 4, 5, 6, 7, 7.9 }
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
 contract.open_in_place(
-  "utau: Enter on a vocal clip opens the piano roll in place, Ctrl-^ returns, and roll_open split opens it below",
+  "utau: Enter on a vocal clip opens the piano roll in place, Ctrl-^ returns, and editor_open split opens it below",
   {
     {
       what = "the piano roll of a vocal clip",

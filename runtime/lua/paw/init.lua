@@ -259,6 +259,7 @@ local STARTUP = {
   "paw.views.panels_mouse",
   { "paw.editor.lanes", as = "editor.lanes" },
   "paw.editor.command",
+  "paw.editor.scope",
   "paw.views.pianoroll_lanes",
   "paw.views.pianoroll_note",
   "paw.views.pianoroll_takes",

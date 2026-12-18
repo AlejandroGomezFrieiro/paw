@@ -35,6 +35,7 @@ local record Opts
    devices_width: number
    editor_follow: boolean
    editor_on_add: boolean
+   editor_open: string
    editors: {string | number}
    ffmpeg: string
    files_depth: integer
@@ -48,6 +49,7 @@ local record Opts
    graph_insertkeys: {string | number}
    graphics: boolean
    grid: number | string
+   grid_density: integer
    harmony_step: number
    head_limit: number
    head_pictures: boolean
@@ -80,6 +82,7 @@ local record Opts
    native_dialogs: boolean
    nest_part: string
    note_grid: number | string
+   note_grid_density: integer
    note_zoom: number
    number: boolean
    on_external_change: string
@@ -103,7 +106,6 @@ local record Opts
    roll_context: string | {string | number}
    roll_context_max: number
    roll_legend: string
-   roll_open: string
    rulerrows: {string | number}
    scope_rest: string
    scopebars: string

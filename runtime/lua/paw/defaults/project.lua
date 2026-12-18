@@ -664,6 +664,9 @@ command("cmdline", function(ctx)
   }, function(line)
     -- A number alone is a bar to go to, as it is a line in an editor.
     if line:match("^%s*%d+%s*$") then return paw.commands.run("cursor.bar", { tonumber(line) }) end
+    if line:match("^%s*%d+%.%d[%d.]*%s*$") or line:match("^%s*[+-][%d./]+t?m?s?%s*$") then
+      return paw.commands.run("cursor.place", { line })
+    end
     if line:match("%S") then
       -- The trail of the log: each command line typed.
       api.log(":" .. line)

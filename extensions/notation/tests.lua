@@ -2174,7 +2174,7 @@ end)
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
 contract.open_in_place(
-  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and roll_open split opens it below",
+  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and editor_open split opens it below",
   {
     {
       what = "the score",

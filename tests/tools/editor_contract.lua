@@ -19,7 +19,7 @@
 ---
 --- `open_in_place(name, rows)`: Enter on a clip opens its editor in the window of
 --- the arrange view, `<C-^>` gives the arrange view back, and with the option
---- `roll_open` set to `split` the editor opens below it, `<C-w>p` goes to the
+--- `editor_open` set to `split` the editor opens below it, `<C-w>p` goes to the
 --- arrange view and `<C-w>c` closes the editor. A row is
 --- `{ what, open, view, key }`: `open()` puts the cursor of the arrange view
 --- on the clip, and `key` opens the editor in place of Enter. A row may
@@ -80,8 +80,8 @@ return function(T)
 
   local function open_in_place(name, rows)
     T.test(name, function()
-      local roll_open = paw.opt.roll_open
-      T.after(function() paw.opt.roll_open = roll_open end)
+      local editor_open = paw.opt.editor_open
+      T.after(function() paw.opt.editor_open = editor_open end)
       for _, row in ipairs(rows) do
         local view, key = row.view, row.key or "<CR>"
         row.open()
@@ -89,14 +89,14 @@ return function(T)
         eq(shown(), view .. " · " .. view, row.what .. ": Enter opens the editor in the window of the arrange view")
         T.keys("<C-^>")
         eq(shown(), "arrange · arrange", row.what .. ": Ctrl-^ shows the arrange view again")
-        paw.opt.roll_open = "split"
+        paw.opt.editor_open = "split"
         T.keys(key)
-        eq(shown(), "arrange " .. view .. " · " .. view, row.what .. ": with roll_open split it opens below")
+        eq(shown(), "arrange " .. view .. " · " .. view, row.what .. ": with editor_open split it opens below")
         T.keys("<C-w>p")
         eq(shown(), "arrange " .. view .. " · arrange", row.what .. ": Ctrl-w p goes to the arrange view")
         T.keys("<C-w>p<C-w>c")
         eq(shown(), "arrange · arrange", row.what .. ": Ctrl-w c closes it")
-        paw.opt.roll_open = roll_open
+        paw.opt.editor_open = editor_open
         if row.check then row.check() end
       end
     end)

@@ -578,7 +578,7 @@ paw.editor.define("notelist", {
 
 An unknown field, a field of the wrong type and a field of another placement are errors, and the message names the field. An editor with the name of another one takes its place until its extension unloads. paw does not open an editor of placement tool or program yet, and `:editor` says so.
 
-A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `\v` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
+A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `<Space>ve` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
 
 | Function | Gives |
 | --- | --- |
@@ -596,7 +596,7 @@ A view of a note editor gives the fields and the functions of the `paw.contracts
 
 `paw.editor.opened` is the event `editor.opened`, which an editor sends when it opens a clip.
 
-Each editor of placement view gets `\v`, which opens the picker of `:editor`. From a window of an editor, the chosen editor takes the window.
+Each editor of placement view gets `zw` and `zW`, which go up to the arrange view and to the whole song, and `]z` and `[z`, which go to the next and the previous clip of the part. `<Space>ve` opens the picker of `:editor`. From a window of an editor, the chosen editor takes the window.
 
 A note editor can reuse the parts of the piano roll, each a module:
 

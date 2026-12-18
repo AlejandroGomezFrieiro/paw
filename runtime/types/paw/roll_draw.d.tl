@@ -61,6 +61,7 @@ local record M
   grab_next: function(notes: {RollNote}, edge: Edge)
   grabbing: function(): boolean
   grow: function(steps: integer)
+  edge_to: function(to: integer)
   nudge: function(steps: integer)
   pitch: function(semitones: integer, step?: function(pitch: integer, n: integer): integer)
   name: function(letter: string)

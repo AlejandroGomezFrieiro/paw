@@ -16,6 +16,7 @@ model.
 | `zn{motion}`, `{Visual}zn` | Enter the scope that the motion or the selection covers, in this window. `znar`: the region at the cursor. `znag`: the group. `znit`: the part. `Vjjzn`: the three parts. A visual block: those parts in that time. |
 | `znn` | Enter the innermost scope at the cursor that the window does not show yet. On a clip of a subproject, the subproject. In a region, the region inside it at the cursor. Else the group of the part, else the part. |
 | `<CR>` on a clip of a subproject | Enter the subproject, as `znn` does. |
+| `<CR>` on another clip | Open the clip in its editor, in this window, at the time of the cursor. The clip is then the innermost scope: the header of the editor shows the path (`Song › Keys › verse`), `zw` goes up to the arrange view at the time of the editor, and `]z` `[z` go to the next clip of the part and the one before. |
 | `:narrow Strings`, `:narrow Bridge` | Enter a group or a region by name. A named scope comes first, then a group, then a region of the same name. A name can be the start of the name. Of two regions with the same name, the region in the current scope comes first. A path of regions also finds one: `:narrow Chorus 2/Verse A`. Alone, `:narrow` is `znn`. |
 | `zw`, `:widen` | Go up one level. |
 | `zW`, `:widen!` | Go up to the whole song. |

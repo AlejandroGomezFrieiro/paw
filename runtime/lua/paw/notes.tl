@@ -87,7 +87,7 @@ end
 local function quantize_options(
   opts: M.QuantizeOptions, starts: {number}, lengths: {number}, offsets?: {number}
 ): types.Meta
-  local g = opts.time_grid or timegrid.window({note = true, bare = true})
+  local g = opts.time_grid or timegrid.window({note = true, bare = true, exact = true})
   local set: {integer: boolean} = {}
   for i, start in ipairs(starts) do
     local offset = offsets and offsets[i] or opts.offset or 0

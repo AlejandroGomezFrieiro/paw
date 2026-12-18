@@ -107,7 +107,7 @@ The event list shows each note and move of a clip, with one row for each, in tim
 
 Each column is as wide as its widest value, so no value is cut. When the window is too narrow for all five columns, the list leaves out the length, and `K` gives it.
 
-`E` in the piano roll (`:notes.list`) shows the clip of the piano roll in the list, in the same window, and `Ctrl-^` shows the piano roll again. `\v` in the piano roll or in the list chooses the editor of the window. To see the piano roll and the list side by side, press `Ctrl-w v` and then `\v` in one of the two windows. In the graphical window, List in the toolbar of the piano roll opens the list in a window of its own.
+`E` in the piano roll (`:notes.list`) shows the clip of the piano roll in the list, in the same window, and `Ctrl-^` shows the piano roll again. `<Space>ve` in the piano roll or in the list chooses the editor of the window. To see the piano roll and the list side by side, press `Ctrl-w v` and then `<Space>ve` in one of the two windows. In the graphical window, List in the toolbar of the piano roll opens the list in a window of its own.
 
 While `paw.opt.editor_follow` is on, the cursor of the list follows the cursor of the piano roll on the same clip, and the other way round.
 
@@ -123,7 +123,7 @@ While `paw.opt.editor_follow` is on, the cursor of the list follows the cursor o
 | `a`, `o` | add a move at the time of the row |
 | `m` | add the note of the row to the selection of the clip, or take it out; `gv` in the piano roll opens that selection |
 | `K` | describe the row, with each of its cells |
-| `\v` | show the clip in another editor, in this window |
+| `<Space>ve` | show the clip in another editor, in this window |
 | `q` | show what the window showed before the list, or close the window |
 
 Scripts use `paw.controls`: `rows`, `cells`, `edit`, `select_box`, `move`,

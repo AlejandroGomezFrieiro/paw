@@ -557,6 +557,8 @@ local function nmap(lhs, rhs, desc, opts)
   map(lhs, rhs, util.merge({ view = "notation", desc = desc }, opts))
 end
 
+paw.editor.scope_keys("notation")
+
 local function move(dstep)
   return function(ctx) view:move(0, dstep * (ctx.count or 1)) end
 end
