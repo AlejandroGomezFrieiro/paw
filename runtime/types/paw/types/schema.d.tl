@@ -2277,6 +2277,11 @@ local record schema
   --- `paw.api.env()`: where paw keeps its files, and how it runs.
   record Env
     argv: {string}
+    --- The folder with the extensions, the examples and the manual that
+    --- come with paw: `$PAW_HOME`, the `share/paw` folder of the package,
+    --- or the source tree that the program was built in. Nil when paw
+    --- found none.
+    bundle_dir: string
     --- paw's folder in the cache directory (`$XDG_CACHE_HOME/paw`): files
     --- that paw can make again.
     cache_dir: string

@@ -214,6 +214,10 @@ pub struct KernelOpts {
     /// The `paw` program, which runs the tool processes (`paw lang`). With
     /// none, a load that needs the Teal compiler fails with a message.
     pub program: Option<PathBuf>,
+    /// The folder with the extensions, the examples and the manual that
+    /// come with paw: `$PAW_HOME`, the `share/paw` of the package, or the
+    /// source tree of the program. `None` when the program found none.
+    pub bundle_dir: Option<PathBuf>,
 }
 
 pub struct Kernel {
@@ -304,6 +308,7 @@ impl Kernel {
                 terminal: opts.terminal,
                 argv: opts.argv,
                 program: opts.program,
+                bundle_dir: opts.bundle_dir,
             },
         });
         // What a helper writes waits with it; the message only wakes the loop.

@@ -55,7 +55,7 @@ Over the network, the instance must start with `--listen-tcp 0.0.0.0:7700`, or `
 
 ## `paw doctor`
 
-`paw doctor` runs the checks of [the doctor extension](../../extensions/doctor/README.md) that need no person, and it prints the report. It opens the sound device, but other scripts get the null backend. It takes the audio options of the program, `--seconds`, `--plugin` and `--only`, and it finds the extension in the source tree beside the binary, or in `$PAW_HOME`.
+`paw doctor` runs the checks of [the doctor extension](../../extensions/doctor/README.md) that need no person, and it prints the report. It opens the sound device, but other scripts get the null backend. It takes the audio options of the program, `--seconds`, `--plugin` and `--only`, and it finds the extension where paw finds the extensions that come with it: in `$PAW_HOME`, in the `share/paw` folder beside the program, or in the source tree of the program.
 
 ## `paw-mcp`
 

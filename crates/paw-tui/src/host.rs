@@ -117,17 +117,35 @@ pub(crate) fn cache_dir() -> PathBuf {
     dirs().paw_cache()
 }
 
-/// Where `extensions/doctor/shell.lua` is: under `$PAW_HOME`, or beside the
-/// binary in a source tree (the binary is in `target/release`), or here.
-pub(crate) fn doctor_script() -> Result<PathBuf> {
-    let mut roots: Vec<PathBuf> = std::env::var_os("PAW_HOME").map(PathBuf::from).into_iter().collect();
-    if let Ok(exe) = std::env::current_exe() {
-        roots.extend(exe.ancestors().skip(1).take(4).map(PathBuf::from));
+/// The folder with the extensions, the examples and the manual that come
+/// with paw: `$PAW_HOME`, else the first folder with an `extensions`
+/// folder of the candidates of [`bundle_candidates`] for the program.
+pub(crate) fn bundle_dir() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("PAW_HOME") {
+        return Some(PathBuf::from(home));
     }
-    roots.extend(std::env::current_dir());
-    roots
-        .iter()
+    let exe = std::env::current_exe().ok()?;
+    bundle_candidates(&exe).into_iter().find(|dir| dir.join("extensions").is_dir())
+}
+
+/// The folders where the files that come with the program `exe` can be:
+/// `share/paw` beside its `bin` folder (the layout of the package and of
+/// an install), then the folders above it (a source tree, where the
+/// program is in `target/<profile>`).
+fn bundle_candidates(exe: &std::path::Path) -> Vec<PathBuf> {
+    let exe = exe.canonicalize().unwrap_or_else(|_| exe.to_path_buf());
+    let mut out: Vec<PathBuf> = exe.ancestors().skip(2).take(1).map(|prefix| prefix.join("share/paw")).collect();
+    out.extend(exe.ancestors().skip(1).take(4).map(PathBuf::from));
+    out
+}
+
+/// Where `extensions/doctor/shell.lua` is: in the folder of what comes
+/// with paw ([`bundle_dir`]), or under the current folder.
+pub(crate) fn doctor_script() -> Result<PathBuf> {
+    bundle_dir()
+        .into_iter()
+        .chain(std::env::current_dir())
         .map(|root| root.join("extensions/doctor/shell.lua"))
         .find(|path| path.is_file())
-        .context("cannot find extensions/doctor/shell.lua: set PAW_HOME to the source tree")
+        .context("cannot find the doctor extension: install paw with its share/paw folder, or set PAW_HOME to the folder that holds paw's extensions")
 }

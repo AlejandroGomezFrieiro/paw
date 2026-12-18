@@ -23,7 +23,7 @@ use paw_engine::backend::{BackendChoice, BackendOptions};
 // The terminal's keys; terminal.rs reads them as `crate::keys`.
 use paw_tui::keys;
 
-use host::{LogStart, capture_output, config_dir, dirs, doctor_script, home_dir, say, start_log};
+use host::{LogStart, bundle_dir, capture_output, config_dir, dirs, doctor_script, home_dir, say, start_log};
 use panics::{give_back_on_panic, install_log_hook, install_safety_copy_hook};
 use remote::{attach, ctl, join_running};
 use tools::{ChainRequest, chain_tool, clip_cat};
@@ -329,6 +329,7 @@ fn run() -> Result<i32> {
         free_pages,
         threads: paw_core::Threads::of_the_machine(),
         program: std::env::current_exe().ok(),
+        bundle_dir: bundle_dir(),
     })?;
 
     startuptime::event("kernel, engine, audio device");

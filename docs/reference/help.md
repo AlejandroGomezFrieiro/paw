@@ -33,7 +33,7 @@ A tag in the manual comes before a tag in the tutorials and the extensions.
 
 The pages are all Markdown files in `docs/`, and the `README.md` and `doc/*.md` files of each extension. The contents show the pages of the manual in four groups, in the order of `docs/README.md`, which are tutorials, how-to guides, reference and explanation. A page has the name of its file (`grammar`), and if two groups have a page with the same name, the name of the group comes first (`how-to-recording`). The course is in `docs/tutorials/course`.
 
-Help shows the extensions of your configuration and the extensions that come with paw, also when they are not loaded, and the page of an extension that is not loaded says how to load it. Help reads the pages from the source tree that paw runs from, or from the source tree that `$PAW_HOME` names.
+Help shows the extensions of your configuration and the extensions that come with paw, also when they are not loaded, and the page of an extension that is not loaded says how to load it. Help reads the pages from the source tree that paw runs from, from the source tree of the program, from the `share/paw` folder beside the program, or from the source tree that `$PAW_HOME` names.
 
 ## The help window
 

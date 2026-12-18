@@ -28,6 +28,8 @@ pub(crate) struct Env {
     pub argv: Vec<String>,
     /// The `paw` program, which runs the tool processes (`paw lang`).
     pub program: Option<PathBuf>,
+    /// The folder of what comes with paw (`KernelOpts::bundle_dir`).
+    pub bundle_dir: Option<PathBuf>,
 }
 
 /// Everything the kernel and the Lua API functions both reach into.

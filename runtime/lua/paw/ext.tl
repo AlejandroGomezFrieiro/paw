@@ -738,11 +738,12 @@ function M.load_dir(dir: string)
   )
 end
 
---- The directory of the extensions that come with paw:
---- `$PAW_HOME/extensions`, or `extensions` under the current directory in a
---- source tree. Nil when there is no such directory.
+--- The directory of the extensions that come with paw: `extensions` in the
+--- folder that `$PAW_HOME` names, in the `share/paw` folder of an installed
+--- paw, or in the source tree that paw was built in; else `extensions` under
+--- the current directory. Nil when there is no such directory.
 function M.bundled_dir(): string
-  for _, root in ipairs({os.getenv("PAW_HOME") or ".", "."}) do
+  for _, root in ipairs({api.env().bundle_dir or ".", "."}) do
     if #api.read_dir(root .. "/extensions") > 0 then
       return root .. "/extensions"
     end
@@ -774,7 +775,13 @@ function M.load_bundled(name: string, why?: string): ExtEntry, string
     end
   end
   return nil,
-    "no bundled extension `" .. tostring(name) .. "`" .. (M.bundled_dir() and "" or ": set PAW_HOME to the source tree")
+    "no bundled extension `"
+      .. tostring(name)
+      .. "`"
+      .. (
+        M.bundled_dir() and ""
+        or ": paw found no folder of extensions next to the program (set PAW_HOME to the folder that holds them)"
+      )
 end
 
 --- Loaded extensions, sorted by name.

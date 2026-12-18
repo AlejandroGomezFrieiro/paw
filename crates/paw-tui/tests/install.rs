@@ -1,0 +1,47 @@
+//! paw installed outside its source tree: the program finds the files that
+//! come with it in the layout of the package (`bin/paw` and `share/paw`).
+
+use std::path::Path;
+
+use paw_test_support::{scratch_in, sealed_command};
+
+/// A copy of the program in `prefix/bin`: a hard link where the file system
+/// allows one, else a copy of the file.
+fn install(prefix: &Path) -> std::path::PathBuf {
+    let bin = prefix.join("bin");
+    std::fs::create_dir_all(&bin).expect("the bin folder");
+    let paw = bin.join("paw");
+    if std::fs::hard_link(env!("CARGO_BIN_EXE_paw"), &paw).is_err() {
+        std::fs::copy(env!("CARGO_BIN_EXE_paw"), &paw).expect("the program is copied");
+    }
+    paw
+}
+
+#[test]
+fn a_paw_in_another_folder_loads_the_extensions_in_its_share_folder() {
+    let dir = scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), "install-layout");
+    let prefix = dir.join("prefix");
+    let hello = prefix.join("share/paw/extensions/hello");
+    std::fs::create_dir_all(&hello).expect("the folder of the extension");
+    std::fs::write(hello.join("manifest.lua"), "return { name = 'hello', version = '1.0.0' }\n").expect("the manifest");
+    std::fs::write(hello.join("init.lua"), "paw.command('hello.say', function() end, { desc = 'Say hello' })\n").expect("the code of the extension");
+    let script = dir.join("load.lua");
+    let out = dir.join("out.txt");
+    std::fs::write(
+        &script,
+        "local entry, err = paw.ext.load_bundled('hello')\n\
+         local f = io.open(..., 'w')\n\
+         f:write(table.concat(paw.ext.bundled(), ','), ' ', tostring(entry and entry.name or err))\n\
+         f:close()\n",
+    )
+    .expect("the script");
+
+    let program = install(&prefix);
+    let mut paw = sealed_command(program.to_str().expect("a path in UTF-8"), &dir);
+    paw.env_remove("PAW_HOME").current_dir(&dir);
+    paw.args(["--clean", "--no-plugins", "--audio", "null", "-l"]).arg(&script).arg(&out);
+    let status = paw.status().expect("paw runs");
+
+    assert!(status.success(), "paw ends well");
+    assert_eq!(std::fs::read_to_string(&out).expect("the script wrote its result"), "hello hello", "the bundled extensions and the one loaded");
+}
