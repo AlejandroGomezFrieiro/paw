@@ -26,7 +26,6 @@ local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type registry = require("paw.registry")
 local selections = require("paw.selection")
 local type util_t = require("paw.util")
 local type roles = require("paw.roles.arrange")
@@ -2344,7 +2343,7 @@ local function kinds_of(rows: {types.WindowRow}): {types.PartOfKind}, {string: t
     end
   end
   local kinds: {string: types.KindLook} = {}
-  local defined = paw.part_kinds.kinds as registry.Registry<contracts.PartKind>
+  local defined = paw.part_kinds.kinds
   for name, spec in pairs(defined:entries()) do
     kinds[name] = {letter = spec.letter or ""}
   end

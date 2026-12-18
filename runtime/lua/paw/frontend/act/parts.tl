@@ -10,11 +10,10 @@ local type GroupsModule = require("paw.groups")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local lua = host.lua
 local A = M.act
 local part_flag = host.part_flag
 local part_number = host.part_number
-local type Choice = host.Choice
+local type AudioModule = require("paw.audio")
 
 function A.part_command(id: integer, line: string)
   A.select(id)
@@ -60,34 +59,42 @@ function A.toggle(part: integer, flag: string)
   api.part_set(part, patch as types.PartChanges)
 end
 
-local function nth(list: {Choice}, group: string, index: integer): Choice
+--- The `index`th item of a list, from 1, under the heading `group`.
+local function nth<C>(list: {C}, group_of: function(C): string, group: string, index: integer): C
   local n = 0
-  for _, choice in ipairs(list) do
-    if choice.group == group then
+  for _, item in ipairs(list) do
+    if group_of(item) == group then
       n = n + 1
       if n == index then
-        return choice
+        return item
       end
     end
   end
 end
 
+local function input_group(c: AudioModule.InputChoice): string
+  return c.group
+end
+local function engine_group(c: AudioModule.EngineChoice): string
+  return c.group
+end
+
 --- Choose a part's input from its menu (`M.input_menu`): the `index`th
 --- entry, from 1, under the heading `group`.
 function A.choose_input(part: integer, group: string, index: integer)
-  local choice = nth(lua.audio.choices(part), group, index)
+  local choice = nth(paw.audio.choices(part), input_group, group, index)
   if not choice then
     return
   end
-  lua.audio.choose(part, choice)
+  paw.audio.choose(part, choice)
   A.select(part)
 end
 
 --- Choose an audio device or a block size from `M.engine_menu`.
 function A.choose_engine(group: string, index: integer)
-  local choice = nth(lua.audio.engine_choices(), group, index)
+  local choice = nth(paw.audio.engine_choices(), engine_group, group, index)
   if choice then
-    lua.audio.choose_engine(choice)
+    paw.audio.choose_engine(choice)
   end
 end
 
@@ -125,7 +132,7 @@ function A.move_part(part: integer, index: integer)
   local rows = groups.rows()
   local target = rows[util.clamp(index, 1, #rows) as integer]
   -- `part_move` counts among the parts of the part's place.
-  for place, id in ipairs(lua.routes.peers(part)) do
+  for place, id in ipairs(paw.routes.peers(part)) do
     if id == target then
       api.part_move(part, place)
     end

@@ -3,9 +3,10 @@ id: TASK-837
 title: >-
   An attached seat gets the native keys of the kernel only after a turn ends in
   its seat
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-15T09:53:00Z'
+updated_date: '2026-12-18T00:45:00Z'
 labels:
   - agent:builder
   - performance

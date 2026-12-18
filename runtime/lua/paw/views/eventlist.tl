@@ -5,6 +5,7 @@
 --- each window has its own clip and cursor, and its cursor follows the
 --- other editors of the clip (`paw.opt.editor_follow`).
 local api = require("paw.api")
+local controls = require("paw.controls")
 local util = require("paw.util")
 local events = require("paw.events")
 local timegrid = require("paw.timegrid")
@@ -12,31 +13,12 @@ local editor = require("paw.editor")
 local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
-local type types = require("paw.types")
 
 local type Buf = contracts.Buf
 
 --- A row of the list (`paw.controls.rows`): a note or a move, its place in
 --- the clip's list of notes or moves, and its start in the clip's beats.
-local record Row
-  kind: string
-  place: integer
-  start: number
-  note: types.Note
-  control: types.Control
-end
-
---- What the list uses of `paw.controls`, a module in Lua.
-local record Controls
-  columns: {string}
-  rows: function(clip: integer): {Row}
-  cells: function(clip: integer, row: Row): {string: string}
-  edit: function(clip: integer, row: Row, column: string, text: string)
-  add: function(clip: integer, at: number, kind: string, number: integer): types.Control
-  remove_row: function(clip: integer, row: Row)
-end
-
-local controls = paw.controls as Controls
+local type Row = controls.Row
 
 --- The view. Each window keeps its clip, the row and the column of the
 --- cursor and the first row that shows, and the tick and the pitch of

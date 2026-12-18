@@ -156,7 +156,7 @@ end
 
 --- The kind of a part as defined, or nil.
 local function kind_of(ctx: Ctx): contracts.PartKind
-  return not ctx.part.master and paw.part_kinds.spec(ctx.part.id) as contracts.PartKind or nil
+  return not ctx.part.master and paw.part_kinds.spec(ctx.part.id) or nil
 end
 
 --- The name of a part's kind that no loaded extension defines, or nil.
@@ -704,14 +704,14 @@ heads.piece(
   {
     keep = 45,
     line = true,
-    has = function(ctx: Ctx): boolean return not ctx.part.master and paw.audio.label(ctx.part) as string ~= nil end,
+    has = function(ctx: Ctx): boolean return not ctx.part.master and paw.audio.label(ctx.part) ~= nil end,
     draw = function(ctx: Ctx, x: integer, y: integer, w: integer): integer
       local t = ctx.part
-      local label = paw.audio.label(t) as string
+      local label = paw.audio.label(t)
       local right = x + w
       local heard = t.input and (t.monitor or t.armed)
       if t.input then
-        local level = heads.live_place(ctx, "input", x, y, 1, 1) and 0 or paw.audio.level(t) as number
+        local level = heads.live_place(ctx, "input", x, y, 1, 1) and 0 or paw.audio.level(t)
         ctx.buf:text(x, y, M.level_glyph(level), level > 0.001 and "Input" or "PartIndex")
         x = x + 2
       end

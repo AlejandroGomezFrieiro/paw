@@ -3,7 +3,17 @@
 -- they are). A choice is given by its name ("Low cut 24", "1/4") or its
 -- position from 0. `paw.params.presets(kind)` lists them and
 -- `paw.params.apply(device, name)` sets one.
-return {
+local record M
+  --- A preset: its name, and the values of the parameters that it sets.
+  record Preset
+    name: string
+    params: {string: number | string}
+  end
+  --- The presets of each device kind.
+  by_kind: {string: {Preset}}
+end
+
+M.by_kind = {
   eq = {
     {
       name = "Vocal: high-pass and presence",
@@ -203,8 +213,8 @@ return {
     },
   },
   limiter = {
-    { name = "Master: streaming (-1 dBTP)", params = { ceiling = -1, true_peak = "On", release = 100 } },
-    { name = "Master: loud", params = { ceiling = -1, gain = 6, true_peak = "On", release = 60 } },
+    {name = "Master: streaming (-1 dBTP)", params = {ceiling = -1, true_peak = "On", release = 100}},
+    {name = "Master: loud", params = {ceiling = -1, gain = 6, true_peak = "On", release = 60}},
   },
   reverb = {
     {
@@ -280,7 +290,7 @@ return {
   delay = {
     {
       name = "Slapback",
-      params = { sync = "Off", time = 110, feedback = 0.1, mix = 0.3, high_cut = 5000, mode = "Stereo" },
+      params = {sync = "Off", time = 110, feedback = 0.1, mix = 0.3, high_cut = 5000, mode = "Stereo"},
     },
     {
       name = "Quarter-note ping-pong",
@@ -295,32 +305,32 @@ return {
     },
     {
       name = "Dotted eighth",
-      params = { sync = "1/8.", mode = "Stereo", feedback = 0.4, mix = 0.25, high_cut = 5000, low_cut = 120 },
+      params = {sync = "1/8.", mode = "Stereo", feedback = 0.4, mix = 0.25, high_cut = 5000, low_cut = 120},
     },
   },
   chorus = {
-    { name = "Wide guitar", params = { rate = 0.5, depth = 35, delay = 14, spread = 120, mix = 40, voices = "2" } },
+    {name = "Wide guitar", params = {rate = 0.5, depth = 35, delay = 14, spread = 120, mix = 40, voices = "2"}},
   },
   flanger = {
-    { name = "Slow jet", params = { rate = 0.1, depth = 80, delay = 1.5, feedback = 60, mix = 50 } },
+    {name = "Slow jet", params = {rate = 0.1, depth = 80, delay = 1.5, feedback = 60, mix = 50}},
   },
   phaser = {
     {
       name = "Gentle swirl",
-      params = { rate = 0.25, depth = 50, center = 700, stages = "4", feedback = 30, mix = 50 },
+      params = {rate = 0.25, depth = 50, center = 700, stages = "4", feedback = 30, mix = 50},
     },
   },
   tremolo = {
-    { name = "Quarter-note tremolo", params = { mode = "Tremolo", sync = "1/4", depth = 60, shape = "Sine" } },
-    { name = "Eighth-note auto-pan", params = { mode = "Auto-pan", sync = "1/8", depth = 70, shape = "Sine" } },
+    {name = "Quarter-note tremolo", params = {mode = "Tremolo", sync = "1/4", depth = 60, shape = "Sine"}},
+    {name = "Eighth-note auto-pan", params = {mode = "Auto-pan", sync = "1/8", depth = 70, shape = "Sine"}},
   },
   saturation = {
-    { name = "Tape warmth", params = { drive = 6, curve = "Tape", tone = -1.5, mix = 100, output = 0 } },
-    { name = "Bass grit", params = { drive = 14, curve = "Tube", tone = 2, mix = 60, output = -2 } },
+    {name = "Tape warmth", params = {drive = 6, curve = "Tape", tone = -1.5, mix = 100, output = 0}},
+    {name = "Bass grit", params = {drive = 14, curve = "Tube", tone = 2, mix = 60, output = -2}},
   },
   utility = {
-    { name = "Check in mono", params = { width = 0 } },
-    { name = "Mono below 120 Hz", params = { mono_below = 120 } },
+    {name = "Check in mono", params = {width = 0}},
+    {name = "Mono below 120 Hz", params = {mono_below = 120}},
   },
   -- The instruments and the gain stage.
   synth = {
@@ -339,27 +349,29 @@ return {
     },
     {
       name = "Pluck",
-      params = { wave = 1, attack = 0.002, decay = 0.25, sustain = 0, release = 0.15, cutoff = 3000, resonance = 0.3 },
+      params = {wave = 1, attack = 0.002, decay = 0.25, sustain = 0, release = 0.15, cutoff = 3000, resonance = 0.3},
     },
     {
       name = "Square lead",
-      params = { wave = 2, attack = 0.005, decay = 0.1, sustain = 0.7, release = 0.1, cutoff = 6000, resonance = 0.25 },
+      params = {wave = 2, attack = 0.005, decay = 0.1, sustain = 0.7, release = 0.1, cutoff = 6000, resonance = 0.25},
     },
     {
       name = "Sub bass",
-      params = { wave = 0, attack = 0.005, decay = 0.2, sustain = 0.9, release = 0.08, cutoff = 400, resonance = 0 },
+      params = {wave = 0, attack = 0.005, decay = 0.2, sustain = 0.9, release = 0.08, cutoff = 400, resonance = 0},
     },
     {
       name = "Saw bass",
-      params = { wave = 1, attack = 0.002, decay = 0.3, sustain = 0.4, release = 0.08, cutoff = 900, resonance = 0.45 },
+      params = {wave = 1, attack = 0.002, decay = 0.3, sustain = 0.4, release = 0.08, cutoff = 900, resonance = 0.45},
     },
   },
   drums = {
-    { name = "Tight", params = { decay = 0.6, kick_tune = 55 } },
-    { name = "Boomy", params = { decay = 1.8, kick_tune = 40 } },
+    {name = "Tight", params = {decay = 0.6, kick_tune = 55}},
+    {name = "Boomy", params = {decay = 1.8, kick_tune = 40}},
   },
   gain = {
-    { name = "-6 dB", params = { gain = -6 } },
-    { name = "+6 dB", params = { gain = 6 } },
+    {name = "-6 dB", params = {gain = -6}},
+    {name = "+6 dB", params = {gain = 6}},
   },
 }
+
+return M

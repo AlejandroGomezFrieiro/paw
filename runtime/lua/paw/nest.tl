@@ -32,12 +32,6 @@ local type RegionsModule = require("paw.regions")
 local type ScopeModule = require("paw.scope")
 local type LoadingModule = require("paw.loading")
 
---- `paw.part_kinds` (paw/part_kinds.lua), the piece this module calls.
-local record PartKinds
-  kinds: registry.Registry<contracts.PartKind>
-  add: function(name: string, opts: {string: string}): objects.Part
-end
-
 local clip_list = api.clip_list as function(part: integer, from?: number, to?: number): {types.Clip}
 
 --- What `paw.nest.new` takes. Beats are of the window's time.
@@ -480,7 +474,7 @@ end
 --- `paw.opt.nest_part`.
 local function first_part(): objects.Part
   local kind = opt.nest_part as string
-  local kinds = (paw.part_kinds as PartKinds)
+  local kinds = paw.part_kinds
   if kind and kind ~= "" and kind ~= "part" then
     if not kinds.kinds:get(kind) then
       error("nest_part is `" .. kind .. "`, which is no kind of part here", 0)

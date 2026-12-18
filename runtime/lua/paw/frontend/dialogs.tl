@@ -18,7 +18,7 @@ local opt = options.opt
 local render_module = host.render_module
 local part_flag = host.part_flag
 local type Check = M.Check
-local type Choice = host.Choice
+local type AudioModule = require("paw.audio")
 local type Closing = M.Closing
 local type DialogInfo = M.DialogInfo
 local type EngineMenu = M.EngineMenu
@@ -178,7 +178,7 @@ function M.render_dialog(): RenderDialog
   }
 end
 
---- The menu of the input of a part: the choices of `lua.audio.choices`
+--- The menu of the input of a part: the choices of `paw.audio.choices`
 --- under their headings, `audio`, `midi` and `channel`. It also gives the
 --- MIDI output of the part: `midi_out`, `midi_out_channel` and
 --- `midi_out_form`. Each is a list of `{ label, checked }`.
@@ -194,7 +194,7 @@ function M.input_menu(part: integer): InputMenu
     monitor = part_flag(part, "monitor"),
   }
   local lists = out as {string: {Check}}
-  for _, choice in ipairs(lua.audio.choices(part)) do
+  for _, choice in ipairs(paw.audio.choices(part)) do
     local list = lists[choice.group]
     list[#list + 1] = {label = choice.label, checked = choice.checked}
   end
@@ -240,13 +240,13 @@ end
 --- `act.choose_engine` takes one by heading and place.
 function M.engine_menu(): EngineMenu
   local out: EngineMenu = {info = {}, output = {}, input = {}, block = {}, rate = {}, backend = {}}
-  local ok, got = pcall(lua.audio.engine_choices)
+  local ok, got = pcall(paw.audio.engine_choices)
   if not ok then
     out.info[1] = {label = tostring(got):match("[^\n]*"), checked = false}
     return out
   end
   local lists = out as {string: {Check}}
-  for _, choice in ipairs(got as {Choice}) do
+  for _, choice in ipairs(got as {AudioModule.EngineChoice}) do
     local list = lists[choice.group]
     list[#list + 1] = {label = choice.label, checked = choice.checked}
   end

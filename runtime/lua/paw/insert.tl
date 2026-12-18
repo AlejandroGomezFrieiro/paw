@@ -50,12 +50,6 @@ local type Item = contracts.InsertedItem
 --- What a mapping's function gets.
 local type MapContext = contracts.KeyContext
 
---- `paw.part_kinds` (paw/part_kinds.lua), the piece this module reads.
-local record PartKinds
-  of: function(part: integer): string
-  clip_kind: function(part: integer): string
-end
-
 --- A field of a kind, which `set` copies and never reads.
 local record Field
 end
@@ -598,9 +592,9 @@ press = function(key: string)
   local made_n, last = 0, nil as Item
   for i = 1, count do
     local part = cursor.part_id()
-    local kind = part and not songmaster.is(part) and (paw.part_kinds as PartKinds).of(part) or nil
+    local kind = part and not songmaster.is(part) and paw.part_kinds.of(part) or nil
     local spec = for_part(base, kind or "part")
-    local own = kind and (paw.part_kinds as PartKinds).clip_kind(part)
+    local own = kind and paw.part_kinds.clip_kind(part)
     if own and spec.kind == "midi" then
       spec = patched(spec, {kind = own, open = open_own} as Patch)
     end
