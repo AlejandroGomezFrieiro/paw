@@ -31,12 +31,6 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 
---- What `paw.import_audio` (paw/defaults/clips.lua) takes, as far as a take needs it.
-local record ImportOptions
-  start: number
-  part: integer
-end
-local type ImportAudio = function(file: string, opts: ImportOptions): objects.Clip
 --- What `:recover` lists: a copy, a backup or a take. `path` is the
 --- project's file (nil when it was never saved), or the take's name.
 --- `older` holds the older copies of the same session, newest first.
@@ -563,7 +557,7 @@ function M.import_take(file: string): objects.Clip
       part = t
     end
   end
-  local clip = (paw.import_audio as ImportAudio)(file, {start = 0, part = part and part.id})
+  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
   paw.notify(
     string.format(
       "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name

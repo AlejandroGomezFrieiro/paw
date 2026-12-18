@@ -18,7 +18,6 @@
 -- with Enter and `za`.
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type objects = require("paw.objects")
 local type TextbufModule = require("paw.textbuf")
 local type KeymapModule = require("paw.keymap")
 local events = require("paw.events")
@@ -76,13 +75,8 @@ local record OpenOptions
   hidden: boolean
 end
 
---- What `paw.import_audio` takes (paw/init.lua).
-local record ImportOptions
-  part: integer
-  start: number
-end
-local import_audio = paw.import_audio as function(path: string, opts: ImportOptions): objects.Clip
-local is_audio_file = paw.is_audio_file as function(path: string): boolean
+local import_audio = paw.import_audio
+local is_audio_file = paw.is_audio_file
 
 --- One field of the project (`paw.api.project_get` with a key).
 local project_field = api.project_get as function(key: string): string

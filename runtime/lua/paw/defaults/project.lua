@@ -6,7 +6,7 @@ local command = paw.command
 local cursor, transport = paw.cursor, paw.transport
 local keymap = paw.keymap
 local common = require("paw.defaults.common")
-local need_part, plain_folder = common.need_part, common.plain_folder
+local need_part, plain_folder = common.need_part, require("paw.opening").plain_folder
 
 -- The status line: the subprojects with a frozen block that is stale. It
 -- looks again only after a change to the project.
@@ -116,8 +116,8 @@ command("write", function(ctx)
     if not ok then return paw.notify(messages.reason(written), "error") end
     return paw.notify("wrote " .. written)
   end
-  if not path and not api.project_get("path") and paw.chain_document then
-    local doc = paw.chain_document
+  local doc = require("paw.opening").chain_document
+  if not path and not api.project_get("path") and doc then
     local ok, err = pcall(api.chain_write, doc.part, doc.path)
     if not ok then return paw.notify(messages.reason(err), "error") end
     api.project_mark_saved()

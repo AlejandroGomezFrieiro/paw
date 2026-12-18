@@ -87,6 +87,7 @@ local type MusicModule = require("paw.music")
 local type NestModule = require("paw.nest")
 local type NotesModule = require("paw.notes")
 local type ObjectsModule = require("paw.objects")
+local type OpeningModule = require("paw.opening")
 local type OptionModule = require("paw.options")
 local type PanesModule = require("paw.panes")
 local type ParamsModule = require("paw.params")
@@ -209,11 +210,11 @@ global record paw
    health: HealthModule
    help: HelpModule
    hooks: HooksModule
-   import_audio: Untyped
+   import_audio: function(path: string, opts?: OpeningModule.ImportOptions): Clip, integer, integer, integer
    insert: InsertModule
    inspect: function<T>(value: T, indent?: string, seen?: {UtilModule.Data: boolean}): string
-   is_audio_file: Untyped
-   is_chain_file: Untyped
+   is_audio_file: function(path: string): boolean
+   is_chain_file: function(path: string): boolean
    json: Untyped
    keymap: KeymapModule
    keyrule: KeyruleModule
@@ -251,8 +252,8 @@ global record paw
    off: function(id: integer)
    on: function<P>(event: EventsModule.Event<P>, fn: function(P, string), opts?: EventsModule.OnOptions): integer
    once: function<P>(event: EventsModule.Event<P>, fn: function(P, string)): integer
-   open: Untyped
-   open_chain: Untyped
+   open: function(path: string, opts?: OpeningModule.OpenOptions)
+   open_chain: function(path: string): Part
    opt: OptionModule.Opt
    option: OptionModule
    panes: PanesModule

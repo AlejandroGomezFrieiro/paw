@@ -2,7 +2,6 @@
 
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
-local type objects = require("paw.objects")
 local type EditModule = require("paw.edit")
 local type RenderModule = require("paw.render")
 local type RollClipsModule = require("paw.roll_clips")
@@ -53,14 +52,6 @@ local record Menu
   shown: function(): Value, integer
 end
 local type Cmdline = CmdlineView
-local record ImportOptions
-  part: integer
-  start: number
-end
-local record LuaParts
-  is_audio_file: function(path: string): boolean
-  import_audio: function(path: string, opts: ImportOptions): objects.Clip
-end
 local record Host
   type Candidate = Candidate
   type Prompt = Prompt
@@ -74,7 +65,6 @@ local record Host
   type Menu = Menu
   type Cmdline = Cmdline
   type Region = Region
-  lua: LuaParts
   part_text: function(id: integer, key: string): string
   part_flag: function(id: integer, key: string): boolean
   part_number: function(id: integer, key: string): number

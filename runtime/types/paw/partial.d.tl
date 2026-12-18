@@ -17,6 +17,8 @@ local record partial
       every: function(ms: number, fn: function()): integer
       failure: function(err: string): string
       flush: function()
+      is_audio_file: function(path: string): boolean
+      is_chain_file: function(path: string): boolean
       notify: function(text: string, level?: string)
       off: function(id: integer)
       wait: function(ms: number)

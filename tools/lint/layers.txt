@@ -247,6 +247,7 @@ paw.heads
 paw.heads.*
 paw.template_keys
 paw.ripple_keys
+paw.opening
 
 [frontends]
 # The terminal and the clients of the control socket.
