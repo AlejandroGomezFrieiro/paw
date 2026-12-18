@@ -921,3 +921,37 @@ test("frames: a command of the control socket asks for the whole frame", functio
   paw._kernel.rpc("cmd", { "frames.private" })
   eq({ ran, api.ui_whole_asked() }, { 1, true }, "the command ran, and a whole frame waits")
 end)
+
+--- The row of the screen shown last that holds `text`, or nil.
+local function shown_row(text)
+  for _, line in ipairs(api.ui_screen_snapshot().text) do
+    if line:find(text, 1, true) then return line end
+  end
+end
+
+test("frames: a format that writes a file shows its progress on the status row while it writes", function()
+  T.start()
+  T.after(function() paw.formats.unregister("zz_progress") end)
+  local path = T.scratch .. "/song.zzprogress"
+  local row, frames
+  paw.formats.register({
+    name = "zz_progress",
+    extensions = { "zzprogress" },
+    export = function(to, opts)
+      local before = api.ui_frames().live
+      opts.progress(0.5, "part 1 of 2")
+      row, frames = shown_row("writing song.zzprogress…"), api.ui_frames().live - before
+      T.write_file(to, "song")
+      return "wrote " .. to
+    end,
+  })
+  T.input(":export! " .. path .. "<CR>")
+  eq(T.read_file(path), "song", "the writer ran")
+  eq(
+    row and row:match("writing song%.zzprogress… part 1 of 2%s+50%%") ~= nil,
+    true,
+    "the line with its share: " .. tostring(row)
+  )
+  eq(frames, 1, "one frame of the live parts showed it during the write")
+  eq(shown_row("writing song.zzprogress"), nil, "the line is gone after the write")
+end)

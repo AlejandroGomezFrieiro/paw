@@ -109,29 +109,39 @@ local function busy(ms)
   end
 end
 
-test("a file that the user writes in a format gets more time than a callback", function()
-  start()
-  local limit = paw.opt.lua_limit
-  paw.opt.lua_limit = 100
-  T.after(function()
-    paw.opt.lua_limit = limit
-    paw.formats.unregister("zz_slow")
-  end)
-  local path = T.scratch .. "/song.zzslow"
-  paw.formats.register({
-    name = "zz_slow",
-    extensions = { "zzslow" },
-    export = function(to)
-      busy(300)
-      T.write_file(to, "song")
-      return "wrote " .. to
-    end,
-  })
-  paw.defer(function() paw.commands.run("export", { path }) end)
-  T.settle()
-  eq(T.read_file(path), "song", "the writer ran to its end")
-  eq(paw.ui.message.text, "wrote " .. path, "and said so")
-end, { live = "it spins in Lua to pass a limit of time" })
+test(
+  "a file that the user writes in a format gets more time than a callback, with a line on the status row past the limit",
+  function()
+    start()
+    local limit, file_limit = paw.opt.lua_limit, paw.opt.format_limit
+    paw.opt.lua_limit, paw.opt.format_limit = 100, 5000
+    T.after(function()
+      paw.opt.lua_limit, paw.opt.format_limit = limit, file_limit
+      paw.formats.unregister("zz_slow")
+    end)
+    local path = T.scratch .. "/song.zzslow"
+    local shown
+    paw.formats.register({
+      name = "zz_slow",
+      extensions = { "zzslow" },
+      export = function(to)
+        repeat
+          busy(10)
+          for _, line in ipairs(api.ui_screen_snapshot().text) do
+            shown = shown or line:match("writing song%.zzslow…")
+          end
+        until shown
+        T.write_file(to, "song")
+        return "wrote " .. to
+      end,
+    })
+    T.input({})
+    paw.defer(function() paw.commands.exec("export! " .. path) end)
+    T.settle()
+    eq(paw.ui.message.text, "wrote " .. path, "the writer ran past lua_limit, and the status row said that it writes")
+  end,
+  { live = "it spins in Lua to pass a limit of time" }
+)
 
 test("a writer of a file that loops is stopped after paw.opt.format_limit", function()
   start()

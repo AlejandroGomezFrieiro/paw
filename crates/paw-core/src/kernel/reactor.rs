@@ -44,10 +44,10 @@ use serde_json::Value;
 
 use super::{Frontend, InputEvent, KernelMsg, told};
 use crate::api::{self, Entry, Shared};
-use crate::bars::Bars;
+use crate::bars::{Bar, Bars, Progress, paint_progress};
 use crate::clock::{Agenda, ScheduleTime};
 use crate::doorbell::Woken;
-use crate::grid::{Caps, Color, Grid, Style};
+use crate::grid::{Caps, Color, Grid, Highlights, KernelPart, Rect, Style};
 use crate::remote::{self, RemoteFrontend};
 use crate::rpc::ClientId;
 
@@ -119,6 +119,36 @@ impl Desk {
             frontend.repaint();
         }
     }
+
+    /// Show `progress` to each terminal over the frame that it was shown
+    /// last, in place of its status row, else of its bottom row, with no
+    /// call into Lua. A callback that runs long calls it
+    /// (`paw.api.progress`): no frame of the loop is drawn until it
+    /// returns. Gives how many frames it drew, one for each frame kept.
+    /// The frames that the terminals keep now show the line: the next
+    /// frame must be whole. A terminal that fails here is left to the
+    /// next frame of the loop, which detaches it.
+    pub(crate) fn show_progress(&mut self, progress: &Progress, highlights: &Highlights) -> u64 {
+        for (client, kept) in &mut self.kept {
+            let area = progress_row(&kept.grid);
+            paint_progress(&mut kept.grid, highlights, area, progress);
+            if let Some((_, frontend)) = self.frontends.iter_mut().find(|(id, _)| id == client) {
+                let _ = frontend.present(&kept.grid, kept.cursor);
+            }
+            kept.grid.clear_written();
+        }
+        u64::try_from(self.kept.len()).unwrap_or(u64::MAX)
+    }
+}
+
+/// The row of `grid` that shows a line of progress: its status row, else
+/// its bottom row.
+fn progress_row(grid: &Grid) -> Rect {
+    let status = KernelPart::Bar(Bar::Status);
+    grid.live.iter().find(|part| part.kernel.as_ref() == Some(&status)).map_or(
+        Rect { x: 0, y: i32::from(grid.height) - 1, w: i32::from(grid.width), h: 1 },
+        |part| part.rect,
+    )
 }
 
 /// A terminal's last frame, where its cursor was, and the rows along the
@@ -1006,6 +1036,7 @@ impl<'a> Reactor<'a> {
         self.shared.screen.dirty.set(false);
         self.shared.screen.live_dirty.set(false);
         self.shared.screen.kernel_live.set(false);
+        self.shared.screen.progress_shown.set(None);
         let mut gone = Vec::new();
         for client in clients {
             // Each terminal keeps the frame it was shown last, and is drawn

@@ -248,11 +248,24 @@ function M.refused(fn: function): string
   return M.REFUSED
 end
 
+--- The call of `long` that runs: what it calls once when the running call
+--- passes the deadline that it had before, and the milliseconds that the
+--- deadline then moves by.
+local on_long: function()
+local long_ms = 0.0
+
 local function hook()
   local deadline = current()
   if not deadline then return end
   stop_on_heap()
   if api.cpu_ms() > deadline then
+    if on_long then
+      local said = on_long
+      on_long = nil
+      set(deadline + long_ms)
+      pcall(said)
+      return
+    end
     local name = what[#what] or "a callback"
     local ms = budget or opt.lua_limit or 2000
     -- Another full stretch for whatever runs after the error, such as the
@@ -371,6 +384,25 @@ end
 function M.extend(ms: number)
   local deadline = current()
   if deadline then set(math.max(deadline, api.cpu_ms() + ms)) end
+end
+
+--- Call `fn(...)` with `ms` milliseconds more than the running call has,
+--- for work that the user asked for and that can take long, such as the
+--- write of a file (`paw.opt.format_limit`). When the call passes the
+--- deadline that it had before, `said()` runs once (it shows that the work
+--- goes on), and the deadline moves by the rest. Out of a limited call, it
+--- calls `fn(...)` only. Returns what `fn` returns, and raises its error.
+function M.long<A, R>(ms: number, said: function(), fn: function(A...): (R...), ...: A): R...
+  local deadline = current()
+  if not deadline or deadline == math.huge then return fn(...) end
+  local extra = math.max(deadline, api.cpu_ms() + ms) - deadline
+  if extra <= 0 then return fn(...) end
+  local outer, outer_ms = on_long, long_ms
+  on_long, long_ms = said, extra
+  local result = { (pcall as Call<A>)(fn as Body<A>, ...) }
+  on_long, long_ms = outer, outer_ms
+  if not result[1] then error(result[2], 0) end
+  return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))
 end
 
 --- Mark a function that the runtime did not write. Where the limit can stop

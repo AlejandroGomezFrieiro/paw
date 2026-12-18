@@ -28,6 +28,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 
+local api = require("paw.api")
 local messages = require("paw.messages")
 local options = require("paw.options")
 local registry = require("paw.registry")
@@ -39,10 +40,14 @@ local record M
 
   --- What `import` and `export` of a format take: `merge` (import only)
   --- is true for `:import`, false for `:open` and `:edit`; `args` holds
-  --- the words of the command after the path.
+  --- the words of the command after the path. `progress(share, what)`
+  --- shows on the status row how far the work is: `share` from 0 to 1
+  --- (or nil), and `what` (optional) after the name of the file, such as
+  --- `"part 3 of 12"`.
   record Options
     merge: boolean
     args: {string | integer: Arg}
+    progress: function(share?: number, what?: string)
   end
 
   --- What `import` and `export` return when they say more than text: what
@@ -233,8 +238,17 @@ local file_limit = options.define("format_limit", 300000, {min = 0})
 
 local function run(f: Format, side: M.Side, path: string, opts: Options): M.Result
   opts.args = opts.args or {}
-  paw.limit.extend(file_limit:get())
-  local ok, result = pcall(f[side], path, opts)
+  local doing = (side == "import" and "reading " or "writing ") .. (path:match("[^/]+$") or path) .. "…"
+  opts.progress = function(share?: number, what?: string)
+    api.progress(what and doing .. " " .. what or doing, share)
+  end
+  local function show_doing()
+    api.progress(doing)
+  end
+  local function work(): M.Result
+    return f[side](path, opts)
+  end
+  local ok, result = pcall(paw.limit.long, file_limit:get(), show_doing, work)
   if not ok then
     paw.notify(
       (side == "import" and "could not read " or "could not write ")

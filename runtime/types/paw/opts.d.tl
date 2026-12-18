@@ -44,6 +44,7 @@ local record Opts
    files_limit: integer
    files_skip: {string | number}
    follow: boolean
+   format_limit: number
    fps: number
    gdefault: boolean
    graph_insertkeys: {string | number}
