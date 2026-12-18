@@ -377,7 +377,11 @@ test("pencil: chord symbols, absolute and in the key, read into pitches", functi
   for i, v in ipairs(paw.chords.offer(paw.harmony.parse_key("A minor"), 57)) do
     if i <= 7 then offered[i] = v.roman end
   end
-  eq(table.concat(offered, " "), "i iio bIII iv v bVI bVII", "the picker names the chords of a minor key as paw.harmony does")
+  eq(
+    table.concat(offered, " "),
+    "i iio bIII iv v bVI bVII",
+    "the picker names the chords of a minor key as paw.harmony does"
+  )
 end)
 
 test(

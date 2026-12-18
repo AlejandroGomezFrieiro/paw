@@ -791,11 +791,7 @@ imap("<C-o>", function() keymap().insert_once() end, "One command of normal mode
 imap("K", function() paw.notify(M.describe()) end, "Say what each key inserts")
 --- Run the motion `name` as many times as the count typed in insert mode.
 local function move(name: string): function(ctx: MapContext)
-  return function()
-    local count = session.count
-    session.count = nil
-    commands.run(name, nil, {count = count})
-  end
+  return function() local count = session.count; session.count = nil; commands.run(name, nil, {count = count}) end
 end
 imap("<Left>", move("cursor.left"), "Left one grid step; a count first: as many steps")
 imap("<Right>", move("cursor.right"), "Right one grid step; a count first: as many steps")

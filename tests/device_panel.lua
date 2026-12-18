@@ -454,7 +454,11 @@ end
 test("in the inspector x removes the device whose heading the cursor is on", function()
   local keys, devices = three_devices()
   T.keys("wx")
-  eq(table.concat(keys:get().devices, " "), devices[1].id .. " " .. devices[3].id, "x removes the delay, whose heading w went to")
+  eq(
+    table.concat(keys:get().devices, " "),
+    devices[1].id .. " " .. devices[3].id,
+    "x removes the delay, whose heading w went to"
+  )
 end)
 
 test(":t1 from the inspector gives the keys to the arrange view", function()
