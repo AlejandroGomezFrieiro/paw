@@ -275,9 +275,17 @@ end
 --- each, not one per note.
 local asked: {integer: boolean} = {}
 
+--- True when the freeze of part `part` holds what the part plays now:
+--- an edit that the kernel does not count (a mark, a note of an
+--- extension) leaves the file as it is.
+local function current(part: integer): boolean
+  local state = api.freeze_state(part, nil)
+  return state ~= nil and #state.changed == 0
+end
+
 local function ask(part: integer)
   local frozen = M.frozen(part) and part or M.holder(part)
-  if not frozen or asked[frozen] then
+  if not frozen or asked[frozen] or current(frozen) then
     return
   end
   asked[frozen] = true
