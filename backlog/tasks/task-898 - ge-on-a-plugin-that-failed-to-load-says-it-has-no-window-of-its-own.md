@@ -1,9 +1,10 @@
 ---
 id: TASK-898
 title: ge on a plugin that failed to load says it has no window of its own
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T14:02:00Z'
+updated_date: '2026-12-18T19:34:00Z'
 labels:
   - agent:worker
   - plugins
@@ -37,3 +38,9 @@ Seen on 2026-12-18: MODO BASS 2 and SINE Player failed to load (the host crashed
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged 2026-12-18 with the evaluation fixes (owner: merge without the flake check to start the second evaluation).
+<!-- SECTION:NOTES:END -->

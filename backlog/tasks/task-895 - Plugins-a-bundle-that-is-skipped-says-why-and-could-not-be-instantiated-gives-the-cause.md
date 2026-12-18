@@ -3,10 +3,10 @@ id: TASK-895
 title: >-
   Plugins: a bundle that is skipped says why, and 'could not be instantiated'
   gives the cause
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
-updated_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T19:34:00Z'
 labels:
   - agent:worker
   - plugins
@@ -44,4 +44,6 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 
 <!-- SECTION:NOTES:BEGIN -->
 Evaluation items: MT-PowerDrumKit not found with no message; GxCabinet and Dragonfly say only 'could not be instantiated' where the cause is a missing GLIBC version.
+
+Merged 2026-12-18 with the evaluation fixes (owner: merge without the flake check to start the second evaluation).
 <!-- SECTION:NOTES:END -->

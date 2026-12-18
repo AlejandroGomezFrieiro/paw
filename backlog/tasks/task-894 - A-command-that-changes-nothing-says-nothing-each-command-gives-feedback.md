@@ -1,10 +1,10 @@
 ---
 id: TASK-894
 title: 'A command that changes nothing says nothing: each command gives feedback'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
-updated_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T19:34:00Z'
 labels:
   - agent:worker
   - bug
@@ -42,4 +42,6 @@ Found in a user evaluation of 2026-12-18: an agent made a 51-part song with real
 
 <!-- SECTION:NOTES:BEGIN -->
 Evaluation items: musicops gzpp/gztt print nothing; transpose on bars with no notes prints nothing.
+
+Merged 2026-12-18 with the evaluation fixes (owner: merge without the flake check to start the second evaluation).
 <!-- SECTION:NOTES:END -->

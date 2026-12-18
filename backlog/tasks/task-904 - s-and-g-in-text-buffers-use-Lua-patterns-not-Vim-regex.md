@@ -1,9 +1,10 @@
 ---
 id: TASK-904
 title: ':s and :g in text buffers use Lua patterns, not Vim regex'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T19:34:00Z'
 labels:
   - agent:builder
   - buffers
@@ -36,3 +37,9 @@ Found by the user evaluation of 2026-12-18 (a 51-part song). ':%s/0 ---/0 ---/' 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged 2026-12-18 with the evaluation fixes (owner: merge without the flake check to start the second evaluation).
+<!-- SECTION:NOTES:END -->
