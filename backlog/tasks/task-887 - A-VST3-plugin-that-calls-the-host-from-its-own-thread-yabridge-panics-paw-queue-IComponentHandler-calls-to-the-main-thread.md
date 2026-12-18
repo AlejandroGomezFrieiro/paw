@@ -3,9 +3,10 @@ id: TASK-887
 title: >-
   A VST3 plugin that calls the host from its own thread (yabridge) panics paw:
   queue IComponentHandler calls to the main thread
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
+updated_date: '2026-12-18T13:12:00Z'
 labels:
   - agent:builder
   - plugins
