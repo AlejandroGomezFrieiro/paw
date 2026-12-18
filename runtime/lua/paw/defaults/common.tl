@@ -1,7 +1,7 @@
 --- What more than one file of the default commands and keys uses.
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
-local type DevicesModule = require("paw.views.devices")
+local type InspectorView = require("paw.views.inspector")
 local util = paw.util
 local cursor = paw.cursor
 local map = paw.keymap.set
@@ -14,31 +14,15 @@ local enum PartField
   "pan"
 end
 
---- The rows of the devices view that the default keys read.
-local record InspectorRow
-  device: types.Device
-  param: types.ParamInfo
-end
-
---- The part of the devices view (paw/views/inspector.tl) that the
---- default keys call.
-local record Inspector
-  members: {integer}
-  targets: function(row: InspectorRow): {integer: {string: number}}, integer
-  say_changed: function(name: string, changed: integer, gone: integer): string
-  selected: function(self: Inspector): paw.Device, InspectorRow
-  node: function(self: Inspector): DevicesModule.Place
-end
-
 local record M
-  type Inspector = Inspector
-  type InspectorRow = InspectorRow
+  type Inspector = InspectorView
+  type InspectorRow = InspectorView.Row
   motion: KeymapModule.MapOptions
 end
 
---- The devices view as the default keys call it.
-function M.inspector(): Inspector
-  return paw.ui.views:get("inspector") as Inspector
+--- The inspector, as the default keys call it.
+function M.inspector(): InspectorView
+  return paw.ui.views:get("inspector") as InspectorView
 end
 
 function M.need_part(): Part

@@ -104,6 +104,7 @@ local record Chip
 end
 
 local record Inspector is contracts.View
+  type Row = Row
   row: integer
   scroll: integer
   --- The part and the series of the graph that the rows show.
@@ -142,12 +143,11 @@ local graph = devices.view
 -- Each window of the inspector has its own row and scroll. `row_node` is
 -- the part and the series of the graph that the rows show, and `seen` the
 -- node of the graph that the row was put on last.
-local view: Inspector = {
-  row = 1,
-  scroll = 0,
-  window_state = {"row", "scroll", "geometry", "row_node", "seen"},
-  window_fresh = {"geometry"},
-}
+local view = Inspector
+view.row = 1
+view.scroll = 0
+view.window_state = {"row", "scroll", "geometry", "row_node", "seen"}
+view.window_fresh = {"geometry"}
 -- A parameter that a lane moves is drawn bound to its live value: a
 -- window moves it as the song plays with no new scene.
 view.live_roles = {"param"}
@@ -1326,4 +1326,4 @@ function view.close_float(): boolean
 end
 
 paw.ui.view("inspector", view)
-return view
+return Inspector

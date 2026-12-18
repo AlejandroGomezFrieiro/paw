@@ -89,26 +89,6 @@ local record Fx
   card_params: function(device: types.Device): {types.ParamInfo}
   add: function(part: objects.Part, kind: string, opts: AddOptions): objects.Device
 end
-local record Controls
-  select: function(clip: integer, place: integer, mode: string)
-  select_box: function(
-    clip: integer, kind: string, number: integer, beat0: number, low: number, beat1: number, high: number, mode?: string
-  ): integer
-  clear: function(clip: integer)
-  move: function(clip: integer, dbeat: number, dfraction: number, free: boolean, grid?: number): integer
-  remove: function(clip: integer): integer
-  line: function(
-    clip: integer,
-    kind: string,
-    number: integer,
-    beat0: number,
-    f0: number,
-    beat1: number,
-    f1: number,
-    free: boolean,
-    grid?: number
-  ): integer
-end
 local record MixerRowInfo
   kind: string
   index: integer
@@ -136,7 +116,6 @@ end
 --- when it is written in Teal.
 local record LuaParts
   fx: Fx
-  controls: Controls
   files: Files
   is_audio_file: function(path: string): boolean
   import_audio: function(path: string, opts: ImportOptions): objects.Clip

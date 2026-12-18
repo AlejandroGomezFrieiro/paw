@@ -28,8 +28,10 @@ local type CommandModule = require("paw.command")
 local type CommandsModule = require("paw.commands")
 local type CompleteModule = require("paw.complete")
 local type ContractsModule = require("paw.contracts")
+local type ControlsModule = require("paw.controls")
 local type CursorModule = require("paw.cursor")
 local type CurvesModule = require("paw.curves")
+local type DeviceRowsModule = require("paw.device_rows")
 local type DiagnosticModule = require("paw.diagnostic")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
@@ -167,12 +169,12 @@ global record paw
    commands: CommandsModule
    complete: CompleteModule
    contracts: ContractsModule
-   controls: Partial.Controls
+   controls: ControlsModule
    cursor: CursorModule
    curves: CurvesModule
    defer: function(fn: function(), ms?: number): integer
    device: function(id: integer): ObjectsModule.Device
-   device_rows: Untyped
+   device_rows: DeviceRowsModule
    device_types: function(): {types.DeviceType}
    diagnostic: DiagnosticModule
    draw: DrawModule

@@ -2,29 +2,18 @@
 
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
-local type DevicesModule = require("paw.views.devices")
+local type InspectorView = require("paw.views.inspector")
 local type Part = paw.Part
 local type Clip = paw.Clip
 local enum PartField
   "volume"
   "pan"
 end
-local record InspectorRow
-  device: types.Device
-  param: types.ParamInfo
-end
-local record Inspector
-  members: {integer}
-  targets: function(row: InspectorRow): {integer: {string: number}}, integer
-  say_changed: function(name: string, changed: integer, gone: integer): string
-  selected: function(self: Inspector): paw.Device, InspectorRow
-  node: function(self: Inspector): DevicesModule.Place
-end
 local record M
-  type Inspector = Inspector
-  type InspectorRow = InspectorRow
+  type Inspector = InspectorView
+  type InspectorRow = InspectorView.Row
   motion: KeymapModule.MapOptions
-  inspector: function(): Inspector
+  inspector: function(): InspectorView
   need_part: function(): Part
   chosen_parts: function(): {integer}
   need_clip: function(): Clip

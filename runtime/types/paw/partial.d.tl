@@ -8,15 +8,6 @@ local type contracts = require("paw.contracts")
 local type Untyped = require("paw.untyped")
 
 local record partial
-   record Controls
-      chosen: function(clip: integer): {integer}
-      connect: function(get: function(): contracts.Selection, choose: function(refs: {contracts.ObjectRef}))
-      fraction: function(kind: string, value: number): number
-      fresh: function(clip: integer): boolean
-      is: function(control: types.Control, kind: string, number: integer): boolean
-      remove: function(clip: integer, places?: {integer}): integer
-      metamethod __index: function(Controls, string): Untyped
-   end
    record Ext
       bundled: function(): {string}
       bundled_dir: function(): string
@@ -42,7 +33,6 @@ local record partial
       after_turn: function(fn: function())
       buftype: function<B is contracts.Buftype>(name: string, def: B): B
       cancel: function(handle: integer)
-      controls: Controls
       defer: function(fn: function(), ms?: number): integer
       device_types: function(): {types.DeviceType}
       every: function(ms: number, fn: function()): integer
