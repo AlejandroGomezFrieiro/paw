@@ -93,7 +93,7 @@ impl Session {
         self.editor.watched.extend(news.open.iter().copied());
         let closed: BTreeSet<Id> = self.editor.shown.difference(&news.open).copied().collect();
         self.editor.shown.clone_from(&news.open);
-        self.keep_first_states(Some(&news.open));
+        self.keep_first_states(&news.open);
         if self.editor.open.as_ref().is_some_and(|open| closed.contains(&open.device) || !self.can_join(open.device)) {
             self.editor.open = None;
         }
@@ -198,7 +198,7 @@ impl Session {
     /// Make the step of `moves` on device `id`, or join the open step.
     fn editor_step(&mut self, id: Id, kind: StepKind, moves: &[WindowMove]) {
         let join = self.joins(id, kind);
-        self.keep_first_states(None);
+        self.keep_first_states(&BTreeSet::from([id]));
         if !join {
             self.editor.open = None;
             if self.doc.undo.touched {
@@ -362,7 +362,8 @@ impl Session {
     /// state of each plugin whose window is or was open in the current
     /// step, with a new load id when it changed.
     pub(super) fn close_editor_steps(&mut self) {
-        self.keep_first_states(None);
+        let watched = self.editor.watched.clone();
+        self.keep_first_states(&watched);
         let mut scan = self.scan_devices();
         self.emit_device_scan(&mut scan);
         self.apply_device_scan(scan);
@@ -395,18 +396,16 @@ impl Session {
         self.engine.mirror.rewrite(|project| rewrite.apply(project));
     }
 
-    /// Read the first state of each plugin that the project keeps no state
-    /// for (one just added), into each copy of the project with its load:
-    /// an undo of a later state step loads it, and a redo of the add makes
-    /// the plugin with it. With `only`, only those plugins: a look at the
-    /// plugins reads the plugins whose window is open, before a person
-    /// changes something there.
-    fn keep_first_states(&mut self, only: Option<&BTreeSet<Id>>) {
-        let new: Vec<Id> = self
-            .host
-            .live
-            .keys()
-            .filter(|id| !self.editor.stated.contains(id) && only.is_none_or(|only| only.contains(id)))
+    /// Read the first state of each plugin of `only` that the project keeps
+    /// no state for (one just added), into each copy of the project with
+    /// its load: an undo of a later state step loads it, and a redo of the
+    /// add makes the plugin with it. Only plugins whose window is or was
+    /// open, or the plugin of a step: a read waits for its plugin, and a
+    /// project of many plugins would wait for each.
+    fn keep_first_states(&mut self, only: &BTreeSet<Id>) {
+        let new: Vec<Id> = only
+            .iter()
+            .filter(|id| !self.editor.stated.contains(id) && self.host.live.contains_key(id))
             .copied()
             .collect();
         for id in new {
@@ -518,6 +517,18 @@ mod tests {
         assert!(s.session.redo());
         s.play(1);
         assert_eq!(s.values.knobs.held().secret, 9, "the state that the window left");
+    }
+
+    #[test]
+    fn an_undo_and_a_redo_read_no_state_of_a_plugin_whose_window_never_opened() {
+        let mut s = setup_with("knobs");
+        s.session.device_set_param(s.id, "resonance", 0.25).unwrap();
+        s.session.checkpoint();
+        s.play(1);
+        s.values.knobs.held().saves = 0;
+        assert!(s.session.undo() && s.session.redo());
+        s.play(1);
+        assert_eq!(s.values.knobs.held().saves, 0, "no read of its state");
     }
 
     #[test]

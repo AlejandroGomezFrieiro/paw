@@ -163,6 +163,8 @@ pub(crate) struct KnobsHeld {
     pub dirty: bool,
     /// Its window is open.
     pub open: bool,
+    /// How many times the host asked for its state.
+    pub saves: usize,
 }
 
 /// The fake plugin `knobs`, shared by its device, its controller and the
@@ -214,7 +216,8 @@ impl Controller for KnobsController {
         }
     }
     fn save_state(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
-        let held = self.0.held();
+        let mut held = self.0.held();
+        held.saves += 1;
         let mut bytes: Vec<u8> = held.values.iter().flat_map(|v| v.to_le_bytes()).collect();
         bytes.push(held.secret);
         Ok(Some(bytes))

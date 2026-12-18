@@ -240,17 +240,26 @@ test("an LV2 plugin sleeps once its tail went by in silence, and a note or a par
   T.until_(function() return api.engine_get().device_runs > runs end, "a parameter to wake it")
 end)
 
-test("a state given while the engine rests reaches a plugin that takes it on in its next block", function()
+--- The stub CLAP plugin on a new part, from a folder of its own, with its
+--- add made a step. Nothing when the test plugin is not built.
+local function stub(name)
   local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
-  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  if not io.open(built) then return nil end
   fresh()
-  local dir = T.scratch .. "/stub-rest"
+  local dir = T.scratch .. "/" .. name
   os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
   paw.plugins.add_dir(dir, "stubs")
   T.after(function() paw.plugins.remove_dir(dir) end)
   local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
   paw.flush()
   api.undo_checkpoint()
+  T.settle()
+  return d
+end
+
+test("a state given while the engine rests reaches a plugin that takes it on in its next block", function()
+  local d = stub("stub-rest")
+  if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   -- Stopped, with nothing that sounds: the stub sleeps, then the engine.
   until_engine_rests()
   -- The stub takes the state (23) on at the start of its next block.
@@ -259,15 +268,8 @@ test("a state given while the engine rests reaches a plugin that takes it on in 
 end)
 
 test("a plugin that asks for a block while the engine rests gets its next block", function()
-  local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
-  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
-  fresh()
-  local dir = T.scratch .. "/stub-wake"
-  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
-  paw.plugins.add_dir(dir, "stubs")
-  T.after(function() paw.plugins.remove_dir(dir) end)
-  local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
-  paw.flush()
+  local d = stub("stub-wake")
+  if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   until_engine_rests()
   local runs = api.engine_get().device_runs
   -- The stub changes by itself and asks the host for a block.
@@ -276,16 +278,8 @@ test("a plugin that asks for a block while the engine rests gets its next block"
 end)
 
 test("a move in a plugin's window right after a state is an edit, and the echo of the state is not", function()
-  local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
-  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
-  fresh()
-  local dir = T.scratch .. "/stub-echo"
-  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
-  paw.plugins.add_dir(dir, "stubs")
-  T.after(function() paw.plugins.remove_dir(dir) end)
-  local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
-  paw.flush()
-  api.undo_checkpoint()
+  local d = stub("stub-echo")
+  if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   local moves = {}
   local handler = paw.on("param.touched", function(e)
     if e.device == d.id and e.from == "editor" then moves[#moves + 1] = e.value end
@@ -312,23 +306,6 @@ test("a move in a plugin's window right after a state is an edit, and the echo o
   eq(#moves, 1, "the late echo is no edit")
 end)
 
---- The stub CLAP plugin on a new part, from a folder of its own, with its
---- add made a step. Nothing when the test plugin is not built.
-local function stub(name)
-  local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
-  if not io.open(built) then return nil end
-  fresh()
-  local dir = T.scratch .. "/" .. name
-  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
-  paw.plugins.add_dir(dir, "stubs")
-  T.after(function() paw.plugins.remove_dir(dir) end)
-  local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
-  paw.flush()
-  api.undo_checkpoint()
-  T.settle()
-  return d
-end
-
 test("a gesture in a plugin's window is one undo step that u takes back and <C-r> gives again", function()
   local d = stub("stub-gesture")
   if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
@@ -349,24 +326,19 @@ test("a gesture in a plugin's window is one undo step that u takes back and <C-r
   T.until_(function() return api.device_state(d.id) == "CQAAAA==" end, "<C-r> to give the gesture again")
 end)
 
-test(
-  "a state that a plugin with no window marks as changed is one undo step after an undo and a redo of its add",
-  function()
-    local d = stub("stub-dirty")
-    if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
-    local before = api.device_state(d.id)
-    keys("u")
-    T.settle()
-    keys("<C-r>")
-    T.settle()
-    api.device_call(d.id, "stub.dirty", "11")
-    T.settle()
-    keys("u")
-    T.settle()
-    eq(T.last_message(), "undid a change in the window of Stub")
-    T.until_(function() return api.device_state(d.id) == before end, "u to give the state before")
-    keys("<C-r>")
-    T.settle()
-    T.until_(function() return api.device_state(d.id) == "CwAAAA==" end, "<C-r> to give the marked state")
-  end
-)
+test("a state that a plugin marks as changed is one undo step", function()
+  local d = stub("stub-dirty")
+  if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  took(d, function() api.device_load(d.id, { state = "BwAAAA==" }) end)
+  api.undo_checkpoint()
+  T.settle()
+  api.device_call(d.id, "stub.dirty", "11")
+  T.settle()
+  keys("u")
+  T.settle()
+  eq(T.last_message(), "undid a change in the window of Stub")
+  T.until_(function() return api.device_state(d.id) == "BwAAAA==" end, "u to give the state before")
+  keys("<C-r>")
+  T.settle()
+  T.until_(function() return api.device_state(d.id) == "CwAAAA==" end, "<C-r> to give the marked state")
+end)
