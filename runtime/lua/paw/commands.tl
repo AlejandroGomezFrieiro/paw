@@ -75,7 +75,7 @@ local record Ran
 end
 local command_pre: events.Event<Ran> = events.event("command.pre")
 local command_post: events.Event<Ran> = events.event("command.post")
---- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+--- The part of `paw.state` (paw/init.tl, kept by the kernel) that this module keeps.
 local record State
   command_uses: {string: integer}
 end

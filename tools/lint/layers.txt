@@ -258,7 +258,7 @@ paw.reconnect
 paw.scene
 
 [boot]
-# paw/init.lua makes the global `paw` from all the modules. The defaults
+# paw/init.tl makes the global `paw` from all the modules. The defaults
 # give the keys, commands and views of a new install.
 paw
 paw.defaults

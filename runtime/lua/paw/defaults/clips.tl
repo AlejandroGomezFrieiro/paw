@@ -1,4 +1,4 @@
--- The default commands and keys: clips. Loaded by paw/defaults.lua;
+-- The default commands and keys: clips. Loaded by paw/defaults.tl;
 -- like it, it uses nothing but the public `paw` module.
 local type contracts = require("paw.contracts")
 local type ObjectsModule = require("paw.objects")

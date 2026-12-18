@@ -457,7 +457,7 @@ each other.
 | Done | Controller learn | `learn`, when a pad came to run a command: 896 lines of Teal, 1 fewer entry on the allow-list, the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 510 | wave 3 |
 | Done | Devices, routes and inputs | `stretch`, `params`, `device_presets`, `part_kinds`, `routes`, `audio`, `controls`, `device_rows`, and the small files of `defaults/` (`common`, `automation`, `values`, `sizes`, `views`, `pickers`, `cursor`, `devices`, `modal`): 5,200 lines of Teal, 7 fewer entries on the allow-list, the stand-in records that the gestures and the views kept of them gone, and no `any` or `paw.Untyped` in these modules | 3,900 | the keys |
 | Done | Devices, extensions and health | `fx`, `ext`, `health`, `roles/widgets`, `roles/notes`, and `defaults/transport` and `defaults/lanes`: 4,500 lines of Teal, 3 fewer entries on the allow-list, the stand-in records that 12 modules kept of `paw.fx` and `paw.ext` gone, the marks of the roles in `paw.contracts`, and no `any` or `paw.Untyped` in these modules | 3,330 | the keys |
-| 5 | Views | the rest of `defaults/` and `views/`, and `init` | 8,100 | the keys |
+| Done | Views | the rest of `defaults/` (`parts`, `clips`, `project`, `keys` and the list of them), the rest of `views/` but `curve`, which moves with the curve editor, the new `opening`, and `init`: 12,300 lines of Teal, 7 fewer entries on the allow-list and new reasons for 3, and no `any` in these modules but the arguments of `print` | 8,100 | the keys |
 | Done | Extensions: `interop` | the readers and writers of REAPER and DAWproject files: 6,300 lines of Teal, no `any` or `paw.Untyped`, and no function over 100 lines (the longest had 196) | 4,300 | the modules of paw that it uses |
 | Done | Extensions: `plugstate` | the adapters, the library, the snapshots, the readers of the state of each framework and the client of TONE3000: 9,550 lines of Teal, no `any` or `paw.Untyped`, and no function over 50 lines | 6,400 | the modules of paw that it uses |
 | Done | Tools: the generator | `tools/apidoc.lua` as readers that fill one model and one writer for each file it makes, in `tools/apidoc/`: 2,330 lines of Teal, files the same to the byte, and `apidoc check` in `nix flake check` | 1,660 | none |
@@ -1090,7 +1090,7 @@ so it has a record of its own that is a `Portion`.
 
 The piano roll loaded `paw.roll_draw` at its end, and `paw.roll_draw`
 names the types of the piano roll. In Teal that is a loop, so
-`paw/init.lua` now loads `paw.roll_draw` after the views.
+`paw/init.tl` now loads `paw.roll_draw` after the views.
 
 The velocity strip changed what the piano roll draws by putting its own
 function in place of `view:render`. The view got a field `strip`,

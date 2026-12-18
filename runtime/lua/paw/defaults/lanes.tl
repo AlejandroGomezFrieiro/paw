@@ -1,4 +1,4 @@
--- The default commands and keys: automation lanes as rows (see paw.lanes). Loaded by paw/defaults.lua;
+-- The default commands and keys: automation lanes as rows (see paw.lanes). Loaded by paw/defaults.tl;
 -- like it, it uses nothing but the public `paw` module.
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")

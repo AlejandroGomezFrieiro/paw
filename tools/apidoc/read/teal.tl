@@ -34,7 +34,7 @@ function teal.modules(modules: {Module}, global: model.Table): {TealModule}
   local seen: {string: boolean} = {}
   for _, mod in ipairs(modules) do
     -- Under any name: `paw.option` is the module paw.options.
-    local file = mod.module and source.module_file(mod.module, TEAL)
+    local file = mod.module and mod.module ~= "paw" and source.module_file(mod.module, TEAL)
     if file then
       out[#out + 1] = {name = mod.name, module = mod.module, file = file}
       seen[mod.module] = true

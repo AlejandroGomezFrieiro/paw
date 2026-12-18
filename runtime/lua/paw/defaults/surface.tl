@@ -3,7 +3,7 @@
 --- (crates/paw-core/src/keymap/boxes.rs). A command runs here when Lua
 --- has the key, or when it is typed on the command line, and it asks the
 --- kernel all the same: one rule for each motion. Loaded by
---- paw/defaults.lua.
+--- paw/defaults.tl.
 local api = require("paw.api")
 local commands = require("paw.commands")
 local layout = require("paw.layout")

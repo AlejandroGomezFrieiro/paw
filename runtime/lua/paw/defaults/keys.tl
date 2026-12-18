@@ -1,4 +1,4 @@
--- The default commands and keys: keys. Loaded by paw/defaults.lua;
+-- The default commands and keys: keys. Loaded by paw/defaults.tl;
 -- like it, it uses nothing but the public `paw` module.
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
@@ -225,7 +225,7 @@ map(
     desc = "Record keys into a register; `q` again stops. `q:` and `q/` edit the history of `:` and `/`",
   }
 )
---- The part of `paw.state` (paw/init.lua, kept by the kernel) that `@:` reads.
+--- The part of `paw.state` (paw/init.tl, kept by the kernel) that `@:` reads.
 local record PawState
   last_cmdline: string
 end

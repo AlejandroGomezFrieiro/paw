@@ -1,5 +1,5 @@
 //! A key that a terminal sent: the kernel takes it when its keymap can
-//! (`crate::keymap`), else Lua takes it (`K.key` in paw/init.lua).
+//! (`crate::keymap`), else Lua takes it (`K.key` in paw/init.tl).
 //!
 //! A macro (`@a`) and `.` type their keys again through the same path. A
 //! key that the kernel cannot take gives it and the keys after it to Lua

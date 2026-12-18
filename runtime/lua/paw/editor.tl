@@ -39,7 +39,7 @@ end
 --- a message. Two windows can show one clip, in one editor or in two:
 --- the cursor of the window with the keys moves the cursor of the others
 --- after each key (`follow`, `paw.opt.editor_follow`), and `switch` puts
---- another editor of the clip in a window. paw/init.lua puts `lanes`
+--- another editor of the clip in a window. paw/init.tl puts `lanes`
 --- (paw/editor/lanes.tl, a higher layer) on this module.
 --- The payload of `editor.opened`: the editor and the clip it opened.
 local record Opened

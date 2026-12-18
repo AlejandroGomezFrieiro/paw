@@ -19,7 +19,6 @@ ignore = {
   "613", -- trailing spaces in a string: the text means them
 }
 -- paw sends `print` to the message line when a screen is attached.
-files["runtime/lua/paw/init.lua"] = { globals = { "print" } }
 -- A test sets a value again to check the next step; the last one it sets
 -- need not be read.
 files["tests/**/*.lua"] = { ignore = { "311" } }

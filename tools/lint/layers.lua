@@ -171,7 +171,7 @@ end
 --- - `paw.x = paw.y.z` gives the owner of `paw.y.z`, and `paw.x = m.y` the
 ---   owner of `m.y`, where `m` is a local of `require("m")`.
 --- - `function paw.x(` and other `paw.x = ...` give the module of the file.
---- - `{ "m", as = "x" }`, an entry of the start-up list of paw/init.lua,
+--- - `{ "m", as = "x" }`, an entry of the start-up list of paw/init.tl,
 ---   gives `m`.
 --- - `function() paw.x = ... end` on one line is the same as `paw.x = ...`.
 ---
@@ -235,7 +235,7 @@ end
 
 --- The module that `name` (`paw.x.y.z`) reads, or nil, and the prefix of
 --- `name` that names it: the longest prefix that is a module or a name that a
---- module owns. `paw` alone is the global table, not paw/init.lua.
+--- module owns. `paw` alone is the global table, not paw/init.tl.
 --- `paw.ui.views.<view>` is the view module (the views register themselves
 --- in `paw.ui.views`).
 function M.resolve(name, modules, names)

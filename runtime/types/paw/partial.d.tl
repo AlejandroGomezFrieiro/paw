@@ -21,6 +21,7 @@ local record partial
       is_chain_file: function(path: string): boolean
       notify: function(text: string, level?: string)
       off: function(id: integer)
+      version: string
       wait: function(ms: number)
    end
 end

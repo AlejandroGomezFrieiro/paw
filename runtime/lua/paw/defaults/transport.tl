@@ -1,4 +1,4 @@
--- The default commands and keys: transport. Loaded by paw/defaults.lua;
+-- The default commands and keys: transport. Loaded by paw/defaults.tl;
 -- like it, it uses nothing but the public `paw` module.
 local type Context = paw.command.Context
 local type kernel = require("paw.events.kernel")

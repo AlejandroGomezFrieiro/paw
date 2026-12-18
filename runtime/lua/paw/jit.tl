@@ -14,7 +14,7 @@
 -- higher did not change the cost of a first key.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua. The kernel
--- loads it from paw/init.lua, before any other module of the runtime.
+-- loads it from paw/init.tl, before any other module of the runtime.
 
 local record Opt
   start: function(...: string)

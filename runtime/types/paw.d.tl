@@ -322,7 +322,7 @@ global record paw
    undofile: UndofileModule
    util: UtilModule
    vca: VcaModule
-   version: Untyped
+   version: string
    view: ViewModule
    vzoom: VzoomModule
    wait: function(ms: number)

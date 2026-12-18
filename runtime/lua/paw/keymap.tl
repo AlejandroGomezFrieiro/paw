@@ -2827,7 +2827,7 @@ function M.kernel_may_take(): boolean
 end
 
 --- Paw has made its own keys: a key mapped from now on with no extension
---- is the user's, and wins over an extension's and a default (paw/init.lua
+--- is the user's, and wins over an extension's and a default (paw/init.tl
 --- calls it before it loads the extensions and the configuration).
 function M.defaults_done()
   origin_now = "user"

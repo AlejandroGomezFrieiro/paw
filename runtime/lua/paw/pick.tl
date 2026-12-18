@@ -244,7 +244,7 @@ end
 
 local type InputOptions = UiModule.InputOptions
 
---- What paw keeps over the program's run (`paw.state`, which paw/init.lua
+--- What paw keeps over the program's run (`paw.state`, which paw/init.tl
 --- makes and the kernel keeps): the values this module keeps there, by name.
 local type Kept = {string: util.Data}
 local function kept_state(): Kept

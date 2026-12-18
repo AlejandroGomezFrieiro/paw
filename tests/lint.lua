@@ -131,7 +131,7 @@ local RULE_CASES = {
       ["tools/lint/layers-allowed.txt"] = "",
       ["runtime/lua/paw/high.tl"] = "local M = {}\nreturn M\n",
       ["runtime/lua/paw/low.tl"] = "paw.shown.open()\npaw.copied.go()\n",
-      ["runtime/lua/paw/init.lua"] = 'local STARTUP = { { "paw.high", as = "shown" } }\n'
+      ["runtime/lua/paw/init.tl"] = 'local STARTUP = { { "paw.high", as = "shown" } }\n'
         .. 'local COPY = { name = "copy", call = function() paw.copied = paw.high end }\n',
     },
     "runtime/lua/paw/low.tl:1: paw.low (layer low, tools/lint/layers.txt:2) reads 2 names of paw.high"

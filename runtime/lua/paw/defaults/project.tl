@@ -1,4 +1,4 @@
--- The default commands and keys: project and program. Loaded by paw/defaults.lua;
+-- The default commands and keys: project and program. Loaded by paw/defaults.tl;
 -- like it, it uses nothing but the public `paw` module.
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
@@ -914,7 +914,7 @@ for alias, target in pairs({w = "write", e = "edit", q = "quit", ["q!"] = "quit!
   command.alias(alias, target)
 end
 
---- The part of `paw.state` (paw/init.lua, kept by the kernel) that the command line keeps.
+--- The part of `paw.state` (paw/init.tl, kept by the kernel) that the command line keeps.
 local record PawState
   last_cmdline: string
 end

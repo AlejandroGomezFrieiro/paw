@@ -2,7 +2,13 @@
 
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local record AnimateFrame
+  outcome: string
+  layer: types.Surface
+  error: string
+end
 local record M
+  type AnimateFrame = AnimateFrame
   cpu_ms: function(): number
   set: function(view: string, surface: types.Surface)
   ready: function(win: contracts.Window)
@@ -15,11 +21,6 @@ local record M
 end
 local record AnimateOptions
   fps: number
-end
-local record AnimateFrame
-  outcome: string
-  layer: types.Surface
-  error: string
 end
 
 return M
