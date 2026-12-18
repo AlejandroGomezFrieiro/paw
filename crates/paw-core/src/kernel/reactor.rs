@@ -224,12 +224,24 @@ impl<'a> Reactor<'a> {
             loop {
                 let next = self.shared.inbox.waiting.borrow_mut().pop_front();
                 let Some(msg) = next else { break };
+                let typed = msg.typed_in().is_some();
+                let said_before = self.shared.messages.borrow().last_serial();
                 self.handle(msg);
+                if typed && self.said_since(said_before) && self.shared.inbox.input_waits() {
+                    break;
+                }
             }
         }
         // `Output` only wakes the loop: what came waits in the queue of
         // its helper.
         self.shared.hear_output();
+    }
+
+    /// Whether a message came after the message `serial`. The input that
+    /// said it ends the turn when more input waits: its frame shows the
+    /// message, and its undo step closes, before the next input runs.
+    fn said_since(&self, serial: u64) -> bool {
+        self.shared.messages.borrow().last_serial() != serial
     }
 
     /// Step 3: the Lua timers due at `now`.
@@ -791,6 +803,13 @@ impl<'a> Reactor<'a> {
     }
 
     fn handle(&self, msg: KernelMsg) {
+        let handles_input = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
+        let outer = self.shared.inbox.handling.replace(handles_input);
+        self.handle_message(msg);
+        self.shared.inbox.handling.set(outer);
+    }
+
+    fn handle_message(&self, msg: KernelMsg) {
         match msg {
             KernelMsg::Input(event) => self.input(0, event),
             KernelMsg::Midi(port, kind) => self.shared.session.borrow_mut().midi_event(port, kind),
