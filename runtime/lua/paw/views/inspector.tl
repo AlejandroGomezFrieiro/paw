@@ -20,17 +20,12 @@ local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
 local type LayoutModule = require("paw.layout")
 local type UiModule = require("paw.ui")
-local pictures = (require as function(name: string): {string: Picture})("paw.views.device_pictures")
+local device_pictures = require("paw.views.device_pictures")
+local type Picture = device_pictures.Picture
+local pictures = device_pictures as {string: Picture}
 
 local type Place = devices.Place
 local type Buf = contracts.Buf
-
---- A small picture of what a built-in effect does, under its heading
---- (`paw.views.device_pictures`): how many rows, and its drawing.
-local record Picture
-  rows: integer
-  draw: function(box: Buf, device: types.Device, chosen: boolean)
-end
 
 --- A row of the inspector. A device has a heading, then its picture and
 --- its parameters. A split or a rack has a heading, its macros, its

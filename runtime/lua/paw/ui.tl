@@ -174,7 +174,7 @@ local record AskOptions
   parse: function(text: string): number
 end
 
---- What `paw.ui.page` takes besides the lines (paw/views/help.lua).
+--- What `paw.ui.page` takes besides the lines (paw/views/help.tl).
 local record PageOptions
   bottom: boolean
   width: integer
@@ -408,7 +408,7 @@ local record M
   popup_overlays: function(width: integer, height: integer): {Overlay}
   --- Ask for a value on the command line (paw/views/cmdline.lua).
   ask_value: function(opts: AskOptions, set: function(value: number))
-  --- Show lines of text in a float (paw/views/help.lua).
+  --- Show lines of text in a float (paw/views/help.tl).
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 
   redraw: function()

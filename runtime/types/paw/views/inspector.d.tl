@@ -4,12 +4,9 @@ local type devices = require("paw.views.devices")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
+local type device_pictures = require("paw.views.device_pictures")
+local type Picture = device_pictures.Picture
 local type Place = devices.Place
-local type Buf = contracts.Buf
-local record Picture
-  rows: integer
-  draw: function(box: Buf, device: types.Device, chosen: boolean)
-end
 local record Row
   device: types.Device
   picture: Picture
