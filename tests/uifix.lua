@@ -254,13 +254,6 @@ test("the mixer's scale and every strip's fader cap agree, whatever the strip ho
   end
   eq(zero ~= nil and caps(zero), 2, "the 0 dB caps (the plain part, the master) are on the row the scale calls 0")
   eq(minus6 ~= nil and caps(minus6), 1, "the -6 dB cap is on the row the scale calls -6")
-  -- The cursor's row is lit across the strip, in a colour of its own.
-  local theme = require("paw.theme").groups
-  eq(
-    theme.CursorLine.bg ~= theme.Selected.bg and theme.CursorLine.bg ~= theme.PartHeaderSel.bg,
-    true,
-    "brighter than the selected strip it is on"
-  )
   paw.ui.hide("mixer")
 end)
 

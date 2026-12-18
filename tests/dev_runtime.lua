@@ -42,7 +42,8 @@ local STALE = 'local dep = require("dep")\nlocal record M\n   n: number\nend\nre
 test(
   "dev-runtime: a stale declaration stops the strict compile, the switch makes the Lua, and a syntax error stops both",
   function()
-    if not sh("command -v luajit > /dev/null") then return "no luajit on the PATH" end
+    local why = T.need("luajit")
+    if why then return why end
     local cases = {
       { "strict", STALE, false, false, "invalid key 'newname'" },
       { "lenient", STALE, true, true, "invalid key 'newname'" },

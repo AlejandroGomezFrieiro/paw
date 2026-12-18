@@ -130,6 +130,32 @@ test(":set sets a list option: a,b, += and -=, and shows it as a list", function
   )
 end)
 
+test(":set on a true or false option and on a number, as in Vim, and an unknown option is an error", function()
+  start()
+  local follow, zoom = paw.opt.follow, paw.opt.zoom
+  T.after(function()
+    paw.opt.follow, paw.opt.zoom = follow, zoom
+  end)
+  local shown = "zoom = " .. tostring(zoom)
+  for _, row in ipairs({
+    { "nofollow", false, "follow = false", "no sets it false, and says so" },
+    { "follow", true, nil, "the name alone sets it true" },
+    { "follow!", false, nil, "! flips it" },
+    { "invfollow", true, nil, "inv flips it" },
+    { "follow?", true, "follow = true", "? shows it and does not set it" },
+    { "nozoom", true, "zoom is not a true/false option", "no on a number" },
+    { "zoom", true, shown, "a number's name alone shows it" },
+    { "zoom?", true, shown, "? shows a number" },
+    { "master?", true, "E518: Unknown option: master", "an unknown option" },
+    { "nosuch 3", true, "E518: Unknown option: nosuch", "to set one is the same error" },
+  }) do
+    keys(":set " .. row[1] .. "<CR>")
+    eq(paw.opt.follow, row[2], ":set " .. row[1] .. ": " .. row[4])
+    if row[3] then eq(T.last_message(), row[3], ":set " .. row[1] .. ": " .. row[4]) end
+  end
+  eq(paw.ui.messages()[#paw.ui.messages()].level, "error", "the unknown option is an error")
+end)
+
 test(":example opens an example or a practice project that comes with paw, with completion", function()
   start()
   local names = {}

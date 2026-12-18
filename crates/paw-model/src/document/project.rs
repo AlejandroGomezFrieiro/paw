@@ -191,3 +191,17 @@ impl ProjectChange {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lower_number_of_the_time_signature_is_a_power_of_two() {
+        let mut doc = Document::default();
+        let Err(error) = doc.project_set(ProjectChange::SigDen(3)) else { panic!("3/3 was taken") };
+        assert_eq!(error.to_string(), "a time signature's lower number is 1, 2, 4, 8, 16, 32 or 64, not 3");
+        doc.project_set(ProjectChange::SigDen(8)).expect("8 is a power of two");
+        assert_eq!(doc.project.sig_den, 8, "the lower number after 8 was given");
+    }
+}

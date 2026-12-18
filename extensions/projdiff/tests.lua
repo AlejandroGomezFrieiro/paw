@@ -805,9 +805,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if os.execute("command -v git >/dev/null 2>&1") ~= 0 and os.execute("command -v git >/dev/null 2>&1") ~= true then
-      return "no git"
-    end
+    local why = T.need("git")
+    if why then return why end
     local root = scratch .. "/pdiff-git"
     os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
     local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
@@ -853,11 +852,6 @@ end)
 
 -- Merges of project folders ------------------------------------------------------
 
-local function no_git()
-  local found = os.execute("command -v git >/dev/null 2>&1")
-  return found ~= 0 and found ~= true
-end
-
 --- A new git repository at `root`, and a function that runs git in it.
 local function repository(root)
   os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
@@ -880,7 +874,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
+    local why = T.need("git")
+    if why then return why end
     local root = scratch .. "/pmerge-song"
     local git = repository(root)
     local song = fixture(root .. "/song", true)
@@ -939,7 +934,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
+    local why = T.need("git")
+    if why then return why end
     local root = scratch .. "/pmerge-nest"
     local git = repository(root)
     local song, ids = nested(root .. "/song", true)
@@ -1065,7 +1061,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
+    local why = T.need("git")
+    if why then return why end
     local song = same_ids(scratch .. "/pmerge-same-nest", song_at, add_bridge, function()
       -- Ours has the same ids as theirs: the subproject Verse with the part Pads, at beat 8.
       local nest = paw.nest.list()[1]
@@ -1098,7 +1095,8 @@ test(
 test("projdiff: :Pmerge keeps two parts that both sides added with the same id to one subproject", function()
   start()
   T.after(function() paw.ui.close() end)
-  if no_git() then return "no git" end
+  local why = T.need("git")
+  if why then return why end
   local song = same_ids(scratch .. "/pmerge-same-part", function(path) song_at(path, true) end, function()
     local bells = api.part_add({ name = "Bells", nest = paw.nest.list()[1].id })
     api.clip_add(bells, { name = "hit", start = 0, length = 1, notes = { { pitch = 72, start = 0, length = 1 } } })

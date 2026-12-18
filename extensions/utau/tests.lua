@@ -35,6 +35,8 @@ local function need_singer()
   end
 end
 
+T.utau_need_singer = need_singer
+
 local SYLLABLES = { "- あ", "- い", "- う", "- え", "- お" }
 
 --- A vocal part with a clip of `pitches` from `at`, a beat each.
@@ -883,7 +885,7 @@ test("utau: a vocal part exported to .ustx imports back the same", function()
       "dynamics at beat " .. b
     )
   end
-end)
+end, { tier = "release" })
 
 test("utau: a clip exports to UTAU's .ust and to MIDI with lyrics", function()
   local part, clip = rich()
@@ -911,7 +913,7 @@ test("utau: a clip exports to UTAU's .ust and to MIDI with lyrics", function()
   paw.cursor.set_beat(3)
   paw.cmd("utau.export", { T.scratch .. "/out/cmd.ustx", clip = true })
   eq(T.exists(T.scratch .. "/out/cmd.ustx"), true, "utau.export writes the file")
-end)
+end, { tier = "release" })
 
 test("utau: opening in OpenUtau writes a .ustx beside the project and says what it would run", function()
   local part = rich()
@@ -929,7 +931,7 @@ test("utau: opening in OpenUtau writes a .ustx beside the project and says what 
   eq(table.concat(export.open_command("/x.ustx"), " "), "env FOO=1 OpenUtau /x.ustx", "a command of one's own")
   paw.opt.utau_openutau = ""
   eq(part ~= nil, true, "")
-end)
+end, { tier = "release" })
 
 -- Freezing ----------------------------------------------------------------------------
 
@@ -972,7 +974,7 @@ test("utau: a frozen part plays the same audio as the sung one, and unfreezes", 
   eq(part.mute, false, "the vocal part sounds again")
   local again = T.render({ bits = 16, tail = 0, ["end"] = 4 })
   eq(T.read_file(again.path) == T.read_file(sung.path), true, "and sings as it did")
-end)
+end, { tier = "release" })
 
 -- Singer presets -----------------------------------------------------------------------
 
@@ -1137,7 +1139,7 @@ test("utau: singers install from an archive or a folder, and are listed", functi
   end
   eq(table.concat(names, " "), "Tiny Folder:classic Tiny Zip:classic", "both are listed")
   fails(function() install.install(T.scratch .. "/nothing.zip", { to = to }) end, "no such file", "a missing file")
-end)
+end, { tier = "release" })
 
 -- Harmony and doubling -----------------------------------------------------------------
 

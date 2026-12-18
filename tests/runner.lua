@@ -339,21 +339,24 @@ test("the harness lists the parts of the runner", function()
   eq(in_groups, parts, "each part once in the tests of a run in groups")
 end)
 
-test("tests/tools/run.sh refuses to start inside a paw that run.sh started", function()
-  -- The refusal comes before env.sh: no paw starts, so the test makes no process.
-  local pipe = io.popen([[PAW_TEST_UNDER_RUN=1 tests/tools/run.sh --version 2>&1; echo "exit $?"]])
-  local printed = pipe:read("*a")
-  pipe:close()
-  eq(printed, "run.sh: paw does not start inside a paw that run.sh started\nexit 2\n", "what it printed")
-end)
-
-test("tests/tools/suite.sh refuses to start inside a run of the suite", function()
+test("run.sh and suite.sh refuse to start inside a paw of their own, and start no paw", function()
+  -- The refusals come before env.sh: no paw starts, so the test makes no process.
   local flood_limit = '$(( $(ps -u "$(id -u)" -L --no-headers | wc -l) + 1000 ))'
-  local pipe = io.popen([[bash -c 'ulimit -u ]] .. flood_limit .. [[ &&
-      PAW_TEST_IN_SUITE=1 tests/tools/suite.sh only x' 2>&1; echo "exit $?" ]])
-  local printed = pipe:read("*a")
-  pipe:close()
-  eq(printed, "suite.sh: the suite does not start inside a run of the suite\nexit 2\n", "what it printed")
+  for _, row in ipairs({
+    {
+      "PAW_TEST_UNDER_RUN=1 tests/tools/run.sh --version",
+      "run.sh: paw does not start inside a paw that run.sh started",
+    },
+    {
+      "bash -c 'ulimit -u " .. flood_limit .. " && PAW_TEST_IN_SUITE=1 tests/tools/suite.sh only x'",
+      "suite.sh: the suite does not start inside a run of the suite",
+    },
+  }) do
+    local pipe = io.popen(row[1] .. [[ 2>&1; echo "exit $?"]])
+    local printed = pipe:read("*a")
+    pipe:close()
+    eq(printed, row[2] .. "\nexit 2\n", row[1])
+  end
 end)
 
 test("each run has the terminal, the language and the time zone of every machine, and no display", function()
