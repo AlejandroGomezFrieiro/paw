@@ -3,10 +3,10 @@ id: TASK-206.9
 title: >-
   Untangle U9: visible start-up order, a command with its key, a grab stack,
   redraw on change
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-17T22:11:00Z'
+updated_date: '2026-12-18T00:44:00Z'
 labels:
   - agent:builder
   - untangle
@@ -28,9 +28,9 @@ Part U9 of the untangle run (wave 2). The decision log and the area lists are in
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each named fix is done, or the report gives the reason to keep it
-- [ ] #2 The full checks of the merge pass; paw-gui is not changed
-- [ ] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
+- [x] #1 Each named fix is done, or the report gives the reason to keep it
+- [x] #2 The full checks of the merge pass; paw-gui is not changed
+- [x] #3 The docs, ADRs and architecture lines of each changed contract are updated; Vale 0 alerts
 <!-- AC:END -->
 
 ## Definition of Done
@@ -63,4 +63,6 @@ From 808 (for F10 in round 2): the curve editor motions (runtime/lua/paw/views/c
 12-17: checkpoint 2 merged (F5, F3, F4; ADR 0210 accepted). Next F11, then F12 after U16.
 
 12-18: checkpoint 3 (F11: paw.gestures, format_value gone) reviewed: merge; queued after U16. Owner skill edit: .claude/skills/paw-code/layers.md:130 row of paw.frontend (format_value gone, gestures in paw.gestures, recount). Decided for the owner: the window keeps calling paw.frontend.act (same table). F12: rename the local 'as Frontend' casts in textbuf.tl:2740 and diagnostic.tl:1260 to Gestures.
+
+12-18 final part merged (17e1aa2): F12 moved the commands and keys of layout.tl to layout_commands.tl (3903 -> 3278 lines); key dump identical. Splits not made, with measures: TASK-881 (m-18). F10 was done by U16. ADRs 0202, 0203, 0204, 0210 accepted.
 <!-- SECTION:NOTES:END -->
