@@ -348,7 +348,8 @@ The limits page lists what paw does not do, and the known limits of what it does
     edit list.
   - paw reads only the notes that a plugin found, not its tempo, key or
     chords.
-  - An edit in the window of the plugin is not an undo step of paw.
+  - An edit of the archive in the window of the plugin (notes, audio) is not
+    an undo step of paw.
   - Attachments take CLAP plugins only.
 - A freeze after the fader: paw takes a freeze before the fader, so the
   mix stays live (`:bounce` also renders the fader).
