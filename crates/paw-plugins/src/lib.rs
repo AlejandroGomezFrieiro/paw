@@ -230,9 +230,9 @@ pub(crate) trait PluginFormat {
     const FORMAT: DeviceFormat;
     /// The same plugin found in two places is registered once (the first).
     const ONE_PER_ID: bool;
-    /// The file in `bundle` that the cache is keyed by, or `None` to pass
-    /// the bundle over.
-    fn library(bundle: &Path) -> Option<PathBuf>;
+    /// The file in `bundle` that the cache is keyed by, or why the bundle
+    /// is passed over: the scan gives the reason as a note.
+    fn library(bundle: &Path) -> Result<PathBuf, String>;
     /// The usual folders of the format in `dirs`.
     fn usual(dirs: &PluginDirs) -> &[PathBuf];
     /// Load `bundle` and list the plugins in it, in this process. The
@@ -278,8 +278,12 @@ pub(crate) fn scan_in<F: PluginFormat>(
         .map(|info| info.id.clone())
         .collect();
     for bundle in find_bundles(folders, F::NAME) {
-        let Some(library) = F::library(&bundle) else {
-            continue;
+        let library = match F::library(&bundle) {
+            Ok(library) => library,
+            Err(reason) => {
+                notes.push(format!("{}: skipped: {reason}", bundle.display()));
+                continue;
+            }
         };
         match cache.plugins(&library, || {
             list_apart(F::NAME, &bundle, || F::list(&bundle, &dirs.libraries))
@@ -775,6 +779,76 @@ mod tests {
         assert_eq!(noted, [true, true], "both folders are searched: {notes:?}");
         assert_eq!(notes.len(), 2, "no other folder is searched: {notes:?}");
         assert_eq!(registry.iter().count(), 0, "no plugin is registered");
+    }
+
+    #[test]
+    fn a_vst3_bundle_with_no_library_where_the_layout_puts_it_is_noted_with_the_reason() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("vst3");
+        let arch = std::env::consts::ARCH;
+        let rows: [(&str, &[&str], String); 3] = [
+            (
+                "Root.vst3",
+                &["Root.so"],
+                format!(
+                    "skipped: its library is Root.so, and the VST3 layout puts it at Contents/{arch}-linux/Root.so: paw reads only that layout"
+                ),
+            ),
+            ("Empty.vst3", &["Contents/Resources/x.txt"], format!("skipped: it has no library for Linux at Contents/{arch}-linux/Empty.so")),
+            ("Single.vst3", &[], "skipped: it is a file, and a VST3 plugin is a folder (a bundle)".to_owned()),
+        ];
+        for (bundle, files, _) in &rows {
+            if files.is_empty() {
+                broken_plugin(&folder, bundle);
+            }
+            for file in *files {
+                let path = folder.join(bundle).join(file);
+                broken_plugin(path.parent().unwrap(), &path.file_name().unwrap().to_string_lossy());
+            }
+        }
+        let dirs = PluginDirs {
+            vst3: vec![folder.clone()],
+            ..PluginDirs::default()
+        };
+
+        let (mut cache, mut notes) = (Cache::load(None), Vec::new());
+        scan::<vst3::Vst3>(&mut Registry::default(), &mut cache, &mut notes, &dirs);
+
+        let mut want: Vec<String> = rows
+            .iter()
+            .map(|(bundle, _, reason)| format!("{}: {reason}", folder.join(bundle).display()))
+            .collect();
+        want.sort();
+        notes.sort();
+        assert_eq!(notes, want);
+    }
+
+    #[test]
+    fn an_lv2_plugin_whose_library_does_not_load_gives_the_reason_of_the_loader() {
+        let root = tempfile::tempdir().unwrap();
+        let bundle = root.path().join("lv2/broken.lv2");
+        broken_plugin(&bundle, "broken.so");
+        std::fs::write(
+            bundle.join("manifest.ttl"),
+            "@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n\
+             @prefix doap: <http://usefulinc.com/ns/doap#> .\n\
+             <urn:paw:test:broken> a lv2:Plugin ; lv2:binary <broken.so> ; doap:name \"Broken\" .\n",
+        )
+        .unwrap();
+        let dirs = PluginDirs {
+            lv2: vec![root.path().join("lv2")],
+            ..PluginDirs::default()
+        };
+        let mut registry = Registry::default();
+        let (mut cache, mut notes) = (Cache::load(None), Vec::new());
+        lv2::scan(&mut registry, &mut cache, &mut notes, &dirs);
+        let factory = registry.get("lv2:urn:paw:test:broken").expect("the plugin is listed");
+
+        let Err(error) = factory.create(48000.0, 256) else { panic!("a library that is no library loaded") };
+
+        let text = format!("{error:#}");
+        assert!(text.starts_with("its library does not load: "), "{text}");
+        assert!(text.contains("broken.so"), "the reason names the library: {text}");
     }
 
     /// A VST3 bundle `<name>.vst3` in `dir` with one plugin, `name` with

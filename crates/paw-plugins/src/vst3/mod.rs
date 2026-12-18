@@ -92,8 +92,8 @@ impl PluginFormat for Vst3 {
     // The same plugin installed in two places is one plugin.
     const ONE_PER_ID: bool = true;
 
-    fn library(bundle: &Path) -> Option<PathBuf> {
-        Some(library::library_path(bundle)).filter(|library| library.is_file())
+    fn library(bundle: &Path) -> Result<PathBuf, String> {
+        library::find_library(bundle)
     }
 
     fn usual(dirs: &PluginDirs) -> &[PathBuf] {
