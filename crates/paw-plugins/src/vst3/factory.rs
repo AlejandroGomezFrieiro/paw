@@ -232,6 +232,7 @@ impl DeviceFactory for Vst3Factory {
                     controller.setComponentState(stream_ptr(&state));
                 }
                 (shared.param_ids, shared.params) = read_params(controller);
+                shared.host.set_params(&shared.param_ids);
             }
             let midi_map = midi_map(shared.controller.as_ref());
 
@@ -297,6 +298,7 @@ impl DeviceFactory for Vst3Factory {
                 reported: Vec::new(),
                 shared,
                 edits,
+                taken: Vec::new(),
                 editor: None,
                 ports,
             });

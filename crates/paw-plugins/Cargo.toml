@@ -51,5 +51,11 @@ tempfile = "3"
 name = "stub_clap"
 crate-type = ["cdylib"]
 
+# A VST3 plugin of the tests' own (tests/stub_vst3.rs), which calls the
+# host from a thread of its own.
+[[example]]
+name = "stub_vst3"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true

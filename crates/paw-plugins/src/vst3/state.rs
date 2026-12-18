@@ -214,7 +214,8 @@ impl Vst3Controller {
         // state waiting for its next block, so it is given these after it.
         // (A plugin that takes the state on only in its next block has the
         // old values here: nothing changed, nothing is passed on.)
-        self.shared.host.edits.borrow_mut().retain(|(_, _, gesture)| *gesture);
+        self.taken.retain(|edit| edit.gesture);
+        self.shared.host.drop_echoes();
         for (index, old) in before.into_iter().enumerate() {
             if let Some(value) = self.value(index)
                 && Some(value) != old
