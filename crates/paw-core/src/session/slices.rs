@@ -78,10 +78,9 @@ impl Session {
     fn measure_onsets(&mut self, file: &std::path::Path) -> Result<()> {
         let path = file.to_path_buf();
         let decoded = self.sounds.audio.loaded(file);
-        let store = self.sounds.audio.store.clone();
         let work = self
             .jobs()
-            .submit(Woken::CLIP_JOBS, "onsets", move || crate::sync::measure_onsets(&path, decoded, store.as_ref()))
+            .submit(Woken::CLIP_JOBS, "onsets", move || crate::sync::measure_onsets(&path, decoded))
             .context("starting the job that measures the onsets of a file")?;
         self.sounds.audio.onsets.insert(file.to_path_buf(), FileOnsets::Measuring(work));
         Ok(())

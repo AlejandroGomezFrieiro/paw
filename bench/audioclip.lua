@@ -54,14 +54,19 @@ paw.ui.focus("arrange")
 paw.keymap.feed("<C-w>o")
 paw.keymap.feed("<CR>")
 api.ui_snapshot(120, 40)
-local waited = B.cpu_ms()
-for _ = 1, 600 do
-  if not api.clip_slices(clip.id).measuring then
-    break
-  end
+local waited, waits = B.cpu_ms(), 0
+while api.clip_slices(clip.id).measuring and waits < 600 do
   api.wait(100)
+  waits = waits + 1
 end
-B.emit({ bench = "audioclip", key = "the onsets of the file", seconds = seconds, slices = #api.clip_slices(clip.id).slices, cpu_ms = B.cpu_ms() - waited })
+B.emit({
+  bench = "audioclip",
+  key = "the onsets of the file",
+  seconds = seconds,
+  slices = #api.clip_slices(clip.id).slices,
+  waited_s = waits / 10,
+  cpu_ms = B.cpu_ms() - waited,
+})
 
 --- One turn of `keys`: the keys, the sync, the undo step and a frame.
 local function turn(keys)

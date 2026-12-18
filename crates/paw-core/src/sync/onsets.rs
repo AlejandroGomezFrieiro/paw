@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Result;
-use paw_engine::{AudioData, DiskStore};
+use paw_engine::AudioData;
 use paw_measure::{BlockLevels, Onset, OnsetFinder, Slice};
 
 use super::audio::{Ask, AudioCache};
@@ -38,11 +38,13 @@ pub(crate) enum Sliced {
 }
 
 /// Measure the onsets of the file at `path` at sensitivity 1: its sound
-/// as `decoded` holds it, else decoded here, on the thread of the job.
-pub(crate) fn measure(path: &Path, decoded: Option<Arc<AudioData>>, store: Option<&DiskStore>) -> Result<Vec<Onset>> {
+/// as `decoded` holds it, else decoded here into memory, on the thread of
+/// the job. The decode does not write the disk store: a decode apart of the
+/// same file may write it at the same time.
+pub(crate) fn measure(path: &Path, decoded: Option<Arc<AudioData>>) -> Result<Vec<Onset>> {
     let data = match decoded {
         Some(data) => data,
-        None => AudioData::load_with(path, store)?,
+        None => AudioData::load(path)?,
     };
     let mut finder = OnsetFinder::new(f64::from(data.sample_rate));
     let [left, right] = &data.channels;
