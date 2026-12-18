@@ -257,22 +257,7 @@ local record Grab is MouseModule.Handlers
   d: contracts.MouseEvent
 end
 
---- The props of a note on the roll (paw/roles/notes.lua).
-local record NoteMark is contracts.MarkProps
-  label: string
-  style: string
-  color: string
-  velocity: integer
-  selected: boolean
-  member: string
-  cursor: boolean
-  pending: boolean
-  ghost: boolean
-  bend: number
-  bend_at: number
-  late: boolean
-  dropped: boolean
-end
+local type NoteMark = contracts.NoteMark
 
 --- What the pointer finds on a note, the start in the roll's beats.
 local record NoteHit is contracts.HitAction
@@ -297,25 +282,12 @@ local record ScrollHit is contracts.HitAction
 end
 
 --- The props of the roles that the roll marks besides its notes
---- (paw/roles/widgets.lua, paw/roles/notes.lua). paw.contracts gives the
+--- (paw/roles/widgets.tl, paw/roles/notes.tl). paw.contracts gives the
 --- ones that other views mark too.
 local type ButtonMark = contracts.ButtonMark
-local record KeyboardMark is contracts.MarkProps
-  top: integer
-  rows: {{integer}}
-  per: integer
-  cursor: integer
-  names: {{integer | string}}
-  labels: {{integer | string}}
-  sounding: {integer}
-end
+local type KeyboardMark = contracts.KeyboardMark
 local type PlayheadMark = contracts.PlayheadMark
-local record ScrollbarMark is contracts.MarkProps
-  axis: string
-  from: number
-  span: number
-  total: number
-end
+local type ScrollbarMark = contracts.ScrollbarMark
 
 --- How a window of the roll is laid out for a draw: the sizes of its
 --- parts (as `Geometry`), whether its tools are in the title row, the row

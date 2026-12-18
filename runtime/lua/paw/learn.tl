@@ -830,13 +830,8 @@ commands.define(
   end,
   {desc = "Bind a MIDI controller to a parameter of a device, by their ids: `learn.param 12 cutoff`"}
 )
---- `paw.fx` (paw/fx.lua, in Lua): `:param.last learn` learns the parameter touched last.
-local record Fx
-  learn: function(device: integer, param: string)
-end
-local fx = paw.fx as Fx
 --- Learn a controller for a device's parameter: the next one moved moves it.
-fx.learn = function(device: integer, param: string) M.start(param_target(device, param)) end
+paw.fx.learn = function(device: integer, param: string) M.start(param_target(device, param)) end
 commands.define(
   "learn.remove",
   function(ctx: Context): Result

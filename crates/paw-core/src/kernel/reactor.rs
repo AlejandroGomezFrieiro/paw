@@ -270,8 +270,9 @@ impl<'a> Reactor<'a> {
 
     /// Step 4: finish a turn. Push the edits to the engine, and when Lua
     /// has work ([`crate::kernel::TurnEnd`]) deliver the events they
-    /// caused, run the edit hooks, and send the scenes and the state.
-    /// Then close the undo step.
+    /// caused, run the edit hooks, send the scenes and the state, and
+    /// give the kernel the keys of each seat in which Lua ran. Then close
+    /// the undo step.
     pub(crate) fn end_turn(&self) {
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
@@ -284,8 +285,9 @@ impl<'a> Reactor<'a> {
         let screen = &self.shared.screen;
         match self.work() {
             crate::kernel::Work::Lua => {
+                let seats = turn_end.take_seats();
                 turn_end.calling();
-                if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
+                if let Err(err) = self.call::<()>(Entry::CloseTurn, seats) {
                     self.report("close_turn", err);
                 }
                 turn_end.called(screen.redraws.get(), screen.move_redraws.get());

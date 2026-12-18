@@ -2,9 +2,9 @@
 //! no call into Lua.
 //!
 //! At the end of each turn, Lua says whether the kernel can take the keys
-//! of a seat ([`Native`]): the seat is in normal or visual mode with
-//! nothing half typed in Lua, and the focused view is the arrange view,
-//! whose rows the kernel reads in the row map of its window
+//! of each seat in which Lua ran ([`Native`]): the seat is in normal or
+//! visual mode with nothing half typed in Lua, and the focused view is the
+//! arrange view, whose rows the kernel reads in the row map of its window
 //! (`crate::rows`), or the piano roll, whose rows of pitch it reads in the
 //! pitch map of its window. The kernel then takes a count, the keys of a
 //! binding that waits for more keys, a binding that runs a built-in action,

@@ -17,6 +17,7 @@ local type objects = require("paw.objects")
 local type CommandsModule = require("paw.commands")
 local type AuditionModule = require("paw.audition")
 local type MarksModule = require("paw.marks")
+local type FxModule = require("paw.fx")
 
 local opt = options.opt
 
@@ -54,38 +55,7 @@ local record Register is KeymapModule.Register
   device: Device
 end
 
---- A device that can be added, as paw/fx.lua lists it: a device type,
---- whether it is a favourite, and the extension it came with.
-local record DeviceInfo
-  kind: string
-  name: string
-  category: string
-  format: string
-  vendor: string
-  params: {types.ParamInfo}
-  favourite: boolean
-  recent: integer
-  from: string
-end
-
---- What `paw.fx.add` and `added` take besides the part and the kind.
-local record AddOptions
-  query: string
-end
---- `paw.fx` (paw/fx.lua, in Lua), as far as this module calls it.
-local record Fx
-  preferred: function(part_id: integer): string
-  device_list: function(wanted: string): {DeviceInfo}
-  device_line: function(info: DeviceInfo): string
-  rank: function(info: DeviceInfo, query: string, line: string, wanted: string): number
-  add: function(part: objects.Part, kind: string, opts?: AddOptions): objects.Device
-  place: function(part: objects.Part, kind: string): types.Device
-  added: function(device: types.Device, kind: string, opts?: AddOptions)
-  toggle_favourite: function(kind: string)
-end
-local function fx(): Fx
-  return paw.fx as Fx
-end
+local type DeviceInfo = FxModule.DeviceInfo
 
 --- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
 local record PawState
@@ -875,13 +845,13 @@ local function make(pick: Pick): Sources
     -- Favourites first, then the ones used last; `@instrument`, `@clap`,
     -- `@fav` or `@<vendor>` typed filter (see `paw.fx.rank`).
     items = function(): {DeviceInfo}
-      wanted = fx().preferred(paw.cursor.part_id())
-      return fx().device_list(wanted)
+      wanted = paw.fx.preferred(paw.cursor.part_id())
+      return paw.fx.device_list(wanted)
     end,
-    format = function(info: DeviceInfo): string return fx().device_line(info) end,
+    format = function(info: DeviceInfo): string return paw.fx.device_line(info) end,
     rank = function(info: DeviceInfo, query: string, line: string): number
       typed = query
-      return fx().rank(info, query, line, wanted)
+      return paw.fx.rank(info, query, line, wanted)
     end,
     on_choose = function(info: DeviceInfo)
       local part = need_part()
@@ -889,7 +859,7 @@ local function make(pick: Pick): Sources
         return
       end
       api.undo_label("add " .. info.name .. " to " .. part.name)
-      fx().add(part, info.kind, {query = typed})
+      paw.fx.add(part, info.kind, {query = typed})
       paw.notify("added " .. info.name .. " to " .. part.name)
     end,
     -- Heard on the part, with what it plays around the cursor: added as a
@@ -900,7 +870,7 @@ local function make(pick: Pick): Sources
       if not part then
         return "no part to try it on"
       end
-      local device = paw.audition.try(function(): types.Device return fx().place(part, info.kind) end)
+      local device = paw.audition.try(function(): objects.Device return paw.fx.place(part, info.kind) end)
       local hearing: contracts.Hearing<DeviceInfo> = {
         label = info.name .. " · " .. paw.audition.through(part.id),
         loading = function(): boolean
@@ -909,7 +879,7 @@ local function make(pick: Pick): Sources
         end,
         keep = function()
           api.undo_label("add " .. info.name .. " to " .. part.name)
-          fx().added(device, info.kind, {query = typed})
+          paw.fx.added(device, info.kind, {query = typed})
           paw.notify("added " .. info.name .. " to " .. part.name)
         end,
       }
@@ -923,7 +893,7 @@ local function make(pick: Pick): Sources
         desc = "favourite",
         fn = function(info: DeviceInfo, query: string)
           if info then
-            fx().toggle_favourite(info.kind)
+            paw.fx.toggle_favourite(info.kind)
           end
           pick.again(query)
         end,

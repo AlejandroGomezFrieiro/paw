@@ -17,7 +17,6 @@ local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
 local selection = require("paw.selection")
 
-local lua = host.lua
 local opt = options.opt
 
 local function format_value(param: types.ParamInfo, value: number): string
@@ -49,9 +48,7 @@ local type PartState = M.PartState
 local function device_state(id: integer): DeviceState
   local d = api.device_get(id)
   local params: {ParamState} = {}
-  -- The device's own parameters, those the user chose to show first (see
-  -- `lua.fx.card_params`); the host's wet/dry mix and gain are on the header.
-  local own = lua.fx.card_params(d)
+  local own = paw.fx.card_params(d)
   for i = 1, math.min(M.max_params, #own) do
     local p = own[i]
     local value = d.params[p.key]

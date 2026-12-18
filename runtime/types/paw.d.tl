@@ -39,6 +39,7 @@ local type EditorModule = require("paw.editor")
 local type EventsModule = require("paw.events")
 local type ExModule = require("paw.ex")
 local type ExportModule = require("paw.export")
+local type ExtModule = require("paw.ext")
 local type ExternalModule = require("paw.external")
 local type ExtmarksModule = require("paw.extmarks")
 local type FoldsModule = require("paw.folds")
@@ -47,11 +48,13 @@ local type FreezeModule = require("paw.freeze")
 local type FreezeBlockModule = require("paw.freeze_block")
 local type FrontendModule = require("paw.frontend")
 local type FsModule = require("paw.fs")
+local type FxModule = require("paw.fx")
 local type GraphModule = require("paw.graph")
 local type GrepModule = require("paw.grep")
 local type GroupsModule = require("paw.groups")
 local type HarmonyModule = require("paw.harmony")
 local type HeadsModule = require("paw.heads")
+local type HealthModule = require("paw.health")
 local type HelpModule = require("paw.help")
 local type HooksModule = require("paw.hooks")
 local type InsertModule = require("paw.insert")
@@ -185,7 +188,7 @@ global record paw
    every: function(ms: number, fn: function()): integer
    ex: ExModule
    export: ExportModule
-   ext: Partial.Ext
+   ext: ExtModule
    external: ExternalModule
    extmarks: ExtmarksModule
    failure: function(err: string): string
@@ -197,13 +200,13 @@ global record paw
    freeze_block: FreezeBlockModule
    frontend: FrontendModule
    fs: FsModule
-   fx: Untyped
+   fx: FxModule
    graph: GraphModule
    grep: GrepModule
    groups: GroupsModule
    harmony: HarmonyModule
    heads: HeadsModule
-   health: Partial.Health
+   health: HealthModule
    help: HelpModule
    hooks: HooksModule
    import_audio: Untyped

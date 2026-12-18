@@ -548,8 +548,9 @@ end
 function K.resize(width, height) paw.emit("ui.resized", { width = width, height = height }) end
 
 --- The kernel's own call at the end of a turn, after it pushed the edits to
---- the engine (docs/reference/the-order-of-a-turn.md).
-function K.close_turn() turn.close() end
+--- the engine, with the seats in which Lua ran in the turn
+--- (docs/reference/the-order-of-a-turn.md).
+function K.close_turn(seats) turn.close(seats) end
 
 --- The kernel read a key of a picker that hears the item under its
 --- selection, and the selection went to another item.

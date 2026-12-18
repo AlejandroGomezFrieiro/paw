@@ -14,7 +14,6 @@ local type UiModule = require("paw.ui")
 local type HelpModule = require("paw.help")
 local type RegionsModule = require("paw.regions")
 local type QueryModule = require("paw.query")
-local type LazyModule = require("paw.lazy")
 local type GrepModule = require("paw.grep")
 local type QfModule = require("paw.qf")
 local type AuditionModule = require("paw.audition")
@@ -46,26 +45,9 @@ local record Layout
   split: function(opts: SplitOptions): contracts.Window, string
 end
 
---- An extension as `paw.ext.list()` gives it.
-local record ExtInfo
-  name: string
-  path: string
-  ok: boolean
-  error: string
-end
-
---- The extensions (paw/ext.lua, in Lua): what this module calls of them.
-local record Ext
-  list: function(): {ExtInfo}
-  bundled_dir: function(): string
-  bundled: function(): {string}
-  load_bundled: function(name: string, why?: string): contracts.ExtEntry, string
-  lazy: LazyModule
-end
-
 local type InputOptions = UiModule.InputOptions
 
-local ext = paw.ext as Ext
+local ext = paw.ext
 local keymap = paw.keymap
 
 --- A sound file that the project uses, and the clips that play it.

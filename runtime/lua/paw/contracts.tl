@@ -166,8 +166,6 @@ local record contracts
   end
 
   -- The props of the widget roles ----------------------------------------------
-  -- paw/roles/widgets.lua and paw/roles/notes.lua define these roles in
-  -- Lua; a view in Teal marks them with these records.
 
   --- A `parthead`: the frame of a head in the arrange view, with its
   --- ground in `style`, the `stripe` glyph in `stripe_style` and the
@@ -253,6 +251,12 @@ local record contracts
     label: string
   end
 
+  --- A `selection`: a range of the set of visual mode, `member` being
+  --- "member", or "primary" for the primary member.
+  record SelectionMark is MarkProps
+    member: string
+  end
+
   --- A `fader`: its cap `at` (0 at the bottom to 1 at the top of its
   --- travel), 0 dB marked at `zero`, and `value` the level in dB.
   record FaderMark is MarkProps
@@ -317,6 +321,50 @@ local record contracts
     cap: boolean
     --- paw records: the playhead is red.
     recording: boolean
+  end
+
+  --- A `note` of a roll: a bar in `style` with its `label`, in the part's
+  --- `color` in a window, fainter the softer its `velocity`; `selected`,
+  --- under the `cursor`, `pending` (being drawn), a `ghost` of a drag, its
+  --- own `bend` at its end (from `bend_at` of its length), a start off the
+  --- grid (`late`), or `dropped` by the modifier stack of its clip.
+  record NoteMark is MarkProps
+    label: string
+    style: string
+    color: string
+    velocity: integer
+    selected: boolean
+    member: string
+    cursor: boolean
+    pending: boolean
+    ghost: boolean
+    bend: number
+    bend_at: number
+    late: boolean
+    dropped: boolean
+  end
+
+  --- The `keyboard` of a roll: `per` rows a pitch from `top` down, or
+  --- `rows` (`{ pitch, count }` each) when some are folded; the
+  --- `cursor` pitch, `names` and `labels` of keys (`{ pitch, name }`,
+  --- `{ pitch, label, style }`) and the pitches `sounding` at the cursor.
+  record KeyboardMark is MarkProps
+    top: integer
+    rows: {{integer}}
+    per: integer
+    cursor: integer
+    names: {{integer | string}}
+    labels: {{integer | string}}
+    sounding: {integer}
+  end
+
+  --- A `scrollbar` along `axis` "x" or "y": its thumb over `from` to
+  --- `from + span` of `total`.
+  record ScrollbarMark is MarkProps
+    axis: string
+    from: number
+    span: number
+    total: number
   end
 
   -- Painting in pixels ---------------------------------------------------------
@@ -1559,7 +1607,7 @@ local record contracts
     --- groups), not the options.
     from_header: boolean
     --- The extension whose code added or last changed it, nil for the
-    --- user's (paw/ext.lua: what an extension owns).
+    --- user's (paw/ext.tl: what an extension owns).
     ext: string
   end
 
@@ -1575,7 +1623,7 @@ local record contracts
     glyphs: {string: string}
     styles: {string: string}
     --- The extension whose code added or last changed it, nil for the
-    --- user's (paw/ext.lua: what an extension owns).
+    --- user's (paw/ext.tl: what an extension owns).
     ext: string
   end
 
@@ -1704,7 +1752,7 @@ local record contracts
     --- the level. The `meter` and `input` pieces show a level without that
     --- cost, and a head has one `meter` and one `input`.
     stamp: function(s: HeadSubject): string
-    --- The extension that defined it (paw/ext.lua), nil for the user's.
+    --- The extension that defined it (paw/ext.tl), nil for the user's.
     ext: string
   end
 
@@ -1870,7 +1918,7 @@ local record contracts
     glyphs: {string: string}
     styles: {string: string}
     --- The extension whose code added or last changed it, nil for the
-    --- user's (paw/ext.lua: what an extension owns).
+    --- user's (paw/ext.tl: what an extension owns).
     ext: string
   end
 
@@ -2254,7 +2302,7 @@ local record contracts
   --- each with a text and, for the last two, advice (a line or a list).
   record Health
     ok: function(text: string)
-    info: function(text: string)
+    info: function(text: string, advice?: string | {string})
     warn: function(text: string, advice?: string | {string})
     error: function(text: string, advice?: string | {string})
   end
@@ -3206,6 +3254,21 @@ local record contracts
     loaded_by: string
     --- True for one that the program was built with (`paw.ext.load_packaged`).
     packaged: boolean
+    --- The entries that it put over the entries of other extensions.
+    overrides: {ExtOverride}
+    --- The paths of its modules on the `require` path, for one that is a directory.
+    lua_path: string
+    --- Its folder of devices written in Lua, if it has one.
+    devices: string
+  end
+
+  --- An entry that an extension put over the entry of another extension
+  --- (`ExtEntry.overrides`): the title of the registry, the key, and the
+  --- extension whose entry it covers (nil for the core's or the user's).
+  record ExtOverride
+    kind: string
+    what: string
+    of: string
   end
 
   --- Where an editor shows its subject: a view of paw, the layout of an
