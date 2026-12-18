@@ -1,10 +1,10 @@
 ---
 id: TASK-206.11
 title: 'Untangle U11: one home for test helpers, and the Tests addition'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-18T08:50:00Z'
+updated_date: '2026-12-18T11:10:00Z'
 labels:
   - agent:builder
   - untangle
@@ -32,9 +32,9 @@ Last part of the untangle run, after all other parts merge. .orchestrator/untang
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each test cut or rewrite names its reason in the report; a mutation shows each rewritten test can fail
-- [ ] #2 The full suite and Rust tests pass; suite time and test lines before and after are in the report
-- [ ] #3 No helper is defined in more than one test file
+- [x] #1 Each test cut or rewrite names its reason in the report; a mutation shows each rewritten test can fail
+- [x] #2 The full suite and Rust tests pass; suite time and test lines before and after are in the report
+- [x] #3 No helper is defined in more than one test file
 <!-- AC:END -->
 
 ## Definition of Done
@@ -53,4 +53,6 @@ Last part of the untangle run, after all other parts merge. .orchestrator/untang
 
 <!-- SECTION:NOTES:BEGIN -->
 12-18: checkpoint merged (ea5cf85): helpers in tests/tools/helpers.lua with the lint rule testhelpers; -831 Lua test lines; suite wall 122 -> 110 s. Owner skill edits: lua-testing SKILL.md line 273 (the lint runs in the commit hook and nix flake check), a helpers.lua row, T.need.
+
+12-18: final merged (85830ae; flake ok). F2 day files moved, F8 kernel state fingerprint (ADR 0214 accepted), lint rule internal, roll_paint split, review fixes (restore every kind, watchdog, history test back). -1018 Lua test lines over both halves. Owner skill edits pending: lua-testing SKILL.md 112-117 (leak check text, exact text in the report part 1), :273, a helpers.lua row, T.need.
 <!-- SECTION:NOTES:END -->
