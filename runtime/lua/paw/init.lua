@@ -277,7 +277,7 @@ local STARTUP = {
   { "paw.lsp", as = "lsp" },
   { "paw.step", as = "step" },
   "paw.defaults",
-  { name = "layout.setup", call = function() paw.layout.setup() end, after = { "paw.defaults" } },
+  { name = "layout.setup", call = function() require("paw.layout_commands").setup() end, after = { "paw.defaults" } },
   { "paw.curves", as = "curves" },
   { "paw.plot", as = "plot" },
   { "paw.views.curve", as = "curves.editor", after = { "paw.curves" } },

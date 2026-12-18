@@ -221,6 +221,7 @@ paw.lazy
 
 [views]
 # What the windows show: the views, the pickers and the menus.
+paw.layout_commands
 paw.views.*
 # The lanes under the editors of clips.
 paw.editor.*

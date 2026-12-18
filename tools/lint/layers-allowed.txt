@@ -48,7 +48,6 @@ paw.help>paw.textbuf 1 a lower layer reads a higher one, to remove through an ev
 paw.insert>paw.views.arrange 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.lanes>paw.draw 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.layout>paw.keymap 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.layout>paw.views.start 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.learn>paw.pick 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.loading>paw.views.inspector 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.locators>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
