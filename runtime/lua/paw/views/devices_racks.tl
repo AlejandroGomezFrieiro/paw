@@ -22,6 +22,7 @@ local diagnostic = require("paw.diagnostic")
 local ui = require("paw.ui")
 local util = require("paw.util")
 local devices = require("paw.views.devices")
+local part_names = require("paw.part_names")
 local rack_keys = require("paw.rack_keys")
 local store = require("paw.store")
 local template_kinds = require("paw.template_kinds")
@@ -516,9 +517,9 @@ local function target_part(name: string): integer
     paw.notify("give the part: `:chain.copy Bass`", "warn")
     return nil
   end
-  local id = rack_keys.part_named(name)
+  local id, err = part_names.find(name)
   if not id then
-    paw.notify("no part named " .. name, "warn")
+    paw.notify(err, "warn")
   elseif id == view:part_id() then
     paw.notify("the rack is on " .. name .. " already: give another part", "warn")
     return nil

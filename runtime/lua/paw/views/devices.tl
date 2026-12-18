@@ -16,6 +16,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local draw = require("paw.draw")
+local part_names = require("paw.part_names")
 local songmaster = require("paw.songmaster")
 local templates = require("paw.templates")
 local util = require("paw.util")
@@ -256,11 +257,8 @@ function view.part_named(target: string | integer): integer
   if id then
     return (not songmaster.is(id) and pcall(api.part_get, id)) and id or nil
   end
-  for _, other in ipairs(api.part_list()) do
-    if api.part_get(other).name == target then
-      return other
-    end
-  end
+  local named = part_names.find(tostring(target))
+  return not songmaster.is(named) and named or nil
 end
 
 --- Pin the window to a part (`:e devices://Bass`, `:vs devices://3`).

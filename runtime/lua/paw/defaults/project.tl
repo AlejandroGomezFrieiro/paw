@@ -256,6 +256,16 @@ command(
   function() paw.frontend.save_as() end,
   {desc = "Save the project under a name chosen from a list of directories"}
 )
+--- The address that the words of `:edit` give: an address takes no
+--- `offline` or `online`, so a name with spaces in it needs no quotes
+--- (`:e paw://part/Pad Warm/devices`).
+local function address_words(ctx: Context): string
+  local words: {string} = {}
+  for i, given in ipairs(ctx.args) do
+    words[i] = tostring(given)
+  end
+  return table.concat(words, " ")
+end
 --- How `:edit` completes: a file or a project, then `offline` or `online`.
 local edit_complete: {string | contracts.CompleteFn} = {
   "openable",
@@ -277,11 +287,16 @@ command.define(
       paw.open(path)
       return paw.notify("opened " .. path .. " again as it was saved")
     end
-    local how = ctx.args[2] and tostring(ctx.args[2])
+    local path = tostring(ctx.args[1])
+    local how: string
+    if path:match("^paw://") then
+      path = address_words(ctx)
+    else
+      how = ctx.args[2] and tostring(ctx.args[2])
+    end
     if how and how ~= "offline" and how ~= "online" then
       return paw.notify("usage: edit <project> [offline|online]", "warn")
     end
-    local path = tostring(ctx.args[1])
     -- A folder is listed as a buffer to edit (`paw.files`), unless it is a project.
     if plain_folder(path) then
       paw.files.open(path, {here = true})

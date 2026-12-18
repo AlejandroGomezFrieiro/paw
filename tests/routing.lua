@@ -681,3 +681,39 @@ test("the send picker lists returns before parts that play an instrument, and a 
   eq(source:get().sends[2].level, -3, "or at what `send_level` says")
   paw.opt.send_level = -12
 end)
+
+test(
+  "a part's name needs no quotes in :send and paw://part/<name>, and a name that fits two parts is refused",
+  function()
+    T.start({ hide = { "pianoroll", "mixer", "devices" } })
+    local dbl = paw.add_part({ name = "Lead Dbl" })
+    paw.add_part({ name = "Lead Vox" })
+    paw.add_part({ name = "Vox Plate" })
+    paw.cursor.set_part(dbl)
+    local function sends()
+      local out = {}
+      for i, send in ipairs(dbl:get().sends) do
+        out[i] = api.part_get(send.target).name .. " " .. send.level
+      end
+      return table.concat(out, ", ")
+    end
+    local rows = {
+      { ":send Vox Plate -10<CR>", "Vox Plate -10", "Lead Dbl ↗ Vox Plate at -10 dB" },
+      { ':send "Vox Plate" -6<CR>', "Vox Plate -6", "Lead Dbl ↗ Vox Plate now at -6 dB (was -10)" },
+      { ":send vox plate<CR>", "Vox Plate -6", "Lead Dbl already sends to Vox Plate at -6 dB: unchanged" },
+      { ":send Vox -3<CR>", "Vox Plate -6", "“Vox” names 2 parts: Lead Vox, Vox Plate; give the whole name" },
+      { ":send Choir -3<CR>", "Vox Plate -6", "no part named “Choir”" },
+      {
+        ":send Plate -3 loud<CR>",
+        "Vox Plate -6",
+        "after the name of the part, `send` takes a level in dB: `send Vox Plate -9`",
+      },
+    }
+    for _, row in ipairs(rows) do
+      T.keys(row[1])
+      eq(sends() .. " | " .. T.message(), row[2] .. " | " .. row[3], row[1])
+    end
+    T.keys(":e paw://part/Lead Vox/devices<CR>")
+    eq(T.buffer_lines()[1]:match('^chain 2 "Lead Vox"') ~= nil, true, "an address takes a name with a space")
+  end
+)

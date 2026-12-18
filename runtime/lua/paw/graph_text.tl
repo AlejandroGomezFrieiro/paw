@@ -15,6 +15,7 @@
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
+local part_names = require("paw.part_names")
 
 local api = paw.api
 local tb = paw.textbuf
@@ -73,7 +74,11 @@ function M.part(which: string): integer, string
   if place and parts[place] then
     return parts[place]
   end
-  return nil, "no part \"" .. name .. "\": paw://part/<name>/devices takes the name of a part, or master"
+  local found_part, err = part_names.find(name)
+  if found_part then
+    return found_part
+  end
+  return nil, err .. ": paw://part/<name>/devices takes the name of a part, or master"
 end
 
 function M.address(id: integer): string

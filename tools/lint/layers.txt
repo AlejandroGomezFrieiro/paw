@@ -73,6 +73,8 @@ paw.cursor_focus
 # The project and what the user edits in it: parts, clips, notes, time,
 # devices, files.
 paw.songmaster
+# The one rule for the name of a part in a command or an address.
+paw.part_names
 # Bars, beats, seconds and timecode, by the tempo map.
 paw.time
 paw.objects

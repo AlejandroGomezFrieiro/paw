@@ -157,6 +157,12 @@ playback on any number of threads.
 | `:bus.new Hall` | Add a part named Hall below the cursor, with a bus head and no lanes, for sends to play into. |
 
 - A send with no level is at `paw.opt.send_level` (-12 dB).
+- A part's name needs no quotes: `:send Room Verb -10` and
+  `:send "Room Verb" -10` send to the part Room Verb. Case does not count.
+  A part whose name holds the words is found when it is the only one, so
+  `:send room` finds Room Verb. When the words fit two parts or none, paw
+  says so and changes nothing. The same rule holds for `:part.output`,
+  `:chain.copy`, `:chain.link` and the address `paw://part/<name>/devices`.
 - `:send Reverb -6` on a part that already sends to Reverb sets the level
   of that send, and without a level the send does not change and paw says so.
 - With a selection of parts (`V` in the arrange view or in the mixer),
