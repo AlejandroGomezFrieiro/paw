@@ -39,7 +39,7 @@ stdenv.mkDerivation {
         $ex/TestPlugIn/TestPersistency.cpp \
         $ex/TestPlugIn/CLAP/TestCLAPPlugIn.cpp; do
       o=$(basename $src).o
-      $CXX -std=c++20 -Wno-unused-parameter $flags -c $src -o $o
+      $CXX -std=c++20 -include cstdint -Wno-unused-parameter $flags -c $src -o $o
       objs="$objs $o"
     done
     $CXX -shared -o ARATestPlugIn.clap $objs -lpthread -latomic
