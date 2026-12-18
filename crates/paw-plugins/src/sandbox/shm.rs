@@ -55,6 +55,12 @@ pub(super) struct Header {
     /// set by the helper's main thread, taken by the DAW's, which wakes the
     /// device and the engine.
     pub(super) wake: AtomicU32,
+    /// 1 while a person holds a control of the plugin's window
+    /// ([`Controller::gesture_held`](paw_engine::device::Controller::gesture_held)).
+    pub(super) gesture_held: AtomicU32,
+    /// Set by the helper when the plugin said that its state changed, taken
+    /// by the DAW.
+    pub(super) dirty: AtomicU32,
 }
 
 /// One block's context and counts, in the header. The audio thread whose
@@ -94,7 +100,9 @@ const _: () = {
     assert!(std::mem::offset_of!(Header, reason_len) == 136);
     assert!(std::mem::offset_of!(Header, reason) == 140);
     assert!(std::mem::offset_of!(Header, wake) == 1164);
-    assert!(std::mem::size_of::<Header>() == 1168);
+    assert!(std::mem::offset_of!(Header, gesture_held) == 1168);
+    assert!(std::mem::offset_of!(Header, dirty) == 1172);
+    assert!(std::mem::size_of::<Header>() == 1176);
 };
 
 impl Header {
@@ -135,9 +143,16 @@ pub(super) struct ParamMove {
 #[derive(Clone, Copy)]
 pub(super) struct ChangeSlot {
     pub(super) index: u32,
-    /// 1 for an edit, 0 for the echo of a state ([`Change::edit`]).
-    pub(super) edit: u32,
+    /// [`ChangeSlot::EDIT`] and [`ChangeSlot::GESTURE`].
+    pub(super) flags: u32,
     pub(super) value: f64,
+}
+
+impl ChangeSlot {
+    /// An edit, not the echo of a state ([`Change::edit`](paw_engine::device::Change::edit)).
+    pub(super) const EDIT: u32 = 1;
+    /// It came inside a gesture ([`Change::gesture`](paw_engine::device::Change::gesture)).
+    pub(super) const GESTURE: u32 = 2;
 }
 
 /// The mapping, and where each part of it is.

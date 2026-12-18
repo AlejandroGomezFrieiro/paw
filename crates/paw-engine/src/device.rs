@@ -247,6 +247,20 @@ pub struct Change {
     /// the device, or a value the host read back after it. The state is
     /// the truth, and its echo only mirrors it.
     pub edit: bool,
+    /// It came inside a gesture: a person held the control in the
+    /// device's window (CLAP's `GESTURE_BEGIN` to `GESTURE_END`, VST3's
+    /// `beginEdit` to `endEdit`, LV2's `ui:touch`).
+    pub gesture: bool,
+    /// The value the host knew for the parameter before this one, when it
+    /// knew one.
+    pub before: Option<f64>,
+}
+
+impl Change {
+    /// A value that mirrors a state the host gave: no edit.
+    pub fn echo(index: usize, value: f64) -> Self {
+        Self { index, value, edit: false, gesture: false, before: None }
+    }
 }
 
 /// The main-thread side of a device that has one, such as a hosted plugin:
@@ -314,6 +328,17 @@ pub trait Controller {
     /// of a state it was given (see [`Change::edit`]).
     fn take_changes(&mut self) -> Vec<Change> {
         Vec::new()
+    }
+    /// Whether a person holds a control of the device's window now: a
+    /// gesture began and did not end. A step of the undo tree for the
+    /// gesture stays open while it holds.
+    fn gesture_held(&self) -> bool {
+        false
+    }
+    /// Whether the device said that its state changed since the last call
+    /// (CLAP's `state.mark_dirty`), with no parameter to tell it by.
+    fn take_dirty(&mut self) -> bool {
+        false
     }
     /// Whether the device has a window of its own to show.
     fn has_editor(&self) -> bool {

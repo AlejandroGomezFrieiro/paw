@@ -16,7 +16,11 @@
 //! (`stub_clap_held` says that it waits): a state given then comes while
 //! a block is under way. `stub.restart` makes it ask the host for a
 //! restart (`request_restart`), and `stub.activations` answers how many
-//! times this instance was activated. `stub.move` and `stub.tell` ask the
+//! times this instance was activated. `stub.grab` makes its next block
+//! begin a gesture and tell a value in it, and `stub.let_go` makes its next
+//! block end the gesture: a person who holds the control between turns.
+//! `stub.dirty` changes its state and tells the host only that the state
+//! changed (`mark_dirty`), and `stub.silent` changes it and tells nothing. `stub.move` and `stub.tell` ask the
 //! host for a block (`request_process`), as a plugin that changes by
 //! itself does. It takes the render mode (`clap.render`), and
 //! `stub.render` answers the mode of its first block and the mode it has
@@ -44,7 +48,7 @@ use clap_sys::ext::render::{
     CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, CLAP_RENDER_REALTIME, clap_plugin_render,
     clap_plugin_render_mode,
 };
-use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
+use clap_sys::ext::state::{CLAP_EXT_STATE, clap_host_state, clap_plugin_state};
 use clap_sys::stream::{clap_istream, clap_ostream};
 
 use clap_sys::entry::clap_plugin_entry;
@@ -78,6 +82,11 @@ static LOADED: AtomicU32 = AtomicU32::new(u32::MAX);
 /// tells with no gesture then.
 static MOVE: AtomicU32 = AtomicU32::new(u32::MAX);
 static TELL: AtomicU32 = AtomicU32::new(u32::MAX);
+/// A grab of the parameter in its window that waits for the next block:
+/// the gesture begins and a value comes, and the gesture stays open.
+static GRAB: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The end of the open gesture waits for the next block (1).
+static LET_GO: AtomicU32 = AtomicU32::new(0);
 /// Tell nothing of a state taken on (1), or tell it (0).
 static QUIET: AtomicU32 = AtomicU32::new(0);
 /// The next block waits (1), a block waits now (2), or none waits (0).
@@ -126,6 +135,19 @@ unsafe fn wake(plugin: *const clap_plugin) {
     }
 }
 
+/// Tell the host that the state changed, with no parameter to tell it by.
+unsafe fn mark_dirty(plugin: *const clap_plugin) {
+    // SAFETY: the host that `create_plugin` was given lives as long as the plugin (CLAP), and its
+    // state extension, when it gives one, is a `clap_host_state`.
+    unsafe {
+        let host = instance(plugin).host;
+        let state = (*host).get_extension.unwrap()(host, CLAP_EXT_STATE.as_ptr()).cast::<clap_host_state>();
+        if let Some(mark) = state.as_ref().and_then(|state| state.mark_dirty) {
+            mark(host);
+        }
+    }
+}
+
 /// Ask the host to deactivate the plugin and activate it again.
 unsafe fn restart(plugin: *const clap_plugin) {
     // SAFETY: the host that `create_plugin` was given lives as long as the plugin (CLAP), and
@@ -136,19 +158,30 @@ unsafe fn restart(plugin: *const clap_plugin) {
     }
 }
 
-/// Tell the host of the parameter's value, inside a gesture or not.
-unsafe fn tell(out: *const clap_output_events, value: u32, gesture: bool) {
-    let header = |size: usize, type_| clap_event_header {
+fn event_header(size: usize, type_: u16) -> clap_event_header {
+    clap_event_header {
         size: size as u32,
         time: 0,
         space_id: CLAP_CORE_EVENT_SPACE_ID,
         type_,
         flags: 0,
-    };
-    let edge = |type_| clap_event_param_gesture {
-        header: header(size_of::<clap_event_param_gesture>(), type_),
+    }
+}
+
+/// Tell the host that a gesture on the parameter begins or ends.
+unsafe fn edge(out: *const clap_output_events, type_: u16) {
+    let event = clap_event_param_gesture {
+        header: event_header(size_of::<clap_event_param_gesture>(), type_),
         param_id: 0,
     };
+    // SAFETY: `out` is the host's queue of events for this block (CLAP), and the header points
+    // into an event that lives until the call returns.
+    unsafe { (*out).try_push.unwrap()(out, &raw const event.header) };
+}
+
+/// Tell the host of the parameter's value, inside a gesture or not.
+unsafe fn tell(out: *const clap_output_events, value: u32, gesture: bool) {
+    let header = event_header;
     let event = clap_event_param_value {
         header: header(size_of::<clap_event_param_value>(), CLAP_EVENT_PARAM_VALUE),
         param_id: 0,
@@ -162,13 +195,12 @@ unsafe fn tell(out: *const clap_output_events, value: u32, gesture: bool) {
     // SAFETY: `out` is the host's queue of events for this block (CLAP), and each header points
     // into an event that lives until the call returns.
     unsafe {
-        let push = (*out).try_push.unwrap();
         if gesture {
-            push(out, &edge(CLAP_EVENT_PARAM_GESTURE_BEGIN).header);
+            edge(out, CLAP_EVENT_PARAM_GESTURE_BEGIN);
         }
-        push(out, &raw const event.header);
+        (*out).try_push.unwrap()(out, &raw const event.header);
         if gesture {
-            push(out, &edge(CLAP_EVENT_PARAM_GESTURE_END).header);
+            edge(out, CLAP_EVENT_PARAM_GESTURE_END);
         }
     }
 }
@@ -272,7 +304,22 @@ unsafe extern "C" fn paw_call(
         .ok()
         .and_then(|t| t.trim().parse().ok());
     let Some(value) = value else { return false };
-    if method == c"stub.move" {
+    if method == c"stub.grab" {
+        GRAB.store(value, Relaxed);
+        // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
+        // is an `Instance`.
+        unsafe { wake(plugin) };
+    } else if method == c"stub.let_go" {
+        LET_GO.store(1, Relaxed);
+        // SAFETY: as for `stub.grab`.
+        unsafe { wake(plugin) };
+    } else if method == c"stub.dirty" {
+        STATE.store(value, Relaxed);
+        // SAFETY: as for `stub.grab`; the call comes on the main thread, as `mark_dirty` asks.
+        unsafe { mark_dirty(plugin) };
+    } else if method == c"stub.silent" {
+        STATE.store(value, Relaxed);
+    } else if method == c"stub.move" {
         MOVE.store(value, Relaxed);
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
         // is an `Instance`.
@@ -445,6 +492,15 @@ unsafe extern "C" fn process(
         if moved != u32::MAX {
             STATE.store(moved, Relaxed);
             tell(p.out_events, moved, true);
+        }
+        let grabbed = GRAB.swap(u32::MAX, Relaxed);
+        if grabbed != u32::MAX {
+            STATE.store(grabbed, Relaxed);
+            edge(p.out_events, CLAP_EVENT_PARAM_GESTURE_BEGIN);
+            tell(p.out_events, grabbed, false);
+        }
+        if LET_GO.swap(0, Relaxed) == 1 {
+            edge(p.out_events, CLAP_EVENT_PARAM_GESTURE_END);
         }
         let told = TELL.swap(u32::MAX, Relaxed);
         if told != u32::MAX {

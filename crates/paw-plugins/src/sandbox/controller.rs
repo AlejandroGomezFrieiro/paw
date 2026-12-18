@@ -239,11 +239,13 @@ impl Controller for RemoteController {
         while tail != head {
             let change = shm.change(tail);
             if let Some(slot) = self.values.get_mut(change.index as usize) {
-                *slot = change.value;
+                let before = std::mem::replace(slot, change.value);
                 self.pending.push(Change {
                     index: change.index as usize,
                     value: change.value,
-                    edit: change.edit != 0,
+                    edit: change.flags & ChangeSlot::EDIT != 0,
+                    gesture: change.flags & ChangeSlot::GESTURE != 0,
+                    before: Some(before),
                 });
             }
             tail = tail.wrapping_add(1);
@@ -263,11 +265,7 @@ impl Controller for RemoteController {
             // Read back by the host: the echo of the state.
             for (index, (old, new)) in before.iter().zip(&self.values).enumerate() {
                 if old != new {
-                    self.pending.push(Change {
-                        index,
-                        value: *new,
-                        edit: false,
-                    });
+                    self.pending.push(Change::echo(index, *new));
                 }
             }
         }
@@ -275,6 +273,14 @@ impl Controller for RemoteController {
 
     fn take_changes(&mut self) -> Vec<Change> {
         std::mem::take(&mut self.pending)
+    }
+
+    fn gesture_held(&self) -> bool {
+        self.ended.is_none() && self.link.shm.header().gesture_held.load(Ordering::Acquire) != 0
+    }
+
+    fn take_dirty(&mut self) -> bool {
+        self.ended.is_none() && self.link.shm.header().dirty.swap(0, Ordering::AcqRel) != 0
     }
 
     fn value_text(&mut self, index: usize, value: f64) -> Option<String> {

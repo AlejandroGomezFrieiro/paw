@@ -221,11 +221,7 @@ impl Vst3Controller {
             {
                 let _ = self.edits.push((index as u32, value as f32));
                 self.known[index] = value;
-                self.reported.push(Change {
-                    index,
-                    value,
-                    edit: false,
-                });
+                self.reported.push(Change::echo(index, value));
             }
         }
         self.expect_values();

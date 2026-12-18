@@ -15,6 +15,8 @@
 //! - A change outside a gesture is the echo when its value is a value that
 //!   a state since the parameter's last edit gave: a value that matches the
 //!   state is the state, however late it comes. Another value is an edit.
+//! - A change outside a gesture to the value that the host set last is the
+//!   echo of the host's set.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -46,11 +48,13 @@ impl Echo {
     /// the block in which it took the state on, with no gesture.
     pub(crate) fn state(&mut self, index: usize, value: f64) -> Change {
         self.keep(index, value);
-        Change {
-            index,
-            value,
-            edit: false,
-        }
+        Change::echo(index, value)
+    }
+
+    /// The host set the parameter to `value`: a plugin that tells of it
+    /// with no gesture echoes the host, and makes no edit.
+    pub(crate) fn host_set(&mut self, index: usize, value: f64) {
+        self.keep(index, value);
     }
 
     fn keep(&mut self, index: usize, value: f64) {
@@ -82,6 +86,8 @@ impl Echo {
             index,
             value,
             edit: !echo,
+            gesture,
+            before: None,
         }
     }
 }
@@ -148,5 +154,8 @@ mod tests {
             echo.change(0, 0.75, false).edit,
             "after an edit, a state's value is a move"
         );
+        echo.host_set(1, 0.5);
+        assert!(!echo.change(1, 0.5, false).edit, "the echo of the host's set");
+        assert!(echo.change(1, 0.5, true).edit, "the same value in a gesture is a move");
     }
 }

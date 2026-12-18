@@ -10,7 +10,7 @@
     reason = "test code: a failed unwrap is a failed test"
 )]
 
-use paw_engine::device::{Change, Instance};
+use paw_engine::device::{Controller, Device, Instance};
 use paw_engine::{EventBuf, Io, ProcessCtx, Registry};
 use paw_plugins::PluginDirs;
 use tempfile::TempDir;
@@ -34,9 +34,8 @@ fn stub_dir() -> TempDir {
     dir
 }
 
-#[test]
-fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
-    let dir = stub_dir();
+/// The stub, made in a directory of its own.
+fn made(dir: &TempDir) -> (Box<dyn Device>, Box<dyn Controller>) {
     let mut registry = Registry::default();
     let mut dirs = PluginDirs::default();
     let (kinds, notes) = paw_plugins::add_dir(&mut registry, None, &mut dirs, dir.path());
@@ -45,15 +44,67 @@ fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
         ["clap:dev.paw.stub"],
         "the stub is found ({notes:?})"
     );
-    let Instance {
-        mut device,
-        controller,
-    } = registry
+    let Instance { device, controller } = registry
         .get(&kinds[0])
         .unwrap()
         .create(48000.0, 256)
         .unwrap();
-    let mut controller = controller.unwrap();
+    (device, controller.unwrap())
+}
+
+/// One block of the stub, with silence in and no events.
+fn run_block(device: &mut dyn Device) {
+    let ctx = ProcessCtx::at(48000.0, 120.0, 4, 4, false);
+    let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
+    let mut events = EventBuf::with_capacity(4);
+    device.process(
+        &ctx,
+        &mut Io {
+            left: &mut left,
+            right: &mut right,
+            events: &mut events,
+            sidechain: None,
+            outputs: &mut [],
+        },
+    );
+}
+
+/// What the controller told: index, value, edit and gesture.
+fn told(controller: &mut dyn Controller) -> Vec<(usize, f64, bool, bool)> {
+    controller.take_changes().iter().map(|c| (c.index, c.value, c.edit, c.gesture)).collect()
+}
+
+#[test]
+fn a_gesture_held_over_blocks_is_held_until_it_ends_and_a_mark_of_the_state_is_taken_once() {
+    let dir = stub_dir();
+    let (mut device, mut controller) = made(&dir);
+    run_block(&mut *device);
+    let _ = controller.take_changes();
+
+    controller.call("stub.grab", b"9").unwrap();
+    run_block(&mut *device);
+    assert_eq!(told(&mut *controller), [(0, 9.0, true, true)], "a value inside the gesture");
+    assert!(controller.gesture_held(), "the gesture is open after its block");
+
+    controller.call("stub.let_go", b"1").unwrap();
+    run_block(&mut *device);
+    assert!(!controller.gesture_held(), "the end of the gesture");
+
+    controller.set_value(0, 5.0);
+    controller.call("stub.tell", b"5").unwrap();
+    run_block(&mut *device);
+    assert_eq!(told(&mut *controller), [(0, 5.0, false, false)], "the echo of the host's set");
+
+    assert!(!controller.take_dirty());
+    controller.call("stub.dirty", b"3").unwrap();
+    assert!(controller.take_dirty(), "the plugin marked its state");
+    assert!(!controller.take_dirty(), "the mark is taken once");
+}
+
+#[test]
+fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
+    let dir = stub_dir();
+    let (mut device, mut controller) = made(&dir);
     // SAFETY: the stub plugin is a library of this workspace that runs no code when it loads.
     let lib = unsafe { libloading::Library::new(dir.path().join("stub.clap")).unwrap() };
     let held: libloading::Symbol<extern "C" fn() -> bool> =
@@ -63,21 +114,7 @@ fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
         // SAFETY: `stub_clap_release` has this signature in the stub plugin.
         unsafe { lib.get(b"stub_clap_release\0").unwrap() };
 
-    let ctx = ProcessCtx::at(48000.0, 120.0, 4, 4, false);
-    let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
-    let mut events = EventBuf::with_capacity(4);
-    let mut block = move || {
-        device.process(
-            &ctx,
-            &mut Io {
-                left: &mut left,
-                right: &mut right,
-                events: &mut events,
-                sidechain: None,
-                outputs: &mut [],
-            },
-        );
-    };
+    let mut block = move || run_block(&mut *device);
     // The plugin tells nothing of a state it takes on: only a read of its
     // values finds it.
     controller.call("stub.quiet", b"1").unwrap();
@@ -104,12 +141,8 @@ fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
 
     block();
     assert_eq!(
-        controller.take_changes(),
-        [Change {
-            index: 0,
-            value: 7.0,
-            edit: false,
-        }],
+        told(&mut *controller),
+        [(0, 7.0, false, false)],
         "after the next block, the state's value is read back as its echo"
     );
 }

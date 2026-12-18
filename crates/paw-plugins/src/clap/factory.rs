@@ -133,6 +133,7 @@ impl DeviceFactory for ClapFactory {
                 changed,
                 gestures: Vec::with_capacity(64),
                 taking: false,
+                flags: shared.flags.clone(),
             },
             inputs,
             outputs,

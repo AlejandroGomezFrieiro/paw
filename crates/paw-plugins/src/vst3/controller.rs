@@ -119,6 +119,14 @@ impl Controller for Vst3Controller {
             // SAFETY: `controller` is a live COM object, called on the main thread.
             unsafe { controller.setParamNormalized(id, value) };
         }
+        if let Some(known) = self.known.get_mut(index) {
+            *known = value;
+        }
+        self.echo.host_set(index, value);
+    }
+
+    fn gesture_held(&self) -> bool {
+        !self.shared.host.gestures.borrow().is_empty()
     }
 
     fn idle(&mut self) {
@@ -159,11 +167,7 @@ impl Controller for Vst3Controller {
                     let first = self.known[index].is_nan();
                     self.known[index] = value;
                     if !first {
-                        self.reported.push(Change {
-                            index,
-                            value,
-                            edit: false,
-                        });
+                        self.reported.push(Change::echo(index, value));
                     }
                 }
             }
@@ -183,8 +187,9 @@ impl Controller for Vst3Controller {
                 if change.edit {
                     let _ = self.edits.push((index as u32, value as f32));
                 }
+                let before = Some(self.known[index]).filter(|known| !known.is_nan());
                 self.known[index] = value;
-                out.push(change);
+                out.push(Change { before, ..change });
             }
         }
         if self.shared.host.rescan.replace(false) {

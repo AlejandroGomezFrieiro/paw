@@ -34,8 +34,8 @@ pub(super) struct Lv2Controller {
     /// The value of each property the plugin told (by URID), or that was
     /// set from here.
     pub(super) values: HashMap<u32, serde_json::Value>,
-    /// Tells the echo of a state from an edit. The editor writes a control
-    /// with no gesture (paw offers no `ui:touch`): a value that a state
+    /// Tells the echo of a state from an edit. An editor that does not use
+    /// `ui:touch` writes a control with no gesture: a value that a state
     /// gave is its echo, another value an edit.
     pub(super) echo: Echo,
 }
@@ -261,8 +261,16 @@ impl Controller for Lv2Controller {
         let changes = self.link.changes.take();
         changes
             .into_iter()
-            .map(|(index, value)| self.echo.change(index, value, false))
+            .map(|(index, value, gesture)| self.echo.change(index, value, gesture))
             .collect()
+    }
+
+    fn gesture_held(&self) -> bool {
+        !self.link.held.borrow().is_empty()
+    }
+
+    fn set_value(&mut self, index: usize, value: f64) {
+        self.echo.host_set(index, value);
     }
 
     fn has_editor(&self) -> bool {

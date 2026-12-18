@@ -415,6 +415,7 @@ impl DeviceFactory for Lv2Factory {
                     shared: shared.clone(),
                     to_plugin: UnsafeCell::new(to_plugin),
                     changes: RefCell::new(Vec::new()),
+                    held: RefCell::new(Vec::new()),
                     resize: Cell::new(None),
                     closed: Cell::new(false),
                 }),

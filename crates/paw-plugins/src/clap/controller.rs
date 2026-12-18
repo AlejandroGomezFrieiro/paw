@@ -169,11 +169,7 @@ impl Controller for ClapController {
                     let first = self.known[index].is_nan();
                     self.known[index] = value;
                     if !first {
-                        out.push(Change {
-                            index,
-                            value,
-                            edit: false,
-                        });
+                        out.push(Change::echo(index, value));
                     }
                 }
             }
@@ -187,14 +183,16 @@ impl Controller for ClapController {
                 .iter()
                 .position(|(known, _)| known.get() == id)
             {
+                let before = Some(self.known[index]).filter(|known| !known.is_nan());
                 self.known[index] = value;
                 // Told with no gesture in the block that took a state on:
                 // the state's values.
-                out.push(if !gesture && taking {
+                let change = if !gesture && taking {
                     self.echo.state(index, value)
                 } else {
                     self.echo.change(index, value, gesture)
-                });
+                };
+                out.push(Change { before, ..change });
             }
         }
         // And a request to read everything again, as after loading a preset.
@@ -205,14 +203,30 @@ impl Controller for ClapController {
                 {
                     // The first reading only records where things stand.
                     let first = self.known[index].is_nan();
+                    let before = self.known[index];
                     self.known[index] = value;
                     if !first {
-                        out.push(self.echo.change(index, value, false));
+                        out.push(Change { before: Some(before), ..self.echo.change(index, value, false) });
                     }
                 }
             }
         }
         out
+    }
+
+    fn set_value(&mut self, index: usize, value: f64) {
+        if let Some(known) = self.known.get_mut(index) {
+            *known = value;
+        }
+        self.echo.host_set(index, value);
+    }
+
+    fn gesture_held(&self) -> bool {
+        self.shared.flags.held.load(Relaxed) > 0
+    }
+
+    fn take_dirty(&mut self) -> bool {
+        self.shared.flags.dirty.swap(false, Relaxed)
     }
 
     fn has_editor(&self) -> bool {

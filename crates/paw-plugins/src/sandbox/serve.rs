@@ -524,7 +524,7 @@ impl Helper {
                 head,
                 ChangeSlot {
                     index: change.index as u32,
-                    edit: change.edit as u32,
+                    flags: (u32::from(change.edit) * ChangeSlot::EDIT) | (u32::from(change.gesture) * ChangeSlot::GESTURE),
                     value: change.value,
                 },
             );
@@ -538,6 +538,12 @@ impl Helper {
         header
             .editor_open
             .store(self.controller.editor_open() as u32, Ordering::Relaxed);
+        header
+            .gesture_held
+            .store(u32::from(self.controller.gesture_held()), Ordering::Release);
+        if self.controller.take_dirty() {
+            header.dirty.store(1, Ordering::Release);
+        }
         if self.waker.take() {
             header.wake.store(1, Ordering::Release);
         }

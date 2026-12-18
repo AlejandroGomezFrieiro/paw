@@ -5,6 +5,8 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 
 use std::ptr;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
 
 use clack_host::events::event_types::{TransportEvent, TransportFlags};
 use clack_host::events::io::{InputEventBuffer, OutputEventBuffer, TryPushError};
@@ -17,6 +19,7 @@ use clap_sys::id::clap_id;
 use paw_engine::{Event, ProcessCtx};
 use paw_types::{EventKind, NOTE_BEND_RANGE, NoteCtl, ump};
 
+use super::host::HostFlags;
 use crate::HeldNotes;
 
 /// One CLAP event of any type that paw sends.
@@ -248,6 +251,8 @@ pub(super) struct Out {
     /// The parameters between `GESTURE_BEGIN` and `GESTURE_END` now: a
     /// person moves them in the plugin's window.
     pub(super) gestures: Vec<clap_id>,
+    /// Where the main thread reads how many gestures are held now.
+    pub(super) flags: Arc<HostFlags>,
 }
 
 /// The plugin's output events. Only parameter changes and gestures are
@@ -267,11 +272,13 @@ impl OutputEventBuffer for Out {
                     && self.gestures.len() < self.gestures.capacity()
                 {
                     self.gestures.push(id);
+                    self.flags.held.store(self.gestures.len() as u32, Relaxed);
                 }
             }
             Some(CoreEventSpace::ParamGestureEnd(event)) => {
                 if let Some(id) = event.param_id().map(ClapId::get) {
                     self.gestures.retain(|known| *known != id);
+                    self.flags.held.store(self.gestures.len() as u32, Relaxed);
                 }
             }
             _ => {}

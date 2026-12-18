@@ -58,6 +58,11 @@ pub(super) struct HostFlags {
     /// File descriptors and timers the plugin's editor runs on.
     pub(super) watches: Mutex<Watches<(), clap_id>>,
     pub(super) next_timer: AtomicU32,
+    /// The gestures that the plugin began and did not end, as the audio
+    /// thread last counted them.
+    pub(super) held: AtomicU32,
+    /// The plugin said that its state changed (`state.mark_dirty`).
+    pub(super) dirty: AtomicBool,
 }
 
 impl HostFlags {
@@ -75,6 +80,8 @@ impl HostFlags {
             resize: Mutex::new(None),
             watches: Mutex::new(Watches::default()),
             next_timer: AtomicU32::new(0),
+            held: AtomicU32::new(0),
+            dirty: AtomicBool::new(false),
         }
     }
 
@@ -177,7 +184,9 @@ impl HostParamsImplMainThread for HostMain<'_> {
 }
 
 impl HostStateImpl for HostMain<'_> {
-    fn mark_dirty(&self) {}
+    fn mark_dirty(&self) {
+        self.shared.flags.dirty.store(true, Relaxed);
+    }
 }
 
 impl HostGuiImpl for HostShared {

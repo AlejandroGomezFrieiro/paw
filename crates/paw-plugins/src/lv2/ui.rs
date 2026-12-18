@@ -24,8 +24,11 @@ use super::shared::*;
 pub(super) struct UiLink {
     pub(super) shared: Arc<Shared>,
     pub(super) to_plugin: UnsafeCell<rtrb::Producer<u8>>,
-    /// Parameters the editor changed: position in the parameter list and value.
-    pub(super) changes: RefCell<Vec<(usize, f64)>>,
+    /// Parameters the editor changed: position in the parameter list,
+    /// value, and whether the editor held the control (`ui:touch`).
+    pub(super) changes: RefCell<Vec<(usize, f64, bool)>>,
+    /// The ports whose control the editor holds now (`ui:touch`).
+    pub(super) held: RefCell<Vec<u32>>,
     /// A size the editor asked its window to be.
     pub(super) resize: Cell<Option<(u32, u32)>>,
     /// The editor says its window was closed.
@@ -58,6 +61,12 @@ pub(super) struct UiResize {
 }
 
 #[repr(C)]
+pub(super) struct UiTouch {
+    pub(super) handle: *mut c_void,
+    pub(super) touch: unsafe extern "C" fn(*mut c_void, u32, bool),
+}
+
+#[repr(C)]
 pub(super) struct UiPortMap {
     pub(super) handle: *mut c_void,
     pub(super) port_index: unsafe extern "C" fn(*mut c_void, *const c_char) -> u32,
@@ -82,7 +91,8 @@ pub(super) unsafe extern "C" fn ui_write(
             if let Some(&(_, slot)) = shared.control_ports.iter().find(|(p, _)| *p == port) {
                 shared.set_control(slot, value);
                 if let Some(index) = shared.param_slots.iter().position(|s| *s == slot) {
-                    link.changes.borrow_mut().push((index, value as f64));
+                    let held = link.held.borrow().contains(&port);
+                    link.changes.borrow_mut().push((index, value as f64, held));
                 }
             }
         } else if protocol == urids().event_transfer {
@@ -93,6 +103,18 @@ pub(super) unsafe extern "C" fn ui_write(
             ));
             write_message(&mut *link.to_plugin.get(), &message);
         }
+    }
+}
+
+/// The editor grabs or lets go of the control of a port: a gesture.
+pub(super) unsafe extern "C" fn ui_touch(link: *mut c_void, port: u32, grabbed: bool) {
+    // SAFETY: `link` is the `*const UiLink` handed to the editor in `open_editor`, kept alive by the
+    // controller until the editor's `cleanup` has run. The editor calls it on the main thread.
+    let link = unsafe { &*(link as *const UiLink) };
+    let mut held = link.held.borrow_mut();
+    held.retain(|known| *known != port);
+    if grabbed {
+        held.push(port);
     }
 }
 
@@ -277,6 +299,7 @@ pub(super) struct UiFeatures {
     feature_list: Vec<*const Feature>,
     _resize: Box<UiResize>,
     _port_map: Box<UiPortMap>,
+    _touch: Box<UiTouch>,
     _external: Box<ExternalHost>,
     _data_access: Option<Box<DataAccess>>,
     _options: Vec<OptionsOption>,
@@ -308,6 +331,10 @@ impl UiFeatures {
         let mut port_map = Box::new(UiPortMap {
             handle: link,
             port_index: ui_port_index,
+        });
+        let mut touch = Box::new(UiTouch {
+            handle: link,
+            touch: ui_touch,
         });
         let mut external = Box::new(ExternalHost {
             ui_closed,
@@ -385,6 +412,10 @@ impl UiFeatures {
                 c"http://lv2plug.in/ns/extensions/ui#portMap",
                 &raw mut *port_map as *mut c_void,
             ),
+            feature(
+                c"http://lv2plug.in/ns/extensions/ui#touch",
+                &raw mut *touch as *mut c_void,
+            ),
             feature(IDLE_INTERFACE, ptr::null_mut()),
             feature(c"http://lv2plug.in/ns/ext/instance-access", handle.cast()),
             feature(
@@ -413,6 +444,7 @@ impl UiFeatures {
             feature_list,
             _resize: resize,
             _port_map: port_map,
+            _touch: touch,
             _external: external,
             _data_access: data_access,
             _options: options,
