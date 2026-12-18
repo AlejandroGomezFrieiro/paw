@@ -1,6 +1,7 @@
 --- What the kernel can do with the keys of the seat until the next turn of
---- Lua (crates/paw-core/src/keymap/seats.rs). At the end of each turn,
---- this module gives the kernel the shape of the focused view when the
+--- Lua (crates/paw-core/src/keymap/seats.rs). At the end of each turn, in
+--- each seat in which Lua ran (paw/turn.tl), this module gives the kernel
+--- the shape of the focused view of the seat when the
 --- kernel can take its keys: then a count, the keys of a mapping that
 --- waits for more keys, a mapping to a built-in action (`j`, `k`, `gg`,
 --- `G`, `w`, `b`, `<C-o>`, `<C-i>`, `zl`, `zh`, `zi`, `zo` in the arrange

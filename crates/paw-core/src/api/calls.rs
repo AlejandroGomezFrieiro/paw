@@ -212,7 +212,7 @@ entries! {
     Resize resize Free "a new size of the screen" "A new size of a terminal.";
     Focus focus Free "the focus of the desktop" "A terminal that got or lost the focus of the desktop.";
     Timer timer Guarded "a timer" "A timer of Lua that fired.";
-    CloseTurn close_turn Guarded "the end of a turn" "The end of a turn: the events, the hooks and the scenes.";
+    CloseTurn close_turn Guarded "the end of a turn" "The end of a turn: the events, the hooks, the scenes, and the keys of each seat in which Lua ran.";
     ModifierJobs modifier_jobs Free "the modifiers of extensions" "The modifiers of extensions that a turn ran.";
     Render render Guarded "drawing the screen" "A whole frame of the screen.";
     RenderLive render_live Guarded "drawing what moves" "A frame of only the live parts of the screen.";
@@ -362,7 +362,7 @@ fn invoke<R: FromLuaMulti>(lua: &Lua, shared: &Shared, entry: Entry, args: impl 
     let handler = kernel.get::<Function>(entry.name())?;
     *shared.calls.0.borrow_mut().slot(entry) += 1;
     if entry.leaves_turn_work() {
-        shared.turn_end.lua_ran();
+        shared.turn_end.lua_ran_in(shared.view_state.borrow().seat());
     }
     let _scope = shared.watchdog.call_scope();
     let runner = match entry.kind() {
