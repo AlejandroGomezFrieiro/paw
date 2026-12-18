@@ -19,7 +19,7 @@ From the top, the view has these rows:
 | Title | The path of the clip, then the place of the point and the grid. While `i` holds the clip, it shows `GRAB` and what the hand holds. |
 | Ruler | The bars and beats of the song over the clip. |
 | `fade` | The gain of the fades along the clip. The band rises over the fade in, stays at the top, and falls over the fade out. |
-| `hits` | The starts of the slices of the sound. |
+| `hits` | The band of the slices of the sound. It stays empty until paw finds the slices of a sound. |
 | The waveform | The sound of the clip. |
 | The line of facts | The peak and the RMS level in the column of the point, the gain of the clip, its fades, and the zoom of the amplitude. |
 

@@ -92,6 +92,46 @@ test("a project with a clip kind of an extension that is gone opens and plays th
   eq(loudest() > 0.01, true, "the kept sound plays")
 end)
 
+test(
+  "<CR> on a clip of a kind with no editor keeps the arrange view and says so, and so does a double click",
+  function()
+    T.start()
+    local root = T.scratch .. "/ext-chimes"
+    os.execute("mkdir -p '" .. root .. "'")
+    T.write_file(
+      root .. "/init.lua",
+      [[paw.kinds.define("clip", "chimes", {
+      gives = "midi",
+      serialize = function(d) return d end,
+      deserialize = function(s) return s end,
+      create = function() return {} end,
+      compile = function() return { sound = { kind = "midi", notes = { { start = 0, length = 1, pitch = 72 } } }, length = 1 } end,
+    })]]
+    )
+    eq(paw.ext.load(root).ok, true, "the extension loads")
+    T.after(function() paw.ext.unload("ext-chimes") end)
+    local part = paw.add_part({ name = "Chimes" })
+    local clip = paw.clip_kinds.add(part, "chimes", {})
+    api.clip_set(clip.id, { name = "bells" })
+    paw.cursor.set_part(part)
+    paw.cursor.set_tick(clip.start * paw.timegrid.TPQ)
+    T.keys("<CR>")
+    eq(paw.ui.focused, "arrange", "the arrange view keeps the keys")
+    eq(
+      paw.ui.message.text,
+      "bells is a chimes clip: no editor for kind chimes",
+      "the message names the clip and its kind"
+    )
+    paw.ui.message = nil
+    paw.frontend.act.open_clip(clip.id)
+    eq(
+      paw.ui.message and paw.ui.message.text,
+      "bells is a chimes clip: no editor for kind chimes",
+      "a double click says why"
+    )
+  end
+)
+
 test("a part of a kind that no extension defines shows the kind, plays, and keeps it all on save", function()
   fresh()
   local part = paw.add_part({ name = "Odd" })

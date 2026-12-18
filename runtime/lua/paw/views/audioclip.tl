@@ -45,13 +45,12 @@ local enum Handle
   "sound"
 end
 
---- The hand: what it holds, the point where it took hold, the clip as it
---- was, and the undo state before the hand, which `<C-u>` gives back.
+--- The hand: what it holds, the point where it took hold, its group of
+--- undo steps, and the clip as it was, which `<C-u>` gives back.
 local record Hand
   handle: Handle
   clip: integer
   point: integer
-  before: integer
   group: integer
   start: number
   length: number
@@ -480,7 +479,6 @@ local function hand_to(self: AudioClip, clip: objects.Clip, to: integer)
   api.undo_label("grab " .. clip.name)
   hand.point = to
   paw.cursor.set_tick(to)
-  api.ui_redraw()
 end
 
 --- Go to `to`, a tick of the song: the cursor moves, or the hand moves
@@ -522,12 +520,15 @@ local function hold(handle: Handle)
   if self.hand then
     self.hand.handle, self.hand.point = handle, point
   else
+    local ok, group = pcall(api.undo_group_open) as (boolean, integer | string)
+    if not ok then
+      return paw.notify("the hand cannot hold " .. clip.name .. ": " .. tostring(group), "warn")
+    end
     self.hand = {
       handle = handle,
       clip = clip.id,
       point = point,
-      before = api.undo_current(),
-      group = api.undo_group_open(),
+      group = group as integer,
       start = clip.start,
       length = clip.length,
       offset = clip.offset,
@@ -627,10 +628,33 @@ local function range_gain(self: AudioClip, by: number)
   paw.commands.run("clip.gain.by", {tostring(by)})
 end
 
+--- True when the hand holds the clip: an edit waits until it lets go,
+--- so that the moves of the hand stay one undo step. Says so.
+local function held(): boolean
+  local hand = here().hand
+  if hand then
+    paw.notify("the hand holds " .. paw.clip(hand.clip).name .. ": <Esc> lets go first, <C-u> puts it back", "warn")
+  end
+  return hand ~= nil
+end
+
+--- A key that runs the command `name` with the word `word`, unless the
+--- hand holds the clip.
+local function free(name: string, word?: string): contracts.KeyFn
+  return function()
+    if not held() then
+      paw.commands.run(name, word and {word} or nil)
+    end
+  end
+end
+
 --- Change the gain of the clip by the count in dB, or of the range
 --- of visual mode.
 local function gain(sign: integer): contracts.KeyFn
   return function(ctx: contracts.KeyContext)
+    if held() then
+      return
+    end
     local self = here()
     local by = sign * (ctx.count or 1)
     if range_of(self) then
@@ -710,10 +734,10 @@ amap("+", gain(1), "Raise the gain of the clip 1 dB", {role = "main+", mode = {"
 amap("<C-a>", gain(1), "Raise the gain of the clip 1 dB", {role = "main+", mode = {"n", "x"}})
 amap("-", gain(-1), "Lower the gain of the clip 1 dB", {role = "main-", mode = {"n", "x"}})
 amap("<C-x>", gain(-1), "Lower the gain of the clip 1 dB", {role = "main-", mode = {"n", "x"}})
-amap("S", "clip.split", "Split the clip at the point")
+amap("S", free("clip.split"), "Split the clip at the point")
 amap("v", visual, "Select a range of time from the point: + - change its gain", {mode = {"n", "x"}})
-amap("<localleader>fi", "clip.fade.cursor in", "Fade in from the start to the point")
-amap("<localleader>fo", "clip.fade.cursor out", "Fade out from the point to the end")
+amap("<localleader>fi", free("clip.fade.cursor", "in"), "Fade in from the start to the point")
+amap("<localleader>fo", free("clip.fade.cursor", "out"), "Fade out from the point to the end")
 amap("i", function() hold("clip") end, "Hold the clip at the point: a motion moves it")
 amap(
   "s",

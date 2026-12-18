@@ -72,6 +72,23 @@ test("the keys of the audio clip view edit the clip at the point, each one undo 
   end
 end)
 
+test("while the hand holds the clip, S + and \\fi wait until it lets go: the grab stays one undo step", function()
+  local clip = opened()
+  T.keys("2lil")
+  for _, keys in ipairs({ "S", "+", "\\fi" }) do
+    T.keys(keys)
+    eq(
+      paw.ui.message.text,
+      "the hand holds loop: <Esc> lets go first, <C-u> puts it back",
+      keys .. " says why it waits"
+    )
+  end
+  local c = clip:get()
+  eq(string.format("%g+%g %+g %g", c.start, c.length, c.gain, c.fade_in), "2.125+3.5 +0 0", "only the grab moved it")
+  T.keys("<Esc>u")
+  eq(clip:get().start, 2, "one u undoes the grab")
+end)
+
 test("in visual mode + raises the gain of the range alone: a split at each edge, one undo step", function()
   local clip, part = opened()
   T.keys("04lv3l+")

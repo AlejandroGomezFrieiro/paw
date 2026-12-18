@@ -1,5 +1,5 @@
 ---
-id: doc-1
+id: doc-6
 title: 'Audio clip view: the design'
 type: specification
 created_date: '2026-12-16T01:59:00Z'

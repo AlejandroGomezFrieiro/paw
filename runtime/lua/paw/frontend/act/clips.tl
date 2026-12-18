@@ -607,7 +607,10 @@ function A.open_clip(id: integer)
   if #together > 1 and clip.kind == "midi" then
     paw.roll_clips.open(together, id)
   else
-    paw.editor.open(clip)
+    local ok, why = paw.editor.open(clip)
+    if not ok then
+      paw.notify(why, "warn")
+    end
   end
 end
 
