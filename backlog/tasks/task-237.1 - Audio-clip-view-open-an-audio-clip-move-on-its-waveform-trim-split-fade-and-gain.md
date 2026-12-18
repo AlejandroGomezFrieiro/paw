@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-18T07:52:00Z'
+updated_date: '2026-12-18T09:07:00Z'
 labels:
   - parity
   - size-M
@@ -85,4 +85,6 @@ ADR 0188 accepted 2026-12-16 (time grammar). It replaces decisions 2, 3, 6 and 7
 12-18 checkpoint (steps 1, 2, 2b) reviewed: sent back for small fixes (hits row doc, test of no editor for a kind, the hand vs edits, undo group pcall, design doc id to doc-6). Step 3 adds: no decode on the kernel thread at deep zoom (AudioCache::peaks_in), a Rust test of hidden_peaks, :e audioclip://.
 
 12-18: checkpoint merged (8e49abe): steps 1, 2, 2b; the health rule compares the command of a key, not its text. Step 3 started. ADR 0185 is accepted with the last step.
+
+12-18 step 3 review: sent back for the memory of the onsets job (AudioData::load of a whole long file, automatic). Root fix: a block decoder into OnsetFinder.
 <!-- SECTION:NOTES:END -->

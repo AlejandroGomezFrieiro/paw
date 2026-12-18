@@ -465,6 +465,7 @@ local record types is base.Types, schema.Types
   record Onset
     at: number
     strength: number
+    foot: number
   end
 
   record OnsetMeasurement

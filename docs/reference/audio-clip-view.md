@@ -19,7 +19,7 @@ From the top, the view has these rows:
 | Title | The path of the clip, then the place of the point and the grid. While `i` holds the clip, it shows `GRAB` and what the hand holds. |
 | Ruler | The bars and beats of the song over the clip. |
 | `fade` | The gain of the fades along the clip. The band rises over the fade in, stays at the top, and falls over the fade out. |
-| `hits` | The band of the slices of the sound. It stays empty until paw finds the slices of a sound. |
+| `hits` | The band of the slices of the sound. A mark shows where each slice starts, dim for a quiet slice. See [Slices](#slices). |
 | The waveform | The sound of the clip. |
 | The line of facts | The peak and the RMS level in the column of the point, the gain of the clip, its fades, and the zoom of the amplitude. |
 
@@ -36,6 +36,9 @@ With `paw.opt.waveform` set to `"level"`, each column draws the level of its sou
 | Keys | Effect |
 | --- | --- |
 | `h` `l` | One line of the grid back or on, inside the clip. A count moves more lines. The grid is the grid of the arrange view at the zoom of the window, down to 1/4096 of a beat. |
+| `w` `b` | The start of the next slice, or of the slice before. A count moves over more slices. See [Slices](#slices). |
+| `e` | The end of the next slice: where its sound ends. |
+| `^` | The start of the first slice: the first sound of the clip. |
 | `0` `$` | The start of the clip, and the last line of the grid in the clip, whose block ends at the end of the clip. |
 | `zi` `zo` | Zoom the time in and out about the point. |
 | `z+` `z-` `z=` | Make the wave twice as tall, half as tall, or its true height. |
@@ -49,6 +52,14 @@ With `paw.opt.waveform` set to `"level"`, each column draws the level of its sou
 
 Each edit is one undo step, and `u` undoes it. In visual mode, `+` `-` `<C-a>` `<C-x>` change the gain of the range alone: the clip splits at each edge of the range, and the piece between them gets the new gain, in one undo step.
 
+## Slices
+
+A slice is one hit or one note of the sound. paw finds the slices from the onsets of the file of the clip: the places where a new hit or note starts. A slice starts where the sound of its onset starts to rise, or where sound starts after a silence. It ends at the next slice, or where a silence starts. A silence is at least 30 ms of sound 45 dB or more under the loudest part of the file. A slice 24 dB or more under the loudest part is quiet, and its mark is dim.
+
+paw measures the onsets of a file one time, in the background, when the view first shows a clip of it. Until the measure ends, the `hits` band is empty and `w` `b` `e` `^` say that the slices are being measured. The slices are the same in each clip of the file. A looped clip has no slices.
+
+The slices use the onsets that the sensitivity 0.5 keeps, as `:clip.warp onsets` does. Scripts get the slices of a clip with `paw.api.clip_slices`.
+
 ## The hand
 
 `i` holds the clip at the point. While the hand holds it, each motion moves the held thing with the point, and the waveform also shows, dim, the sound of the file that is outside the clip.
@@ -56,6 +67,7 @@ Each edit is one undo step, and `u` undoes it. In visual mode, `+` `-` `<C-a>` `
 | Keys | Effect |
 | --- | --- |
 | `h` `l` | Move what the hand holds by lines of the grid. |
+| `w` `b` `e` `^` | Move what the hand holds to a slice. |
 | `0` `$` | Hold the start or the end of the clip. A motion then trims the clip at that edge. An edge stops at one line of length and at the end of the sound of the file. |
 | `s` | Hold the sound: a motion slips the sound inside the clip, and the clip stays where it is. |
 | `<Esc>` | Let go. All the moves of the hand are one undo step, and the message says what changed. |

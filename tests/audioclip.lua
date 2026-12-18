@@ -1,5 +1,6 @@
 local T = ...
 local test, eq = T.test, T.eq
+local api = paw.api
 local TPQ = paw.timegrid.TPQ
 
 --- The bursts of `bursts_file`: from and to in samples at 48 kHz, and the level.
@@ -48,6 +49,39 @@ test("<CR> on an audio clip opens it in the audio clip view, where l moves one l
   eq(paw.cursor.tick, 2 * TPQ, "0: the start of the clip")
   T.keys("zw")
   eq(paw.ui.focused, "arrange", "zw goes up to the arrange view")
+end)
+
+test("w b e ^ move over the slices of the sound: from the start of each burst to its end", function()
+  local clip = opened()
+  T.settle()
+  eq(api.clip_slices(clip.id).measuring, false, "the onsets of the file are measured once the job ends")
+  local rows = {
+    { keys = "w", at = 3, what = "w: the start of the first burst, 0.5 s into the clip" },
+    { keys = "w", at = 4.5, what = "w: the start of the loud burst" },
+    { keys = "w", at = 4.5, what = "w stays: the last burst starts after the end of the clip" },
+    { keys = "b", at = 3, what = "b: the start of the burst before" },
+    {
+      keys = "e",
+      at = 3.5,
+      near = TPQ / 100,
+      what = "e: the end of the first burst, where silence starts, to a block of the overview",
+    },
+    { keys = "$^", at = 3, what = "^: the start of the first slice, the first sound of the clip" },
+    { keys = "02w", at = 4.5, what = "a count: 2w goes two slices on" },
+  }
+  for _, row in ipairs(rows) do
+    T.keys(row.keys)
+    T.near(paw.cursor.tick, row.at * TPQ, row.near or 0, row.what)
+  end
+end)
+
+test(":e audioclip://loop opens the audio clip named loop in the window", function()
+  local parts = T.start({ parts = { { name = "drums" } } })
+  local clip = parts[1]:add_clip({ start = 2, length = 3.5, file = bursts_file(), name = "loop" })
+  T.after(function() paw.ui.focus("arrange") end)
+  T.keys(":e audioclip://loop<CR>")
+  eq(paw.ui.focused, "audioclip", "the window shows the audio clip view")
+  eq(paw.ui.instance("audioclip").clip_id, clip.id, "on the clip of that name")
 end)
 
 test("the keys of the audio clip view edit the clip at the point, each one undo step", function()

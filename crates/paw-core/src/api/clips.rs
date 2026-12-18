@@ -549,6 +549,18 @@ functions! {
     fn clip_peaks(_, sh, id: Id, n: usize, from: Option<f64>, to: Option<f64>) -> Peaks {
         sh.session.borrow_mut().clip_peaks(id, n, from, to).lua().map(Peaks)
     }
+    /// The slices of an audio clip, in beats from its start: where each
+    /// hit or note of its sound starts and ends, and whether it is quiet
+    /// (more than 24 dB under the loud level of its file). A slice starts
+    /// at the foot of an onset (`measure_onsets`) that `sensitivity` keeps
+    /// (0 to 1, 0.5 when not given), or where sound starts after a silence
+    /// (45 dB under the loud level). The onsets of a file are measured once,
+    /// on a job: until it ends, `measuring` is true and the list is empty,
+    /// and the event `changed` says when it ends. A looped clip has none.
+    fn clip_slices(_, sh, id: Id, sensitivity: Option<f64>) -> crate::session::ClipSlices {
+        let sensitivity = sensitivity.unwrap_or(paw_measure::DEFAULT_SENSITIVITY);
+        sh.session.borrow_mut().clip_slices(id, sensitivity).lua()
+    }
     /// `n` { min, max, rms } for take `index` (from 1) of an audio clip,
     /// across the beats `from` to `to` of the clip (all of it when nil), as
     /// `clip_peaks` gives the clip's. The take that plays is the clip's own

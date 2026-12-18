@@ -14,6 +14,7 @@ mod analysis;
 pub mod bs1770;
 mod levels;
 mod onsets;
+mod slices;
 #[cfg(test)]
 mod rhythm_tests;
 mod tempo;
@@ -23,4 +24,5 @@ mod tests;
 pub use analysis::{Analysis, Analyzer, Band, FLOOR_DB, Run, Series, analyze, kaiser};
 pub use levels::{FULL_SCALE, Levels};
 pub use onsets::{DEFAULT_SENSITIVITY, Onset, OnsetFinder};
+pub use slices::{BlockLevels, Slice, slices};
 pub use tempo::{Tempo, TempoRange, estimate_tempo};

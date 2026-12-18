@@ -4,6 +4,8 @@ use super::*;
 use document::ClipChange;
 
 mod warp;
+#[cfg(test)]
+mod tests;
 
 /// A MIDI clip with the notes of it that a query found, and the place of
 /// each note in the clip, from 1 (`paw.api.note_find`).
@@ -135,6 +137,9 @@ impl Session {
     /// `to` of the clip (0 is its start): the sound before and after the
     /// clip too, where its file has it. None for a clip that stretches,
     /// warps or loops its file: its hidden sound has no one place in time.
+    /// None too for a file whose length is not known without a decode. A
+    /// file that has an overview is drawn without a decode on the kernel
+    /// thread, as `AudioCache::peaks_in` says.
     pub(crate) fn hidden_peaks(&mut self, id: Id, n: usize, from: f64, to: f64) -> Result<Option<Vec<[f32; 3]>>> {
         super::take_peaks::check_peak_count(n)?;
         let (from, to) = (finite("from", from)?, finite("to", to)?);
@@ -147,7 +152,9 @@ impl Session {
         if !plain {
             return Ok(None);
         }
-        let seconds = self.sounds.audio.length(file)?;
+        let Some(seconds) = self.sounds.audio.known_length(file) else {
+            return Ok(None);
+        };
         let file_start = map.seconds(clip.start) - offset;
         let first = map.beat(file_start);
         let mut whole = Clip::clone(&clip);

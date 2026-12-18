@@ -97,6 +97,8 @@ mod words;
 pub(crate) use words::{Notice, amount, general_number, say_pieces, taken};
 pub(crate) use clipops::ClipEdits;
 mod clip_jobs;
+mod slices;
+pub(crate) use slices::ClipSlices;
 pub(crate) use clip_jobs::{ClipJobApplied, ClipJobAsked};
 mod encode;
 pub(crate) mod file_marks;

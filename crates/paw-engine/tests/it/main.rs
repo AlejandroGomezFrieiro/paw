@@ -10,6 +10,7 @@ mod common;
 mod bend;
 mod bus_clips;
 mod clips;
+mod decode;
 mod graph;
 mod launch;
 mod meters;

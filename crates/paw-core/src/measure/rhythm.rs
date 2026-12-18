@@ -106,7 +106,7 @@ impl Request {
             from: start,
             to: last as f64 / rate,
             sensitivity: self.sensitivity,
-            onsets: onsets.into_iter().map(|onset| Onset { at: onset.at + start, ..onset }).collect(),
+            onsets: onsets.into_iter().map(|onset| Onset { at: onset.at + start, foot: onset.foot + start, ..onset }).collect(),
             tempo,
         };
         Ok(serde_json::to_value(found)?)

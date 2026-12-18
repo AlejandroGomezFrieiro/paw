@@ -137,6 +137,24 @@ impl Upkeep for ClipJobs {
     }
 }
 
+/// The jobs that measure the onsets of sound files, for their slices.
+struct Onsets;
+
+impl Upkeep for Onsets {
+    fn name(&self) -> &'static str {
+        "onsets"
+    }
+    fn kind(&self) -> Woken {
+        Woken::CLIP_JOBS
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.poll_onsets()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.onsets_agenda()
+    }
+}
+
 /// The portable copy of the project that a job writes.
 struct Packs;
 
@@ -311,8 +329,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 14] =
-    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Packs, &SafetyCopies, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 15] =
+    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Onsets, &Packs, &SafetyCopies, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a

@@ -651,10 +651,13 @@ impl Session {
                     Span { from, to: warp.inverse(p.span.to).max(from), width }
                 })
                 .collect();
-            let Some(found) = audio.peaks_in(file, source, &in_file, ask)? else {
+            let Some(drawn) = audio.peaks_in(file, source, &in_file, ask)? else {
                 return Ok(Arc::new(vec![[0.0; 3]; n]));
             };
-            found
+            if !drawn.exact {
+                return Ok(Arc::new(merge(n, &pieces, &drawn.peaks)));
+            }
+            drawn.peaks
         };
         let peaks = Arc::new(merge(n, &pieces, &found));
         audio.played.insert(kept, peaks.clone());

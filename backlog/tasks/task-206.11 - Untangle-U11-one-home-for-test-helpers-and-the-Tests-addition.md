@@ -4,7 +4,7 @@ title: 'Untangle U11: one home for test helpers, and the Tests addition'
 status: In Progress
 assignee: []
 created_date: '2026-12-16T13:57:00Z'
-updated_date: '2026-12-18T07:06:00Z'
+updated_date: '2026-12-18T08:50:00Z'
 labels:
   - agent:builder
   - untangle
@@ -48,3 +48,9 @@ Last part of the untangle run, after all other parts merge. .orchestrator/untang
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+12-18: checkpoint merged (ea5cf85): helpers in tests/tools/helpers.lua with the lint rule testhelpers; -831 Lua test lines; suite wall 122 -> 110 s. Owner skill edits: lua-testing SKILL.md line 273 (the lint runs in the commit hook and nix flake check), a helpers.lua row, T.need.
+<!-- SECTION:NOTES:END -->
