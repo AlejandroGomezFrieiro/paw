@@ -6,16 +6,9 @@
 local T = ...
 local test, eq = T.test, T.eq
 
-local function write(path, text)
-  os.execute("mkdir -p '" .. path:match("^(.*)/") .. "'")
-  local f = assert(io.open(path, "w"))
-  f:write(text)
-  f:close()
-end
-
 test("teal: the checker finds a type error", function()
   local file = T.scratch .. "/teal/wrong.tl"
-  write(file, "local n: integer = paw.music.name(60)\nreturn n\n")
+  T.write_file(file, "local n: integer = paw.music.name(60)\nreturn n\n")
   local found = paw.lang.check({ file })
   eq(#found, 1, "one error")
   eq({ found[1].file, found[1].line, found[1].kind }, { file, 1, "error" }, "in its file, on its line")
@@ -24,7 +17,7 @@ end)
 test("teal: a long check goes in batches, one tool process each, with the problems of one process", function()
   local dir = T.scratch .. "/teal/batch"
   local files = {}
-  write(dir .. "/lua/tb_base.tl", "local record Base\n  n: integer\nend\nreturn Base\n")
+  T.write_file(dir .. "/lua/tb_base.tl", "local record Base\n  n: integer\nend\nreturn Base\n")
   for i = 1, 5 do
     local file = string.format("%s/tb_user%d.tl", dir, i)
     local body = 'local type Base = require("tb_base")\nlocal b: Base = { n = 1 }\n'
@@ -33,7 +26,7 @@ test("teal: a long check goes in batches, one tool process each, with the proble
     else
       body = body .. "return b\n"
     end
-    write(file, body)
+    T.write_file(file, body)
     files[#files + 1] = file
   end
   local include = { dir .. "/lua" }
@@ -52,7 +45,7 @@ end)
 
 test("teal: the Lua state of paw never holds the Teal compiler", function()
   local file = T.scratch .. "/teal/refused.tl"
-  write(file, "local n: integer = 1\nreturn n\n")
+  T.write_file(file, "local n: integer = 1\nreturn n\n")
   eq(#paw.lang.check({ file }), 0, "a check")
   eq(type(paw.lang.compilers:get("tl").compile("return 1", file)), "string", "a compile")
   eq(package.loaded.tl, nil, "the compiler is not loaded")
@@ -61,7 +54,7 @@ end)
 
 test("teal: a format that an extension in Teal registers is checked", function()
   local file = T.scratch .. "/teal/format.tl"
-  write(
+  T.write_file(
     file,
     'paw.formats.register({ name = "notes", extensions = { "txt" },\n'
       .. "  imprt = function(path: string): string return path end })\n"
@@ -75,7 +68,7 @@ test(
   "teal: an event of the kernel is a descriptor: its handler gets the payload's record, and a wrong one is caught",
   function()
     local file = T.scratch .. "/teal/events.tl"
-    write(
+    T.write_file(
       file,
       'local kernel = require("paw.events.kernel")\n'
         .. "paw.on(kernel.project_saved, function(p: kernel.Saved) print(p.path) end)\n"
@@ -96,7 +89,7 @@ test(
 
 test("teal: a user's extension in Teal compiles once in one tool process, then comes from the cache", function()
   local file = T.scratch .. "/teal/user/scale.tl"
-  write(file, T.read_file("config/extensions/scale.tl") .. "-- the user's copy\n")
+  T.write_file(file, T.read_file("config/extensions/scale.tl") .. "-- the user's copy\n")
   local processes = paw.lang.stats.processes
   local entry = paw.ext.load(file)
   T.after(function() paw.ext.unload("scale") end)
@@ -146,7 +139,7 @@ test("teal: the Lua heap returns within 10 MB after a load and a check that make
   end
   local file = T.scratch .. "/teal/heap.tl"
   local source = is_function('local type contracts = require("paw.contracts")\nlocal type Fn = contracts.KeyFn')
-  write(file, source)
+  T.write_file(file, source)
   local before = heap()
   local typed = paw.lang.stats.typed
   assert(paw.lang.compilers:get("tl").compile(source, file))
@@ -160,7 +153,7 @@ end)
 -- `>>`, `//` and utf8.len; this one the edges of the library.
 test("teal: the Lua 5.3 library that Teal's code calls works on LuaJIT (compat-5.3)", function()
   local file = T.scratch .. "/teal/compat.tl"
-  write(
+  T.write_file(
     file,
     "local function kind(x: number | string): string\n"
       .. '  if x is integer then return "integer" elseif x is number then return "float" end\n'
@@ -206,7 +199,7 @@ end)
 
 test("teal: :checkhealth teal gives the type error of a file that loads", function()
   local file = T.scratch .. "/teal/typo.tl"
-  write(file, 'local n: integer = "one"\nreturn 1\n')
+  T.write_file(file, 'local n: integer = "one"\nreturn 1\n')
   local chunk = paw.lang.loadfile(file)
   eq(chunk and chunk(), 1, "it loads and runs")
   local said
@@ -218,7 +211,7 @@ end)
 
 test("teal: an error in a Teal file names the file and its line", function()
   local file = T.scratch .. "/teal/broken.tl"
-  write(file, "local x = 1\nlocal function (\n")
+  T.write_file(file, "local x = 1\nlocal function (\n")
   local chunk, err = paw.lang.loadfile(file)
   eq(chunk, nil, "no chunk")
   eq(err:find(file .. ": 2:", 1, true) ~= nil, true, "the file and the line: " .. tostring(err))
@@ -229,8 +222,8 @@ test("teal: any language with a compiler joins the registry; require finds its m
   -- A language whose compiler is a command: here `cat`, as its files are Lua.
   paw.lang.add("lul", { name = "lul", command = "cat %s" })
   T.after(function() paw.lang.compilers:remove("lul") end)
-  write(dir .. "/tealtest/twice.lul", "return { twice = function(n) return 2 * n end }\n")
-  write(
+  T.write_file(dir .. "/tealtest/twice.lul", "return { twice = function(n) return 2 * n end }\n")
+  T.write_file(
     dir .. "/tealtest/half.tl",
     "local record M\n  half: function(n: number): number\nend\nfunction M.half(n: number): number return n / 2 end\nreturn M\n"
   )
@@ -257,8 +250,8 @@ test("teal: the dev runtime compiler reports each file with an error, and makes 
       .. root
       .. "/paw/'"
   )
-  write(root .. "/first.tl", 'local a: integer = "x"\nreturn a\n')
-  write(root .. "/second.tl", "local b: string = 2\nreturn b\n")
+  T.write_file(root .. "/first.tl", 'local a: integer = "x"\nreturn a\n')
+  T.write_file(root .. "/second.tl", "local b: string = 2\nreturn b\n")
   local compiled, errors = compile(root, "runtime/types")
   eq(next(compiled), nil, "no Lua while a file has an error")
   eq(#errors, 2, "one error in each file")
@@ -274,7 +267,7 @@ end)
 test("teal: a private copy of the global paw is a warning in a module of the runtime too", function()
   local text = "local paw = (_G as {string:any}).paw\nreturn paw\n"
   local inside = T.scratch .. "/teal/shadow/runtime/lua/paw/inside.tl"
-  write(inside, text)
+  T.write_file(inside, text)
   local found = paw.lang.check({ inside })
   eq(#found, 1, "the module of the runtime has the warning")
   eq(found[1].msg, "variable shadows previous declaration of 'paw'", "the shadow of the global")

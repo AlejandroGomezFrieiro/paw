@@ -11,23 +11,6 @@ local arrange = paw.ui.views:get("arrange")
 local roll = paw.ui.views:get("pianoroll")
 
 local function shot(height) return api.ui_snapshot(W, height or H) end
-local function screen() return table.concat(shot(), "\n") end
-
-local function m(kind, x, y, button, mods)
-  paw.ui.mouse({ kind = kind, x = x, y = y, button = button or "left", mods = mods or "" })
-end
-local function click(x, y, button, mods)
-  m("down", x, y, button, mods)
-  m("up", x, y, button, mods)
-end
-local function drag(x0, y0, x1, y1, button, mods)
-  m("down", x0, y0, button, mods)
-  m("drag", x0 + (x1 > x0 and 1 or x1 < x0 and -1 or 0), y0 + (y1 > y0 and 1 or y1 < y0 and -1 or 0), button, mods)
-  m("drag", x1, y1, button, mods)
-  m("up", x1, y1, button, mods)
-end
---- Let time pass since the last press, so that the next is not a double click.
-local function apart() paw.mouse.forget() end
 
 local function start()
   return T.start({
@@ -38,7 +21,7 @@ local function start()
       require("paw.menu").close(0)
       arrange.scroll, arrange.top = 0, 1
       paw.tempolane.show(false)
-      apart()
+      T.mouse_apart()
     end,
   })
 end
@@ -106,9 +89,9 @@ end
 
 test("a click on an empty lane puts the cursor on that part at that beat and lets go of the chosen clips", function()
   local a, b = two_parts()
-  click(x_of(1), row_y(a.id))
+  T.click(x_of(1), row_y(a.id))
   eq(#T.chosen_clips(), 1, "a click on a clip chooses it")
-  click(x_of(5) + 1, row_y(b.id) + 1)
+  T.click(x_of(5) + 1, row_y(b.id) + 1)
   eq(paw.cursor.part_id(), b.id, "the cursor is on the part clicked")
   eq(paw.cursor.beat, 5, "at the grid step the cell is in")
   eq(#T.chosen_clips(), 0, "and the chosen clip is let go")
@@ -123,10 +106,10 @@ test("a click two bars after a time fold puts the cursor on the beat drawn there
   -- The fold's column, then bars 6 and 7 of the song (beats 20 to 28).
   local after = arrange.geometry.hw + arrange.axis:x_of(20)
   eq(after < x_of(20), true, "the bars after the fold are drawn further left")
-  click(after + 8 * arrange.geometry.zoom, row_y(b.id) + 1)
+  T.click(after + 8 * arrange.geometry.zoom, row_y(b.id) + 1)
   eq(paw.cursor.beat, 28, "two bars after the fold: beat 28")
-  apart()
-  click(arrange.geometry.hw + arrange.axis:x_of(4) + 1, row_y(b.id) + 1)
+  T.mouse_apart()
+  T.click(arrange.geometry.hw + arrange.axis:x_of(4) + 1, row_y(b.id) + 1)
   eq(paw.cursor.beat, 4, "a click on the fold's column: its start")
 end)
 
@@ -134,15 +117,15 @@ test("a click on a clip chooses it, Ctrl and a click adds another, Shift takes i
   local a = two_parts()
   a:add_clip({ name = "z", start = 16, length = 4 })
   shot()
-  click(x_of(1), row_y(a.id))
+  T.click(x_of(1), row_y(a.id))
   eq(T.chosen_clips()[1], a:clips()[1].id, "the clip clicked is chosen")
-  click(x_of(9), row_y(a.id), "left", "C")
+  T.click(x_of(9), row_y(a.id), "left", "C")
   eq(#T.chosen_clips(), 2, "Ctrl adds the second")
   eq(paw.keymap.mode, "x", "two chosen clips are visual mode's selection")
   paw.keymap.feed("<Esc>")
-  apart()
-  click(x_of(1), row_y(a.id))
-  click(x_of(17), row_y(a.id), "left", "S")
+  T.mouse_apart()
+  T.click(x_of(1), row_y(a.id))
+  T.click(x_of(17), row_y(a.id), "left", "S")
   eq(#T.chosen_clips(), 3, "Shift takes in the clips from the first to the third")
 end)
 
@@ -155,28 +138,28 @@ test(
         what = "a drag moves the clip by whole grid steps onto the part below",
         want = "y@8+4 | x@2+4",
         gesture = function(a, b)
-          m("down", x_of(1), row_y(a.id))
-          m("drag", x_of(2), row_y(a.id))
-          m("drag", x_of(3), row_y(b.id))
+          T.mouse("down", x_of(1), row_y(a.id))
+          T.mouse("drag", x_of(2), row_y(a.id))
+          T.mouse("drag", x_of(3), row_y(b.id))
           eq(cell(x_of(2) + 1, row_y(b.id)), "x", "the clip is drawn where it would land while the button is down")
           eq(clips(a), "x@0+4 y@8+4", "nothing moves until the button is let go")
-          m("up", x_of(3), row_y(b.id))
+          T.mouse("up", x_of(3), row_y(b.id))
         end,
       },
       {
         what = "Ctrl and a drag drop a copy and leave the clip where it was",
         want = "x@0+4 y@8+4 x@12+4 | ",
-        gesture = function(a) drag(x_of(1), row_y(a.id), x_of(13), row_y(a.id), "left", "C") end,
+        gesture = function(a) T.drag(x_of(1), row_y(a.id), x_of(13), row_y(a.id), "left", "C") end,
       },
       {
         what = "a drag of the last cell trims the end onto the grid",
         want = "x@0+6 y@8+4 | ",
-        gesture = function(a) drag(x_of(4) - 1, row_y(a.id), x_of(4) + 7, row_y(a.id)) end,
+        gesture = function(a) T.drag(x_of(4) - 1, row_y(a.id), x_of(4) + 7, row_y(a.id)) end,
       },
       {
         what = "a drag of the first cell moves the start in, and the end stays",
         want = "x@1+3 y@8+4 | ",
-        gesture = function(a) drag(x_of(0), row_y(a.id), x_of(1), row_y(a.id)) end,
+        gesture = function(a) T.drag(x_of(0), row_y(a.id), x_of(1), row_y(a.id)) end,
       },
     }
     for _, row in ipairs(rows) do
@@ -192,7 +175,7 @@ test(
 
 test("a drag across empty lanes selects that stretch of time on the parts it crosses", function()
   local a, b = two_parts()
-  drag(x_of(4), row_y(a.id) + 1, x_of(8) - 1, row_y(b.id) + 1)
+  T.drag(x_of(4), row_y(a.id) + 1, x_of(8) - 1, row_y(b.id) + 1)
   local sel = paw.selection.extent()
   eq(paw.keymap.mode, "x", "visual mode")
   eq(sel and (sel.r0 .. "-" .. sel.r1 .. " " .. sel.c0 .. "-" .. sel.c1), "1-2 4-8", "two parts, beats 4 to 8")
@@ -202,59 +185,59 @@ test("a drag with the right button draws a box that chooses the clips it touches
   local a, b = two_parts()
   b:add_clip({ name = "w", start = 4, length = 4 })
   shot()
-  m("down", x_of(2), row_y(a.id) + 1, "right")
-  m("drag", x_of(5), row_y(b.id) + 1, "right")
+  T.mouse("down", x_of(2), row_y(a.id) + 1, "right")
+  T.mouse("drag", x_of(5), row_y(b.id) + 1, "right")
   eq(cell(x_of(3), row_y(a.id) + 1), paw.draw.g.h, "the box is drawn")
-  m("up", x_of(5), row_y(b.id) + 1, "right")
+  T.mouse("up", x_of(5), row_y(b.id) + 1, "right")
   eq(#T.chosen_clips(), 2, "x and w are chosen, y is not")
 end)
 
 test("a double click on a clip opens it in the piano roll, and on an empty lane makes a clip of a bar", function()
   local a, b = two_parts()
-  click(x_of(1), row_y(a.id))
-  click(x_of(1), row_y(a.id))
+  T.click(x_of(1), row_y(a.id))
+  T.click(x_of(1), row_y(a.id))
   eq(paw.ui.focused, "pianoroll", "the piano roll has the clip")
   eq(roll.clip_id, a:clips()[1].id, "the clip clicked")
   paw.ui.hide("pianoroll")
   paw.ui.focus("arrange")
   shot()
-  apart()
-  click(x_of(5), row_y(b.id) + 1)
-  click(x_of(5), row_y(b.id) + 1)
+  T.mouse_apart()
+  T.click(x_of(5), row_y(b.id) + 1)
+  T.click(x_of(5), row_y(b.id) + 1)
   eq(clips(b), "midi@4+4", "a clip of one bar in the bar clicked")
 end)
 
 test("a right click on a clip opens its menu at the pointer, and its entries do what the window's do", function()
   local a = two_parts()
-  click(x_of(9), row_y(a.id), "right")
-  local text = screen()
+  T.click(x_of(9), row_y(a.id), "right")
+  local text = T.screen(W, H)
   eq(text:find("Split at the pointer", 1, true) ~= nil, true, "the clip's menu is open")
   local x, y = find("Mute")
   eq(x ~= nil and x >= x_of(9) - 30, true, "near the pointer")
-  click(x, y)
+  T.click(x, y)
   eq(a:clips()[2].muted, true, "Mute mutes the clip clicked")
-  eq(screen():find("Split at the pointer", 1, true), nil, "and the menu is gone")
+  eq(T.screen(W, H):find("Split at the pointer", 1, true), nil, "and the menu is gone")
 end)
 
 test("a click outside a menu lets it go without doing anything else", function()
   local a, b = two_parts()
-  click(x_of(1), row_y(a.id), "right")
-  click(x_of(20), row_y(b.id) + 1)
-  eq(screen():find("Split at the pointer", 1, true), nil, "the menu is gone")
+  T.click(x_of(1), row_y(a.id), "right")
+  T.click(x_of(20), row_y(b.id) + 1)
+  eq(T.screen(W, H):find("Split at the pointer", 1, true), nil, "the menu is gone")
   eq(paw.cursor.part_id(), a.id, "the click did not reach the lane")
 end)
 
 test("a menu answers the keys: j and k move, l opens a submenu, Enter chooses, Esc lets go", function()
   local a, b = two_parts()
-  click(3, row_y(a.id) + 1, "right")
-  eq(screen():find("Bounce to audio", 1, true) ~= nil, true, "the part's menu")
+  T.click(3, row_y(a.id) + 1, "right")
+  eq(T.screen(W, H):find("Bounce to audio", 1, true) ~= nil, true, "the part's menu")
   paw.keymap.feed("jl")
-  eq(screen():find("Coral", 1, true) ~= nil, true, "the colours open beside it")
+  eq(T.screen(W, H):find("Coral", 1, true) ~= nil, true, "the colours open beside it")
   paw.keymap.feed("<CR>")
   eq(a:get().color ~= nil, true, "Enter chooses the first, coral")
-  click(3, row_y(a.id) + 1, "right")
+  T.click(3, row_y(a.id) + 1, "right")
   paw.keymap.feed("<Esc>")
-  eq(screen():find("Bounce to audio", 1, true), nil, "Esc lets the menu go")
+  eq(T.screen(W, H):find("Bounce to audio", 1, true), nil, "Esc lets the menu go")
   paw.keymap.feed("j")
   eq(paw.cursor.part_id(), b.id, "and the keys are the view's again")
 end)
@@ -263,54 +246,54 @@ test("a header's M, S, R and I switch, and a press on M swept down mutes the par
   local a, b = two_parts()
   local c = paw.add_part({ name = "C" })
   shot()
-  click(hit_x(a.id, "solo"), row_y(a.id))
+  T.click(hit_x(a.id, "solo"), row_y(a.id))
   eq(a:get().solo, true, "S solos")
-  click(hit_x(a.id, "monitor"), row_y(a.id))
+  T.click(hit_x(a.id, "monitor"), row_y(a.id))
   eq(a:get().monitor, true, "I monitors")
-  drag(hit_x(a.id, "mute"), row_y(a.id), hit_x(a.id, "mute"), row_y(c.id))
+  T.drag(hit_x(a.id, "mute"), row_y(a.id), hit_x(a.id, "mute"), row_y(c.id))
   eq(tostring(a:get().mute) .. tostring(b:get().mute) .. tostring(c:get().mute), "truetruetrue", "all three muted")
 end)
 
 test("a click on a header's in button opens the menu of the part's input", function()
   local a = two_parts()
   shot()
-  click(hit_x(a.id, "input"), row_y(a.id) + 1)
-  eq(screen():find("Monitor: hear the input without arming", 1, true) ~= nil, true, "the input menu")
+  T.click(hit_x(a.id, "input"), row_y(a.id) + 1)
+  eq(T.screen(W, H):find("Monitor: hear the input without arming", 1, true) ~= nil, true, "the input menu")
   paw.keymap.feed("<Esc>")
 end)
 
 test("the volume on a header drags sideways a decibel a cell, and a double click puts it at 0 dB", function()
   local a = two_parts()
   local y = row_y(a.id) + 1
-  drag(10, y, 16, y)
+  T.drag(10, y, 16, y)
   near(a:get().volume, 6, 1e-6, "six cells right is +6 dB")
-  drag(16, y, 4, y)
+  T.drag(16, y, 4, y)
   near(a:get().volume, -6, 1e-6, "and back twelve")
-  apart()
-  click(10, y)
-  click(10, y)
+  T.mouse_apart()
+  T.click(10, y)
+  T.click(10, y)
   near(a:get().volume, 0, 1e-6, "a double click: 0 dB")
 end)
 
 test("two clicks are a double click only when the second comes within the double click time", function()
   local a = two_parts()
   local y = row_y(a.id) + 1
-  drag(10, y, 16, y)
-  apart()
-  click(10, y)
+  T.drag(10, y, 16, y)
+  T.mouse_apart()
+  T.click(10, y)
   T.advance(paw.mouse.double_ms + 1)
-  click(10, y)
+  T.click(10, y)
   near(a:get().volume, 6, 1e-6, "a second click after the double click time: two clicks")
-  apart()
-  click(10, y)
+  T.mouse_apart()
+  T.click(10, y)
   T.advance(paw.mouse.double_ms)
-  click(10, y)
+  T.click(10, y)
   near(a:get().volume, 0, 1e-6, "a second click at the end of the double click time: 0 dB")
 end)
 
 test("dragging a part's header down puts the part in another place", function()
   local a, b = two_parts()
-  drag(6, row_y(a.id), 6, row_y(b.id) + 1)
+  T.drag(6, row_y(a.id), 6, row_y(b.id) + 1)
   eq(api.part_list()[1], b.id, "B is first")
   eq(api.part_list()[2], a.id, "A after it")
 end)
@@ -319,16 +302,16 @@ test(
   "the ruler: a click moves the playhead, a drag loops what it crosses, a double click turns the loop off",
   function()
     two_parts()
-    click(x_of(6), 0)
+    T.click(x_of(6), 0)
     eq(api.transport_get().position, 6, "the playhead at beat 6")
-    apart()
-    drag(x_of(4), 0, x_of(8) - 1, 0)
+    T.mouse_apart()
+    T.drag(x_of(4), 0, x_of(8) - 1, 0)
     local t = api.transport_get()
     eq(t.loop_enabled and t.loop_start .. "-" .. t.loop_end, "4-8", "a loop over the cells dragged across")
     shot()
-    apart()
-    click(x_of(2), 0)
-    click(x_of(2), 0)
+    T.mouse_apart()
+    T.click(x_of(2), 0)
+    T.click(x_of(2), 0)
     eq(api.transport_get().loop_enabled, false, "a double click turns it off")
   end
 )
@@ -337,10 +320,10 @@ test("the loop's edges drag on the ruler", function()
   two_parts()
   paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 4, 8, true
   shot()
-  drag(x_of(8) - 1, 0, x_of(12) - 1, 0)
+  T.drag(x_of(8) - 1, 0, x_of(12) - 1, 0)
   eq(api.transport_get().loop_end, 12, "the end follows")
   shot()
-  drag(x_of(4) - 1, 0, x_of(2) - 1, 0)
+  T.drag(x_of(4) - 1, 0, x_of(2) - 1, 0)
   eq(api.transport_get().loop_start, 2, "and the start")
 end)
 
@@ -377,28 +360,19 @@ local function in_cue(time)
   return nest
 end
 
---- Signature changes as text: "0:4/4 8:2/4".
-local function meter_text(changes)
-  local out = {}
-  for i, s in ipairs(changes or {}) do
-    out[i] = string.format("%g:%d/%d", s.beat, s.num, s.den)
-  end
-  return table.concat(out, " ")
-end
-
 test("a tempo flag on the ruler drags to another beat, a right click on it offers to remove it", function()
   two_parts()
   api.tempo_set(8, 90)
   shot()
   local x = find("▾")
-  drag(x, 0, x + 8, 0)
+  T.drag(x, 0, x + 8, 0)
   local tempos = api.tempo_points().tempos
   eq(tempos[2] and tempos[2].beat, 10, "the change moves two beats on, onto the grid")
   shot()
   x = find("▾")
-  click(x, 0, "right")
+  T.click(x, 0, "right")
   local rx, ry = find("Remove tempo change")
-  click(rx, ry)
+  T.click(rx, ry)
   eq(#api.tempo_points().tempos, 1, "and is removed")
 end)
 
@@ -407,21 +381,21 @@ test("the tempo lane: a click adds a change, a drag on one moves it, a right cli
   paw.tempolane.show(true)
   shot()
   local y0 = arrange.geometry.layout.ruler_rows - 2
-  click(x_of(8), y0 + 1)
+  T.click(x_of(8), y0 + 1)
   local tempos = api.tempo_points().tempos
   eq(#tempos, 2, "a change at the beat clicked")
   eq(tempos[2].beat, 8, "at beat 8")
   shot()
   local x = x_of(8)
   local line = paw.tempolane.fraction(tempos[2].bpm) >= 0.5 and y0 or y0 + 1
-  apart()
-  drag(x, line, x + 8, line - 2)
+  T.mouse_apart()
+  T.drag(x, line, x + 8, line - 2)
   tempos = api.tempo_points().tempos
   eq(tempos[2].beat, 10, "dragged two beats on")
   shot()
   line = paw.tempolane.fraction(tempos[2].bpm) >= 0.5 and y0 or y0 + 1
-  apart()
-  click(x_of(10), line, "right")
+  T.mouse_apart()
+  T.click(x_of(10), line, "right")
   eq(#api.tempo_points().tempos, 1, "and removed with the right button")
   paw.tempolane.show(false)
 end)
@@ -431,7 +405,7 @@ test(
   function()
     local nest = in_cue("own")
     -- The lower row of the lane is the slower half: below 120.
-    click(x_of(8), arrange.geometry.layout.ruler_rows - 1)
+    T.click(x_of(8), arrange.geometry.layout.ruler_rows - 1)
     local own = api.nest_get(nest).tempo.points
     eq(#own .. " " .. own[2].beat, "2 8", "a change at its beat 8")
     eq(own[2].bpm < 120, true, "slower, as the row clicked")
@@ -444,16 +418,16 @@ test(
 
 test("the tempo lane inside a subproject that follows the song: a click makes a change at the song's beat", function()
   in_cue("follow")
-  click(x_of(8), arrange.geometry.layout.ruler_rows - 1)
+  T.click(x_of(8), arrange.geometry.layout.ruler_rows - 1)
   local song = api.tempo_points().tempos
   eq(#song .. " " .. song[2].beat, "2 24", "its beat 8 is the song's beat 24")
   api.undo_checkpoint()
-  apart()
+  T.mouse_apart()
   shot()
   -- The change shows at its beat 8 in the window: a drag moves it from there.
   local line = paw.tempolane.fraction(song[2].bpm) >= 0.5 and arrange.geometry.layout.ruler_rows - 2
     or arrange.geometry.layout.ruler_rows - 1
-  drag(x_of(8), line, x_of(10), line)
+  T.drag(x_of(8), line, x_of(10), line)
   eq(api.tempo_points().tempos[2].beat, 26, "dragged two beats on, in the song's beats")
   api.undo_checkpoint()
   paw.keymap.feed("u")
@@ -475,7 +449,7 @@ test("inside a subproject, the flags on the ruler move and remove the changes of
     local function tempos() return tempo_text(case.own and api.nest_get(nest).tempo.points or api.tempo_points().tempos) end
     local function meter()
       local n = api.nest_get(nest)
-      return meter_text(case.own and n.meter.changes or api.tempo_points().signatures)
+      return T.meter_text(case.own and n.meter.changes or api.tempo_points().signatures)
     end
     local function at(pattern, beat) return string.format(pattern, beat + case.offset) end
     paw.tempolane.add(4, 90)
@@ -486,24 +460,24 @@ test("inside a subproject, the flags on the ruler move and remove the changes of
     -- change, to a bar line of 2/4.
     shot()
     local x, y = find("▾")
-    drag(x, y, x + 8, y)
+    T.drag(x, y, x + 8, y)
     eq(tempos(), at(tempo, 6), case.time .. ": the tempo change dragged to its beat 6")
     api.undo_checkpoint()
-    apart()
+    T.mouse_apart()
     shot()
     x, y = find("‖")
-    drag(x, y, x + 16, y)
+    T.drag(x, y, x + 16, y)
     eq(meter(), at(signature, 12), case.time .. ": the signature change dragged to its beat 12")
     api.undo_checkpoint()
     paw.keymap.feed("u")
     eq(meter(), at(signature, 8), case.time .. ": u takes the drag back in one step")
     -- A right click on each offers to remove it.
     for _, flag in ipairs({ { "▾", "Remove tempo change" }, { "‖", "Remove signature change" } }) do
-      apart()
+      T.mouse_apart()
       shot()
       x, y = find(flag[1])
-      click(x, y, "right")
-      click(find(flag[2]))
+      T.click(x, y, "right")
+      T.click(find(flag[2]))
       api.undo_checkpoint()
     end
     eq(tempos() .. " | " .. meter(), "120@0 | 0:4/4", case.time .. ": both removed")
@@ -518,15 +492,15 @@ test("automation lanes shown as rows: a click adds a point, a right click on it 
   shot()
   local lane = api.lane_list(a.id)[1].id
   local y = row_y(a.id, "lane")
-  click(x_of(2), y)
+  T.click(x_of(2), y)
   eq(#api.lane_points(lane), 1, "a point")
   near(api.lane_points(lane)[1][1], 2, 1e-9, "at beat 2")
   shot()
-  apart()
-  click(x_of(2), y, "right")
+  T.mouse_apart()
+  T.click(x_of(2), y, "right")
   eq(#api.lane_points(lane), 0, "removed")
   shot()
-  drag(x_of(4), y, x_of(8), y + 1)
+  T.drag(x_of(4), y, x_of(8), y + 1)
   eq(#api.lane_points(lane) >= 2, true, "a stroke draws points")
 end)
 
@@ -535,13 +509,13 @@ test("a mark drags in its band under the ruler, and a click on it goes there", f
   local mk = paw.marks.add(8, { name = "Chorus" })
   shot()
   local x, y = find("Chorus")
-  drag(x, y, x + 8, y)
+  T.drag(x, y, x + 8, y)
   eq(paw.marks.get(mk.id).beat, 10, "two beats on")
   shot()
   x, y = find("Chorus")
-  apart()
+  T.mouse_apart()
   paw.cursor.set_beat(0)
-  click(x, y)
+  T.click(x, y)
   eq(paw.cursor.beat, 10, "a click goes to it")
 end)
 
@@ -566,12 +540,12 @@ test(
     eq(select(2, find("▏+Riff")), y2, "regionlevels=2: the third level shares the last row, marked +")
     paw.opt.regionlevels = 3
     shot()
-    apart()
+    T.mouse_apart()
     paw.cursor.set_beat(0)
-    click(x2 + 4, y2)
+    T.click(x2 + 4, y2)
     eq(paw.cursor.beat, 20, "a click on Verse A's row goes to it")
-    apart()
-    drag(x, y, x + 8, y)
+    T.mouse_apart()
+    T.drag(x, y, x + 8, y)
     eq(paw.regions.find("Riff").beat .. " " .. paw.regions.find("Chorus 2").beat, "22 18", "Chorus 2 took Riff along")
   end
 )
@@ -587,19 +561,19 @@ test("a warp marker of an audio clip drags along it", function()
   shot()
   local warps = api.clip_get(clip.id).warp
   eq(#warps, 1, "a warp marker")
-  drag(x_of(warps[1].beat), row_y(t.id) + 1, x_of(warps[1].beat) + 4, row_y(t.id) + 1)
+  T.drag(x_of(warps[1].beat), row_y(t.id) + 1, x_of(warps[1].beat) + 4, row_y(t.id) + 1)
   local _, off = paw.stretch.warp_near(api.clip_get(clip.id), 5)
   near(off, 0, 1e-6, "it plays a beat later")
 end)
 
 test("the wheel scrolls the parts, with Shift sideways, and with Ctrl zooms in time where the pointer is", function()
   local a = two_parts()
-  m("scroll_down", x_of(2), row_y(a.id), "", "S")
+  T.mouse("scroll_down", x_of(2), row_y(a.id), "", "S")
   eq(arrange.scroll, paw.time.bar(), "a bar sideways")
-  m("scroll_up", x_of(2), row_y(a.id), "", "S")
+  T.mouse("scroll_up", x_of(2), row_y(a.id), "", "S")
   eq(arrange.scroll, 0, "and back")
   local x = x_of(8)
-  m("scroll_up", x, row_y(a.id), "", "C")
+  T.mouse("scroll_up", x, row_y(a.id), "", "C")
   eq(paw.opt.zoom > 4, true, "Ctrl and the wheel zoom in")
   shot()
   near(arrange.scroll + (x - arrange.geometry.hw) / arrange.geometry.zoom, 8, 0.01, "keeping beat 8 under the pointer")
@@ -607,20 +581,20 @@ end)
 
 test("the pointer going over a clip says on the status line what it is and what a click does", function()
   local a = two_parts()
-  m("move", x_of(9), row_y(a.id), "")
-  local text = screen()
+  T.mouse("move", x_of(9), row_y(a.id), "")
+  local text = T.screen(W, H)
   eq(text:find("click chooses", 1, true) ~= nil, true, "the status line says what a click does")
-  m("move", 2, H - 1, "")
-  eq(screen():find("click chooses", 1, true), nil, "and nothing once the pointer has left")
+  T.mouse("move", 2, H - 1, "")
+  eq(T.screen(W, H):find("click chooses", 1, true), nil, "and nothing once the pointer has left")
 end)
 
 test("with paw.opt.mouse off the pointer reaches nothing, and the terminal is asked to keep it", function()
   local a = two_parts()
   paw.opt.mouse = false
-  click(x_of(9), row_y(a.id))
+  T.click(x_of(9), row_y(a.id))
   eq(#T.chosen_clips(), 0, "the click was not taken")
   paw.opt.mouse = true
-  click(x_of(9), row_y(a.id))
+  T.click(x_of(9), row_y(a.id))
   eq(#T.chosen_clips(), 1, "and is again with it on")
 end)
 
@@ -650,27 +624,19 @@ local function rolled(notes)
   return clip, at, rect
 end
 
-local function notes_of(clip)
-  local out = {}
-  for _, n in ipairs(clip:notes()) do
-    out[#out + 1] = string.format("%d@%g+%g", n.pitch, n.start, n.length)
-  end
-  return table.concat(out, " ")
-end
-
 test("a click on empty grid draws a note of the roll's length, and a drag draws it as long as the drag", function()
   local clip, at = rolled()
   local x, y = at(64, 1)
-  click(x, y)
-  eq(notes_of(clip), "64@1+0.25", "a click: a note of one step where it was clicked")
+  T.click(x, y)
+  eq(T.notes_text(clip), "64@1+0.25", "a click: a note of one step where it was clicked")
   eq(T.chosen_notes(clip.id)[1], 1, "which is chosen")
   x, y = at(67, 2)
-  m("down", x, y)
-  m("drag", x + 3, y)
+  T.mouse("down", x, y)
+  T.mouse("drag", x + 3, y)
   eq(shot()[y + 1]:find("G4", 1, true) ~= nil, true, "the note is drawn as it is dragged")
-  m("drag", x + 7, y)
-  m("up", x + 7, y)
-  eq(notes_of(clip), "64@1+0.25 67@2+1", "dragged across eight cells, a beat long")
+  T.mouse("drag", x + 7, y)
+  T.mouse("up", x + 7, y)
+  eq(T.notes_text(clip), "64@1+0.25 67@2+1", "dragged across eight cells, a beat long")
   paw.ui.views:get("pianoroll"):set_step(nil)
 end)
 
@@ -693,16 +659,16 @@ test("the right button: a box chooses notes, a click removes a note, on empty gr
   })
   local x0, y0 = at(63, 0)
   local x1, y1 = at(59, 3)
-  drag(x0, y0, x1, y1, "right")
+  T.drag(x0, y0, x1, y1, "right")
   eq(table.concat(T.chosen_notes(clip.id), ","), "1,2", "the two notes in the box")
   local x, y = at(70, 4.5)
-  click(x, y, "right")
-  eq(notes_of(clip), "60@0+1 62@2+1", "a right click removes the note")
+  T.click(x, y, "right")
+  eq(T.notes_text(clip), "60@0+1 62@2+1", "a right click removes the note")
   x, y = at(66, 6)
-  click(x, y, "right")
+  T.click(x, y, "right")
   local ex, ey = find("Choose every note")
   eq(ex ~= nil, true, "the grid's menu")
-  click(ex, ey)
+  T.click(ex, ey)
   eq(#T.chosen_notes(clip.id), 2, "whose first entry chooses every note")
 end)
 
@@ -712,13 +678,13 @@ test(
     local two = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 2, length = 1 } }
     local function choose_both(clip, at)
       local x, y = at(60, 0.5)
-      click(x, y)
+      T.click(x, y)
       eq(T.chosen_notes(clip.id)[1], 1, "a click chooses a note")
-      eq(notes_of(clip), "60@0+1 62@2+1", "and leaves it as it was")
+      eq(T.notes_text(clip), "60@0+1 62@2+1", "and leaves it as it was")
       local x2, y2 = at(62, 2.5)
-      click(x2, y2, "left", "C")
+      T.click(x2, y2, "left", "C")
       eq(#T.chosen_notes(clip.id), 2, "Ctrl adds the other")
-      apart()
+      T.mouse_apart()
       return x, y
     end
     local rows = {
@@ -728,7 +694,7 @@ test(
         want = "62@1+1 64@3+1",
         gesture = function(clip, at)
           local x, y = choose_both(clip, at)
-          drag(x, y, x + 8, y - 2)
+          T.drag(x, y, x + 8, y - 2)
         end,
       },
       {
@@ -737,7 +703,7 @@ test(
         want = "60@0+1 62@2+1 60@4+1 62@6+1",
         gesture = function(clip, at)
           local x, y = choose_both(clip, at)
-          drag(x, y, x + 32, y, "left", "C")
+          T.drag(x, y, x + 32, y, "left", "C")
         end,
       },
       {
@@ -746,7 +712,7 @@ test(
         want = "60@1+2",
         gesture = function(_, at)
           local x, y = at(60, 2)
-          drag(x - 1, y, x + 7, y)
+          T.drag(x - 1, y, x + 7, y)
         end,
       },
       {
@@ -755,7 +721,7 @@ test(
         want = "60@0.5+1.5",
         gesture = function(_, at)
           local x, y = at(60, 1)
-          drag(x, y, x - 4, y)
+          T.drag(x, y, x - 4, y)
         end,
       },
       {
@@ -769,24 +735,24 @@ test(
         gesture = function(_, at)
           local x0, y0 = at(62, 1)
           local x1 = at(62, 6)
-          drag(x0, y0, x1, y0, "left", "A")
+          T.drag(x0, y0, x1, y0, "left", "A")
         end,
       },
     }
     for _, row in ipairs(rows) do
       local clip, at = rolled(row.notes)
-      local before = notes_of(clip)
+      local before = T.notes_text(clip)
       row.gesture(clip, at)
       api.undo_checkpoint()
-      eq(notes_of(clip), row.want, row.what)
+      eq(T.notes_text(clip), row.want, row.what)
       paw.undo()
-      eq(notes_of(clip), before, row.what .. ": one undo step")
+      eq(T.notes_text(clip), before, row.what .. ": one undo step")
     end
     local clip, at = rolled(two)
     local x, y = at(60, 0.5)
-    click(x, y)
-    click(x, y)
-    eq(notes_of(clip), "62@2+1", "a double click on a note removes it")
+    T.click(x, y)
+    T.click(x, y)
+    eq(T.notes_text(clip), "62@2+1", "a double click on a note removes it")
   end
 )
 
@@ -798,8 +764,8 @@ test("the piano roll's keyboard sounds a key, and a right drag down it chooses t
   })
   local _, y60 = at(60, 0)
   local _, y64 = at(64, 0)
-  click(rect.x + 1, y60)
-  drag(rect.x + 1, y64, rect.x + 1, y60, "right")
+  T.click(rect.x + 1, y60)
+  T.drag(rect.x + 1, y64, rect.x + 1, y60, "right")
   eq(table.concat(T.chosen_notes(clip.id), ","), "1,2", "C4 to E4")
 end)
 
@@ -810,11 +776,11 @@ test("drawing across the velocity lane sets how hard the notes under the stroke 
   local top = rect.y + g.head + g.rows
   local x0 = at(60, 0)
   local x1 = at(62, 1)
-  drag(x0, top, x1, top)
+  T.drag(x0, top, x1, top)
   local notes = clip:notes()
   eq(notes[1].velocity > 100 and notes[2].velocity > 100, true, "both near the top")
   shot()
-  click(x1, top + g.vel - 1)
+  T.click(x1, top + g.vel - 1)
   eq(clip:notes()[2].velocity < 40 and clip:notes()[1].velocity > 100, true, "a click sets the one under it")
 end)
 
@@ -824,10 +790,10 @@ test(
     local clip, at, rect = rolled()
     local g = roll.geometry
     local top = rect.y + g.head + g.rows
-    click(rect.x + 1, top + g.vel - 1)
+    T.click(rect.x + 1, top + g.vel - 1)
     local mx, my = find("Modulation")
     eq(mx ~= nil, true, "a menu of what the lane shows")
-    click(mx, my)
+    T.click(mx, my)
     local lane = roll:lanes(clip).list[1]
     eq(lane.kind .. lane.number, "cc1", "it shows modulation")
     eq(cell(rect.x, top), "m", "and says so")
@@ -840,19 +806,19 @@ test(
     end
     local x0 = at(60, 0)
     local x1 = at(60, 1)
-    drag(x0, top, x1, top)
+    T.drag(x0, top, x1, top)
     eq(#clip:controls() >= 3, true, "drawn with the button held: a move a step the pointer crossed, " .. moves())
     eq(clip:controls()[1].value > 0.8, true, "near the top")
     shot()
-    apart()
+    T.mouse_apart()
     -- The head of the move at beat 0 is the top of its bar.
     local level = clip:controls()[1].value * g.vel * 8
     local head = top + g.vel - 1 - math.floor((level - 1) / 8)
-    drag(x0, head, x0 + 8, head)
+    T.drag(x0, head, x0 + 8, head)
     eq(clip:controls()[#clip:controls()].start >= 1, true, "a move's head dragged moves it on: " .. moves())
-    apart()
+    T.mouse_apart()
     shot()
-    drag(at(60, 4), top + g.vel - 1, at(60, 6), top, "right")
+    T.drag(at(60, 4), top + g.vel - 1, at(60, 6), top, "right")
     local last = clip:controls()[#clip:controls()]
     eq(last.start >= 5.5 and last.value > 0.6, true, "the right button draws a line up: " .. moves())
   end
@@ -867,7 +833,7 @@ test("a click on the piano roll's ruler moves the playhead into the clip", funct
   paw.transport.stop()
   T.next_block(2)
   local x, y = at(60, 2)
-  click(x, y - (roll.top - 60) - 1)
+  T.click(x, y - (roll.top - 60) - 1)
   T.next_block(2)
   eq(api.transport_get().position, 6, "beat 2 of a clip at 4")
 end)
@@ -875,24 +841,13 @@ end)
 test("the wheel in the piano roll scrolls the pitches, and Ctrl zooms in time", function()
   local _, at = rolled()
   local x, y = at(60, 1)
-  m("scroll_up", x, y, "", "")
+  T.mouse("scroll_up", x, y, "", "")
   eq(roll.top, 74, "two rows up")
-  m("scroll_down", x, y, "", "C")
+  T.mouse("scroll_down", x, y, "", "C")
   eq(roll:note_zoom() < 8, true, "zoomed out")
 end)
 
 -- The mixer and the device panel -------------------------------------------------------------------
-
-local function mixer_node()
-  local function find(node)
-    if node.view == "mixer" then return node end
-    for _, child in ipairs(node) do
-      local found = find(child)
-      if found then return found end
-    end
-  end
-  return find(paw.ui.layout)
-end
 
 local function mixed()
   start()
@@ -904,7 +859,7 @@ local function mixed()
   paw.ui.show("mixer")
   -- Tall enough for the strips to show their devices and sends, until
   -- the test ends.
-  local node = mixer_node()
+  local node = T.mixer_window()
   local size = node.size
   T.after(function()
     node.size = size
@@ -930,20 +885,20 @@ test(
     local a, _, s, at = mixed()
     local fx = s.x + math.floor(s.w / 2) + 1
     local x, y = at(fx, s.fader + s.rows - 2)
-    drag(x, y, x, y - 3)
+    T.drag(x, y, x, y - 3)
     eq(a:get().volume > 0, true, "dragged up, louder")
-    apart()
-    click(x, y)
-    click(x, y)
+    T.mouse_apart()
+    T.click(x, y)
+    T.click(x, y)
     near(a:get().volume, 0, 1e-9, "a double click: 0 dB")
     local px, py = at(s.x + 1, s.pan)
-    click(px, py)
+    T.click(px, py)
     near(a:get().pan, -1, 1e-9, "the pan's left end")
-    apart()
-    drag(px, py, px + s.pan_w - 1, py)
+    T.mouse_apart()
+    T.drag(px, py, px + s.pan_w - 1, py)
     near(a:get().pan, 1, 1e-9, "dragged to its right end")
     local mx, my = at(s.x + 1, s.chips)
-    click(mx, my)
+    T.click(mx, my)
     eq(a:get().mute, true, "M mutes")
   end
 )
@@ -951,18 +906,18 @@ test(
 test("a send in a mixer strip drags sideways, and a click on a device picks it in the device panel", function()
   local a, _, s, at = mixed()
   local x, y = at(s.x + 2, s.sends)
-  drag(x, y, x + 3, y)
+  T.drag(x, y, x + 3, y)
   near(a:get().sends[1].level, -3, 1e-9, "three cells, three decibels")
   x, y = at(s.x + 2, s.devices)
-  click(x, y)
+  T.click(x, y)
   eq(paw.ui.focused, "inspector", "the device panel has the keyboard")
 end)
 
 test("a right click on a mixer strip opens the part's menu", function()
   local _, _, s, at = mixed()
   local x, y = at(s.x + 2, 0)
-  click(x, y, "right")
-  eq(screen():find("Bounce to audio", 1, true) ~= nil, true, "the part's menu")
+  T.click(x, y, "right")
+  eq(T.screen(W, H):find("Bounce to audio", 1, true) ~= nil, true, "the part's menu")
   paw.keymap.feed("<Esc>")
 end)
 
@@ -982,11 +937,11 @@ test(
     local panel = paw.ui.views:get("inspector")
     -- The " on " chip at the right of the device's line.
     local x, y = rect.x + rect.w - 4, rect.y + 1
-    click(x, y)
+    T.click(x, y)
     eq(api.device_get(d.id).bypass, true, "the device is bypassed")
-    apart()
+    T.mouse_apart()
     shot()
-    click(rect.x + rect.w - 5, y)
+    T.click(rect.x + rect.w - 5, y)
     eq(api.device_get(d.id).bypass, false, "and back on")
     local row
     for i, entry in ipairs(panel:rows()) do
@@ -996,11 +951,11 @@ test(
     local ly = rect.y + row - panel.scroll
     local lay = panel.layout(rect.w)
     local bar_at, bar = lay.bar_at, lay.bar
-    click(rect.x + bar_at + bar - 1, ly)
+    T.click(rect.x + bar_at + bar - 1, ly)
     near(paw.params.fraction(p, api.device_get(d.id).params[p.key]), 1 - 0.5 / bar, 0.02, "the last cell of the slider")
-    apart()
-    click(rect.x + bar_at, ly)
-    click(rect.x + bar_at, ly)
+    T.mouse_apart()
+    T.click(rect.x + bar_at, ly)
+    T.click(rect.x + bar_at, ly)
     near(api.device_get(d.id).params[p.key], p.default, 1e-6, "a double click: back to the default")
   end
 )
@@ -1027,12 +982,12 @@ test(
       return rect.x + g.keys + math.floor(beat * g.zoom + 0.5), rect.y + g.head + (roll.top - pitch)
     end
     local x, y = at(62, 5.5)
-    click(x, y)
+    T.click(x, y)
     eq(T.chosen_notes(second.id)[1], 1, "the second clip's note is chosen")
-    apart()
-    drag(x, y, x + 8, y)
-    eq(notes_of(second), "62@2+1", "and moved a beat on in its own clip")
-    eq(notes_of(first), "60@0+1", "the active clip's notes as they were")
+    T.mouse_apart()
+    T.drag(x, y, x + 8, y)
+    eq(T.notes_text(second), "62@2+1", "and moved a beat on in its own clip")
+    eq(T.notes_text(first), "60@0+1", "the active clip's notes as they were")
   end
 )
 
@@ -1052,9 +1007,9 @@ test("the command line's list: a click puts a candidate in the line, a second cl
       end
     end
   end
-  click(x, y)
+  T.click(x, y)
   eq(require("paw.views.cmdline").state().before, "tempo.lane", "the candidate is in the line")
-  click(x, y)
+  T.click(x, y)
   eq(require("paw.views.cmdline").state(), nil, "and run")
   eq(paw.tempolane.shown(), true, "it ran")
   paw.tempolane.show(false)
@@ -1069,7 +1024,7 @@ test("a picker's row is chosen with two clicks", function()
     on_choose = function(item) chosen = item.text end,
   })
   local x, y = find("banana")
-  click(x, y)
-  click(x, y)
+  T.click(x, y)
+  T.click(x, y)
   eq(chosen, "banana", "two clicks choose it")
 end)

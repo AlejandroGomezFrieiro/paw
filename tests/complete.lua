@@ -35,8 +35,6 @@ local function test(name, fn)
   end)
 end
 
-local function n(pitch, start, length) return { pitch = pitch, start = start, length = length or 1 } end
-
 --- A source that answers at once with `items` (a list, or a function of the context).
 local function fixed(name, items, priority)
   return {
@@ -73,7 +71,8 @@ local function start()
   end
   log = {}
   local t = paw.add_part({ name = "Lead" })
-  local clip = t:add_clip({ start = 0, length = 4, notes = { n(60, 0), n(62, 1), n(64, 2), n(65, 3) } })
+  local clip =
+    t:add_clip({ start = 0, length = 4, notes = { T.note(60, 0), T.note(62, 1), T.note(64, 2), T.note(65, 3) } })
   roll:edit(clip)
   roll:set(65, 4)
   paw.flush()
@@ -107,8 +106,6 @@ local function with(sources, opts, fn)
   if not ok then error(err, 0) end
 end
 
-local function screen() return table.concat(api.ui_snapshot(120, 40), "\n") end
-
 local function shown_notes()
   local cur = complete.current()
   if not cur then return "" end
@@ -119,8 +116,10 @@ local function shown_notes()
   return table.concat(out, " ")
 end
 
-local next_bar =
-  { { label = "rise", notes = { n(67, 4), n(69, 5) } }, { label = "fall", notes = { n(64, 4), n(62, 5) } } }
+local next_bar = {
+  { label = "rise", notes = { T.note(67, 4), T.note(69, 5) } },
+  { label = "fall", notes = { T.note(64, 4), T.note(62, 5) } },
+}
 
 test("without a source nothing is suggested and the piano roll's keys are as they were", function()
   start()
@@ -138,7 +137,7 @@ test("a suggestion shows as ghost notes with its badge and changes nothing in th
     paw.keymap.feed("<C-Space>")
     eq(shown_notes(), "67@4 69@5", "the first alternative shows")
     eq(log[1], "fixed asked manual", "the source was asked by the key")
-    local text = screen()
+    local text = T.screen()
     eq(text:find("1/2 fixed: rise", 1, true) ~= nil, true, "the badge says which of how many, from where")
     eq(text:find("G4", 1, true) ~= nil, true, "the ghost notes are drawn with their names")
     local line = paw.ui.keybar.entries()
@@ -169,32 +168,36 @@ test("the terminal's piano roll draws ghost notes dashed on their rows, under a 
     paw.keymap.feed("<Esc>")
     eq(line_of(api.ui_snapshot(120, 40), "┄"), nil, "Esc takes it all away")
   end)
-  with({ fixed("high", { { label = "high", notes = { n(120, 4) } } }) }, {}, function()
+  with({ fixed("high", { { label = "high", notes = { T.note(120, 4) } } }) }, {}, function()
     complete.request()
-    eq(screen():find("1/1 high", 1, true) ~= nil, true, "a badge for notes above the screen stays on it")
+    eq(T.screen():find("1/1 high", 1, true) ~= nil, true, "a badge for notes above the screen stays on it")
   end)
 end)
 
 test("tab accepts the whole suggestion as one undo step", function()
   local _, clip = start()
-  with({ fixed("fixed", { { label = "on", notes = { n(67, 4), n(69, 5, 2), n(71, 7) } } }) }, {}, function()
-    local before = T.melody(clip)
-    paw.keymap.feed("<C-Space>")
-    T.keys("<Tab>")
-    eq(T.melody(clip), before .. " 67@4+1 69@5+2 71@7+1", "every note is written")
-    eq(clip.length, 8, "the clip grew to hold them, by whole bars")
-    eq(complete.current(), nil, "and the suggestion is gone")
-    eq(roll:beat(), 8, "the cursor is where they end")
-    paw.undo()
-    eq(T.melody(clip), before, "one undo takes all of it away")
-    eq(clip.length, 4, "the clip's length too")
-  end)
+  with(
+    { fixed("fixed", { { label = "on", notes = { T.note(67, 4), T.note(69, 5, 2), T.note(71, 7) } } }) },
+    {},
+    function()
+      local before = T.melody(clip)
+      paw.keymap.feed("<C-Space>")
+      T.keys("<Tab>")
+      eq(T.melody(clip), before .. " 67@4+1 69@5+2 71@7+1", "every note is written")
+      eq(clip.length, 8, "the clip grew to hold them, by whole bars")
+      eq(complete.current(), nil, "and the suggestion is gone")
+      eq(roll:beat(), 8, "the cursor is where they end")
+      paw.undo()
+      eq(T.melody(clip), before, "one undo takes all of it away")
+      eq(clip.length, 4, "the clip's length too")
+    end
+  )
 end)
 
 test("ctrl-l accepts exactly the next onset, a chord or a note, and the rest stays", function()
   local _, clip = start()
-  local item = { label = "on", notes = { n(62, 5), n(60, 4), n(64, 4), n(67, 4), n(65, 5.5) } }
-  with({ fixed("fixed", { item, { label = "other", notes = { n(48, 4) } } }) }, {}, function()
+  local item = { label = "on", notes = { T.note(62, 5), T.note(60, 4), T.note(64, 4), T.note(67, 4), T.note(65, 5.5) } }
+  with({ fixed("fixed", { item, { label = "other", notes = { T.note(48, 4) } } }) }, {}, function()
     local before = T.melody(clip)
     paw.keymap.feed("<C-Space>")
     T.keys("<C-l>")
@@ -213,7 +216,7 @@ end)
 
 test(":complete.accept next takes only the next onset, as ctrl-l does", function()
   local _, clip = start()
-  with({ fixed("fixed", { { label = "on", notes = { n(60, 4), n(62, 5) } } }) }, {}, function()
+  with({ fixed("fixed", { { label = "on", notes = { T.note(60, 4), T.note(62, 5) } } }) }, {}, function()
     local before = T.melody(clip)
     paw.keymap.feed("<C-Space>")
     T.keys(":complete.accept next<CR>")
@@ -224,7 +227,7 @@ end)
 
 test("alternatives are stepped through with ctrl-n and ctrl-p and picked with alt and a digit", function()
   start()
-  local three = { next_bar[1], next_bar[2], { label = "stay", notes = { n(65, 4) } } }
+  local three = { next_bar[1], next_bar[2], { label = "stay", notes = { T.note(65, 4) } } }
   with({ fixed("fixed", three) }, {}, function()
     complete.request()
     paw.keymap.feed("<C-n>")
@@ -314,7 +317,7 @@ end)
 
 test("a newer request cancels the older one and its late answer is dropped", function()
   start()
-  local function labelled(ctx) return { { label = "for " .. ctx.id, notes = { n(67, 4) } } } end
+  local function labelled(ctx) return { { label = "for " .. ctx.id, notes = { T.note(67, 4) } } } end
   with({ slow("late", 150, labelled) }, { complete_deadline_ms = 1000 }, function()
     local first = complete.request()
     local second = complete.request()
@@ -330,13 +333,13 @@ test("an edit of the clip dismisses the suggestion and cancels the request", fun
   local _, clip = start()
   with({ fixed("fixed", next_bar) }, {}, function()
     complete.request()
-    clip:add_note(n(72, 0))
+    clip:add_note(T.note(72, 0))
     paw.flush()
     eq(complete.current(), nil, "an edit dismisses what shows")
   end)
   with({ slow("late", 200, next_bar) }, {}, function()
     local id = complete.request()
-    clip:add_note(n(74, 0))
+    clip:add_note(T.note(74, 0))
     paw.flush()
     eq(log[#log], "late cancelled " .. id, "and cancels what is owed")
     T.advance(400)
@@ -350,8 +353,8 @@ test("a source that fails or answers nonsense never breaks the piano roll", func
   local twice = {
     name = "twice",
     complete = function(_, done)
-      done({ { label = "once", notes = { n(60, 4) } } })
-      done({ { label = "again", notes = { n(61, 4) } } })
+      done({ { label = "once", notes = { T.note(60, 4) } } })
+      done({ { label = "again", notes = { T.note(61, 4) } } })
     end,
   }
   local nonsense = fixed("nonsense", {
@@ -379,7 +382,7 @@ test("a source that fails or answers nonsense never breaks the piano roll", func
       end
     end
     roll.layer("broken", 45, function() error("layer boom") end, function() error("marks boom") end)
-    local ok, text = pcall(screen)
+    local ok, text = pcall(T.screen)
     roll.layer("broken", 45, nil)
     eq(ok, true, "drawing goes on past a failing layer")
     eq(text:find("1/4", 1, true) ~= nil, true, "with the suggestion drawn")
@@ -400,7 +403,7 @@ test("suggestions come by themselves after an idle pause, never while playing or
     eq(complete.current(), nil, "not while automatic suggestions are off")
     paw.opt.complete_auto = true
     paw.transport.play()
-    clip:add_note(n(72, 0))
+    clip:add_note(T.note(72, 0))
     T.advance(200)
     eq(complete.current(), nil, "not while playing")
     eq(#log, 0, "the sources are not even asked")
@@ -434,13 +437,13 @@ end)
 
 test("complete.show draws ghost notes for any module, with or without the keys", function()
   local _, clip = start()
-  complete.show({ { label = "preview", notes = { n(70, 4) } } }, { keys = false })
+  complete.show({ { label = "preview", notes = { T.note(70, 4) } } }, { keys = false })
   eq(shown_notes(), "70@4", "shown without a source")
   eq(roll:subscope(), nil, "a preview takes no keys")
-  eq(screen():find("preview", 1, true) ~= nil, true, "it is drawn")
+  eq(T.screen():find("preview", 1, true) ~= nil, true, "it is drawn")
   complete.show({})
   eq(complete.current(), nil, "an empty list hides it")
-  complete.show({ { label = "fix", notes = { n(70, 4) }, remove = { 4 }, velocities = { [1] = 40 } } })
+  complete.show({ { label = "fix", notes = { T.note(70, 4) }, remove = { 4 }, velocities = { [1] = 40 } } })
   T.keys("<Tab>")
   eq(T.melody(clip), "60@0+1 62@1+1 64@2+1 70@4+1", "accepting writes it, replacing what it names")
   eq(clip:notes()[1].velocity, 40, "with its velocities")
@@ -515,7 +518,7 @@ test("each seat has a suggestion of its own, and an edit from either makes both 
       complete.request()
       complete.select(2, true)
       as(9, function() eq(complete.current().index, 1, "nor shares which alternative shows") end)
-      clip:add_note(n(72, 0))
+      clip:add_note(T.note(72, 0))
       paw.flush()
       as(9, function() eq(complete.current(), nil, "an edit from another seat makes it stale") end)
     end)
@@ -537,10 +540,13 @@ T.test(
     local ok, err = xpcall(function()
       T.fresh()
       paw.keymap.feed("<Esc><Esc>")
-      local upper = paw
-        .add_part({ name = "Upper" })
-        :add_clip({ start = 0, length = 4, notes = { n(72, 0), n(74, 1), n(76, 2), n(77, 3) } })
-      paw.add_part({ name = "Lower" }):add_clip({ start = 0, length = 4, notes = { n(60, 0, 2), n(67, 2, 2) } })
+      local upper =
+        paw
+          .add_part({ name = "Upper" })
+          :add_clip({ start = 0, length = 4, notes = { T.note(72, 0), T.note(74, 1), T.note(76, 2), T.note(77, 3) } })
+      paw
+        .add_part({ name = "Lower" })
+        :add_clip({ start = 0, length = 4, notes = { T.note(60, 0, 2), T.note(67, 2, 2) } })
       roll:edit(upper)
       roll:set(77, 4)
       midilsp.start(true)

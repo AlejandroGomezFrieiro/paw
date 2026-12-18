@@ -21,16 +21,6 @@ local function order()
   return table.concat(out, " ")
 end
 
-local function kinds_of(part)
-  local out = {}
-  for i, d in ipairs(part:devices()) do
-    out[i] = d.kind
-  end
-  return table.concat(out, " ")
-end
-
-local function message() return paw.ui.message.text end
-
 test("templates: a rack is the devices of a part as a chain, added after the devices of another", function()
   fresh()
   user_folder()
@@ -47,14 +37,14 @@ test("templates: a rack is the devices of a part as a chain, added after the dev
   paw.cursor.set_part(b)
   paw.api.undo_checkpoint()
   T.keys(":template.insert kind=rack Vocal rack<CR>")
-  eq(kinds_of(b), "limiter gain delay", "the rack goes after what the part has")
+  eq(T.device_kinds(b), "limiter gain delay", "the rack goes after what the part has")
   eq(b:devices()[2].params.gain, -3, "with its settings")
-  eq(message(), "rack “Vocal rack” added to “Other”: 2 devices", "the message")
+  eq(T.message(), "rack “Vocal rack” added to “Other”: 2 devices", "the message")
   T.keys("u")
-  eq(kinds_of(b), "limiter", "one u takes it back")
+  eq(T.device_kinds(b), "limiter", "one u takes it back")
   paw.cursor.set_part(paw.add_part({ name = "Empty" }))
   T.keys(":template.save kind=rack Nothing<CR>")
-  eq(message(), "the part has no devices to save", "a rack of nothing")
+  eq(T.message(), "the part has no devices to save", "a rack of nothing")
 end)
 
 test("templates: the message of a rack with a split counts its devices, not its lines", function()
@@ -69,7 +59,7 @@ test("templates: the message of a rack with a split counts its devices, not its 
   paw.cursor.set_part(b)
   paw.ui.focus("arrange")
   T.keys(":template.insert kind=rack Layered<CR>")
-  eq(message(), "rack “Layered” added to “Other”: 2 devices", "the message")
+  eq(T.message(), "rack “Layered” added to “Other”: 2 devices", "the message")
 end)
 
 test("templates: paw's racks are in the bundled layer, and each one can be added", function()
@@ -87,7 +77,7 @@ test("templates: paw's racks are in the bundled layer, and each one can be added
   local part = paw.add_part({ name = "Vox" })
   paw.cursor.set_part(part)
   paw.templates.insert(paw.templates.find("rack", "vocal"))
-  eq(kinds_of(part), "eq compressor limiter", "the devices of the rack")
+  eq(T.device_kinds(part), "eq compressor limiter", "the devices of the rack")
 end)
 
 test("templates: a part comes back with its devices and settings, in another project", function()
@@ -112,7 +102,11 @@ test("templates: a part comes back with its devices and settings, in another pro
   local new = paw.part(made.part)
   eq(new.name .. " " .. new.volume .. " " .. new.pan, "Lead -7 0.25", "the part is made again with its settings")
   eq(order(), "First Lead", "below the cursor part")
-  eq(kinds_of(new) .. " " .. new:devices()[1].params.cutoff, "synth delay 900", "with its devices as they were set")
+  eq(
+    T.device_kinds(new) .. " " .. new:devices()[1].params.cutoff,
+    "synth delay 900",
+    "with its devices as they were set"
+  )
   near(new:devices()[2].params.mix, 0.4, 1e-6, "each of them")
   eq(#new:clips() .. " " .. #new:lanes(), "0 1", "its automation, and not its clips")
   eq(tostring(new.output) .. " " .. #new.sends, "nil 0", "nor where it played into")
@@ -148,17 +142,17 @@ test("templates: \\Ts saves the part, \\Ti makes a copy below the cursor part fr
   paw.ui.focus("arrange")
   T.keys("\\Ts")
   T.keys("Soft keys<CR>")
-  eq(message():find("part template “Soft keys” saved", 1, true) ~= nil, true, "saved: " .. message())
+  eq(T.message():find("part template “Soft keys” saved", 1, true) ~= nil, true, "saved: " .. T.message())
   paw.add_part({ name = "Other" })
   paw.cursor.set_part(paw.parts()[2])
   T.keys("\\Ti")
   T.keys("soft<CR>")
   eq(order(), "Keys Other Keys", "the copy goes below the cursor part")
   eq(paw.cursor.part_id(), paw.parts()[3].id, "and the cursor goes to it")
-  eq(kinds_of(paw.parts()[3]), "synth", "with its devices")
+  eq(T.device_kinds(paw.parts()[3]), "synth", "with its devices")
   T.keys("u")
   eq(order(), "Keys Other", "one u takes it back")
-  eq(message(), "undid :template.insert Soft keys", "and names it")
+  eq(T.message(), "undid :template.insert Soft keys", "and names it")
 end)
 
 test("templates: a group comes back with every part in it", function()
@@ -182,9 +176,9 @@ test("templates: a group comes back with every part in it", function()
   T.keys(":template.insert String section<CR>")
   eq(order(), "Piano Strings >Firsts >>Violins >Violas >Cellos", "the whole group, under the cursor part")
   local made = paw.part("Strings")
-  eq(kinds_of(made), "limiter", "the group's own devices with it")
+  eq(T.device_kinds(made), "limiter", "the group's own devices with it")
   eq(paw.part("Violas").output, made.id, "and its parts play into it")
-  eq(message(), "group “Strings” made from a template", "the message")
+  eq(T.message(), "group “Strings” made from a template", "the message")
 end)
 
 test("templates: saving over a template asks first, an empty name saves nothing, a changed name is told", function()
@@ -196,19 +190,19 @@ test("templates: saving over a template asks first, an empty name saves nothing,
   T.keys(":template.save Keep me<CR>")
   part.volume = -9
   T.keys(":template.save Keep me<CR>n<CR>")
-  eq(message(), "nothing saved: the template “Keep me” stays as it was", "n keeps the old one")
+  eq(T.message(), "nothing saved: the template “Keep me” stays as it was", "n keeps the old one")
   T.keys(":template.save Keep me<CR>y<CR>")
   fresh()
   paw.templates.insert(paw.templates.find("part", "Keep me"))
   eq(paw.parts()[1].volume, -9, "y replaces it")
   paw.cursor.set_part(paw.parts()[1])
   T.keys(":template.save<CR><C-u><CR>")
-  eq(message(), "no name given: nothing saved", "an empty name")
+  eq(T.message(), "no name given: nothing saved", "an empty name")
   T.keys(":template.save Bass/Sub<CR>")
   eq(
-    message():find("“Bass_Sub” saved", 1, true) ~= nil and message():find("cannot hold", 1, true) ~= nil,
+    T.message():find("“Bass_Sub” saved", 1, true) ~= nil and T.message():find("cannot hold", 1, true) ~= nil,
     true,
-    message()
+    T.message()
   )
 end)
 
@@ -220,7 +214,7 @@ test("templates: the path of a template is said from ~ under the home folder", f
   paw.cursor.set_part(paw.add_part({ name = "Pad" }))
   paw.ui.focus("arrange")
   T.keys(":template.save Home path<CR>")
-  eq(message(), "part template “Home path” saved (~/templates/part/Home path.json)", "the message")
+  eq(T.message(), "part template “Home path” saved (~/templates/part/Home path.json)", "the message")
 end)
 
 test(
@@ -235,7 +229,7 @@ test(
     local list = paw.templates.list("part")
     eq(list[1].layer .. " " .. list[2].layer, "project user", "the project's comes first")
     T.keys(":template<CR>")
-    local text = message()
+    local text = T.message()
     eq(text:find("part     Bass                     project", 1, true) ~= nil, true, text)
     eq(text:find("export   stems                    paw", 1, true) ~= nil, true, "paw's export presets: " .. text)
     eq(text:find("rack     vocal                    paw", 1, true) ~= nil, true, "and racks")
@@ -244,7 +238,7 @@ test(
     T.keys(":template.delete Bass<CR>")
     eq(#paw.templates.list("part"), 0, "the user's is deleted")
     T.keys(":template.delete kind=export stems<CR>")
-    eq(message(), "the template stems is paw's: paw does not delete it", "paw's stay")
+    eq(T.message(), "the template stems is paw's: paw does not delete it", "paw's stay")
   end
 )
 
@@ -305,7 +299,7 @@ test("templates: a template of an absent kind is listed with its extension, not 
   local e = paw.templates.find("drums.kit", "Rock")
   eq(e.state .. " " .. e.by, "absent drums", "listed with the extension that defines it")
   T.keys(":template<CR>")
-  eq(message():find("Rock                     user  (needs the extension drums)", 1, true) ~= nil, true, message())
+  eq(T.message():find("Rock                     user  (needs the extension drums)", 1, true) ~= nil, true, T.message())
   T.fails(function() paw.templates.insert(e) end, "`:ext.load drums` makes it usable", "not made")
   T.fails(function() paw.templates.delete(e) end, "not loaded", "not deleted")
   T.fails(function() paw.templates.keep(e, "project") end, "not loaded", "not copied")
@@ -349,7 +343,7 @@ test("templates: a song made from a template opens and plays without the templat
   os.execute("rm -rf '" .. dir .. "'")
   fresh()
   paw.cmd("e", { song })
-  eq(order() .. " " .. kinds_of(paw.parts()[1]), "Lead synth", "the part and its devices are in the song")
+  eq(order() .. " " .. T.device_kinds(paw.parts()[1]), "Lead synth", "the part and its devices are in the song")
 end)
 
 test(
@@ -366,7 +360,7 @@ test(
 
     fresh()
     local made = paw.part(paw.templates.insert(paw.templates.find("part", "Amped"), {}).part)
-    eq(kinds_of(made), "synth gain", "the devices come back, the one in the rack too, in their order")
+    eq(T.device_kinds(made), "synth gain", "the devices come back, the one in the rack too, in their order")
     eq(#paw.chain.racks(), 0, "the song has no rack")
     local rack = paw.chain.get(paw.chain.of({ part = made.id })).root.branches[1].nodes[2].split
     eq(rack.name .. " " .. tostring(rack.linked), "Glue nil", "the rack keeps its place and name, and links nothing")

@@ -3,8 +3,6 @@ local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
 local api = paw.api
 
-local function said() return paw.ui.messages()[#paw.ui.messages()].text end
-
 --- The part of `T.three_clips`, and a second part U below it with the
 --- clips d, e and f at the same beats. The cursor is on part T at beat 0.
 local function two_parts()
@@ -36,12 +34,12 @@ test("@a in visual mode plays the macro at each member, and a run that fails sto
   paw.keymap.registers.a = { kind = "keys", keys = "gX" }
   T.after(function() paw.keymap.registers.a = nil end)
   keys("vmwwm@a")
-  eq(said(), "played @a at 2 clips", "")
+  eq(T.last_message(), "played @a at 2 clips", "")
   eq(T.layout(t), "a@0+4m b@4+4 c@8+4m", "at each member")
   keys("u")
   eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "one u takes all the runs back")
   keys("0vmwmwm@a")
-  eq(said(), "played @a at 1 of 3 clips: stopped at b: no notes", "from the last member to the first")
+  eq(T.last_message(), "played @a at 1 of 3 clips: stopped at b: no notes", "from the last member to the first")
   eq(T.layout(t), "a@0+4 b@4+4 c@8+4m", "the member that ran stays changed")
   keys("u")
   eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "")
@@ -51,7 +49,7 @@ test(":'<,'>normal types the keys at each member of a set", function()
   local t = two_parts()
   map_mute_key()
   keys("vmwwm:normal gX<CR>")
-  eq(said(), "typed `gX` at 2 clips", "")
+  eq(T.last_message(), "typed `gX` at 2 clips", "")
   eq(T.layout(t), "a@0+4m b@4+4 c@8+4m", "")
   keys("u")
   eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "in one undo step")
@@ -67,7 +65,7 @@ test("@a in visual mode runs on every member when a key warns but does its work,
   paw.keymap.registers.a = { kind = "keys", keys = "gW" }
   T.after(function() paw.keymap.registers.a = nil end)
   keys("vmwmwm@a")
-  eq(said(), "played @a at 3 clips, 3 warnings", "")
+  eq(T.last_message(), "played @a at 3 clips, 3 warnings", "")
   eq(T.layout(t), "a@0+4m b@4+4m c@8+4m", "every member ran")
 end)
 
@@ -124,7 +122,7 @@ test(". in visual mode does the last change on each member of the set", function
   paw.cursor.set_part(u)
   paw.cursor.set_beat(0)
   keys("vmwwm.")
-  eq(said(), "repeated at 2 clips", "a change of keys runs at each member")
+  eq(T.last_message(), "repeated at 2 clips", "a change of keys runs at each member")
   eq(T.layout(u), "e@4+4", "")
   keys("u")
   eq(T.layout(u), "d@0+4 e@4+4 f@8+4", "and one u takes all of it back")
@@ -149,7 +147,11 @@ test(". in normal mode in another view than the change refuses and says where th
   keys("<CR>")
   eq(paw.ui.focused, "pianoroll", "the roll is open")
   keys(".")
-  eq(said(), "the last change was in the arrange view: press `.` there to do it again", "the message names the view")
+  eq(
+    T.last_message(),
+    "the last change was in the arrange view: press `.` there to do it again",
+    "the message names the view"
+  )
   eq(T.layout(t), "a@0+4m b@4+4m c@8+4", "and nothing changes")
 end)
 
@@ -171,7 +173,7 @@ test("p of pieces that do not all fit puts the others and says how many fit", fu
   paw.cursor.set_part(u)
   paw.cursor.set_beat(8)
   keys("P")
-  eq(said(), "pasted 1 of 2 pieces over 4 beats: the others do not fit", "")
+  eq(T.last_message(), "pasted 1 of 2 pieces over 4 beats: the others do not fit", "")
   eq(T.layout(u), "d@0+4 e@4+4 a@8+4", "the piece that fits")
   keys("u")
   eq(T.layout(u), "d@0+4 e@4+4 f@8+4", "one u takes it back")

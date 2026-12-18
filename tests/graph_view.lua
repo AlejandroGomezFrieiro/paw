@@ -2,12 +2,6 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
---- The last message paw gave.
-local function said()
-  local m = paw.ui.messages()[#paw.ui.messages()]
-  return m and m.text or ""
-end
-
 --- The song of the screens of the design: Kick and Snare in the group
 --- Drums, Bass with a synth and a compressor that listens to Kick and a
 --- send to the bus Reverb, Vocal with a send to Reverb, Pad, and the VCA
@@ -74,7 +68,7 @@ test("+ and - change the gain of the node by 1 dB as one undo step, and say what
   keys("<Space>mg")
   keys("+")
   eq(gain(p.bass), 1, "the gain of Bass")
-  eq(said(), "Bass: gain 0.0 dB to 1.0 dB", "the message")
+  eq(T.last_message(), "Bass: gain 0.0 dB to 1.0 dB", "the message")
   keys("3-")
   eq(gain(p.bass), -2, "three steps down")
   keys("u")
@@ -147,7 +141,7 @@ test("]w then dd on the wire of a send removes the send, and u gives it back", f
   eq(view:line() and view:line().send ~= nil, true, "a wire of Bass is its send")
   T.expect_screen("wire_80", 80, 24, { rows = { 1, 3 }, styles = false })
   keys("dd")
-  eq(said(), "Bass: removed send s1 to Reverb", "the message")
+  eq(T.last_message(), "Bass: removed send s1 to Reverb", "the message")
   eq(#api.part_get(p.bass.id).sends, 0, "the send is gone")
   keys("u")
   eq(#api.part_get(p.bass.id).sends, 1, "u gives it back")
@@ -164,7 +158,7 @@ test(
     view:go(paw.graph.head(p.bass.id))
     T.expect_screen("refused_80", 80, 24, { styles = false })
     keys("<CR>")
-    eq(said(), "Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed", "the refusal")
+    eq(T.last_message(), "Reverb into Bass makes a loop: Bass, Reverb, Bass; nothing changed", "the refusal")
     eq(view.mode ~= nil, true, "the wire mode stays")
     keys("<Esc>")
     eq(view.mode, nil, "Esc leaves the wire mode")
@@ -173,11 +167,11 @@ test(
     keys("<localleader>w")
     view:go(paw.graph.head(p.drums.id))
     keys("<CR>")
-    eq(said(), "Vocal: output Master to Drums", "the message")
+    eq(T.last_message(), "Vocal: output Master to Drums", "the message")
     eq(api.part_get(p.vocal.id).output, p.drums.id, "Vocal plays into Drums")
     keys("u")
     eq(api.part_get(p.vocal.id).output, nil, "u gives the default output back")
-    eq(said(), "undid Vocal: output Master to Drums", "u names the wire")
+    eq(T.last_message(), "undid Vocal: output Master to Drums", "u names the wire")
   end
 )
 

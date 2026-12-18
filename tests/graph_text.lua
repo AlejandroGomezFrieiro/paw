@@ -8,16 +8,6 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local tb = paw.textbuf
 
-local function lines()
-  local out = {}
-  for i, l in ipairs(tb.buf().state.text.lines) do
-    out[i] = l.text
-  end
-  return out
-end
-
-local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
-
 --- Bass with an EQ and a send of -9 dB into Reverb, and the bus Drums.
 local function mix()
   T.start()
@@ -41,9 +31,9 @@ test(
     local bass, _, drums = mix()
     T.keys(":e paw://part/Bass/devices<CR>")
     local eq_id = bass:devices()[1].id
-    local header = lines()[1]
+    local header = T.buffer_lines()[1]
     eq(header:match('^chain 2 "Bass" rev="?%x+"?$') ~= nil, true, header)
-    eq(lines(), {
+    eq(T.buffer_lines(), {
       header,
       "strip #" .. bass.id,
       "  eq #" .. eq_id,
@@ -55,12 +45,12 @@ test(
     T.keys("/level<CR>f9r6")
     T.keys("/Master<CR>cwDrums<Esc>")
     T.keys(":w<CR>")
-    eq(last_message(), "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums", "the message")
+    eq(T.last_message(), "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums", "the message")
     eq(api.part_get(bass.id).sends[1].level, -6, "the level of the send")
     eq(api.part_get(bass.id).output, drums.id, "the output of Bass")
     eq(tb.buf().state.text:modified(), false, "the buffer is read again")
     T.keys("Go<Esc>:w<CR>")
-    eq(last_message(), "Bass: no change", "a text equal to the graph changes nothing")
+    eq(T.last_message(), "Bass: no change", "a text equal to the graph changes nothing")
     paw.ui.focus("arrange")
     T.keys("u")
     eq(api.part_get(bass.id).sends[1].level, -9, "one u in another window gives the level back")
@@ -77,9 +67,13 @@ test(
     paw.flush()
     api.undo_checkpoint()
     T.keys(":e paw://part/Bass/devices<CR>")
-    eq(lines()[4], string.format('  drums #%d out2=@"Reverb"', kit.id), "the pair is a field of the device line")
+    eq(
+      T.buffer_lines()[4],
+      string.format('  drums #%d out2=@"Reverb"', kit.id),
+      "the pair is a field of the device line"
+    )
     T.keys("/out2<CR>dW:w<CR>")
-    eq(last_message(), string.format("Bass: #%d out2 plays into no part", kit.id), "the message")
+    eq(T.last_message(), string.format("Bass: #%d out2 plays into no part", kit.id), "the message")
     eq(next(api.device_get(kit.id).outputs), nil, "no pair is routed away from the part")
     paw.ui.focus("arrange")
     T.keys("u")
@@ -96,7 +90,7 @@ test("a :w of a part graph that changed since its print is refused, and :w! appl
   paw.flush()
   T.keys(":w<CR>")
   eq(
-    last_message(),
+    T.last_message(),
     "paw://part/Bass/devices changed in the project since it was read: `:e!` reads it again (your changes go), `:w!` applies them over it",
     "the refusal"
   )
@@ -122,7 +116,7 @@ test(
     T.keys("/Kick<CR>n<CR>")
     eq(tb.buf().name, "paw://part/Kick%23" .. second.id .. "/devices", "the address names the second Kick by its id")
     T.keys("/Master<CR>cwDrums<Esc>:w<CR>")
-    eq(last_message(), "Kick: output Master to Drums", "the message")
+    eq(T.last_message(), "Kick: output Master to Drums", "the message")
     eq(api.part_get(first.id).output ~= drums.id, true, "the first Kick plays into the master")
     eq(api.part_get(second.id).output, drums.id, "the second plays into Drums")
   end
@@ -134,44 +128,45 @@ test("a text without the wire of a lane or of a send changes nothing and says wh
   paw.flush()
   api.undo_checkpoint()
   T.keys(":e paw://part/Bass/devices<CR>")
-  local before = table.concat(lines(), "\n")
+  local before = table.concat(T.buffer_lines(), "\n")
   T.keys('/"Notes" -><CR>dd:w<CR>')
   eq(
-    last_message():find('the lane "Notes" plays into the head, and its text cannot make it silent yet', 1, true) ~= nil,
+    T.last_message():find('the lane "Notes" plays into the head, and its text cannot make it silent yet', 1, true)
+      ~= nil,
     true,
-    "a lane: " .. last_message()
+    "a lane: " .. T.last_message()
   )
   eq(
-    last_message():find("mute the lane or move its clips to another part", 1, true) ~= nil,
+    T.last_message():find("mute the lane or move its clips to another part", 1, true) ~= nil,
     true,
     "how to make it silent"
   )
   T.keys(":e!<CR>")
   T.keys("/-> #s1<CR>dd:w<CR>")
   eq(
-    last_message():find("the send `#s1` takes the sound of the head", 1, true) ~= nil,
+    T.last_message():find("the send `#s1` takes the sound of the head", 1, true) ~= nil,
     true,
-    "a send: " .. last_message()
+    "a send: " .. T.last_message()
   )
   T.keys(":e!<CR>")
-  eq(table.concat(lines(), "\n"), before, "nothing changed")
+  eq(table.concat(T.buffer_lines(), "\n"), before, "nothing changed")
 end)
 
 test("a text with an error changes nothing, and the quickfix list has its line", function()
   local bass = mix()
   T.keys(":e paw://part/Bass/devices<CR>")
-  local before = table.concat(lines(), "\n")
+  local before = table.concat(T.buffer_lines(), "\n")
   T.keys("/level<CR>f9r6")
   T.keys("/Master<CR>cwDrumz<Esc>")
   T.keys(":w<CR>")
-  eq(last_message(), 'paw://part/Bass/devices:7: no part or lane "Drumz"; nothing changed', "the message")
+  eq(T.last_message(), 'paw://part/Bass/devices:7: no part or lane "Drumz"; nothing changed', "the message")
   eq(api.part_get(bass.id).sends[1].level, -9, "the level is as before")
   local list = paw.qf.current()
   eq(#list.entries, 1, "one error in the quickfix list")
   eq(list.entries[1].location.uri, "paw://part/Bass/devices", "in the buffer")
   eq(list.entries[1].location.selector.line, 7, "at its line")
   T.keys(":e!<CR>")
-  eq(table.concat(lines(), "\n"), before, "the graph is as before")
+  eq(table.concat(T.buffer_lines(), "\n"), before, "the graph is as before")
 end)
 
 test("checkhealth parts names a wire of a part's file that names no part, and the file keeps it", function()
@@ -190,7 +185,7 @@ test("checkhealth parts names a wire of a part's file that names no part, and th
   eq(items[1].level, "warn", "a warning")
   eq(items[1].text, 'Bass: @"Nobody" -> ' .. head .. " names no part of the project and plays nothing", "the wire")
   T.keys(":e paw://part/Bass/devices<CR>")
-  eq(lines()[#lines()], '@"Nobody" -> ' .. head, "the buffer shows it")
+  eq(T.buffer_lines()[#T.buffer_lines()], '@"Nobody" -> ' .. head, "the buffer shows it")
   T.keys(":wa<CR>")
   eq(T.read_file(file):find('@"Nobody" -> ' .. head, 1, true) ~= nil, true, "a save keeps it in the file")
 end)
@@ -206,15 +201,15 @@ test(
     api.undo_checkpoint()
     T.keys(":e paw://part/Bass/devices<CR>")
     T.keys("/compressor<CR>A key=@" .. eq_id .. "<Esc>:w<CR>")
-    eq(last_message(), "Bass: #" .. comp.id .. " takes its key from @" .. eq_id, "the message")
+    eq(T.last_message(), "Bass: #" .. comp.id .. " takes its key from @" .. eq_id, "the message")
     eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. eq_id .. " EQ", "the key of the compressor")
     eq(
-      table.concat(lines(), "\n"):find("compressor #" .. comp.id .. " key=@" .. eq_id, 1, true) ~= nil,
+      table.concat(T.buffer_lines(), "\n"):find("compressor #" .. comp.id .. " key=@" .. eq_id, 1, true) ~= nil,
       true,
       "the text gives it back"
     )
     T.keys(":%s/key=@[0-9]*/key=@in/<CR>:w<CR>")
-    eq(last_message(), "Bass: #" .. comp.id .. " takes its key from @in", "a tap of the input")
+    eq(T.last_message(), "Bass: #" .. comp.id .. " takes its key from @in", "a tap of the input")
     paw.ui.focus("arrange")
     T.keys("u")
     eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. eq_id .. " EQ", "one u takes back the last apply")
@@ -222,10 +217,10 @@ test(
     paw.flush()
     T.keys(":e paw://part/Bass/devices<CR>")
     eq(
-      table.concat(lines(), "\n"):find('key=@"Kick"', 1, true) ~= nil,
+      table.concat(T.buffer_lines(), "\n"):find('key=@"Kick"', 1, true) ~= nil,
       true,
       "a key from a part is a field, not a comment"
     )
-    eq(table.concat(lines(), "\n"):find("-- key", 1, true) == nil, true, "and the text has no key comment")
+    eq(table.concat(T.buffer_lines(), "\n"):find("-- key", 1, true) == nil, true, "and the text has no key comment")
   end
 )

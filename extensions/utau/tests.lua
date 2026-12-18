@@ -849,12 +849,6 @@ local function describe(clip)
   return table.concat(out, " ")
 end
 
-local function exists(path)
-  local f = io.open(path, "rb")
-  if f then f:close() end
-  return f ~= nil
-end
-
 test("utau: a vocal part exported to .ustx imports back the same", function()
   local part, clip = rich()
   if not utau.engine.find() then return "skipped: paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
@@ -866,7 +860,7 @@ test("utau: a vocal part exported to .ustx imports back the same", function()
   local path = T.scratch .. "/out/song.ustx"
   local files = export.write(path, { parts = { part.id } })
   eq(files[1], path, "the file written")
-  eq(exists(path), true, "is there")
+  eq(T.exists(path), true, "is there")
   local text = T.read_file(path)
   eq(text:find("ustx_version", 1, true) ~= nil, true, "an OpenUtau project: " .. text:sub(1, 200))
   local want = describe(clip)
@@ -916,7 +910,7 @@ test("utau: a clip exports to UTAU's .ust and to MIDI with lyrics", function()
   paw.cursor.set_part(part)
   paw.cursor.set_beat(3)
   paw.cmd("utau.export", { T.scratch .. "/out/cmd.ustx", clip = true })
-  eq(exists(T.scratch .. "/out/cmd.ustx"), true, "utau.export writes the file")
+  eq(T.exists(T.scratch .. "/out/cmd.ustx"), true, "utau.export writes the file")
 end)
 
 test("utau: opening in OpenUtau writes a .ustx beside the project and says what it would run", function()
@@ -928,7 +922,7 @@ test("utau: opening in OpenUtau writes a .ustx beside the project and says what 
   eq(export.open_path(), T.scratch .. "/proj/song.ustx", "beside the project, named after it")
   paw.opt.utau_openutau = ""
   local path, argv = export.open({ dry = true })
-  eq(exists(path), true, "the file is written")
+  eq(T.exists(path), true, "the file is written")
   eq(argv[#argv], path, "and OpenUtau is to be started on it")
   eq(argv[1], os.getenv("PAW_UTAU_OPENUTAU") or "OpenUtau", "as the extension starts it")
   paw.opt.utau_openutau = "env FOO=1 OpenUtau"
@@ -938,19 +932,6 @@ test("utau: opening in OpenUtau writes a .ustx beside the project and says what 
 end)
 
 -- Freezing ----------------------------------------------------------------------------
-
---- The left channel of a 16-bit render as numbers.
-local function samples(info)
-  local data = T.read_file(info.path)
-  local at = data:find("data", 1, true) + 8
-  local out = {}
-  for i = at, #data - 3, 4 do
-    local lo, hi = data:byte(i, i + 1)
-    local v = lo + hi * 256
-    out[#out + 1] = (v >= 32768 and v - 65536 or v) / 32768
-  end
-  return out
-end
 
 test("utau: a frozen part plays the same audio as the sung one, and unfreezes", function()
   T.fresh()
@@ -976,7 +957,7 @@ test("utau: a frozen part plays the same audio as the sung one, and unfreezes", 
   end
   eq(found, false, "it is not sent to the engine")
   local frozen = T.render({ bits = 16, tail = 0, ["end"] = 4 })
-  local a, b = samples(sung), samples(frozen)
+  local a, b = T.samples(sung), T.samples(frozen)
   eq(#a, #b, "renders of one length")
   local diff, energy = 0, 0
   for i = 1, #a do
@@ -1017,7 +998,7 @@ test("utau: a part's voice is saved as a singer preset and given to another part
   paw.cursor.set_part(a)
   paw.cmd("utau.singer_save", { "Soft", "lead" })
   local path = T.scratch .. "/presets/Soft lead.json"
-  eq(exists(path), true, "the preset is a file in the presets folder")
+  eq(T.exists(path), true, "the preset is a file in the presets folder")
   local text = T.read_file(path)
   eq(text:find('"singer": "Someone"', 1, true) ~= nil, true, "JSON, as the engine reads it")
   eq(#require("utau.singer_presets").list(), 1, "listed")
@@ -1041,7 +1022,7 @@ test("utau: a part's voice is saved as a singer preset and given to another part
   paw.undo()
   eq(utau.config(b.id).singer, "Other", "one undo puts the old voice back")
   paw.cmd("utau.singer_delete", { "Soft", "lead" })
-  eq(exists(path), false, "a preset is deleted")
+  eq(T.exists(path), false, "a preset is deleted")
   paw.opt.utau_presets_dir = ""
 end)
 
@@ -1137,7 +1118,7 @@ test("utau: singers install from an archive or a folder, and are listed", functi
   T.write_file(folder .. "/oto.ini", "a.wav=- a,0,100,-200,50,20\n")
   local got = install.install(folder, { to = to })
   eq(got[1].path, to .. "/Singers/Tiny Folder Bank", "a folder is copied into Singers")
-  eq(exists(to .. "/Singers/Tiny Folder Bank/oto.ini"), true, "with its files")
+  eq(T.exists(to .. "/Singers/Tiny Folder Bank/oto.ini"), true, "with its files")
   fails(function() install.install(folder, { to = to }) end, "installed already", "a second time")
   -- An archive, by the engine.
   if not utau.engine.find() then return "skipped (archives): paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
@@ -1149,7 +1130,7 @@ test("utau: singers install from an archive or a folder, and are listed", functi
   got = install.install(archive, { to = to })
   eq(#got, 1, "the engine reports what it installed")
   eq(got[1].kind .. " " .. got[1].path, "classic " .. to .. "/Singers/Tiny Zip Bank", "a classic voicebank in Singers")
-  eq(exists(to .. "/Singers/Tiny Zip Bank/oto.ini"), true, "unpacked")
+  eq(T.exists(to .. "/Singers/Tiny Zip Bank/oto.ini"), true, "unpacked")
   local names = {}
   for _, s in ipairs(install.installed({ to = to })) do
     names[#names + 1] = s.name .. ":" .. s.type

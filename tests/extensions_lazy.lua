@@ -5,19 +5,12 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
-local function write(path, text)
-  os.execute("mkdir -p '" .. path:match("^(.*)/") .. "'")
-  local f = assert(io.open(path, "w"))
-  f:write(text)
-  f:close()
-end
-
 --- A scratch extension `name` with its manifest and its init.lua. Gives its
 --- folder. The test takes it away (waiting or loaded) at its end.
 local function extension(name, manifest, init)
   local root = T.scratch .. "/lazy/" .. name
-  write(root .. "/manifest.lua", manifest)
-  write(root .. "/init.lua", init)
+  T.write_file(root .. "/manifest.lua", manifest)
+  T.write_file(root .. "/init.lua", init)
   T.after(function() paw.ext.unload(name, { force = true }) end)
   return root
 end

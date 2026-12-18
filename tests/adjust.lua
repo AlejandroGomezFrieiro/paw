@@ -44,16 +44,12 @@ local function pitches(clip)
   return table.concat(out, " ")
 end
 
-local function states() return #api.undo_tree().states end
-
-local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
-
 test("adjust: <leader>. changes the grid of :quantize in place of its undo step", function()
   local _, b = song()
-  local before = states()
+  local before = T.undo_states()
   keys(":%quantize 1/16<CR>")
   near(starts(b)[2], 1.25, 1e-9, "snapped to 1/16")
-  eq(states(), before + 1, ":quantize is one step")
+  eq(T.undo_states(), before + 1, ":quantize is one step")
   keys("<Space>.:")
   eq(
     require("paw.views.cmdline").state().before,
@@ -62,7 +58,7 @@ test("adjust: <leader>. changes the grid of :quantize in place of its undo step"
   )
   keys(" grid=1/8<CR>")
   near(starts(b)[2], 1.5, 1e-9, "snapped to 1/8")
-  eq(states(), before + 1, "the new state took the place of the old one")
+  eq(T.undo_states(), before + 1, "the new state took the place of the old one")
   keys("<Esc>u")
   near(starts(b)[2], 1.3, 1e-9, "u returns to the notes before :quantize")
   eq(starts(b)[1], 0.1, "all of them")
@@ -81,12 +77,12 @@ test(
     api.undo_checkpoint()
     keys(".")
     near(starts(b)[3], 2.275, 1e-9, ". repeats it with the adjusted strength")
-    local before = states()
+    local before = T.undo_states()
     keys(":%transpose 12<CR>")
     eq(pitches(b), "72 73 74 75", "an octave up")
     keys(":adjust 7<CR>")
     eq(pitches(b), "67 68 69 70", "seven semitones above the first ones")
-    eq(states(), before + 1, "one step")
+    eq(T.undo_states(), before + 1, "one step")
     keys("u")
     eq(pitches(b), "60 61 62 63", "u returns to the start")
   end
@@ -96,13 +92,13 @@ test("adjust: it says why when there is nothing to adjust", function()
   local _, b = song()
   keys(":%d<CR>")
   eq(#b:notes(), 0, "the notes are gone")
-  local before = states()
+  local before = T.undo_states()
   keys(":adjust 7<CR>")
-  eq(last_message():find("has nothing to adjust", 1, true) ~= nil, true, last_message())
-  eq(states(), before, "and nothing changed")
+  eq(T.last_message():find("has nothing to adjust", 1, true) ~= nil, true, T.last_message())
+  eq(T.undo_states(), before, "and nothing changed")
   keys("u:%quantize 1/16<CR>u")
   keys(":adjust grid=1/8<CR>")
-  eq(last_message(), "adjust works on the last change", "after u")
+  eq(T.last_message(), "adjust works on the last change", "after u")
   near(starts(b)[2], 1.3, 1e-9, "nothing changed")
 end)
 
@@ -122,7 +118,7 @@ end
 
 test("adjust panel: j and - change the strength live, in one undo step", function()
   local _, b = song()
-  local before = states()
+  local before = T.undo_states()
   keys(":%quantize 1/16 strength=100<CR>")
   keys("<Space>.")
   eq(paw.ui.focused, "adjust", "the panel is open")
@@ -135,7 +131,7 @@ test("adjust panel: j and - change the strength live, in one undo step", functio
     1000
   )
   near(starts(b)[2], 1.3 + (1.25 - 1.3) * 0.9, 1e-9, "the notes moved 90% of the way")
-  eq(states(), before + 1, "one undo step for all of it")
+  eq(T.undo_states(), before + 1, "one undo step for all of it")
   keys("<Esc>")
   eq(paw.ui.focused ~= "adjust", true, "Esc closes the panel")
   near(starts(b)[2], 1.255, 1e-9, "and keeps the result")

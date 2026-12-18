@@ -37,14 +37,6 @@ local function run(line)
   api.undo_checkpoint()
 end
 
---- The name of the undo step the project is at.
-local function step_name()
-  local tree, at = api.undo_tree(), api.undo_current()
-  for _, s in ipairs(tree.states) do
-    if s.id == at then return s.label end
-  end
-end
-
 local function pitches(clip)
   local out = {}
   for _, n in ipairs(clip:notes()) do
@@ -115,7 +107,7 @@ test("ex: d empties a range, d! takes the time out, and each line is one undo st
   keys("<CR>")
   eq(T.layout(t), "a@0+4 c@8+4", ":2d empties bar 2 of every part")
   eq(T.layout(drums), "d@0+4", "the drum clip is cut there")
-  eq(step_name(), ":2d", "one undo step, named after the line")
+  eq(T.undo_label(), ":2d", "one undo step, named after the line")
   eq(paw.keymap.getreg().kind, "range", "what was there is in the register")
   paw.undo()
   eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "undone at once")
@@ -191,7 +183,7 @@ test("ex: :s changes the notes or the clips that match, as its fields and flags 
     local was = read()
     run(row[1])
     eq(read(), row[3], row[1])
-    eq(step_name(), ":" .. row[1], row[1] .. " is an undo step named after the line")
+    eq(T.undo_label(), ":" .. row[1], row[1] .. " is an undo step named after the line")
     paw.undo()
     eq(read(), was, row[1] .. ", then undo")
   end
@@ -209,7 +201,7 @@ test("ex: :g runs a command on every match, :v on the others, and with none fill
   local d = drums:clips()[1]
   run("g/vel<40/d")
   eq(#d:notes(), 3, ":g/vel<40/d deletes the quiet note")
-  eq(step_name(), ":g/vel<40/d", "one undo step")
+  eq(T.undo_label(), ":g/vel<40/d", "one undo step")
   paw.undo()
   run("t2 v/c2/d")
   eq(pitches(d), "36 36", ":v deletes what does not match")
@@ -457,7 +449,7 @@ test("ex: :s with c asks about each match, and what was said yes to is one undo 
     "62 61 62 63|60 61 62 63|62 61 62 63",
     "yes, no, yes"
   )
-  eq(step_name(), ":%s/c4/d4/gc", "as one step")
+  eq(T.undo_label(), ":%s/c4/d4/gc", "as one step")
   paw.undo()
   eq(pitches(t:clips()[3]), "60 61 62 63", "undone together")
   keys(":%s/c4/d4/gc<CR>")

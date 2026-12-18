@@ -19,24 +19,10 @@ local function sound_file(beats, notes)
   return info.path
 end
 
---- The 16-bit samples of a rendered WAV file's left channel, as numbers
---- from -1 to 1.
-local function samples(info)
-  local data = T.read_file(info.path)
-  local at = data:find("data", 1, true) + 8
-  local out = {}
-  for p = at, #data - 3, 4 do
-    local lo, hi = data:byte(p, p + 1)
-    local v = lo + hi * 256
-    out[#out + 1] = (v >= 32768 and v - 65536 or v) / 32768
-  end
-  return out
-end
-
 --- Where sounds begin in a rendered file, in seconds: a sample above
 --- `level` after 30 ms of quiet.
 local function onsets(info, level)
-  local s, rate = samples(info), info.sample_rate
+  local s, rate = T.samples(info), info.sample_rate
   local out, quiet = {}, rate
   for i, v in ipairs(s) do
     if math.abs(v) > level then
@@ -47,19 +33,6 @@ local function onsets(info, level)
     end
   end
   return out
-end
-
---- Let the bakes start and end: until no clip is being stretched any
---- more.
-local function settled()
-  T.advance_until(function()
-    for _, t in ipairs(paw.parts()) do
-      for _, c in ipairs(api.clip_list(t.id)) do
-        if c.stretching then return false end
-      end
-    end
-    return true
-  end, "the stretched clips to be made", 60000)
 end
 
 -- Made as it plays ----------------------------------------------------------------
@@ -79,7 +52,7 @@ test("a stretched clip is heard at once, while its sound is still being made", f
   eq(heard.stretching, true, "while it is being made")
   eq(heard.preview, true, "the rough preview first")
   T.stop()
-  settled()
+  T.until_stretched()
   eq(clip.stretching, nil, "made in the end")
   paw.transport.seek(24)
   paw.transport.play()
@@ -99,9 +72,9 @@ test("a render made while a stretch is being made waits for it, and is the same 
   clip.pitch = 2
   paw.flush()
   eq(clip.stretching, true, "being made")
-  local first = samples(render({ tail = 0, bits = 16, threads = 1 }))
-  settled()
-  local again = samples(render({ tail = 0, bits = 16, threads = 1 }))
+  local first = T.samples(render({ tail = 0, bits = 16, threads = 1 }))
+  T.until_stretched()
+  local again = T.samples(render({ tail = 0, bits = 16, threads = 1 }))
   eq(#again, #first, "as long")
   local differ
   for i = 1, #first do

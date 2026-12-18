@@ -9,36 +9,8 @@ local L = paw.layout
 local keys = T.keys
 
 local W, H = 160, 48
-local initial = L.capture()
 
-local function reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  L.restore(initial)
-  paw.ui.focus("arrange")
-end
-
-local function start() return T.start({ engine = true, setup = reset }) end
-
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
-local function names(ids)
-  local out = {}
-  for i, id in ipairs(ids) do
-    out[i] = api.part_get(id, "name")
-  end
-  return table.concat(out, " ")
-end
-
---- The name of the undo step the project is at.
-local function step_name()
-  local tree, at = api.undo_tree(), api.undo_current()
-  for _, s in ipairs(tree.states) do
-    if s.id == at then return s.label end
-  end
-end
+local function start() return T.start({ engine = true, setup = T.restore_layout }) end
 
 --- A song with a Drums part and a return row Ballad, and a subproject
 --- Ballad of two parts (Piano, Strings) placed on the row at bar 9.
@@ -125,10 +97,10 @@ test(
     eq(paw.ui.message.text:find("Ballad over bars 33-40 in 6/8", 1, true) ~= nil, true, paw.ui.message.text)
     eq(signatures(), "0:4/4 128:6/8 152:4/4", "the song's map: 6/8 at bar 33, 4/4 at bar 41")
     local row = api.part_list()[2]
-    eq(names(api.part_list()), "Drums Ballad", "the return row is below the cursor's part")
+    eq(T.part_names(api.part_list()), "Drums Ballad", "the return row is below the cursor's part")
     eq(api.clip_list(row)[1].start, 128, "its block starts at bar 33")
     eq(#paw.scope.parts(), 1, "one empty part inside")
-    local text = screen()
+    local text = T.screen(W, H)
     eq(text:find("⧉Ballad 1.1 @33.1", 1, true) ~= nil, true, "its bars and the song's\n" .. text)
     eq(paw.time.bar(0), 3, "its bars are 6/8: three beats")
     eq(paw.time.bar_start(34) - paw.time.bar_start(33), 3, "bar 2 of it starts 3 beats in")
@@ -165,11 +137,10 @@ test("an edit inside a subproject is one undo step named after it; u in the song
   keys("o")
   eq(#paw.scope.parts(), 3, "o adds a part in the subproject")
   eq(api.part_get(paw.cursor.part_id(), "nest"), b.nest, "it belongs to the subproject")
-  eq(step_name():find("^Ballad: ") ~= nil, true, "the step names the subproject: " .. tostring(step_name()))
+  eq(T.undo_label():find("^Ballad: ") ~= nil, true, "the step names the subproject: " .. tostring(T.undo_label()))
   keys("zW")
   keys("u")
   eq(#api.part_list({ nest = b.nest }), 2, "u in the song undoes it")
-  reset()
 end)
 
 test("<Space>za adds a subproject in one undo step: u takes its row, the subproject and the meter away", function()
@@ -180,7 +151,7 @@ test("<Space>za adds a subproject in one undo step: u takes its row, the subproj
   eq(#api.nest_list(), 1, "one subproject")
   keys("u")
   eq(#api.nest_list(), 0, "no subproject")
-  eq(names(api.part_list({ all = true })), "Drums", "no row, no part inside")
+  eq(T.part_names(api.part_list({ all = true })), "Drums", "no row, no part inside")
   eq(signatures(), "0:4/4", "the song's meter as it was")
   eq(paw.scope.current(), nil, "the window shows the song")
 end)
@@ -190,7 +161,7 @@ end)
 test("a block on its return row: a frame, ⧉ and its name, and the notes that the subproject plays", function()
   start()
   local b = ballad()
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("⧉ Ballad", 1, true) ~= nil, true, "the block's name after ⧉\n" .. text)
   paw.ui.render_scene("arrange", W, H, { w = 8, h = 16 })
   api.scene_forget(0)
@@ -222,7 +193,7 @@ test(
     paw.cursor.set_part(b.row)
     paw.cursor.set_beat(32)
     keys("za")
-    eq(names(paw.groups.rows()), "Drums Ballad Piano Strings", "its parts under the row")
+    eq(T.part_names(paw.groups.rows()), "Drums Ballad Piano Strings", "its parts under the row")
     eq(
       paw.ui.message.text,
       "showing the 2 parts of ⧉Ballad under its row: an edit here changes both places (@9, @25)",
@@ -243,7 +214,7 @@ test(
     eq(paw.cursor.clip() and paw.cursor.clip().id, clip.id, "the same clip in the second block, at bar 25")
     keys("za")
     eq(paw.ui.message.text, "closed ⧉Ballad under its row", "the message says that it closed")
-    eq(names(paw.groups.rows()), "Drums Ballad", "za again: one row")
+    eq(T.part_names(paw.groups.rows()), "Drums Ballad", "za again: one row")
     eq(paw.cursor.part_id(), b.row, "the cursor back on the row")
   end
 )
@@ -516,14 +487,14 @@ test("znn on a subproject's clip enters it: its parts, bars from 1, ⧉ in the p
   paw.cursor.set_beat(33)
   keys("znn")
   eq(paw.scope.breadcrumb(), "Song › ⧉Ballad", "znn: the subproject of the clip")
-  eq(names(paw.groups.rows()), "Piano Strings", "the arrange shows its two parts")
+  eq(T.part_names(paw.groups.rows()), "Piano Strings", "the arrange shows its two parts")
   eq(paw.cursor.beat, 1, "the cursor keeps its place: beat 1 of the subproject")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("⧉Ballad 1.2 @9.2", 1, true) ~= nil, true, "the status line: its place and the song's\n" .. text)
   eq(paw.ruler.bar_number(9), 1, "its bars count from 1: song bar 9 is its bar 1")
   keys("zw")
   eq(paw.scope.current(), nil, "zw: the song")
-  eq(names(paw.groups.rows()), "Drums Ballad", "the song's parts")
+  eq(T.part_names(paw.groups.rows()), "Drums Ballad", "the song's parts")
   eq(paw.cursor.beat, 33, "the cursor at the same place of the song")
   keys("<C-o>")
   eq(paw.scope.breadcrumb(), "Song › ⧉Ballad", "<C-o> enters it again")
@@ -532,7 +503,6 @@ test("znn on a subproject's clip enters it: its parts, bars from 1, ⧉ in the p
   paw.cursor.set_beat(40)
   keys("<CR>")
   eq(paw.scope.breadcrumb(), "Song › ⧉Ballad", "<CR> on the clip enters it too")
-  reset()
 end)
 
 test(
@@ -562,21 +532,20 @@ test(
     keys(":nest.new Roll 2<CR>")
     eq(paw.scope.breadcrumb(), "Song › ⧉Bridge › ⧉Roll", "inside the subproject inside it")
     T.expect_screen("nested_subproject_regions", 72, 16, { styles = false })
-    reset()
   end
 )
 
 test("the song does not list a subproject's parts: paw://parts, the mixer, t*, the picker; all = true does", function()
   start()
   local b = ballad()
-  eq(names(api.part_list()), "Drums Ballad", "api.part_list: the song's")
-  eq(names(api.part_list({ all = true })), "Drums Ballad Master Piano Strings", "all = true: every part")
-  eq(names(api.part_list({ nest = b.nest })), "Piano Strings", "nest = id: the subproject's")
-  eq(names(paw.scope.parts()), "Drums Ballad", "paw.scope.parts of the song")
+  eq(T.part_names(api.part_list()), "Drums Ballad", "api.part_list: the song's")
+  eq(T.part_names(api.part_list({ all = true })), "Drums Ballad Master Piano Strings", "all = true: every part")
+  eq(T.part_names(api.part_list({ nest = b.nest })), "Piano Strings", "nest = id: the subproject's")
+  eq(T.part_names(paw.scope.parts()), "Drums Ballad", "paw.scope.parts of the song")
   eq(#paw.ex.range("t* mute").parts, 2, "t*: the song's parts")
   eq(#paw.pick.sources:get("parts").items(), 2, "the part picker")
   paw.ui.show("mixer")
-  eq(screen():find("Piano", 1, true), nil, "the mixer")
+  eq(T.screen(W, H):find("Piano", 1, true), nil, "the mixer")
   paw.ui.hide("mixer")
   keys(":e paw://parts<CR>")
   local lines = {}
@@ -587,18 +556,16 @@ test("the song does not list a subproject's parts: paw://parts, the mixer, t*, t
   for _, buf in ipairs(L.buffers_list()) do
     if buf.type == "textbuf" then L.buf_delete(buf) end
   end
-  reset()
 end)
 
 test("<Space>zz lists a subproject, marked ⧉, and choosing it enters it", function()
   start()
   ballad()
   keys("<Space>zz")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("subproject ⧉Ballad", 1, true) ~= nil, true, "marked ⧉:\n" .. text)
   keys("Ballad<CR>")
   eq(paw.scope.breadcrumb(), "Song › ⧉Ballad", "entered")
-  reset()
 end)
 
 test(":nest.list lists the blocks and the unused subprojects; choosing one enters it", function()
@@ -606,7 +573,7 @@ test(":nest.list lists the blocks and the unused subprojects; choosing one enter
   ballad()
   api.nest_add({ name = "Spare" })
   keys(":nest.list<CR>")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("Ballad · bar 9 on Ballad", 1, true) ~= nil, true, "the block\n" .. text)
   eq(text:find("Spare · unused", 1, true) ~= nil, true, "the unused one\n" .. text)
   keys("bar 9<CR>")
@@ -631,18 +598,18 @@ test(
     eq(before[1] > 0.01, true, "the stereo return plays")
     paw.cursor.set_part(b.row)
     keys(":nest.outputs stems<CR>")
-    eq(names(api.part_list()), "Drums Ballad Piano Strings", "a stem row for each part, under the row")
+    eq(T.part_names(api.part_list()), "Drums Ballad Piano Strings", "a stem row for each part, under the row")
     eq(paw.groups.is_group(b.row) and #paw.groups.members(b.row), 2, "the row is the group of the stems")
     local stems = level()
     T.near(stems[1], before[1], 2e-3, "the sum of the stems sounds as the return did (left)")
     T.near(stems[2], before[2], 2e-3, "and right")
     keys(":nest.outputs master<CR>")
-    eq(names(api.part_list()), "Drums Ballad", "one row again")
+    eq(T.part_names(api.part_list()), "Drums Ballad", "one row again")
     eq(#api.clip_list(b.row), 1, "with its block")
     keys("u")
-    eq(names(api.part_list()), "Drums Ballad Piano Strings", "u: the stems again")
+    eq(T.part_names(api.part_list()), "Drums Ballad Piano Strings", "u: the stems again")
     keys("u")
-    eq(names(api.part_list()), "Drums Ballad", "u: one row")
+    eq(T.part_names(api.part_list()), "Drums Ballad", "u: one row")
     eq(paw.groups.is_group(b.row), false, "not a group")
   end
 )
@@ -807,7 +774,11 @@ test(
     paw.cursor.set_beat(4)
     keys("<Space>zp")
     eq(#api.nest_list(), 0, "no subproject left")
-    eq(names(api.part_list()), "Drums Ballad Piano Strings", "a group Ballad at the row's place, its parts under it")
+    eq(
+      T.part_names(api.part_list()),
+      "Drums Ballad Piano Strings",
+      "a group Ballad at the row's place, its parts under it"
+    )
     local group = api.part_list()[2]
     eq(
       paw.groups.is_group(group) and table.concat(paw.groups.members(group), " "),
@@ -947,7 +918,7 @@ test(
     paw.harmony.set_key("D minor", 24)
     api.undo_checkpoint()
     local home = T.home()
-    local before, step, heard = project_text(), step_name(), sound(16, 24)
+    local before, step, heard = project_text(), T.undo_label(), sound(16, 24)
     keys("6|")
     keys("znar")
     keys(":export project ~/lib/bridge/<CR>")
@@ -957,7 +928,7 @@ test(
       paw.ui.message.text
     )
     eq(project_text(), before, "the song did not change")
-    eq(step_name(), step, "no undo step")
+    eq(T.undo_label(), step, "no undo step")
     T.expect_error("has files in it already")
     keys(":export project ~/lib/bridge/<CR>")
     eq(
@@ -978,7 +949,7 @@ test(
     api.project_new()
     api.project_load(home .. "/lib/bridge")
     paw.flush()
-    eq(names(api.part_list()), "Bass Keys", "the view's parts")
+    eq(T.part_names(api.part_list()), "Bass Keys", "the view's parts")
     eq(api.device_get(api.part_get(api.part_list()[1]).devices[1]).kind, "synth", "with their devices")
     eq(signatures(), "0:6/8", "the meter of the view's time")
     eq(regions(), "Bridge@0+18 Fill@12+4", "its regions, from beat 0")
@@ -1029,7 +1000,7 @@ test(
     api.project_new()
     api.project_load(dir)
     paw.flush()
-    eq(names(api.part_list()), "Piano Strings", "its parts are the project's")
+    eq(T.part_names(api.part_list()), "Piano Strings", "its parts are the project's")
     eq(api.project_get().tempo, 90, "the song's tempo over its block")
     eq(signatures(), "0:6/8", "its own meter")
     eq(regions(), "Intro@0+6 Theme@12+12", "its regions")
@@ -1065,7 +1036,7 @@ test(":export project in the song writes a copy of it with its media; a range is
   api.project_new()
   api.project_load(dir .. "/Copy")
   paw.flush()
-  eq(names(api.part_list()), "Keys Hit", "its parts")
+  eq(T.part_names(api.part_list()), "Keys Hit", "its parts")
   eq(#T.read_file(dir .. "/Copy/media/hit.wav"), #T.read_file(dir .. "/hit.wav"), "its sound file copied in")
   eq(apart(sound(0, 8), heard) <= 1, true, "the same render as the song")
 end)
@@ -1254,7 +1225,7 @@ test(":e of a subproject's folder in a song opens the song inside it; the song k
   local here = paw.scope.nest()
   eq(here and api.nest_get(here.id).name, "Ballad", "the window is inside Ballad")
   eq(api.nest_get(here.id).source, dir, "read from the folder")
-  eq(names(paw.scope.parts()), "Piano Strings", "its parts")
+  eq(T.part_names(paw.scope.parts()), "Piano Strings", "its parts")
 end)
 
 test("a song that refers to a subproject whose lanes have the song's ids saves and opens again", function()
@@ -1276,7 +1247,7 @@ test("a song that refers to a subproject whose lanes have the song's ids saves a
   keys(":e " .. dir .. "/Song<CR>")
   local nest = api.nest_list()[1]
   eq(api.nest_get(nest).source, dir .. "/Sub", "the song opens and refers to the folder")
-  eq(names(api.nest_get(nest).parts), "Sub keys", "it plays the folder's part, whose lanes had the song's ids")
+  eq(T.part_names(api.nest_get(nest).parts), "Sub keys", "it plays the folder's part, whose lanes had the song's ids")
   eq(repeated_ids(), {}, "no lane or take id is used twice")
 end)
 
@@ -1307,7 +1278,7 @@ test(
     paw.scope.enter({ kind = "range", parts = { t.Bass }, from = 16, to = 34, name = "Bridge" })
     keys("<Space>zW")
     local row = api.part_list()[1]
-    eq(names({ row }), "Bridge", "the return row")
+    eq(T.part_names({ row }), "Bridge", "the return row")
     local sends = api.part_get(row).sends
     eq(#sends == 1 and sends[1].target == verb.id and sends[1].level, -6, "the row sends to Verb as Bass did")
     eq(
@@ -1419,10 +1390,10 @@ local FORMS = {
       keys("<Space>zW")
     end,
     after = function(t)
-      eq(names(api.part_list()), "Bridge Bass Keys", "one return row, at the place of the first part")
+      eq(T.part_names(api.part_list()), "Bridge Bass Keys", "one return row, at the place of the first part")
       eq(paw.scope.breadcrumb(), "Song › ⧉Bridge", "the window inside it")
       local inside = paw.scope.parts()
-      eq(names(inside), "Bass Keys", "a copy of each part inside")
+      eq(T.part_names(inside), "Bass Keys", "a copy of each part inside")
       for _, id in ipairs(inside) do
         eq(api.device_get(api.part_get(id).devices[1]).kind, "synth", "with a copy of its synth")
       end
@@ -1563,7 +1534,7 @@ test(
     keys("zW")
     local row = song_part("Bridge")
     eq(
-      names(api.part_list()),
+      T.part_names(api.part_list()),
       "Drums Kick Snare Keys Piano Pad Bridge Bass Reverb",
       "the groups stay; the row is the last of Keys"
     )
@@ -1631,7 +1602,6 @@ test("a split with one window inside a subproject: moving in the song's window l
   keys("zW")
   keys("6|")
   T.expect_screen("split_keeps_its_bars", 100, 30, { styles = false, rows = { 1, 28 } })
-  reset()
 end)
 
 test(
@@ -1746,7 +1716,7 @@ test(":nest.new Ballad 8 6/8 meter=own keeps the song's map; inside it, its bars
   end
   eq(table.concat(lines, " "), "0:1 3:2 6:3 9:4", "its bars: three beats each, from 1")
   eq(paw.ruler.bar_number(2), 2, "the ruler numbers its bar 2")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("⧉Ballad 1.1 @33.1", 1, true) ~= nil, true, "its place and the song's\n" .. text)
   keys("zw")
   paw.cursor.set_part(api.part_list()[2])
@@ -1907,15 +1877,6 @@ local function tempo_text(points)
   return table.concat(out, " ")
 end
 
---- Signature changes as text: "0:4/4 8:6/8".
-local function meter_text(changes)
-  local out = {}
-  for i, s in ipairs(changes or {}) do
-    out[i] = string.format("%g:%d/%d", s.beat, s.num, s.den)
-  end
-  return table.concat(out, " ")
-end
-
 --- The Cue of `cue`, its time set with the keys `how` on its block (none
 --- to follow the song), then entered with znn, the cursor at its beat 10.
 --- Gives the tempo and the meter of the song and of the subproject as text.
@@ -1931,7 +1892,7 @@ local function inside_cue(how)
     local n = api.nest_get(b.nest)
     return {
       song = tempo_text(paw.tempo.points()) .. " | " .. signatures(),
-      own = tempo_text(n.tempo.mode == "own" and n.tempo.points) .. " | " .. meter_text(
+      own = tempo_text(n.tempo.mode == "own" and n.tempo.points) .. " | " .. T.meter_text(
         n.meter.mode == "own" and n.meter.changes
       ),
     }
@@ -1954,7 +1915,7 @@ test("inside a subproject with its own tempo, :tempo sets its tempo and the stat
   keys(":tempo 90<CR>")
   eq(paw.ui.message.text, "90 bpm: the subproject's own tempo", "the message")
   eq(api.nest_get(b.nest).tempo.points[1].bpm .. " " .. paw.project.tempo, "90 120", "its tempo, not the song's")
-  eq(screen():find("own tempo", 1, true) ~= nil, true, "the status line")
+  eq(T.screen(W, H):find("own tempo", 1, true) ~= nil, true, "the status line")
 end)
 
 test("inside a subproject with its own tempo, the tempo lane shows its tempo, not the song's", function()
@@ -2075,7 +2036,7 @@ test(
       eq(m[other], before[other], case.name .. ": the other map as it was")
       keys("u")
       eq(maps().song .. maps().own, before.song .. before.own, case.name .. ": one undo step")
-      reset()
+      T.restore_layout()
     end
   end
 )

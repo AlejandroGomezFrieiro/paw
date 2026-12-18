@@ -10,13 +10,6 @@ local until_, until_beat, next_block = T.until_, T.until_beat, T.next_block
 
 local function start() return T.start({ engine = true }) end
 
-local function with_input(fn)
-  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-  local ok, err = xpcall(fn, debug.traceback)
-  api.engine_restart({})
-  if not ok then error(err, 0) end
-end
-
 --- A controller moved to `value` (0 to 1), as a turn of its own.
 local function cc(number, value, channel)
   paw.midi.inject({ type = "cc", number = number, value = value, channel = channel or 1 })
@@ -313,7 +306,7 @@ end)
 -- Takes and loop recording ---------------------------------------------------------
 
 test("recording with the loop on goes round it and keeps every time round as a take", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.tempo = 120
     paw.project.save(T.scratch .. "/takes")
@@ -390,7 +383,7 @@ test("recording with the loop on goes round it and keeps every time round as a t
 end)
 
 test("a take that never went round the loop is one clip, and a lead-in is a clip before the loop", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.tempo = 120
     paw.project.save(T.scratch .. "/takes2")
@@ -485,7 +478,7 @@ test("a device added while a take records leaves what was recorded before it on 
 end)
 
 test("notes recorded round the loop are takes too", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.tempo = 120
     local keys = paw.add_part({ name = "keys" })
@@ -541,7 +534,7 @@ end)
 -- Counting in and punching in ----------------------------------------------------
 
 test("a count-in counts a bar before the take, which starts on the beat where the playhead was", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.tempo = 120
     paw.project.save(T.scratch .. "/countin")
@@ -609,7 +602,7 @@ test("a count-in counts a bar before the take, which starts on the beat where th
 end)
 
 test("a punched take records from the punch in to the punch out while the song plays on", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.tempo = 120
     local path = T.scratch .. "/punch"
@@ -727,7 +720,7 @@ test("notes punched in are kept inside the range and cut at the punch out", func
 end)
 
 test("punching with the loop on keeps every time through the punch range as a take", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.tempo = 120
     paw.project.save(T.scratch .. "/punchloop")

@@ -17,22 +17,6 @@ local function tone_file(beats, pitch)
   return info.path
 end
 
---- The 16-bit samples of a rendered WAV file's left channel, from frame
---- `from` for `count` frames.
-local function samples(info, from, count)
-  local data = T.read_file(info.path)
-  local at = data:find("data", 1, true) + 8
-  local out = {}
-  for i = 0, count - 1 do
-    local p = at + (from + i) * 4
-    local lo, hi = data:byte(p, p + 1)
-    if not hi then break end
-    local v = lo + hi * 256
-    out[#out + 1] = v >= 32768 and v - 65536 or v
-  end
-  return out
-end
-
 --- Whether two runs of samples are the same, and where they first differ.
 local function same(a, b)
   if #a ~= #b then return false, "lengths " .. #a .. " and " .. #b end
@@ -40,19 +24,6 @@ local function same(a, b)
     if a[i] ~= b[i] then return false, "frame " .. i .. ": " .. a[i] .. " and " .. b[i] end
   end
   return true
-end
-
---- Let the bakes start and end: until no clip is being stretched any
---- more.
-local function settled()
-  T.advance_until(function()
-    for _, t in ipairs(paw.parts()) do
-      for _, c in ipairs(api.clip_list(t.id)) do
-        if c.stretching then return false end
-      end
-    end
-    return true
-  end, "the stretched clips to be made", 60000)
 end
 
 -- Stretching and shifting ---------------------------------------------------------
@@ -92,7 +63,7 @@ test("a clip plays a rough preview until its stretch is made, then the stretch",
   eq(api.pending().bakes_waiting, 1, "the stretch waits")
   eq(clip.preview, true, "still the preview")
   eq(T.level(t) > 0.05, true, "the preview is heard, not silence")
-  settled()
+  T.until_stretched()
   eq(clip.preview, nil, "the stretch plays")
   T.until_(function() return T.level(t) > 0.05 end, "the stretch to be heard after the swap")
   T.stop()
@@ -113,7 +84,7 @@ test("a stretched clip renders at its new length with the pitch of its file", fu
   near(T.frequency(info, 1, 5), 220, 220 * 0.005, "at the file's pitch")
   local left = T.channel_peaks(info, 5.6, 5.9)
   eq(left > 0.1, true, "sounding to its new end")
-  settled()
+  T.until_stretched()
   eq(clip.stretching, nil, "made")
   -- The waveform drawn is what it plays: as loud all along its new length.
   local peaks = clip:peaks(16)
@@ -267,7 +238,7 @@ test("a looped audio clip repeats its sound exactly", function()
   paw.frontend.act.trim_clips(clip.id, "end", 4, false, false)
   near(clip.length, 6, 1e-6, "dragged out over two more repeats")
   local info = render({ tail = 0, bits = 16 })
-  local first, second, third = samples(info, 0, 48000), samples(info, 48000, 48000), samples(info, 96000, 48000)
+  local first, second, third = T.samples(info, 0, 48000), T.samples(info, 48000, 48000), T.samples(info, 96000, 48000)
   local ok, why = same(first, second)
   eq(ok, true, "the second repeat is the first (" .. tostring(why) .. ")")
   eq(same(first, third), true, "and so is the third")
@@ -313,7 +284,7 @@ test("a looped MIDI clip repeats its notes exactly, cut at the loop's end", func
   local info = render({ tail = 0, bits = 16 })
   -- The first repeat starts from silence; the others with the end of the
   -- note cut before them dying away.
-  local second, third = samples(info, 65536, 65536), samples(info, 131072, 65536)
+  local second, third = T.samples(info, 65536, 65536), T.samples(info, 131072, 65536)
   local ok, why = same(second, third)
   eq(ok, true, "the third repeat is the second (" .. tostring(why) .. ")")
   -- The note reaching past the loop's end is cut there, so the window's
@@ -391,7 +362,7 @@ test("a looped, stretched audio clip cut, trimmed, faded and copied plays the sa
   clip.length = 12
   clip.fade_out = 1
   local info = render({ tail = 0, bits = 16 })
-  local before = samples(info, 0, info.frames)
+  local before = T.samples(info, 0, info.frames)
   paw.cursor.set_part(t)
   paw.cursor.set_beat(6)
   paw.commands.exec("clip.split")
@@ -399,7 +370,7 @@ test("a looped, stretched audio clip cut, trimmed, faded and copied plays the sa
   eq(right.stretch, 2, "the right piece is stretched")
   near(right.loop_start, -2, 1e-6, "and loops from where it was")
   eq(right.fade_out, 1, "and has the fade out")
-  local after = samples(render({ tail = 0, bits = 16 }), 0, info.frames)
+  local after = T.samples(render({ tail = 0, bits = 16 }), 0, info.frames)
   -- A cut in the middle of a sound is faded out and in over 3 ms, as any is.
   local cut = 3 * 48000
   for i = 1, #before do
@@ -449,7 +420,7 @@ test("the terminal marks a stretched, shifted, following or looped clip in its l
   T.settle()
   eq(api.pending().bakes_waiting, 1, "the stretch waits")
   eq(paw.stretch.badge(clip:get()), "stretching… ×1.5 +3st ♩ ↻", "while it is made")
-  settled()
+  T.until_stretched()
   eq(paw.stretch.badge(clip:get()), "×1.5 +3st ♩ ↻", "once it is made")
   paw.opt.ascii = true
   eq(paw.stretch.badge(clip:get()), "x1.5 +3st bpm loop", "in plain characters")
@@ -514,7 +485,7 @@ test("in the window an end dragged with Alt and Shift stretches, and the menu fi
   end
   eq(shown().name:find("stretching", 1, true) ~= nil, true, "shown as being stretched")
   local key = shown().waveform
-  settled()
+  T.until_stretched()
   eq(shown().name:find("stretching", 1, true), nil, "and then not")
   eq(shown().waveform ~= key, true, "the waveform is fetched again once it is made")
   paw.transport.loop_start, paw.transport.loop_end = 8, 16

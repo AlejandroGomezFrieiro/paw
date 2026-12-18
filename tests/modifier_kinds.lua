@@ -52,15 +52,6 @@ local function riff()
   return t, clip
 end
 
---- The pitches of a clip's stored notes, as `60 62 64`.
-local function pitches(clip)
-  local out = {}
-  for i, n in ipairs(api.clip_notes(clip.id)) do
-    out[i] = n.pitch
-  end
-  return table.concat(out, " ")
-end
-
 test("an entry of a kind of an extension runs at the end of the turn, and :clip.render writes its result", function()
   local file = extension("octaves", OCTAVER, "init.tl")
   eq(#paw.lang.check({ file }), 0, "the extension in Teal has no type errors")
@@ -77,9 +68,9 @@ test("an entry of a kind of an extension runs at the end of the turn, and :clip.
   eq(listed, "octaves octaves", "the kernel lists the kind with its owner and main value")
   T.near(T.frequency(T.render({ bits = 16, tail = 0 }), 0.05, 0.45), 1046.5, 15, "a render plays C6, the result")
   keys(":clip.render<CR>")
-  eq(pitches(clip), "84 86 88", "the render writes the result of the extension")
+  eq(T.pitches(clip), "84 86 88", "the render writes the result of the extension")
   keys("u")
-  eq(pitches(clip), "60 62 64", "one u")
+  eq(T.pitches(clip), "60 62 64", "one u")
 end)
 
 test("a kind of paw is not defined again, and a kind with no run is refused", function()

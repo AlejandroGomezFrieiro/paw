@@ -9,24 +9,7 @@ local keys = T.keys
 
 local initial = L.capture()
 
-local function reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  L.restore(initial)
-  paw.ui.focus("arrange")
-end
-
-local function start() return T.start({ reset = reset }) end
-
-local function names(ids)
-  local out = {}
-  for i, id in ipairs(ids) do
-    out[i] = api.part_get(id).name
-  end
-  return table.concat(out, " ")
-end
+local function start() return T.start({ reset = T.restore_layout }) end
 
 --- Drums, a group Strings (Violins, Cellos), Bass, Keys and Pad.
 local function band()
@@ -60,7 +43,7 @@ test(
     eq(right ~= left, true, "a second window")
     paw.cursor.set_part(b.strings)
     keys("za")
-    eq(names(paw.groups.rows()), "Drums Strings Bass Keys Pad", "folded in this window")
+    eq(T.part_names(paw.groups.rows()), "Drums Strings Bass Keys Pad", "folded in this window")
     eq(paw.folds.group_closed(b.strings.id, left), false, "the other window shows the group open")
     eq(api.project_get().edits, edits, "no edit of the project: the undo tree is as it was")
     eq(scene(right):find("Strings +2", 1, true) ~= nil, true, "the folded window's scene draws the fold")
@@ -76,12 +59,12 @@ test("a fold of a group comes back with the project, in its window; the group ke
   local b = band()
   paw.cursor.set_part(b.violins)
   keys("za")
-  eq(names(paw.groups.rows()), "Drums Strings Bass Keys Pad", "za on a member folds its group")
+  eq(T.part_names(paw.groups.rows()), "Drums Strings Bass Keys Pad", "za on a member folds its group")
   local path = T.scratch .. "/folds-project"
   keys(":w " .. path .. "<CR>")
   L.restore(initial)
   keys(":e " .. path .. "<CR>")
-  eq(names(paw.groups.rows()), "Drums Strings Bass Keys Pad", "folded again when opened")
+  eq(T.part_names(paw.groups.rows()), "Drums Strings Bass Keys Pad", "folded again when opened")
   local strings = paw.scope.named("Strings").id
   eq(api.part_get(strings).meta.group_folded, nil, "nothing about the fold in the group's meta")
   keys("zR")
@@ -95,7 +78,7 @@ test(
     local b = band()
     paw.cursor.set_part(b.bass)
     keys("Vjjzf")
-    eq(names(paw.groups.rows()), "Drums Strings Violins Cellos Bass", "one row for the three")
+    eq(T.part_names(paw.groups.rows()), "Drums Strings Violins Cellos Bass", "one row for the three")
     eq(paw.cursor.part_id(), b.bass.id, "the cursor on the fold's row")
     local text = table.concat(api.ui_snapshot(120, 30), "\n")
     eq(text:find("Fold 1 +3", 1, true) ~= nil, true, "the row has the fold's name:\n" .. text)
@@ -105,14 +88,14 @@ test(
     eq(#paw.groups.rows(), 5, "and folds it again")
     keys("znn")
     eq(paw.scope.breadcrumb(), "Song › Fold 1", "znn enters the fold")
-    eq(names(paw.groups.rows()), "Bass Keys Pad", "its parts, open")
+    eq(T.part_names(paw.groups.rows()), "Bass Keys Pad", "its parts, open")
     keys("j")
     keys("zw")
     eq(paw.scope.current(), nil, "zw: the song again")
-    eq(names(paw.groups.rows()), "Drums Strings Violins Cellos Bass", "the fold is closed as it was")
+    eq(T.part_names(paw.groups.rows()), "Drums Strings Violins Cellos Bass", "the fold is closed as it was")
     eq(paw.cursor.part_id(), b.bass.id, "the cursor on its row")
     keys("zd")
-    eq(names(paw.groups.rows()), "Drums Strings Violins Cellos Bass Keys Pad", "zd: the fold is gone")
+    eq(T.part_names(paw.groups.rows()), "Drums Strings Violins Cellos Bass Keys Pad", "zd: the fold is gone")
     eq(#api.part_list(), 7, "and every part is there")
     paw.cursor.set_part(b.drums)
     keys("Vjzf")
@@ -138,13 +121,12 @@ test("<Space>zz lists the window's folds, marked fold, with the path; choosing o
   eq(text:find("│ 3 parts · folded%s") ~= nil, true, "and what it holds:\n" .. text)
   keys("<CR>")
   eq(paw.scope.breadcrumb(), "Song › Fold 1", "entered")
-  eq(names(paw.groups.rows()), "Bass Keys Pad", "its parts")
+  eq(T.part_names(paw.groups.rows()), "Bass Keys Pad", "its parts")
 end)
 
 -- Time folds -------------------------------------------------------------------------------
 
 local W, H = 160, 40
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
 
 --- Two parts with a synth and a clip of 16 bars each, in 4/4, a region
 --- Bridge over bars 5 to 12 (beats 16 to 48), and the cursor on the first
@@ -192,7 +174,7 @@ test(
     paw.cursor.set_beat(20)
     keys("zfar")
     eq(paw.cursor.beat, 16, "the cursor on the fold's column")
-    local text = screen()
+    local text = T.screen(W, H)
     eq(text:find("Bridge ▸ 8", 1, true) ~= nil, true, "one column with the name and the bars:\n" .. text)
     local view = paw.ui.views:get("arrange")
     eq(view.axis:x_of(48) - view.axis:x_of(16) < 32, true, "the bars after it move left: 8 bars in a narrow column")
@@ -261,7 +243,7 @@ test("zm closes the deepest level of regions first, a second zm the next; zr ope
   eq(folded(), "Verse A ▸ 4, Verse B ▸ 4", "zm closes Verse A and Verse B")
   keys("zm")
   eq(folded(), "Chorus 2 ▸ 8", "a second zm closes Chorus 2")
-  eq(screen():find("Chorus 2 ▸ 8", 1, true) ~= nil, true, "drawn")
+  eq(T.screen(W, H):find("Chorus 2 ▸ 8", 1, true) ~= nil, true, "drawn")
   keys("zr")
   eq(folded(), "Verse A ▸ 4, Verse B ▸ 4", "zr opens Chorus 2 again")
   keys("zR")
@@ -296,11 +278,11 @@ test("a visual block over two parts and four bars, then zf, draws one cell; the 
   paw.opt.zoom = 2
   local open = render("block-open")
   local edits = api.project_get().edits
-  local before = screen()
+  local before = T.screen(W, H)
   keys("<C-v>j15lzf")
   local f = paw.folds.list()[1]
   eq({ f.kind, #f.parts, f.from, f.to, f.closed }, { "range", 2, 16, 32, true }, "a closed block of two parts")
-  local text = screen()
+  local text = T.screen(W, H)
   local keys_rows = rows_of(text, "Keys", "Bass")
   eq(keys_rows:find("Keys, Bass 5-8", 1, true) ~= nil, true, "one cell named by its parts and bars:\n" .. keys_rows)
   eq(rows_of(text, "Pad", "new part"), rows_of(before, "Pad", "new part"), "Pad shows its clip there as before")
@@ -310,16 +292,16 @@ test("a visual block over two parts and four bars, then zf, draws one cell; the 
   eq(api.project_get().edits, edits, "no edit of the project")
 
   keys("za")
-  eq(rows_of(screen(), "Keys", "Bass"), rows_of(before, "Keys", "Bass"), "za opens it: the clips again")
+  eq(rows_of(T.screen(W, H), "Keys", "Bass"), rows_of(before, "Keys", "Bass"), "za opens it: the clips again")
   keys("za")
   keys("znn")
   eq(paw.scope.breadcrumb(), "Song › Keys, Bass 5-8", "znn enters it")
   eq(#paw.folds.blocks(), 0, "open inside it")
   keys("zw")
-  eq(rows_of(screen(), "Keys", "Bass"):find("Keys, Bass 5-8", 1, true) ~= nil, true, "zw: back, closed as it was")
+  eq(rows_of(T.screen(W, H), "Keys", "Bass"):find("Keys, Bass 5-8", 1, true) ~= nil, true, "zw: back, closed as it was")
   keys("zd")
   eq(#paw.folds.list(), 0, "zd deletes it")
-  eq(rows_of(screen(), "Keys", "Bass"), rows_of(before, "Keys", "Bass"), "the clips are drawn as before")
+  eq(rows_of(T.screen(W, H), "Keys", "Bass"), rows_of(before, "Keys", "Bass"), "the clips are drawn as before")
 end)
 
 --- Keys, Bass, Pad and Lead, a grid of one bar, two columns a beat, and a

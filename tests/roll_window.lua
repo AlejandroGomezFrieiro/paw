@@ -4,7 +4,6 @@
 --- nothing. Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
-local api = paw.api
 local L = paw.layout
 local TPQ = paw.timegrid.TPQ
 local RW = require("paw.roll_window")
@@ -87,16 +86,6 @@ local function reset()
   paw.ui.focus("arrange")
 end
 
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
-local function sized(fn)
-  local size = api.ui_size
-  api.ui_size = function() return W, H end
-  local ok, err = xpcall(fn, debug.traceback)
-  api.ui_size = size
-  if not ok then error(err, 0) end
-end
-
 --- Two windows of the roll side by side: `riff` on the left, `hook` on the
 --- right with the keys. Gives the two windows.
 local function two_rolls()
@@ -106,11 +95,11 @@ local function two_rolls()
   local t = paw.add_part({ name = "Keys" })
   t:add_clip({ start = 0, length = 8, name = "riff", notes = { { pitch = 60, start = 0, length = 1 } } })
   t:add_clip({ start = 8, length = 8, name = "hook", notes = { { pitch = 72, start = 0, length = 2 } } })
-  sized(function()
+  T.sized(W, H, function()
     T.keys(":e roll://riff<CR>")
     T.keys(":vs roll://hook<CR>")
   end)
-  screen()
+  T.screen(W, H)
   local wins = {}
   for _, win in ipairs(L.windows(paw.ui.layout)) do
     if win.view == "pianoroll" then wins[#wins + 1] = win end
@@ -153,8 +142,8 @@ test("roll window: the draw of the roll changes none of its window's state", fun
   end
   T.keys("<C-w>h")
   paw.ui.views:get("pianoroll"):set(20, 0)
-  screen()
-  screen()
+  T.screen(W, H)
+  T.screen(W, H)
   eq(table.concat(changed, " "), "", "each draw read the state and wrote none")
 end)
 
@@ -166,7 +155,7 @@ test("roll window: the wheel over folded rows keeps the cursor on its row while 
   roll:clip():add_note({ pitch = 40, start = 3, length = 1 })
   RW.set_folds(left, roll_rows.close_all({ [90] = true, [60] = true, [40] = true }))
   roll:set(40, 3)
-  screen()
+  T.screen(W, H)
   local r = rect_of(left)
   paw.ui.mouse({
     kind = "scroll_up",
@@ -175,7 +164,7 @@ test("roll window: the wheel over folded rows keeps the cursor on its row while 
     button = "",
     mods = "",
   })
-  screen()
+  T.screen(W, H)
   eq(roll.pitch, 40, "the cursor stays on the row of 40")
   eq(roll.geometry.map:visible(40), true, "which shows")
 end)
@@ -186,7 +175,7 @@ test("roll window: Ctrl and the wheel over the window without the keys zoom that
   local r = rect_of(left)
   local x, y = r.x + math.floor(r.w / 2), r.y + math.floor(r.h / 2)
   paw.ui.mouse({ kind = "scroll_up", x = x, y = y, button = "", mods = "C" })
-  screen()
+  T.screen(W, H)
   eq(RW.zoom(left) > zooms[1], true, "the window under the pointer zooms in")
   eq(RW.zoom(right), zooms[2], "the window with the keys keeps its zoom")
 end)
@@ -196,7 +185,7 @@ test("roll window: l moves by the note grid of its own window", function()
   paw.opt.note_grid = "auto"
   RW.set_zoom(left, 4)
   RW.set_zoom(right, 32)
-  screen()
+  T.screen(W, H)
   local roll = paw.ui.views:get("pianoroll")
   local function step_of(keys)
     local before = roll.tick
@@ -214,7 +203,7 @@ test("roll window: after Ctrl and the wheel over the other window, l acts in the
   paw.opt.note_grid = "auto"
   RW.set_zoom(left, 4)
   RW.set_zoom(right, 32)
-  screen()
+  T.screen(W, H)
   local r = rect_of(left)
   paw.ui.mouse({
     kind = "scroll_up",
@@ -223,7 +212,7 @@ test("roll window: after Ctrl and the wheel over the other window, l acts in the
     button = "",
     mods = "C",
   })
-  screen()
+  T.screen(W, H)
   local function ticks()
     return L.within(left, function(v) return v.tick end, paw.ui.views:get("pianoroll")),
       L.within(right, function(v) return v.tick end, paw.ui.views:get("pianoroll"))

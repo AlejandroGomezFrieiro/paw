@@ -4,12 +4,6 @@ local advance = T.advance
 local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
-local function plugin_kind(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 --- Run `fn` with the editor calls recorded instead of made, and with a
 --- person at the program or not. Returns the ids whose editor was opened.
 local function watching_editors(interactive, fn)
@@ -28,7 +22,7 @@ end
 -- Adding by hand -------------------------------------------------------------------
 
 test("a plugin added by hand opens its editor; by a script, or with nobody there, it does not", function()
-  local kind = plugin_kind("lv2", "Limiter Stereo$") or plugin_kind("clap", "Limiter Stereo$")
+  local kind = T.plugin_kind("lv2", "Limiter Stereo$") or T.plugin_kind("clap", "Limiter Stereo$")
   if not kind then return "skipped: test plugins not found" end
   fresh()
   local part = paw.add_part({ name = "fx" })
@@ -227,7 +221,7 @@ end)
 -- Presets of plugins: their state is what the preset keeps.
 for _, format in ipairs({ "clap", "lv2", "vst3" }) do
   test(format .. " presets: a plugin's state is saved, loaded, and undone", function()
-    local kind = plugin_kind(format, "Limiter Stereo$")
+    local kind = T.plugin_kind(format, "Limiter Stereo$")
     if not kind then return "skipped: test plugins not found" end
     forget_presets(kind)
     fresh()
@@ -251,7 +245,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
 end
 
 test("clap presets: Surge XT's own presets are listed and loaded", function()
-  local kind = plugin_kind("clap", "^Surge XT$")
+  local kind = T.plugin_kind("clap", "^Surge XT$")
   if not kind then return "skipped: test plugins not found" end
   fresh()
   local surge = paw.add_part({ name = "surge" }):add_device(kind)
@@ -267,7 +261,7 @@ test("clap presets: Surge XT's own presets are listed and loaded", function()
 end, { tier = "release" })
 
 test("lv2 presets: the presets a bundle describes are listed and loaded", function()
-  local kind = plugin_kind("lv2", "^Surge XT$")
+  local kind = T.plugin_kind("lv2", "^Surge XT$")
   if not kind then return "skipped: test plugins not found" end
   fresh()
   local surge = paw.add_part({ name = "surge" }):add_device(kind)
@@ -278,7 +272,7 @@ test("lv2 presets: the presets a bundle describes are listed and loaded", functi
 end, { tier = "release" })
 
 test("vst3 presets: a .vstpreset file is loaded", function()
-  local kind = plugin_kind("vst3", "Limiter Stereo$")
+  local kind = T.plugin_kind("vst3", "Limiter Stereo$")
   if not kind then return "skipped: test plugins not found" end
   fresh()
   local fx = paw.add_part({ name = "fx" }):add_device(kind)
@@ -381,19 +375,17 @@ end)
 
 -- Wet/dry and gain on every device ------------------------------------------------------
 
---- The samples of a 16-bit WAV file `paw.render` wrote, as a string.
-local function samples(info)
-  local data = T.read_file(info.path)
-  return data:sub(data:find("data", 1, true) + 8)
-end
-
 test("wet/dry: at 0 % a device is not heard at all, at 100 % it is all that is heard", function()
   fresh()
   local t = T.tone("tone", 2)
   local dry = T.render({ bits = 16, tail = 0.1 })
   local boost = t:add_device("gain", { gain = 12 })
   paw.fx.set_wet(boost, 0)
-  eq(samples(T.render({ bits = 16, tail = 0.1 })) == samples(dry), true, "0 % wet nulls against the part without it")
+  eq(
+    T.wav_data(T.render({ bits = 16, tail = 0.1 })) == T.wav_data(dry),
+    true,
+    "0 % wet nulls against the part without it"
+  )
   paw.fx.set_wet(boost, 100)
   local wet = T.render({ bits = 16, tail = 0.1 })
   T.near(wet.peak, math.min(1, dry.peak * 10 ^ (12 / 20)), 0.02, "100 % is the device's own output")
@@ -414,7 +406,7 @@ test("quality: a render while paw plays in edit quality is the same, bit for bit
   local full = T.render({ bits = 32, tail = 0.1 })
   paw.opt.quality = "edit"
   local edit = T.render({ bits = 32, tail = 0.1 })
-  eq(samples(edit) == samples(full), true, "the render plays at full quality")
+  eq(T.wav_data(edit) == T.wav_data(full), true, "the render plays at full quality")
 end)
 
 test("wet/dry: the dry signal is held back by the device's latency", function()
@@ -601,7 +593,11 @@ test(
     local full = T.render({ bits = 16, tail = 0.1 })
     paw.fx.set_wet(comp, 0)
     -- The render takes the look-ahead off again, so the held-back input nulls.
-    eq(samples(T.render({ bits = 16, tail = 0.1 })) == samples(dry), true, "0 % nulls against the part without it")
+    eq(
+      T.wav_data(T.render({ bits = 16, tail = 0.1 })) == T.wav_data(dry),
+      true,
+      "0 % nulls against the part without it"
+    )
     paw.fx.set_wet(comp, 50)
     T.near(T.render({ bits = 16, tail = 0.1 }).peak, full.peak, 0.01, "half and half line up: no comb filtering")
     comp:set("lookahead", 2)

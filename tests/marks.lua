@@ -15,11 +15,6 @@ local function start()
   return made[1], made[2]
 end
 
-local function message()
-  local last = paw.ui.messages()[#paw.ui.messages()]
-  return last and last.text or ""
-end
-
 local function part_name() return api.part_get(paw.cursor.part_id()).name end
 
 --- The letters of the marks of the timeline of the window, in order.
@@ -36,7 +31,7 @@ test("ma in the arrange view and 'a in the piano roll go to the same beat of the
   paw.cursor.set_beat(8)
   keys("ma")
   eq(paw.marks.get("a").beat, 8, "ma puts mark a at the cursor")
-  eq(message(), "set mark a at 3.1.00 · 0:04.000, m Enter names it", "and says where")
+  eq(T.last_message(), "set mark a at 3.1.00 · 0:04.000, m Enter names it", "and says where")
   paw.cursor.set_beat(4)
   keys("<CR>")
   local roll = paw.ui.views:get("pianoroll")
@@ -82,7 +77,7 @@ test("m Enter names the mark at the cursor, or puts a new named mark, and ma giv
   keys("Solo<CR>")
   local solo = paw.marks.get("Solo")
   eq(solo and solo.beat, 16, "a new mark with the name")
-  eq(message(), "put mark Solo at 5.1.00", "and says so")
+  eq(T.last_message(), "put mark Solo at 5.1.00", "and says so")
   keys("ms")
   eq(paw.marks.get("s").id, solo.id, "ms on a named mark gives it the letter")
   eq(#paw.marks.list(), 1, "and makes no second mark")
@@ -102,7 +97,7 @@ test(":mark sets the fields, a sync mark holds its seconds, :mark kind=cue chang
   local hit = paw.marks.get("Hit")
   eq(hit.kind .. " | " .. hit.note, "sync | door slam", "the kind and the note")
   eq(hit.seconds, 8, "a new sync mark holds its time: beat 16 at 120 bpm")
-  eq(message(), "mark Hit: sync, held at 0:08.000", "and says so")
+  eq(T.last_message(), "mark Hit: sync, held at 0:08.000", "and says so")
   paw.project.tempo = 60
   paw.flush()
   eq(paw.marks.get("Hit").beat, 8, "a tempo change keeps it on its second")
@@ -113,7 +108,7 @@ test(":mark sets the fields, a sync mark holds its seconds, :mark kind=cue chang
   keys(":k a<CR>")
   eq(paw.marks.get("a").id, hit.id, ":k a gives the mark at the cursor the letter a")
   keys(":mark size=3<CR>")
-  eq(message(), "`size` is not a field of a mark: kind, note, color, hold or letter", "an unknown field says so")
+  eq(T.last_message(), "`size` is not a field of a mark: kind, note, color, hold or letter", "an unknown field says so")
 end)
 
 test("K in the column of a mark shows each of its fields", function()
@@ -210,7 +205,7 @@ test("with a frame rate, K, :marks and paw://marks show a held time as timecode,
   paw.flush()
   api.undo_checkpoint()
   keys(":framerate 25<CR>")
-  eq(message(), "frame rate 25 fps: held times show as timecode", ":framerate sets it and says so")
+  eq(T.last_message(), "frame rate 25 fps: held times show as timecode", ":framerate sets it and says so")
   eq(paw.project.frame_rate, 25, "the project keeps it")
   paw.cursor.set_beat(45)
   keys("K")
@@ -234,7 +229,7 @@ test("with a frame rate, K, :marks and paw://marks show a held time as timecode,
   keys(":q!<CR>")
   paw.ui.focus("arrange")
   keys(":framerate 0.5<CR>")
-  eq(message(), "a frame rate is from 1 to 1000 frames per second, not 0.5", "a rate out of range is refused")
+  eq(T.last_message(), "a frame rate is from 1 to 1000 frames per second, not 0.5", "a rate out of range is refused")
   keys(":framerate none<CR>")
   eq(paw.project.frame_rate, nil, ":framerate none takes it off")
   eq(paw.marks.held_text(30.2), "0:30.200", "and a held time shows as minutes and seconds again")
@@ -306,15 +301,15 @@ test(":delmarks removes a name, a range and every lowercase letter, and keeps th
   keys("m<CR>Solo<CR>")
   keys(":delmarks Solo<CR>")
   eq(paw.marks.get("Solo"), nil, "a name")
-  eq(message(), "removed mark Solo", "and says so")
+  eq(T.last_message(), "removed mark Solo", "and says so")
   keys(":delmarks a-c<CR>")
   eq(letters(), "dX", "a range")
   keys(":delmarks!<CR>")
   eq(letters(), "X", "the bang removes each lowercase letter and keeps the uppercase")
   keys(":delmarks d-a<CR>")
-  eq(message(), "`d-a` is not a range of marks", "a range that goes down says so")
+  eq(T.last_message(), "`d-a` is not a range of marks", "a range that goes down says so")
   keys(":delmarks Nope<CR>")
-  eq(message(), "N, o, p, e are not set", "a word that names no mark is letters, as in Vim")
+  eq(T.last_message(), "N, o, p, e are not set", "a word that names no mark is letters, as in Vim")
 end)
 
 test(":delmarks abc removes the letters that are set and names the ones that are not", function()
@@ -325,7 +320,7 @@ test(":delmarks abc removes the letters that are set and names the ones that are
   end
   keys(":delmarks abc<CR>")
   eq(letters(), "", "a and c go")
-  eq(message(), "removed marks a, c; b is not set", "and b is named")
+  eq(T.last_message(), "removed marks a, c; b is not set", "and b is named")
   keys("u")
   eq(letters(), "ac", "one u brings both back")
 end)
@@ -435,7 +430,7 @@ test("]' and [' stop at marks only; ]` goes to the part too; d)' deletes up to t
   keys("0]`")
   eq(part_name() .. " " .. paw.cursor.tick, "Keys " .. 8 * TPQ, "]` goes to the part of the mark")
   keys("]']'")
-  eq(message(), "no mark after the cursor", "past the last mark it says so")
+  eq(T.last_message(), "no mark after the cursor", "past the last mark it says so")
   paw.cursor.set_part(bass)
   paw.cursor.set_beat(6)
   keys("d]'")
@@ -448,14 +443,14 @@ test("u after ma removes the mark, and the message names it", function()
   keys("ma")
   keys("u")
   eq(paw.marks.get("a"), nil, "u removes the mark")
-  eq(message(), "undid set mark a", "and the message names it")
+  eq(T.last_message(), "undid set mark a", "and the message names it")
 end)
 
 test("a mark is set only in a view with time", function()
   start()
   paw.ui.focus("mixer")
   keys("ma")
-  eq(message(), "marks are places in the song: go to a view with time first", "the mixer has no time")
+  eq(T.last_message(), "marks are places in the song: go to a view with time first", "the mixer has no time")
   eq(paw.marks.get("a"), nil, "and no mark is set")
 end)
 

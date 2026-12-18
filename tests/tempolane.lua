@@ -6,13 +6,6 @@ local paw = require("paw")
 local api = paw.api
 local act = paw.frontend.act
 
-local function with_input(fn)
-  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-  local ok, err = xpcall(fn, debug.traceback)
-  api.engine_restart({})
-  if not ok then error(err, 0) end
-end
-
 --- 120 bpm all through, with the lane shown.
 local function lane()
   fresh()
@@ -183,7 +176,7 @@ end)
 test(
   "pre-roll: recording with punch on starts playing bars before the punch in, and the take starts at the punch in",
   function()
-    with_input(function()
+    T.with_test_input(function()
       local mic = punched()
       paw.cmd("preroll", { "1" })
       paw.transport.seek(8)
@@ -225,7 +218,7 @@ test(
 )
 
 test("pre-roll: with punch off, the song plays from before the playhead and the take starts at the playhead", function()
-  with_input(function()
+  T.with_test_input(function()
     local mic = punched()
     paw.transport.punch_enabled = false
     paw.cmd("preroll", { "1" })
@@ -247,7 +240,7 @@ test("pre-roll: with punch off, the song plays from before the playhead and the 
 end)
 
 test("pre-roll: with punch off and the loop on, each pass after the first wrap is recorded whole", function()
-  with_input(function()
+  T.with_test_input(function()
     local mic = punched()
     paw.transport.punch_enabled = false
     paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 0, 16, true
@@ -276,7 +269,7 @@ test("pre-roll: with punch off and the loop on, each pass after the first wrap i
 end)
 
 test("pre-roll: with punch off, seconds play from before the playhead", function()
-  with_input(function()
+  T.with_test_input(function()
     local mic = punched()
     paw.transport.punch_enabled = false
     paw.opt.pre_roll_seconds = 0.5
@@ -293,7 +286,7 @@ test("pre-roll: with punch off, seconds play from before the playhead", function
 end)
 
 test("pre-roll: seconds count back from the bars, and a count-in comes first", function()
-  with_input(function()
+  T.with_test_input(function()
     punched()
     paw.opt.pre_roll, paw.opt.pre_roll_seconds = 1, 1
     paw.transport.seek(8)

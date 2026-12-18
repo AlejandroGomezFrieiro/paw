@@ -10,18 +10,6 @@ local keys = T.keys
 
 local start = T.start
 
-local function exists(path)
-  local f = io.open(path, "rb")
-  if f then f:close() end
-  return f ~= nil
-end
-
-local function dir(name)
-  local d = T.scratch .. "/" .. name
-  os.execute("mkdir -p '" .. d .. "'")
-  return d
-end
-
 -- paw started in a folder, as the shell's PWD says.
 local ffi = require("ffi")
 pcall(ffi.cdef, "int setenv(const char *name, const char *value, int overwrite);")
@@ -34,7 +22,7 @@ end
 
 test("guide: save, back up and open projects", function()
   start()
-  local d = dir("projects")
+  local d = T.scratch_dir("projects")
   paw.recent.use(d .. "/recent.json")
   T.after(function() paw.recent.use() end)
   T.tone("Lead", 8)
@@ -71,20 +59,20 @@ test("guide: save, back up and open projects", function()
   end
   -- A name alone goes next to the project's folder.
   keys(":w guide-save-test<CR>")
-  eq(exists(d .. "/guide-save-test/project.toml"), true, ":w name saves next to the project's folder")
+  eq(T.exists(d .. "/guide-save-test/project.toml"), true, ":w name saves next to the project's folder")
   keys(":pwd<CR>")
   eq(paw.ui.message.text:find(d .. "/guide-save-test", 1, true) ~= nil, true, ":pwd shows the project's folder")
-  local other = dir("projects-other")
+  local other = T.scratch_dir("projects-other")
   keys(":cd " .. other .. "<CR>")
   T.after(function() paw.files.cd(false) end)
   keys(":w moved<CR>")
-  eq(exists(other .. "/moved/project.toml"), true, ":cd sets the folder for a name alone")
+  eq(T.exists(other .. "/moved/project.toml"), true, ":cd sets the folder for a name alone")
   keys(":cd -<CR>")
   eq(paw.files.here(), d .. "/guide-save-test", ":cd - returns to the folder before")
   -- A name that ends in .json is a folder too: one JSON file is only paw's own safety copy.
   keys(":w " .. d .. "/third.json<CR>")
   eq(
-    exists(d .. "/third/project.toml") and not exists(d .. "/third.json"),
+    T.exists(d .. "/third/project.toml") and not T.exists(d .. "/third.json"),
     true,
     ":w third.json saves the folder third"
   )
@@ -99,7 +87,7 @@ test("guide: save, back up and open projects", function()
   -- A new project is saved in the folder paw started in, as in Neovim.
   start()
   paw.files.cd(false)
-  local started, home = dir("started/here"), T.home(dir("started/home"))
+  local started, home = T.scratch_dir("started/here"), T.home(T.scratch_dir("started/home"))
   os.execute("mkdir -p '" .. home .. "/sub'")
   started_in(started)
   -- A window asks for the state: a person uses paw.
@@ -116,7 +104,7 @@ test("guide: save, back up and open projects", function()
   )
   eq(state and state.before, "untitled", "the prompt holds the name of the project")
   keys("<CR>")
-  eq(exists(started .. "/untitled/project.toml"), true, "the name alone goes to that folder")
+  eq(T.exists(started .. "/untitled/project.toml"), true, "the name alone goes to that folder")
   -- Every file list starts there too.
   keys(":import<CR>")
   eq(
@@ -132,22 +120,22 @@ test("guide: save, back up and open projects", function()
   paw.project.new()
   T.tone("Lead", 4)
   keys(":w ../other<CR>")
-  eq(exists(dir("started") .. "/other/project.toml"), true, ":w ../other goes to the folder above")
+  eq(T.exists(T.scratch_dir("started") .. "/other/project.toml"), true, ":w ../other goes to the folder above")
   keys(":w ~/sub/mine<CR>")
-  eq(exists(home .. "/sub/mine/project.toml"), true, ":w ~/sub/mine goes to the home folder")
+  eq(T.exists(home .. "/sub/mine/project.toml"), true, ":w ~/sub/mine goes to the home folder")
   eq(paw.commands.complete("w ~")[1].text, "w ~/", "Tab completes ~ and ..")
   eq(paw.commands.complete("w ..")[1].text, "w ../", "and ..")
 end)
 
 test("guide: import audio and MIDI files", function()
   start()
-  local lib = dir("library")
+  local lib = T.scratch_dir("library")
   -- A sound file and a MIDI file to bring in.
   T.tone("Source", 4)
   paw.render(lib .. "/loop.wav", { tail = 0, bits = 16 })
   paw.midifile.export(lib .. "/riff.mid")
   start()
-  local d = dir("importing")
+  local d = T.scratch_dir("importing")
   paw.project.save(d .. "/song")
   keys(":import " .. lib .. "/loop.wav<CR>")
   eq(

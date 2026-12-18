@@ -12,15 +12,11 @@ local function load()
   return require("notation"), require("notation.parts")
 end
 
-local function ok(cond, what) eq(cond and true or false, true, what) end
-
-local function N(pitch, start, length) return { pitch = pitch, start = start, length = length or 1, velocity = 80 } end
-
 --- A bar of four quarters from `pitch` up the C major scale.
 local function bar(notes, b, pitch)
   local scale = { 0, 2, 4, 5 }
   for k = 0, 3 do
-    notes[#notes + 1] = N(pitch + scale[k + 1], b * 4 + k, 1)
+    notes[#notes + 1] = T.note(pitch + scale[k + 1], b * 4 + k, 1)
   end
 end
 
@@ -175,7 +171,7 @@ test("a part's pages turn where it rests", function()
     engrave.style({ space = 10, cell = { w = 1, h = 1 }, ink = "#000000", paper = "#ffffff", accent = "#000000" })
   local geo = page.geometry(10)
   local eng = page.systems(layout, st, geo, geo.width)
-  ok(#eng.pages >= 3, "a part of several pages")
+  T.ok(#eng.pages >= 3, "a part of several pages")
   -- Laid out without regard to turns, a page would end mid-phrase.
   do
     local turns, asked = layout.turns, layout.asked
@@ -241,12 +237,12 @@ test("parts and the score export as PDF pages and MusicXML with parts", function
   local n = P.musicxml(dir .. "/score.musicxml")
   eq(n, 4, "four parts")
   local xml = io.open(dir .. "/score.musicxml"):read("*a")
-  ok(
+  T.ok(
     xml:find("<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>", 1, true),
     "the clarinet says how it sounds"
   )
-  ok(xml:find('<part-group type="start" number="1"><group-name>Woodwinds', 1, true), "the woodwinds bracketed")
-  ok(xml:find("<part-abbreviation>Fl. 1</part-abbreviation>", 1, true), "short names")
+  T.ok(xml:find('<part-group type="start" number="1"><group-name>Woodwinds', 1, true), "the woodwinds bracketed")
+  T.ok(xml:find("<part-abbreviation>Fl. 1</part-abbreviation>", 1, true), "short names")
   -- Read back, the clarinet is at concert pitch again.
   local file = require("notation.musicxml").read(dir .. "/score.musicxml")
   eq(file.parts[3].name, "Clarinet in Bb", "the clarinet")
@@ -263,15 +259,15 @@ test("the terminal's cell view draws the score's names and a part's multi-measur
   api.undo_checkpoint()
   eq(view.parts and view.parts.kind, "score", "\\Ps shows the score")
   local text = table.concat(api.ui_snapshot(140, 60), "\n")
-  ok(text:find("Flute 1", 1, true), "the first flute named")
-  ok(
+  T.ok(text:find("Flute 1", 1, true), "the first flute named")
+  T.ok(
     text:find("the full score, staff 4 of 4", 1, true),
     "the info line says what is shown, and the cello's staff is the active one"
   )
   paw.commands.exec("part Violoncello")
   text = table.concat(api.ui_snapshot(140, 60), "\n")
-  ok(text:find("━━ 4 ━━", 1, true), "the cello's four bars of rest as one")
-  ok(text:find("part: Violoncello", 1, true), "the part named")
+  T.ok(text:find("━━ 4 ━━", 1, true), "the cello's four bars of rest as one")
+  T.ok(text:find("part: Violoncello", 1, true), "the part named")
   paw.keymap.feed("\\Pn")
   api.undo_checkpoint()
   eq(view.parts.part, P.instruments()[1].id, "\\Pn goes round to the first part")

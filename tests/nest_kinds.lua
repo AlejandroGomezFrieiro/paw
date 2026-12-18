@@ -5,28 +5,8 @@
 local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
-local L = paw.layout
 
-local initial = L.capture()
-
-local function reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  L.restore(initial)
-  paw.ui.focus("arrange")
-end
-
-local function start() return T.start({ engine = true, reset = reset }) end
-
-local function names(ids)
-  local out = {}
-  for i, id in ipairs(ids) do
-    out[i] = api.part_get(id, "name")
-  end
-  return table.concat(out, " ")
-end
+local function start() return T.start({ engine = true, reset = T.restore_layout }) end
 
 --- What `K` says of the block at the cursor.
 local function described()
@@ -96,7 +76,7 @@ test("a kind of subproject: :nest.new kind= runs its create, and znn on its bloc
   load_kind()
   local g = groove()
   eq(paw.scope.breadcrumb(), "Song › ⧉Groove", "the window is inside the new subproject")
-  eq(names(api.part_list({ nest = g.nest })), "Kit", "the parts of create, and no empty part")
+  eq(T.part_names(api.part_list({ nest = g.nest })), "Kit", "the parts of create, and no empty part")
   eq(paw.nest.data(g.nest).steps, 16, "the data of create")
   eq(paw.ui.focused, "beatgrid", ":nest.new opened the kind's view")
   eq(paw.ui.message.text:find("Groove (Beat pattern) over bars 3-4", 1, true) ~= nil, true, paw.ui.message.text)
@@ -156,7 +136,7 @@ test("without the extension, a kind's subproject opens, plays, and the arrange v
   eq(paw.scope.breadcrumb(), "Song › ⧉Groove", "znn enters it")
   eq(paw.ui.focused, "arrange", "in the arrange view")
   keys("o")
-  eq(names(api.part_list({ nest = nest })), "Kit Part 2", "o adds a part in it")
+  eq(T.part_names(api.part_list({ nest = nest })), "Kit Part 2", "o adds a part in it")
 end)
 
 test("nest.enter and nest.leave come once for each enter and leave; nest.changed once for each edit inside", function()

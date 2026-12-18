@@ -17,9 +17,6 @@ end
 
 local W, H = 120, 24
 
---- The last message, as the command line shows it.
-local function said() return paw.ui.messages()[#paw.ui.messages()].text end
-
 --- A part with a clip `riff` of four beats (C4 D4 E4 F4, velocity 100) that
 --- plays with transpose 3 and quantize 1/16 at 60 %; the cursor on the clip
 --- in the arrange view. Gives the part and the clip.
@@ -81,7 +78,7 @@ test("+ and } change the main and the second value of an entry, each one undo st
   row(3)
   keys("+")
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=61% grid=1/16", "+ raises the strength")
-  eq(said(), "riff: quantize strength 61%", "the message")
+  eq(T.last_message(), "riff: quantize strength 61%", "the message")
   keys("}")
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=61% grid=1/8", "] doubles the grid")
   keys("uu")
@@ -95,7 +92,7 @@ test("c types a value in the words of the recipe, and a word that does not read 
   keys("c<C-u>1/8t<CR>")
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=60% grid=1/8t", "a triplet")
   keys("c<C-u>fast<CR>")
-  eq(said(), "grid: `fast` is not a number", "the message says why")
+  eq(T.last_message(), "grid: `fast` is not a number", "the message says why")
   eq(recipe(clip):match("quantize[^\n]*"), "quantize strength=60% grid=1/8t", "the value stays")
 end)
 
@@ -113,7 +110,7 @@ test("gcc turns an entry off and on, x puts a value at its default and removes a
   row(1)
   keys("x")
   eq(recipe(clip), "quantize grid=1/16\n", "x on a heading removes the entry")
-  eq(said(), "riff: removed modifier 1 (transpose)", "the message")
+  eq(T.last_message(), "riff: removed modifier 1 (transpose)", "the message")
 end)
 
 test("K describes the entry at the cursor of the panel", function()
@@ -131,7 +128,7 @@ test("a adds the kind chosen after the entry, Alt-j moves it, dd and p cut and p
   row(1)
   keys("a")
   keys("velocity<CR>")
-  eq(said(), "riff: added velocity as modifier 2", "the message")
+  eq(T.last_message(), "riff: added velocity as modifier 2", "the message")
   eq(api.clip_get(clip.id).modifiers[2].kind, "velocity", "after the entry")
   keys("<A-j>")
   eq(api.clip_get(clip.id).modifiers[3].kind, "velocity", "Alt-j moves it down")
@@ -207,10 +204,14 @@ test("on a lane row the panel shows the stack of the lane, which plays after the
   eq(#api.clip_get(clip.id).modifiers, 2, "the clip keeps its own")
   keys("<Space>cs")
   keys("2G+")
-  eq(said(), "the lane Notes: velocity add 1", "the message names the lane")
+  eq(T.last_message(), "the lane Notes: velocity add 1", "the message names the lane")
   T.expect_screen("lane", W, H, { styles = false })
   keys("\\a")
-  eq(said(), "a lane stack does not render: render the stack of each clip of the lane", "a lane stack does not render")
+  eq(
+    T.last_message(),
+    "a lane stack does not render: render the stack of each clip of the lane",
+    "a lane stack does not render"
+  )
   keys("uu")
   eq(#lane_stack(t, lane), 0, "two undo steps")
 end)
@@ -242,7 +243,7 @@ test(":clip.recipe edits the stack as text, and :w sets it as one undo step", fu
     "off transpose semitones=3\nquantize strength=60% grid=1/16\nvelocity scale=80%\n",
     "the stack of the text"
   )
-  eq(said(), "riff: 3 modifiers from the recipe", "the message")
+  eq(T.last_message(), "riff: 3 modifiers from the recipe", "the message")
   api.undo()
   eq(recipe(clip), "transpose semitones=3\nquantize strength=60% grid=1/16\n", "one undo step")
 end)

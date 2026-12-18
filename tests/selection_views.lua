@@ -3,8 +3,6 @@ local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
 local api = paw.api
 
-local function said() return paw.ui.messages()[#paw.ui.messages()].text end
-
 local function part_with(name, kinds)
   local t = paw.add_part({ name = name })
   for _, kind in ipairs(kinds) do
@@ -39,9 +37,9 @@ test("in the devices view m makes a set of nodes apart, and gc bypasses each in 
   local t = bus()
   open_devices(t)
   keys("lvm")
-  eq(said(), "added Compressor: 1 node", "v then m on a node makes a set of it")
+  eq(T.last_message(), "added Compressor: 1 node", "v then m on a node makes a set of it")
   keys("llm")
-  eq(said(), "added Compressor: 2 nodes", "m adds a node two places on")
+  eq(T.last_message(), "added Compressor: 2 nodes", "m adds a node two places on")
   T.expect_screen("node_set", 100, 24)
   keys("gc")
   eq(bypassed(t), "eq compressor~ saturation compressor~ limiter", "gc bypasses the two members, not the node between")
@@ -54,7 +52,7 @@ test("gs refuses a set of nodes in many pieces, and wraps a set of one piece", f
   local t = bus()
   open_devices(t)
   keys("lvmllmgs")
-  eq(said(), "gs wraps nodes that follow each other in one branch: the selection has 2 pieces", "the refusal")
+  eq(T.last_message(), "gs wraps nodes that follow each other in one branch: the selection has 2 pieces", "the refusal")
   eq(paw.chain.get({ part = t.id }), nil, "no split is made")
   keys("<Esc>hvmlmgsl")
   eq(#paw.chain.get({ part = t.id }).root.branches[1].nodes, 4, "two nodes side by side wrap in one layer")
@@ -67,7 +65,7 @@ test("Enter on a set of nodes takes it to the inspector, whose value keys change
   keys(":only<CR>")
   keys("<leader>dd")
   keys("<C-w>klvmllm<CR>")
-  eq(said(), "the value keys of the inspector change 2 devices", "Enter says what the keys change")
+  eq(T.last_message(), "the value keys of the inspector change 2 devices", "Enter says what the keys change")
   local panel = paw.ui.views:get("inspector")
   eq(panel:title_of(), "Inspector · Compressor · 2 devices", "the title names the set")
   keys("jj")
@@ -78,7 +76,7 @@ test("Enter on a set of nodes takes it to the inspector, whose value keys change
     return api.device_get(ids[2]).params.threshold .. " " .. api.device_get(ids[4]).params.threshold
   end
   keys("+")
-  eq(said(), "Threshold on 2 devices", "+ says how many devices it changed")
+  eq(T.last_message(), "Threshold on 2 devices", "+ says how many devices it changed")
   eq(thresholds(), "-17.39999961853 -17.39999961853", "both compressors moved")
   keys("u")
   eq(thresholds(), "-18 -18", "one u takes both back")
@@ -99,7 +97,7 @@ test("the inspector keys skip a device of the set that u took away, and say so",
   keys("u")
   eq(#api.part_get(t.id).devices, 3, "u took the second compressor away")
   keys("+")
-  eq(said(), "Threshold on 1 device; 1 device gone", "+ changes the device left and says one is gone")
+  eq(T.last_message(), "Threshold on 1 device; 1 device gone", "+ changes the device left and says one is gone")
   eq(api.device_get(first).params.threshold .. "", "-17.39999961853", "the device left moved")
 end)
 
@@ -123,9 +121,9 @@ test("in the mixer m makes a set of strips apart, and gc and + act on each in on
   local parts = mixer_of_three()
   local a, b, c = parts[1], parts[2], parts[3]
   keys("vm")
-  eq(said(), "added A: 1 part", "v then m on a strip makes a set of its part")
+  eq(T.last_message(), "added A: 1 part", "v then m on a strip makes a set of its part")
   keys("llm")
-  eq(said(), "added C: 2 parts", "m adds a strip two columns on")
+  eq(T.last_message(), "added C: 2 parts", "m adds a strip two columns on")
   T.expect_screen("strip_set", 100, 24)
   keys("gc")
   eq({ a.mute, b.mute, c.mute }, { true, false, true }, "gc mutes the two members, not the strip between")
@@ -152,7 +150,7 @@ test("in the mixer a set over a folder column mutes the parts of the folder", fu
   keys("vm")
   paw.cursor.set_part(c)
   keys("m")
-  eq(said(), "added C: 2 parts", "a set of the folder and C")
+  eq(T.last_message(), "added C: 2 parts", "a set of the folder and C")
   keys("gc")
   eq({ a.mute, b.mute, c.mute }, { true, true, true }, "gc mutes the parts of the folder and C")
   keys("u")
@@ -160,28 +158,19 @@ test("in the mixer a set over a folder column mutes the parts of the folder", fu
   a.mute = true
   api.undo_checkpoint()
   keys("gvM")
-  eq(said(), "muted 3 parts", "M on a set where some parts are muted mutes all")
+  eq(T.last_message(), "muted 3 parts", "M on a set where some parts are muted mutes all")
   eq({ a.mute, b.mute, c.mute }, { true, true, true }, "all three are muted")
   keys("gvM")
-  eq(said(), "unmuted 3 parts", "M on a set where all are muted unmutes all")
+  eq(T.last_message(), "unmuted 3 parts", "M on a set where all are muted unmutes all")
   eq({ a.mute, b.mute, c.mute }, { false, false, false }, "all three play")
   keys("gvs")
-  eq(said(), "soloed 3 parts", "s on the set solos the parts of the folder and C")
+  eq(T.last_message(), "soloed 3 parts", "s on the set solos the parts of the folder and C")
   eq({ a.solo, b.solo, c.solo }, { true, true, true }, "all three are soloed")
   keys("gvs")
   eq({ a.solo, b.solo, c.solo }, { false, false, false }, "s again unsolos all")
   keys("u")
   eq({ a.solo, b.solo, c.solo }, { true, true, true }, "u takes back the unsolo")
 end)
-
---- The points of the lane `lane` as `beat:value`.
-local function points(lane)
-  local out = {}
-  for i, p in ipairs(api.lane_points(lane)) do
-    out[i] = string.format("%g:%g", p[1], p[2])
-  end
-  return table.concat(out, " ")
-end
 
 --- A clip of four notes and four modulation moves, open in the piano roll
 --- alone on the screen with the keys.
@@ -223,15 +212,15 @@ test("on a lane row < and > move a set of points side by side in one pass", func
   paw.cursor.set_part(t.id, lane.id)
   paw.cursor.set_beat(1)
   keys("vmlm")
-  eq(said(), "added the point at 1.3.00: 2 points", "a set of the points at beats 1 and 2")
+  eq(T.last_message(), "added the point at 1.3.00: 2 points", "a set of the points at beats 1 and 2")
   keys("<lt>")
-  eq(points(lane.id), "0:-3 1:0 4:-10", "< moves both a beat earlier, the first in place of the point at 0")
+  eq(T.points_text(lane.id), "0:-3 1:0 4:-10", "< moves both a beat earlier, the first in place of the point at 0")
   keys("gv2>")
-  eq(points(lane.id), "2:-3 3:0 4:-10", "gv and 2> move the set on two beats")
+  eq(T.points_text(lane.id), "2:-3 3:0 4:-10", "gv and 2> move the set on two beats")
   keys("u")
-  eq(points(lane.id), "0:-3 1:0 4:-10", "u takes back the 2>")
+  eq(T.points_text(lane.id), "0:-3 1:0 4:-10", "u takes back the 2>")
   keys("u")
-  eq(points(lane.id), "0:-6 1:-3 2:0 4:-10", "and u the <")
+  eq(T.points_text(lane.id), "0:-6 1:-3 2:0 4:-10", "and u the <")
 end)
 
 test("on a lane row m makes a set of points apart, and + and x act on each in one undo step", function()
@@ -247,18 +236,18 @@ test("on a lane row m makes a set of points apart, and + and x act on each in on
   paw.cursor.set_part(t.id, lane.id)
   paw.cursor.set_beat(0)
   keys("vm")
-  eq(said(), "added the point at 1.1.00: 1 point", "v then m on a point makes a set of it")
+  eq(T.last_message(), "added the point at 1.1.00: 1 point", "v then m on a point makes a set of it")
   keys("llm")
-  eq(said(), "added the point at 1.3.00: 2 points", "m adds a point two beats on")
+  eq(T.last_message(), "added the point at 1.3.00: 2 points", "m adds a point two beats on")
   T.expect_screen("point_set", 100, 24)
   keys("+")
-  eq(points(lane.id), "0:-5 1:-3 2:1 3:-10", "+ raises the two members, not the point between")
+  eq(T.points_text(lane.id), "0:-5 1:-3 2:1 3:-10", "+ raises the two members, not the point between")
   keys("u")
-  eq(points(lane.id), "0:-6 1:-3 2:0 3:-10", "one u takes both back")
+  eq(T.points_text(lane.id), "0:-6 1:-3 2:0 3:-10", "one u takes both back")
   keys("gvx")
-  eq(points(lane.id), "1:-3 3:-10", "gv and x remove the members")
+  eq(T.points_text(lane.id), "1:-3 3:-10", "gv and x remove the members")
   keys("u")
-  eq(points(lane.id), "0:-6 1:-3 2:0 3:-10", "one u puts both back")
+  eq(T.points_text(lane.id), "0:-6 1:-3 2:0 3:-10", "one u puts both back")
 end)
 
 test(
@@ -272,10 +261,10 @@ test(
     eq(paw.keymap.mode, "x", "in visual mode")
     eq(paw.controls.chosen(id), { 2, 3 }, "paw.controls.chosen reads the set")
     keys("+")
-    eq(said(), "this key acts on notes: on a set of controller moves, x and d take them away", "+ refuses")
+    eq(T.last_message(), "this key acts on notes: on a set of controller moves, x and d take them away", "+ refuses")
     eq(#clip:notes(), 4, "and leaves the notes")
     keys("gvx")
-    eq(said(), "2 moves taken away", "x takes the members away")
+    eq(T.last_message(), "2 moves taken away", "x takes the members away")
     eq(#clip:controls(), 2, "two are left")
     eq(#clip:notes(), 4, "and no note")
     keys("u")
@@ -290,10 +279,10 @@ test("the velocity lane draws the bars of the notes of the set in front", functi
   lanes.list, lanes.custom = { { kind = "velocity" } }, true
   roll:set(60, 0)
   keys("vm")
-  eq(said(), "added C4: 1 note", "v then m on the note makes a set")
+  eq(T.last_message(), "added C4: 1 note", "v then m on the note makes a set")
   roll:set(64, 2)
   keys("m")
-  eq(said(), "added E4: 2 notes", "m adds the note of beat 2")
+  eq(T.last_message(), "added E4: 2 notes", "m adds the note of beat 2")
   T.expect_screen("velocity_set", 80, 24)
 end)
 
@@ -302,16 +291,16 @@ test("m in the event list adds a note to the set of the clip, which gv opens in 
   keys("E")
   eq(paw.ui.focused, "eventlist", "E shows the list in the window")
   keys("m")
-  eq(said(), "added C4: 1 note", "m adds the note of the row")
+  eq(T.last_message(), "added C4: 1 note", "m adds the note of the row")
   keys("jjjjm")
-  eq(said(), "added E4: 2 notes", "m on another row adds its note")
+  eq(T.last_message(), "added E4: 2 notes", "m on another row adds its note")
   keys("jm")
-  eq(said(), "m takes notes: choose controller moves in the lane under the roll", "a move is refused")
+  eq(T.last_message(), "m takes notes: choose controller moves in the lane under the roll", "a move is refused")
   T.expect_screen("eventlist_set", 80, 16)
   keys("<C-^>")
   eq(paw.ui.focused, "pianoroll", "Ctrl-^ goes back to the roll")
   keys("gv")
-  eq(said(), "2 notes again", "gv opens the set of the list")
+  eq(T.last_message(), "2 notes again", "gv opens the set of the list")
   keys("+")
   local pitches = {}
   for _, n in ipairs(clip:notes()) do

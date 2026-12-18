@@ -7,8 +7,6 @@ local api = paw.api
 
 local function start() return T.start({ read_errors = true }) end
 
-local function message() return paw.ui.message and paw.ui.message.text or "" end
-
 test("\\fi and \\fo fade the audio clip up to the cursor and from it; a count gives the beats", function()
   start()
   local s = {}
@@ -27,7 +25,7 @@ test("\\fi and \\fo fade the audio clip up to the cursor and from it; a count gi
   eq(clip.fade_out, 3, "\\fo fades out from the cursor to the end")
   keys("1<localleader>fo")
   eq(clip.fade_out, 1, "a count is the beats")
-  eq(message():find("fades out over 1 beat", 1, true) ~= nil, true, "it says what it did: " .. message())
+  eq(T.message():find("fades out over 1 beat", 1, true) ~= nil, true, "it says what it did: " .. T.message())
   paw.undo()
   eq(clip.fade_out, 3, "one undo step")
   keys("<localleader>ff1 2<CR>")
@@ -44,7 +42,7 @@ test("<Space>. after \\fi changes the curve of the fade with + in one undo step"
   api.undo_checkpoint()
   keys("<localleader>fi")
   eq(
-    message(),
+    T.message(),
     "Guitar fades in over 2 beats, with the curve 0, to 1.3.00 · 0:01.000",
     "\\fi says the curve and the exact end"
   )
@@ -53,7 +51,7 @@ test("<Space>. after \\fi changes the curve of the fade with + in one undo step"
   keys("++<Esc>")
   eq(clip.fade_in .. " " .. clip.fade_in_curve, "2 0.5", "two steps of 0.25 make the fade slower at its start")
   eq(
-    message(),
+    T.message(),
     "Guitar fades in over 2 beats, with the curve 0.5, to 1.3.00 · 0:01.000",
     "the message gives the curve"
   )

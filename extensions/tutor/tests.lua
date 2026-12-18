@@ -74,7 +74,6 @@ local function perform(step, lesson, from, to)
 end
 
 local panel_text = function() return require("tutor.panel").text() end
-local function screen() return table.concat(api.ui_snapshot(120, 40), "\n") end
 
 --- Every key string a step asks for appears in its text, in backticks, so
 --- what is typed in the test is what the learner is told to type.
@@ -109,7 +108,7 @@ local function play_lesson(tutor, n)
         true,
         where .. ": the panel says what to do"
       )
-      local shown = screen()
+      local shown = T.screen()
       local titled = shown:find(string.format("step %d of %d", i, #lesson.steps), 1, true) ~= nil
       if not titled and paw.ui.float then
         local asked = require("tutor.panel").keys(step.say):gsub("`", ""):sub(1, 40)
@@ -190,7 +189,7 @@ test("tutor: a hint is shown when asked for, and skipping goes on without doing 
   type_keys("<Esc>")
   local lesson = tutor.by_id["first-steps"]
   eq(tutor.state().step, 1, "on the first step")
-  eq(screen():find("Hint:", 1, true), nil, "no hint before it is asked for")
+  eq(T.screen():find("Hint:", 1, true), nil, "no hint before it is asked for")
   type_keys("<leader>hh")
   eq(panel_text():find("Hint: " .. lesson.steps[1].hint, 1, true) == nil, false, "the hint is in the panel")
   type_keys("<leader>hn")

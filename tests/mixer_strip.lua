@@ -17,17 +17,6 @@ local function click(x, y)
   paw.mouse.forget()
 end
 
-local function mixer_node()
-  local function find(node)
-    if node.view == "mixer" then return node end
-    for _, child in ipairs(node) do
-      local found = find(child)
-      if found then return found end
-    end
-  end
-  return find(paw.ui.layout)
-end
-
 -- The mixer's size in the layout before these tests, put back by the last.
 local size
 
@@ -37,7 +26,7 @@ local size
 local function shown(part, height)
   paw.cursor.set_part(part)
   paw.ui.show("mixer")
-  local node = mixer_node()
+  local node = T.mixer_window()
   if size == nil then size = node.size or false end
   node.size = height
   local lines = api.ui_snapshot(W, H)
@@ -54,7 +43,7 @@ local function done()
   while paw.ui.float do
     paw.ui.close()
   end
-  mixer_node().size = size or nil
+  T.mixer_window().size = size or nil
   paw.ui.hide("mixer")
 end
 

@@ -8,13 +8,6 @@ local api = paw.api
 -- The null backend can generate input: channel n carries a sine at n times the
 -- given frequency.
 
-local function with_input(fn)
-  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-  local ok, err = xpcall(fn, debug.traceback)
-  api.engine_restart({})
-  if not ok then error(err, 0) end
-end
-
 --- Peak and frequency (from rising zero crossings) of the left channel of a
 --- 16-bit WAV file written by `paw.render`, between two times in seconds.
 local function pitch_and_peak(info, from, to)
@@ -38,7 +31,7 @@ end
 local level = 10 ^ (-12 / 20) -- the test input's peak
 
 test("input is heard through the part's devices when armed or monitored", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     local e = api.engine_get()
     eq(e.input_channels .. " " .. e.input_device, "2 test signal", "the engine reports its input")
@@ -71,7 +64,7 @@ test("input is heard through the part's devices when armed or monitored", functi
 end)
 
 test("recording the input makes a clip where recording began", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.save(scratch .. "/rec")
     local mic = paw.add_part({ name = "mic" })
@@ -117,7 +110,7 @@ test("recording the input makes a clip where recording began", function()
 end)
 
 test("recordings of an unsaved project move beside it when it is saved", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     local t = paw.add_part({ name = "draft" })
     t.input, t.armed = "1", true
@@ -136,7 +129,7 @@ test("recordings of an unsaved project move beside it when it is saved", functio
 end)
 
 test("MIDI input plays armed parts and records into a clip", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     paw.project.save(scratch .. "/midi")
     local keys = paw.add_part({ name = "keys" })

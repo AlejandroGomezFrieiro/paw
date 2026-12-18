@@ -12,12 +12,9 @@ local panel = paw.ui.views:get("inspector")
 local W, H, CELL = 140, 44, { w = 8, h = 16 }
 local ROLES = { "label", "button", "switch", "knob", "fader", "meter", "peak", "chip", "param", "power", "band" }
 
-local function m(kind, x, y, button, mods)
-  paw.ui.mouse({ kind = kind, x = x, y = y, button = button or "left", mods = mods or "" })
-end
 local function click(x, y, button, mods)
-  m("down", x, y, button, mods)
-  m("up", x, y, button, mods)
+  T.mouse("down", x, y, button, mods)
+  T.mouse("up", x, y, button, mods)
   paw.mouse.forget()
 end
 
@@ -185,10 +182,10 @@ test("Ctrl and the wheel nudge a parameter, the wheel alone moves the row; A aut
   local p, y = row.param, row_y(rect, index)
   local lay = panel.layout(rect.w)
   local before = api.device_get(synth.id).params[p.key]
-  m("scroll_up", rect.x + lay.bar_at + 1, y, "", "C")
+  T.mouse("scroll_up", rect.x + lay.bar_at + 1, y, "", "C")
   eq(api.device_get(synth.id).params[p.key] ~= before, true, "Ctrl and the wheel up change it")
   eq(panel.row, index, "on the row under the pointer")
-  m("scroll_down", rect.x + 1, y, "", "")
+  T.mouse("scroll_down", rect.x + 1, y, "", "")
   eq(panel.row, index + 1, "the wheel alone moves the row")
   eq(lay.tools ~= nil, true, "a wide panel has its automate and learn buttons")
   local _, lines = shown(t)
@@ -247,10 +244,10 @@ test("a device's name dragged down the panel moves it after the device it is let
   local rect = shown(t)
   local from = row_y(rect, heading_of(gain.id))
   local to = row_y(rect, heading_of(delay.id))
-  m("down", rect.x + 4, from)
-  m("drag", rect.x + 4, from + 1)
-  m("drag", rect.x + 4, to)
-  m("up", rect.x + 4, to)
+  T.mouse("down", rect.x + 4, from)
+  T.mouse("drag", rect.x + 4, from + 1)
+  T.mouse("drag", rect.x + 4, to)
+  T.mouse("up", rect.x + 4, to)
   eq(t:get().devices[2], gain.id, "the gain after the delay")
 end)
 

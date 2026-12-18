@@ -86,14 +86,6 @@ local function input(kind, x, y, extra)
   return taken
 end
 
-local function drag(x0, y0, x1, y1, extra)
-  input("down", x0, y0, extra)
-  for i = 1, 4 do
-    input("move", x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4, extra)
-  end
-  input("up", x1, y1, extra)
-end
-
 --- The nodes of the scene a window that paints the arrange view's roles
 --- is sent, by role.
 local function nodes_of(role)
@@ -205,17 +197,17 @@ test(
   function()
     local _, b, riff, _, at = song()
     local x, y = at(riff:part(), 5.2)
-    drag(x, y, x + 0.4, y)
+    T.drag_steps(input, x, y, x + 0.4, y)
     eq(riff:get().start, 4, "a click that wavers moves nothing")
     eq(T.chosen_clips()[1], riff.id, "and chooses it")
     -- Not the second press of a double click.
     paw.mouse.forget()
-    drag(x, y, x + 2.4 * 3, y)
+    T.drag_steps(input, x, y, x + 2.4 * 3, y)
     eq(riff:get().start, 6, "two beats and a bit on, on the grid")
     x, y = at(riff:part(), 7.2)
     local _, y1 = at(b, 7.2)
     paw.mouse.forget()
-    drag(x, y, x, y1)
+    T.drag_steps(input, x, y, x, y1)
     eq(paw.clip(riff.id):get().part, b.id, "a row down, onto the next part")
   end
 )
@@ -223,10 +215,10 @@ test(
 test("in a window either end of a clip is trimmed from within a cell of it", function()
   local _, _, riff, _, at = song()
   local x, y = at(riff:part(), 4)
-  drag(x + 0.3, y, x + 0.3 + 3, y)
+  T.drag_steps(input, x + 0.3, y, x + 0.3 + 3, y)
   eq(riff:get().start .. "+" .. riff:get().length, "5+3", "its start, a beat on")
   x = at(riff:part(), 8)
-  drag(x - 0.3, y, x - 0.3 + 6, y)
+  T.drag_steps(input, x - 0.3, y, x - 0.3 + 6, y)
   eq(riff:get().start .. "+" .. riff:get().length, "5+5", "its end, two beats on")
 end)
 
@@ -235,15 +227,15 @@ test(
   function()
     local _, b, _, wav, at = song()
     local x, y = at(b, 8, 0.2)
-    drag(x + 0.2, y, x + 0.2 + 3, y)
+    T.drag_steps(input, x + 0.2, y, x + 0.2 + 3, y)
     near(wav:get().fade_in, 1, 0.05, "the fade in, a beat long")
     eq(wav:get().start, 8, "and the clip where it was")
     x = at(b, 12)
-    drag(x - 0.2, y, x - 0.2 - 1.5, y)
+    T.drag_steps(input, x - 0.2, y, x - 0.2 - 1.5, y)
     near(wav:get().fade_out, 0.5, 0.05, "the fade out, half a beat")
     x = at(b, 10)
     y = select(2, at(b, 10, 0.15))
-    drag(x, y, x, y - 1)
+    T.drag_steps(input, x, y, x, y - 1)
     near(wav:get().gain, 4, 0.01, "the gain up four dB, a line")
   end
 )
@@ -259,7 +251,7 @@ test("in a window the header's switches and its volume take the pointer", functi
   input("up", mute + 0.4, y)
   eq(a:get().mute, true, "M mutes it")
   local x = view.geometry.hw - 6
-  drag(x, y + 1, x + 3.5, y + 1)
+  T.drag_steps(input, x, y + 1, x + 3.5, y + 1)
   near(a:get().volume, 3.5, 0.01, "the volume, a dB a column")
 end)
 
@@ -275,7 +267,7 @@ test(
     -- was, not the cells it was in (which would be 2 to 6).
     paw.opt.grid = 0.5
     paw.mouse.forget()
-    drag(at(a, 2.2), 0.5, at(a, 5.6), 0.5)
+    T.drag_steps(input, at(a, 2.2), 0.5, at(a, 5.6), 0.5)
     local t = api.transport_get()
     eq(t.loop_start .. " " .. t.loop_end, "2 5.5", "the loop from where the drag began to where it ended, on the grid")
     x = at(a, 8)
@@ -342,7 +334,7 @@ test("a header's bottom edge dragged in a window makes its part taller, the othe
   end
   local x = 6
   local y = row.y + row.h - 0.1
-  drag(x, y, x, y + 2)
+  T.drag_steps(input, x, y, x, y + 2)
   near(a:get().height, (row.h + 2) / view.geometry.th, 0.01, "two lines taller")
   local rows = {}
   for _, r in ipairs(view.geometry.layout.rows) do

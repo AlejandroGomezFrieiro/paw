@@ -10,8 +10,6 @@ local keys = T.keys
 
 local start = T.start
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 30), "\n") end
-
 test("guide: set levels and pan, and keep the master out of the red", function()
   start()
   local guitar, bass = T.tone("Guitar", 8, "A3"), T.tone("Bass", 8, "A2")
@@ -267,7 +265,7 @@ T.last("guide: check the mix", function()
   keys("<Space>ms")
   eq(mixdiag.summary():find("mono loss", 1, true) ~= nil, true, "Space ms gives the mono loss too")
   keys("<Space>mr")
-  eq(screen(120, 40):find("mono", 1, true) ~= nil, true, "Space mr opens the report with the findings")
+  eq(T.screen(120, 40):find("mono", 1, true) ~= nil, true, "Space mr opens the report with the findings")
   keys("q")
   mixdiag.clear()
 end)

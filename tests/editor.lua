@@ -3,19 +3,7 @@ local test, eq, fails = T.test, T.eq, T.fails
 local L = paw.layout
 local TPQ = paw.timegrid.TPQ
 
-local initial = L.capture()
-
-local function reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.start_layout = nil
-  L.restore(initial)
-  paw.ui.focus("arrange")
-end
-
-local function start() return T.start({ reset = reset }) end
+local function start() return T.start({ reset = T.restore_layout }) end
 
 --- Define the editor `name` for the test, and take it away after.
 local function define(name, spec)

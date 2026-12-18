@@ -4,17 +4,11 @@ local T = ...
 local test, eq, fails, fresh, render = T.test, T.eq, T.fails, T.fresh, T.render
 local api = paw.api
 
-local function plugin_kind(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 --- A plugin that runs in a helper process, or nil where there is none.
 local function sandboxed_limiter()
   if os.getenv("PAW_PLUGIN_SANDBOX") == "0" then return nil end
   for _, format in ipairs({ "clap", "lv2", "vst3" }) do
-    local kind = plugin_kind(format, "Limiter Stereo$")
+    local kind = T.plugin_kind(format, "Limiter Stereo$")
     if kind then return kind end
   end
 end

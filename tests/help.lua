@@ -46,8 +46,6 @@ local function cursor_on(text)
   error("no line holds " .. text, 2)
 end
 
-local function message() return paw.ui.message and paw.ui.message.text or "" end
-
 -- Markdown --------------------------------------------------------------------------
 
 test("Markdown is made into text: headings with their tag, bullets, aligned tables, code apart, links", function()
@@ -277,7 +275,7 @@ test(":help opens the contents in a window split off, which cannot be changed", 
   paw.keymap.feed("dd")
   paw.keymap.feed("x")
   eq(paw.textbuf.buf().state.text:count(), count, "dd removed nothing")
-  eq(message():find("cannot be changed", 1, true) ~= nil, true, "and says why: " .. message())
+  eq(T.message():find("cannot be changed", 1, true) ~= nil, true, "and says why: " .. T.message())
   paw.keymap.feed("i")
   eq(paw.keymap.mode, "n", "no insert mode")
   -- Text in it can be chosen and yanked as any text.
@@ -515,7 +513,7 @@ test(":help with a topic puts the cursor on its line, and says when there is non
   eq(name, "help://key-rule.md", "the page")
   eq(line:find("The key rule", 1, true) ~= nil, true, "the heading: " .. line)
   paw.cmd("help", { "zzzzqqqqxxxx" })
-  eq(message():find("no help for zzzzqqqqxxxx", 1, true) ~= nil, true, message())
+  eq(T.message():find("no help for zzzzqqqqxxxx", 1, true) ~= nil, true, T.message())
 end)
 
 test("Ctrl-] follows a link, Ctrl-t and Ctrl-o come back", function()
@@ -664,7 +662,9 @@ test("a :helpgrep result opens its page on the row and column of the words", fun
       count = count + 1
     end
     eq(count, #row.lines, row.what .. ": a row for each result")
-    if #row.lines == 0 then eq(message():find("no help holds", 1, true) ~= nil, true, row.what .. ": " .. message()) end
+    if #row.lines == 0 then
+      eq(T.message():find("no help holds", 1, true) ~= nil, true, row.what .. ": " .. T.message())
+    end
     T.keys("<Esc>")
   end
   T.keys(":helpgrep zebrafish<CR>")
@@ -680,7 +680,7 @@ test("the page of an extension that is not loaded says how to load it", function
   paw.cmd("help", { "helpdemo-popovers" })
   local name = here()
   eq(name, "help://helpdemo.md", "its page")
-  eq(message():find("helpdemo is not loaded", 1, true) ~= nil, true, "said: " .. message())
+  eq(T.message():find("helpdemo is not loaded", 1, true) ~= nil, true, "said: " .. T.message())
   local text =
     table.concat(paw.textbuf.buf().state.text.lines[3] and { paw.textbuf.buf().state.text.lines[3].text } or {}, "")
   local all = {}
@@ -712,7 +712,7 @@ test("Ctrl-] in the keys picker opens the help of the key chosen", function()
   paw.pick("keys", { query = "<C-w>o" })
   paw.keymap.feed("<C-]>")
   local name, line = here()
-  eq(name, "help://keys.md", "the key table: " .. message())
+  eq(name, "help://keys.md", "the key table: " .. T.message())
   eq(line:find("<C-w>o", 1, true) ~= nil, true, "at the key: " .. tostring(line))
   -- And in the commands picker, the command's.
   paw.pick("commands", { query = "helpgrep" })

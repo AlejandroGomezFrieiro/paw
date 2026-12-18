@@ -7,23 +7,13 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local L = paw.layout
 local P = paw.panes
-local function ex(line) return paw.commands.exec(line) end
 
 local W, H = 1200, 700
-local initial = L.capture()
-
-local function tidy()
-  -- Arranged on the terminal's screen again, as the other tests expect.
-  P.area(0, 0)
-  L.restore(initial)
-  for name in pairs(paw.canvas.open_views) do
-    paw.canvas.close(name)
-  end
-  paw.ui.focus("arrange")
-end
 
 local function start()
-  return T.start({ reset = tidy, setup = function() P.area(W, H) end })
+  local parts = T.start()
+  T.panes_area(W, H)
+  return parts
 end
 
 --- The panes of the state by view, and the pane with the keyboard.
@@ -77,7 +67,7 @@ test("panes: :vs paw://lane/N is a pane drawn in cells beside the arrange view, 
   local t = paw.add_part({ name = "Pad" })
   local lane = t:automate("volume")
   lane:set_points({ { 0, -12 }, { 4, 0 } })
-  ex("vs " .. paw.address.lane(lane.id))
+  paw.commands.exec("vs " .. paw.address.lane(lane.id))
   local by, focused = panes()
   eq(by.curve and by.curve.kind, "cells", "the curve is drawn in cells")
   eq(focused and focused.view, "curve", "and has the keyboard")
@@ -86,8 +76,8 @@ test("panes: :vs paw://lane/N is a pane drawn in cells beside the arrange view, 
   paw.keymap.feed("<C-w>h")
   local _, now = panes()
   eq(now.view, "arrange", "Ctrl-w h goes to the arrange view")
-  ex("wincmd l")
-  ex("q")
+  paw.commands.exec("wincmd l")
+  paw.commands.exec("q")
   by = panes()
   eq(by.curve, nil, ":q closes it")
 end)
@@ -107,19 +97,19 @@ end)
 test("panes: :copen docks the quickfix list along the bottom, the whole width", function()
   start()
   paw.qf.set({ { address = paw.address.project(), text = "too loud", level = "error" } }, { title = "Test" })
-  ex("copen")
+  paw.commands.exec("copen")
   local by, focused = panes()
   eq(focused and focused.view, "qflist", "the list has the keyboard")
   eq(by.qflist.x .. " " .. by.qflist.w, "0 " .. W, "the whole width")
   eq(by.qflist.y + by.qflist.h, H, "along the bottom")
   eq(painted(by.qflist):find("too loud", 1, true) ~= nil, true, "showing its entries")
-  ex("cclose")
+  paw.commands.exec("cclose")
   eq(panes().qflist, nil, ":cclose closes it")
 end)
 
 test("panes: a press gives a pane the keyboard, and a border dragged gives it a size", function()
   start()
-  ex("sp quickfix")
+  paw.commands.exec("sp quickfix")
   local by = panes()
   P.pointer(by.arrange.win, { kind = "down", x = 10, y = 10, button = "left" })
   local _, focused = panes()
@@ -139,7 +129,7 @@ end)
 
 test("panes: tabs are listed with the row of them along the top, and a click on one goes there", function()
   start()
-  ex("tabnew mixer")
+  paw.commands.exec("tabnew mixer")
   local state = P.state()
   eq(#state.tabs, 2, "two tabs")
   eq(state.tab, 2, "the new one")
@@ -149,7 +139,7 @@ test("panes: tabs are listed with the row of them along the top, and a click on 
   eq(P.state().tab, 1, "a click goes to tab 1")
   paw.keymap.feed("gt")
   eq(P.state().tab, 2, "gt to the next")
-  ex("tabclose")
+  paw.commands.exec("tabclose")
 end)
 
 test(
@@ -209,9 +199,9 @@ test(
 
 test("panes: keys typed in the main window while a view is popped out go to the window before it", function()
   start()
-  ex("sp quickfix")
+  paw.commands.exec("sp quickfix")
   local before = L.current()
-  ex("view.window qflist")
+  paw.commands.exec("view.window qflist")
   eq(paw.ui.focused, "qflist", "the window of its own has the keyboard")
   paw.frontend.act.keys("<Esc>")
   eq(L.current() == before and paw.ui.focused == before.view, false, "the list's pane went with it")
@@ -221,11 +211,11 @@ end)
 
 test("panes: :view.open docks a view where it docks, else in a window split from this one", function()
   start()
-  ex("view.open mixer")
+  paw.commands.exec("view.open mixer")
   local by, focused = panes()
   eq(focused.view .. " " .. tostring(by.mixer ~= nil), "mixer true", "the mixer in its place")
   paw.ui.focus("arrange")
-  ex("view.open qflist")
+  paw.commands.exec("view.open qflist")
   by, focused = panes()
   eq(focused.view, "qflist", "the list split from the arrange view")
   eq(by.qflist.y > by.arrange.y, true, "below it")
@@ -267,8 +257,7 @@ test("panes: every kind of buffer paints in a pane without failing", function()
   end
   table.sort(names)
   for _, name in ipairs(names) do
-    L.restore(initial)
-    paw.ui.focus("arrange")
+    T.restore_layout()
     if name == "eventlist" then paw.ui.views:get("pianoroll"):edit(clip) end
     local view, buf = L.resolve(name)
     local made = view and L.split({ view = view, buf = buf and not buf.single and buf.id or nil })

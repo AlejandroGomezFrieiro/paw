@@ -16,23 +16,19 @@ local function load()
   return dp
 end
 
-local function has(kind)
-  for _, t in ipairs(api.device_types()) do
-    if t.kind == kind then return true end
-  end
-  return false
-end
-
-local function items_of(report, group)
+--- The items of the group `group` of an import report. tests_rpp.lua of
+--- this part uses it too.
+function T.report_items(report, group)
   for _, g in ipairs(report:data()) do
     if g.name == group then return g.items end
   end
   return {}
 end
 
-local function has_item(report, group, pattern)
-  for _, text in ipairs(items_of(report, group)) do
-    if text:find(pattern, 1, true) then return true end
+--- Whether an item of the group `group` of an import report holds `text`.
+function T.report_has(report, group, text)
+  for _, item in ipairs(T.report_items(report, group)) do
+    if item:find(text, 1, true) then return true end
   end
   return false
 end
@@ -45,24 +41,10 @@ local function scratch_dir()
   return dir
 end
 
---- A mono 16-bit WAV of a sine, `seconds` long.
-local function write_wav(path, seconds, freq)
-  local rate = 22050
-  local samples = {}
-  for i = 0, math.floor(seconds * rate) - 1 do
-    samples[#samples + 1] = math.sin(2 * math.pi * freq * i / rate) * 0.5
-  end
-  T.write_wav(path, samples, false, rate)
-end
-
 --- xmllint's verdict on a file against a schema of the format, or nil when
 --- there is no xmllint.
 local function validate(path, schema)
-  if
-    os.execute("command -v xmllint >/dev/null 2>&1") ~= 0 and os.execute("command -v xmllint >/dev/null 2>&1") ~= true
-  then
-    return nil
-  end
+  if T.need("xmllint") then return nil end
   local out = path .. ".lint"
   local code =
     os.execute(string.format("xmllint --noout --schema '%s/schema/%s' '%s' > '%s' 2>&1", HERE, schema, path, out))
@@ -200,12 +182,12 @@ test("dawproject: import, part by part and clip by clip", function()
 
   -- What did not come across.
   eq(
-    has_item(report, "Plugins and devices left as placeholders", "Nowhere Synth (not installed here)"),
+    T.report_has(report, "Plugins and devices left as placeholders", "Nowhere Synth (not installed here)"),
     true,
     "CLAP left behind"
   )
-  eq(has_item(report, "Plugins and devices left as placeholders", "Nowhere Verb"), true, "VST3 left behind")
-  eq(has_item(report, "Note-off velocities", "Bass"), true, "a release velocity")
+  eq(T.report_has(report, "Plugins and devices left as placeholders", "Nowhere Verb"), true, "VST3 left behind")
+  eq(T.report_has(report, "Note-off velocities", "Bass"), true, "a release velocity")
   local holders = bass.meta.dawproject_placeholders
   eq(holders[1].name, "Nowhere Synth", "the placeholder keeps the plugin")
   eq(paw.bytes.unbase64(holders[1].state), "nowhere-state-bytes", "and its state")
@@ -434,19 +416,19 @@ end
 test("dawproject: export, then import, gives the same project", function()
   local d = load()
   local dir = scratch_dir()
-  write_wav(dir .. "/media/tone.wav", 2, 440)
+  T.sine_wav(dir .. "/media/tone.wav", 2, 440, nil, 22050)
   build(dir)
   local before = describe()
   local path = dir .. "/built.dawproject"
   local result = d.export(path)
   local report = result.report
   eq(
-    has_item(report, "Devices of paw (written as built-in devices that only paw reads)", "Verb: synth"),
+    T.report_has(report, "Devices of paw (written as built-in devices that only paw reads)", "Verb: synth"),
     true,
     "paw's own devices are listed: " .. report:text()
   )
   eq(
-    has_item(report, "Regions written as markers at their start (paw reads them back as regions)", "regions"),
+    T.report_has(report, "Regions written as markers at their start (paw reads them back as regions)", "regions"),
     true,
     "regions are listed"
   )
@@ -482,7 +464,7 @@ test("dawproject: a note that plays across the edge of a comp is as long as it p
   local dir = scratch_dir()
   local result = d.export(dir .. "/comp.dawproject")
   local group = "Notes that play on across the edge of a comp, which a program stops at the end of the clip"
-  eq(has_item(result.report, group, "Lead"), true, "the note is listed: " .. result.report:text())
+  eq(T.report_has(result.report, group, "Lead"), true, "the note is listed: " .. result.report:text())
   local files = paw.zip.read(T.read_file(dir .. "/comp.dawproject"))
   eq(files["project.xml"]:find('duration="2"', 1, true) ~= nil, true, "the note stops where the run of pieces ends")
 end)
@@ -512,7 +494,7 @@ test("dawproject: plugins go out and come back with their settings", function()
   local d = load()
   local clap = "clap:in.lsp-plug.gate_mono"
   local vst3 = "vst3:Gate Mono"
-  if not (has(clap) and has(vst3)) then return "skipped: LSP plugins not installed" end
+  if not (T.has_device_kind(clap) and T.has_device_kind(vst3)) then return "skipped: LSP plugins not installed" end
   T.fresh()
   local t = paw.add_part({ name = "FX" })
   local a = t:add_device(clap)
@@ -525,7 +507,7 @@ test("dawproject: plugins go out and come back with their settings", function()
   local path = T.scratch .. "/fx.dawproject"
   local result = d.export(path)
   eq(
-    has_item(
+    T.report_has(
       result.report,
       "VST3 plugins written without their class id (not installed here; a DAW finds them by name)",
       "FX: Gate Mono"

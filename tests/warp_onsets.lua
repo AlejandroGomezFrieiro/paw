@@ -47,8 +47,6 @@ end
 
 local function states() return #paw.api.undo_tree().states end
 
-local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
-
 --- Type the command and wait for the measurement and the markers.
 local function run_onsets(clip, line)
   keys(":" .. line .. "<CR>")
@@ -64,7 +62,11 @@ test("clip.warp onsets puts a marker at each hit, and u takes all of them off in
   for k = 1, 8 do
     near(got[k], 0.2 + (k - 1), 0.005, "the hit " .. k .. " at its beat")
   end
-  eq(last_message(), "8 warp markers at the hits of " .. clip.name .. " (sensitivity 1)", "the message gives the count")
+  eq(
+    T.last_message(),
+    "8 warp markers at the hits of " .. clip.name .. " (sensitivity 1)",
+    "the message gives the count"
+  )
   eq(states(), before + 1, "one undo step")
   keys("u")
   eq(#(clip.warp or {}), 0, "u takes off all of them")
@@ -102,7 +104,7 @@ test("a count in the adjust panel multiplies the step of the sensitivity", funct
   eq(#clip.warp, 4, "the four loud hits at 0.2")
   keys("<Space>.4+")
   T.advance_until(function() return #clip.warp == 8 end, "the markers of sensitivity 0.6", 1000)
-  eq(last_message(), "8 warp markers at the hits of " .. clip.name .. " (sensitivity 0.6)", "4+ is 0.4 more")
+  eq(T.last_message(), "8 warp markers at the hits of " .. clip.name .. " (sensitivity 0.6)", "4+ is 0.4 more")
   keys("<Esc>")
 end)
 
@@ -132,7 +134,7 @@ test("clip.warp onsets says when a clip has no hits and when the sensitivity is 
   }
   for _, row in ipairs(rows) do
     keys(":" .. row.line .. "<CR>")
-    T.advance_until(function() return last_message() == row.says end, row.says, 2000)
+    T.advance_until(function() return T.last_message() == row.says end, row.says, 2000)
   end
   eq(#(clip.warp or {}), 0, "no marker")
 end)
@@ -141,6 +143,6 @@ test("a second clip.warp onsets adds no marker and says that the hits have marke
   local clip = drum_clip()
   run_onsets(clip, "clip.warp onsets")
   keys(":clip.warp onsets<CR>")
-  eq(last_message(), "the hits of " .. clip.name .. " have warp markers already", "the message")
+  eq(T.last_message(), "the hits of " .. clip.name .. " have warp markers already", "the message")
   eq(#clip.warp, 6, "the markers stay")
 end)

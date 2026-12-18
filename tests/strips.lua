@@ -30,13 +30,6 @@ local function pictures()
   T.after(function() api.ui_caps_set({ graphics = false, cell = { w = 0, h = 0 } }) end)
 end
 
---- The strip kept under `key` in the last drawing, or nil.
-local function strip(key)
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    if s.key == key then return s end
-  end
-end
-
 --- What a strip draws, as `paint_surfaces` asks it.
 local function ops_of(s)
   local cw, ch = s.cell.w, s.cell.h
@@ -145,11 +138,11 @@ test("an audio clip's waveform is a strip under its cells, of the whole clip, ke
     paw.opt.zoom, paw.opt.part_height = 2, "auto"
   end)
   local cells = screen("loop", 4)
-  eq(strip("arrange:wave:" .. clip.id), nil, "no pictures: cells")
+  eq(T.strip("arrange:wave:" .. clip.id), nil, "no pictures: cells")
 
   pictures()
   api.ui_snapshot(W, H)
-  local s = strip("arrange:wave:" .. clip.id)
+  local s = T.strip("arrange:wave:" .. clip.id)
   eq(s ~= nil and s.under, true, "a strip under the clip's cells")
   local length = api.clip_get(clip.id).length
   eq(s.whole_w, math.max(1, math.floor(length * 8 + 0.5)), "as wide as the whole clip")
@@ -161,7 +154,7 @@ test("an audio clip's waveform is a strip under its cells, of the whole clip, ke
   -- strip the same, and what it draws there the same as before.
   paw.ui.views:get("arrange").scroll = 4
   api.ui_snapshot(W, H)
-  s = strip("arrange:wave:" .. clip.id)
+  s = T.strip("arrange:wave:" .. clip.id)
   eq(s.left, 32, "four beats of it off the left")
   local again, seen, same = ops_of(s), {}, 0
   for _, op in ipairs(first) do
@@ -196,7 +189,7 @@ test("the piano roll's lane of a controller is a strip under its cells, the move
   local cells = screen("pianoroll", 30)
   pictures()
   api.ui_snapshot(W, H)
-  local s = strip("pianoroll:strip:bend")
+  local s = T.strip("pianoroll:strip:bend")
   eq(s ~= nil and s.under, true, "a strip under the controller's cells")
   local ops = ops_of(s)
   eq(count(ops, "p") >= 1, true, "the value held, as a line")

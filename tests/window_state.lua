@@ -10,56 +10,9 @@ local W, H = 160, 48
 
 local initial = L.capture()
 
-local function reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  paw.ui.start_layout = nil
-  L.restore(initial)
-  paw.ui.focus("arrange")
-end
-
-local function start() return T.start({ reset = reset }) end
-
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
---- The names of the windows on screen, in order, bars left out.
-local function windows()
-  local out = {}
-  for _, r in ipairs(paw.ui.arrange(W, H)) do
-    if r.win then out[#out + 1] = r.name end
-  end
-  return table.concat(out, " ")
-end
+local function start() return T.start({ reset = T.restore_layout }) end
 
 local keys = T.keys
-
---- Run `fn` with the screen of the size the tests draw.
-local function sized(fn)
-  local size = api.ui_size
-  api.ui_size = function() return W, H end
-  local ok, err = xpcall(fn, debug.traceback)
-  api.ui_size = size
-  if not ok then error(err, 0) end
-end
-
-local function notation()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-end
-
-local function riff()
-  local t = paw.add_part({ name = "Keys" })
-  local clip = t:add_clip({
-    start = 0,
-    length = 8,
-    name = "riff",
-    notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 1, length = 1 } },
-  })
-  local other = t:add_clip({ start = 8, length = 8, name = "hook", notes = { { pitch = 72, start = 0, length = 2 } } })
-  paw.cursor.set_part(t)
-  return t, clip, other
-end
 
 --- What `fn(view)` gives in each window of `name` in the tab, in order.
 local function each(name, fn)
@@ -72,15 +25,15 @@ end
 
 test("window state: two piano rolls on two clips, each with its own cursor", function()
   start()
-  local _, clip, other = riff()
-  sized(function()
+  local _, clip, other = T.riff_and_hook()
+  T.sized(W, H, function()
     keys(":e roll://riff<CR>")
     keys(":vs roll://hook<CR>")
   end)
-  eq(windows(), "pianoroll pianoroll", "two windows of the roll")
+  eq(T.windows(W, H), "pianoroll pianoroll", "two windows of the roll")
   local clips = each("pianoroll", function(v) return v.clip_id end)
   eq(clips[1] == clip.id and clips[2] == other.id, true, "on two clips")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("riff", 1, true) ~= nil and text:find("hook", 1, true) ~= nil, true, "each drawn with its clip")
   eq(text:find("traceback", 1, true), nil, "neither failed")
   local roll = paw.ui.views:get("pianoroll")
@@ -105,20 +58,20 @@ test("window state: two piano rolls on two clips, each with its own cursor", fun
   eq(roll.clip_id, clip.id, "reading an instance binds no window")
   eq(paw.ui.instance("help"), nil, "a view with no state for each window has none")
   keys("<C-w>c")
-  eq(windows(), "pianoroll", "closing one leaves the other")
+  eq(T.windows(W, H), "pianoroll", "closing one leaves the other")
   eq(roll.clip_id, other.id, "on its clip")
 end)
 
 test("window state: each piano roll edits its own set of clips", function()
   start()
-  riff()
+  T.riff_and_hook()
   local bass = paw.add_part({ name = "Bass" })
   bass:add_clip({ start = 0, length = 8, name = "line", notes = { { pitch = 40, start = 0, length = 1 } } })
-  sized(function()
+  T.sized(W, H, function()
     keys(":e roll://riff<CR>")
     keys(":vs roll://riff<CR>")
   end)
-  screen()
+  T.screen(W, H)
   paw.ui.views:get("pianoroll"):set(40, 0)
   keys("gE")
   local counts = each("pianoroll", function() return #paw.roll_clips.ids() end)
@@ -127,13 +80,13 @@ end)
 
 test("window state: one score twice, and the notation beside the piano roll of the same clip", function()
   start()
-  notation()
-  local _, clip = riff()
-  sized(function()
+  T.extension("notation")
+  local _, clip = T.riff_and_hook()
+  T.sized(W, H, function()
     keys(":e notation://riff<CR>")
     keys("<C-w>v")
   end)
-  eq(windows(), "notation notation", "Ctrl-w v shows the notation again")
+  eq(T.windows(W, H), "notation notation", "Ctrl-w v shows the notation again")
   eq(
     table.concat(each("notation", function(v) return tostring(v.clip_id) end), " "),
     clip.id .. " " .. clip.id,
@@ -144,24 +97,24 @@ test("window state: one score twice, and the notation beside the piano roll of t
   local beats = each("notation", function(v) return v.beat end)
   eq(beats[1], before, "the cursor of the first stays")
   eq(beats[2] ~= before, true, "the cursor of the second moved")
-  sized(function() keys(":e roll://riff<CR>") end)
-  eq(windows(), "notation pianoroll", "the notation and the roll of the clip side by side")
-  local text = screen()
+  T.sized(W, H, function() keys(":e roll://riff<CR>") end)
+  eq(T.windows(W, H), "notation pianoroll", "the notation and the roll of the clip side by side")
+  local text = T.screen(W, H)
   eq(text:find("traceback", 1, true), nil, "both drawn")
   keys("x")
   paw.flush()
   eq(#clip:notes(), 1, "an edit in the roll")
-  eq(screen():find("traceback", 1, true), nil, "and both drawn again")
+  eq(T.screen(W, H):find("traceback", 1, true), nil, "and both drawn again")
 end)
 
 test("window state: :sp in the roll shows the roll again, on the clip of this window", function()
   start()
-  local _, clip = riff()
-  sized(function()
+  local _, clip = T.riff_and_hook()
+  T.sized(W, H, function()
     keys(":e roll://riff<CR>")
     keys(":sp<CR>")
   end)
-  eq(windows(), "pianoroll pianoroll", "two rolls")
+  eq(T.windows(W, H), "pianoroll pianoroll", "two rolls")
   eq(
     table.concat(each("pianoroll", function(v) return tostring(v.clip_id) end), " "),
     clip.id .. " " .. clip.id,
@@ -175,12 +128,12 @@ test("window state: the mixer twice, each window with its own row and scroll", f
     paw.add_part({ name = "T" .. i })
   end
   paw.cursor.set_part(paw.parts()[1])
-  sized(function()
+  T.sized(W, H, function()
     keys(":e mixer<CR>")
     keys("<C-w>v")
   end)
-  eq(windows(), "mixer mixer", "Ctrl-w v shows the mixer again")
-  eq(screen():find("traceback", 1, true), nil, "both drawn")
+  eq(T.windows(W, H), "mixer mixer", "Ctrl-w v shows the mixer again")
+  eq(T.screen(W, H):find("traceback", 1, true), nil, "both drawn")
   local before = each("mixer", function(v) return v.row end)
   eq(before[1], before[2], "the new window starts from the row of the first")
   keys("j")
@@ -193,7 +146,7 @@ test("window state: the mixer twice, each window with its own row and scroll", f
   local scrolls = each("mixer", function(v) return v.scroll end)
   eq(scrolls[1] .. " " .. scrolls[2], "0 3", "a scroll for each window")
   keys("<C-w>c")
-  eq(windows(), "mixer", "closing one leaves the other")
+  eq(T.windows(W, H), "mixer", "closing one leaves the other")
 end)
 
 test("window state: the session view of an extension twice, each window with its own top row", function()
@@ -203,15 +156,15 @@ test("window state: the session view of an extension twice, each window with its
     T.after(function() paw.ext.unload("launcher") end)
   end
   paw.opt.launch_rows = 40
-  riff()
-  sized(function()
+  T.riff_and_hook()
+  T.sized(W, H, function()
     keys(":e session<CR>")
     keys(":sp session<CR>")
     keys(":resize 6<CR>")
   end)
-  eq(windows(), "session session", "two session views")
+  eq(T.windows(W, H), "session session", "two session views")
   keys("12j")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("traceback", 1, true), nil, "both drawn")
   local tops = each("session", function(v) return v.top end)
   table.sort(tops)
@@ -220,9 +173,9 @@ end)
 
 test("window state: the arrange view twice, each window with its own scroll", function()
   start()
-  riff()
-  sized(function() keys("<C-w>v") end)
-  eq(windows():match("^arrange arrange") ~= nil, true, "Ctrl-w v shows the arrange view again")
+  T.riff_and_hook()
+  T.sized(W, H, function() keys("<C-w>v") end)
+  eq(T.windows(W, H):match("^arrange arrange") ~= nil, true, "Ctrl-w v shows the arrange view again")
   eq(table.concat(each("arrange", function(v) return v.scroll end), " "), "0 0", "both from the start")
   keys("4zl")
   local scrolls = each("arrange", function(v) return v.scroll end)
@@ -240,18 +193,18 @@ test("window state: the inspector twice, each window with its own row", function
   local part = paw.add_part({ name = "Lead" })
   part:add_device("delay")
   paw.cursor.set_part(part)
-  sized(function()
+  T.sized(W, H, function()
     keys(":e inspector<CR>")
     keys("<C-w>v")
   end)
-  eq(windows():match("inspector inspector") ~= nil, true, "Ctrl-w v shows the inspector again")
+  eq(T.windows(W, H):match("inspector inspector") ~= nil, true, "Ctrl-w v shows the inspector again")
   local before = each("inspector", function(v) return v.row end)
   eq(before[1], before[2], "the new window starts from the row of the first")
   keys("jj")
   local rows = each("inspector", function(v) return v.row end)
   eq(rows[1], before[1], "the left inspector's row stays")
   eq(rows[2] ~= before[2], true, "the right inspector's row moved")
-  eq(screen():find("traceback", 1, true), nil, "both drawn")
+  eq(T.screen(W, H):find("traceback", 1, true), nil, "both drawn")
 end)
 
 test("window state: two device panels on two parts", function()
@@ -261,14 +214,14 @@ test("window state: two device panels on two parts", function()
   a:add_device("delay")
   b:add_device("gain")
   paw.cursor.set_part(a)
-  sized(function()
+  T.sized(W, H, function()
     keys(":e devices<CR>")
     keys(":vs devices://Bass<CR>")
   end)
-  eq(windows(), "devices devices inspector", "two devices views, and the inspector under them")
+  eq(T.windows(W, H), "devices devices inspector", "two devices views, and the inspector under them")
   local parts = each("devices", function(v) return v:part_id() end)
   eq(parts[1] == a.id and parts[2] == b.id, true, "the left follows the cursor, the right is pinned to Bass")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("Delay", 1, true) ~= nil and text:find("Gain", 1, true) ~= nil, true, "each draws its part's devices")
   eq(text:find("Bass · pinned", 1, true) ~= nil, true, "the pinned one says so")
   eq(text:find("traceback", 1, true), nil, "neither failed")
@@ -321,8 +274,8 @@ end
 
 test("window state: a piano roll in a window of its own keeps its own clip and cursor", function()
   start()
-  local _, clip, other = riff()
-  sized(function()
+  local _, clip, other = T.riff_and_hook()
+  T.sized(W, H, function()
     keys(":e roll://riff<CR>")
     keys(":vs roll://hook<CR>")
   end)
@@ -330,9 +283,9 @@ test("window state: a piano roll in a window of its own keeps its own clip and c
   keys(":view.window<CR>")
   local own = paw.canvas.open_views.pianoroll
   eq(own ~= nil and own.win ~= nil, true, "the roll of hook is in a window of its own")
-  eq(windows(), "pianoroll", "the pane of riff stays")
+  eq(T.windows(W, H), "pianoroll", "the pane of riff stays")
   eq(painted("pianoroll"):find("hook", 1, true) ~= nil, true, "the window of its own draws hook")
-  eq(screen():find("riff", 1, true) ~= nil, true, "the pane draws riff")
+  eq(T.screen(W, H):find("riff", 1, true) ~= nil, true, "the pane draws riff")
   -- Keys typed in the window of its own act on its clip.
   local pitch = roll.pitch
   paw.canvas.key("pianoroll", "k")
@@ -346,7 +299,7 @@ test("window state: a piano roll in a window of its own keeps its own clip and c
   eq(roll.clip_id, clip.id, "and the pane keeps riff after it draws")
   -- Back into the main window: the pane it left shows what it showed.
   paw.canvas.dock("pianoroll")
-  eq(windows(), "pianoroll pianoroll", "back in its pane")
+  eq(T.windows(W, H), "pianoroll pianoroll", "back in its pane")
   eq(roll.clip_id, other.id, "on hook")
   eq(roll.pitch, pitch + 1, "with its cursor")
   eq(each("pianoroll", function(v) return v.clip_id end)[1], clip.id, "the other pane keeps riff")
@@ -354,9 +307,9 @@ end, { tier = "window" })
 
 test("window state: the notation in a window of its own keeps its own clip", function()
   start()
-  notation()
-  local _, clip, other = riff()
-  sized(function()
+  T.extension("notation")
+  local _, clip, other = T.riff_and_hook()
+  T.sized(W, H, function()
     keys(":e notation://riff<CR>")
     keys(":vs notation://hook<CR>")
   end)
@@ -364,14 +317,14 @@ test("window state: the notation in a window of its own keeps its own clip", fun
   keys(":view.window<CR>")
   local own = paw.canvas.open_views.notation
   eq(own ~= nil and own.win ~= nil, true, "the notation of hook is in a window of its own")
-  eq(windows(), "notation", "the pane of riff stays")
+  eq(T.windows(W, H), "notation", "the pane of riff stays")
   paw.canvas.paint("notation", 900, 500, { fresh = true })
   eq(score.clip_id, other.id, "the window of its own paints hook")
   paw.layout.settle()
   paw.canvas.back("notation")
   keys("<Esc>")
   eq(score.clip_id, clip.id, "keys in the main window act on riff")
-  eq(screen():find("traceback", 1, true), nil, "the pane draws")
+  eq(T.screen(W, H):find("traceback", 1, true), nil, "the pane draws")
   eq(score.clip_id, clip.id, "and keeps riff")
   paw.canvas.close("notation")
 end, { tier = "window" })
@@ -394,16 +347,16 @@ test("window state: a view defined again under its name draws its open window fr
   end)
   L.restore(L.as_tabs("rows"))
   paw.ui.views:get("rows").row = 5
-  eq(screen():find("first row 5", 1, true) ~= nil, true, "the first definition, on row 5")
+  eq(T.screen(W, H):find("first row 5", 1, true) ~= nil, true, "the first definition, on row 5")
   define("second")
-  eq(screen():find("second row 1", 1, true) ~= nil, true, "the new definition, from its own first row")
+  eq(T.screen(W, H):find("second row 1", 1, true) ~= nil, true, "the new definition, from its own first row")
 end)
 
 test("window state: a layout put back over a window of the roll leaves the roll on the clip it names", function()
   start()
-  local _, clip = riff()
-  sized(function() keys(":e roll://hook<CR>") end)
-  screen()
+  local _, clip = T.riff_and_hook()
+  T.sized(W, H, function() keys(":e roll://hook<CR>") end)
+  T.screen(W, H)
   L.restore(L.as_tabs("roll://riff"))
   eq(paw.ui.views:get("pianoroll").clip_id, clip.id, "the roll is on riff, not on the hook of the closed window")
 end)

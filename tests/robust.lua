@@ -138,15 +138,6 @@ end)
 
 test("stems add up to the mix with buses and returns on the way", function()
   fresh()
-  local ffi = require("ffi")
-  local function samples(path)
-    local data = T.read_file(path)
-    local at = data:find("data", 1, true) + 8
-    local n = math.floor((#data - at + 1) / 4)
-    local buf = ffi.new("float[?]", n)
-    ffi.copy(buf, data:sub(at, at + n * 4 - 1), n * 4)
-    return buf, n
-  end
   local bus = paw.add_part({ name = "Bus" })
   bus.volume = -6
   local ret = paw.add_part({ name = "Return" })
@@ -164,13 +155,13 @@ test("stems add up to the mix with buses and returns on the way", function()
     files[i] = r.path
   end
   eq(#files, 3, "a stem for each part with clips")
-  local m, n = samples(mix.path)
+  local m, n = T.float_samples(mix.path)
   local sum = {}
   for i = 0, n - 1 do
     sum[i] = 0
   end
   for _, f in ipairs(files) do
-    local x, k = samples(f)
+    local x, k = T.float_samples(f)
     for i = 0, math.min(n, k) - 1 do
       sum[i] = sum[i] + x[i]
     end

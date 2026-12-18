@@ -10,13 +10,12 @@ local function load()
   return require("notation"), require("notation.doc")
 end
 
-local function N(pitch, start, length, velocity)
-  return { pitch = pitch, start = start, length = length, velocity = velocity or 80 }
-end
-
 local keys = T.keys
 
 --- A part with a clip open as notation, written as a score.
+--- A bar of C major from C4 to C5, a note on each beat.
+local C_MAJOR = { 60, 62, 64, 65, 67, 69, 71, 72 }
+
 local function song(notes, length)
   fresh()
   local view = load()
@@ -53,21 +52,10 @@ local function velocities(clip)
   return table.concat(out, " ")
 end
 
---- Eight quarter notes, C D E F G A B C.
-local function scale()
-  local notes = {}
-  for i, p in ipairs({ 60, 62, 64, 65, 67, 69, 71, 72 }) do
-    notes[i] = N(p, i - 1, 1)
-  end
-  return notes
-end
-
-local function screen() return table.concat(api.ui_snapshot(140, 110), "\n") end
-
 -- The framework ---------------------------------------------------------------------------------
 
 test("popover: Enter writes the dynamic at the cursor as one undo step", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   view:set(nil, 2)
   keys("<localleader>dmp<CR>")
   local dyn = marks_of(clip, "dynamic")
@@ -81,7 +69,7 @@ test("popover: Enter writes the dynamic at the cursor as one undo step", functio
 end)
 
 test("popover: while typing the page shows the result as a ghost, and Esc leaves no trace", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   local before, state = velocities(clip), api.undo_current()
   local meta = paw.api.json_encode(clip:get().meta)
   keys("<localleader>dff")
@@ -103,7 +91,7 @@ test("popover: while typing the page shows the result as a ghost, and Esc leaves
 end)
 
 test("popover: a wrong text says why and writes nothing", function()
-  local _, clip = song(scale())
+  local _, clip = song(T.notes(C_MAJOR))
   keys("<localleader>dxyz")
   local st = paw.ui.prompt()
   eq(st.note_level, "error", "the line says it is wrong")
@@ -113,7 +101,7 @@ test("popover: a wrong text says why and writes nothing", function()
 end)
 
 test("popover: completion lists what can be typed with what it means", function()
-  song(scale())
+  song(T.notes(C_MAJOR))
   keys("<localleader>dm")
   local st = paw.ui.prompt()
   local labels = {}
@@ -130,12 +118,12 @@ test("popover: completion lists what can be typed with what it means", function(
 end)
 
 test("popover: each has its own history, and the prompt is drawn at the caret", function()
-  local view = song(scale())
+  local view = song(T.notes(C_MAJOR))
   keys("<localleader>dmf<CR>")
   view:set(nil, 3)
   keys("<localleader>d<Up>")
   eq(paw.ui.prompt().before, "mf", "Up brings back the dynamic typed last")
-  local text = screen()
+  local text = T.screen(140, 110)
   local rows = api.ui_snapshot(140, 110)
   local found
   for i, row in ipairs(rows) do
@@ -149,7 +137,7 @@ test("popover: each has its own history, and the prompt is drawn at the caret", 
 end)
 
 test("popover: in visual mode it is for the selection, as :'<,'> is", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   view:set(nil, 0)
   keys("v3l<localleader>dmp<lt>f<CR>")
   local dyn = marks_of(clip, "dynamic")
@@ -170,7 +158,7 @@ test("popover: in visual mode it is for the selection, as :'<,'> is", function()
 end)
 
 test("popover: v then B from the last note of a bar ends the hairpin where that note ends", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   view:set(nil, 3)
   keys("vB<localleader>dp<lt>f<CR>")
   local dyn = marks_of(clip, "dynamic")
@@ -185,7 +173,7 @@ test("popover: v then B from the last note of a bar ends the hairpin where that 
 end)
 
 test("popover: a hairpin alone reaches the next dynamic", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   view:set(nil, 6)
   keys("<localleader>df<CR>")
   view:set(nil, 1)
@@ -198,7 +186,7 @@ test("popover: a hairpin alone reaches the next dynamic", function()
 end)
 
 test("popover: sfz, fp and subito play as they say", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   keys("<localleader>dp<CR>")
   view:set(nil, 2)
   keys("<localleader>dsfz<CR>")
@@ -224,7 +212,7 @@ test("popover: sfz, fp and subito play as they say", function()
 end)
 
 test("score motions: e stands on the last cell of the note, ve ends there, and de takes the whole note", function()
-  local view, clip = song({ N(60, 0, 2), N(62, 2, 1) })
+  local view, clip = song({ T.note(60, 0, 2), T.note(62, 2, 1) })
   view:set(nil, 0)
   keys("e")
   eq(view.beat, 1, "e stands on the last entry step of the first note")
@@ -259,7 +247,7 @@ test("popover: in insert mode Ctrl-o opens one, and entering goes on after", fun
 end)
 
 test("popover: a dot repeats it, @: repeats its line, and the leader with a dot opens it again", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   keys("<localleader>dp<CR>")
   view:set(nil, 4)
   keys(".")
@@ -275,7 +263,7 @@ test("popover: a dot repeats it, @: repeats its line, and the leader with a dot 
 end)
 
 test("popover: Ex ranges say the same as the popover", function()
-  local _, clip = song(scale())
+  local _, clip = song(T.notes(C_MAJOR))
   keys(":2notation.dyn f<CR>")
   local sc = score_of(clip)
   local D = require("notation.doc")
@@ -291,7 +279,7 @@ end)
 -- The popovers ------------------------------------------------------------------------------
 
 test("popover: a tempo mark plays, rit. slows to the end of the selection, a tempo goes back", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   keys("<localleader>tAllegro q=132<CR>")
   eq(marks_of(clip, "tempo")[1].value, "Allegro q=132", "written")
   eq(paw.tempo.at(0), 132, "and the song plays at 132")
@@ -314,7 +302,7 @@ test("popover: a tempo mark plays, rit. slows to the end of the selection, a tem
 end)
 
 test("popover: a time signature writes the bars again, the music where it was", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR))
   local before = {}
   for i, n in ipairs(clip:notes()) do
     before[i] = n.start .. ":" .. n.pitch
@@ -343,7 +331,7 @@ test("popover: a time signature writes the bars again, the music where it was", 
 end)
 
 test("popover: a key change at a bar, written and spelled by it", function()
-  local view, clip = song(scale(), 12)
+  local view, clip = song(T.notes(C_MAJOR), 12)
   view:set(nil, 4)
   keys("<localleader>kEb<CR>")
   local sc = score_of(clip)
@@ -369,11 +357,11 @@ test("popover: a key change at a bar, written and spelled by it", function()
   view:set(nil, 8)
   keys("<localleader>kC<CR>")
   eq(view:layout().measures[3].key_change, true, "back to C at bar 3")
-  eq(screen():find("♮", 1, true) ~= nil, true, "its naturals are drawn")
+  eq(T.screen(140, 110):find("♮", 1, true) ~= nil, true, "its naturals are drawn")
 end)
 
 test("popover: a clef change at a bar, and alto on the first", function()
-  local view, clip = song(scale(), 8)
+  local view, clip = song(T.notes(C_MAJOR), 8)
   view:set(nil, 4)
   keys("<localleader>Cbass<CR>")
   local sc = score_of(clip)
@@ -388,7 +376,7 @@ test("popover: a clef change at a bar, and alto on the first", function()
 end)
 
 test("popover: barlines, repeats and endings", function()
-  local view, clip = song(scale(), 16)
+  local view, clip = song(T.notes(C_MAJOR), 16)
   view:set(nil, 2)
   keys("<localleader>b||<CR>")
   local sc = score_of(clip)
@@ -407,7 +395,7 @@ test("popover: barlines, repeats and endings", function()
 end)
 
 test("popover: text, rehearsal marks with song markers, techniques", function()
-  local view, clip = song(scale(), 16)
+  local view, clip = song(T.notes(C_MAJOR), 16)
   keys("<localleader>Xdolce<CR>")
   eq(marks_of(clip, "text")[1].value, "dolce", "text")
   keys("<localleader>r<CR>")
@@ -426,7 +414,7 @@ test("popover: text, rehearsal marks with song markers, techniques", function()
 end)
 
 test("popover: ornaments and fermatas on the chord", function()
-  local view, clip = song(scale(), 8)
+  local view, clip = song(T.notes(C_MAJOR), 8)
   keys("<localleader>otr<CR>")
   local D = require("notation.doc")
   local first
@@ -445,7 +433,7 @@ test("popover: ornaments and fermatas on the chord", function()
 end)
 
 test("popover: intervals add a note to each chord of the selection", function()
-  local view, clip = song({ N(60, 0, 1), N(62, 1, 1), N(64, 2, 1) }, 4)
+  local view, clip = song({ T.note(60, 0, 1), T.note(62, 1, 1), T.note(64, 2, 1) }, 4)
   keys("v2l<localleader>i3<CR>")
   local pitches = {}
   for _, n in ipairs(clip:notes()) do
@@ -475,7 +463,7 @@ test("popover: tuplets, on a beat and while entering", function()
     starts[#starts + 1] = string.format("%.2f", n.start)
   end
   eq(table.concat(starts, " "), "0.00 0.80 1.60 2.40 3.20", "five in the time of four quarters")
-  view = song({ N(60, 0, 0.5), N(62, 0.5, 0.5) }, 4)
+  view = song({ T.note(60, 0, 0.5), T.note(62, 0.5, 0.5) }, 4)
   view:set(nil, 0)
   keys("<localleader>33<CR>")
   local layout = view:layout()
@@ -483,7 +471,7 @@ test("popover: tuplets, on a beat and while entering", function()
 end)
 
 test("popover: a selection into another voice", function()
-  local view, clip = song({ N(67, 0, 1), N(69, 1, 1) }, 4)
+  local view, clip = song({ T.note(67, 0, 1), T.note(69, 1, 1) }, 4)
   view:set(nil, 0)
   keys("vl<localleader>v2<CR>")
   local voices = {}
@@ -496,7 +484,7 @@ test("popover: a selection into another voice", function()
 end)
 
 test("popover: lyrics go note by note with Space, hyphens and a second verse", function()
-  local view, clip = song(scale(), 8)
+  local view, clip = song(T.notes(C_MAJOR), 8)
   keys("<localleader>lHal-le-lu<Space>jah<CR>")
   local layout = view:layout()
   local words = {}
@@ -518,7 +506,7 @@ test("popover: lyrics go note by note with Space, hyphens and a second verse", f
 end)
 
 test("popover: chord symbols with Space to the next beat and Tab from what sounds", function()
-  local view, clip = song({ N(60, 0, 2), N(64, 0, 2), N(67, 0, 2) }, 4)
+  local view, clip = song({ T.note(60, 0, 2), T.note(64, 0, 2), T.note(67, 0, 2) }, 4)
   keys("<localleader>qCmaj7<Space>G/B<CR>")
   local list = marks_of(clip, "chord")
   local values = {}
@@ -531,11 +519,11 @@ test("popover: chord symbols with Space to the next beat and Tab from what sound
   local cands = require("notation.write").chord_candidates("")
   eq(cands[1].text, "C", "what sounds there comes first: " .. tostring(cands[1].text))
   keys("<Esc>")
-  eq(screen():find("G/B", 1, true) ~= nil, true, "drawn")
+  eq(T.screen(140, 110):find("G/B", 1, true) ~= nil, true, "drawn")
 end)
 
 test("popover: the engraved page draws the popover at the caret", function()
-  song(scale())
+  song(T.notes(C_MAJOR))
   keys("<localleader>dmp")
   local drawing = paw.canvas.paint("notation", 900, 500, {})
   local found
@@ -549,7 +537,7 @@ test("popover: the engraved page draws the popover at the caret", function()
 end)
 
 test("popover: the engraved page draws what the popovers wrote", function()
-  local view = song(scale(), 16)
+  local view = song(T.notes(C_MAJOR), 16)
   keys("<localleader>tAllegro q=132<CR>")
   keys("<localleader>r<CR>")
   keys("<localleader>qCmaj7<CR>")
@@ -577,7 +565,7 @@ test("popover: the engraved page draws what the popovers wrote", function()
 end)
 
 test("score: after an undo the page names the score's own chords, not ones an edit changed since", function()
-  local view, clip = song({ N(67, 0, 1), N(69, 1, 1) }, 4)
+  local view, clip = song({ T.note(67, 0, 1), T.note(69, 1, 1) }, 4)
   local D = require("notation.doc")
   view:layout()
   view:set(nil, 0)

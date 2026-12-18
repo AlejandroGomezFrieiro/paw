@@ -13,8 +13,6 @@ local function with_tutor()
   T.after(function() paw.ext.unload("tutor") end)
 end
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 36), "\n") end
-
 test(
   "the key bar only shows keys that are mapped",
   function() eq(table.concat(paw.ui.keybar.check(), ", "), "", "keys shown with nothing mapped to them") end
@@ -134,7 +132,7 @@ test("clips show their notes, and the piano roll its keyboard and velocities", f
     },
   })
   paw.flush()
-  local text = screen()
+  local text = T.screen(120, 36)
   eq(text:find("riff", 1, true) ~= nil, true, "the clip's name")
   eq(text:find("▀", 1, true) ~= nil or text:find("▄", 1, true) ~= nil, true, "and its notes as a small roll")
   local rows = paw.draw.miniroll(clip:notes(), 8, 2, paw.axis.new(0, 2), 0)
@@ -142,7 +140,7 @@ test("clips show their notes, and the piano roll its keyboard and velocities", f
   eq(api.str_width(rows[1]), 8, "and as wide")
   eq(rows[2]:sub(1, 3) ~= "   ", true, "the low note at the bottom left")
   paw.ui.views:get("pianoroll"):edit(clip)
-  text = screen(120, 90)
+  text = T.screen(120, 90)
   eq(text:find("C4", 1, true) ~= nil, true, "the keyboard names its Cs")
   eq(text:find("vel", 1, true) ~= nil, true, "velocities have a lane when there is room")
   paw.ui.hide("pianoroll")
@@ -184,7 +182,7 @@ test("a part's header shows its input, the level arriving there, and a monitor s
     local t = paw.add_part({ name = "Gtr" })
     t.input = "1/2"
     T.next_block(10)
-    local text = screen(150, 36)
+    local text = T.screen(150, 36)
     eq(text:find("test signal · 1/2", 1, true) ~= nil, true, "the input by device and channels:\n" .. text)
     eq(text:find("M S R I", 1, true) ~= nil, true, "I for monitoring after mute, solo and arm")
     local glyph = paw.ui.views:get("arrange").level_glyph(paw.audio.level(t:get()))
@@ -203,7 +201,7 @@ test("I opens a list of the part's inputs to choose from", function()
     local t = paw.add_part({ name = "Gtr" })
     paw.cursor.set_part(t)
     paw.keymap.feed("I")
-    local text = screen()
+    local text = T.screen(120, 36)
     eq(text:find("Input of Gtr", 1, true) ~= nil, true, "a picker:\n" .. text)
     eq(text:find("Monitor", 1, true) ~= nil, true, "with monitoring first")
     eq(text:find("MIDI channel", 1, true) ~= nil, true, "and MIDI under its own heading")

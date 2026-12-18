@@ -48,10 +48,6 @@ local function start()
   })
 end
 
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
-local function ex(line) return paw.commands.exec(line) end
-
 local keys = T.keys
 
 -- Two parts, a clip of notes on the first, a synth on the second.
@@ -83,7 +79,7 @@ test("qf: :copen docks the list along the bottom; j and Enter go to an entry in 
     { address = A.lane(lane.id), selector = { time = { 6, 6 } }, text = "a point" },
     { address = A.project(), selector = { time = { 16, 16 } }, text = "bar 5" },
   }, { title = "Places" })
-  ex("copen")
+  paw.commands.exec("copen")
   local cur = L.current()
   eq(cur.view, "qflist", "the list's window has the keyboard")
   local rects = {}
@@ -93,7 +89,7 @@ test("qf: :copen docks the list along the bottom; j and Enter go to an entry in 
   eq(rects.qflist.w, W, "the whole width")
   eq(rects.qflist.h, paw.opt.qf_height, "qf_height rows")
   eq(rects.qflist.y > rects.arrange.y, true, "below the arrange view")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("Quickfix list · Places", 1, true) ~= nil, true, "its title\n" .. text)
   eq(text:find("the cutoff", 1, true) ~= nil, true, "and entries")
   eq(
@@ -106,7 +102,7 @@ test("qf: :copen docks the list along the bottom; j and Enter go to an entry in 
   local row = paw.ui.views:get("inspector"):rows()[paw.ui.views:get("inspector").row]
   eq(row.param and row.param.key, "cutoff", "on the parameter")
   eq(qf.current().idx, 2, "which becomes the current entry")
-  ex("copen")
+  paw.commands.exec("copen")
   eq(L.current().view, "qflist", ":copen again goes to the window it has")
   keys("j<CR>")
   eq(
@@ -114,20 +110,20 @@ test("qf: :copen docks the list along the bottom; j and Enter go to an entry in 
     "arrange " .. a.id .. " " .. lane.id .. " 6",
     "a lane's point: its row in the arrange view, at the point"
   )
-  ex("copen")
+  paw.commands.exec("copen")
   keys("G<CR>")
   eq(paw.cursor.beat, 16, "a bar of the project")
-  ex("copen")
+  paw.commands.exec("copen")
   keys("gg<CR>")
   eq(paw.ui.focused .. " " .. paw.cursor.beat, "arrange 4", "a clip: in the arrange view, where it starts")
-  ex("cclose")
+  paw.commands.exec("cclose")
   for _, r in ipairs(paw.ui.arrange(W, H)) do
     eq(r.name ~= "qflist", true, ":cclose closes it")
   end
-  ex("cwindow")
+  paw.commands.exec("cwindow")
   eq(L.current().view, "qflist", ":cwindow opens it while there are entries")
   qf.set({}, { title = "Places" })
-  ex("cwindow")
+  paw.commands.exec("cwindow")
   eq(L.current().view ~= "qflist", true, "and closes it when there are none")
 end)
 
@@ -135,13 +131,13 @@ test("qf: the list is a buffer: :vs quickfix shows it beside, q closes it", func
   start()
   local a = paw.add_part({ name = "Oboe" })
   qf.set({ { address = A.part(a.id), text = "here" } }, { title = "Mine" })
-  ex("vs quickfix")
+  paw.commands.exec("vs quickfix")
   local names = {}
   for _, r in ipairs(paw.ui.arrange(W, H)) do
     if r.win then names[#names + 1] = r.name end
   end
   eq(table.concat(names, " "), "arrange qflist", "beside the arrange view")
-  eq(screen():find("here", 1, true) ~= nil, true, "showing the entry")
+  eq(T.screen(W, H):find("here", 1, true) ~= nil, true, "showing the entry")
   keys("q")
   names = {}
   for _, r in ipairs(paw.ui.arrange(W, H)) do
@@ -156,18 +152,18 @@ test("qf: lists keep a history: :colder and :cnewer, one of the same title repla
   qf.set({ { address = A.part(a.id), text = "first" } }, { title = "One" })
   qf.set({ { address = A.part(a.id), text = "second" }, { address = A.part(a.id), text = "more" } }, { title = "Two" })
   eq(qf.current().title, "Two", "the newest is current")
-  ex("colder")
+  paw.commands.exec("colder")
   eq(qf.current().title, "One", ":colder")
-  ex("cnewer")
+  paw.commands.exec("cnewer")
   eq(qf.current().title, "Two", ":cnewer")
-  ex("cc 2")
+  paw.commands.exec("cc 2")
   qf.set({ { address = A.part(a.id), text = "new" }, { address = A.part(a.id), text = "more" } }, { title = "Two" })
   eq(
     #qf.stack().lists .. " " .. qf.current().idx,
     "2 2",
     "the same title is replaced in place, the entry it was on kept"
   )
-  ex("colder")
+  paw.commands.exec("colder")
   qf.set({ { address = A.part(a.id), text = "third" } }, { title = "Three" })
   eq(#qf.stack().lists, 2, "a new list after an older one drops the newer, as in Neovim")
   for i = 1, 12 do
@@ -201,12 +197,12 @@ test("qf: diagnostics feed Problems; :cdiag makes a list of them; :cfix makes th
     "range: too high range",
     "as the diagnostic says it"
   )
-  ex("cdiag")
+  paw.commands.exec("cdiag")
   eq(qf.current().title .. " " .. #qf.current().entries, "Diagnostics 2", ":cdiag lists every one")
-  ex("cdiag error")
+  paw.commands.exec("cdiag error")
   eq(#qf.current().entries, 1, "or those this severe")
   api.undo_checkpoint()
-  ex("cfix")
+  paw.commands.exec("cfix")
   api.undo_checkpoint()
   eq(clip:notes()[2].pitch, 88, "the fix is made")
   eq(#qf.fed("diagnostic"), 1, "Problems follows the diagnostics")
@@ -229,7 +225,7 @@ test("qf: :cdo runs a command on each entry and :cfdo once a part, each as one u
     { address = A.part(parts[3].id), text = "c" },
   }, { title = "Parts" })
   api.undo_checkpoint()
-  ex("cfdo part.mute")
+  paw.commands.exec("cfdo part.mute")
   api.undo_checkpoint()
   eq(
     tostring(parts[1].mute) .. " " .. tostring(parts[2].mute) .. " " .. tostring(parts[3].mute),
@@ -240,14 +236,14 @@ test("qf: :cdo runs a command on each entry and :cfdo once a part, each as one u
   eq(tostring(parts[1].mute) .. " " .. tostring(parts[3].mute), "false false", "one undo takes it back")
   local seen = {}
   paw.command("qf.test.target", function(ctx) seen[#seen + 1] = ctx.target end, { desc = "Note the target" })
-  ex("cdo qf.test.target")
+  paw.commands.exec("cdo qf.test.target")
   eq(
     table.concat(seen, " "),
     A.part(parts[1].id) .. " " .. A.clip(clip.id) .. " " .. A.part(parts[3].id),
     ":cdo gives each entry's address as the target"
   )
   eq(qf.current().idx, 3, "and leaves the last current")
-  ex("cdo part.solo")
+  paw.commands.exec("cdo part.solo")
   api.undo_checkpoint()
   eq(tostring(parts[1].solo), "false", "the clip's entry is on its part too: solo twice")
   paw.undo()
@@ -262,20 +258,20 @@ test("qf: location lists are each window's own: :ldiag, :lopen below it, :lnext"
   roll:edit(clip)
   paw.ui.focus("pianoroll")
   local win = L.current()
-  ex("ldiag")
+  paw.commands.exec("ldiag")
   eq(#qf.loc_stack(win.id).lists[1].entries, 1, ":ldiag lists what the piano roll's clip has")
   eq(qf.current().title, qf.PROBLEMS, "the quickfix lists are left alone")
-  ex("lopen")
+  paw.commands.exec("lopen")
   local cur = L.current()
   eq(cur.view .. " " .. L.buf_of(cur).name, "qflist loclist " .. win.id, "its window shows that list")
-  ex("lnext")
+  paw.commands.exec("lnext")
   eq(
     paw.ui.focused .. " " .. roll:beat() .. " " .. roll.pitch,
     "pianoroll 2 100",
     ":lnext from the list's window uses its list"
   )
   paw.ui.focus("arrange")
-  ex("lnext")
+  paw.commands.exec("lnext")
   eq(paw.ui.focused, "arrange", "a window without one has none")
 end)
 
@@ -363,7 +359,7 @@ test("qf: any extension feeds Problems, and the window shows the list in a windo
     openable[v.name] = true
   end
   eq(openable.qflist, true, "More lists it")
-  ex("qf.window")
+  paw.commands.exec("qf.window")
   local windows = paw.frontend.state(-1).modal.windows
   local found
   for _, w in ipairs(windows) do
@@ -417,31 +413,31 @@ test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stoppin
   eq(qf.current().idx, 3, "]Q to the last")
   keys("2[q")
   eq(qf.current().idx, 1, "a count steps further")
-  ex("cc 2")
+  paw.commands.exec("cc 2")
   eq(qf.current().idx, 2, ":cc 2")
-  ex("cnext")
+  paw.commands.exec("cnext")
   eq(qf.current().idx, 3, ":cnext")
-  ex("cprev")
+  paw.commands.exec("cprev")
   eq(qf.current().idx, 2, ":cprev")
-  ex("clast")
-  ex("cfirst")
+  paw.commands.exec("clast")
+  paw.commands.exec("cfirst")
   eq(qf.current().idx, 1, ":clast, :cfirst")
 end)
 
 test("qf: the status line counts the list's entries by level while it has some", function()
   start()
   local a = paw.add_part({ name = "Oboe" })
-  eq(screen():find("qf ", 1, true), nil, "nothing while there is no list")
+  eq(T.screen(W, H):find("qf ", 1, true), nil, "nothing while there is no list")
   qf.set({
     { address = A.part(a.id), text = "one", level = "error" },
     { address = A.part(a.id), text = "two", level = "warning" },
     { address = A.part(a.id), text = "three", level = "warning" },
   }, { title = "Mine" })
-  eq(screen():find("qf E1 W2", 1, true) ~= nil, true, "qf E1 W2\n" .. screen())
-  ex("cc 2")
-  eq(screen():find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
+  eq(T.screen(W, H):find("qf E1 W2", 1, true) ~= nil, true, "qf E1 W2\n" .. T.screen(W, H))
+  paw.commands.exec("cc 2")
+  eq(T.screen(W, H):find("qf 2/3 E1 W2", 1, true) ~= nil, true, "with the position once one has been gone to")
   qf.set({}, { title = "Mine" })
-  eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
+  eq(T.screen(W, H):find("qf ", 1, true), nil, "and nothing once it is empty")
 end)
 
 test(
@@ -452,11 +448,11 @@ test(
     T.keys(":vimgrep /^[CE]$/ clip<CR>")
     eq(#qf.current().entries, 4, "four places found")
     for _, from in ipairs({ "qflist", "arrange" }) do
-      ex("cfirst")
+      paw.commands.exec("cfirst")
       if from == "qflist" then
-        ex("copen")
+        paw.commands.exec("copen")
       else
-        ex("cclose")
+        paw.commands.exec("cclose")
         paw.ui.focus("arrange")
       end
       eq(L.current().view, from, "the keys start in " .. from)
@@ -467,7 +463,7 @@ test(
       end
       eq(table.concat(seen, " "), "2 3 4", "from " .. from .. " each ]q goes to the next place")
       eq(paw.keymap.pending(), "", "no key waits")
-      ex("cclose")
+      paw.commands.exec("cclose")
     end
   end
 )

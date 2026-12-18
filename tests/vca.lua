@@ -5,8 +5,6 @@ local T = ...
 local test, eq, near, fails, fresh, render = T.test, T.eq, T.near, T.fails, T.fresh, T.render
 local api = paw.api
 
-local function db(x) return 10 ^ (x / 20) end
-
 --- A part holding a steady level of `level` for 8 beats (4 s at 120 BPM).
 local function steady_part(name, level)
   local t = paw.add_part({ name = name })
@@ -48,31 +46,31 @@ test("a VCA's automation moves its members sample by sample, with their own lane
   kick.volume = -6
   local only = { tail = 0, bits = 16, parts = { kick.id } }
   local info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-16) + 0.0, 0.004, "10 dB down half way, and 6 of its own")
-  near(T.channel_peaks(info, 1.98, 2.0), 0.5 * db(-26), 0.004, "20 dB down at the end of the lane")
-  near(T.channel_peaks(info, 3.5, 3.9), 0.5 * db(-26), 0.004, "held after it")
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * T.gain(-16) + 0.0, 0.004, "10 dB down half way, and 6 of its own")
+  near(T.channel_peaks(info, 1.98, 2.0), 0.5 * T.gain(-26), 0.004, "20 dB down at the end of the lane")
+  near(T.channel_peaks(info, 3.5, 3.9), 0.5 * T.gain(-26), 0.004, "held after it")
   -- The member's own lane adds to the VCA's: jumps and slopes included.
   kick.volume = 0
   kick:automate("volume"):set_points({ { 0, 0 }, { 8, -12 } })
   drums:lane("volume"):set_points({ { 0, -8 }, { 4, 0 }, { 4, -6 }, { 8, -6 } })
   info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3 - 4), 0.004, "beat 2: -3 and -4")
-  near(T.channel_peaks(info, 1.98, 1.995), 0.5 * db(-6), 0.004, "just before the jump: -6 and 0")
-  near(T.channel_peaks(info, 2.99, 3.01), 0.5 * db(-9 - 6), 0.004, "beat 6: -9 and -6")
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * T.gain(-3 - 4), 0.004, "beat 2: -3 and -4")
+  near(T.channel_peaks(info, 1.98, 1.995), 0.5 * T.gain(-6), 0.004, "just before the jump: -6 and 0")
+  near(T.channel_peaks(info, 2.99, 3.01), 0.5 * T.gain(-9 - 6), 0.004, "beat 6: -9 and -6")
   -- The VCA's lane off, its fader is what counts.
   drums:lane("volume").enabled = false
   drums.volume = -3
   info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3 - 3), 0.004, "a lane that is off leaves the fader")
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * T.gain(-3 - 3), 0.004, "a lane that is off leaves the fader")
   drums:lane("volume").enabled = true
   kick:lane("volume").enabled = false
   info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-4), 0.004, "and the same for the member's lane")
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * T.gain(-4), 0.004, "and the same for the member's lane")
   -- Taken out of the VCA, the lane the VCA made is gone.
   kick:lane("volume").enabled = true
   paw.vca.unassign(kick)
   info = render(only)
-  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * db(-3), 0.004, "out of the VCA the part has its own lane only")
+  near(T.channel_peaks(info, 0.99, 1.01), 0.5 * T.gain(-3), 0.004, "out of the VCA the part has its own lane only")
 end)
 
 test("VCAs are drawn after the parts, in the arrange view's rows and the mixer's strips", function()
@@ -137,10 +135,10 @@ test("a VCA fader moves its members by as many dB without changing their own fad
   local only = { tail = 0, bits = 16, parts = { kick.id } }
   near(peak(0.2, 3, only), 0.5, 0.002, "at 0 dB the member is as it was")
   drums.volume = -6
-  near(peak(0.2, 3, only), 0.5 * db(-6), 0.002, "6 dB down on the VCA")
+  near(peak(0.2, 3, only), 0.5 * T.gain(-6), 0.002, "6 dB down on the VCA")
   eq(kick.volume, 0, "the member's own fader is where it was")
   kick.volume = -6
-  near(peak(0.2, 3, only), 0.5 * db(-12), 0.002, "its own fader adds to the VCA's")
+  near(peak(0.2, 3, only), 0.5 * T.gain(-12), 0.002, "its own fader adds to the VCA's")
   drums.volume = 6
   near(peak(0.2, 3, only), 0.5, 0.002, "and the VCA can raise it")
   near(peak(0.2, 3, { tail = 0, bits = 16, parts = { snare.id } }), 0.25, 0.002, "parts outside it are as they were")
@@ -151,10 +149,10 @@ test("a part in two VCAs has both their gains", function()
   local kick, snare = setup()
   local a, b = paw.vca.make({ kick, snare }, "A"), paw.vca.make({ kick }, "B")
   a.volume, b.volume = -6, -6
-  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5 * db(-12), 0.002, "they add in dB")
-  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { snare.id } }), 0.25 * db(-6), 0.002, "a part in one has one")
+  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5 * T.gain(-12), 0.002, "they add in dB")
+  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { snare.id } }), 0.25 * T.gain(-6), 0.002, "a part in one has one")
   paw.vca.unassign(kick, a)
-  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5 * db(-6), 0.002, "taken out of one")
+  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5 * T.gain(-6), 0.002, "taken out of one")
   paw.vca.unassign(kick)
   near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5, 0.002, "and out of all")
   fails(function() paw.vca.assign(a, b) end, "VCA", "a VCA cannot be under a VCA")
@@ -232,7 +230,7 @@ test("VCAs are saved with the project and undone", function()
   paw.undo()
   eq(drums:get().volume, 0, "undoing the VCA's fader")
   paw.redo()
-  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5 * db(-9), 0.002, "redone, it sounds")
+  near(peak(0.2, 3, { tail = 0, bits = 16, parts = { kick.id } }), 0.5 * T.gain(-9), 0.002, "redone, it sounds")
   drums:automate("volume"):set_points({ { 0, -9 }, { 4, -9 } })
   api.undo_checkpoint()
 
@@ -244,7 +242,7 @@ test("VCAs are saved with the project and undone", function()
   eq(paw.vca.of(paw.part("Kick"))[1], loaded.id, "which know it")
   near(
     peak(0.2, 3, { tail = 0, bits = 16, parts = { paw.part("Kick").id } }),
-    0.5 * db(-9),
+    0.5 * T.gain(-9),
     0.002,
     "and sounds the same"
   )

@@ -23,12 +23,9 @@ local function said(from)
   return table.concat(out, "\n")
 end
 
---- The last message now, for `said`.
-local function mark() return paw.ui.messages()[#paw.ui.messages()] end
-
 test("guide: fix no sound", function()
   start()
-  local before = mark()
+  local before = T.message_mark()
   keys(":engine<CR>")
   -- The backend that runs (the suite's is `step`), with no output device.
   local backend = api.engine_get().backend
@@ -61,7 +58,7 @@ end)
 
 test("guide: fix crackles and dropouts", function()
   start()
-  local before = mark()
+  local before = T.message_mark()
   keys(":engine.status<CR>")
   eq(said(before):find("xruns", 1, true) ~= nil, true, ":engine.status counts the xruns: " .. said(before))
   T.after(function() paw.audio.use({ buffer = 0 }) end)
@@ -95,7 +92,7 @@ test("guide: deal with a plugin that crashes or hangs", function()
   keys("aGuide FX<CR>")
   local fx = lead:devices()[2]
   eq(fx.kind, "lua:guide_fx", "the effect is on the part")
-  local before = mark()
+  local before = T.message_mark()
   local pid = tonumber(api.device_call(fx.id, "sandbox.pid"))
   os.execute("kill -KILL " .. pid)
   T.until_(function() return fx:get().stopped ~= nil end, "the crash to be told", 5000)
@@ -106,7 +103,7 @@ test("guide: deal with a plugin that crashes or hangs", function()
   )
   eq(T.render({ tail = 0 }).peak > 0, true, "the part plays on without the effect")
   -- A save while it is stopped (the autosave too) keeps the state it had.
-  before = mark()
+  before = T.message_mark()
   paw.project.save(d .. "/crashed")
   paw.flush()
   eq(said(before):find("could not save plugin state", 1, true), nil, "a save says nothing more of the crash")
@@ -115,7 +112,7 @@ test("guide: deal with a plugin that crashes or hangs", function()
   keys("gR")
   T.until_(function() return fx:get().stopped == nil end, "the restart", 5000)
   eq(fx:get().status, "running", "gR in the device panel starts it again")
-  before = mark()
+  before = T.message_mark()
   keys("o")
   eq(fx:get().offline, true, "o sets it offline")
   eq(said(before):find("could not save plugin state", 1, true), nil, "and says nothing of the crash before the restart")
@@ -123,7 +120,7 @@ test("guide: deal with a plugin that crashes or hangs", function()
   eq(fx:get().offline, false, "and o again online")
   paw.ui.focus("arrange")
   keys(":w " .. d .. "/song<CR>")
-  before = mark()
+  before = T.message_mark()
   keys(":edit " .. d .. "/song offline<CR>")
   eq(
     said(before):find("opened with every plugin offline", 1, true) ~= nil,
@@ -145,7 +142,7 @@ test("guide: run the window without a graphics card, then on the card again", fu
   start()
   local was = paw.frontend.window_renderer
   -- The window started on the processor because PAW_GUI_RENDERER asked.
-  local before = mark()
+  local before = T.message_mark()
   paw.frontend.window_renderer_set({
     renderer = "llvmpipe (LLVM 19.1.7, 256 bits)",
     version = "4.5",

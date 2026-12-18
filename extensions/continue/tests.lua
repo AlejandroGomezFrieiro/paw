@@ -9,8 +9,6 @@ local function ext()
   return require("continue")
 end
 
-local function n(pitch, start, length) return { pitch = pitch, start = start, length = length or 1 } end
-
 local function list(notes)
   local out = {}
   for i, x in ipairs(notes) do
@@ -38,7 +36,8 @@ local function with_bar(fn)
     paw.ui.close()
   end
   local t = paw.add_part({ name = "Lead" })
-  local clip = t:add_clip({ start = 0, length = 4, notes = { n(60, 0), n(62, 1), n(64, 2), n(67, 3) } })
+  local clip =
+    t:add_clip({ start = 0, length = 4, notes = { T.note(60, 0), T.note(62, 1), T.note(64, 2), T.note(67, 3) } })
   roll:edit(clip)
   roll:set(67, 4)
   paw.flush()
@@ -58,25 +57,33 @@ end
 test("continue guesses the key from how long each pitch sounds", function()
   local continue = ext()
   paw.complete.unregister("continue")
-  eq(continue.guess_key({ n(60, 0), n(64, 1), n(67, 2), n(62, 3), n(65, 4) }).name, "C major", "C major")
-  eq(continue.guess_key({ n(57, 0, 3), n(60, 3), n(64, 4), n(62, 5), n(59, 6) }).name, "A minor", "A minor")
+  eq(
+    continue.guess_key({ T.note(60, 0), T.note(64, 1), T.note(67, 2), T.note(62, 3), T.note(65, 4) }).name,
+    "C major",
+    "C major"
+  )
+  eq(
+    continue.guess_key({ T.note(57, 0, 3), T.note(60, 3), T.note(64, 4), T.note(62, 5), T.note(59, 6) }).name,
+    "A minor",
+    "A minor"
+  )
   local tune = {
-    n(60, 0),
-    n(62, 1),
-    n(64, 2),
-    n(67, 3),
-    n(65, 4),
-    n(64, 5),
-    n(62, 6),
-    n(60, 7),
-    n(62, 8),
-    n(64, 9),
-    n(65, 10),
-    n(69, 11),
-    n(67, 12),
-    n(65, 13),
-    n(64, 14),
-    n(62, 15),
+    T.note(60, 0),
+    T.note(62, 1),
+    T.note(64, 2),
+    T.note(67, 3),
+    T.note(65, 4),
+    T.note(64, 5),
+    T.note(62, 6),
+    T.note(60, 7),
+    T.note(62, 8),
+    T.note(64, 9),
+    T.note(65, 10),
+    T.note(69, 11),
+    T.note(67, 12),
+    T.note(65, 13),
+    T.note(64, 14),
+    T.note(62, 15),
   }
   eq(continue.guess_key(tune).name, "C major", "a tune that starts on C and leans on F is still in C")
   eq(continue.shift(64, 1, { tonic = 0, mode = "major" }), 65, "E a step up in C is F")
@@ -125,7 +132,7 @@ test("continue suggests by itself after a pause, and again after what was accept
   with_bar(function(_, clip)
     paw.opt.complete_idle_ms = 30
     paw.opt.complete_auto = true
-    clip:add_note(n(48, 0, 4))
+    clip:add_note(T.note(48, 0, 4))
     paw.flush()
     -- A suggestion comes after the pause.
     T.advance_until(function() return paw.complete.current() end, "a suggestion", 5000)

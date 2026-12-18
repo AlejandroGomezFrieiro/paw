@@ -34,15 +34,6 @@ local function linked()
   return t, riff, paw.clip(api.clip_list(t.id)[2].id)
 end
 
---- The pitches of a clip's stored notes, as `60 62 64 65`.
-local function pitches(clip)
-  local out = {}
-  for i, n in ipairs(api.clip_notes(clip.id)) do
-    out[i] = n.pitch
-  end
-  return table.concat(out, " ")
-end
-
 --- The transpose and the velocity change of a clip's stack, as `{ 3, -10 }`.
 local function overrides(clip)
   local out = {}
@@ -61,8 +52,8 @@ test("in the piano roll of a transposed copy, a note added at E4 is C#4 in the s
   eq(roll.clip_id, copy.id, "the roll is open on the copy")
   roll:set(paw.music.pitch("E4"), 0.5)
   keys("<CR>")
-  eq(pitches(copy), "60 61 62 64 65", "C#4 in the copy's notes")
-  eq(pitches(riff), "60 61 62 64 65", "and in the clip's, which it shares")
+  eq(T.pitches(copy), "60 61 62 64 65", "C#4 in the copy's notes")
+  eq(T.pitches(riff), "60 61 62 64 65", "and in the clip's, which it shares")
   local shown = {}
   for _, n in ipairs(T.roll_notes()) do
     if n.k:find("/note:" .. copy.id .. ":", 1, true) then shown[#shown + 1] = n.props.label end
@@ -74,13 +65,12 @@ test(
   ":clip.override refuses a value out of range; clear and u put the overrides back; :w and a reopen keep them",
   function()
     local t, _, copy = linked()
-    local function said() return paw.ui.messages()[#paw.ui.messages()].text end
     T.expect_error("from %-127 to 127")
     T.expect_error("^usage: clip.override")
     keys(":clip.override transpose=200<CR>")
-    eq(said():find("from -127 to 127", 1, true) ~= nil, true, "out of range: " .. said())
+    eq(T.last_message():find("from -127 to 127", 1, true) ~= nil, true, "out of range: " .. T.last_message())
     keys(":clip.override pitch=3<CR>")
-    eq(said():find("usage: clip.override", 1, true) ~= nil, true, "another word: " .. said())
+    eq(T.last_message():find("usage: clip.override", 1, true) ~= nil, true, "another word: " .. T.last_message())
     eq(overrides(copy), { 0, 0 }, "nothing changed")
     local states = #api.undo_tree().states
     keys(":clip.override transpose=3 velocity=-10<CR>")
@@ -126,7 +116,7 @@ test(
     local _, riff, copy = linked()
     roll_on(copy, "G4", 2)
     keys("i<A-k><A-k><Esc>")
-    eq(pitches(copy), "60 62 64 65", "the note keeps its stored pitch, E4")
+    eq(T.pitches(copy), "60 62 64 65", "the note keeps its stored pitch, E4")
     local keyed = {}
     for _, c in ipairs(api.clip_controls(copy.id)) do
       if c.type == "bend" then keyed[c.key] = true end
@@ -139,7 +129,7 @@ test(
     eq(table.concat(bent, ", "), "G4 2", "the roll shows the bend on the note that plays G4")
     -- The third note, E4, plays G4: up a tone to A4 is F#4 in the shared notes.
     paw.frontend.act.move_note(copy.id, 3, 2, paw.music.pitch("A4"))
-    eq(pitches(riff), "60 62 66 65", "the shared notes")
+    eq(T.pitches(riff), "60 62 66 65", "the shared notes")
   end
 )
 
@@ -165,8 +155,6 @@ local function stack(clip)
   return table.concat(out, ", ")
 end
 
-local function said() return paw.ui.messages()[#paw.ui.messages()].text end
-
 test(":clip.stack add, off, move and rm change the stack, each in one undo step", function()
   local _, _, copy = linked()
   local states = #api.undo_tree().states
@@ -181,7 +169,7 @@ test(":clip.stack add, off, move and rm change the stack, each in one undo step"
     keys(step[1])
     eq(stack(copy), step[2], step[1])
     eq(#api.undo_tree().states, states + i, "one undo step: " .. step[1])
-    eq(said():find(step[3], 1, true) ~= nil, true, "the message: " .. said())
+    eq(T.last_message():find(step[3], 1, true) ~= nil, true, "the message: " .. T.last_message())
   end
   keys("u")
   eq(stack(copy), "velocity -20, transpose +5 (off)", "u puts the removed entry back")
@@ -198,7 +186,11 @@ test(
     eq(paw.modifiers.label(copy.modifiers), "d+0.5 q8", "the label of the clip")
     T.expect_error("grid is a number from 0.015625 to 16, not 30")
     keys(":clip.stack add quantize grid=30<CR>")
-    eq(said():find("quantize: grid is a number from 0.015625 to 16, not 30", 1, true) ~= nil, true, said())
+    eq(
+      T.last_message():find("quantize: grid is a number from 0.015625 to 16, not 30", 1, true) ~= nil,
+      true,
+      T.last_message()
+    )
     keys(":clip.render 1<CR>")
     local starts = {}
     for i, n in ipairs(api.clip_notes(copy.id)) do
@@ -224,13 +216,13 @@ test(":clip.render 1 puts the transpose into the notes and keeps the velocity en
   keys(":clip.override transpose=3 velocity=-10<CR>")
   local states = #api.undo_tree().states
   keys(":clip.render 1<CR>")
-  eq(pitches(copy), "63 65 67 68", "the copy's notes, 3 up")
+  eq(T.pitches(copy), "63 65 67 68", "the copy's notes, 3 up")
   eq(stack(copy), "velocity -10", "the velocity entry stays")
-  eq(said(), "riff: rendered 1 modifiers into its notes: 4 notes", "the message")
-  eq(pitches(riff), "60 62 64 65", "the clip that it was linked to keeps its notes")
+  eq(T.last_message(), "riff: rendered 1 modifiers into its notes: 4 notes", "the message")
+  eq(T.pitches(riff), "60 62 64 65", "the clip that it was linked to keeps its notes")
   eq(#api.undo_tree().states, states + 1, "one undo step")
   keys("u")
-  eq({ pitches(copy), stack(copy) }, { "60 62 64 65", "transpose +3, velocity -10" }, "u")
+  eq({ T.pitches(copy), stack(copy) }, { "60 62 64 65", "transpose +3, velocity -10" }, "u")
 end)
 
 test(
@@ -242,15 +234,19 @@ test(
     T.expect_error("move modifier 2 to 1 first")
     T.expect_error("has modifiers 1 to 1, not 2")
     keys(":clip.render<CR>")
-    eq(said():find(":clip.render! takes it out", 1, true) ~= nil, true, "linked: " .. said())
+    eq(T.last_message():find(":clip.render! takes it out", 1, true) ~= nil, true, "linked: " .. T.last_message())
     keys(":clip.render 2-2<CR>")
-    eq(said():find("move modifier 2 to 1 first", 1, true) ~= nil, true, "not at the top: " .. said())
+    eq(
+      T.last_message():find("move modifier 2 to 1 first", 1, true) ~= nil,
+      true,
+      "not at the top: " .. T.last_message()
+    )
     keys(":clip.stack off 2<CR>")
-    eq(said():find("not 2", 1, true) ~= nil, true, "no entry 2: " .. said())
+    eq(T.last_message():find("not 2", 1, true) ~= nil, true, "no entry 2: " .. T.last_message())
     local states = #api.undo_tree().states
     keys(":clip.render!<CR>")
-    eq({ pitches(copy), stack(copy), copy:get().link }, { "63 65 67 68", "", nil }, "the copy, rendered and unlinked")
-    eq(pitches(riff), "60 62 64 65", "the clip keeps its notes")
+    eq({ T.pitches(copy), stack(copy), copy:get().link }, { "63 65 67 68", "", nil }, "the copy, rendered and unlinked")
+    eq(T.pitches(riff), "60 62 64 65", "the clip keeps its notes")
     eq(#api.undo_tree().states, states + 1, "one undo step")
   end
 )

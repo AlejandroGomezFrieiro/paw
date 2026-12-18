@@ -4,16 +4,11 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation"), require("notation.model")
-end
-
 local function N(pitch, start, length) return { pitch = pitch, start = start, length = length } end
 
 --- The model's text for some notes: "q. C4 e D4 h E4 | ...".
 local function written(notes, opts)
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   opts = opts or {}
   opts.length = opts.length or 4
   return model.text(model.layout(notes, opts), opts.staff)
@@ -76,7 +71,7 @@ test("notation: notes are written as values, ties, rests, chords and accidentals
 end)
 
 test("notation: chromatic notes lean the way the key does", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local function names(fifths)
     local out = {}
     for _, p in ipairs({ 61, 63, 66, 68, 70 }) do
@@ -94,7 +89,7 @@ test("notation: chromatic notes lean the way the key does", function()
 end)
 
 test("notation: beams follow the beat, by half bars in 4/4 and by three eighths in 6/8", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local function beams(notes, opts)
     local layout = model.layout(notes, opts)
     local out = {}
@@ -142,7 +137,7 @@ test("notation: beams follow the beat, by half bars in 4/4 and by three eighths 
 end)
 
 test("notation: the clef is chosen by the notes, or fixed by the part", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   eq(
     table.concat(model.layout({ N(72, 0, 1), N(64, 1, 1) }, { length = 4 }).staves, " "),
     "treble",
@@ -163,7 +158,7 @@ test("notation: the clef is chosen by the notes, or fixed by the part", function
 end)
 
 test("notation: what was played loosely is written to the grid, and the notes stay as played", function()
-  local _ = load()
+  local _ = T.extension("notation", "notation.model")
   local notes = { N(60, 0.03, 0.46), N(62, 0.52, 0.47), N(64, 0.98, 1.05) }
   eq(written(notes), "e C4 e D4 q E4 hr", "rounded to sixteenths")
   eq(notes[1].start, 0.03, "the notes themselves are not touched")
@@ -244,7 +239,7 @@ end
 
 --- What is written for the clean score and for it played.
 local function both(text, how, opts, staff, voice)
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   opts = opts or {}
   opts.length = opts.length or 4
   local function copy() return paw.util.merge(opts, {}) end
@@ -300,7 +295,7 @@ test("score: strums are chords on the beat, in either direction, at any speed", 
   )
   _, got = both(CHORDS, { jitter = 10, strum = 60, dir = -1 }, { clef = "treble" })
   eq(got:find("q <E3 G#3 B3 E4>v", 1, true), 1, "high to low, the arrow points down")
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local slow = play(clean(CHORDS), { strum = 60, tempo = 60 })
   local layout = model.layout(slow, { length = 4, clef = "treble", tempo = 60, settings = { strum = 20 } })
   eq(
@@ -320,7 +315,7 @@ test("score: swing is written as straight eighths", function()
     local want, got = both(text, { jitter = 8, swing = ratio }, { length = 8 })
     eq(got, want, "long-short eighths at " .. ratio .. " of the beat")
   end
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local swung = play(clean(text), { swing = 0.66 })
   eq(model.layout(swung, { length = 8 }).score.swing ~= nil, true, "the swing is recognised")
   local straight = model.text(model.layout(swung, { length = 8, settings = { swing = "off" } }))
@@ -404,7 +399,7 @@ test("score: a straight part played loosely is never written in tuplets", functi
 end)
 
 test("score: a tuplet said in notation wins over the guess, and other tuplets can be turned off", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local five = clean("C4 0 1, E4 1 0.2, F4 1.2 0.2, G4 1.4 0.2, A4 1.6 0.2, B4 1.8 0.2, C5 2 2")
   local said = model.text(model.layout(five, { length = 4, tuplets = { { start = 1, length = 1, plain = true } } }))
   eq(said:find("5{", 1, true), nil, "a beat said to be plain: no quintuplet, " .. said)
@@ -428,7 +423,7 @@ test("score: grace notes, staccato, and a held note as a second voice", function
   eq(got, "e G4 e A4 e B4 e C5 q D5 q C5", "the melody is the first voice")
   _, got = both(held, { jitter = 10 }, {}, 1, 2)
   eq(got, "h E4 hr", "the held E under it the second")
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local layout = model.layout(clean(held), { length = 4 })
   local evs = layout.measures[1].staves[1]
   eq(evs[1].stem, 1, "first voice: stems up")
@@ -450,7 +445,7 @@ test("score: a grand staff's hands follow the music, not middle C", function()
 end)
 
 test("score: the performance is untouched and every written note knows its notes", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   seed = 5
   local played = play(clean(CHORDS), { jitter = 15, strum = 25 })
   local before = {}
@@ -485,7 +480,7 @@ end)
 
 local function song(notes, length)
   fresh()
-  local view = load()
+  local view = T.extension("notation", "notation.model")
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")
   local clip = part:add_clip({ start = 0, length = length or 4, name = "tune", notes = notes or {} })
@@ -508,7 +503,7 @@ local function notes_of(clip)
 end
 
 local function model_text_has(view, text)
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   return model.text((view:layout())):find(text, 1, true) ~= nil
 end
 
@@ -724,7 +719,7 @@ end)
 
 test("score editing: voices, triplets, and writing again from the playing", function()
   local view = song({ N(64, 0, 2), N(67, 0, 0.5), N(69, 0.5, 0.5), N(71, 1, 0.5), N(72, 1.5, 0.5), N(74, 2, 2) })
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   eq(model.text(view:layout(), 1, 2), "h E4 hr", "the held E is a second voice")
   view:set(37, 0)
   keys("gV")
@@ -750,7 +745,7 @@ end)
 test("score editing: grace notes, strums, beams and spelling by key", function()
   local view =
     song({ N(72, 0, 0.5), N(74, 0.5, 0.5), N(76, 1, 0.5), N(77, 1.5, 0.5), N(60, 2, 1), N(64, 2, 1), N(67, 2, 1) })
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   view:set(43, 0.5)
   keys("gb")
   eq(view:layout().measures[1].staves[1][1].beam, nil, "the beam broken before the D: the C stands alone")
@@ -970,7 +965,7 @@ test("several parts: a staff each, the open clip's the one edited; lyrics under 
   local layout = view:frame().layout
   eq(#layout.staves, 2, "two staves: the clip's part and the bass")
   eq(layout.labels[1].full .. ", " .. layout.labels[2].full, "Bass, Lead", "each named, in the score's order")
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   eq(model.text(layout, 1), "h E2 h G2", "the bass's notes on its staff")
   eq(view:frame().base, 1, "the lead's staff, the second, is the active one")
   eq(view.clip_id, clip.id, "the open clip's staff is the active one")
@@ -1198,7 +1193,7 @@ test("notation terminal: a grand staff fits in eighteen rows; zoomed in, every l
 end)
 
 test("notation terminal: the staff is drawn only in characters the common monospace fonts have", function()
-  load()
+  T.extension("notation", "notation.model")
   -- Checked against DejaVu Sans Mono, JetBrains Mono, Fira Code and Noto
   -- Sans Mono; the accidentals are the one exception (cells.lua says why).
   local common = "─━│┆┌┐└┘├┤┬┳┴┻┼║╭╮╯╰╱╲╵╷╸╺▀▄█●·–•⎧⎨⎩⎪"
@@ -1700,7 +1695,7 @@ end)
 -- The pointer's place in time ----------------------------------------------------------------
 
 test("notation pointer: a click lands on the chosen value within the beat", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local four, six = model.meter(4, 4), model.meter(6, 8)
   eq(model.snap(four, 1.2, 0.5), 1, "an eighth: to the eighth before")
   eq(model.snap(four, 1.3, 0.5), 1.5, "or after")
@@ -2052,7 +2047,7 @@ test("notation page: with two voices a rest keeps clear of the other voice's not
 end)
 
 test("notation export: LilyPond source writes what is shown", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   local export = require("notation.export")
   local layout = model.layout({ N(74, 0, 1.5), N(73, 1.5, 0.5), N(71, 2, 3), N(48, 6, 1) }, { length = 8, fifths = 2 })
   local ly = export.lilypond(layout, { title = "tune" })

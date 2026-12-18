@@ -2,12 +2,6 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
---- The last message paw gave.
-local function said()
-  local m = paw.ui.messages()[#paw.ui.messages()]
-  return m and m.text or ""
-end
-
 --- Each clip lane of a part as `name:flags`, as its row shows them.
 local function lanes(part)
   local out = {}
@@ -81,7 +75,7 @@ test(
       keys(row[2])
       local what = row[1] .. " then " .. row[2]
       eq(state(part), row[3], what)
-      if row[4] then eq(said(), row[4], what .. ": the message") end
+      if row[4] then eq(T.last_message(), row[4], what .. ": the message") end
       keys("u")
       eq(state(part), was, what .. ", then u")
     end
@@ -96,7 +90,7 @@ test("r on an empty part adds a MIDI lane in the same undo step, and I chooses t
   api.undo_checkpoint()
   keys("r")
   eq(lanes(keys_part), "Notes:R", "a new armed MIDI lane")
-  eq(said(), "armed Keys/Notes (MIDI from every port, a new lane)", "the message names the new lane")
+  eq(T.last_message(), "armed Keys/Notes (MIDI from every port, a new lane)", "the message names the new lane")
   keys("u")
   eq(lanes(keys_part), "", "one u takes the lane away")
   local part = bass()
@@ -105,7 +99,7 @@ test("r on an empty part adds a MIDI lane in the same undo step, and I chooses t
   keys("jjI")
   keys("Input 1/2<CR>")
   eq(lanes(part), "Notes: Audio:I1/2", "the audio lane takes the pair")
-  eq(said(), "Bass/Audio ← 1/2", "and says so")
+  eq(T.last_message(), "Bass/Audio ← 1/2", "and says so")
   T.expect_error("bad input `Keystation`")
   keys(":part.input Keystation<CR>")
   eq(lanes(part), "Notes: Audio:I1/2", "a refused input changes nothing")
@@ -242,7 +236,7 @@ test("r on a second audio lane says that the part plays the input of the first",
   keys("jjr")
   eq(lanes(part), "Audio:R I1 Room:R I2", "both lanes are armed")
   eq(
-    said(),
+    T.last_message(),
     "armed Duo/Room (input 2): it records, and Duo plays the input of Duo/Audio, one lane at a time: :lane.strip gives it a strip of its own",
     "the message names the lane that the part plays"
   )
@@ -256,10 +250,10 @@ test("a second armed MIDI lane says that it records nothing, at r and at R", fun
   keys("<leader>aa")
   T.after(function() paw.lanes.open(part, false) end)
   keys("jr")
-  eq(said(), "armed Keys/Notes (MIDI from every port)", "the first MIDI lane")
+  eq(T.last_message(), "armed Keys/Notes (MIDI from every port)", "the first MIDI lane")
   keys("jr")
   eq(
-    said(),
+    T.last_message(),
     "armed Keys/Keys 2 (MIDI from every port): it records nothing, Keys records MIDI into Keys/Notes, one lane at a time",
     "the second MIDI lane"
   )
@@ -294,7 +288,7 @@ test("I on a part row with two audio lanes names the lane that takes the input",
   T.after(function() api.engine_restart({}) end)
   keys("I")
   keys("· 2<CR>")
-  eq(said():match("^Duo/Audio ← ") ~= nil, true, "the message names the lane: " .. said())
+  eq(T.last_message():match("^Duo/Audio ← ") ~= nil, true, "the message names the lane: " .. T.last_message())
   eq(lanes(part), "Audio:R I2 Room:R I2", "the first audio lane takes it")
 end)
 
@@ -308,7 +302,7 @@ test("s on a lane of a soloed part keeps the solo of the part after s, u, :w and
   eq(lanes(part), "Notes: Audio:M I1", "u gives back the solo of the lane")
   keys("s")
   eq(part.solo, true, "the part stays soloed")
-  eq(said(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
+  eq(T.last_message(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
   local part = bass()
   keys("s")
   keys("js")
@@ -325,7 +319,7 @@ test("s on a lane of a soloed part keeps the solo of the part after s, u, :w and
   eq(lanes(part), "Notes: Audio:M I1", "the reopened lane is soloed")
   keys("js")
   eq(part.solo, true, "the part stays soloed")
-  eq(said(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
+  eq(T.last_message(), "unsoloed Bass/Notes: unmuted Audio, and Bass stays soloed", "the message says so")
 end)
 
 test("a project put in place with an audio input on a MIDI lane rests that arm and says so", function()
@@ -359,7 +353,7 @@ test(
     api.undo_checkpoint()
     keys("jj<leader>tS")
     eq(lane_strips(part), "Room", "Room has a strip of its own")
-    eq(said(), "Duo/Room: a strip of its own, which plays into Duo", "and says so")
+    eq(T.last_message(), "Duo/Room: a strip of its own, which plays into Duo", "and says so")
     local room = paw.lanes.clip_lanes(part.id)[2]
     local strip = paw.lane_arm.strip_of(part.id, room.id)
     local fed = false
@@ -372,13 +366,13 @@ test(
     eq(lane_strips(part), "", "one u takes the strip away")
     keys("<leader>tS")
     keys("<leader>tS")
-    eq(said(), "Duo/Room plays into Duo again", "<leader>tS again takes it away")
+    eq(T.last_message(), "Duo/Room plays into Duo again", "<leader>tS again takes it away")
     local part = bass()
     keys(":lane.strip<CR>")
-    eq(said(), "the cursor is not on a clip lane: `<Space>aa` shows the lanes", "a part row")
+    eq(T.last_message(), "the cursor is not on a clip lane: `<Space>aa` shows the lanes", "a part row")
     keys("j:lane.strip<CR>")
     eq(
-      said(),
+      T.last_message(),
       "Bass/Notes holds midi clips: only an audio lane takes a strip of its own, which has no instrument",
       "a MIDI lane"
     )
@@ -430,22 +424,26 @@ test(
     local function node() return api.node_get(strip) end
     keys("+")
     eq({ node().gain, part:get().volume }, { 1, 0 }, "+ raises the fader of the strip, not of the part")
-    eq(said(), "Duo/Room: volume +1.0 dB", "and says so")
+    eq(T.last_message(), "Duo/Room: volume +1.0 dB", "and says so")
     keys("u")
     eq(node().gain, 0, "u lowers it again")
     keys("3<C-x>")
     eq(node().gain, -3, "Ctrl-x with a count")
     keys("u")
     keys("}")
-    eq({ node().pan, said() }, { 0.1, "Duo/Room: pan +0.10" }, "] pans it right")
+    eq({ node().pan, T.last_message() }, { 0.1, "Duo/Room: pan +0.10" }, "] pans it right")
     keys("u")
     eq(node().pan, 0, "u centres it")
     keys("M")
-    eq({ node().mute, part:get().mute, said() }, { true, false, "Duo/Room: muted" }, "M mutes the strip alone")
+    eq(
+      { node().mute, part:get().mute, T.last_message() },
+      { true, false, "Duo/Room: muted" },
+      "M mutes the strip alone"
+    )
     keys("u")
     eq(node().mute, false, "u unmutes it")
     keys("s")
-    eq({ node().solo, said() }, { true, "Duo/Room: soloed" }, "s solos it")
+    eq({ node().solo, T.last_message() }, { true, "Duo/Room: soloed" }, "s solos it")
     keys("u")
     eq(node().solo, false, "u takes the solo back")
     keys("h")
@@ -498,11 +496,11 @@ test("the pointer drags the fader of a lane strip as one undo step, and its swit
   local gain = api.node_get(strip).gain
   eq(gain > 0, true, "dragged up, louder: " .. gain)
   eq(column(), strip, "the press put the cursor on the strip")
-  eq(said(), "Duo/Room: volume " .. paw.draw.db_text(gain) .. " dB", "the end of the drag says where it is")
+  eq(T.last_message(), "Duo/Room: volume " .. paw.draw.db_text(gain) .. " dB", "the end of the drag says where it is")
   keys("u")
   eq(api.node_get(strip).gain, 0, "one u takes the whole drag back")
   mouse("down", s.x + 1, s.chips)
   mouse("up", s.x + 1, s.chips)
   paw.mouse.forget()
-  eq({ api.node_get(strip).mute, said() }, { true, "Duo/Room: muted" }, "a click on M mutes the strip")
+  eq({ api.node_get(strip).mute, T.last_message() }, { true, "Duo/Room: muted" }, "a click on M mutes the strip")
 end)

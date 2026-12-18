@@ -8,15 +8,9 @@ local api = paw.api
 -- These need the plugins the dev shell provides (see PAW_TEST_PLUGINS) and are
 -- skipped without them.
 
-local function plugin_kind(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 for _, format in ipairs({ "clap", "lv2", "vst3" }) do
   test(format .. " effects process audio, take parameters and keep their state", function()
-    local kind = plugin_kind(format, "Limiter Stereo$")
+    local kind = T.plugin_kind(format, "Limiter Stereo$")
     if not kind then return "skipped: test plugins not found" end
     fresh()
     local t = tone("tone", 2)
@@ -64,7 +58,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
   end)
 
   test(format .. " plugins run in a process of their own, and one that dies is lost alone", function()
-    local kind = plugin_kind(format, "Limiter Stereo$")
+    local kind = T.plugin_kind(format, "Limiter Stereo$")
     if not kind then return "skipped: test plugins not found" end
     fresh()
     local t = tone("tone", 2)
@@ -104,7 +98,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
   end)
 
   test(format .. " parameters follow automation", function()
-    local kind = plugin_kind(format, "Limiter Stereo$")
+    local kind = T.plugin_kind(format, "Limiter Stereo$")
     if not kind then return "skipped: test plugins not found" end
     fresh()
     local t = tone("tone", 8)
@@ -122,7 +116,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
   end)
 
   test(format .. " instruments play notes", function()
-    local kind = plugin_kind(format, "^Surge XT$")
+    local kind = T.plugin_kind(format, "^Surge XT$")
     if not kind then return "skipped: test plugins not found" end
     fresh()
     local t = paw.add_part({ name = "surge" })

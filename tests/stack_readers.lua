@@ -48,21 +48,18 @@ local function written(path)
   return table.concat(out, " ")
 end
 
---- The last message, as the command line shows it.
-local function said() return paw.ui.messages()[#paw.ui.messages()].text end
-
 test(":export writes what a clip plays through its stacks, and notes=source writes its notes", function()
   riff()
   local path = T.scratch .. "/played.mid"
   keys(":export " .. path .. "<CR>")
   eq(written(path), "D4/80@0 F#4/80@960", "transposed, on the beat and 20 softer")
-  eq(said(), "exported 2 notes to " .. path, "the message")
+  eq(T.last_message(), "exported 2 notes to " .. path, "the message")
   local source = T.scratch .. "/source.mid"
   keys(":export " .. source .. " notes=source<CR>")
   eq(written(source), "C4/100@120 E4/100@1080", "the notes as kept")
   T.expect_error("a MIDI file takes")
   keys(":export " .. T.scratch .. "/bad.mid notes=ink<CR>")
-  eq(said(), "notes=ink: a MIDI file takes notes=played or notes=source", "a word that is not known")
+  eq(T.last_message(), "notes=ink: a MIDI file takes notes=played or notes=source", "a word that is not known")
 end)
 
 test(":export of a clip with an entry that cannot run writes the notes past it, and says so", function()
@@ -73,7 +70,7 @@ test(":export of a clip with an entry that cannot run writes the notes past it, 
   keys(":export " .. path .. "<CR>")
   eq(written(path), "C4/80@120 E4/80@1080", "the entry passes its notes through, and the lane plays")
   eq(
-    said(),
+    T.last_message(),
     "exported 2 notes to "
       .. path
       .. "; riff: modifier 1: `nosuch` waits: no extension that is loaded defines it, "

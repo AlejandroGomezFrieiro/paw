@@ -8,7 +8,6 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
 local function shot(w, h) return api.ui_snapshot(w or 140, h or 44) end
-local function screen(w, h) return table.concat(shot(w, h), "\n") end
 
 --- The character in a cell of the screen.
 local function cell(x, y, w, h)
@@ -46,14 +45,14 @@ end)
 
 test("the welcome page and the empty roll name the right keys", function()
   start()
-  local lines = screen()
+  local lines = T.screen(140, 44)
   eq(
     lines:find("i<CR>%s+enter notes") ~= nil,
     true,
     "`i` `<CR>` enters notes (`I` in the arrange view chooses the input)"
   )
   paw.ui.show("pianoroll")
-  local text = screen(140, 44)
+  local text = T.screen(140, 44)
   local at = text:find("press <CR>", 1, true)
   eq(at ~= nil, true, "the roll asks for <CR> after a space: " .. (text:match("press%S*") or "nothing"))
   paw.ui.hide("pianoroll")

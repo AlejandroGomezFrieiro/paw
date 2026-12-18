@@ -2,12 +2,6 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
---- The last message paw gave.
-local function said()
-  local m = paw.ui.messages()[#paw.ui.messages()]
-  return m and m.text or ""
-end
-
 --- A MIDI clip of `length` beats with a note on each beat.
 local function midi(part, name, start, length, pitch)
   local notes = {}
@@ -103,14 +97,14 @@ test("za on a part with two lanes opens them as rows, each with its input and M 
   paw.cursor.set_part(p.bass)
   keys("za")
   eq(paw.lanes.is_open(p.bass.id), true, "za opens the lanes of Bass")
-  eq(said(), "2 lanes of Bass: `j` goes down to one, `za` folds them", "and says how to go on")
+  eq(T.last_message(), "2 lanes of Bass: `j` goes down to one, `za` folds them", "and says how to go on")
   paw.cursor.set_part(p.kick)
   T.expect_screen("lanes_open_120", 120, 40, { rows = { 1, 30 }, cols = { 1, 29 }, styles = false })
   paw.cursor.set_part(p.bass)
   keys("jza")
   eq(paw.lanes.is_open(p.bass.id), false, "za on a lane row folds them")
   eq(paw.cursor.source(), nil, "and the cursor goes back onto the part")
-  eq(said(), "folded the lanes of Bass", "and says so")
+  eq(T.last_message(), "folded the lanes of Bass", "and says so")
 end)
 
 test("a lane that feeds no strip shows the silent sign, and K on it says that it is silent", function()
@@ -145,18 +139,22 @@ test(
     T.expect_screen("mixer_80", 80, 24, { rows = { 1, 11 }, styles = false })
     T.expect_screen("mixer_120", 120, 40, { rows = { 1, 19 }, styles = false })
     keys("0za")
-    eq(said(), "folded the group Drums", "za on the bus folds the group")
+    eq(T.last_message(), "folded the group Drums", "za on the bus folds the group")
     T.expect_screen("mixer_folded", 80, 24, { rows = { 1, 3 }, styles = false })
     keys("l")
     eq(paw.cursor.part_id(), p.bass.id, "l goes past Kick and Snare to Bass")
     keys("h")
     eq(paw.cursor.part_id(), p.drums.id, "h comes back to Drums")
     keys("za")
-    eq(said(), "opened the group Drums", "za again opens it")
+    eq(T.last_message(), "opened the group Drums", "za again opens it")
     keys("l")
     eq(paw.cursor.part_id(), p.kick.id, "l goes to Kick again")
     keys("za")
-    eq(said(), "`za` folds a group: put the cursor on the column of its bus", "za on a strip says what it does")
+    eq(
+      T.last_message(),
+      "`za` folds a group: put the cursor on the column of its bus",
+      "za on a strip says what it does"
+    )
   end
 )
 
@@ -212,7 +210,7 @@ test("[ on a VCA in the mixer says that a VCA has no pan", function()
   keys("<Space>wm")
   paw.cursor.set_part(p.rhythm)
   keys("{")
-  eq(said(), "Rhythm is a VCA: a VCA has no pan", "the message")
+  eq(T.last_message(), "Rhythm is a VCA: a VCA has no pan", "the message")
   eq(api.part_get(p.rhythm.id).pan, 0, "and the pan stays")
 end)
 

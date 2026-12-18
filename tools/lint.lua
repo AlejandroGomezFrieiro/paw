@@ -39,6 +39,7 @@ M.RULES = {
   "layers",
   "listkeys",
   "xdg",
+  "testhelpers",
 }
 
 local function read(path)

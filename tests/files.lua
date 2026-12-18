@@ -56,25 +56,15 @@ end
 
 local keys = T.keys
 
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
-local function lines()
-  local out = {}
-  for i, l in ipairs(tb.buf().state.text.lines) do
-    out[i] = l.text
-  end
-  return out
-end
-
 local function row_of(name)
-  for i, text in ipairs(lines()) do
+  for i, text in ipairs(T.buffer_lines()) do
     if
       text:match("^%s*" .. name:gsub("%p", "%%%0") .. "[/%s]") or text:match("^%s*" .. name:gsub("%p", "%%%0") .. "$")
     then
       return i
     end
   end
-  error("no line for " .. name .. ":\n" .. table.concat(lines(), "\n"), 2)
+  error("no line for " .. name .. ":\n" .. table.concat(T.buffer_lines(), "\n"), 2)
 end
 
 --- Change a line's text, as typing would.
@@ -85,8 +75,6 @@ local function edit(row, text)
   t:finish()
 end
 
-local function exists(path) return api.fs_stat(path) ~= nil end
-
 --- The steps `:w` would take, as text; the plan is not shown or applied.
 local function plan_of()
   local steps, err = tb.plan(tb.buf())
@@ -96,18 +84,6 @@ local function plan_of()
     if not s.quiet then out[#out + 1] = s.text end
   end
   return table.concat(out, "\n")
-end
-
---- `:w` and `y`: the plan shown, then applied.
-local function write()
-  keys(":w<CR>")
-  eq(paw.ui.focused, "textbuf.plan", "the plan is shown")
-  local shown = {}
-  for _, step in ipairs(paw.ui.views:get("textbuf.plan").shown) do
-    shown[#shown + 1] = step.text
-  end
-  keys("y")
-  return table.concat(shown, "\n")
 end
 
 local function open(dir) keys(":e " .. dir .. "<CR>") end
@@ -122,7 +98,7 @@ test(
     start()
     open(root)
     eq(tb.buf().name, "paw://files" .. root, "named by its folder")
-    local text = lines()
+    local text = T.buffer_lines()
     eq(text[1]:match("^samples/") ~= nil, true, "folders first: " .. text[1])
     eq(text[2]:match("^songs/") ~= nil, true, "in order: " .. text[2])
     local kick = text[row_of("kick.wav")]
@@ -135,9 +111,9 @@ test(
     eq(text[row_of("notes.txt")]:find("5B", 1, true) ~= nil, true, "a text file has its size only")
     eq(table.concat(text, "\n"):find(".hidden", 1, true), nil, "files with a dot are left out")
     keys("g.")
-    eq(table.concat(lines(), "\n"):find(".hidden", 1, true) ~= nil, true, "`g.` shows them")
+    eq(table.concat(T.buffer_lines(), "\n"):find(".hidden", 1, true) ~= nil, true, "`g.` shows them")
     keys("g.")
-    eq(table.concat(lines(), "\n"):find(".hidden", 1, true), nil, "and hides them again")
+    eq(table.concat(T.buffer_lines(), "\n"):find(".hidden", 1, true), nil, "and hides them again")
     paw.open(root .. "/samples")
     eq(tb.buf().name, "paw://files" .. root .. "/samples", "paw started with a folder that is no project lists it")
   end
@@ -151,8 +127,8 @@ test("files: a line left alone is no change, and `-` goes up and Enter goes in",
   eq(tb.buf().name, "paw://files" .. root, "up")
   keys("gg<CR>")
   eq(tb.buf().name, "paw://files" .. root .. "/samples", "Enter on a folder goes in")
-  eq(screen():find("pad.mp3", 1, true) ~= nil, true, "and shows what is in it")
-  eq(lines()[row_of("pad.mp3")]:find("2ch", 1, true) ~= nil, true, "the mp3 is read too")
+  eq(T.screen(W, H):find("pad.mp3", 1, true) ~= nil, true, "and shows what is in it")
+  eq(T.buffer_lines()[row_of("pad.mp3")]:find("2ch", 1, true) ~= nil, true, "the mp3 is read too")
 end)
 
 -- Writing ---------------------------------------------------------------------
@@ -162,11 +138,11 @@ test("files: a name changed is a rename, in the plan, and one `y` does it", func
   open(root)
   edit(row_of("kick.wav"), "kick-old.wav")
   eq(plan_of(), "rename kick.wav → kick-old.wav", "the plan says what it will do")
-  eq(exists(root .. "/kick.wav"), true, "nothing is done before it is applied")
-  local shown = write()
+  eq(T.exists(root .. "/kick.wav"), true, "nothing is done before it is applied")
+  local shown = T.write_plan()
   eq(shown, "rename kick.wav → kick-old.wav", "shown")
-  eq(exists(root .. "/kick.wav"), false, "the old name is gone")
-  eq(exists(root .. "/kick-old.wav"), true, "the new one is there")
+  eq(T.exists(root .. "/kick.wav"), false, "the old name is gone")
+  eq(T.exists(root .. "/kick-old.wav"), true, "the new one is there")
   eq(row_of("kick-old.wav") > 0, true, "and the buffer reads it again")
 end)
 
@@ -177,7 +153,7 @@ test("files: a folder under the home folder shows with a tilde in the message of
   after(function() sh("rm -rf '" .. dir .. "'") end)
   open(dir)
   edit(row_of("a.wav"), "b.wav")
-  write()
+  T.write_plan()
   local all = paw.ui.messages()
   eq(all[#all].text, "paw://files~/shown-" .. T.scratch_id .. " written: 1 change, one undo step", "the message")
 end)
@@ -187,13 +163,13 @@ test("files: a path in the name moves the file, making the folders it needs", fu
   open(root)
   edit(row_of("kick.wav"), "songs/drums/kick.wav")
   eq(plan_of(), "move kick.wav → songs/drums/kick.wav", "a move")
-  write()
-  eq(exists(root .. "/songs/drums/kick.wav"), true, "moved")
-  eq(exists(root .. "/kick.wav"), false, "from where it was")
+  T.write_plan()
+  eq(T.exists(root .. "/songs/drums/kick.wav"), true, "moved")
+  eq(T.exists(root .. "/kick.wav"), false, "from where it was")
   open(root .. "/samples")
   edit(row_of("pad.mp3"), "../pad.mp3")
-  write()
-  eq(exists(root .. "/pad.mp3"), true, "`..` goes up")
+  T.write_plan()
+  eq(T.exists(root .. "/pad.mp3"), true, "`..` goes up")
 end)
 
 test("files: new lines make files and folders, and a copied line copies the file", function()
@@ -208,16 +184,16 @@ test("files: new lines make files and folders, and a copied line copies the file
   eq(shown:find("new folder newdir/", 1, true) ~= nil, true, "a folder")
   eq(shown:find("new file newdir/inside.txt", 1, true) ~= nil, true, "a file in it")
   eq(shown:find("copy kick.wav → kick-copy.wav", 1, true) ~= nil, true, "a copy")
-  write()
-  eq(exists(root .. "/fresh.txt"), true, "the file is made")
+  T.write_plan()
+  eq(T.exists(root .. "/fresh.txt"), true, "the file is made")
   eq((api.fs_stat(root .. "/newdir") or {}).dir, true, "the folder is made")
-  eq(exists(root .. "/newdir/inside.txt"), true, "and what is in it")
+  eq(T.exists(root .. "/newdir/inside.txt"), true, "and what is in it")
   eq(
     (api.fs_stat(root .. "/kick-copy.wav") or {}).size,
     (api.fs_stat(root .. "/kick.wav") or {}).size,
     "the copy is the same size"
   )
-  eq(exists(root .. "/kick.wav"), true, "and the original stays")
+  eq(T.exists(root .. "/kick.wav"), true, "and the original stays")
 end)
 
 test("files: a deleted line moves the file to the trash, where it can be taken back from", function()
@@ -228,9 +204,9 @@ test("files: a deleted line moves the file to the trash, where it can be taken b
   open(root)
   local before = (api.fs_stat(root .. "/kick.wav") or {}).size
   keys(":" .. row_of(name .. ".wav") .. "<CR>dd")
-  local shown = write()
+  local shown = T.write_plan()
   eq(shown, "delete " .. name .. ".wav (to the trash)", "the plan says the trash")
-  eq(exists(root .. "/" .. name .. ".wav"), false, "gone from the folder")
+  eq(T.exists(root .. "/" .. name .. ".wav"), false, "gone from the folder")
   eq((api.fs_stat(trash_dir() .. "/files/" .. name .. ".wav") or {}).size, before, "in the trash")
   local info = io.open(trash_dir() .. "/info/" .. name .. ".wav.trashinfo"):read("*a")
   eq(info:find("[Trash Info]", 1, true) ~= nil, true, "with the record the desktop needs")
@@ -239,8 +215,8 @@ test("files: a deleted line moves the file to the trash, where it can be taken b
   sh("printf 'again' > '" .. root .. "/" .. name .. ".wav'")
   keys(":e!<CR>")
   keys(":" .. row_of(name .. ".wav") .. "<CR>dd")
-  write()
-  eq(exists(trash_dir() .. "/files/" .. name .. ".2.wav"), true, "it gets a name of its own")
+  T.write_plan()
+  eq(T.exists(trash_dir() .. "/files/" .. name .. ".2.wav"), true, "it gets a name of its own")
 end)
 
 test("files: nothing is written over: a name taken, two lines for one name, a folder into itself", function()
@@ -261,7 +237,7 @@ test("files: nothing is written over: a name taken, two lines for one name, a fo
   plan, err = plan_of()
   eq(plan, nil, "a folder cannot go inside itself")
   eq(err:find("inside itself", 1, true) ~= nil, true, tostring(err))
-  eq(exists(root .. "/kick.wav") and exists(root .. "/notes.txt"), true, "and nothing was touched")
+  eq(T.exists(root .. "/kick.wav") and T.exists(root .. "/notes.txt"), true, "and nothing was touched")
 end)
 
 test("files: two names swapped go by way of a temporary name", function()
@@ -270,7 +246,7 @@ test("files: two names swapped go by way of a temporary name", function()
   local a, b = row_of("kick.wav"), row_of("notes.txt")
   edit(a, "notes.txt")
   edit(b, "kick.wav")
-  local shown = write()
+  local shown = T.write_plan()
   eq(shown:find("rename kick.wav → notes.txt", 1, true) ~= nil, true, "the plan has the two renames: " .. shown)
   eq(io.open(root .. "/kick.wav"):read("*a"), "notes", "kick.wav is what notes.txt was")
   eq(#io.open(root .. "/notes.txt"):read("*a") > 5, true, "and the other way")
@@ -283,7 +259,7 @@ test("files: a plan that fails partway takes back what it did", function()
   -- the plan cannot fail partway.
   local probe = root .. "/locked/probe"
   sh("touch '" .. probe .. "' 2>/dev/null")
-  if exists(probe) then
+  if T.exists(probe) then
     sh("rm -f '" .. probe .. "'; chmod 755 '" .. root .. "/locked'")
     return "this account can write into a folder with mode 555"
   end
@@ -294,9 +270,9 @@ test("files: a plan that fails partway takes back what it did", function()
   keys(":w<CR>")
   keys("y")
   sh("chmod 755 '" .. root .. "/locked'")
-  eq(exists(root .. "/kick.wav"), true, "the rename was taken back")
-  eq(exists(root .. "/kick-new.wav"), false, "so the new name is not there")
-  eq(exists(root .. "/locked/inside.txt"), false, "and nothing was made")
+  eq(T.exists(root .. "/kick.wav"), true, "the rename was taken back")
+  eq(T.exists(root .. "/kick-new.wav"), false, "so the new name is not there")
+  eq(T.exists(root .. "/locked/inside.txt"), false, "and nothing was made")
 end)
 
 -- The tree -----------------------------------------------------------------------
@@ -305,28 +281,28 @@ test("files: a tree opens folders in place with Enter, and editing it works at e
   start()
   keys(":files.tree " .. root .. "<CR>")
   eq(tb.buf().name, "paw://tree" .. root, "a tree buffer")
-  local rows = lines()
+  local rows = T.buffer_lines()
   eq(rows[row_of("samples")]:match("^samples/") ~= nil, true, "folders closed at first")
   eq(table.concat(rows, "\n"):find("pad.mp3", 1, true), nil, "what is in them is not shown")
   keys(":" .. row_of("samples") .. "<CR><CR>")
-  rows = lines()
+  rows = T.buffer_lines()
   eq(rows[row_of("pad.mp3")]:match("^  pad.mp3") ~= nil, true, "opened, and indented: " .. table.concat(rows, "\n"))
   -- Rename what is in the folder, and make a file in it by its indent.
   edit(row_of("pad.mp3"), "  pad-2.mp3")
   local t = tb.buf().state.text
   t:insert_lines(row_of("pad-2.mp3"), { { text = "  made.txt" } })
-  local shown = write()
+  local shown = T.write_plan()
   eq(shown:find("rename samples/pad.mp3 → samples/pad-2.mp3", 1, true) ~= nil, true, "a rename inside: " .. shown)
   eq(shown:find("new file samples/made.txt", 1, true) ~= nil, true, "a file in the folder above it")
-  eq(exists(root .. "/samples/pad-2.mp3") and exists(root .. "/samples/made.txt"), true, "done")
+  eq(T.exists(root .. "/samples/pad-2.mp3") and T.exists(root .. "/samples/made.txt"), true, "done")
   -- A line taken out to the left is moved up a folder.
   keys(":" .. row_of("made.txt") .. "<CR>")
   edit(row_of("made.txt"), "made.txt")
   eq(plan_of():find("move samples/made.txt → made.txt", 1, true) ~= nil, true, "less indent is a move up")
   keys(":e!<CR>zM")
-  eq(table.concat(lines(), "\n"):find("pad-2", 1, true), nil, "`zM` closes every folder")
+  eq(table.concat(T.buffer_lines(), "\n"):find("pad-2", 1, true), nil, "`zM` closes every folder")
   keys("zR")
-  eq(table.concat(lines(), "\n"):find("pad-2", 1, true) ~= nil, true, "`zR` opens them")
+  eq(table.concat(T.buffer_lines(), "\n"):find("pad-2", 1, true) ~= nil, true, "`zR` opens them")
 end)
 
 -- Placing and hearing -------------------------------------------------------------------
@@ -430,15 +406,15 @@ test(
     advance(1000)
     keys(":files media<CR>")
     eq(tb.buf().name, "paw://files" .. song .. "/media", "`:files media` is the project's folder")
-    eq(lines()[row_of("Mic-take1.wav")]:find("unused", 1, true) ~= nil, true, "the spare take is marked")
-    eq(lines()[row_of("used.wav")]:find("unused", 1, true), nil, "the one a clip plays is not")
+    eq(T.buffer_lines()[row_of("Mic-take1.wav")]:find("unused", 1, true) ~= nil, true, "the spare take is marked")
+    eq(T.buffer_lines()[row_of("used.wav")]:find("unused", 1, true), nil, "the one a clip plays is not")
     keys(":media.unused<CR>")
-    eq(#lines(), 1, "only the unused take is listed: " .. table.concat(lines(), "\n"))
+    eq(#T.buffer_lines(), 1, "only the unused take is listed: " .. table.concat(T.buffer_lines(), "\n"))
     keys("dd")
-    write()
-    eq(exists(song .. "/media/Mic-take1.wav"), false, "deleted")
-    eq(exists(song .. "/media/used.wav"), true, "and the other is not touched")
-    eq(exists(trash_dir() .. "/files/Mic-take1.wav"), true, "to the trash")
+    T.write_plan()
+    eq(T.exists(song .. "/media/Mic-take1.wav"), false, "deleted")
+    eq(T.exists(song .. "/media/used.wav"), true, "and the other is not touched")
+    eq(T.exists(trash_dir() .. "/files/Mic-take1.wav"), true, "to the trash")
     advance(1000)
     eq(
       table.concat(api.project_changed_files(), ", "),

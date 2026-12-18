@@ -10,17 +10,6 @@ local L = paw.layout
 
 local initial = L.capture()
 
-local function hint_of(key)
-  for _, hint in ipairs(paw.keymap.hints() or {}) do
-    if hint.key == key then return hint.desc end
-  end
-end
-
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation")
-end
-
 --- A clip open as notation, the cursor in it.
 local function song()
   fresh()
@@ -32,7 +21,7 @@ local function song()
     paw.canvas.close(name)
   end
   L.restore(initial)
-  local view = load()
+  local view = T.extension("notation")
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")
   local notes = {}
@@ -45,8 +34,6 @@ local function song()
   view:edit(clip)
   return view
 end
-
-local function screen() return table.concat(api.ui_snapshot(140, 40), "\n") end
 
 local function rows_with(text)
   local rows = {}
@@ -70,9 +57,9 @@ test("leader: Space Space plays and stops at once, and Space alone lists the lea
   eq(paw.transport.playing, false, "one Space only waits")
   advance(100)
   eq(paw.keymap.pending(), "<Space>", "still waiting, the list is on")
-  eq(hint_of("m") ~= nil and hint_of("<Space>") ~= nil, true, "the list has the mix and play")
-  eq(hint_of("e"), "+export", "and the export domain")
-  eq(hint_of("w"), "+workspaces", "and the workspaces")
+  eq(T.hint_of("m") ~= nil and T.hint_of("<Space>") ~= nil, true, "the list has the mix and play")
+  eq(T.hint_of("e"), "+export", "and the export domain")
+  eq(T.hint_of("w"), "+workspaces", "and the workspaces")
   paw.keymap.feed("<Space>")
   eq(paw.transport.playing, true, "the second Space plays at once, with no wait")
   eq(paw.keymap.pending(), "", "nothing is left half typed")
@@ -95,19 +82,19 @@ test(
     eq(paw.keymap.pending(), paw.opt.localleader, "still waiting, the list is on")
     for _, key in ipairs({ "d", "t", "k", "m", "q", "l" }) do
       eq(
-        (hint_of(key) or ""):match("^Popover: %a+") ~= nil,
+        (T.hint_of(key) or ""):match("^Popover: %a+") ~= nil,
         true,
         paw.opt.localleader .. key .. " is listed as a popover"
       )
     end
-    eq(hint_of("d"):match("^Popover: dynamics") ~= nil, true, "with its name")
+    eq(T.hint_of("d"):match("^Popover: dynamics") ~= nil, true, "with its name")
     paw.keymap.feed("<Esc>")
     eq(paw.keymap.pending(), "", "Escape drops it")
     -- The leader is the global one here: no popover on it.
     paw.keymap.feed("<Space>")
     advance(400)
-    eq((hint_of("d") or ""):match("^Popover") == nil, true, "Space d is not a popover")
-    eq(hint_of("m") ~= nil, true, "and the mix is on it")
+    eq((T.hint_of("d") or ""):match("^Popover") == nil, true, "Space d is not a popover")
+    eq(T.hint_of("m") ~= nil, true, "and the mix is on it")
     paw.keymap.feed("<Esc>")
     T.after(function() paw.ui.hide("mixer") end)
     paw.keymap.feed("<Space>mm")
@@ -171,7 +158,7 @@ test("popover: an empty prompt shows examples, Tab fills the line, and it sits u
     paw.keymap.feed("<localleader>" .. key)
     -- An extension's longer mapping (the pattern's `,t…`) makes the popover wait out `timeoutlen`.
     advance(150)
-    eq(#rows_with(ghost) > 0, true, "," .. key .. " shows " .. ghost .. " on\n" .. screen())
+    eq(#rows_with(ghost) > 0, true, "," .. key .. " shows " .. ghost .. " on\n" .. T.screen(140, 40))
     paw.keymap.feed("<Esc>")
   end
   paw.keymap.feed("<localleader>tAllegro q=132")

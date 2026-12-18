@@ -7,17 +7,12 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation")
-end
-
 local keys = T.keys
 
 --- A part with an empty clip open as notation, `bars` bars long.
 local function song(bars)
   fresh()
-  local view = load()
+  local view = T.extension("notation")
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")
   local clip = part:add_clip({ start = 0, length = (bars or 2) * 4, name = "tune", notes = {} })
