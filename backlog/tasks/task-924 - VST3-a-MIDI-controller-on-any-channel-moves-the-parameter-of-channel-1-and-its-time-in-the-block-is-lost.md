@@ -3,9 +3,10 @@ id: TASK-924
 title: >-
   VST3: a MIDI controller on any channel moves the parameter of channel 1, and
   its time in the block is lost
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T20:56:00Z'
+updated_date: '2026-12-18T22:34:00Z'
 labels:
   - agent:worker
   - plugins

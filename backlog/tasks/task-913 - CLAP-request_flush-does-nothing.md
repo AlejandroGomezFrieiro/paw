@@ -1,9 +1,10 @@
 ---
 id: TASK-913
 title: CLAP request_flush does nothing
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T15:37:00Z'
+updated_date: '2026-12-18T22:34:00Z'
 labels:
   - agent:worker
   - plugins
