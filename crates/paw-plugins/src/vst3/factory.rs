@@ -272,6 +272,7 @@ impl DeviceFactory for Vst3Factory {
             // Frames the plugin rings for after its input stops: 0 for
             // none, all ones for for ever.
             let tail = shared.processor.getTailSamples();
+            let latency = shared.processor.getLatencySamples();
 
             let shared = Arc::new(shared);
             let (edits, edited) = rtrb::RingBuffer::new(512);
@@ -317,6 +318,7 @@ impl DeviceFactory for Vst3Factory {
                 editor: None,
                 ports,
                 hidden,
+                latency,
             });
             // What it starts with is a state too: its first words of its
             // values are no edit.

@@ -33,7 +33,13 @@ bitflags::bitflags! {
     /// The flags of `IComponentHandler::restartComponent`.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) struct RestartFlags: i32 {
+        const RELOAD_COMPONENT = 1 << 0;
+        const IO_CHANGED = 1 << 1;
         const PARAM_VALUES_CHANGED = 1 << 2;
+        const LATENCY_CHANGED = 1 << 3;
+        /// The flags after which the host deactivates the component and
+        /// activates it again.
+        const ACTIVATE_AGAIN = Self::RELOAD_COMPONENT.bits() | Self::IO_CHANGED.bits() | Self::LATENCY_CHANGED.bits();
     }
 }
 

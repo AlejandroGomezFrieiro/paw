@@ -46,6 +46,9 @@ pub(super) struct Vst3Controller {
     pub(super) ports: Ports,
     /// The parameters that `params` does not give, by the reason.
     pub(super) hidden: HiddenParams,
+    /// The frames by which its output is behind its input, as the processor
+    /// said when it was last set up.
+    pub(super) latency: u32,
 }
 
 impl Vst3Controller {
@@ -54,6 +57,31 @@ impl Vst3Controller {
     pub(super) fn expect_values(&mut self) {
         let values: Vec<Option<f64>> = (0..self.known.len()).map(|i| self.value(i)).collect();
         self.echo.given(values);
+    }
+}
+
+impl Vst3Controller {
+    /// Set the processor up again in `mode`, and read its latency again.
+    /// Give whether the plugin took the setup. Main thread.
+    fn set_up_again(&mut self, mode: Processing) -> bool {
+        crate::debug_assert_main_thread();
+        let shared = &self.shared;
+        // The audio thread waits at most one block for the lock, and then
+        // leaves the blocks alone until it is let go.
+        let _held = shared.run.lock().unwrap_or_else(|e| e.into_inner());
+        let (block, rate) = (shared.max_block, shared.sample_rate);
+        // SAFETY: The call is on the main thread with the plugin's live objects, and `shared.run` is
+        // held, so the audio thread is not in `process` while the processor is set up again.
+        unsafe {
+            let took = set_up_again(&shared.component, &shared.processor, block, rate, mode);
+            self.latency = shared.processor.getLatencySamples();
+            took
+        }
+    }
+
+    /// The processing mode that the processor has now.
+    fn mode(&self) -> Processing {
+        if self.shared.offline.load(Ordering::Relaxed) { Processing::Offline } else { Processing::Realtime }
     }
 }
 
@@ -69,18 +97,14 @@ impl Controller for Vst3Controller {
     }
 
     fn set_offline(&mut self, offline: bool) {
-        crate::debug_assert_main_thread();
-        let shared = &self.shared;
-        // The audio thread waits at most one block for the lock, and then
-        // leaves the blocks alone until it is let go.
-        let _held = shared.run.lock().unwrap_or_else(|e| e.into_inner());
-        let (block, rate) = (shared.max_block, shared.sample_rate);
         let mode = if offline { Processing::Offline } else { Processing::Realtime };
-        // SAFETY: The call is on the main thread with the plugin's live objects, and `shared.run` is
-        // held, so the audio thread is not in `process` while the processor is set up again.
-        if unsafe { set_up_again(&shared.component, &shared.processor, block, rate, mode) } {
-            shared.offline.store(offline, Ordering::Relaxed);
+        if self.set_up_again(mode) {
+            self.shared.offline.store(offline, Ordering::Relaxed);
         }
+    }
+
+    fn latency(&self) -> u32 {
+        self.latency
     }
 
     fn params(&self) -> Vec<ParamInfo> {
@@ -188,6 +212,11 @@ impl Controller for Vst3Controller {
         // the state already: an echo of a state given before an undo would
         // play the old value.
         let restart = self.shared.host.take_restart();
+        // A new latency, new buses or a reload take effect only after the
+        // component is deactivated and activated again (VST3).
+        if restart.intersects(RestartFlags::ACTIVATE_AGAIN) {
+            self.set_up_again(self.mode());
+        }
         let lost = self.shared.host.take_lost();
         self.taken.take(&self.shared.host.edits, &self.shared.param_ids);
         if lost {

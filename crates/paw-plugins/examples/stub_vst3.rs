@@ -14,6 +14,8 @@
 //! `stub_vst3_foreign_calls` counts the host's calls of its controller that
 //! came on another thread than the one that created it.
 //! `stub_vst3_long_gesture` tells of a gesture with many edits in it.
+//! `stub_vst3_restart` sets the latency of the processor and asks for a
+//! restart, and `stub_vst3_activations` counts the activations.
 //!
 //! A second class, `Paw Stub MIDI`, is played by MIDI only, as a JUCE
 //! instrument with no parameters of its own: it has a hidden `Bypass`
@@ -68,6 +70,10 @@ static PLAYED: AtomicU64 = AtomicU64::new(0x3FE0_0000_0000_0000);
 static HANDLER: Mutex<Option<ComPtr<IComponentHandler>>> = Mutex::new(None);
 static CREATOR: OnceLock<ThreadId> = OnceLock::new();
 static FOREIGN_CALLS: AtomicU32 = AtomicU32::new(0);
+/// The frames of latency that the processor says it has.
+static LATENCY: AtomicU32 = AtomicU32::new(0);
+/// The times the component was activated.
+static ACTIVATIONS: AtomicU32 = AtomicU32::new(0);
 
 fn slot(id: ParamID) -> Option<&'static AtomicU64> {
     match id {
@@ -142,6 +148,23 @@ pub extern "C" fn stub_vst3_long_gesture(edits: u32) {
             handler.endEdit(LEVEL);
         }
     });
+}
+
+/// Set the latency of the processor, and ask the host for a restart with
+/// `flags` from another thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_restart(flags: i32, latency: u32) {
+    LATENCY.store(latency, Relaxed);
+    from_another_thread(|handler| {
+        // SAFETY: The handler is the host's, which lives while the plugin does.
+        unsafe { handler.restartComponent(flags) };
+    });
+}
+
+/// How many times the host activated the component.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_activations() -> u32 {
+    ACTIVATIONS.load(Relaxed)
 }
 
 /// How many calls of the controller came on another thread than the one
@@ -239,7 +262,10 @@ impl IComponentTrait for Stub {
         kResultOk
     }
 
-    unsafe fn setActive(&self, _state: TBool) -> tresult {
+    unsafe fn setActive(&self, state: TBool) -> tresult {
+        if state != 0 {
+            ACTIVATIONS.fetch_add(1, Relaxed);
+        }
         kResultOk
     }
 
@@ -277,7 +303,7 @@ impl IAudioProcessorTrait for Stub {
     }
 
     unsafe fn getLatencySamples(&self) -> uint32 {
-        0
+        LATENCY.load(Relaxed)
     }
 
     unsafe fn setupProcessing(&self, _setup: *mut ProcessSetup) -> tresult {

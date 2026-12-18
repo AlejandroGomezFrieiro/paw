@@ -157,3 +157,39 @@ fn a_gesture_whose_end_a_full_queue_lost_is_not_held() {
 
     assert!(!controller.gesture_held(), "the end of the gesture is lost, and nothing is held");
 }
+
+#[test]
+fn a_restart_for_a_new_latency_new_buses_or_a_reload_activates_the_plugin_again() {
+    let dir = stub_dir();
+    let mut registry = Registry::default();
+    paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+    let mut instance = registry.get("vst3:Paw Stub").unwrap().create(48000.0, 64).unwrap();
+    // SAFETY: the stub plugin is a library of this workspace that runs no code when it loads.
+    let lib = unsafe { libloading::Library::new(library_of(&dir)).unwrap() };
+    // SAFETY: the stub exports these functions with these types.
+    let (restart, activations) = unsafe {
+        (
+            lib.get::<unsafe extern "C" fn(i32, u32)>(b"stub_vst3_restart\0").unwrap(),
+            lib.get::<unsafe extern "C" fn() -> u32>(b"stub_vst3_activations\0").unwrap(),
+        )
+    };
+    let controller = instance.controller.as_mut().unwrap();
+    controller.take_changes();
+    // SAFETY: the stub's functions take and give plain numbers.
+    let mut activated = unsafe { activations() };
+    let rows = [
+        ("kParamValuesChanged", 1 << 2, 0, 0, 0),
+        ("kLatencyChanged", 1 << 3, 64, 1, 64),
+        ("kReloadComponent", 1 << 0, 64, 1, 64),
+        ("kIoChanged", 1 << 1, 32, 1, 32),
+    ];
+    for (name, flags, latency, more, told) in rows {
+        // SAFETY: as above.
+        unsafe { restart(flags, latency) };
+        controller.take_changes();
+        // SAFETY: as above.
+        let now = unsafe { activations() };
+        assert_eq!((now - activated, controller.latency()), (more, told), "{name}: activations and the latency");
+        activated = now;
+    }
+}
