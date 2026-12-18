@@ -303,6 +303,7 @@ local record api
    input_keys: function(keys: {string | types.EventInput}, one_turn?: boolean): types.KernelCalls
    input_level: function(input: string): number
    input_levels: function(): {number}
+   input_send: function(keys: {string | types.EventInput})
    json_array: function<T>(t?: {T}): {T}
    json_decode: function(text: string): any, string
    json_encode: function(value: any, pretty?: boolean): string
@@ -772,6 +773,7 @@ local record api
    trial_end: function(keep?: boolean): boolean
    turn_heap: function(low: integer, high: integer)
    turn_on_redraw: function(name: string, on: boolean)
+   typed_ahead: function(): boolean
    ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
    ui_ascii: function(on: boolean)

@@ -621,6 +621,8 @@ function K.paste(text: string)
   local grab = paw.ui.grabbed()
   if grab then
     grab.key(text, true)
+  else
+    paw.notify("nothing here takes pasted text: paste into the command line or a text in insert mode", "warn")
   end
 end
 
