@@ -487,6 +487,11 @@ test(
     paw.commands.exec("export " .. dir .. "/ref.dawproject embed=false")
     local files = paw.zip.read(T.read_file(dir .. "/ref.dawproject"))
     eq(files["audio/loop.wav"], nil, "embed=false leaves the audio out")
+    local _, refused = pcall(paw.commands.exec, "export " .. dir .. "/ref.dawproject")
+    eq(tostring(refused):match("ref%.dawproject is there: `:export!` replaces it$") ~= nil, true, refused)
+    eq(paw.zip.read(T.read_file(dir .. "/ref.dawproject"))["audio/loop.wav"], nil, "a file there stays as it was")
+    paw.commands.exec("export! " .. dir .. "/ref.dawproject")
+    eq(paw.zip.read(T.read_file(dir .. "/ref.dawproject"))["audio/loop.wav"] ~= nil, true, "`!` replaces it")
     -- Other files still go to the original commands.
     paw.commands.exec("w " .. dir .. "/song")
     eq(#T.read_file(dir .. "/song/project.toml") > 0, true, "w song saves as before")

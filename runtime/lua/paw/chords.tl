@@ -396,7 +396,9 @@ end
 
 --- The chords to offer at the pencil, in this order: the diatonic triads
 --- and sevenths of `key`, then the common qualities on the pitch `near`.
---- Each with its symbol, name, numeral and pitches.
+--- Each with its symbol, name, numeral and pitches. A numeral names a
+--- degree off the major scale on the tonic with `b` or `#`, as
+--- paw.harmony does (`bVI` in a minor key).
 function M.offer(key: Key, near: integer): {Voiced}
   local out: {Voiced} = {}
   local upper = {"I", "II", "III", "IV", "V", "VI", "VII"}
@@ -405,7 +407,9 @@ function M.offer(key: Key, near: integer): {Voiced}
     for d = 1, 7 do
       local third = pc(s[(d + 1) % 7 + 1] - s[d])
       local fifth = pc(s[(d + 3) % 7 + 1] - s[d])
-      local word = third == 4 and upper[d] or upper[d]:lower()
+      local shift = s[d] - MAJOR[d]
+      local accidental = shift == -1 and "b" or shift == 1 and "#" or ""
+      local word = accidental .. (third == 4 and upper[d] or upper[d]:lower())
       local mark = fifth == 6 and (seventh and pc(s[(d + 5) % 7 + 1] - s[d]) == 10 and "ø" or "o")
         or fifth == 8 and "+"
         or ""

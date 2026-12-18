@@ -23,7 +23,7 @@ The other keys of insert mode are in the table below.
 | `Enter` | Opens the item that you inserted last, and stops insert mode. If you inserted nothing, it opens the clip under the cursor in the piano roll to enter notes. If there is no clip, it makes one. |
 | `Backspace` | Removes the item that you inserted last. The cursor returns to its start. |
 | `K` | Tells what each key inserts. |
-| The arrow keys | Move the cursor one grid step, or one part. |
+| The arrow keys | Move the cursor one grid step, or one part. A count first moves as many: `8<Right>`. |
 | `Ctrl-o` | Does one command of normal mode, then goes on with the same insert. `Esc` before the command cancels it. See [One command from insert mode](grammar.md#one-command-from-insert-mode). |
 | `Esc` | Stops insert mode. |
 

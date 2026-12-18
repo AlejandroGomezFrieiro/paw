@@ -2085,8 +2085,11 @@ local function export(ctx: commands.Context, bang: boolean): commands.Result
     if range then
       error(target .. " holds the whole project: a range is for sound and MIDI files", 0)
     end
-    return paw.formats.export(paw.files.path(target), {args = args as {string | integer: commands.Arg}})
-      as commands.Result
+    local path = paw.files.path(target)
+    if not bang and io.open(path) ~= nil and not in_renders(path) then
+      error(shown(path) .. " is there: `:export!` replaces it", 0)
+    end
+    return paw.formats.export(path, {args = args as {string | integer: commands.Arg}}) as commands.Result
   end
   local plan = M.plan_args(ctx.args, range)
   if plan.confirm and not bang then

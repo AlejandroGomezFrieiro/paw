@@ -789,9 +789,17 @@ imap("<CR>", function() M.open() end, "Open what was inserted last; with nothing
 imap("<BS>", function() M.back() end, "Take back what was inserted last")
 imap("<C-o>", function() keymap().insert_once() end, "One command of normal mode, then insert again")
 imap("K", function() paw.notify(M.describe()) end, "Say what each key inserts")
-imap("<Left>", function() commands.run("cursor.left") end, "Left one grid step")
-imap("<Right>", function() commands.run("cursor.right") end, "Right one grid step")
-imap("<Up>", function() commands.run("cursor.up") end, "Previous part")
-imap("<Down>", function() commands.run("cursor.down") end, "Next part")
+--- Run the motion `name` as many times as the count typed in insert mode.
+local function move(name: string): function(ctx: MapContext)
+  return function()
+    local count = session.count
+    session.count = nil
+    commands.run(name, nil, {count = count})
+  end
+end
+imap("<Left>", move("cursor.left"), "Left one grid step; a count first: as many steps")
+imap("<Right>", move("cursor.right"), "Right one grid step; a count first: as many steps")
+imap("<Up>", move("cursor.up"), "Previous part; a count first: as many parts")
+imap("<Down>", move("cursor.down"), "Next part; a count first: as many parts")
 
 return M
