@@ -92,7 +92,7 @@ The method names are in `paw_engine::device::method`, where each host finds them
 
 | Way | Effect |
 | --- | --- |
-| `ge` on a part or on a device in the panel | show or hide the editor of the plugin |
+| `ge` on a part or on a device in the panel | show or hide the editor of the plugin, or say why a plugin that is not loaded has none |
 | `Enter` on a device row in the panel | the same |
 | the `edit` button in the graphical window | the same |
 | `device:open_editor()` | open the editor |

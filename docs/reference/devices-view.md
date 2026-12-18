@@ -217,7 +217,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `gm` | Links a source of the container of the device to the parameter at 25 %, as `gm` in the devices view does. |
 | `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
-| `ge` | Shows the window of the plugin. |
+| `ge` | Shows the window of the plugin. On a plugin that is not loaded, it says why, for example that the plugin is not installed. |
 | `[p` `]p` | Step through the presets. |
 | `<Space>dw` | Saves a preset. |
 | `<Space>dW` | Makes the preset the default of the device. |
