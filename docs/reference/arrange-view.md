@@ -90,7 +90,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `<Space>tl` | Links the faders of a group. |
 | `Tab`, `Ctrl-w w` | Goes to the next window. |
 | `Ctrl-w <` `Ctrl-w >` | With the arrange view the only window: narrower or wider part headers. |
-| `ZZ` `ZQ` | Saves and quits. Quits. |
+| `ZZ` `ZQ` | Saves and closes the window. Closes it without a check for unsaved work. In the last window, both quit. |
 
 For the keys of windows, see [Windows, buffers and tabs](windows.md).
 

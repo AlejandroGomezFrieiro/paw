@@ -391,11 +391,4 @@ keymap.set(
     role = "describe",
   }
 )
-command(
-  "wq",
-  function(ctx: Context) paw.commands.run("write", ctx.args); api.quit(0) end,
-  {desc = "Save the project and quit", key = "ZZ", hint = "Save and quit"}
-)
-command.alias("x", "wq")
-paw.limit.reserve(paw.commands.get("wq").run)
 command.alias("reg", "registers")
