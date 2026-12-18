@@ -4,6 +4,7 @@ title: A long save shows progress, and a format writer that loops is stopped
 status: To Do
 assignee: []
 created_date: '2026-12-18T16:45:00Z'
+updated_date: '2026-12-18T19:57:00Z'
 labels:
   - agent:builder
   - export
@@ -30,3 +31,9 @@ Left over from the fixes of the user evaluation of 2026-12-18. A save now has a 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged: paw.opt.format_limit and the loop test. Open: progress during a long write, proposed ADR 0220.
+<!-- SECTION:NOTES:END -->
