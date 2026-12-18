@@ -337,6 +337,11 @@ T.test("each paw.api function given wrong arguments gives an error that names it
     calls = calls + walk(name, entry, problems)
   end
   T.eq(#names > 300, true, "the walk finds the functions: " .. #names)
+  for _, list in ipairs({ NOT_CALLED, SHAPES }) do
+    for name in pairs(list) do
+      if type(api[name]) ~= "function" then problems[#problems + 1] = name .. " of NOT_CALLED or SHAPES is gone" end
+    end
+  end
   T.eq(table.concat(problems, "\n"), "", #problems .. " of " .. calls .. " calls")
 end)
 
@@ -403,15 +408,4 @@ T.test("a panic in a paw.api function fails the walk with the name of the functi
     "panicked: runtime error: paw.api.test_panic stopped on a bug in paw: a bug for the test",
     "the problem"
   )
-end)
-
-T.test("the functions that the paw.api walk does not call or restores are functions of paw.api", function()
-  local gone = {}
-  for _, list in ipairs({ NOT_CALLED, SHAPES }) do
-    for name in pairs(list) do
-      if type(api[name]) ~= "function" then gone[#gone + 1] = name end
-    end
-  end
-  table.sort(gone)
-  T.eq(table.concat(gone, " "), "", "names to take out of NOT_CALLED and SHAPES")
 end)
