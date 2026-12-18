@@ -292,6 +292,7 @@ impl Kernel {
             calls: Default::default(),
             rows: RefCell::default(),
             cmdline_seats: Default::default(),
+            test_mark: RefCell::default(),
             messages: Default::default(),
             turn_end: Default::default(),
             frontend: RefCell::default(),

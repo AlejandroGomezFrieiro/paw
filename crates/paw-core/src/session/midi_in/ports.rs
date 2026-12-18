@@ -328,6 +328,21 @@ impl MidiIo {
         self.test_ports = ports;
     }
 
+    /// The ports that the null backend lists.
+    pub(in crate::session) fn test_ports(&self) -> &[String] {
+        &self.test_ports
+    }
+
+    /// The names of the input ports of paw's own.
+    pub(in crate::session) fn own_ports(&self) -> Vec<String> {
+        self.own.iter().cloned().collect()
+    }
+
+    /// Whether the ports open on the null backend too.
+    pub(in crate::session) fn without_audio(&self) -> bool {
+        self.without_audio
+    }
+
     /// Keep `rules` under `name` beside the rules of the other names; none
     /// removes them. Gives the new filter when it changed, for the engine.
     ///

@@ -1339,8 +1339,6 @@ end
 -- timer or key mapping of test code that is still there, and an extension
 -- that the runner cannot unload, fail "<part> leaves no state behind".
 -- The runner also compares the state of the kernel that no registry holds
--- (`kernel` below). Any change of it is a leak, whatever code made it, and
--- the message names the first test that left it.
 -- `tests/leaks-allowed.txt` lists the leaks that are known, one
 -- "<part> <kind>" on each line: the list only gets shorter.
 
@@ -1382,68 +1380,13 @@ local function put_back(reg, key, value)
   if value ~= nil and reg:get(key) ~= value then reg:put(key, value) end
 end
 
-local plugin_formats = { clap = true, lv2 = true, vst3 = true }
-
--- The kinds of plugin devices, as a set.
-local function plugin_kinds()
-  local out = {}
-  for _, info in ipairs(api.device_types()) do
-    if plugin_formats[info.format] then out[info.kind] = true end
-  end
-  return out
-end
-
--- State of the kernel that a test can change with the API, outside the
--- registries. `read` gives a label in words, which the check compares, and
--- the value that `put` takes to put it back. `put` runs in the order of the
--- list: an engine restart also empties the MIDI test ports. A state with
--- `each_part` is read only at the end of each part, because the read is
--- slow: then the message names no test.
-local kernel = {
+--- State that a test can change outside the registries and outside the
+--- kernel, which reads and puts back its own (`api.test_state`). `read`
+--- gives the words, which the check compares, and the value that `put`
+--- takes to put it back. Any change is a leak, and the message names the
+--- first test that left it.
+local runtime_state = {
   {
-    -- The audio backend and its settings (`api.engine_restart`).
-    kind = "engine",
-    read = function()
-      local e = api.engine_get()
-      local label = string.format("%s %g Hz %d frames", e.backend, e.sample_rate, e.buffer_size)
-      return label .. (e.midi and " with MIDI" or ""), e
-    end,
-    put = function(e)
-      api.engine_restart({
-        backend = e.backend,
-        sample_rate = e.sample_rate,
-        buffer_size = e.buffer_size,
-        midi = e.midi,
-      })
-    end,
-  },
-  {
-    -- The MIDI inputs: the test ports on the null backend
-    -- (`api.midi_test_ports`), and the ports of the program's own
-    -- (`paw.midi.open_port`), which are marked "own".
-    kind = "midi",
-    read = function()
-      local names, tests, own = {}, {}, {}
-      for _, port in ipairs(api.midi_inputs()) do
-        if port.own then
-          own[port.name] = true
-          names[#names + 1] = port.name .. " (own)"
-        else
-          tests[#tests + 1] = port.name
-          names[#names + 1] = port.name
-        end
-      end
-      return "ports {" .. table.concat(names, ", ") .. "}", { tests = tests, own = own }
-    end,
-    put = function(ports)
-      api.midi_test_ports(ports.tests)
-      for _, port in ipairs(api.midi_inputs()) do
-        if port.own and not ports.own[port.name] then api.midi_close_port(port.name) end
-      end
-    end,
-  },
-  {
-    -- The step input controls that Lua bound and no file saved.
     kind = "step",
     read = function()
       local sources = {}
@@ -1463,58 +1406,20 @@ local kernel = {
       end
     end,
   },
-  {
-    -- The parts that the engine plays from a file (`api.engine_hold`).
-    kind = "held",
-    read = function()
-      local ids = api.engine_held()
-      return "parts {" .. table.concat(ids, ", ") .. "}", ids
-    end,
-    put = function(ids)
-      local keep = {}
-      for _, id in ipairs(ids) do
-        keep[id] = true
-      end
-      for _, id in ipairs(api.engine_held()) do
-        if not keep[id] then pcall(api.engine_hold, id, nil) end
-      end
-    end,
-  },
-  {
-    -- The plugin folders that Lua added (`api.plugins_add_dir`) and the
-    -- plugin kinds. The list of all kinds is slow with many plugins.
-    kind = "plugins",
-    each_part = true,
-    read = function()
-      local dirs = api.plugins_dirs()
-      if not dirs then return "no plugins", nil end
-      local kinds, count = plugin_kinds(), 0
-      for _ in pairs(kinds) do
-        count = count + 1
-      end
-      return string.format("%d kinds, %d folders", count, #dirs.clap), { kinds = kinds, folders = dirs.clap }
-    end,
-    put = function(was)
-      if not was then return end
-      local known = {}
-      for _, dir in ipairs(was.folders) do
-        known[dir] = true
-      end
-      for _, dir in ipairs(api.plugins_dirs().clap) do
-        if not known[dir] then
-          paw.plugins.remove_dir(dir)
-          api.plugins_remove_dir(dir, {})
-        end
-      end
-      local added = {}
-      for kind in pairs(plugin_kinds()) do
-        if not was.kinds[kind] then added[#added + 1] = kind end
-      end
-      -- No folder holds them: only the kinds go.
-      if #added > 0 then api.plugins_remove_dir("", added) end
-    end,
-  },
 }
+
+--- The words of each kind of state, and the value of each kind of the runtime.
+local function state_now()
+  local out = {}
+  for kind, words in pairs(api.test_state()) do
+    out[kind] = { label = words }
+  end
+  for _, state in ipairs(runtime_state) do
+    local label, value = state.read()
+    out[state.kind] = { label = label, value = value }
+  end
+  return out
+end
 
 -- The entries of the watched registries, by kind and key, the loaded
 -- extensions, and the state of the kernel, by kind.
@@ -1526,10 +1431,7 @@ local function fingerprint()
   for kind, reg in pairs(registries) do
     out[kind] = reg:entries()
   end
-  for _, state in ipairs(kernel) do
-    local label, value = state.read()
-    out.kernel[state.kind] = { label = label, value = value }
-  end
+  out.kernel = state_now()
   return out
 end
 
@@ -1564,9 +1466,9 @@ local function differences(base, now)
   end
   table.sort(changed)
   if #changed > 0 then out.extensions = table.concat(changed, ", ") end
-  for _, state in ipairs(kernel) do
-    local was, is = base.kernel[state.kind].label, now.kernel[state.kind].label
-    if was ~= is then out[state.kind] = was .. " -> " .. is end
+  for kind, state in pairs(now.kernel) do
+    local was = base.kernel[kind].label
+    if was ~= state.label then out[kind] = was .. " -> " .. state.label end
   end
   return out
 end
@@ -1590,7 +1492,11 @@ end
 -- made, the extensions (those loaded since are unloaded), and the state of
 -- the kernel.
 local function reset(base, now)
-  for _, state in ipairs(kernel) do
+  local ok, removed = pcall(api.test_state_restore)
+  for _, dir in ipairs(ok and removed or {}) do
+    paw.plugins.remove_dir(dir)
+  end
+  for _, state in ipairs(runtime_state) do
     if base.kernel[state.kind].label ~= state.read() then pcall(state.put, base.kernel[state.kind].value) end
   end
   for kind, reg in pairs(registries) do
@@ -1751,19 +1657,18 @@ paw.opt.grid, paw.opt.note_grid = 1, 0.25
 if not live_pass then paw.opt.stall_ms = 0 end
 if MANUAL then paw.opt.lua_limit = 30000 end
 local start_options = paw.option.snapshot()
+api.test_state_mark()
 local base = fingerprint()
 local leaked = {}
 -- The first test of the part that left each kind of kernel state changed,
 -- by kind. A test that puts the state back clears its entry.
 local left_by = {}
 local function note_kernel(t)
-  for _, state in ipairs(kernel) do
-    if not state.each_part then
-      if state.read() == base.kernel[state.kind].label then
-        left_by[state.kind] = nil
-      elseif not left_by[state.kind] then
-        left_by[state.kind] = t.name
-      end
+  for kind, state in pairs(state_now()) do
+    if state.label == base.kernel[kind].label then
+      left_by[kind] = nil
+    elseif not left_by[kind] then
+      left_by[kind] = t.name
     end
   end
 end

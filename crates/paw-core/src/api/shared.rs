@@ -107,6 +107,9 @@ pub(crate) struct Shared {
     /// The seats whose keys go to a prompt of the command line, for the
     /// admission of a call while the Lua heap is over its cap.
     pub(crate) cmdline_seats: crate::admission::CmdlineSeats,
+    /// The state of the session that the Lua suite marked at its start
+    /// (`paw.api.test_state_mark`), to put back after each part.
+    pub(crate) test_mark: RefCell<Option<crate::session::TestMark>>,
     /// The messages of the program, and the one on the command row.
     pub(crate) messages: RefCell<crate::messages::Messages>,
     /// When the end of a turn calls its part in Lua.
