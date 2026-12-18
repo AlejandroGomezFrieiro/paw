@@ -156,13 +156,7 @@ local function value_at(list: {Shown}, beat: number, kind: string): number
   return value
 end
 
---- What a lane reads of the curve editor (paw/views/curve.lua): whether
---- insert mode or a drag holds points of a window that are not written,
---- and the points of a curve as the window shows them.
-local record CurveEditor
-  shown_points: function(win: contracts.CurveWindow, t: CurvesModule.Target): {CurvesModule.Point}
-  drawing: function(win: contracts.CurveWindow): boolean
-end
+local type CurveEditor = require("paw.views.curve")
 
 --- The moves of a controller lane as the curve editor shows them while
 --- the lane has the keys: with what insert mode drew and did not write.

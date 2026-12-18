@@ -9,6 +9,7 @@ local api = paw.api
 local L = paw.layout
 local curves = paw.curves
 local editor = paw.curves.editor
+local TPQ = paw.timegrid.TPQ
 
 local W, H = 160, 48
 local initial = L.capture()
@@ -52,7 +53,8 @@ local function beats(points)
 end
 
 --- A part with a volume lane of points `{ beat, value }`, and the editor
---- open on it with the cursor at beat 0.
+--- open on it with the cursor at beat 0, on a grid of sixteenths at four
+--- columns a beat.
 local function lane_with(points)
   local t = paw.add_part({ name = "Pad" })
   local lane = t:automate("volume")
@@ -62,6 +64,7 @@ local function lane_with(points)
   api.undo_checkpoint()
   local win = editor.open(paw.address.lane(lane.id), { beat = 0 })
   win.state.grid = 0.25
+  win.state.zoom = 4
   return t, lane, win
 end
 
@@ -230,7 +233,7 @@ test("lane rows, the device panel and the piano roll open their curves with gC",
   eq(roll:curve_window().uri, own, "gX: the lane of the note's own pitch bend")
   keys("<C-w>f")
   eq(paw.buf.current().name, own, "Ctrl-w f opens it")
-  eq(editor.current().state.beat, 4, "the cursor where the roll's was, in the project's beats")
+  eq(editor.current().state.tick, 4 * TPQ, "the cursor where the roll's was, in the project's beats")
 end)
 
 test("in the device panel A automates the parameter at its value, on the lane row", function()
@@ -266,7 +269,7 @@ test("points are words: w b move between them, x removes, + raises, o adds at th
   start()
   local _, lane = lane_with({ { 0, -12 }, { 2, -6 }, { 4, 0 } })
   keys("w")
-  eq(editor.current().state.beat, 2, "w to the next point")
+  eq(editor.current().state.tick, 2 * TPQ, "w to the next point")
   near(editor.current().state.value, -6, 1e-9, "the cursor takes its value")
   keys("w+")
   near(lane:points()[3][2], 1, 1e-9, "+ raises the point under the cursor a step")
@@ -274,7 +277,7 @@ test("points are words: w b move between them, x removes, + raises, o adds at th
   keys("x")
   eq(#lane:points(), 2, "x removes it")
   keys("0")
-  eq(editor.current().state.beat, 0, "0 to the first")
+  eq(editor.current().state.tick, 0, "0 to the first")
   keys("lllkko")
   local points = lane:points()
   eq(#points, 3, "o adds a point")
@@ -282,6 +285,40 @@ test("points are words: w b move between them, x removes, + raises, o adds at th
   near(points[2][2], -10, 1e-9, "at its value, two steps up")
   keys("u")
   eq(#lane:points(), 2, "one undo step")
+end)
+
+test("l moves one step of the auto grid, which follows the zoom and the density of the window", function()
+  start()
+  local _, _, win = lane_with({ { 0, -12 }, { 8, 0 } })
+  win.state.grid = "auto"
+  local rows = {
+    { keys = "l", tick = TPQ / 2, what = "auto at four columns a beat: a cell of two columns, an eighth" },
+    { keys = "zil", tick = TPQ * 3 / 4, what = "zi: eight columns a beat, a sixteenth" },
+    {
+      keys = "z]l",
+      tick = TPQ,
+      what = "z]: a cell of four columns, an eighth, and l from off its lines goes to the next",
+    },
+    { keys = "z[z[h", tick = TPQ * 7 / 8, what = "z[ z[: a cell of one column, a thirty-second" },
+  }
+  for _, row in ipairs(rows) do
+    keys(row.keys)
+    eq(editor.current().state.tick, row.tick, row.what)
+  end
+end)
+
+test("o adds a point at the left edge of the cursor's block, where the point of the cursor is", function()
+  start()
+  local _, lane, win = lane_with({ { 0, -12 }, { 0.3, -6 }, { 8, 0 } })
+  win.state.grid = "auto"
+  win.state.zoom = 8
+  keys("w")
+  eq(editor.current().state.tick, math.floor(0.3 * TPQ + 0.5), "w goes to the point off the grid")
+  keys("lo")
+  eq(lane:points()[3][1], 0.5, "l goes to the next line, and o adds the point there, not in the middle of the cell")
+  T.expect_screen("cursor_block", 80, 24, { rows = { 13, 18 }, cols = { 1, 30 } })
+  keys("x")
+  eq(#lane:points(), 3, "x takes the point in the cursor's cell")
 end)
 
 test("~ gives a stretch its shape, and } { bend a smooth one", function()

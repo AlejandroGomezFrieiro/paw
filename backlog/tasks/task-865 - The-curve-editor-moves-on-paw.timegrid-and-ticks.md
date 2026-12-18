@@ -1,9 +1,10 @@
 ---
 id: TASK-865
 title: The curve editor moves on paw.timegrid and ticks
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-16T11:19:00Z'
+updated_date: '2026-12-18T04:31:00Z'
 labels:
   - agent:builder
   - ux

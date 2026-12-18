@@ -25,16 +25,16 @@ The curve shows in sextants (`paw.opt.curve_glyphs`) over the bars and beats, wi
 
 ## Keys
 
-The cursor is a beat and a value.
+The cursor is a place in time and a value. It shows as a block from the place up to the next line of the grid, and its left edge is the place. A window starts with the grid of the arrange view (`paw.opt.grid`). On `auto`, the step of the grid follows the zoom of the window and `paw.opt.grid_density`, as in the arrange view. In a lane of the piano roll, the grid is the piano roll's. A point is under the cursor when it is in the block, so `x`, `+`, `-`, `c` and `~` work on the first point in the block.
 
 | Keys | Effect |
 | --- | --- |
-| `h` `l` | Move a grid step. |
+| `h` `l` | Move to the next line of the grid. From a place off the grid, the first step goes to the line next to it. |
 | `j` `k` | Move a step of the value. |
 | `Ctrl-d` `Ctrl-u` | Move ten steps of the value. |
 | `w` `b` | Go to the next and the previous point, and take its value. |
 | `0` `$` | Go to the first and the last point. |
-| `o` | Adds a point at the cursor. |
+| `o` | Adds a point at the cursor, at the left edge of the block. |
 | `A` | Adds a point on the curve at the cursor. |
 | `x` | Removes the point under the cursor. |
 | `+` `-` | Raise and lower the point. `Ctrl-a` `Ctrl-x` by the count. |
@@ -48,10 +48,10 @@ The cursor is a beat and a value.
 | `>` `<` | Move points later and earlier. |
 | `gs` | Smooths the points. |
 | `gS` | Removes points that change nothing. |
-| `gq` | Moves the points onto the grid. |
+| `gq` | Moves the points onto the nearest lines of the grid as it is set. |
 | `g~` | Draws a wave over the part: sine, triangle, saw, square, random or a ramp, from a menu. |
 | `zi` `zo` | Zoom. |
-| `z[` `z]` | Change the grid of the window. |
+| `z[` `z]` | Make the grid of the window finer and coarser: on auto, the density changes; on a fixed grid, the step halves or doubles. In a lane of the piano roll, they change the grid of the piano roll. |
 | `Ctrl-w f` | Shows the curve in a window of its own (graphical window). |
 
 While a new wave shows, these keys work.

@@ -632,13 +632,14 @@ function M.smooth(points: {Point}, times?: integer): {Point}
   return out
 end
 
---- Points moved onto the grid. When two points go to one step, the later point stays.
-function M.quantize(points: {Point}, grid: number): {Point}
-  local out, at: {Point}, {string: integer} = {}, {}
+--- Points moved by `snap`, which gives the beat of the line where a beat
+--- goes. When two points go to one beat, the later point stays.
+function M.quantize(points: {Point}, snap: function(beat: number): number): {Point}
+  local out, at: {Point}, {integer: integer} = {}, {}
   for _, q in ipairs(points) do
     local c = M.copy(q)
-    c.beat = math.max(0, util.round(q.beat, grid))
-    local key = string.format("%.6f", c.beat)
+    c.beat = snap(q.beat)
+    local key = timegrid.tick(c.beat)
     if at[key] then
       out[at[key]] = c
     else

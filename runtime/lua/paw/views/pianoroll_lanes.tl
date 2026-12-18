@@ -1,7 +1,6 @@
 local events = require("paw.events")
 local util = require("paw.util")
 local mouse = require("paw.mouse")
-local timegrid = require("paw.timegrid")
 local lanes = require("paw.editor.lanes")
 local strip = require("paw.views.pianoroll_strip")
 local velocity_kind = require("paw.editor.velocity")
@@ -28,7 +27,7 @@ local view = paw.ui.views:get("pianoroll") as PianoRoll
 --- focus of the keys among the rows of pitch and the lanes (`<C-w>j`
 --- `<C-w>k`), the keys of the lane that has it, the picker of lanes
 --- (`\l`), and the lanes as the roll draws them. A controller's lane takes
---- the keys of the curve editor (paw/views/curve.lua): the roll gives the
+--- the keys of the curve editor (paw/views/curve.tl): the roll gives the
 --- editor the lane's curve with the roll's time (`view:curve_window()`).
 local record M
   state: function(): Lanes, objects.Clip
@@ -82,34 +81,32 @@ events.on(
   end
 )
 
-local type Field = number | contracts.CurveGeo
+local type Field = number | string | contracts.CurveGeo
 
---- The state of the curve editor for a lane: its beat, scroll and zoom are
---- the roll's, in beats of the song, and its columns start at the clip
---- (`origin`); the rest is the lane's own.
+--- The state of the curve editor for a lane: its tick, scroll and zoom
+--- are the roll's, in the time of the song, and its columns start at the
+--- clip (`origin`); the rest is the lane's own. The grid is the roll's
+--- (`host` of the curve window).
 local function curve_state(clip: objects.Clip, own: contracts.CurveState): contracts.CurveState
   local start = clip.start
   local fields = own as {string: Field}
   local mt: metatable<contracts.CurveState> = {
     __index = function(_: contracts.CurveState, key: string): Field
-      if key == "beat" then
-        return start + view:beat()
+      if key == "tick" then
+        return view.tick
       elseif key == "left" then
         return start + view.scroll
       elseif key == "zoom" then
         return view:note_zoom()
-      elseif key == "grid" then
-        return view:grid_step()
       elseif key == "origin" then
         return start
       end
       return fields[key]
     end,
     __newindex = function(_: contracts.CurveState, key: string, value: Field)
-      if key == "beat" then
-        local tick = view:origin() + timegrid.tick(value as number - start)
-        if tick ~= view.tick then
-          view:set_tick(tick)
+      if key == "tick" then
+        if value ~= view.tick then
+          view:set_tick(value as integer)
         end
       elseif key == "left" then
         view.scroll = value as number - start
@@ -117,7 +114,7 @@ local function curve_state(clip: objects.Clip, own: contracts.CurveState): contr
         if value ~= view:note_zoom() then
           view:set_note_zoom(value as number)
         end
-      elseif key ~= "grid" and key ~= "origin" then
+      elseif key ~= "origin" then
         fields[key] = value
       end
     end,
@@ -146,7 +143,12 @@ view.curve_window = function(_: contracts.View): contracts.CurveWindow
   end
   local id = "pianoroll:" .. win.id .. ":" .. lanes.id(lane)
   kept[id] = kept[id] or {}
-  return {id = id, uri = uri, state = curve_state(clip, kept[id])}
+  return {
+    id = id,
+    uri = uri,
+    state = curve_state(clip, kept[id]),
+    host = "pianoroll",
+  }
 end
 
 view.curve_uri = function(_: contracts.View, note?: boolean): string, string

@@ -1,5 +1,6 @@
 local api = require("paw.api")
 local util = require("paw.util")
+local timegrid = require("paw.timegrid")
 local lanes = require("paw.editor.lanes")
 local controls = require("paw.editor.controls")
 local type contracts = require("paw.contracts")
@@ -11,13 +12,7 @@ local type Lane = contracts.EditorLane
 local type Context = lanes.Context
 local type Target = CurvesModule.Target
 
---- The part of the curve editor (paw/views/curve.lua) that the lane reads:
---- the curve window that has the keys, and the points that it shows while
---- insert mode draws.
-local record CurveEditor
-  current: function(): contracts.CurveWindow
-  shown_points: function(win: contracts.CurveWindow, t: Target): {CurvesModule.Point}
-end
+local type CurveEditor = require("paw.views.curve")
 
 --- `paw.editor.param_lane`: the lane of a parameter of a device of the
 --- part, under the notes of an editor and on its time. The lane is
@@ -30,7 +25,7 @@ end
 local record M
 end
 
---- The curve editor, once paw/views/curve.lua loaded it.
+--- The curve editor, once paw/views/curve.tl loaded it.
 local function editor_of(): CurveEditor
   return (paw.curves as {string: CurveEditor}).editor
 end
@@ -224,7 +219,7 @@ local function describe(lane: Lane, clip: objects.Clip): contracts.Description
   local editor = editor_of()
   local win = editor and editor.current()
   if win and win.uri == t.uri then
-    beat = win.state.beat or beat
+    beat = timegrid.beat(win.state.tick)
   end
   local value = #points == 0 and r.flat or paw.curves.value_at(points, beat)
   if value then

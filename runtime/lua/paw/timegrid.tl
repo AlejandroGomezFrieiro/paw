@@ -827,6 +827,32 @@ function M.step(which?: string, at?: number): number
   return M.step_of(M.window({note = which == "note", bare = true}), at)
 end
 
+--- The density of "auto" that `z[` (`by` 0.5) and `z]` (`by` 2) give: a
+--- cell of `density * by` columns or more, from 1 to 16. Nil and the
+--- reason when the density cannot go further.
+function M.scale_density(density: number, by: number): number, string
+  local scaled = density * by
+  if scaled < 1 then
+    return nil, "the grid is as fine as the zoom shows: `zi` zooms in"
+  elseif scaled > 16 then
+    return nil, "the grid is as coarse as auto goes: `zo` zooms out"
+  end
+  return scaled
+end
+
+--- A fixed setting `by` times as coarse. A note value (`1/8`, `1/8t`)
+--- keeps its form while its divisor stays whole. Else the setting is
+--- `step` (the step of the grid in beats) times `by`, from 1/32 of a
+--- beat to 16 beats.
+function M.scale_setting(setting: number | string, step: number, by: number): number | string
+  local d, triplet = tostring(setting):match("^1/(%d+)(t?)$")
+  local den = d and tonumber(d) / by
+  if den and den >= 1 and den % 1 == 0 then
+    return "1/" .. math.floor(den) .. triplet
+  end
+  return math.min(math.max(step * by, 1 / 32), 16)
+end
+
 --- A number of beats as a note value: 1 is `1/4`, 0.25 is `1/16`, 1/3 is
 --- `1/8t`, and one that is no note value is `0.3 beats`.
 function M.note_text(beats: number): string
