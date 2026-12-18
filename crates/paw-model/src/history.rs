@@ -367,6 +367,12 @@ impl<T: Clone> History<T> {
         self.pending_keys = Some(text);
     }
 
+    /// The open step has a name or keys: a command or a key of the user
+    /// made it, not a change that no one asked for at that moment.
+    pub fn step_named(&self) -> bool {
+        self.pending_label.is_some() || self.pending_keys.is_some()
+    }
+
     /// Forget the labels gathered for a step that changed nothing.
     pub fn clear_labels(&mut self) {
         self.pending_label = None;

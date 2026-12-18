@@ -240,6 +240,31 @@ test("in touch mode + on a send row of the mixer writes the send lane, and u tak
   eq(#api.lane_list(keys.id), 0, "one undo takes the lane back")
 end)
 
+test("in touch mode a pass of + and - over a volume lane, let go between the keys, is one undo step", function()
+  local keys = keys_to_bus()
+  api.engine_restart({})
+  keys.automation = "touch"
+  api.lane_add(keys.id, { target = "volume", points = { { 0, -6 }, { 64, -6 } } })
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  paw.ui.instance("mixer").row = "volume"
+  api.undo_checkpoint()
+  paw.transport.play()
+  T.until_beat(1)
+  for _, key in ipairs({ "+", "+", "+", "-", "-", "-", "-", "-" }) do
+    T.keys(key)
+    T.advance(300)
+    api.part_set(keys.id, { meta = { touched = key } })
+    T.advance(400)
+  end
+  T.stop()
+  paw.flush()
+  local lane = api.lane_list(keys.id)[1].id
+  eq(api.lane_value_at(lane, 3) > -6, true, "the pass wrote into the volume lane: " .. api.lane_value_at(lane, 3))
+  T.keys("u")
+  eq(api.lane_value_at(lane, 3), -6, "one u takes back all of the pass")
+end)
+
 test("the arrange view draws a volume curve only on the part the cursor is on", function()
   fresh()
   local pad = paw.add_part({ name = "Pad" })
