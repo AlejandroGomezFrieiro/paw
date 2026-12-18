@@ -511,8 +511,8 @@ test("a preset that is a list of exports gives one plan, one confirm and one que
   project_presets({ delivery = { "mix format=flac", "stems channels=stereo" } })
   eq(shown(plan("delivery tail=0"), s), {
     "renders/song.flac | the mix | song | nil-nil | master | stereo",
-    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | auto",
-    "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
+    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | stereo",
+    "renders/stems/Bass.wav | Bass | song | nil-nil | master | stereo",
   }, "one plan of the files of each export")
   local before = paw.export.last()
   keys(":export delivery tail=0<CR>")
