@@ -243,7 +243,7 @@ fn show_progress(shared: &Shared, progress: &bars::Progress) {
     }
     let Ok(mut desk) = shared.desk.try_borrow_mut() else { return };
     shared.screen.progress_shown.set(Some(now));
-    let shown = desk.show_progress(progress, &shared.screen.highlights.borrow());
+    let shown = desk.show_progress(progress, &shared.screen.highlights.borrow(), |line| shared.log(tracing::Level::WARN, line));
     let mut frames = shared.screen.frames.get();
     frames[1] += shown;
     shared.screen.frames.set(frames);

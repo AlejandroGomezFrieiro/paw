@@ -922,7 +922,6 @@ test("frames: a command of the control socket asks for the whole frame", functio
   eq({ ran, api.ui_whole_asked() }, { 1, true }, "the command ran, and a whole frame waits")
 end)
 
---- The row of the screen shown last that holds `text`, or nil.
 local function shown_row(text)
   for _, line in ipairs(api.ui_screen_snapshot().text) do
     if line:find(text, 1, true) then return line end

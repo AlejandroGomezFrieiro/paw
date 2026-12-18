@@ -109,39 +109,68 @@ local function busy(ms)
   end
 end
 
+--- Whether the frame that the terminal was shown last holds `text`.
+local function shows(text)
+  for _, line in ipairs(api.ui_screen_snapshot().text) do
+    if line:find(text, 1, true) then return true end
+  end
+  return false
+end
+
+--- Write a file with a format whose writer is `export`, from a timer, as
+--- `:w` does with `paw.opt.lua_limit` 100 and `paw.opt.format_limit` 5000.
+--- A whole frame is drawn first: the live paw draws none until it has
+--- input, and the writer reads the frame shown last.
+local function write_with(export)
+  start()
+  local limit, file_limit = paw.opt.lua_limit, paw.opt.format_limit
+  paw.opt.lua_limit, paw.opt.format_limit = 100, 5000
+  T.after(function()
+    paw.opt.lua_limit, paw.opt.format_limit = limit, file_limit
+    paw.formats.unregister("zz_slow")
+  end)
+  local path = T.scratch .. "/song.zzslow"
+  paw.formats.register({ name = "zz_slow", extensions = { "zzslow" }, export = export })
+  T.input({})
+  paw.defer(function() paw.commands.exec("export! " .. path) end)
+  T.settle()
+  return path
+end
+
 test(
   "a file that the user writes in a format gets more time than a callback, with a line on the status row past the limit",
   function()
-    start()
-    local limit, file_limit = paw.opt.lua_limit, paw.opt.format_limit
-    paw.opt.lua_limit, paw.opt.format_limit = 100, 5000
-    T.after(function()
-      paw.opt.lua_limit, paw.opt.format_limit = limit, file_limit
-      paw.formats.unregister("zz_slow")
+    local path = write_with(function(to)
+      repeat
+        busy(10)
+      until shows("writing song.zzslow…")
+      T.write_file(to, "song")
+      return "wrote " .. to
     end)
-    local path = T.scratch .. "/song.zzslow"
-    local shown
-    paw.formats.register({
-      name = "zz_slow",
-      extensions = { "zzslow" },
-      export = function(to)
-        repeat
-          busy(10)
-          for _, line in ipairs(api.ui_screen_snapshot().text) do
-            shown = shown or line:match("writing song%.zzslow…")
-          end
-        until shown
-        T.write_file(to, "song")
-        return "wrote " .. to
-      end,
-    })
-    T.input({})
-    paw.defer(function() paw.commands.exec("export! " .. path) end)
-    T.settle()
     eq(paw.ui.message.text, "wrote " .. path, "the writer ran past lua_limit, and the status row said that it writes")
   end,
   { live = "it spins in Lua to pass a limit of time" }
 )
+
+test("a loop under a shorter limit inside a writer of a file is stopped by that limit", function()
+  local stopped, shown
+  write_with(function(to)
+    local ok, err = pcall(paw.limit.within, 20, "a clip kind", function()
+      while true do
+        busy(10)
+      end
+    end)
+    stopped, shown = not ok and tostring(err), shows("writing song.zzslow")
+    T.write_file(to, "song")
+    return "wrote " .. to
+  end)
+  eq(
+    stopped and stopped:find("a clip kind ran for more than 0.02 s", 1, true) ~= nil,
+    true,
+    "the inner limit stopped it: " .. tostring(stopped)
+  )
+  eq(shown, false, "before the deadline of the write, which has the line")
+end, { live = "it spins in Lua to pass a limit of time" })
 
 test("a writer of a file that loops is stopped after paw.opt.format_limit", function()
   start()

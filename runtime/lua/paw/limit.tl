@@ -250,7 +250,9 @@ end
 
 --- The call of `long` that runs: what it calls once when the running call
 --- passes the deadline that it had before, and the milliseconds that the
---- deadline then moves by.
+--- deadline then moves by. It belongs to that deadline only: a call that
+--- sets a deadline of its own (`limited`, `within`) takes it off until it
+--- ends.
 local on_long: function()
 local long_ms = 0.0
 
@@ -283,15 +285,15 @@ if async then api.limit_hook(hook) end
 --- limit and the cap of the Lua heap. With `paw.opt.lua_limit = 0`, the
 --- deadline is at no time, and the cap still holds.
 local function limited<A>(name: string, call: Call<A>, fn: Body<A>, ...: A): Results
-  local names, was = what, budget
+  local names, was, outer_long = what, budget, on_long
   local ms = opt.lua_limit as number or 0
   set(ms > 0 and api.cpu_ms() + ms or math.huge, name or "a callback")
-  what, budget = { name }, nil
+  what, budget, on_long = { name }, nil, nil
   if not async then debug.sethook(hook, "", CHECK_EVERY) end
   local result = { call(fn, ...) }
   if not async then (debug.sethook as function())() end
   set(nil)
-  what, budget = names, was
+  what, budget, on_long = names, was, outer_long
   local stall = api.limit_stalled()
   if stall then messages.notify(stall, "warn") end
   return result
@@ -367,14 +369,15 @@ function M.within<A, R>(ms: number, name: string, fn: function(A...): (R...), ..
   local outer, was, depth = current(), budget, #what
   local mine = api.cpu_ms() + ms
   if outer and outer <= mine then return M.named(name, fn, ...) end
-  budget = ms
+  local outer_long = on_long
+  budget, on_long = ms, nil
   what[depth + 1] = name
   set(mine)
   if not outer and not async then debug.sethook(hook, "", CHECK_EVERY) end
   local result = { (pcall as Call<A>)(fn as Body<A>, ...) }
   if not outer and not async then (debug.sethook as function())() end
   for i = #what, depth + 1, -1 do what[i] = nil end
-  budget = was
+  budget, on_long = was, outer_long
   set(outer)
   if not result[1] then error(result[2], 0) end
   return (lua51.unpack as function(Results, integer, integer): R...)(result, 2, maxn(result))

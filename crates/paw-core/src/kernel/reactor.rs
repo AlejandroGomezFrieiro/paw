@@ -126,14 +126,16 @@ impl Desk {
     /// (`paw.api.progress`): no frame of the loop is drawn until it
     /// returns. Gives how many frames it drew, one for each frame kept.
     /// The frames that the terminals keep now show the line: the next
-    /// frame must be whole. A terminal that fails here is left to the
-    /// next frame of the loop, which detaches it.
-    pub(crate) fn show_progress(&mut self, progress: &Progress, highlights: &Highlights) -> u64 {
+    /// frame must be whole. A terminal that fails here goes to `warn`, and
+    /// the next frame of the loop detaches it.
+    pub(crate) fn show_progress(&mut self, progress: &Progress, highlights: &Highlights, warn: impl Fn(String)) -> u64 {
         for (client, kept) in &mut self.kept {
             let area = progress_row(&kept.grid);
             paint_progress(&mut kept.grid, highlights, area, progress);
-            if let Some((_, frontend)) = self.frontends.iter_mut().find(|(id, _)| id == client) {
-                let _ = frontend.present(&kept.grid, kept.cursor);
+            if let Some((_, frontend)) = self.frontends.iter_mut().find(|(id, _)| id == client)
+                && let Err(err) = frontend.present(&kept.grid, kept.cursor)
+            {
+                warn(format!("frontend: {err:#}"));
             }
             kept.grid.clear_written();
         }
