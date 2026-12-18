@@ -438,3 +438,31 @@ test("the device panel's cursor starts on the first device of another part and o
   _, row = panel:selected()
   eq(panel.row .. " " .. tostring(row.param), "1 nil", "the same part id in the project opened: the first row")
 end)
+
+--- A part with a synth, a delay and a gain, shown in the inspector,
+--- which has the keys.
+local function three_devices()
+  T.start()
+  T.after(done)
+  local keys = paw.add_part({ name = "Keys" })
+  local devices = { keys:add_device("synth"), keys:add_device("delay"), keys:add_device("gain") }
+  shown(keys)
+  paw.ui.focus("inspector")
+  return keys, devices
+end
+
+test("in the inspector x removes the device whose heading the cursor is on", function()
+  local keys, devices = three_devices()
+  T.keys("wx")
+  eq(
+    table.concat(keys:get().devices, " "),
+    devices[1].id .. " " .. devices[3].id,
+    "x removes the delay, whose heading w went to"
+  )
+end)
+
+test(":t1 from the inspector gives the keys to the arrange view", function()
+  three_devices()
+  T.keys(":t1<CR>")
+  eq(paw.ui.focused, "arrange", ":t1 gives the keys to the arrange view, whose cursor it moved")
+end)

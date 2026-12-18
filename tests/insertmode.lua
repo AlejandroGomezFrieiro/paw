@@ -96,6 +96,9 @@ T.test("insert mode: a count makes as many, and a clip in the way is refused", f
   keys("im<Esc>")
   eq(#part:clips(), 4, "no clip where one is: insert mode moves nothing")
   eq(paw.ui.messages()[#paw.ui.messages()].text:find("a clip is there already", 1, true) ~= nil, true, "it says why")
+  paw.cursor.set_beat(0)
+  keys("i6<Right><Esc>")
+  eq(paw.cursor.beat, 6, "a count before an arrow moves as many grid steps")
 end)
 
 T.test("insert mode: r makes a region and ' a mark at the cursor", function()

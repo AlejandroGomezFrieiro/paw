@@ -25,7 +25,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | --- | --- |
 | `x` | Deletes the clip. |
 | `D` `C` `Y` | Deletes, changes, copies to the end of the part. |
-| `o` `O` | Adds a part below or above. On a part of a group, the new part goes into the group and plays into it. Below the row of an open group, it goes first into that group. |
+| `o` `O` | Adds a part below or above. A new part is in a group when it sits among the members of the group, and then it plays into the group. Below the row of an open group, it goes first into that group. Below the last member of a group, it goes after the group, outside it. A part template (`:template.insert`, `<localleader>Ti`) follows the same rule. |
 | `grn` | Renames the part. |
 | `Alt-j` `Alt-k` | Moves the part down or up. A count gives the places: `3 Alt-j`. |
 | `:part.new` | Adds a part of a kind chosen from a list (a vocal part, a drum part: kinds that extensions define). |

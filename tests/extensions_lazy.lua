@@ -234,3 +234,29 @@ test("a command of a bundled extension that is not loaded says how to load it, a
   paw.commands.exec("ext.load nonesuch")
   eq(T.last_message():find("no bundled extension", 1, true) ~= nil, true, T.last_message())
 end)
+
+test(
+  "an extension of paw that waits for its keys names in its manifest each key that it maps outside a view",
+  function()
+    T.start()
+    local missing = {}
+    for _, name in ipairs({ "drums", "mixdiag", "notation", "plugstate", "tutor" }) do
+      local manifest = dofile("extensions/" .. name .. "/manifest.lua")
+      local named = {}
+      for _, key in ipairs(manifest.keys or {}) do
+        named[type(key) == "table" and key[1] or key] = true
+      end
+      if next(named) then
+        local was = paw.ext.loaded[name]
+        paw.ext.load("extensions/" .. name)
+        paw.keymap.each(function(map, _, scope)
+          if map.ext == name and (scope == nil or scope == "global") and not named[map.lhs] then
+            missing[#missing + 1] = name .. " " .. map.lhs
+          end
+        end)
+        if not was then paw.ext.unload(name) end
+      end
+    end
+    eq(table.concat(missing, ", "), "", "keys that load nothing while the extension waits")
+  end
+)

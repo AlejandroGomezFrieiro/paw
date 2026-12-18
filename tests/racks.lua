@@ -400,13 +400,13 @@ test("racks: :chain.copy and :chain.link put the rack at the cursor on another p
   keys("u")
   eq(shape(b), "eq", "one u takes it back")
 
-  keys(":chain.link Gtr R<CR>")
+  keys(':chain.link "Gtr R"<CR>')
   eq(shape(a) .. " / " .. shape(b), "eq rack Amp≡(gain) / eq rack Amp≡(gain)", "both racks follow one definition")
   eq(paw.templates.definition("rack", "Amp").layer, "project", "the project keeps the definition")
   keys("u")
   eq(shape(a) .. " / " .. shape(b), "eq rack Amp(gain) / eq", "one u takes the link back")
   keys(":chain.copy Nobody<CR>")
-  eq(T.message(), "no part named Nobody", "an unknown part")
+  eq(T.message(), "no part named “Nobody”", "an unknown part")
 end)
 
 test("racks: a part template keeps the shape of its chain and the values in it", function()

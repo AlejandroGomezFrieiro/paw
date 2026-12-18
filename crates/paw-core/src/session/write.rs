@@ -255,8 +255,9 @@ impl Session {
     }
 
     /// Open the undo step of what this turn writes, before its first write.
-    /// An edit of this turn that is not a move of a control is the user's
-    /// own step, so it is closed first. The writes then join the step of the
+    /// An edit of this turn that a command or a key made, and that is not a
+    /// move of a control, is the user's own step, so it is closed first.
+    /// Another edit joins the pass. The writes then join the step of the
     /// pass: the turn after the first write finds the state that the write
     /// made. An undo step between two writes starts a new pass. While an undo
     /// group or a trial is open, the writes go in its step.
@@ -271,13 +272,29 @@ impl Session {
             self.writing.pass = Some(self.doc.undo.history.current());
         }
         let sweep = &self.doc.undo.sweep;
-        if sweep.edits > sweep.moves {
+        if sweep.edits > sweep.moves && self.doc.undo.history.step_named() {
             self.doc.checkpoint(self.clock.now, crate::clock::unix_seconds());
         }
         if let Some(state) = self.writing.pass
             && !self.doc.undo_join(state)
         {
             self.writing.pass = None;
+        }
+    }
+
+    /// While a pass writes, an edit that no command or key of the user
+    /// made (an extension that keeps its data, a render that ends) joins
+    /// the step of the pass, so that the pass stays one undo step.
+    pub(super) fn join_write_pass(&mut self) {
+        if !self.play.playing
+            || self.doc.undo.history.step_named()
+            || self.doc.undo.join.is_some()
+            || self.doc.undo.group.is_some()
+        {
+            return;
+        }
+        if let Some(state) = self.writing.pass {
+            self.doc.undo_join(state);
         }
     }
 
@@ -441,13 +458,14 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_in_the_turn_of_a_write_is_an_undo_step_of_its_own() {
+    fn a_command_in_the_turn_of_a_write_is_an_undo_step_of_its_own() {
         let (mut session, part) = touching();
         session.checkpoint();
         set(&mut session, part, json!({ "volume": -6.0 }));
         session.write_automation();
         session.checkpoint();
         set(&mut session, part, json!({ "volume": -3.0 }));
+        session.doc.undo_label(Some("part.name Lead".into()));
         set(&mut session, part, json!({ "name": "Lead" }));
         session.write_automation();
         session.checkpoint();
@@ -460,5 +478,23 @@ mod tests {
         assert!(session.undo(), "the edit is a step");
         assert_ne!(name(&session), "Lead", "the edit is undone on its own");
         assert!(lanes(&session), "and the first writes of the pass stay");
+    }
+
+    #[test]
+    fn an_edit_that_no_command_made_joins_the_step_of_the_pass() {
+        let (mut session, part) = touching();
+        session.checkpoint();
+        set(&mut session, part, json!({ "volume": -6.0 }));
+        session.write_automation();
+        session.checkpoint();
+        set(&mut session, part, json!({ "name": "Lead" }));
+        session.checkpoint();
+        set(&mut session, part, json!({ "volume": -3.0 }));
+        session.write_automation();
+        session.checkpoint();
+        let name = |session: &Session| session.doc.project.part(part).unwrap().name.clone();
+
+        assert!(session.undo(), "the writes are a step");
+        assert_ne!(name(&session), "Lead", "the edit went into the step of the writes, not a step between them");
     }
 }

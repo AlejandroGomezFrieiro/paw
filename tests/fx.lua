@@ -464,6 +464,9 @@ test("params: one chosen by name is shown first on the card, and kept with the d
   local row = paw.ui.views:get("inspector"):rows()[paw.ui.views:get("inspector").row]
   eq(row.param.key, "resonance", "Enter chooses it in the panel")
   eq(paw.frontend.state(-1).devices[1].params[1].key, "resonance", "and the card shows it first")
+  local step = paw.api.undo_current()
+  T.keys("freso<CR>")
+  eq(paw.api.undo_current(), step, "a choice of the parameter shown first makes no undo step")
   local path = paw.project.save(T.scratch .. "/shown")
   fresh()
   paw.project.load(path)

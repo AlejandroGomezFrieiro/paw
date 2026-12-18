@@ -305,7 +305,9 @@ function M.pick_param(device?: Device)
         return string.format("%s %-34s %s", shown[p.key] and "●" or " ", p.name, params.format(p, d.params[p.key]))
       end,
       on_choose = function(p: types.ParamInfo)
-        if not M.host_params[p.key] then
+        if not M.host_params[p.key] and shown_of(d)[1] ~= p.key then
+          api.undo_label(nil)
+          api.undo_label("show " .. p.name .. " first on the card of " .. d.name)
           M.show_param(d.id, p.key)
         end
         M.focus_param(d.id, p.key)

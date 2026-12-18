@@ -55,7 +55,9 @@ the time, as it does for each command that takes a range (see
 The ending of the target sets the format. `.mid` and `.midi2` write MIDI
 files (see MIDI files). An ending of another program's file, such as
 `.rpp`, writes the whole project in that format, with no range (see
-`:help formats` for the list).
+`:help formats` for the list). paw refuses to replace a file of another
+program that is there, outside `renders/`, unless you type `:export!`, as
+for a MIDI file.
 
 ### The words
 

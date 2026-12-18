@@ -155,6 +155,32 @@ test("templates: \\Ts saves the part, \\Ti makes a copy below the cursor part fr
   eq(T.message(), "undid :template.insert Soft keys", "and names it")
 end)
 
+test("a new part is in a group exactly when it sits among the members: o and a part template", function()
+  T.start()
+  user_folder()
+  paw.ui.focus("arrange")
+  local kick = paw.add_part({ name = "Kick" })
+  paw.cursor.set_part(kick)
+  T.keys(":template.save Hat<CR>")
+  for _, row in ipairs({
+    { "Piano", "o", "Kick Keys >Piano >Part 5 >Pad" },
+    { "Pad", "o", "Kick Keys >Piano >Pad Part 5" },
+    { "Piano", ":template.insert Hat<CR>", "Kick Keys >Piano >Kick >Pad" },
+    { "Pad", ":template.insert Hat<CR>", "Kick Keys >Piano >Pad Kick" },
+  }) do
+    fresh()
+    paw.ui.focus("arrange")
+    paw.add_part({ name = "Kick" })
+    local members = { Piano = paw.add_part({ name = "Piano" }), Pad = paw.add_part({ name = "Pad" }) }
+    paw.groups.make({ members.Piano, members.Pad }, "Keys")
+    paw.cursor.set_part(members[row[1]])
+    paw.api.undo_checkpoint()
+    T.keys(row[2])
+    T.keys("<Esc>")
+    eq(order(), row[3], row[2] .. " on " .. row[1])
+  end
+end)
+
 test("templates: a group comes back with every part in it", function()
   fresh()
   user_folder()

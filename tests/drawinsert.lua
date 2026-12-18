@@ -57,6 +57,8 @@ local NEW_LENGTH = {
   { keys = "il<Esc>", want = "60@0+0.5" },
   { keys = "4i<Esc>", want = "60@0+1" },
   { keys = "i4l<Esc>", want = "60@0+1.25" },
+  { keys = "i12l<Esc>", want = "60@0+3.25" },
+  { keys = "i32l<Esc>", want = "60@0+8.25" },
   { keys = "a<Esc>", want = "60@0.25+0.25" },
   { keys = "3a<Esc>", want = "60@0.25+0.75" },
   { length = 0.5, keys = "i<Esc>", want = "60@0+0.5" },
@@ -371,6 +373,15 @@ test("pencil: chord symbols, absolute and in the key, read into pitches", functi
   end
   eq(paw.chords.parse("V7").name, "G7", "a chord in the key has its name")
   eq(paw.chords.parse("Dm7").roman, "ii7", "and its numeral")
+  local offered = {}
+  for i, v in ipairs(paw.chords.offer(paw.harmony.parse_key("A minor"), 57)) do
+    if i <= 7 then offered[i] = v.roman end
+  end
+  eq(
+    table.concat(offered, " "),
+    "i iio bIII iv v bVI bVII",
+    "the picker names the chords of a minor key as paw.harmony does"
+  )
 end)
 
 test(

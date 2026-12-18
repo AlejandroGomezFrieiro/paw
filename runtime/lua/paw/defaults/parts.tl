@@ -12,6 +12,7 @@ local type Result = paw.command.Result
 local api = paw.api
 local messages = require("paw.messages")
 local songmaster = require("paw.songmaster")
+local part_names = require("paw.part_names")
 local util = paw.util
 local command = paw.command
 local cursor = paw.cursor
@@ -33,6 +34,15 @@ end
 --- The words of an argument, or nil when it is not there.
 local function word(value: contracts.CommandArg): string
   return value ~= nil and tostring(value) or nil
+end
+
+--- The positional words of a command as one name: `send.remove Vox Plate`.
+local function name_words(args: {contracts.CommandArg}): string
+  local out: {string} = {}
+  for i, value in ipairs(args) do
+    out[i] = tostring(value)
+  end
+  return table.concat(out, " ")
 end
 
 --- Put a new part into the group that `o` or `O` next to part `beside`
@@ -242,27 +252,6 @@ command(
 )
 -- Where a part's sound goes: its output and its sends.
 
---- A part by some of its name, or the master for "master".
-local function part_named(name: string): integer
-  if not name or name == "" then
-    return nil
-  end
-  if name:lower() == "master" then
-    return songmaster.id()
-  end
-  local found: integer
-  for _, id in ipairs(api.part_list()) do
-    local known = part_name(id, "name")
-    if known == name then
-      return id
-    end
-    if known:lower():find(name:lower(), 1, true) then
-      found = found or id
-    end
-  end
-  return found
-end
-
 --- Choose among the parts a part can play into or send to.
 local function pick_target(part: integer, title: string, with_master: boolean, on_choose: function(id: integer))
   local items: {FrontendModule.Target} = {}
@@ -306,9 +295,9 @@ command(
     if not name or name == "" then
       return pick_target(part.id, "Output of " .. part.name, true, set)
     end
-    local target = part_named(name)
+    local target, err = part_names.find(name)
     if not target then
-      return paw.notify("no part `" .. name .. "`", "warn")
+      return paw.notify(err, "warn")
     end
     set(target)
   end,
@@ -364,22 +353,44 @@ command(
     if #ids == 0 then
       return paw.notify("no part selected", "warn")
     end
-    local asked = tonumber(ctx.args[2]) or tonumber(ctx.args.level)
+    local words: {string} = {}
+    for i, given in ipairs(ctx.args) do
+      words[i] = tostring(given)
+    end
+    local target, taken, err: integer, integer, string
+    if #words > 0 then
+      target, taken, err = part_names.take(words)
+      if not target then
+        return paw.notify(err, "warn")
+      elseif songmaster.is(target) then
+        return paw.notify("a part sends to the master by its output: `:part.output master`", "warn")
+      end
+    end
+    local level_word = words[(taken or 0) + 1]
+    if level_word and not tonumber(level_word) or words[(taken or 0) + 2] then
+      return paw.notify(
+        string.format(
+          "after the name of the part, `send` takes a level in dB: `send %s -9`", part_name(target, "name")
+        ),
+        "warn"
+      )
+    end
+    local asked = tonumber(level_word) or tonumber(ctx.args.level)
     local level = asked or paw.opt.send_level
     local pre = ctx.args.pre ~= nil and ctx.args.pre ~= false and ctx.args.pre ~= 0 and ctx.args.pre ~= "0" or nil
-    local function add(target: integer)
-      local to = part_name(target, "name")
+    local function add(into: integer)
+      local to = part_name(into, "name")
       local said: {string} = {}
       for _, id in ipairs(ids) do
         local name = part_name(id, "name")
         local index: integer
         for i, send in ipairs(api.part_get(id).sends) do
-          if send.target == target then
+          if send.target == into then
             index = i
           end
         end
-        local into_master = part_flag(target, "master")
-        if id == target or into_master then
+        local into_master = part_flag(into, "master")
+        if id == into or into_master then
           said[#said + 1] = name .. " cannot send to " .. (into_master and "the master" or "itself")
         elseif index then
           -- The send is there: a level or `pre` given sets it; else it is as it was.
@@ -397,7 +408,7 @@ command(
             said[#said + 1] = string.format("%s already sends to %s at %g dB: unchanged", name, to, was)
           end
         else
-          paw.frontend.act.add_send(id, target, level)
+          paw.frontend.act.add_send(id, into, level)
           if pre then
             paw.frontend.act.set_send(id, #api.part_get(id).sends, nil, true)
           end
@@ -409,14 +420,9 @@ command(
       end
       paw.notify(#said == 1 and said[1] or string.format("%d parts: %s", #said, table.concat(said, "; ")))
     end
-    local name = ctx.args[1]
-    if not name then
+    if not target then
       local first = part_name(ids[1], "name")
       return pick_target(ids[1], "Send " .. (#ids == 1 and first or tostring(#ids) .. " parts") .. " to", false, add)
-    end
-    local target = part_named(tostring(name))
-    if not target or songmaster.is(target) then
-      return paw.notify("no part `" .. tostring(name) .. "` to send to", "warn")
     end
     add(target)
   end,
@@ -431,15 +437,29 @@ command(
   function(ctx: Context)
     local part = ctx.part
     local sends = part:get().sends
-    local name = ctx.args[1]
-    for index, send in ipairs(sends) do
-      local to = part_name(send.target, "name")
-      if not name or to:lower():find(tostring(name):lower(), 1, true) then
-        paw.frontend.act.remove_send(part.id, index)
-        return paw.notify(part.name .. " no longer sends to " .. to)
+    if #sends == 0 then
+      return paw.notify("the part has no sends", "warn")
+    end
+    local index = 1
+    if ctx.args[1] then
+      local targets: {integer} = {}
+      for i, send in ipairs(sends) do
+        targets[i] = send.target
+      end
+      local target, why = part_names.among(name_words(ctx.args), targets, "send")
+      if not target then
+        return paw.notify(why, "warn")
+      end
+      for i, t in ipairs(targets) do
+        if t == target then
+          index = i
+          break
+        end
       end
     end
-    paw.notify(#sends == 0 and "the part has no sends" or "no send to `" .. tostring(name) .. "`", "warn")
+    local to = part_name(sends[index].target, "name")
+    paw.frontend.act.remove_send(part.id, index)
+    paw.notify(part.name .. " no longer sends to " .. to)
   end,
   {
     needs = {part = true},
@@ -610,12 +630,15 @@ command(
     end
     local name = word(ctx.args[1])
     if name then
-      for _, group in ipairs(groups) do
-        if group.name:lower():find(name:lower(), 1, true) then
-          return into(group.id)
-        end
+      local ids: {integer} = {}
+      for i, group in ipairs(groups) do
+        ids[i] = group.id
       end
-      return paw.notify("no group `" .. name .. "`", "warn")
+      local group, why = part_names.among(name_words(ctx.args), ids, "group")
+      if not group then
+        return paw.notify(why, "warn")
+      end
+      return into(group)
     end
     if #groups == 0 then
       return paw.notify("no groups yet: `:part.group` makes one", "warn")
@@ -784,15 +807,6 @@ command(
 
 -- VCAs: faders over parts that do not route them (see paw.vca).
 
---- The VCA named, by part of its name, or nil.
-local function vca_named(name: string): integer
-  for _, id in ipairs(paw.vca.list()) do
-    if part_name(id, "name"):lower():find(tostring(name):lower(), 1, true) then
-      return id
-    end
-  end
-end
-
 local function vca_names(): {string}
   local out: {string} = {}
   for _, id in ipairs(paw.vca.list()) do
@@ -812,11 +826,11 @@ local function with_vca(given: contracts.CommandArg, title: string, from: {integ
     vcas[#vcas + 1] = {id = id, name = part_name(id, "name")}
   end
   if name then
-    local id = vca_named(name)
+    local id, why = part_names.among(name, from, "VCA")
     if id then
       return act(id)
     end
-    return paw.notify("no VCA `" .. name .. "`", "warn")
+    return paw.notify(why, "warn")
   end
   if #vcas == 0 then
     return paw.notify("no VCAs here: `:vca.make` makes one", "warn")
@@ -1171,7 +1185,7 @@ command(
   "part.midi",
   function(ctx: Context)
     local part = ctx.part
-    local port = ctx.args[1] and table.concat(ctx.args as {string}, " ")
+    local port = ctx.args[1] and name_words(ctx.args)
     if port == nil and ctx.args.ch == nil then
       return input_picker(part)
     end

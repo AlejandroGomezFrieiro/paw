@@ -34,6 +34,15 @@ local function names()
   return table.concat(out, " ")
 end
 
+--- The first word of each line of the buffer.
+local function names_in_buffer()
+  local out = {}
+  for i, l in ipairs(T.buffer_lines()) do
+    out[i] = l:match("^%S+")
+  end
+  return table.concat(out, " ")
+end
+
 local function band()
   local drums = paw.add_part({ name = "Drums", volume = -3 })
   drums:add_device("synth")
@@ -316,7 +325,7 @@ test("visual block and :s edit several lines at once", function()
   start()
   band()
   keys(":e paw://parts<CR>")
-  keys(":%s/vol %-?%d+%.%d/vol -9.0/<CR>")
+  keys(":%s/vol -\\?\\d\\+\\.\\d/vol -9.0/<CR>")
   eq(
     line(1):find("vol -9.0", 1, true) ~= nil and line(3):find("vol -9.0", 1, true) ~= nil,
     true,
@@ -342,6 +351,59 @@ test("visual block and :s edit several lines at once", function()
     true,
     "the plan mutes all: " .. plan
   )
+end)
+
+--- The parts Drums, Bass, Pad and Pad Lift, listed in paw://parts.
+local function four_lines()
+  start()
+  band()
+  paw.add_part({ name = "Pad Lift" })
+  keys(":e paw://parts<CR>")
+end
+
+local said = T.said
+
+--- Rows of :s and :g on the lines Drums, Bass, Pad and Pad Lift: the keys,
+--- then the first words of the lines after them, or a text of a message.
+local PATTERN_ROWS = {
+  { ":%s/vol -/vol +/<CR>", first = "vol %+3", why = "- is itself" },
+  { ":%s/^\\(Pad\\) Lift/\\1-Rise/<CR>", names = "Drums Bass Pad Pad-Rise", why = "a group and its \\1" },
+  { ":%s/\\<Bass\\>/Sub/<CR>", names = "Drums Sub Pad Pad", why = "the edges of a word" },
+  { ":%s/Pad\\|Bass/X/<CR>", says = "no `\\|`", why = "one of two is refused" },
+  { ":%s/\\(Pa\\)\\+/X/<CR>", says = "no repeat of a group", why = "a repeat of a group is refused" },
+  { ":%s/\\n/X/<CR>", says = "no `\\n`", why = "a letter Lua cannot say is refused" },
+  { ":g/Pad Lift/<CR>", says = "1 line with /Pad Lift/", why = "with no command, the lines go to the quickfix list" },
+  { ":g/^Pad/d<CR>", names = "Drums Bass", why = "the command runs on each line that matches" },
+  { ":g/^Pad/d<CR>u", names = "Drums Bass Pad Pad", why = "one u takes the whole :g back" },
+  { ":v/Pad/d<CR>", names = "Pad Pad", why = ":v takes the lines that do not match" },
+  { ":g!/Drums/d<CR>:g/Bass/d<CR>", names = "Drums", why = ":g after :g! takes the lines that match" },
+  { ":g/^/m0<CR>", names = "Pad Pad Bass Drums", why = "from the first line down, so m0 turns the lines around" },
+  { ":g/^[DB]/m$<CR>", names = "Pad Pad Drums Bass", why = "a line that moved below is still found" },
+  { ":g/Choir/d<CR>", says = "no line with /Choir/", why = "no match says so" },
+  {
+    ":g/Drums/nosuch<CR>",
+    says = "nosuch",
+    names = "Drums Bass Pad Pad",
+    why = "a command that fails stops :g and says why",
+  },
+  {
+    ":g/Drums/g/Bass/d<CR>",
+    says = ":g cannot run inside :g",
+    names = "Drums Bass Pad Pad",
+    why = "a :g inside a :g is refused",
+  },
+}
+
+test(":s and :g in a text buffer read Vim's patterns as far as Lua can match them", function()
+  for _, row in ipairs(PATTERN_ROWS) do
+    four_lines()
+    keys(row[1])
+    if row.names then eq(names_in_buffer(), row.names, row[1] .. ": " .. row.why) end
+    if row.first then
+      eq(T.buffer_lines()[1]:match(row.first) ~= nil, true, row[1] .. ": " .. row.why .. "; " .. T.buffer_lines()[1])
+    end
+    if row.says then eq(said(row.says), true, row[1] .. ": " .. row.why .. "; said " .. T.message()) end
+  end
 end)
 
 test(":sort orders the lines and so the parts", function()
