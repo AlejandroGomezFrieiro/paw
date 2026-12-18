@@ -1,9 +1,10 @@
 ---
 id: TASK-925
 title: Update paw's nixpkgs so plugins of the system's glibc load
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T20:58:00Z'
+updated_date: '2026-12-18T21:11:00Z'
 labels:
   - agent:worker
   - nix
@@ -30,3 +31,9 @@ paw's flake.lock nixpkgs has glibc 2.42; the system (nixos-26.11) has 2.44, so L
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The flake check failed on the new clippy: chunks_exact with a constant size (paw-proto monitor.rs:57 and :111), and maybe more lints in other crates.
+<!-- SECTION:NOTES:END -->
