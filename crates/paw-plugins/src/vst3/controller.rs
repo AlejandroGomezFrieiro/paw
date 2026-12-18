@@ -66,8 +66,6 @@ impl Vst3Controller {
     fn set_up_again(&mut self, mode: Processing) -> bool {
         crate::debug_assert_main_thread();
         let shared = &self.shared;
-        // The audio thread waits at most one block for the lock, and then
-        // leaves the blocks alone until it is let go.
         let _held = shared.run.lock().unwrap_or_else(|e| e.into_inner());
         let (block, rate) = (shared.max_block, shared.sample_rate);
         // SAFETY: The call is on the main thread with the plugin's live objects, and `shared.run` is
