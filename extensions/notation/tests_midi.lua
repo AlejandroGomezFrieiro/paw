@@ -5,17 +5,12 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation"), require("notation.model")
-end
-
 local keys = T.keys
 
 --- A part with a clip open as notation.
 local function song(notes, length)
   fresh()
-  local view = load()
+  local view = T.extension("notation", "notation.model")
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")
   local clip = part:add_clip({ start = 0, length = length or 4, name = "tune", notes = notes or {} })
@@ -42,8 +37,7 @@ local function played(clip, with_velocity)
   return table.concat(out, " ")
 end
 
---- The written text of the open clip's staff and voice: "q C4 q D4 hr | R".
-local function written(view, staff, voice) return require("notation.model").text(view:layout(), staff, voice) end
+local written = T.notation_written
 
 --- Every note of a clip by its id, as text: what a note is, all of it.
 local function snapshot(clip)
@@ -344,7 +338,7 @@ test(
 test(
   "midi: a clip kept as a score the old way reads as its notes and marks, and the first edit keeps them as notation data",
   function()
-    local view = load()
+    local view = T.extension("notation", "notation.model")
     local D = require("notation.doc")
     fresh()
     local part = paw.add_part({ name = "Old" })
@@ -471,7 +465,7 @@ test(
 test(
   "midi: a notation edit in a 64 bar clip costs at most half again the paint after a MIDI edit, and writes and lays out only the bars it changed",
   function()
-    load()
+    T.extension("notation", "notation.model")
     local view = song(nil, 64)
     keys("i")
     for _ = 1, 16 do
@@ -498,7 +492,7 @@ test(
 test(
   "midi: the score of a 64 bar clip written measure by measure is the score written whole, edit after edit",
   function()
-    load()
+    T.extension("notation", "notation.model")
     local midi = require("notation.midi")
     local seed = 5
     local function rnd(n)

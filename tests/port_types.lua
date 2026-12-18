@@ -5,12 +5,6 @@ local api = paw.api
 local MASTER = "Master needs audio with channels=6, and Lead gives channels=2, and paw has no converter"
 local FILM = "Master needs audio with channels=6, and Surround gives channels=2, and paw has no converter"
 
---- The last message paw gave.
-local function said()
-  local m = paw.ui.messages()[#paw.ui.messages()]
-  return m and m.text or ""
-end
-
 --- Lead, with an audio clip, and the bus Mono of one channel in the song;
 --- the subproject Film of six channels, with the bus Surround and the
 --- part Stems, which take the six channels of its master.
@@ -82,7 +76,7 @@ test("the wire mode of the graph view joins Lead to the mono bus with the conver
   keys("<localleader>w")
   view:go(paw.graph.head(p.mono.id))
   keys("<CR>")
-  eq(said(), "Lead: output Master to Mono", "the message")
+  eq(T.last_message(), "Lead: output Master to Mono", "the message")
   eq(converter({ node = paw.graph.head(p.lead.id) }, { node = paw.graph.head(p.mono.id) }), "mono", "the converter")
   keys("u")
   eq(api.part_get(p.lead.id).output, nil, "u gives the default output back")
@@ -108,7 +102,7 @@ test(
     local file = T.scratch .. "/surround.chain"
     T.write_file(file, stereo)
     keys(":graph.import Surround " .. file .. "<CR>")
-    eq(said():find(FILM, 1, true) ~= nil, true, ":graph.import: " .. said())
+    eq(T.last_message():find(FILM, 1, true) ~= nil, true, ":graph.import: " .. T.last_message())
     local refused, why = pcall(api.node_set, paw.graph.head(p.film_master), { channels = 2 })
     eq(refused, false, "two channels for the master of Film, which takes six")
     eq(

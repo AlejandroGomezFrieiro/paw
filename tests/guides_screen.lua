@@ -9,16 +9,8 @@ local W, H = 160, 48
 
 local keys = T.keys
 
-local function windows()
-  local out = {}
-  for _, r in ipairs(paw.ui.arrange(W, H)) do
-    if r.win then out[#out + 1] = r.name end
-  end
-  return table.concat(out, " ")
-end
-
 --- Each row: type `row[1]` (keys, or a list of keys and functions run in
---- order), and compare `windows()` with `row[2]`.
+--- order), and compare `T.windows(W, H)` with `row[2]`.
 local function walk(rows)
   for _, row in ipairs(rows) do
     for _, step in ipairs(type(row[1]) == "table" and row[1] or { row[1] }) do
@@ -28,7 +20,7 @@ local function walk(rows)
         keys(step)
       end
     end
-    eq(windows(), row[2], row[3])
+    eq(T.windows(W, H), row[2], row[3])
   end
 end
 
@@ -53,13 +45,13 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   -- Show a view in a window.
   keys(":only<CR>")
   keys(":e mixer<CR>")
-  eq(windows(), "mixer", ":e mixer")
+  eq(T.windows(W, H), "mixer", ":e mixer")
   keys(":e roll://riff<CR>")
-  eq(windows() .. " " .. paw.ui.views:get("pianoroll").clip_id, "pianoroll " .. riff.id, ":e roll://riff")
+  eq(T.windows(W, H) .. " " .. paw.ui.views:get("pianoroll").clip_id, "pianoroll " .. riff.id, ":e roll://riff")
   keys(":e roll://" .. hook.id .. "<CR>")
   eq(paw.ui.views:get("pianoroll").clip_id, hook.id, "a number names a clip")
   keys(":e notation://riff<CR>")
-  eq(windows(), "notation", ":e notation://riff")
+  eq(T.windows(W, H), "notation", ":e notation://riff")
   walk({
     { "<C-^>", "pianoroll", "Ctrl-^ returns to the view before" },
     { { ":e roll://riff<CR>", ":vs roll://hook<CR>" }, "pianoroll pianoroll", ":vs roll://hook" },
@@ -82,7 +74,7 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   keys(":only<CR>")
   keys(":e devices<CR>")
   keys(":vs devices://Bass<CR>")
-  eq(windows(), "devices devices inspector", ":vs devices://Bass")
+  eq(T.windows(W, H), "devices devices inspector", ":vs devices://Bass")
   eq(table.concat(api.ui_snapshot(W, H), "\n"):find("Bass · pinned", 1, true) ~= nil, true, "its title says pinned")
   keys(":device.add delay<CR>")
   eq(#api.part_get(bass.id).devices, 2, "a in the pinned panel adds a device to Bass")
@@ -97,18 +89,18 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   keys(":e roll://riff<CR>")
   -- Tabs.
   keys(":tabnew mixer<CR>")
-  eq(#paw.ui.tabs .. " " .. windows(), "2 mixer", ":tabnew mixer")
+  eq(#paw.ui.tabs .. " " .. T.windows(W, H), "2 mixer", ":tabnew mixer")
   keys("gt")
   eq(paw.ui.tab, 1, "gt")
   keys(":tabmove 0<CR>")
-  eq(windows() .. " " .. paw.ui.tab, "pianoroll 1", "gt, then :tabmove 0 keeps the first tab first")
+  eq(T.windows(W, H) .. " " .. paw.ui.tab, "pianoroll 1", "gt, then :tabmove 0 keeps the first tab first")
   keys("gt")
   keys(":tabmove 0<CR>")
-  eq(windows() .. " " .. paw.ui.tab, "mixer 1", ":tabmove 0 makes the mixer's tab the first")
+  eq(T.windows(W, H) .. " " .. paw.ui.tab, "mixer 1", ":tabmove 0 makes the mixer's tab the first")
   keys(":tabclose<CR>")
   eq(#paw.ui.tabs, 1, ":tabclose")
   keys(":tabnew<CR>")
-  eq(windows(), "empty", "a tab without a view: the start page")
+  eq(T.windows(W, H), "empty", "a tab without a view: the start page")
   eq(
     table.concat(api.ui_snapshot(W, H), "\n"):find("Recent projects", 1, true) ~= nil,
     true,
@@ -134,17 +126,17 @@ test("guide: arrange your screen: windows, tabs and layouts", function()
   keys(":w " .. path .. "<CR>")
   L.restore(initial)
   keys(":e " .. path .. "<CR>")
-  eq(#paw.ui.tabs .. " " .. windows(), "2 notation", "the project opens with its tabs and windows")
+  eq(#paw.ui.tabs .. " " .. T.windows(W, H), "2 notation", "the project opens with its tabs and windows")
   keys(":set noproject_screen<CR>")
   T.after(function() paw.opt.project_screen = true end)
   L.restore(initial)
   keys(":e " .. path .. "<CR>")
-  eq(windows(), "arrange", ":set noproject_screen keeps the screen")
+  eq(T.windows(W, H), "arrange", ":set noproject_screen keeps the screen")
   keys(":layout save guide_write<CR>")
   T.after(function() os.remove(api.env().state_dir .. "/layouts/guide_write.json") end)
   keys(":e mixer<CR>")
   keys(":layout guide_write<CR>")
-  eq(windows(), "arrange", ":layout puts a saved layout back")
+  eq(T.windows(W, H), "arrange", ":layout puts a saved layout back")
 end)
 
 -- Workspaces ------------------------------------------------------------------------
@@ -164,7 +156,7 @@ test("guide: arrange your screen: workspaces", function()
   sized()
   paw.add_part({ name = "Piano" })
   keys("<Space>we")
-  eq(windows(), "arrange pianoroll", "Space we: the edit workspace")
+  eq(T.windows(W, H), "arrange pianoroll", "Space we: the edit workspace")
   eq(status():find(" edit ", 1, true) ~= nil, true, "the status line names it")
   keys("4l")
   local beat = paw.cursor.beat
@@ -172,11 +164,11 @@ test("guide: arrange your screen: workspaces", function()
   keys("gt")
   keys("<C-w>j")
   keys("<Space>wm")
-  eq(#paw.ui.tabs .. " " .. windows(), "1 mixer devices", "Space wm: the mix workspace")
+  eq(#paw.ui.tabs .. " " .. T.windows(W, H), "1 mixer devices", "Space wm: the mix workspace")
   eq(status():find(" mix ", 1, true) ~= nil, true, "the status line names it")
   keys("<Space>we")
   eq(
-    #paw.ui.tabs .. " " .. paw.ui.tab .. " " .. windows() .. " " .. paw.ui.focused,
+    #paw.ui.tabs .. " " .. paw.ui.tab .. " " .. T.windows(W, H) .. " " .. paw.ui.focused,
     "2 1 arrange pianoroll pianoroll",
     "Space we: its two tabs, the first one, and the keys in the piano roll, as left"
   )
@@ -220,5 +212,5 @@ test("guide: arrange your screen: workspaces", function()
   local screen = api.json_decode(T.read_file(path .. "/screen.json"))
   eq(screen.workspace, "guide_desk", "screen.json names the workspace that the project opens in")
   keys(":e " .. path .. "<CR>")
-  eq(paw.workspace.current() .. " " .. windows(), "guide_desk mixer devices", "the project opens in it")
+  eq(paw.workspace.current() .. " " .. T.windows(W, H), "guide_desk mixer devices", "the project opens in it")
 end)

@@ -25,8 +25,6 @@ local function user_rack(dir, name, body)
   T.write_file(dir .. "/rack/" .. name .. ".chain", 'chain 1 "' .. name .. '"\n' .. body)
 end
 
-local function message() return tostring(paw.ui.message and paw.ui.message.text) end
-
 --- The chain of the part `t` in short: the kinds of its devices in
 --- series, and a split as `kind name(branch | branch)`.
 local function shape(t)
@@ -62,14 +60,6 @@ local function shape(t)
   return nodes(chain.root.branches[1].nodes)
 end
 
-local function part_with(name, kinds)
-  local t = paw.add_part({ name = name })
-  for _, kind in ipairs(kinds) do
-    t:add_device(kind)
-  end
-  return t
-end
-
 --- The devices view alone on the screen, on the part `t`.
 local function open(t)
   paw.cursor.set_part(t)
@@ -93,7 +83,7 @@ local function go(id) paw.ui.views:get("devices"):go(id) end
 test("racks: :rack.save keeps the rack at the cursor, and :rack.load adds a copy after the cursor in one u", function()
   T.start()
   local dir = user_folder()
-  local t = part_with("Gtr", { "eq", "gain", "delay", "limiter" })
+  local t = T.part_with("Gtr", { "eq", "gain", "delay", "limiter" })
   local h = paw.chain.of({ part = t.id })
   local ids = api.part_get(t.id).devices
   local rack = paw.chain.wrap(h, { ids[2], ids[3] }, "chain").id
@@ -102,15 +92,15 @@ test("racks: :rack.save keeps the rack at the cursor, and :rack.load adds a copy
   open(t)
   go(rack)
   keys("\\Rs<CR>")
-  eq(message():find("rack template “Glue” saved", 1, true) ~= nil, true, "the message: " .. message())
+  eq(T.message():find("rack template “Glue” saved", 1, true) ~= nil, true, "the message: " .. T.message())
   local text = T.read_file(dir .. "/rack/Glue.chain")
   eq(text, 'chain 1 "Glue"\ngain gain=-4dB\ndelay\n', "the template holds what the rack holds, with no ids")
 
-  local other = part_with("Bass", { "eq", "limiter" })
+  local other = T.part_with("Bass", { "eq", "limiter" })
   open(other)
   keys(":rack.load Glue<CR>")
   eq(shape(other), "eq rack Glue(gain delay) limiter", "the copy goes after the node at the cursor")
-  eq(message(), "rack “Glue” added to “Bass”: 2 devices", "the message")
+  eq(T.message(), "rack “Glue” added to “Bass”: 2 devices", "the message")
   keys("u")
   eq(shape(other), "eq limiter", "one u takes it back")
 
@@ -118,15 +108,15 @@ test("racks: :rack.save keeps the rack at the cursor, and :rack.load adds a copy
   open(t)
   go(rack)
   keys(":rack.save Glue<CR>")
-  eq(message(), "there is a rack template Glue: `:rack.save! Glue` replaces it", "a save does not replace")
+  eq(T.message(), "there is a rack template Glue: `:rack.save! Glue` replaces it", "a save does not replace")
   keys(":rack.save! Glue<CR>")
-  eq(message():find("rack template “Glue” saved", 1, true) ~= nil, true, "the bang replaces it")
+  eq(T.message():find("rack template “Glue” saved", 1, true) ~= nil, true, "the bang replaces it")
 end)
 
 test("racks: a rack keeps its macros: \\Rs saves them, and a load links them to its own devices in one u", function()
   T.start()
   local dir = user_folder()
-  local t = part_with("Gtr", { "eq", "saturation", "gain" })
+  local t = T.part_with("Gtr", { "eq", "saturation", "gain" })
   local h = paw.chain.of({ part = t.id })
   local ids = api.part_get(t.id).devices
   local rack = paw.chain.wrap(h, { ids[2], ids[3] }, "chain").id
@@ -144,10 +134,10 @@ test("racks: a rack keeps its macros: \\Rs saves them, and a load links them to 
     "the template keeps the macro and the id of its target only:\n" .. text
   )
 
-  local other = part_with("Bass", { "eq" })
+  local other = T.part_with("Bass", { "eq" })
   open(other)
   keys(":rack.load Glue<CR>")
-  eq(message(), "rack “Glue” added to “Bass”: 2 devices", "the message")
+  eq(T.message(), "rack “Glue” added to “Bass”: 2 devices", "the message")
   local sat = api.part_get(other.id).devices[2]
   eq(api.device_get(sat).kind, "saturation", "the new saturation")
   local chain = api.chain_text({ part = other.id })
@@ -169,11 +159,11 @@ test("racks: a macro link whose target is not in the rack goes, and the message 
   T.start()
   local dir = user_folder()
   user_rack(dir, "Lost", 'gain #4\nmods\n  macro "Level" -> #4.gain -6dB, #7.gain +3dB\n')
-  local t = part_with("Keys", { "eq" })
+  local t = T.part_with("Keys", { "eq" })
   open(t)
   keys(":rack.load Lost<CR>")
   eq(
-    message(),
+    T.message(),
     "rack “Lost” added to “Keys”: 1 device; Lost: 1 macro link not kept: #7 is not in the rack",
     "the message names the link that went"
   )
@@ -186,7 +176,7 @@ test("racks: \\Rs keeps the key of a device as a comment, not as a field", funct
   T.start()
   local dir = user_folder()
   local kick = paw.add_part({ name = "Kick" })
-  local t = part_with("Bass", { "compressor", "gain" })
+  local t = T.part_with("Bass", { "compressor", "gain" })
   local ids = api.part_get(t.id).devices
   paw.device(ids[1]):set_sidechain(kick)
   local h = paw.chain.of({ part = t.id })
@@ -204,7 +194,7 @@ test(
   function()
     T.start()
     user_folder()
-    local t = part_with("Snare", { "eq", "saturation" })
+    local t = T.part_with("Snare", { "eq", "saturation" })
     open(t)
     keys("aParallel crush")
     eq(paw.pick.state().title, "Add a device", "the picker of a")
@@ -250,7 +240,7 @@ test("racks: in the picker of a, a rack whose name is typed comes before a devic
   T.start()
   local dir = user_folder()
   user_rack(dir, "Comp", "compressor ratio=4\ngain\n")
-  local t = part_with("Snare", { "eq" })
+  local t = T.part_with("Snare", { "eq" })
   open(t)
   keys("aComp<CR>")
   eq(shape(t), "eq rack Comp(compressor gain)", "Enter adds the rack, not the compressor")
@@ -262,7 +252,7 @@ test("racks: the project's rack template wins over the user's and paw's of the s
   T.start()
   local dir = user_folder()
   user_rack(dir, "vocal", "gain gain=-6dB\n")
-  local t = part_with("Vox", { "eq" })
+  local t = T.part_with("Vox", { "eq" })
   open(t)
   keys(":rack.load vocal<CR>")
   eq(shape(t), "eq rack vocal(gain)", "the user's wins over paw's")
@@ -270,7 +260,7 @@ test("racks: the project's rack template wins over the user's and paw's of the s
   t:add_device("delay")
   api.undo_checkpoint()
   keys("G:rack.save layer=project vocal<CR>")
-  eq(message(), "rack template “vocal” saved (in the project)", "saved into the project")
+  eq(T.message(), "rack template “vocal” saved (in the project)", "saved into the project")
   keys("gg:rack.load vocal<CR>")
   eq(shape(t), "eq rack vocal(eq delay) delay", "the project's wins over the user's")
 end)
@@ -283,7 +273,7 @@ test(
     user_rack(dir, "Ducked", "compressor ratio=4 -- key Kick\ngain\ncompressor ratio=2 -- key Vox\n")
     local kick = paw.add_part({ name = "Kick" })
     local vox = paw.add_part({ name = "Lead vox" })
-    local t = part_with("Gtr", { "eq" })
+    local t = T.part_with("Gtr", { "eq" })
     open(t)
     keys(":rack.load Ducked<CR>")
     local screen = T.screen(100, 24)
@@ -303,7 +293,7 @@ test(
     eq(api.device_get(devices[2]).sidechain, kick.id, "the first compressor listens to Kick")
     eq(api.device_get(devices[4]).sidechain, vox.id, "the second to Lead vox")
     eq(
-      message(),
+      T.message(),
       "rack “Ducked” added to “Gtr”: 3 devices; keys Kick ▸ Kick, Vox ▸ Lead vox",
       "the message"
     )
@@ -334,8 +324,8 @@ test(
     T.start()
     local dir = user_folder()
     user_rack(dir, "Glue", "gain gain=-3dB\n")
-    local a = part_with("Drums", { "eq" })
-    local b = part_with("Bass", { "eq" })
+    local a = T.part_with("Drums", { "eq" })
+    local b = T.part_with("Bass", { "eq" })
     for _, t in ipairs({ a, b }) do
       open(t)
       keys(":rack.link Glue<CR>")
@@ -347,7 +337,7 @@ test(
     go(first_rack(b).id)
     user_rack(dir, "Glue", "gain gain=-6dB\n")
     keys("\\Rp")
-    eq(message(), "rack “Glue” updated from user: 2 linked instances follow it", "the message of the update")
+    eq(T.message(), "rack “Glue” updated from user: 2 linked instances follow it", "the message of the update")
     eq(api.device_get(api.part_get(a.id).devices[2]).params.gain, -6, "the other rack follows")
     eq(api.device_get(gain_b).params.gain, -10, "the override stays")
     keys("K")
@@ -359,7 +349,7 @@ test(
     keys("<Esc>")
 
     keys("\\Rr")
-    eq(message(), "rack “Glue”: 1 override gone, it plays its definition", "the message of the reset")
+    eq(T.message(), "rack “Glue”: 1 override gone, it plays its definition", "the message of the reset")
     eq(api.device_get(api.part_get(b.id).devices[2]).params.gain, -6, "the rack plays its definition")
     keys("u")
     eq(api.device_get(api.part_get(b.id).devices[2]).params.gain, -10, "one u gives the override back")
@@ -368,9 +358,9 @@ test(
 
     keys("\\Ru")
     eq(shape(b), "eq rack Glue(gain)", "the rack is a plain copy")
-    eq(message(), "rack “Glue” unlinked: a plain copy now", "the message of the unlink")
+    eq(T.message(), "rack “Glue” unlinked: a plain copy now", "the message of the unlink")
     keys("\\Rr")
-    eq(message(), "“Glue” is a copy: it has no overrides", "a copy has no overrides")
+    eq(T.message(), "“Glue” is a copy: it has no overrides", "a copy has no overrides")
     keys("u")
     eq(shape(b), "eq rack Glue≡(gain)", "one u links it again")
   end
@@ -380,25 +370,25 @@ test("racks: :rack.update gives a copy its template again", function()
   T.start()
   local dir = user_folder()
   user_rack(dir, "Glue", "gain gain=-3dB\n")
-  local t = part_with("Bass", { "eq" })
+  local t = T.part_with("Bass", { "eq" })
   open(t)
   keys(":rack.load Glue<CR>")
   user_rack(dir, "Glue", "gain gain=-6dB\ndelay\n")
   go(first_rack(t).id)
   keys(":rack.update<CR>")
   eq(shape(t), "eq rack Glue(gain delay)", "the copy holds the new template")
-  eq(message(), "rack “Glue” updated from user: 2 devices, 1 before", "the message")
+  eq(T.message(), "rack “Glue” updated from user: 2 devices, 1 before", "the message")
   keys("u")
   eq(shape(t), "eq rack Glue(gain)", "one u takes it back")
   keys("gg:rack.update<CR>")
-  eq(message(), "the cursor is in no rack", "outside a rack")
+  eq(T.message(), "the cursor is in no rack", "outside a rack")
 end)
 
 test("racks: :chain.copy and :chain.link put the rack at the cursor on another part, each one undo step", function()
   T.start()
   user_folder()
-  local a = part_with("Gtr L", { "eq", "gain" })
-  local b = part_with("Gtr R", { "eq" })
+  local a = T.part_with("Gtr L", { "eq", "gain" })
+  local b = T.part_with("Gtr R", { "eq" })
   local h = paw.chain.of({ part = a.id })
   local rack = paw.chain.wrap(h, { api.part_get(a.id).devices[2] }, "chain").id
   paw.chain.set(h, rack, { name = "Amp" })
@@ -406,7 +396,7 @@ test("racks: :chain.copy and :chain.link put the rack at the cursor on another p
   go(rack)
   keys(":chain.copy Gtr R<CR>")
   eq(shape(b), "eq rack Amp(gain)", "a copy on the other part")
-  eq(message(), "rack “Amp” added to “Gtr R”: 1 device", "the message")
+  eq(T.message(), "rack “Amp” added to “Gtr R”: 1 device", "the message")
   keys("u")
   eq(shape(b), "eq", "one u takes it back")
 
@@ -416,13 +406,13 @@ test("racks: :chain.copy and :chain.link put the rack at the cursor on another p
   keys("u")
   eq(shape(a) .. " / " .. shape(b), "eq rack Amp(gain) / eq", "one u takes the link back")
   keys(":chain.copy Nobody<CR>")
-  eq(message(), "no part named Nobody", "an unknown part")
+  eq(T.message(), "no part named Nobody", "an unknown part")
 end)
 
 test("racks: a part template keeps the shape of its chain and the values in it", function()
   T.start()
   user_folder()
-  local t = part_with("Bus", { "eq", "saturation", "compressor", "limiter" })
+  local t = T.part_with("Bus", { "eq", "saturation", "compressor", "limiter" })
   local h = paw.chain.of({ part = t.id })
   local ids = api.part_get(t.id).devices
   local id = paw.chain.wrap(h, { ids[2], ids[3] }, "layer", { branches = 2 }).id
@@ -446,9 +436,9 @@ test("racks: each rack of paw loads in the devices view", function()
     ["Scream vocal"] = "",
     ["Bass split"] = "",
   }) do
-    local t = part_with(name .. " part", { "eq" })
+    local t = T.part_with(name .. " part", { "eq" })
     open(t)
     keys(":rack.load " .. name .. "<CR>" .. after)
-    eq(message():find("rack “" .. name .. "” added", 1, true) ~= nil, true, name .. ": " .. message())
+    eq(T.message():find("rack “" .. name .. "” added", 1, true) ~= nil, true, name .. ": " .. T.message())
   end
 end)

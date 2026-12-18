@@ -4,17 +4,10 @@ local T = ...
 local test, eq, fails, fresh = T.test, T.eq, T.fails, T.fresh
 local api = paw.api
 
-local function have(program)
-  local ok = os.execute("command -v " .. program .. " >/dev/null 2>&1")
-  return ok == true or ok == 0
-end
-
-local function sh_quote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-
 --- Seconds in a file, asked of ffprobe; nil without it.
 local function duration(path)
-  if not have("ffprobe") then return nil end
-  local p = io.popen("ffprobe -v error -show_entries format=duration -of csv=p=0 " .. sh_quote(path))
+  if T.need("ffprobe") then return nil end
+  local p = io.popen("ffprobe -v error -show_entries format=duration -of csv=p=0 " .. T.sh_quote(path))
   local out = p:read("*a")
   p:close()
   return tonumber(out)
@@ -32,7 +25,7 @@ end
 
 local function fresh_dir(name)
   local dir = T.scratch .. "/export-" .. name
-  os.execute("rm -rf " .. sh_quote(dir) .. " && mkdir -p " .. sh_quote(dir))
+  os.execute("rm -rf " .. T.sh_quote(dir) .. " && mkdir -p " .. T.sh_quote(dir))
   return dir
 end
 
@@ -41,7 +34,8 @@ local function wait_idle()
 end
 
 local function missing()
-  if not have("ffmpeg") then return "skipped: ffmpeg not found" end
+  local why = T.need("ffmpeg")
+  if why then return why end
 end
 
 test("a render to MP3, Ogg Vorbis and Opus has the length asked for and leaves nothing else", function()
@@ -64,9 +58,9 @@ test("a render to MP3, Ogg Vorbis and Opus has the length asked for and leaves n
   eq(names(dir), "song.mp3 song.ogg song.opus", "no part file and no temporary WAV is left")
   paw.project.name = "Sunrise"
   paw.render(dir .. "/titled.mp3", { tail = 0 })
-  if have("ffprobe") then
+  if not T.need("ffprobe") then
     local p =
-      io.popen("ffprobe -v error -show_entries format_tags=title -of csv=p=0 " .. sh_quote(dir .. "/titled.mp3"))
+      io.popen("ffprobe -v error -show_entries format_tags=title -of csv=p=0 " .. T.sh_quote(dir .. "/titled.mp3"))
     local title = p:read("*l")
     p:close()
     eq(title, "Sunrise", "the project's name is the title")
@@ -135,12 +129,12 @@ test("cancelling during the encode stops it and leaves nothing", function()
     "#!/bin/sh\n"
       .. 'case "$*" in *-encoders*) echo " A....D libmp3lame"; exit 0;; esac\n'
       .. "echo started > "
-      .. sh_quote(started)
+      .. T.sh_quote(started)
       .. "\nread hold < "
-      .. sh_quote(gate)
+      .. T.sh_quote(gate)
       .. "\n"
   )
-  os.execute("chmod +x " .. sh_quote(fake) .. " && mkfifo " .. sh_quote(gate))
+  os.execute("chmod +x " .. T.sh_quote(fake) .. " && mkfifo " .. T.sh_quote(gate))
   T.after(function()
     local release = io.open(gate, "r+")
     if release then

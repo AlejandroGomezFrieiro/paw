@@ -4,30 +4,11 @@
 -- by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
-local api = paw.api
 local L = paw.layout
 
 local W, H = 160, 48
-local initial = L.capture()
-
-local function reset()
-  paw.keymap.feed("<Esc><Esc>")
-  while paw.ui.float do
-    paw.ui.close()
-  end
-  L.restore(initial)
-  paw.ui.focus("arrange")
-end
 
 local keys = T.keys
-
-local function sized(fn)
-  local size = api.ui_size
-  api.ui_size = function() return W, H end
-  local ok, err = xpcall(fn, debug.traceback)
-  api.ui_size = size
-  if not ok then error(err, 0) end
-end
 
 local function status_text()
   local parts = {}
@@ -77,7 +58,7 @@ local function define_tally(heard)
 end
 
 local function forget_tally()
-  reset()
+  T.restore_layout()
   paw.ui.views:remove("tally")
   L.types:remove("tally")
   for id, buf in pairs(L.buffers) do
@@ -90,11 +71,11 @@ end
 
 test("a buffer type has a cursor per window, keys, motions, text objects and operators of its own", function()
   T.fresh()
-  reset()
+  T.restore_layout()
   local heard = {}
   define_tally(heard)
   T.after(forget_tally)
-  sized(function() keys(":vs tally://a<CR>") end)
+  T.sized(W, H, function() keys(":vs tally://a<CR>") end)
   eq(paw.ui.focused, "tally", "its window has the keys")
   local win = L.current()
   keys("]t")
@@ -117,7 +98,7 @@ test("a buffer type has a cursor per window, keys, motions, text objects and ope
   paw.ui.close()
   eq(status_text():find("tally@8", 1, true) ~= nil, true, "the status line shows its part: " .. status_text())
   -- A second window on another buffer keeps a cursor of its own.
-  sized(function() keys(":sp tally://b<CR>") end)
+  T.sized(W, H, function() keys(":sp tally://b<CR>") end)
   keys("]t")
   eq(L.current().state.col, 4, "a new window has its own cursor")
   eq(win.state.col, 8, "the first window's stays")
@@ -130,7 +111,7 @@ end)
 
 test("a kind of text buffer has keys, K and a status of its own, before the text's", function()
   T.fresh()
-  reset()
+  T.restore_layout()
   local heard = {}
   paw.textbuf.kind("shout", {
     pattern = "^paw://shout$",
@@ -143,7 +124,7 @@ test("a kind of text buffer has keys, K and a status of its own, before the text
     status = function() return "shouting" end,
   })
   T.after(function()
-    reset()
+    T.restore_layout()
     paw.textbuf.kinds:remove("shout")
     paw.keymap.put("n", "textbuf.shout", table.concat(paw.keymap.parse("<localleader>s")), nil)
   end)

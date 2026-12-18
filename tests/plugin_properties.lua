@@ -5,14 +5,8 @@ local T = ...
 local test, eq, fails, fresh = T.test, T.eq, T.fails, T.fresh
 local api = paw.api
 
-local function kind_of(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 test("LV2 properties are listed, set as one undo step, and refused with a reason", function()
-  local kind = kind_of("lv2", "^LSP Impulse Responses Stereo$")
+  local kind = T.plugin_kind("lv2", "^LSP Impulse Responses Stereo$")
   if not kind then return "skipped: test plugins not found" end
   fresh()
   local part = paw.add_part({ name = "ir" })

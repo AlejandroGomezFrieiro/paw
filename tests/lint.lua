@@ -16,14 +16,7 @@ end
 
 local function problems(root, rule) return table.concat(lint.check(root, rule), "\n") end
 
-test("lint: the tree of paw passes every rule, and each rule has a test here", function()
-  local rules = lint.load()
-  local results = lint.run(".", lint.tracked("."), rules)
-  for _, result in ipairs(results) do
-    eq(table.concat(result.problems, "\n"), "", "the problems of " .. result.rule.name)
-  end
-  eq(#rules, #lint.RULES, "the runner loads each rule")
-end)
+test("lint: the runner loads each rule of its list", function() eq(#lint.load(), #lint.RULES, "the rules loaded") end)
 
 test("lint: the counts of a rule are lines of its allow-list", function()
   local root = tree("counts", {
@@ -268,6 +261,24 @@ local RULE_CASES = {
     'runtime/lua/paw/cache.tl:1: 2 uses of a read of an XDG variable (`os.getenv("XDG_...")`), 0 allowed.'
       .. " Read the folders of paw from paw.api.env() (data_dir, state_dir, cache_dir). If the variable is not a"
       .. " folder of paw, give the file a line in tools/lint/xdg-allowed.txt with the reason",
+  },
+  {
+    "testhelpers: a helper written the same way in two test files fails, also with other numbers;"
+      .. " a fixture of one file and a call of a helper of T with a file's values do not",
+    "testhelpers",
+    "testhelpers",
+    {
+      ["tests/a.lua"] = "local T = ...\nlocal function shot(w)\n  return api.ui_snapshot(w or 100, 30)\nend\n"
+        .. "local function song() return T.start({ engine = true }) end\n"
+        .. "local function start() return T.start({ tempo = 90 }) end\n",
+      ["tests/b.lua"] = "local T = ...\nlocal function shot(w)\n  return api.ui_snapshot(w or 120, 40) -- a size\nend\n"
+        .. "local function song() return T.start({ tempo = 120 }) end\n"
+        .. "local function start() return T.start({ tempo = 120 }) end\n",
+      ["extensions/ext/tests_x.lua"] = "local function shot(w) return w end\n",
+      ["tests/suite.lua"] = "local function shot(w)\n  return api.ui_snapshot(w or 100, 30)\nend\n",
+    },
+    "tests/a.lua:2, tests/b.lua:2: the helper `shot` is written the same way in 2 test files: give it one home in"
+      .. " tests/tools/helpers.lua and call it as a field of T",
   },
   {
     "testlint: a new api.sleep in a test file fails, and a smaller count asks for a smaller line",

@@ -542,17 +542,6 @@ test("<Space>ep picks a preset, shows its plan, and exports it", function()
   eq(done.results[1].path, s.dir .. "/renders/stems/Drums.wav", "and y exports them")
 end)
 
---- The samples of a 32-bit float WAV file.
-local function samples(path)
-  local ffi = require("ffi")
-  local data = T.read_file(path)
-  local at = data:find("data", 1, true) + 8
-  local n = math.floor((#data - at + 1) / 4)
-  local buf = ffi.new("float[?]", n)
-  ffi.copy(buf, data:sub(at, at + n * 4 - 1), n * 4)
-  return buf, n
-end
-
 test("normalize= on stems gives each file the gain of the mix, so they still add up to the mix", function()
   local s = song()
   local before = paw.export.last()
@@ -566,9 +555,9 @@ test("normalize= on stems gives each file the gain of the mix, so they still add
   for _, r in ipairs(done.results) do
     T.near(r.gain, mix.gain, 1e-4, r.path:match("[^/]+$") .. " has the gain of the mix")
   end
-  local m, n = samples(mix.path)
-  local x, k = samples(done.results[1].path)
-  local y = samples(done.results[2].path)
+  local m, n = T.float_samples(mix.path)
+  local x, k = T.float_samples(done.results[1].path)
+  local y = T.float_samples(done.results[2].path)
   local worst = 0
   for i = 0, math.min(n, k) - 1 do
     worst = math.max(worst, math.abs(x[i] + y[i] - m[i]))

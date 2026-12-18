@@ -7,12 +7,6 @@ local T = ...
 local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
-local function kind_of(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 local keys = T.keys
 
 --- Wait until the engine rests as a whole, stopped and silent. Its meters
@@ -28,7 +22,7 @@ end
 local function surges()
   local out = {}
   for _, format in ipairs({ "clap", "vst3", "lv2" }) do
-    local kind = kind_of(format, "^Surge XT$")
+    local kind = T.plugin_kind(format, "^Surge XT$")
     if kind then out[#out + 1] = kind end
   end
   return out
@@ -197,8 +191,8 @@ test("a state lane gives each format of a plugin its saved state at the point, i
 end)
 
 test("an LV2 plugin sleeps once its tail went by in silence, and a note or a parameter wakes it", function()
-  local surge = kind_of("lv2", "^Surge XT$")
-  local limiter = kind_of("lv2", "Limiter Stereo$")
+  local surge = T.plugin_kind("lv2", "^Surge XT$")
+  local limiter = T.plugin_kind("lv2", "Limiter Stereo$")
   if not surge or not limiter then return "skipped: test plugins not found" end
   fresh()
   -- A note, sixteen beats of silence (eight seconds: longer than the five

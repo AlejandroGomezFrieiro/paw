@@ -66,22 +66,6 @@ local function input(kind, x, y, extra)
   return taken
 end
 
-local function drag(x0, y0, x1, y1, extra)
-  input("down", x0, y0, extra)
-  for i = 1, 4 do
-    input("move", x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4, extra)
-  end
-  input("up", x1, y1, extra)
-end
-
-local function notes_of(clip)
-  local out = {}
-  for _, n in ipairs(clip:notes()) do
-    out[#out + 1] = string.format("%d@%g+%g", n.pitch, n.start, n.length)
-  end
-  return table.concat(out, " ")
-end
-
 test("the roll's scene: its grid a plane, each note on it a role, and a row of tools as buttons", function()
   local clip = opened({ { pitch = 60, start = 1.5, length = 0.5, velocity = 90 } })
   local patch
@@ -133,11 +117,11 @@ test(
     local x, y = at(64, 1.1)
     input("down", x, y)
     input("up", x, y)
-    eq(notes_of(clip), "64@1+0.25", "a click: one step, on the step the pointer was in")
+    eq(T.notes_text(clip), "64@1+0.25", "a click: one step, on the step the pointer was in")
     x, y = at(67, 2.05)
     local x1 = at(67, 2.9)
-    drag(x, y, x1, y)
-    eq(notes_of(clip), "64@1+0.25 67@2+1", "to the end of the step it was let go in")
+    T.drag_steps(input, x, y, x1, y)
+    eq(T.notes_text(clip), "64@1+0.25 67@2+1", "to the end of the step it was let go in")
   end
 )
 
@@ -146,12 +130,12 @@ test(
   function()
     local clip, at = opened({ { pitch = 60, start = 0, length = 1 } })
     local x, y = at(60, 0.5)
-    drag(x, y, x + 0.3, y + 0.2)
+    T.drag_steps(input, x, y, x + 0.3, y + 0.2)
     eq(T.chosen_notes(clip.id)[1], 1, "chosen")
-    eq(notes_of(clip), "60@0+1", "and left where it was")
+    eq(T.notes_text(clip), "60@0+1", "and left where it was")
     paw.mouse.forget()
-    drag(x, y, x + 8, y - 2)
-    eq(notes_of(clip), "62@1+1", "a beat on and two semitones up")
+    T.drag_steps(input, x, y, x + 8, y - 2)
+    eq(T.notes_text(clip), "62@1+1", "a beat on and two semitones up")
   end
 )
 
@@ -159,8 +143,8 @@ test("in a window the end of a note drags by a fraction of a cell", function()
   local clip, at = opened({ { pitch = 60, start = 1, length = 1 } })
   -- Within the last unit of the note's eight: its end.
   local x, y = at(60, 1.95)
-  drag(x, y, x + 4, y)
-  eq(notes_of(clip), "60@1+1.5", "half a beat longer")
+  T.drag_steps(input, x, y, x + 4, y)
+  eq(T.notes_text(clip), "60@1+1.5", "half a beat longer")
 end)
 
 test("in a window the velocity lane is drawn on and a tool of the row is clicked", function()
@@ -169,7 +153,7 @@ test("in a window the velocity lane is drawn on and a tool of the row is clicked
   eq(g.vel > 0, true, "the velocity lane shows")
   local top = g.head + g.rows
   local x0, x1 = at(60, 0.1), at(62, 1)
-  drag(x0, top + 0.1, x1, top + 0.1)
+  T.drag_steps(input, x0, top + 0.1, x1, top + 0.1)
   eq(clip:notes()[1].velocity > 110 and clip:notes()[2].velocity > 110, true, "both near the top")
   roll.tools_shown = true
   T.after(function() roll.tools_shown = nil end)
@@ -183,7 +167,7 @@ test("in a window the velocity lane is drawn on and a tool of the row is clicked
   local x = api.str_width(text:sub(1, col - 1)) + 2.5
   input("down", x, 0.5)
   input("up", x, 0.5)
-  eq(notes_of(clip), "60@0+1 62@1+1", "the notes quantized")
+  eq(T.notes_text(clip), "60@0+1 62@1+1", "the notes quantized")
 end)
 
 test(
@@ -242,7 +226,7 @@ test("in a window a scroll bar dragged scrolls the pitches", function()
   eq(bar ~= nil and bar.props.total, 128, "a bar down the right, over every pitch")
   local top = roll.top
   local x, y = bar.r[1] + 0.5, bar.r[2] + 2.5
-  drag(x, y, x, y + 4)
+  T.drag_steps(input, x, y, x, y + 4)
   eq(roll.top < top, true, "dragged down, lower pitches: " .. top .. " to " .. roll.top)
 end)
 
@@ -258,7 +242,7 @@ test("in a window the scroll bar dragged over folded rows scrolls by the rows it
   roll.top = map.list[1].pitch
   redraw()
   local x, y = bar.r[1] + 0.5, bar.r[2] + 2.5
-  drag(x, y, x, y + 4)
+  T.drag_steps(input, x, y, x, y + 4)
   local want = math.min(1 + math.floor(4 * #map.list / g.lines + 0.5), #map.list - g.rows + 1)
   eq(roll.top, map.list[want].pitch, "four cells down: the rows that four cells of the bar stand for")
 end)
@@ -293,8 +277,8 @@ test("in a window a drag over a gap row of the folds moves the note by rows, not
   eq(90 - pitch > to - from, true, "the gap row hides more pitches than it takes rows")
   local x, y = row(from, 0.5)
   local _, y1 = row(to, 0.5)
-  drag(x, y, x, y1)
-  eq(notes_of(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
+  T.drag_steps(input, x, y, x, y1)
+  eq(T.notes_text(clip), pitch .. "@0+1 40@2+1", "onto the row under the gap row")
 end)
 
 test("in a window chosen notes on either side of a gap row move by the same rows of the folds", function()
@@ -311,8 +295,8 @@ test("in a window chosen notes on either side of a gap row move by the same rows
   paw.frontend.act.select_all_notes(clip.id)
   local x, y = row(from, 0.5)
   local _, y1 = row(from + rows, 0.5)
-  drag(x, y, x, y1)
-  eq(notes_of(clip), want_high .. "@0+1 " .. want_low .. "@2+1", "each note the same rows down")
+  T.drag_steps(input, x, y, x, y1)
+  eq(T.notes_text(clip), want_high .. "@0+1 " .. want_low .. "@2+1", "each note the same rows down")
 end)
 
 test("in a window the ghosts of chosen notes dragged over gap rows show on the rows where they land", function()
@@ -368,7 +352,7 @@ test("the roll's row of tools works from the terminal too, under the title, afte
   local x = paw.api.str_width(text:sub(1, col - 1)) + 1
   paw.ui.mouse({ kind = "down", x = x, y = rect.y + 1, button = "left", mods = "" })
   paw.ui.mouse({ kind = "up", x = x, y = rect.y + 1, button = "left", mods = "" })
-  eq(notes_of(clip), "60@0+1", "quantized")
+  eq(T.notes_text(clip), "60@0+1", "quantized")
 end)
 
 test("a wide roll's title row holds its tools as buttons, and a window gives it no title of its own", function()

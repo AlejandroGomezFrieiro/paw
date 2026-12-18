@@ -293,12 +293,6 @@ end)
 -- bundle; `tests/tools/suite.sh plugins` puts them in the plugin folders.
 -- The plugins in the dev shell (LSP, Neural Amp Modeler) run without one.
 
-local function kind_of(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 local function level(from)
   local info = T.render({ tail = 0, bits = 16 })
   local data = T.read_file(info.path)
@@ -451,7 +445,7 @@ for _, c in ipairs(live) do
     ),
     function()
       if c.var ~= "-" and (os.getenv(c.var) or "") == "" then return "skipped: " .. c.var .. " names no plugin" end
-      local kind = kind_of(c.format, c.name)
+      local kind = T.plugin_kind(c.format, c.name)
       if not kind then return "skipped: the plugin is not in the plugin folders" end
       local fw = load()
       T.fresh()
@@ -522,7 +516,7 @@ test(
   "plugstate live: a DPF plugin with keys: the tree, the changes after a mark, a preset of them and a state lane point",
   function()
     if (os.getenv("PAW_TEST_DRAGONFLY") or "") == "" then return "skipped: PAW_TEST_DRAGONFLY names no plugin" end
-    local kind = kind_of("clap", "^Dragonfly Hall Reverb$")
+    local kind = T.plugin_kind("clap", "^Dragonfly Hall Reverb$")
     if not kind then return "skipped: the plugin is not in the plugin folders" end
     load()
     local plugstate = require("plugstate")
@@ -558,7 +552,7 @@ test(
 
     -- The preset in a new device, in each format: the paths are the same.
     for _, format in ipairs({ "clap", "vst3", "lv2" }) do
-      local k = kind_of(format, "^Dragonfly Hall Reverb$")
+      local k = T.plugin_kind(format, "^Dragonfly Hall Reverb$")
       if k then
         T.fresh()
         local t2 = T.tone(format, 8, "A2")

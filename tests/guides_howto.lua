@@ -19,14 +19,7 @@ local start = T.start
 --- Type keys as one undo step, and let what they started finish.
 local keys = T.keys
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 40), "\n") end
-local function shows(text, what) eq(screen():find(text, 1, true) ~= nil, true, what or ("the screen shows " .. text)) end
-
-local function part_named(name)
-  for _, t in ipairs(paw.parts()) do
-    if t.name == name then return t end
-  end
-end
+local function shows(text, what) eq(T.screen():find(text, 1, true) ~= nil, true, what or ("the screen shows " .. text)) end
 
 local function names()
   local out = {}
@@ -207,7 +200,7 @@ test("guide: add a part with a virtual instrument", function()
   keys("a")
   shows("Synth", "the instruments are in the list")
   keys("synth<CR>")
-  local t = part_named("Bass")
+  local t = paw.part("Bass")
   local d = t:devices()[1]
   eq(d.kind, "synth", "the synth")
   keys("<Space>dd")
@@ -236,7 +229,7 @@ test("guide: add an audio part for a microphone or a guitar", function()
   keys("o")
   keys("grn")
   keys("<C-u>Guitar<CR>")
-  local t = part_named("Guitar")
+  local t = paw.part("Guitar")
   keys("I")
   keys("test signal 1<CR>")
   eq(t.input, "1", "the first channel of the input")
@@ -266,7 +259,7 @@ test("guide: name, color, reorder and group parts", function()
       "named",
     },
   })
-  walk(function() return tostring(part_named("Bass").color) end, {
+  walk(function() return tostring(paw.part("Bass").color) end, {
     { { "grC", "coral<CR>" }, "#e0605a", "colored coral" },
     { { "grC", "none<CR>" }, "nil", "none gives the color of the theme again" },
   })
@@ -281,21 +274,21 @@ test("guide: name, color, reorder and group parts", function()
   keys("Vj")
   keys("<Space>tg")
   keys("<C-u>Drums<CR>")
-  local drums = part_named("Drums")
+  local drums = paw.part("Drums")
   eq(drums ~= nil, true, "the group")
-  eq(paw.groups.of(part_named("Kick")), drums.id, "Kick is in it")
-  eq(paw.groups.of(part_named("Snare")), drums.id, "and Snare")
+  eq(paw.groups.of(paw.part("Kick")), drums.id, "Kick is in it")
+  eq(paw.groups.of(paw.part("Snare")), drums.id, "and Snare")
   local rows = #paw.groups.rows()
   paw.cursor.set_part(drums)
   keys("za")
   eq(#paw.groups.rows(), rows - 2, "za folds the group")
   keys("za")
   eq(#paw.groups.rows(), rows, "and opens it")
-  paw.cursor.set_part(part_named("Bass"))
+  paw.cursor.set_part(paw.part("Bass"))
   keys(":part.into Drums<CR>")
-  eq(paw.groups.of(part_named("Bass")), drums.id, ":part.into puts a part into the group")
+  eq(paw.groups.of(paw.part("Bass")), drums.id, ":part.into puts a part into the group")
   keys("<Space>tG")
-  eq(paw.groups.of(part_named("Bass")), nil, "Space tG takes it out")
+  eq(paw.groups.of(paw.part("Bass")), nil, "Space tG takes it out")
 end)
 
 test("guide: change the sound of an instrument", function()
@@ -626,7 +619,7 @@ test("guide: loop a part of the song while you work", function()
   keys("gL")
   eq(said(), "loop: off", "gL says that it is off")
   T.expect_screen("loop_off", 80, 20, { rows = { 1, 1 } })
-  eq(screen():find("loop 5–8", 1, true), nil, "the status line shows no loop while it is off")
+  eq(T.screen():find("loop 5–8", 1, true), nil, "the status line shows no loop while it is off")
   walk(loop, {
     { "glar", "40-44 true", "glar loops the region", at = 42 },
     { ":5,9loop<CR>", "16-36 true", ":5,9loop" },
@@ -837,7 +830,7 @@ test("guide: change a sound at a point in the song", function()
   local pts = api.lane_points(id)
   eq(#pts, 2, "two points")
   eq(pts[1][1] == 0 and pts[2][2] == 1, true, "A from the start, B from the cursor")
-  local text = screen()
+  local text = T.screen()
   eq(text:find("B", 1, true) ~= nil, true, "the row shows the states")
   keys("c")
   keys("A<CR>")
@@ -1040,12 +1033,12 @@ test("guide: personalize the part column and the ruler", function()
   bass.armed = true
   paw.cursor.set_part(bass)
   paw.flush()
-  local text = screen(160, 30)
+  local text = T.screen(160, 30)
   eq(text:find("\n%- +1 ") ~= nil, true, "the folds at the far left, with a minus sign:\n" .. text)
   eq(text:find("3 ●", 1, true) ~= nil, true, "the armed part has its sign:\n" .. text)
   eq(text:find("·9", 1, true) ~= nil and text:find("·8", 1, true) == nil, true, "a dot before bar 9:\n" .. text)
   paw.keymap.feed("K")
-  local described = screen(160, 30)
+  local described = T.screen(160, 30)
   while paw.ui.float do
     paw.ui.close()
   end
@@ -1257,7 +1250,7 @@ test("guide: work on a section in another meter", function()
   keys("zw")
   shows("Bridge ▸ 8", "zw returns to the column, still folded")
   keys("za")
-  eq(screen():find("Bridge ▸ 8", 1, true), nil, "za opens the fold")
+  eq(T.screen():find("Bridge ▸ 8", 1, true), nil, "za opens the fold")
 
   -- If some parts stay in the old meter.
   start()
@@ -1550,7 +1543,7 @@ test("guide: compress a part in parallel", function()
   keys("<C-w>kh\\s")
   shows("SOLO", "step 7: the title says that a branch is soloed")
   keys("\\s")
-  eq(screen():find("SOLO", 1, true), nil, "step 7: again, no solo")
+  eq(T.screen():find("SOLO", 1, true), nil, "step 7: again, no solo")
   keys("uuu")
   eq(api.device_get(api.part_get(drums.id).devices[2]).params.ratio, 2, "u takes back each change")
 end)

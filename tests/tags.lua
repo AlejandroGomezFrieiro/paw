@@ -7,33 +7,10 @@ local advance = T.advance
 local test, eq, fails, fresh = T.test, T.eq, T.fails, T.fresh
 local api = paw.api
 
-local function have(program)
-  local ok = os.execute("command -v " .. program .. " >/dev/null 2>&1")
-  return ok == true or ok == 0
-end
-
-local function sh_quote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-
 local function fresh_dir(name)
   local dir = T.scratch .. "/tags-" .. name
-  os.execute("rm -rf " .. sh_quote(dir) .. " && mkdir -p " .. sh_quote(dir))
+  os.execute("rm -rf " .. T.sh_quote(dir) .. " && mkdir -p " .. T.sh_quote(dir))
   return dir
-end
-
-local function le(s, at, n)
-  local v = 0
-  for i = n, 1, -1 do
-    v = v * 256 + s:byte(at + i - 1)
-  end
-  return v
-end
-
-local function be(s, at, n)
-  local v = 0
-  for i = 1, n do
-    v = v * 256 + s:byte(at + i - 1)
-  end
-  return v
 end
 
 --- The INFO entries of a WAV file: { INAM = "title", ... }, and whether the RIFF size is right.
@@ -41,18 +18,18 @@ local function wav_info(data)
   local out = {}
   local at = 13
   while at + 8 <= #data + 1 do
-    local id, size = data:sub(at, at + 3), le(data, at + 4, 4)
+    local id, size = data:sub(at, at + 3), T.little_endian(data, at + 4, 4)
     if id == "LIST" and data:sub(at + 8, at + 11) == "INFO" then
       local p, stop = at + 12, at + 8 + size
       while p < stop do
-        local sub, n = data:sub(p, p + 3), le(data, p + 4, 4)
+        local sub, n = data:sub(p, p + 3), T.little_endian(data, p + 4, 4)
         out[sub] = data:sub(p + 8, p + 8 + n - 2)
         p = p + 8 + n + n % 2
       end
     end
     at = at + 8 + size + size % 2
   end
-  return out, le(data, 5, 4) == #data - 8
+  return out, T.little_endian(data, 5, 4) == #data - 8
 end
 
 --- The comments and the picture of a FLAC file: { comments = { KEY = value }, picture = { mime, data } }.
@@ -61,24 +38,24 @@ local function flac_blocks(data)
   local out, at = { comments = {} }, 5
   while true do
     local head = data:byte(at)
-    local kind, size = head % 128, be(data, at + 1, 3)
+    local kind, size = head % 128, T.big_endian(data, at + 1, 3)
     local body = data:sub(at + 4, at + 3 + size)
     if kind == 4 then
-      local vendor = le(body, 1, 4)
+      local vendor = T.little_endian(body, 1, 4)
       local p = 5 + vendor
-      local count = le(body, p, 4)
+      local count = T.little_endian(body, p, 4)
       p = p + 4
       for _ = 1, count do
-        local n = le(body, p, 4)
+        local n = T.little_endian(body, p, 4)
         local pair = body:sub(p + 4, p + 3 + n)
         out.comments[pair:match("^([^=]+)")] = pair:match("=(.*)$")
         p = p + 4 + n
       end
     elseif kind == 6 then
-      local mime_len = be(body, 5, 4)
+      local mime_len = T.big_endian(body, 5, 4)
       local p = 9 + mime_len
-      p = p + 4 + be(body, p, 4) + 16
-      out.picture = { mime = body:sub(9, 8 + mime_len), data = body:sub(p + 4, p + 3 + be(body, p, 4)) }
+      p = p + 4 + T.big_endian(body, p, 4) + 16
+      out.picture = { mime = body:sub(9, 8 + mime_len), data = body:sub(p + 4, p + 3 + T.big_endian(body, p, 4)) }
     end
     if head >= 128 then break end
     at = at + 4 + size
@@ -150,8 +127,8 @@ test("a FLAC carries Vorbis comments and a cover picture", function()
   )
   eq(blocks.picture and blocks.picture.mime, "image/png", "the cover is a PNG")
   eq(blocks.picture and blocks.picture.data, T.read_file(cover), "and is the file's bytes")
-  if have("ffmpeg") then
-    local ok = os.execute("ffmpeg -v error -i " .. sh_quote(path) .. " -f null - 2>/dev/null")
+  if not T.need("ffmpeg") then
+    local ok = os.execute("ffmpeg -v error -i " .. T.sh_quote(path) .. " -f null - 2>/dev/null")
     eq(ok == true or ok == 0, true, "ffmpeg decodes the file, tags and cover included")
   end
   fails(
@@ -170,7 +147,7 @@ end)
 --- What ffprobe says of a file: tags (lowercase) and the kinds of its streams.
 local function probe(path)
   local function ask(what)
-    local p = io.popen("ffprobe -v error " .. what .. " -of default=nw=1 " .. sh_quote(path))
+    local p = io.popen("ffprobe -v error " .. what .. " -of default=nw=1 " .. T.sh_quote(path))
     local out = p:read("*a")
     p:close()
     return out
@@ -190,7 +167,8 @@ local function probe(path)
 end
 
 test("MP3, Ogg and Opus carry the tags and the cover, read back with ffprobe", function()
-  if not (have("ffmpeg") and have("ffprobe")) then return "skipped: ffmpeg and ffprobe not found" end
+  local why = T.need("ffmpeg") or T.need("ffprobe")
+  if why then return why end
   local dir = setup("lossy")
   paw.render.tags({
     title = "Song",

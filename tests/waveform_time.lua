@@ -22,12 +22,6 @@ local function click_file()
   return T.write_wav(T.scratch .. "/click.wav", samples, false, RATE)
 end
 
-local function strip(key)
-  for _, s in ipairs(paw.ui.rects.surfaces or {}) do
-    if s.key == key then return s end
-  end
-end
-
 --- The leftmost column of pixels of the strip `s`, from its left edge, in
 --- which its waveform leaves the middle line: where a path first goes
 --- more than a pixel above it.
@@ -240,7 +234,7 @@ test(
       each_case(function(case, clip, cells)
         api.ui_snapshot(W, H)
         local box = math.floor(case.start * case.zoom)
-        eq(first_pixel(strip(lane.strip(clip))), math.floor((cells - box) * CELL.w), lane.what .. ": " .. case.what)
+        eq(first_pixel(T.strip(lane.strip(clip))), math.floor((cells - box) * CELL.w), lane.what .. ": " .. case.what)
       end, lane.take)
     end
   end
@@ -272,7 +266,7 @@ test("the lane of the take that plays starts its sound at the pixel of its time"
   each_case(function(case, clip, cells)
     api.ui_snapshot(W, H)
     local box = math.floor(case.start * case.zoom)
-    eq(first_pixel(strip("arrange:take:" .. clip.id .. ":2")), math.floor((cells - box) * CELL.w), case.what)
+    eq(first_pixel(T.strip("arrange:take:" .. clip.id .. ":2")), math.floor((cells - box) * CELL.w), case.what)
   end, true)
 end)
 

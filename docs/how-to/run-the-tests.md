@@ -147,10 +147,24 @@ example `tests/tools/run.sh --clean --no-plugins -l tools/apidoc.lua check`.
 A paw that you start with `run.sh` keeps your `TERM`, `COLORTERM` and
 `NO_COLOR`, so it draws as your terminal can.
 
-`tests/suite.lua` is the runner and the helpers (`T`). The tests of the
+`tests/suite.lua` is the runner and the helpers (`T`). The helpers that
+the runner doesn't need, such as `T.last_message()`, `T.click()` and
+`T.need()`, are in `tests/tools/helpers.lua`. The tests of the
 core are in `tests/<area>.lua`, and the tests of an extension are beside
 it, in `extensions/<name>/tests.lua` and `tests_<part>.lua`. The runner
 loads each of the test files, in the order of their names.
+
+A helper has one home. When two test files need the same function, put it
+in `tests/tools/helpers.lua` and call it as a field of `T`. The rule
+`testhelpers` of `tools/lint.lua` fails when two test files write a function
+the same way, also with other numbers in it. A function that only calls a
+helper of `T` with the values of its file, such as
+`local function start() return T.start({ engine = true }) end`, is allowed.
+
+A test that needs a program, such as `ffmpeg` or `python3`, asks for it with
+`T.need(program)`. Outside the dev shell, a missing program gives the reason
+to skip the test. Inside the dev shell, a missing program is an error,
+because the dev shell brings each program that the tests use.
 
 - To run only some tests, give words of their names:
   `tests/tools/suite.sh only "loop on"`. To run the tests of several
@@ -591,7 +605,7 @@ example `tests/live_limits.lua`, so that the reads of the clock stay out of
 the other test files.
 
 The rule `testlint` of `tools/lint.lua` checks the test files for a sleep, a read of the clock
-or a speed check, and the suite and `nix flake check` run it. The file
+or a speed check, and the commit hook and `nix flake check` run it. The file
 `tools/lint/testlint-allowed.txt` lists the uses that the tests have today, one
 line `<file>#<pattern> <count> <reason>` for each. A count that goes up fails, so a
 new test can't add one. A count that goes down also fails until you make

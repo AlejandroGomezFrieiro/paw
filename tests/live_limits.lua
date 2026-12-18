@@ -7,18 +7,7 @@ local T = ...
 local test, eq = T.test, T.eq
 local api = paw.api
 
-local function has(text, part, what)
-  if not text:find(part, 1, true) then error(string.format("%s: %q is not in\n%s", what or "text", part, text), 2) end
-end
-
 local start = T.start
-
---- Read the messages, as a person would, so that the key line stops
---- mentioning the errors these tests make.
-local function read_errors()
-  paw.cmd("messages")
-  paw.ui.close()
-end
 
 -- A time limit on runaway Lua ---------------------------------------------------
 
@@ -81,13 +70,13 @@ test("a key that waits in the kernel past paw.opt.stall_ms is named once, until 
   end
   eq(#stalls, 1, "one warning for the key; all: " .. table.concat(seen, " || "))
   eq(stalls[1].level, "warn", "a warning")
-  has(stalls[1].text, "stall: the key gS (zz stall) waited ", "it names the key")
-  has(stalls[1].text, " s in paw.api.sleep and used no processor time", "it names the function of the kernel")
+  T.contains(stalls[1].text, "stall: the key gS (zz stall) waited ", "it names the key")
+  T.contains(stalls[1].text, " s in paw.api.sleep and used no processor time", "it names the function of the kernel")
   paw.opt.stall_ms = 0
   before = #paw.ui.messages()
   T.input("gS")
   eq(#stalls_since(before), 0, "paw.opt.stall_ms = 0 turns the report off")
-  read_errors()
+  T.read_errors()
 end, { live = "a stall is a time on the wall" })
 
 test(":lua asked for by hand gets far longer than a callback", function()
@@ -151,13 +140,13 @@ test("a key over paw.opt.budget_ms is named once in :messages, with its time", f
   local slow = slow_since(before, "zz ")
   eq(#slow, 1, "one warning")
   eq(slow[1].level, "warn", "a warning")
-  has(slow[1].text, "slow: the key gY (zz slow key) ", "it names the keys")
+  T.contains(slow[1].text, "slow: the key gY (zz slow key) ", "it names the keys")
   local ms = tonumber(slow[1].text:match(" (%d+) ms %(budget 5 ms%)$"))
   eq(ms ~= nil and ms >= 20, true, "it gives the time and the budget: " .. slow[1].text)
   paw.keymap.feed("gY")
   paw.keymap.feed("gV")
   eq(#slow_since(before, "zz "), 1, "a second press and a quick key write nothing more")
-  read_errors()
+  T.read_errors()
 end, { live = "it spins in Lua to pass a limit of time" })
 
 test("the budget names a slow timer and a slow event handler", function()
@@ -171,11 +160,11 @@ test("the budget names a slow timer and a slow event handler", function()
   T.settle()
   local handler, timer = slow_since(before, "zz.slow_event"), slow_since(before, "live_limits.lua:")
   eq(#handler, 1, "one warning for the event handler")
-  has(handler[1].text, "slow: a handler of `zz.slow_event` ", "it names the event")
+  T.contains(handler[1].text, "slow: a handler of `zz.slow_event` ", "it names the event")
   eq(#timer, 1, "one warning for the timer")
-  has(timer[1].text, "slow: a timer (tests/live_limits.lua:", "named by where its function is")
+  T.contains(timer[1].text, "slow: a timer (tests/live_limits.lua:", "named by where its function is")
   eq(#slow_since(before, "^slow: a timer %d"), 0, "and none for the call around it")
-  read_errors()
+  T.read_errors()
 end, { live = "it spins in Lua to pass a limit of time" })
 
 test("a long job runs in slices of at most its time, and a key comes in between", function()

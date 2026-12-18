@@ -40,19 +40,10 @@ local function shape(t)
   return nodes(chain.root.branches[1].nodes)
 end
 
---- A part named `name` with devices of the kinds `kinds` in series.
-local function part_with(name, kinds)
-  local t = paw.add_part({ name = name })
-  for _, kind in ipairs(kinds) do
-    t:add_device(kind)
-  end
-  return t
-end
-
 --- A part with an EQ, a layer of a dry branch and a branch with a
 --- saturation and a compressor, and a limiter.
 local function with_layer()
-  local t = part_with("Bus", { "eq", "saturation", "compressor", "limiter" })
+  local t = T.part_with("Bus", { "eq", "saturation", "compressor", "limiter" })
   local h = paw.chain.of({ part = t.id })
   local ids = api.part_get(t.id).devices
   local id = paw.chain.wrap(h, { ids[2], ids[3] }, "layer", { branches = 2 }).id
@@ -72,14 +63,12 @@ local function open(t)
   api.ui_snapshot(100, 24)
 end
 
-local function message() return tostring(paw.ui.message and paw.ui.message.text) end
-
 local function cursor_name() return paw.ui.views:get("devices"):node().node.name end
 
 --- The part of the table of the grammar: a part with a band split whose
 --- first band holds the compressor and the second the saturation.
 local function with_bands()
-  local t = part_with("Drums", { "eq", "compressor", "saturation", "limiter" })
+  local t = T.part_with("Drums", { "eq", "compressor", "saturation", "limiter" })
   local h = paw.chain.of({ part = t.id })
   local ids = api.part_get(t.id).devices
   paw.chain.wrap(h, { ids[2], ids[3] }, "layer", { branches = 2 })
@@ -108,7 +97,7 @@ local function with_lost_kind()
     if paw.ext.loaded.drums then paw.ext.unload("drums") end
   end)
   eq(paw.ext.load(dir).ok, true, "the extension of the kind loads")
-  local t = part_with("Kit", { "eq", "compressor", "limiter" })
+  local t = T.part_with("Kit", { "eq", "compressor", "limiter" })
   paw.chain.wrap(paw.chain.of({ part = t.id }), { api.part_get(t.id).devices[2] }, "drums.transient", { branches = 2 })
   open(t)
   keys("lyin")
@@ -177,7 +166,7 @@ test("each key of the grammar of the graph gives its chain, one u takes it back 
     if type(start) == "function" then
       t, opened = start()
     else
-      t = part_with("Row " .. i, start)
+      t = T.part_with("Row " .. i, start)
     end
     if not opened then open(t) end
     keys(before)
@@ -186,7 +175,7 @@ test("each key of the grammar of the graph gives its chain, one u takes it back 
     keys(typed)
     local what = "row " .. i .. ": " .. before .. " then " .. typed
     eq(shape(t), want, what)
-    if said then eq(message(), said, what .. ", the message") end
+    if said then eq(T.message(), said, what .. ", the message") end
     if row.refused then
       eq(was, want, what .. " is refused")
     else
@@ -200,7 +189,7 @@ end)
 
 test("R in insert mode asks for the name of the rack on the command line, and the insert goes on in it", function()
   T.start()
-  local t = part_with("Vox", { "eq" })
+  local t = T.part_with("Vox", { "eq" })
   open(t)
   local said = {}
   local notify = paw.notify
@@ -219,7 +208,7 @@ test("R in insert mode asks for the name of the rack on the command line, and th
   local rack = paw.chain.get({ part = t.id }).root.branches[1].nodes[1].split
   eq(rack.name, "Drums", "the rack has the name typed, with the cursor keys")
   eq(shape(t), "chain(compressor) eq", "the compressor went into the rack")
-  eq(message(), "inserted 1 device, 1 container", "the insert ends once, with Esc")
+  eq(T.message(), "inserted 1 device, 1 container", "the insert ends once, with Esc")
   keys("u")
   eq(shape(t), "eq", "one u takes back the rack, its name and its device")
   said = {}
@@ -236,7 +225,7 @@ test(
   "Ctrl-o in insert mode does one command of normal mode, Esc cancels only the command, and the insert goes on",
   function()
     T.start()
-    local t = part_with("Vox", { "eq", "limiter" })
+    local t = T.part_with("Vox", { "eq", "limiter" })
     open(t)
     keys("i<C-o>")
     eq(paw.keymap.mode, "n", "normal mode for one command")
@@ -261,7 +250,7 @@ test(
 
 test("paw.insert.add with view = devices adds a key to the insert mode of the graph", function()
   T.start()
-  local t = part_with("Pad", { "eq" })
+  local t = T.part_with("Pad", { "eq" })
   T.after(function()
     paw.insert.remove("C", "devices")
     paw.opt.graph_insertkeys = { "c", "e", "s", "g", "l", "d", "r", "u", "m", "R", "L", "B", "M", "S" }
@@ -369,7 +358,7 @@ local function top_split(t, i) return paw.chain.get({ part = t.id }).root.branch
 
 test("c cuts the nodes and opens the picker at their place in insert mode, and one u takes all of it back", function()
   T.start()
-  local t = part_with("Lead", { "eq", "compressor", "limiter" })
+  local t = T.part_with("Lead", { "eq", "compressor", "limiter" })
   open(t)
   keys("lcin")
   eq(shape(t), "eq limiter", "c cut the compressor")
@@ -397,7 +386,7 @@ test(
   "a adds a device after the node from the picker, also after Ctrl-t, and a picker closed with Esc keeps no place",
   function()
     T.start()
-    local t = part_with("Gtr", { "eq", "limiter" })
+    local t = T.part_with("Gtr", { "eq", "limiter" })
     open(t)
     keys("areverb<CR>")
     eq(shape(t), "eq reverb limiter", "a puts the device after the node")
@@ -406,7 +395,7 @@ test(
     paw.fx.add(t, "delay")
     eq(shape(t), "eq limiter delay", "a device that another view adds goes at the end, not at the old place")
     T.start()
-    local t = part_with("Gtr", { "eq", "limiter" })
+    local t = T.part_with("Gtr", { "eq", "limiter" })
     open(t)
     keys("a<C-t><C-t><C-t>reverb<CR>")
     eq(shape(t), "eq reverb limiter", "after Ctrl-t, the device chosen still goes after the node")
@@ -431,7 +420,7 @@ test("= matches the output gain of a device to its input from what played, and n
   open(t)
   keys("G==")
   eq(
-    message(),
+    T.message(),
     "play the song first: `=` sets the output gain from the last 3 seconds that played",
     "nothing played yet"
   )
@@ -442,19 +431,19 @@ test("= matches the output gain of a device to its input from what played, and n
   keys("==")
   T.near(api.device_get(last).params.fx_gain, 0, 0.01, "6 dB louder out than in: = takes the 6 dB off")
   eq(
-    message():match("^matched the loudness of 1 device over the 0%.%d s that played since the window opened$") ~= nil,
+    T.message():match("^matched the loudness of 1 device over the 0%.%d s that played since the window opened$") ~= nil,
     true,
-    "less than 3 s played: the message gives the time it matched on, " .. message()
+    "less than 3 s played: the message gives the time it matched on, " .. T.message()
   )
   keys("u")
   eq(api.device_get(last).params.fx_gain, 6, "one u")
   T.advance(3500)
   keys("==")
   T.near(api.device_get(last).params.fx_gain, 0, 0.05, "= takes the 6 dB off")
-  eq(message(), "matched the loudness of 1 device", "a full window: the message gives no time")
+  eq(T.message(), "matched the loudness of 1 device", "a full window: the message gives no time")
   keys("gg=G")
   local synth = api.device_get(api.part_get(t.id).devices[1]).name
-  eq(message(), "matched the loudness of 1 device; skipped " .. synth .. " (no input measured)")
+  eq(T.message(), "matched the loudness of 1 device; skipped " .. synth .. " (no input measured)")
   paw.transport.stop()
   T.until_meters_at_rest()
 end)
@@ -474,7 +463,7 @@ test("= asks to play first when the window opened again after the sound stopped"
   open(t)
   keys("G==")
   eq(
-    message(),
+    T.message(),
     "play the song first: `=` sets the output gain from the last 3 seconds that played",
     "no sound reached the new window yet"
   )
@@ -606,7 +595,7 @@ test("a project opened again measures the parts of the devices windows of each s
   T.advance(3500)
   keys("G==")
   T.near(api.device_get(eq_id).params.fx_gain, 0, 0.05, "= takes the 6 dB off")
-  eq(message(), "matched the loudness of 1 device")
+  eq(T.message(), "matched the loudness of 1 device")
   paw.transport.stop()
   T.until_meters_at_rest()
 end)
@@ -694,7 +683,7 @@ test("zf folds the containers of a motion; znn enters one and zW shows the whole
   local t = with_layer()
   open(t)
   keys("zRggzfG")
-  eq(message(), "folded 1 container", "zfG folds the layer")
+  eq(T.message(), "folded 1 container", "zfG folds the layer")
   keys("lznn")
   local v = paw.ui.views:get("devices")
   eq(v.scope, top_split(t, 2).id, "znn enters the layer")
@@ -807,7 +796,7 @@ test("\\b keeps an effect before the instrument on, and names the instrument it 
     "only the effect after the instruments is bypassed"
   )
   local name = api.device_get(second).name
-  eq(message():find("(level matched to " .. name .. ", ", 1, true) ~= nil, true, message())
+  eq(T.message():find("(level matched to " .. name .. ", ", 1, true) ~= nil, true, T.message())
   keys("\\b")
   paw.transport.stop()
   T.until_meters_at_rest()
@@ -815,7 +804,7 @@ end)
 
 test("\\b after u bypasses the chain again", function()
   T.start()
-  local t = part_with("Bus", { "eq", "limiter" })
+  local t = T.part_with("Bus", { "eq", "limiter" })
   open(t)
   keys("\\b")
   eq(shape(t), "eq~ limiter~", "\\b bypasses every device")
@@ -853,9 +842,9 @@ test("\\b on a part with an instrument bypasses the effects, keeps the instrumen
   )
   T.near(api.part_get(t.id).volume, 6, 0.05, "the effects made it 6 dB louder: the volume goes up 6 dB")
   eq(
-    message():match("^bypassed the effects, the instrument plays %(level matched, %+6%.%d dB%)") ~= nil,
+    T.message():match("^bypassed the effects, the instrument plays %(level matched, %+6%.%d dB%)") ~= nil,
     true,
-    message()
+    T.message()
   )
   keys("\\b")
   eq(api.device_get(eq_id).bypass, false, "the eq plays again")
@@ -865,7 +854,7 @@ test("\\b on a part with an instrument bypasses the effects, keeps the instrumen
   local only = T.tone("Alone", 4)
   open(only)
   keys("\\b")
-  eq(message(), "the part has no effect to bypass", "an instrument alone has nothing to bypass")
+  eq(T.message(), "the part has no effect to bypass", "an instrument alone has nothing to bypass")
 end)
 
 test("\\a with ab_match keeps the variant that plays as loud as the one before", function()
@@ -925,7 +914,7 @@ test(
   "in insert mode | adds a branch, Tab picks, Ctrl-r pastes, Ctrl-u takes back and Enter goes to the inspector",
   function()
     T.start()
-    local t = part_with("Pad", { "eq" })
+    local t = T.part_with("Pad", { "eq" })
     open(t)
     keys("yyiL")
     eq(shape(t), "layer( | ) eq", "L inserts a layer, and the caret goes into its first branch")
@@ -969,10 +958,10 @@ end
 
 test("gm at the top level makes a macro of the chain and links the device, one undo step", function()
   T.start()
-  local t = part_with("Lead", { "saturation" })
+  local t = T.part_with("Lead", { "saturation" })
   open(t)
   keys("gmin")
-  eq(message(), "linked 1 device to the macro of the chain at 25 %", "gm says what it linked")
+  eq(T.message(), "linked 1 device to the macro of the chain at 25 %", "gm says what it linked")
   local root = root_of(t)
   eq(
     { #root.macros, #root.links, root.links[1].depth },
@@ -985,12 +974,12 @@ end)
 
 test(":mod adds an LFO, gm links it, } in the inspector deepens the link, and :mod.bake writes it to a lane", function()
   T.start()
-  local t = part_with("Pad", { "saturation" })
+  local t = T.part_with("Pad", { "saturation" })
   open(t)
   keys(":mod lfo 1/4<CR>")
   local lfo = root_of(t).modulators[1]
   eq({ lfo.kind, lfo.values.sync }, { "lfo", "1/4" }, ":mod lfo 1/4 adds an LFO on a quarter note")
-  eq(message(), "added the modulator lfo to the chain", ":mod says what it added")
+  eq(T.message(), "added the modulator lfo to the chain", ":mod says what it added")
   keys("gmin")
   eq(root_of(t).links[1].source, lfo.id, "with one source, gm links it at once")
   local device = api.part_get(t.id).devices[1]
@@ -1003,7 +992,7 @@ test(":mod adds an LFO, gm links it, } in the inspector deepens the link, and :m
   T.near(root_of(t).links[1].depth, 0.25, 1e-9, "one u takes the depth back")
   paw.ui.focus("devices")
   keys(":mod.bake 0 4<CR>")
-  eq(message(), "baked 1 link of Saturation into lanes", ":mod.bake says what it wrote")
+  eq(T.message(), "baked 1 link of Saturation into lanes", ":mod.bake says what it wrote")
   eq(#(root_of(t).links or {}), 0, "the bake removes the link")
   local lanes = api.lane_list(t.id)
   eq({ #lanes, lanes[1].target, lanes[1].param }, { 1, "param", p.key }, "one lane of the parameter")
@@ -1019,7 +1008,7 @@ end)
 
 test(":mod with no words lists the sources and a choice edits one, and :mod refuses a word it does not know", function()
   T.start()
-  local t = part_with("Keys", { "saturation" })
+  local t = T.part_with("Keys", { "saturation" })
   open(t)
   keys(":mod lfo 1/4<CR>")
   keys(":mod<CR>")
@@ -1030,14 +1019,14 @@ test(":mod with no words lists the sources and a choice edits one, and :mod refu
   keys("u")
   eq(root_of(t).modulators[1].values.rate, nil, "one u takes the values back")
   T.start()
-  local t = part_with("Drums", { "saturation" })
+  local t = T.part_with("Drums", { "saturation" })
   open(t)
   keys(":mod wobble<CR>")
-  eq(message():match("^usage: :mod") ~= nil, true, "an unknown word gives the usage")
+  eq(T.message():match("^usage: :mod") ~= nil, true, "an unknown word gives the usage")
   keys(":mod follower<CR>")
   keys("gmin")
   keys(":mod.bake 0 4<CR>")
-  eq(message(), "a follower moves with what plays: it has no lane to write", "a follower has no lane to write")
+  eq(T.message(), "a follower moves with what plays: it has no lane to write", "a follower has no lane to write")
   eq(#root_of(t).links, 1, "and the link stays")
 end)
 
@@ -1062,7 +1051,7 @@ end)
 
 test("the devices view shows the sources of the chain in the lane of mods, and the mixer the macros", function()
   T.start()
-  local t = part_with("Bass", { "saturation" })
+  local t = T.part_with("Bass", { "saturation" })
   open(t)
   keys(":mod lfo 1/4<CR>")
   keys(":macro Drive<CR>")
@@ -1074,7 +1063,7 @@ end)
 
 test("gM on a parameter in the inspector makes it a macro of the chain, linked in full, one undo step", function()
   T.start()
-  local t = part_with("Lead", { "saturation" })
+  local t = T.part_with("Lead", { "saturation" })
   open(t)
   local p = own_param(api.part_get(t.id).devices[1])
   paw.ui.focus("inspector")
@@ -1092,7 +1081,7 @@ end)
 --- A part with a saturation whose drive (0 to 36 dB) is 6 dB, an LFO on a
 --- quarter note in its chain, and the ids: the part, the device, the LFO.
 local function drive_with_lfo(name)
-  local t = part_with(name, { "saturation" })
+  local t = T.part_with(name, { "saturation" })
   local h = { part = t.id }
   local device = api.part_get(t.id).devices[1]
   api.device_set_param(device, "drive", 6)
@@ -1134,7 +1123,7 @@ test(
     api.chain_link(h, lfo, device, "drive", 0.25)
     open(t)
     keys(":mod.bake 0 4<CR>")
-    eq(message(), "baked 2 links of Saturation into lanes", ":mod.bake says what it wrote")
+    eq(T.message(), "baked 2 links of Saturation into lanes", ":mod.bake says what it wrote")
     local lane = api.lane_list(t.id)[1].id
     eq(
       lane_at(lane, { 0, 0.25, 0.5 }),
@@ -1148,7 +1137,7 @@ test(
       "one u brings both links back"
     )
     T.start()
-    local t = part_with("Bass", { "saturation" })
+    local t = T.part_with("Bass", { "saturation" })
     local h = { part = t.id }
     local device = api.part_get(t.id).devices[1]
     api.lane_add(t.id, { target = "param", device = device, param = "drive", points = { { 0, 35 }, { 8, 35 } } })
@@ -1170,7 +1159,7 @@ test(
     api.chain_link({ part = t.id }, lfo, device, "drive", 0.25)
     open(t)
     keys(":mod.bake 0 4<CR>")
-    eq(message(), "the lane of `drive` is off: turn it on or remove it, then bake", "the message says what to do")
+    eq(T.message(), "the lane of `drive` is off: turn it on or remove it, then bake", "the message says what to do")
     eq(#root_of(t).links, 1, "and the link stays")
   end
 )
@@ -1212,8 +1201,8 @@ test(
 
 test("with two devices windows on two parts, the inspector shows the node of the one with the keys", function()
   T.start()
-  part_with("A", { "eq", "compressor" })
-  local b = part_with("B", { "reverb" })
+  T.part_with("A", { "eq", "compressor" })
+  local b = T.part_with("B", { "reverb" })
   paw.cursor.set_part(b)
   keys(":only<CR>:e devices://A<CR>:vs devices://B<CR>")
   paw.ui.focus("devices")
@@ -1233,7 +1222,7 @@ test("cin keeps the macro links and the lanes of the parameters that the new dev
   open(t)
   paw.ui.views:get("devices"):go(ids[2])
   keys("cinsaturation<CR>")
-  eq(message(), "added Saturation to Bus; kept 1 link and 1 lane", "the message says what the new device kept")
+  eq(T.message(), "added Saturation to Bus; kept 1 link and 1 lane", "the message says what the new device kept")
   local now = paw.chain.get(h).root.branches[1].nodes[2].split
   local new = now.branches[2].nodes[1].device
   eq({ #now.links, now.links[1].device, now.links[1].param }, { 1, new, "drive" }, "the link moves to it")

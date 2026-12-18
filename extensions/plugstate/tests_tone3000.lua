@@ -233,11 +233,6 @@ end
 
 local function idle() return client.busy() == 0 end
 
-local function last_message()
-  local last = paw.ui.messages()[#paw.ui.messages()]
-  return last and last.text or ""
-end
-
 -- The caches made, one for each setup.
 local caches = 0
 
@@ -383,7 +378,6 @@ T.t3k = {
   setup = setup,
   wait = wait,
   idle = idle,
-  last_message = last_message,
   tone = tone,
   model = model,
   fill = fill,
@@ -500,7 +494,7 @@ test("plugstate: TONE3000 search pages, filters and says what fails (401, 429, o
   fill(m)
   search.load_model({ device = d.id, params = {} }, m.tones[2], m.models[102][1])
   wait(m, idle, "the download ends")
-  eq(last_message():find("not signed in", 1, true) ~= nil, true, "401 without a token: " .. last_message())
+  eq(T.last_message():find("not signed in", 1, true) ~= nil, true, "401 without a token: " .. T.last_message())
 
   m.reply = function(req)
     if req.path == "/api/v1/tones/search" then
@@ -510,21 +504,21 @@ test("plugstate: TONE3000 search pages, filters and says what fails (401, 429, o
   search.search(d.id, { words = "plexi" })
   wait(m, idle, "the search ends")
   eq(
-    last_message():find("rate limited", 1, true) ~= nil and last_message():find("30 s", 1, true) ~= nil,
+    T.last_message():find("rate limited", 1, true) ~= nil and T.last_message():find("30 s", 1, true) ~= nil,
     true,
-    "429: " .. last_message()
+    "429: " .. T.last_message()
   )
 
   m.reply = function() return false end -- no answer
   client.TIMEOUT.json = 1
   search.search(d.id, { words = "plexi" })
   wait(m, idle, "the time limit")
-  eq(last_message():find("took more than 1 s", 1, true) ~= nil, true, "a time limit: " .. last_message())
+  eq(T.last_message():find("took more than 1 s", 1, true) ~= nil, true, "a time limit: " .. T.last_message())
 
   client.unix_socket = T.scratch .. "/t3k-mock/nobody-listens.sock"
   search.search(d.id, { words = "plexi" })
   wait(nil, idle, "the search ends")
-  eq(last_message():find("offline", 1, true) ~= nil, true, "no connection: " .. last_message())
+  eq(T.last_message():find("offline", 1, true) ~= nil, true, "no connection: " .. T.last_message())
 end)
 
 test(
@@ -557,13 +551,17 @@ test(
     search.search(d.id, { words = "plexi" })
     wait(m, idle, "the search ends")
     eq(#m.requests, n, "a token file that others can read is not used, and nothing is sent")
-    eq(last_message():find("mode 644", 1, true) ~= nil, true, "it says why: " .. last_message())
+    eq(T.last_message():find("mode 644", 1, true) ~= nil, true, "it says why: " .. T.last_message())
     os.execute("chmod 600 '" .. file .. "'")
     eq(auth_of_search(), "token-of-file", "a file of mode 600 is used")
     paw.opt.plugstate_tone3000_token_file = T.scratch .. "/no-such-token"
     search.search(d.id, { words = "plexi" })
     wait(m, idle, "the search ends")
-    eq(last_message():find("no token file", 1, true) ~= nil, true, "a token file that is not there: " .. last_message())
+    eq(
+      T.last_message():find("no token file", 1, true) ~= nil,
+      true,
+      "a token file that is not there: " .. T.last_message()
+    )
     paw.opt.plugstate_tone3000_token_file = ""
 
     local tool = T.scratch .. "/fake-secret-tool"
@@ -600,14 +598,8 @@ test(
 
 -- --- with plugins ---------------------------------------------------------------------
 
-local function kind_of(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 test("plugstate: a model from TONE3000's library plays in Neural Amp Modeler and in the project", function()
-  local kind = kind_of("lv2", "^Neural Amp Modeler$")
+  local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
   local models = os.getenv("PAW_TEST_NAM_MODELS")
   if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
   load()
@@ -650,7 +642,7 @@ end)
 
 test("plugstate: a model from TONE3000's library goes into a block of the TONE3000 plugin", function()
   if (os.getenv("PAW_TEST_TONE3000") or "") == "" then return "skipped: PAW_TEST_TONE3000 names no package" end
-  local kind = kind_of("clap", "^TONE3000$")
+  local kind = T.plugin_kind("clap", "^TONE3000$")
   local models = os.getenv("PAW_TEST_NAM_MODELS")
   if not kind or not models then return "skipped: TONE3000 or the test models not found" end
   load()

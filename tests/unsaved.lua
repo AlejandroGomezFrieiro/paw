@@ -4,8 +4,6 @@ local T = ...
 local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
-local function said() return paw.ui.messages()[#paw.ui.messages()].text end
-
 --- A project that came from a MIDI file: it has notes, no file, and nothing
 --- in its undo history, so it is not "modified". Its name is typed relative
 --- to the scratch folder: the completion of a long path lists each folder
@@ -106,9 +104,9 @@ test(
       kept(way.name .. " leaves the work in place")
       if not way.quiet then
         eq(
-          paw.ui.messages()[#paw.ui.messages()] ~= before and said():find("unsaved work", 1, true) ~= nil,
+          paw.ui.messages()[#paw.ui.messages()] ~= before and T.last_message():find("unsaved work", 1, true) ~= nil,
           true,
-          way.name .. " says why: " .. said()
+          way.name .. " says why: " .. T.last_message()
         )
       end
       if way.force then

@@ -38,8 +38,6 @@ local function start()
   end)
 end
 
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
 local function windows()
   local out = {}
   for _, win in ipairs(L.windows(paw.ui.layout)) do
@@ -64,7 +62,7 @@ test(":messages shows a message with a long path", function()
   start()
   paw.notify("saved /" .. string.rep("long-directory-name/", 12) .. "song.json")
   paw.cmd("messages")
-  eq(screen():find("song.json", 1, true) ~= nil, true, "the end of the path is on the screen")
+  eq(T.screen(W, H):find("song.json", 1, true) ~= nil, true, "the end of the path is on the screen")
   paw.ui.close()
 end)
 
@@ -109,7 +107,7 @@ test(":vs and :sp without a name show the same buffer as far as a view can", fun
   paw.commands.exec("e one_window_probe")
   paw.cmd("sp")
   eq(windows():find("[No Name]", 1, true) ~= nil, true, "a view shown in one window at a time leaves an empty window")
-  eq(screen():find("Recent projects", 1, true) ~= nil, true, "which shows the start page")
+  eq(T.screen(W, H):find("Recent projects", 1, true) ~= nil, true, "which shows the start page")
   paw.cmd("only")
   paw.commands.exec("e paw://parts")
   local buf = L.buf_of(L.current())
@@ -195,40 +193,6 @@ test("`grn` asks for the name with the old one selected", function()
   paw.keymap.feed("grn")
   paw.keymap.feed("Lead<CR>")
   eq(paw.parts()[1].name, "Lead", "the name was replaced")
-end)
-
-test(":set says an unknown option is an error, and `?` shows a known one", function()
-  start()
-  paw.commands.exec("set master?")
-  eq(last_message(), "E518: Unknown option: master", "unknown")
-  eq(paw.ui.messages()[#paw.ui.messages()].level, "error", "as an error")
-  paw.commands.exec("set zoom?")
-  eq(last_message(), "zoom = " .. tostring(paw.opt.zoom), "a known option is shown")
-  paw.commands.exec("set nosuch 3")
-  eq(last_message(), "E518: Unknown option: nosuch", "setting one is the same error")
-end)
-
-test(":set nofollow, :set follow, :set follow! and :set invfollow, as in Vim", function()
-  start()
-  local follow, zoom = paw.opt.follow, paw.opt.zoom
-  T.after(function()
-    paw.opt.follow, paw.opt.zoom = follow, zoom
-  end)
-  paw.keymap.feed(":set nofollow<CR>")
-  eq(paw.opt.follow, false, "no sets it false")
-  eq(last_message(), "follow = false", "and says so")
-  paw.keymap.feed(":set follow<CR>")
-  eq(paw.opt.follow, true, "the name alone sets it true")
-  paw.keymap.feed(":set follow!<CR>")
-  eq(paw.opt.follow, false, "! flips it")
-  paw.keymap.feed(":set invfollow<CR>")
-  eq(paw.opt.follow, true, "inv flips it")
-  paw.keymap.feed(":set nozoom<CR>")
-  eq(last_message(), "zoom is not a true/false option", "no on a number")
-  paw.keymap.feed(":set zoom<CR>")
-  eq(last_message(), "zoom = " .. tostring(paw.opt.zoom), "a number's name alone shows it")
-  paw.keymap.feed(":set follow?<CR>")
-  eq(paw.opt.follow, true, "? does not set it")
 end)
 
 test("a bare extension name opens its main view, or suggests what it could mean", function()

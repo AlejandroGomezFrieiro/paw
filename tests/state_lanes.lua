@@ -16,29 +16,6 @@ local function start()
   })
 end
 
-local function points(lane)
-  local out = {}
-  for i, p in ipairs(api.lane_points(lane)) do
-    out[i] = string.format("%g:%g", p[1], p[2])
-  end
-  return table.concat(out, " ")
-end
-
---- The samples of a render at 16 bits, as numbers from -1 to 1, of the
---- left channel.
-local function samples(info)
-  local data = T.read_file(info.path)
-  local at = data:find("data", 1, true) + 8
-  local out = {}
-  for i = at, #data - 1, 4 do
-    local lo, hi = data:byte(i, i + 1)
-    local v = lo + hi * 256
-    if v >= 32768 then v = v - 65536 end
-    out[#out + 1] = v / 32768
-  end
-  return out
-end
-
 local function peak(list, from, to)
   local p = 0
   for i = from + 1, to do
@@ -65,7 +42,7 @@ test("a state lane gives its device each state from the frame of its point, in a
   lane:set_state(2, "loud")
   lane:set_state(3.37, "quiet")
   local info = T.render({ tail = 0, bits = 16 })
-  local a = samples(info)
+  local a = T.samples(info)
   local per = info.sample_rate * 60 / paw.tempo.at(0)
   local at = math.floor(2 * per + 0.5)
   local loud = peak(a, at + 4000, at + 4400)
@@ -78,7 +55,7 @@ test("a state lane gives its device each state from the frame of its point, in a
   local back = math.floor(3.37 * per + 0.5)
   eq(peak(a, back - 400, back) > loud * 0.9, true, "loud up to the next point")
   eq(peak(a, back + 2400, back + 2600) < loud * 0.01, true, "and quiet again after it")
-  local b = samples(T.render({ tail = 0, bits = 16 }))
+  local b = T.samples(T.render({ tail = 0, bits = 16 }))
   local same = #a == #b
   for i = 1, #a, 7 do
     same = same and a[i] == b[i]
@@ -92,14 +69,14 @@ test("a state lane keeps its states and points in the project and through undo",
   api.undo_checkpoint()
   lane:set_state(4, "loud")
   api.undo_checkpoint()
-  eq(points(lane.id), "4:1", "a point gives a state by its index")
+  eq(T.points_text(lane.id), "4:1", "a point gives a state by its index")
   eq(table.concat(api.lane_get(lane.id).states, " "), "quiet loud", "the lane names its states")
   eq(paw.lanes.format(lane:get(), 1), "loud", "a value reads as its state")
   eq(paw.lanes.name(lane.id), "Gain › state", "the lane names its device")
   paw.undo()
-  eq(points(lane.id), "", "undo takes the point back")
+  eq(T.points_text(lane.id), "", "undo takes the point back")
   paw.redo()
-  eq(points(lane.id), "4:1", "redo")
+  eq(T.points_text(lane.id), "4:1", "redo")
   T.fails(function() lane:set_state(5, "none") end, "no state `none`", "a state the lane has not got")
   T.fails(function() lane:add_state({ name = "empty" }) end, "needs a `state`", "a state that does nothing")
   T.fails(function() lane:add_state({ name = "p", program = 200 }) end, "0 to 127", "a program out of range")
@@ -114,7 +91,7 @@ test("a state lane keeps its states and points in the project and through undo",
     paw.project.load(path)
     local loaded = paw.parts()[1]:devices()[2]:state_lane()
     eq(loaded ~= nil, true, path .. ": the lane comes back")
-    eq(points(loaded.id), "4:1", path .. ": its points")
+    eq(T.points_text(loaded.id), "4:1", path .. ": its points")
     eq(loaded:states()[2].params.gain, -6, path .. ": and its states")
   end
   local _ = { t, gain }
@@ -131,18 +108,18 @@ test("on a state lane's row \\s keeps the device's state at the cursor, c choose
   local id = paw.cursor.lane_id()
   eq(id ~= nil and api.lane_get(id).target, "state", "the picker makes a state lane, and the cursor is on its row")
   T.keys("\\s")
-  eq(points(id), "0:0", "\\s keeps the state now, given from the cursor")
+  eq(T.points_text(id), "0:0", "\\s keeps the state now, given from the cursor")
   eq(table.concat(api.lane_get(id).states, " "), "A", "named with a letter")
   paw.device(api.lane_get(id).device):set("gain", 0)
   T.keys("4l\\s")
-  eq(points(id), "0:0 4:1", "and another, later")
+  eq(T.points_text(id), "0:0 4:1", "and another, later")
   eq(api.lane_states(id)[2].params.gain, 0, "with the parameters as they are now")
   T.keys("-")
-  eq(points(id), "0:0 4:0", "- steps the point to the state before")
+  eq(T.points_text(id), "0:0 4:0", "- steps the point to the state before")
   T.keys("c")
   paw.keymap.feed("B<CR>")
   api.undo_checkpoint()
-  eq(points(id), "0:0 4:1", "c chooses a state by its name")
+  eq(T.points_text(id), "0:0 4:1", "c chooses a state by its name")
   local text = table.concat(api.ui_snapshot(140, 30), "\n")
   eq(text:find("Gain › state", 1, true) ~= nil, true, "the row names the lane")
   eq(text:find("B", 1, true) ~= nil, true, "and the state of a point")

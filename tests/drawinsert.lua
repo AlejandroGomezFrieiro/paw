@@ -8,25 +8,7 @@ local roll = paw.ui.views:get("pianoroll")
 
 -- Each test leaves the piano roll as it found it: closed, the keyboard in
 -- the arrange view, in normal mode.
-local function test(name, fn)
-  T.test(name, function()
-    local ok, err = xpcall(fn, debug.traceback)
-    paw.keymap.feed("<Esc><Esc>")
-    paw.roll_clips.only()
-    paw.ui.hide("pianoroll")
-    paw.ui.focus("arrange")
-    if not ok then error(err, 0) end
-  end)
-end
-
---- Type keys one at a time, as a person does: the kernel closes the undo
---- step after each.
-local function typed(text)
-  for _, key in ipairs(paw.keymap.parse(text)) do
-    paw.keymap.feed(key)
-    api.undo_checkpoint()
-  end
-end
+local test = T.test_after(T.close_roll)
 
 --- A part with an empty clip four beats long, open in the piano roll with
 --- the cursor on C4 at its start.
@@ -54,14 +36,14 @@ local function at() return roll.pitch .. "@" .. roll:beat() end
 
 test("i l l Escape on C with no note there writes a C two grid steps long", function()
   local clip = empty()
-  typed("i")
+  T.typed("i")
   eq(paw.keymap.mode, "i", "i starts insert mode")
   eq(select(2, draw.text()), "60@0+0.25", "a new note has one grid step at once")
-  typed("l")
+  T.typed("l")
   eq(select(2, draw.text()), "60@0+0.5", "each l makes it a grid step longer")
   eq(at(), "60@0.5", "and the cursor follows its end")
   eq(melody(clip), "", "nothing is written while it is drawn")
-  typed("<Esc>")
+  T.typed("<Esc>")
   eq(melody(clip), "60@0+0.5", "Escape writes it")
   eq(clip:notes()[1].velocity, 100, "as loud as the velocity option")
   eq(paw.keymap.mode, "n", "and leaves insert mode")
@@ -95,7 +77,7 @@ test("a new note of i and a has the note length of the roll, and a count is its 
     for _, n in ipairs(row.notes or {}) do
       clip:add_note(n)
     end
-    typed(row.keys)
+    T.typed(row.keys)
     local what = "row " .. i .. ": " .. row.keys
     eq(melody(clip), row.want, what)
     roll:set_step(nil)
@@ -159,19 +141,19 @@ test("each row of keys of insert mode draws its notes as one undo step, and leav
       clip:add_notes(row.notes)
       api.undo_checkpoint()
     end
-    if row.before then typed(row.before) end
+    if row.before then T.typed(row.before) end
     local was, length = melody(clip), clip.length
     roll:set(row.at and row.at[1] or 60, row.at and row.at[2] or 0)
-    typed(row.keys)
+    T.typed(row.keys)
     local what = "row " .. i .. ": " .. row.keys
     eq(melody(clip), row.want, what)
     eq(paw.keymap.mode, "n", what .. " ends in normal mode")
     if row.length then eq(clip.length, row.length, what .. ": the clip grew") end
     if row.velocity then eq(clip:notes()[1].velocity, row.velocity, what .. ": the velocity") end
     if not row.same then
-      typed("u")
+      T.typed("u")
       eq({ melody(clip), clip.length }, { was, length }, what .. ": one u takes it back")
-      typed("<C-r>")
+      T.typed("<C-r>")
       eq(melody(clip), row.want, what .. ": Ctrl-r gives it back")
     end
   end
@@ -189,9 +171,9 @@ end
 
 test("pencil: Alt-j and Alt-k bend the note at its end: its own pitch bend, shown and described", function()
   local clip = empty()
-  typed("i3l<A-k><A-k>")
+  T.typed("i3l<A-k><A-k>")
   eq(draw.describe(), "C4 · end · 4 steps · 1 beat · bend +2", "two semitones up at its end")
-  typed("<Esc>")
+  T.typed("<Esc>")
   eq(melody(clip), "60@0+1", "the note")
   eq(
     bends(clip, 60),
@@ -210,26 +192,26 @@ test("pencil: Alt-j and Alt-k bend the note at its end: its own pitch bend, show
     if n.props.bend then mark = n end
   end
   eq(mark and mark.props.bend .. " " .. mark.props.bend_at, "2 0.5", "the roll shows it")
-  typed("i<A-j><Esc>")
+  T.typed("i<A-j><Esc>")
   eq(select(2, bends(clip, 60):gsub("%S+", "")), 16, "taken up, the note bends again from its bend")
   eq(bends(clip, 60):match("%S+$"), "0.96875:1", "a semitone less")
-  typed("i+<Esc>")
+  T.typed("i+<Esc>")
   eq(bends(clip, 60) .. "|" .. bends(clip, 61):match("%S+$"), "|0.96875:1", "its bend goes with its pitch")
 end)
 
 test("pencil: the length in note values, the note in time, again with dot, and Ctrl-u takes back all", function()
   local clip = empty()
-  typed("i=8.")
+  T.typed("i=8.")
   eq(select(2, draw.text()), "60@0+0.75", "=8. a dotted eighth")
-  typed("=4t")
+  T.typed("=4t")
   eq(select(2, draw.text()), "60@0+0.666667", "=4t a triplet quarter")
-  typed("=16>")
+  T.typed("=16>")
   eq(select(2, draw.text()), "60@0.25+0.25", "> a step later")
-  typed("2.")
+  T.typed("2.")
   eq(draw.text(), "60@0.25+0.25 60@0.5+0.25", "2. the note twice again after it")
-  typed("<C-u>")
+  T.typed("<C-u>")
   eq(draw.text() .. "|" .. select(2, draw.text()), "|60@0+0", "Ctrl-u takes back all")
-  typed("<Esc>")
+  T.typed("<Esc>")
   eq(melody(clip), "", "and nothing is written")
 end)
 
@@ -238,13 +220,13 @@ test("i m Enter in the arrange view: the clip that m makes and the notes drawn i
   paw.ui.focus("arrange")
   paw.cursor.set_part(part)
   paw.cursor.set_beat(8)
-  typed("im<CR>4l<Esc>")
+  T.typed("im<CR>4l<Esc>")
   local clips = part:clips()
   eq(#clips, 2, "m made a clip")
   eq(melody(clips[2]), "60@0+1", "with the note drawn")
-  typed("u")
+  T.typed("u")
   eq(#part:clips(), 1, "one u takes back the clip with its notes")
-  typed("<C-r>")
+  T.typed("<C-r>")
   eq(melody(part:clips()[2]), "60@0+1", "Ctrl-r puts both back")
 end)
 
@@ -260,11 +242,11 @@ test("with several clips edited, what is drawn goes into the active one", functi
   roll:edit(a)
   paw.roll_clips.open({ a.id, b.id }, b.id)
   roll:set(65, 1)
-  typed("i3l<Esc>")
+  T.typed("i3l<Esc>")
   eq(melody(a) .. "|" .. melody(b), "|65@1+1", "into b, the active clip, where both are")
   paw.roll_clips.activate(a.id)
   roll:set(67, 2)
-  typed("i3l<Esc>")
+  T.typed("i3l<Esc>")
   eq(melody(a) .. "|" .. melody(b), "67@2+1|65@1+1", "and into a once it is the active one")
 end)
 
@@ -280,13 +262,13 @@ test("a suggestion's keys come before the drawing ones: Escape dismisses it, and
   paw.opt.complete_auto = false
   complete.register(source)
   local ok, err = xpcall(function()
-    typed("il<C-Space>")
+    T.typed("il<C-Space>")
     eq(complete.current() ~= nil, true, "a suggestion shows while a note is drawn")
-    typed("<Esc>")
+    T.typed("<Esc>")
     eq(complete.current(), nil, "the first Escape dismisses it")
     eq(draw.active(), true, "and the note is still being drawn")
     eq(melody(clip), "", "nothing written yet")
-    typed("l<Esc>")
+    T.typed("l<Esc>")
     eq(melody(clip), "60@0+0.75", "the second Escape writes it")
   end, debug.traceback)
   complete.unregister(source.name)
@@ -319,7 +301,7 @@ test(
   function()
     local clip = empty()
     local palette = require("paw.theme").palette
-    typed("i2+3l")
+    T.typed("i2+3l")
     local note = cell(0.5, 62)
     eq(note.fg, palette.insert, "the note being drawn has the insert colour")
     eq(note.bg, paw.draw.mix(palette.bg, palette.insert, 0.3), "on a faint shade of it")
@@ -343,10 +325,10 @@ test(
       "[0,62,1,1]",
       "a window is sent it as a note being drawn, to paint where it is"
     )
-    typed("<CR>")
+    T.typed("<CR>")
     local kept = cell(0.5, 62)
     eq(kept.fg ~= palette.insert and kept.bg ~= note.bg, true, "a note kept no longer looks like the one being drawn")
-    typed("<Esc>")
+    T.typed("<Esc>")
     eq(melody(clip), "62@0+1 62@1+0.25", "it is written")
     eq(cell(0.5, 62).bg, kept.bg, "and looks as it did when kept: what was seen is what is written")
   end
@@ -395,22 +377,22 @@ test(
   "pencil: m puts marks of the song at the pencil: a tempo, a key change for the chords, a signature, a marker",
   function()
     local clip = empty()
-    typed("i3lmt96<CR>")
+    T.typed("i3lmt96<CR>")
     eq(paw.tempo.at(0), 96, "mt: the tempo from the pencil")
-    typed("<CR>mkD minor<CR>")
+    T.typed("<CR>mkD minor<CR>")
     eq(paw.harmony.key_changes()[1].key, "D minor", "mk: a key change from the pencil")
-    typed("rgc<CR>")
+    T.typed("rgc<CR>")
     eq(select(2, draw.text()), "55@1+0.25 58@1+0.25 62@1+0.25", "the chords after it are of that key: G minor on G")
-    typed("3lms6/8<CR>m'Verse<CR>")
+    T.typed("3lms6/8<CR>m'Verse<CR>")
     eq(
       select(1, paw.tempo.signature_at(4)) .. "/" .. select(2, paw.tempo.signature_at(4)),
       "6/8",
       "ms: from the next bar"
     )
     eq(paw.marks.list()[1] and paw.marks.list()[1].name, "Verse", "m': a mark")
-    typed("<Esc>")
+    T.typed("<Esc>")
     eq(melody(clip), "60@0+1 55@1+1 58@1+1 62@1+1", "the notes")
-    typed("u")
+    T.typed("u")
     local back = #paw.marks.list() + #paw.harmony.key_changes()
     eq(melody(clip) .. "|" .. paw.tempo.at(0) .. "|" .. back, "|120|0", "one undo step takes all back")
   end
@@ -418,15 +400,15 @@ test(
 
 test("pencil: Ctrl-r and a register put its notes at the pencil, count times", function()
   local clip = empty()
-  typed("il<Esc>")
+  T.typed("il<Esc>")
   roll:set(60, 0)
-  typed('"ayy')
+  T.typed('"ayy')
   roll:set(60, 1)
-  typed("ix2<C-r>a<Esc>")
+  T.typed("ix2<C-r>a<Esc>")
   eq(melody(clip), "60@0+0.5 60@1+0.5 60@1.5+0.5", "two copies one after the other")
-  typed("i<C-r>z")
+  T.typed("i<C-r>z")
   eq(draw.active(), true, "an empty register leaves the pencil as it was")
-  typed("<Esc>")
+  T.typed("<Esc>")
 end)
 
 test("pencil: Tab chooses a snippet and writes it at the pencil", function()
@@ -437,8 +419,8 @@ test("pencil: Tab chooses a snippet and writes it at the pencil", function()
     expand = function(ctx) return { notes = { { pitch = ctx.pitch + 2, start = ctx.at, length = 1 } } } end,
   })
   local ok, err = xpcall(function()
-    typed("ix<Tab>drawinsertwalk<CR>")
-    typed("<Esc><Esc>")
+    T.typed("ix<Tab>drawinsertwalk<CR>")
+    T.typed("<Esc><Esc>")
     eq(melody(clip), "62@0+1", "the snippet's note is in the clip")
   end, debug.traceback)
   paw.snippet.remove("drawinsertwalk")
@@ -447,66 +429,66 @@ end)
 
 test("pencil: Ctrl-n and Ctrl-p suggest what comes next in place, Enter takes it, Ctrl-e puts back", function()
   local clip = empty()
-  typed("i3l<CR><C-n>")
+  T.typed("i3l<CR><C-n>")
   eq(select(2, draw.text()), "62@1+0.25", "after a note, the next note of the key")
-  typed("<C-n><C-p>")
+  T.typed("<C-n><C-p>")
   eq(select(2, draw.text()), "62@1+0.25", "Ctrl-p the suggestion before")
-  typed("<C-e>")
+  T.typed("<C-e>")
   eq(select(2, draw.text()), "60@1+0.25", "Ctrl-e puts back what was there")
-  typed("<C-n><CR>")
+  T.typed("<C-n><CR>")
   eq(select(2, draw.text()), "62@1+0.25", "Enter takes it, and stays")
-  typed("3l<CR>c<CR>3l<CR><C-n>")
+  T.typed("3l<CR>c<CR>3l<CR><C-n>")
   eq(select(2, draw.text()), "67@3+0.25 71@3+0.25 74@3+0.25", "after a chord, the chord that often follows: V after ii")
-  typed("3l<Esc>")
+  T.typed("3l<Esc>")
   eq(melody(clip), "60@0+1 62@1+1 62@2+1 65@2+1 69@2+1 67@3+1 71@3+1 74@3+1", "written")
 end)
 
 test("pencil: a region and controller points, as one undo step", function()
   local clip = empty()
-  typed("i3lmrVerse<CR>")
+  T.typed("i3lmrVerse<CR>")
   local region = paw.regions.list()[1]
   eq(region and region.name .. " " .. region.length, "Verse 1", "mr: a region from the pencil to the end of its note")
-  typed("100em")
+  T.typed("100em")
   local cc = clip:controls()[1]
   eq(cc and cc.number .. " " .. math.floor(cc.value * 127 + 0.5), "1 100", "100em: the modulation wheel at 100 here")
-  typed("ee64<CR>")
+  T.typed("ee64<CR>")
   eq(#clip:controls(), 2, "ee asks the value of expression")
   eq(paw.keymap.mode, "i", "the prompt goes back to insert mode")
-  typed("ee<Esc>")
+  T.typed("ee<Esc>")
   eq(paw.keymap.mode .. " " .. #clip:controls(), "i 2", "Esc cancels the prompt and keeps insert mode")
-  typed("<Esc>")
-  typed("u")
+  T.typed("<Esc>")
+  T.typed("u")
   eq(#clip:controls() .. " " .. #paw.regions.list(), "0 0", "one undo step")
 end)
 
 test("Ctrl-o in insert mode runs one command of normal mode and the drawing goes on, as one undo step", function()
   local clip = empty()
-  typed("i")
-  typed("l")
-  typed("<C-o>")
+  T.typed("i")
+  T.typed("l")
+  T.typed("<C-o>")
   eq(paw.keymap.mode, "n", "normal mode for one command")
   eq(paw.keymap.inserting(), true, "the insert is held")
   eq(melody(clip), "", "nothing is written yet")
-  typed("<Esc>")
+  T.typed("<Esc>")
   eq(paw.keymap.mode, "i", "Esc cancels the command and the insert goes on")
-  typed("l")
+  T.typed("l")
   eq(select(2, draw.text()), "60@0+0.75", "the drawing grew")
-  typed("<Esc>")
+  T.typed("<Esc>")
   eq(melody(clip), "60@0+0.75", "one note")
-  typed("u")
+  T.typed("u")
   eq(melody(clip), "", "one u takes it back")
 end)
 
 test("Ctrl-o in insert mode then a motion keeps the notes that were kept", function()
   local clip = empty()
-  typed("i")
-  typed("ll")
-  typed("<CR>")
-  typed("<C-o>")
-  typed("k")
+  T.typed("i")
+  T.typed("ll")
+  T.typed("<CR>")
+  T.typed("<C-o>")
+  T.typed("k")
   eq(paw.keymap.mode, "i", "insert mode after the motion")
-  typed("<Esc>")
+  T.typed("<Esc>")
   eq(#clip:notes(), 1, "the note that Enter kept is written")
-  typed("u")
+  T.typed("u")
   eq(#clip:notes(), 0, "one u takes it back")
 end)

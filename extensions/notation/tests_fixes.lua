@@ -6,19 +6,10 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation"), require("notation.model")
-end
-
-local function N(pitch, start, length, velocity)
-  return { pitch = pitch, start = start, length = length, velocity = velocity or 80 }
-end
-
 --- A part with a clip open as notation.
 local function song(notes, length)
   fresh()
-  local view = load()
+  local view = T.extension("notation", "notation.model")
   local part = paw.add_part({ name = "Lead" })
   local clip = part:add_clip({ start = 0, length = length or 8, name = "tune", notes = notes or {} })
   paw.flush()
@@ -29,22 +20,10 @@ local function song(notes, length)
   return view, clip, part
 end
 
---- The messages shown since `mark` (the last one when it was taken): the
---- list keeps the last 500, so it is followed by the message, not counted.
-local function since(mark)
-  local out, after = {}, mark == nil
-  for _, m in ipairs(paw.ui.messages()) do
-    if after then out[#out + 1] = m end
-    if mark and m.serial == mark.serial then after = true end
-  end
-  return out
-end
-local function mark() return paw.ui.messages()[#paw.ui.messages()] end
-
---- The errors shown since `from` (a `mark()`).
+--- The errors shown since `from` (a `T.message_mark()`).
 local function errors(from)
   local out = {}
-  for _, m in ipairs(since(from)) do
+  for _, m in ipairs(T.messages_since(from)) do
     if m.level == "error" then out[#out + 1] = m.text:match("[^\n]*") end
   end
   return out
@@ -54,10 +33,10 @@ local LEAVE = { ZZ = true, ["<localleader>n"] = true, zS = true }
 
 test("notation: every key of the view says the clip is gone when an undo took it, and a redo brings it back", function()
   fresh()
-  local view = load()
+  local view = T.extension("notation", "notation.model")
   api.undo_checkpoint()
   local part = paw.add_part({ name = "Lead" })
-  local clip = part:add_clip({ start = 0, length = 4, notes = { N(60, 0, 1), N(64, 1, 1) } })
+  local clip = part:add_clip({ start = 0, length = 4, notes = { T.note(60, 0, 1), T.note(64, 1, 1) } })
   paw.flush()
   api.undo_checkpoint()
   paw.ui.focus("notation")
@@ -67,7 +46,7 @@ test("notation: every key of the view says the clip is gone when an undo took it
   eq(view:clip(), nil, "the clip is gone")
   local screen = table.concat(api.ui_snapshot(120, 30), "\n")
   eq(screen:find("gone: undone or deleted", 1, true) ~= nil, true, "the view says so")
-  local from, tried = mark(), 0
+  local from, tried = T.message_mark(), 0
   for _, m in ipairs(paw.keymap.list("n", "notation")) do
     if m.scope == "notation" and not LEAVE[m.lhs] then
       paw.ui.focus("notation")
@@ -90,12 +69,12 @@ test(
   function()
     local notes = {}
     for i = 1, 3000 do
-      notes[i] = N(57 + i % 12, (i - 1) * 0.25, 0.25)
+      notes[i] = T.note(57 + i % 12, (i - 1) * 0.25, 0.25)
     end
     local view, clip = song(notes, 750)
     paw.ui.focus("notation")
     api.ui_snapshot(120, 30)
-    clip:add_note(N(60, 0.125, 0.125))
+    clip:add_note(T.note(60, 0.125, 0.125))
     api.undo_checkpoint()
     api.ui_snapshot(120, 30)
     eq(paw.harmony.fresh(), false, "a draw after an edit leaves the reading for later")
@@ -106,7 +85,7 @@ test(
 )
 
 test("notation: a page of a few tall systems keeps them close, not spread over the page", function()
-  load()
+  T.extension("notation", "notation.model")
   local E = require("notation.engrave")
   local systems = {}
   for i = 1, 3 do
@@ -120,7 +99,7 @@ test("notation: a page of a few tall systems keeps them close, not spread over t
 end)
 
 test("notation: the key bar names + and - for sharp and flat, as the manual does", function()
-  song({ N(60, 0, 1) }, 4)
+  song({ T.note(60, 0, 1) }, 4)
   paw.ui.focus("notation")
   paw.keymap.set_mode("n")
   local words = {}
@@ -137,7 +116,7 @@ end)
 test("notation: entering and moving notes at the top of the MIDI range stops at G9 and raises no error", function()
   local view, clip = song({}, 4)
   paw.ui.focus("notation")
-  local from = mark()
+  local from = T.message_mark()
   view:set(72, 0)
   T.keys("ieabgab<Esc>")
   T.keys("0kkkkk<C-a><C-a>")

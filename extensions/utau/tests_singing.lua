@@ -71,24 +71,6 @@ local function vocal(pitches)
   return part, clip
 end
 
---- Skip unless the engine runs and has the test voicebank.
-local function need_singer()
-  load_utau()
-  -- The voicebanks are read where PAW_UTAU_OPENUTAU_DIR says, never from
-  -- a home folder the test did not name.
-  if paw.opt.utau_openutau_dir == "" and not os.getenv("PAW_UTAU_OPENUTAU_DIR") then
-    return "skipped: set PAW_UTAU_OPENUTAU_DIR to the OpenUtau folder with the test voicebank"
-  end
-  if not utau.engine.find() then return "skipped: paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
-  utau.engine.start()
-  if not utau.wait(function() return #utau.singers > 0 end, 60) then
-    return "skipped: paw-utau-engine did not start: " .. tostring(utau.engine.reason)
-  end
-  if not utau.find_singer(SINGER) or utau.find_singer(SINGER).id ~= SINGER then
-    return "skipped: voicebank " .. SINGER .. " is not installed"
-  end
-end
-
 test("vocal parts keep lyrics, properties and curves through undo and saving", function()
   fresh()
   load_utau()
@@ -202,11 +184,11 @@ test("OpenUtau projects import as vocal parts", function()
   eq(require("utau.shapes").vb(notes[2])[1], 60, "vibrato")
   local n = require("utau.notes")
   eq(n.curve_at(part.id, utau.device_of(part.id), "dyn", 3), -60, "curves become lanes")
-end)
+end, { tier = "release" })
 
 test("a phrase with lyrics is sung at the notes' pitch, and offline renders wait for it", function()
   fresh()
-  local why = need_singer()
+  local why = T.utau_need_singer()
   if why then return why end
   paw.project.tempo = 120
   local part = vocal({ 57, 60, 64 })
@@ -232,11 +214,11 @@ test("a phrase with lyrics is sung at the notes' pitch, and offline renders wait
   end, "the playhead at beat 1.5")
   paw.transport.stop()
   eq(loudest > 0.05, true, "heard while playing")
-end)
+end, { tier = "release" })
 
 test("changing a lyric or a note sings it again", function()
   fresh()
-  local why = need_singer()
+  local why = T.utau_need_singer()
   if why then return why end
   paw.project.tempo = 120
   local part, clip = vocal({ 60, 60 })
@@ -265,11 +247,11 @@ test("changing a lyric or a note sings it again", function()
   eq(hashes() ~= second, true, "so is a new pitch")
   local info = render({ bits = 16, tail = 0 })
   near(pitch(info, 0.65, 0.95) or 0, midi_hz(67), midi_hz(67) * 0.03, "at the new pitch")
-end)
+end, { tier = "release" })
 
 test("a vocal clip in the piano roll shows the phonemes that the engine sang, and + moves one 5 ticks", function()
   fresh()
-  local why = need_singer()
+  local why = T.utau_need_singer()
   if why then return why end
   paw.project.tempo = 120
   local part, clip = vocal({ 60, 62, 64 })
@@ -294,4 +276,4 @@ test("a vocal clip in the piano roll shows the phonemes that the engine sang, an
   local now = second()
   eq(now[#now].tick, last.tick + paw.timegrid.TPQ / 96, "the engine sings the phoneme 5 ticks of 480 later")
   paw.ui.focus("arrange")
-end)
+end, { tier = "release" })

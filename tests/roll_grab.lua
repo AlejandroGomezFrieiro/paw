@@ -45,8 +45,6 @@ local function velocities_of(clip)
   return table.concat(out, ", ")
 end
 
-local function said() return paw.ui.message and paw.ui.message.text or "" end
-
 local ONE = "60 0+1"
 local TWO = "60 0+1, 62 1+1"
 local FOUR = "60 0+1, 62 1+1, 64 2+1, 65 3+1"
@@ -123,7 +121,9 @@ T.test("each row of grab mode holds notes, moves them, and writes one undo step 
     local was, step, loud = notes_of(clip), api.undo_current(), velocities_of(clip)
     T.keys(row.keys)
     if row.pill then eq(paw.statusline.mode_name(), row.pill, what .. ": the pill") end
-    if row.said then eq(said():find(row.said, 1, true) ~= nil, true, what .. ": the message is " .. said()) end
+    if row.said then
+      eq(T.message():find(row.said, 1, true) ~= nil, true, what .. ": the message is " .. T.message())
+    end
     T.keys("<Esc><Esc>")
     eq(paw.keymap.mode, "n", what .. ": Esc leaves")
     eq(paw.opt.velocity, 100, what .. ": the velocity of new notes")

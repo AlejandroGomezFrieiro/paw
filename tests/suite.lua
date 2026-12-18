@@ -701,6 +701,18 @@ local function stop()
   until_recorded()
 end
 
+--- The default start layout again, in normal mode with no float: one tab,
+--- the arrange view alone, with the keyboard.
+local function restore_layout()
+  paw.keymap.feed("<Esc><Esc>")
+  while paw.ui.float do
+    paw.ui.close()
+  end
+  paw.ui.start_layout = nil
+  require("paw.layout").restore({ { layout = require("paw.layout").default_tree() } })
+  paw.ui.focus("arrange")
+end
+
 local function fresh()
   -- Keys half typed, a selection, insert or command line mode, and the
   -- floats an earlier test left open would take this test's first keys.
@@ -726,7 +738,9 @@ local function fresh()
     or #L.windows(paw.ui.layout) ~= 1
     or L.windows(paw.ui.layout)[1].view ~= "arrange"
     or #L.windows(paw.ui.layout, true) ~= #L.windows(start, true)
+    or paw.ui.start_layout ~= nil
   then
+    paw.ui.start_layout = nil
     L.restore({ { layout = start } })
   end
   -- A window narrowed to a group or a region shows the whole song again.
@@ -884,7 +898,10 @@ local function read_file(path)
   return data
 end
 
+--- Write `data` to the file at `path`, and make its folder first.
 local function write_file(path, data)
+  local folder = path:match("^(.*)/[^/]*$")
+  if folder then os.execute("mkdir -p '" .. folder:gsub("'", "'\\''") .. "'") end
   local file = assert(io.open(path, "wb"))
   file:write(data)
   file:close()
@@ -1112,12 +1129,14 @@ local function steady_wav(path, seconds, level)
   return path
 end
 
---- The left channel of a 16-bit render, as numbers from -1 to 1.
-local function samples(info)
+--- The left channel of a 16-bit stereo render, as numbers from -1 to 1:
+--- every frame, or `count` frames from the frame `from`.
+local function samples(info, from, count)
   local data = read_file(info.path)
-  local at = data:find("data", 1, true) + 8
+  local at = data:find("data", 1, true) + 8 + (from or 0) * 4
+  local last = count and math.min(#data - 3, at + (count - 1) * 4) or #data - 3
   local out = {}
-  for i = at, #data - 3, 4 do
+  for i = at, last, 4 do
     local lo, hi = data:byte(i, i + 1)
     local v = lo + hi * 256
     out[#out + 1] = (v >= 32768 and v - 65536 or v) / 32768
@@ -1173,6 +1192,7 @@ local T = {
   expect_error = expect_error,
   take_errors = unexpected_errors,
   fresh = fresh,
+  restore_layout = restore_layout,
   start = start,
   move_master = move_master,
   screen = screen,
@@ -1242,6 +1262,7 @@ build_project = dofile("tests/tools/project.lua")(T)
 -- start (the lower pitch first), the cursor of the view that has the focus,
 -- and `*` on the notes that the pointer or a selection of visual mode chose.
 dofile("tests/tools/fixture.lua")(T)
+dofile("tests/tools/helpers.lua")(T)
 local files = {}
 local function lua_files(dir, pattern)
   local found = {}

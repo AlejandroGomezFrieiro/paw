@@ -28,10 +28,6 @@ end
 
 -- The errors a test means to cause are read, as `:messages` reads them,
 -- so that the key line of the tests after it does not point at them.
-local function read_errors()
-  paw.commands.exec("messages")
-  paw.ui.close()
-end
 
 test(
   "checkhealth: the core's checks each report, with a level and advice, and the command shows every check or the ones named",
@@ -145,7 +141,7 @@ test("checkhealth: the window says whether it draws on a graphics card, and why 
   })
   eq(paw.health.run("window").items[1].advice[1]:find("driver", 1, true) ~= nil, true, "no driver or DRI3 first")
   paw.frontend.window_renderer = was
-  read_errors()
+  T.read_errors()
 end)
 
 test("checkhealth: an extension's check is its own, and a check that fails is an error of its own", function()
@@ -181,7 +177,7 @@ test("checkhealth: an extension's check is its own, and a check that fails is an
 end)
 
 test("checkhealth: the extensions check lists versions and requirements, and a failed one is an error", function()
-  T.after(read_errors)
+  T.after(T.read_errors)
   T.write_file(T.scratch .. "/health-bad.lua", "error('cannot start')")
   local bad = paw.ext.load(T.scratch .. "/health-bad.lua")
   eq(bad.ok, false, "it failed")

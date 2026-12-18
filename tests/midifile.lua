@@ -105,8 +105,6 @@ local function control(list, kind, number)
   end
 end
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 30), "\n") end
-
 -- Reading ----------------------------------------------------------------------
 
 --- The value at a dotted path of a parsed file: "tracks.1.notes.2.pitch". A
@@ -404,7 +402,7 @@ test("a format 1 file opens with a part each, named, and the arrange view and pi
   near(paw.tempo.at(5), 120, 0.01, "the conductor's tempo change")
   local bass = paw.parts()[1]:clips()[1]
   near(control(bass:controls(), "cc", 1).value, 64 / 127, 1e-9, "the mod wheel")
-  local arrange = screen()
+  local arrange = T.screen(120, 30)
   eq(
     arrange:find("Bass", 1, true) ~= nil and arrange:find("Lead", 1, true) ~= nil,
     true,
@@ -414,7 +412,7 @@ test("a format 1 file opens with a part each, named, and the arrange view and pi
   paw.cursor.beat = 0
   paw.ui.views:get("pianoroll"):edit(bass)
   paw.ui.focus("pianoroll")
-  local roll = screen()
+  local roll = T.screen(120, 30)
   eq(roll:find("E2", 1, true) ~= nil, true, "the piano roll shows the bass notes' key:\n" .. roll)
 end)
 
@@ -489,7 +487,7 @@ test("import completes and lists MIDI files beside sound files, and a dropped MI
   paw.files.cd(dir)
   T.keys(":import<CR>")
   eq(paw.ui.float ~= nil, true, "the list is open")
-  eq(screen():find("drop.mid", 1, true) ~= nil, true, "and shows the MIDI file")
+  eq(T.screen(120, 30):find("drop.mid", 1, true) ~= nil, true, "and shows the MIDI file")
   paw.keymap.feed("<Esc>")
   while paw.ui.float do
     paw.ui.close()

@@ -3,18 +3,6 @@ local T = ...
 local test, eq, fresh, scratch = T.test, T.eq, T.fresh, T.scratch
 local api = paw.api
 
---- The messages shown since `mark` (the last one when it was taken): the
---- list keeps the last 500, so it is followed by the message, not counted.
-local function since(mark)
-  local out, after = {}, mark == nil
-  for _, m in ipairs(paw.ui.messages()) do
-    if after then out[#out + 1] = m end
-    if mark and m.serial == mark.serial then after = true end
-  end
-  return out
-end
-local function mark() return paw.ui.messages()[#paw.ui.messages()] end
-
 local projdiff
 
 local function load()
@@ -80,10 +68,6 @@ local function lines(from, to)
   return table.concat(projdiff.diff.lines(projdiff.diff.diff(from.project, to.project)), "\n")
 end
 
-local function has(text, part, what)
-  if not text:find(part, 1, true) then error((what or "text") .. " lacks `" .. part .. "`:\n" .. text, 2) end
-end
-
 test("projdiff: a JSON copy written again is the same bytes, and the model writes it the way the merge does", function()
   load()
   local path = fixture("stable")
@@ -139,19 +123,19 @@ test(
     now.project.marks[1].beat = 12
     table.insert(now.project.marks, { id = 7, beat = 20, name = "Outro" })
     local text = lines(base, now)
-    has(text, ('part %d "Lead" -> "Keys"'):format(lead.id), "the rename")
-    has(text, "volume: 0 -> -3", "the fader")
-    has(text, "cutoff: 800 -> 1200", "the parameter")
-    has(text, "start: 0 -> 8", "the clip moved")
-    has(text, "notes +1 -1 ~1", "notes summarised per clip")
-    has(text, "note 2 F4: pitch E4 -> F4", "a note changed")
-    has(text, "note 9 C5 at 3", "a note added")
-    has(text, "points +1 ~1", "automation")
-    has(text, "- part " .. bass.id .. ' "Bass"', "a part removed")
-    has(text, "+ part " .. pad .. ' "Pad"', "a part added")
-    has(text, "tempo at beat 16: 90 bpm", "the tempo map")
-    has(text, 'mark 1 "Chorus": beat 8 -> 12', "a mark moved")
-    has(text, 'mark 7 "Outro" at beat 20', "a mark added")
+    T.contains(text, ('part %d "Lead" -> "Keys"'):format(lead.id), "the rename")
+    T.contains(text, "volume: 0 -> -3", "the fader")
+    T.contains(text, "cutoff: 800 -> 1200", "the parameter")
+    T.contains(text, "start: 0 -> 8", "the clip moved")
+    T.contains(text, "notes +1 -1 ~1", "notes summarised per clip")
+    T.contains(text, "note 2 F4: pitch E4 -> F4", "a note changed")
+    T.contains(text, "note 9 C5 at 3", "a note added")
+    T.contains(text, "points +1 ~1", "automation")
+    T.contains(text, "- part " .. bass.id .. ' "Bass"', "a part removed")
+    T.contains(text, "+ part " .. pad .. ' "Pad"', "a part added")
+    T.contains(text, "tempo at beat 16: 90 bpm", "the tempo map")
+    T.contains(text, 'mark 1 "Chorus": beat 8 -> 12', "a mark moved")
+    T.contains(text, 'mark 7 "Outro" at beat 20', "a mark added")
     eq(projdiff.diff.diff(base.project, base.project).count, 0, "no difference from itself")
   end
 )
@@ -756,10 +740,10 @@ test(
       "a length reads without floating point's noise"
     )
     paw.keymap.feed("q")
-    local from = mark()
+    local from = T.message_mark()
     paw.cmd("Pdiff", { "#0" })
     local levels = {}
-    for _, m in ipairs(since(from)) do
+    for _, m in ipairs(T.messages_since(from)) do
       levels[#levels + 1] = m.level .. ": " .. m.text
     end
     eq(
@@ -772,12 +756,6 @@ test(
 )
 
 -- Project folders ----------------------------------------------------------------
-
-local function part_named(name)
-  for _, t in ipairs(paw.parts()) do
-    if t.name == name then return t end
-  end
-end
 
 --- The title and the text of the view of `:Pdiff`.
 local function shown()
@@ -796,7 +774,7 @@ test("projdiff: :Pdiff compares the project now with its saved folder and with a
   for i = 1, 4800 do
     s[i] = 0.1
   end
-  part_named("Bass"):add_clip({ file = T.write_wav(dir .. "/tone.wav", s), start = 8, length = 2 })
+  paw.part("Bass"):add_clip({ file = T.write_wav(dir .. "/tone.wav", s), start = 8, length = 2 })
   api.undo_checkpoint()
   api.project_save()
   api.project_load(first)
@@ -807,16 +785,16 @@ test("projdiff: :Pdiff compares the project now with its saved folder and with a
     "the folder reads as it opens"
   )
   api.project_save(dir .. "/second")
-  part_named("Lead").volume = -5
+  paw.part("Lead").volume = -5
   api.undo_checkpoint()
   T.keys(":Pdiff " .. first .. "<CR>")
-  has(shown(), "first → now: 1 change", "the title")
-  has(shown(), "~ volume: 0 -> -5", "the change")
+  T.contains(shown(), "first → now: 1 change", "the title")
+  T.contains(shown(), "~ volume: 0 -> -5", "the change")
   T.keys("q")
-  local from = mark()
+  local from = T.message_mark()
   T.keys(":Pdiff " .. dir .. "<CR>")
   eq(
-    since(from)[1] and since(from)[1].text,
+    T.messages_since(from)[1] and T.messages_since(from)[1].text,
     dir .. " is a folder with no project.toml, so it is not a project",
     "a folder that is not a project is said plainly"
   )
@@ -827,9 +805,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if os.execute("command -v git >/dev/null 2>&1") ~= 0 and os.execute("command -v git >/dev/null 2>&1") ~= true then
-      return "no git"
-    end
+    local why = T.need("git")
+    if why then return why end
     local root = scratch .. "/pdiff-git"
     os.execute("rm -rf '" .. root .. "' && mkdir -p '" .. root .. "'")
     local function git(args) return run("cd '" .. root .. "' && git -c user.name=t -c user.email=t@t " .. args) end
@@ -838,19 +815,19 @@ test(
     api.project_load(song)
     git("add -A")
     git("commit -q -m base")
-    part_named("Bass").volume = -9
+    paw.part("Bass").volume = -9
     api.undo_checkpoint()
     api.project_save()
     git("commit -qam quieter")
-    part_named("Lead"):add_clip({ name = "added", start = 16, length = 2 })
+    paw.part("Lead"):add_clip({ name = "added", start = 16, length = 2 })
     api.undo_checkpoint()
     T.keys(":Pdiff HEAD~1<CR>")
-    has(shown(), "HEAD~1 → now: 2 changes", "the title")
-    has(shown(), "~ volume: 0 -> -9", "the change of the last commit")
-    has(shown(), '"added"', "the edit not saved")
+    T.contains(shown(), "HEAD~1 → now: 2 changes", "the title")
+    T.contains(shown(), "~ volume: 0 -> -9", "the change of the last commit")
+    T.contains(shown(), '"added"', "the edit not saved")
     T.keys("q")
     T.keys(":Pdiff HEAD~1 HEAD<CR>")
-    has(shown(), "HEAD~1 → HEAD: 1 change", "between two revisions, only the commit")
+    T.contains(shown(), "HEAD~1 → HEAD: 1 change", "between two revisions, only the commit")
     eq(git("status --porcelain"), "", "the files of the folder are as the last commit")
   end
 )
@@ -860,25 +837,20 @@ test("projdiff: a snapshot kept beside a saved project folder compares with the 
   T.after(function() paw.ui.close() end)
   local song = fixture(scratch .. "/pdiff-snap", true)
   api.project_load(song)
-  part_named("Lead").volume = -5
+  paw.part("Lead").volume = -5
   api.undo_checkpoint()
   T.keys(":Psnapshot loud<CR>")
   local snaps = projdiff.snapshots()
   eq(snaps[#snaps].name, "loud", "the snapshot")
   eq(snaps[#snaps].file:find(song .. "/", 1, true), 1, "kept in the folder of the project")
-  part_named("Lead"):add_clip({ name = "added", start = 16, length = 2 })
+  paw.part("Lead"):add_clip({ name = "added", start = 16, length = 2 })
   api.undo_checkpoint()
   T.keys(":Pdiff snap:loud<CR>")
-  has(shown(), "loud → now: 1 change", "the title")
-  has(shown(), '"added"', "the clip added after the snapshot")
+  T.contains(shown(), "loud → now: 1 change", "the title")
+  T.contains(shown(), '"added"', "the clip added after the snapshot")
 end)
 
 -- Merges of project folders ------------------------------------------------------
-
-local function no_git()
-  local found = os.execute("command -v git >/dev/null 2>&1")
-  return found ~= 0 and found ~= true
-end
 
 --- A new git repository at `root`, and a function that runs git in it.
 local function repository(root)
@@ -902,7 +874,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
+    local why = T.need("git")
+    if why then return why end
     local root = scratch .. "/pmerge-song"
     local git = repository(root)
     local song = fixture(root .. "/song", true)
@@ -924,15 +897,23 @@ test(
     api.project_load(song)
     pitches(61, 66)
     git("commit -qam ours")
-    local from = mark()
+    local from = T.message_mark()
     T.keys(":Pmerge<CR>")
-    eq(since(from)[1] and since(from)[1].text, "git has no merge conflict in song", "no merge yet")
+    eq(
+      T.messages_since(from)[1] and T.messages_since(from)[1].text,
+      "git has no merge conflict in song",
+      "no merge yet"
+    )
     -- A clip file is not text: git keeps ours in the folder, which opens.
     git("merge -q theirs")
-    has(git("status --porcelain"), "UU song/parts/Lead/lanes/Notes/takes/1/riff.midi2", "git stopped on the clip")
+    T.contains(
+      git("status --porcelain"),
+      "UU song/parts/Lead/lanes/Notes/takes/1/riff.midi2",
+      "git stopped on the clip"
+    )
     T.keys(":Pmerge<CR>")
     eq(paw.ui.float and paw.ui.float.name, "projmerge", "the conflicts show")
-    has(T.screen(), "song: 2 conflicts", "the title")
+    T.contains(T.screen(), "song: 2 conflicts", "the title")
     T.keys("ct")
     eq(pitch(1), 62, "ct took theirs")
     eq(conflicts_now(), 1, "one left")
@@ -953,7 +934,8 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
+    local why = T.need("git")
+    if why then return why end
     local root = scratch .. "/pmerge-nest"
     local git = repository(root)
     local song, ids = nested(root .. "/song", true)
@@ -1079,12 +1061,13 @@ test(
   function()
     start()
     T.after(function() paw.ui.close() end)
-    if no_git() then return "no git" end
+    local why = T.need("git")
+    if why then return why end
     local song = same_ids(scratch .. "/pmerge-same-nest", song_at, add_bridge, function()
       -- Ours has the same ids as theirs: the subproject Verse with the part Pads, at beat 8.
       local nest = paw.nest.list()[1]
       api.nest_set(nest.id, "name", "Verse")
-      local row = part_named("Bridge")
+      local row = paw.part("Bridge")
       row.name = "Verse"
       api.clip_set(api.clip_list(row.id)[1].id, "start", 8)
       api.part_set(part_id("Keys"), { name = "Pads" })
@@ -1112,7 +1095,8 @@ test(
 test("projdiff: :Pmerge keeps two parts that both sides added with the same id to one subproject", function()
   start()
   T.after(function() paw.ui.close() end)
-  if no_git() then return "no git" end
+  local why = T.need("git")
+  if why then return why end
   local song = same_ids(scratch .. "/pmerge-same-part", function(path) song_at(path, true) end, function()
     local bells = api.part_add({ name = "Bells", nest = paw.nest.list()[1].id })
     api.clip_add(bells, { name = "hit", start = 0, length = 1, notes = { { pitch = 72, start = 0, length = 1 } } })

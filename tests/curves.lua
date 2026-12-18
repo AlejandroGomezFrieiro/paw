@@ -42,8 +42,6 @@ end
 
 local keys = T.keys
 
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
 local function beats(points)
   local out = {}
   for i, q in ipairs(points) do
@@ -182,7 +180,7 @@ test("a curve is a buffer named by its address, shown in a window split off", fu
   local buf = paw.buf.current()
   eq(buf.name, uri, "named by its address")
   eq(paw.layout.title(buf), "Volume", "and called what it moves")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("2 points", 1, true) ~= nil, true, "the editor shows how many points")
   eq(text:find("-12.0 dB", 1, true) ~= nil, true, "and the value in its unit")
   eq(
@@ -342,7 +340,7 @@ test("insert mode draws the value as the cursor moves and writes it on Esc as on
   eq(paw.keymap.mode, "i", "i draws")
   paw.keymap.feed("kkllkk")
   eq(#lane:points(), 2, "nothing is written while drawing")
-  eq(screen():find("INS", 1, true) ~= nil, true, "the window says it draws")
+  eq(T.screen(W, H):find("INS", 1, true) ~= nil, true, "the window says it draws")
   keys("<Esc>")
   eq(paw.keymap.mode, "n", "Esc leaves")
   local points = lane:points()
@@ -401,15 +399,15 @@ test("g~ draws a wave whose choices step within one undo step", function()
   keys("<CR>")
   local sine = #lane:points()
   eq(sine > 4, true, "a sine over the selection")
-  eq(screen():find("[sine]", 1, true) ~= nil, true, "its choices on the bottom line")
+  eq(T.screen(W, H):find("[sine]", 1, true) ~= nil, true, "its choices on the bottom line")
   eq(#api.lane_shapes(lane.id) > 0, true, "smooth stretches on a lane")
   keys("<C-n>")
   eq(#api.lane_shapes(lane.id), 0, "the next wave, a triangle, is straight")
-  eq(screen():find("[triangle]", 1, true) ~= nil, true, "and named")
+  eq(T.screen(W, H):find("[triangle]", 1, true) ~= nil, true, "and named")
   keys("<Tab><C-n>")
-  eq(screen():find("[1/8]", 1, true) ~= nil, true, "Tab goes on to the rate")
+  eq(T.screen(W, H):find("[1/8]", 1, true) ~= nil, true, "Tab goes on to the rate")
   keys("<C-y>")
-  eq(screen():find("[1/8]", 1, true), nil, "Ctrl-y keeps it")
+  eq(T.screen(W, H):find("[1/8]", 1, true), nil, "Ctrl-y keeps it")
   keys("u")
   eq(api.undo_current(), before, "the wave and its choices are one undo step")
 end)
@@ -449,7 +447,7 @@ local function m(kind, x, y, button) paw.ui.mouse({ kind = kind, x = x, y = y, b
 test("the mouse adds and drags points, draws over empty space and opens menus", function()
   start()
   local _, lane = lane_with({ { 0, -12 } })
-  screen()
+  T.screen(W, H)
   local c = curves.target(paw.address.lane(lane.id))
   local x, y = at(2, 0.5)
   m("down", x, y)
@@ -477,13 +475,13 @@ test("the mouse adds and drags points, draws over empty space and opens menus", 
   )
   m("down", a, y, "right")
   m("up", a, y, "right")
-  eq(screen():find("Remove the point", 1, true) ~= nil, true, "a right click on a point opens its menu")
+  eq(T.screen(W, H):find("Remove the point", 1, true) ~= nil, true, "a right click on a point opens its menu")
   require("paw.menu").close(0)
   paw.mouse.forget()
   local ex, ey = at(7, 0.95)
   m("down", ex, ey, "right")
   m("up", ex, ey, "right")
-  eq(screen():find("Thin out the points", 1, true) ~= nil, true, "elsewhere the curve's menu")
+  eq(T.screen(W, H):find("Thin out the points", 1, true) ~= nil, true, "elsewhere the curve's menu")
   require("paw.menu").close(0)
 end)
 

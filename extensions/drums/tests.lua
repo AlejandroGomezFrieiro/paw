@@ -45,8 +45,6 @@ local function drum_part()
   return part, clip, grid
 end
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 40), "\n") end
-
 -- Maps and parts -------------------------------------------------------------------
 
 test("drums: the General MIDI map names the pieces a beat needs, in order", function()
@@ -137,7 +135,7 @@ test("drums: a note the map does not name still gets a row", function()
   eq(rows[16].extra, true, "marked as outside the map")
   eq(rows[16].name, "Open triangle", "named after General MIDI")
   paw.flush()
-  eq(screen():find("Open triangle", 1, true) ~= nil, true, "and shown in the grid")
+  eq(T.screen():find("Open triangle", 1, true) ~= nil, true, "and shown in the grid")
 end)
 
 -- The terminal grid -------------------------------------------------------------------
@@ -153,7 +151,7 @@ test("drums: Enter toggles a hit, and the grid shows it by name and by how hard"
   keys("j2l<CR>")
   eq(hits(clip), "36@0 38@1", "a snare on beat two")
   paw.flush()
-  local text = screen(120, 30)
+  local text = T.screen(120, 30)
   eq(text:find("Kick", 1, true) ~= nil and text:find("Snare", 1, true) ~= nil, true, "rows are named")
   eq(text:find("▇▇", 1, true) ~= nil, true, "a hit at 100 is drawn seven eighths tall")
 end)

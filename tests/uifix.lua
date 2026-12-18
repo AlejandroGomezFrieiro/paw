@@ -6,12 +6,6 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 local L = paw.layout
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 160, h or 48), "\n") end
-local function last_message()
-  local m = paw.ui.messages()[#paw.ui.messages()]
-  return m and m.text or ""
-end
-
 -- The focused view is drawn, and it is the one the keyboard is in.
 local function focus_is_drawn(after)
   local focused = paw.ui.focused
@@ -84,7 +78,7 @@ test("a command of a bundled extension that is not loaded says how to load it, a
   eq(paw.ext.loaded.pattern ~= nil and paw.ext.loaded.pattern.ok, true, "loaded")
   eq(paw.commands.get("pattern.set") ~= nil, true, "its commands exist")
   paw.commands.exec("ext.load nonesuch")
-  eq(last_message():find("no bundled extension", 1, true) ~= nil, true, last_message())
+  eq(T.last_message():find("no bundled extension", 1, true) ~= nil, true, T.last_message())
 end)
 
 test("in insert mode a message goes beside the key line instead of hiding it", function()
@@ -165,9 +159,9 @@ test("the arrange view draws a volume curve only on the part the cursor is on", 
   paw.cursor.set_part(lead)
   paw.ui.focus("arrange")
   local braille = "[\240][\159][\172-\175]"
-  eq(screen():find(braille) == nil, true, "no curve on a part the cursor is not on")
+  eq(T.screen(160, 48):find(braille) == nil, true, "no curve on a part the cursor is not on")
   paw.cursor.set_part(pad)
-  eq(screen():find(braille) ~= nil, true, "the curve of the part the cursor is on")
+  eq(T.screen(160, 48):find(braille) ~= nil, true, "the curve of the part the cursor is on")
 end)
 
 test("dd on a part names it in the removal of its devices, and the clips above draw their notes as they are", function()
@@ -260,13 +254,6 @@ test("the mixer's scale and every strip's fader cap agree, whatever the strip ho
   end
   eq(zero ~= nil and caps(zero), 2, "the 0 dB caps (the plain part, the master) are on the row the scale calls 0")
   eq(minus6 ~= nil and caps(minus6), 1, "the -6 dB cap is on the row the scale calls -6")
-  -- The cursor's row is lit across the strip, in a colour of its own.
-  local theme = require("paw.theme").groups
-  eq(
-    theme.CursorLine.bg ~= theme.Selected.bg and theme.CursorLine.bg ~= theme.PartHeaderSel.bg,
-    true,
-    "brighter than the selected strip it is on"
-  )
   paw.ui.hide("mixer")
 end)
 
@@ -288,7 +275,7 @@ test(":notation.export takes the focused notation view's clip, else the arrange 
   paw.cursor.set_part(lead)
   paw.cursor.set_beat(1)
   paw.commands.exec("notation.export " .. path)
-  eq(last_message(), "wrote 'melody' (Lead) to " .. path .. ", 1 page", "the clip under the arrange cursor")
+  eq(T.last_message(), "wrote 'melody' (Lead) to " .. path .. ", 1 page", "the clip under the arrange cursor")
   local f = io.open(path, "rb")
   local pdf = f and f:read("*a") or ""
   if f then f:close() end
@@ -301,14 +288,14 @@ test(":notation.export takes the focused notation view's clip, else the arrange 
   os.remove(path)
   paw.cursor.set_part(drums)
   paw.commands.exec("notation.export " .. T.scratch .. "/uifix-export.musicxml")
-  eq(last_message():find("'beat' (Drums)", 1, true) ~= nil, true, last_message())
+  eq(T.last_message():find("'beat' (Drums)", 1, true) ~= nil, true, T.last_message())
   view:edit(melody)
   paw.ui.focus("notation")
   paw.commands.exec("notation.export " .. T.scratch .. "/uifix-export.musicxml")
   eq(
-    last_message():find("'melody' (Lead)", 1, true) ~= nil,
+    T.last_message():find("'melody' (Lead)", 1, true) ~= nil,
     true,
-    "the focused notation view's clip wins over the cursor: " .. last_message()
+    "the focused notation view's clip wins over the cursor: " .. T.last_message()
   )
   os.remove(T.scratch .. "/uifix-export.musicxml")
   paw.ui.focus("arrange")

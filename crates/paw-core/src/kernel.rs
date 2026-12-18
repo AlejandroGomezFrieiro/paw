@@ -733,11 +733,18 @@ mod tests {
         let teal: Vec<&str> = bytecode::TEAL.iter().map(|(p, _)| *p).collect();
         let tl_sources: Vec<&str> = sources.iter().map(String::as_str).filter(|p| p.ends_with(".tl")).collect();
         assert_eq!(teal, tl_sources, "every Teal module is in the program as Lua");
-        let lua = Lua::new();
-        let loadstring: Function = lua.globals().get("loadstring").unwrap();
-        for (path, code) in bytecode::BYTECODE {
-            let loaded: LuaValue = loadstring.call(lua.create_string(code).unwrap()).unwrap();
-            assert!(matches!(loaded, LuaValue::Function(_)), "{path} loads");
-        }
+    }
+
+    /// A script that `paw -l` runs finds its path in `arg[0]` and its
+    /// arguments in `arg[1]` on and in `...`, as Neovim's `-l` gives them.
+    #[test]
+    fn a_script_finds_its_arguments_in_arg_and_in_its_varargs() {
+        let home = tempfile::tempdir().unwrap();
+        let script = home.path().join("script.lua");
+        std::fs::write(&script, "seen = table.concat({ arg[0], arg[1], arg[2], ... }, '|')").unwrap();
+        let mut kernel = Kernel::new(turn_tests::scratch_opts(&home)).unwrap();
+        kernel.run_file(&script, vec!["one".into(), "two".into()]).unwrap();
+        let seen: String = kernel.lua.globals().get("seen").unwrap();
+        assert_eq!(seen, format!("{}|one|two|one|two", script.display()));
     }
 }

@@ -4,23 +4,12 @@
 -- Loaded by tests/suite.lua with its helpers.
 local T = ...
 local test, eq = T.test, T.eq
-local L = paw.layout
 local P = paw.panes
-local function ex(line) return paw.commands.exec(line) end
-
-local initial = L.capture()
-
-local function tidy()
-  P.area(0, 0)
-  L.restore(initial)
-  for name in pairs(paw.canvas.open_views) do
-    paw.canvas.close(name)
-  end
-  paw.ui.focus("arrange")
-end
 
 local function start()
-  return T.start({ reset = tidy, setup = function() P.area(1200, 700) end })
+  local parts = T.start()
+  T.panes_area(1200, 700)
+  return parts
 end
 
 --- The pane showing a view, and the view of the pane with the keyboard.
@@ -57,7 +46,7 @@ end, { tier = "window" })
 
 test("popout: closing the window of a view that was never docked splits a pane for it", function()
   start()
-  ex("view.window qflist")
+  paw.commands.exec("view.window qflist")
   eq(paw.canvas.open_views.qflist ~= nil, true, "in a window of its own")
   eq(pane("qflist"), nil, "and in no pane")
   -- What the frontend calls when the window's close button is pressed.
@@ -69,7 +58,7 @@ end, { tier = "window" })
 
 test("popout: view.dock in a view that is not in a window of its own leaves it where it is", function()
   start()
-  ex("view.dock")
+  paw.commands.exec("view.dock")
   local _, focused = pane("arrange")
   eq(focused, "arrange", "nothing moves")
 end)

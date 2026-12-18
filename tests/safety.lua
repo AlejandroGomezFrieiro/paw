@@ -301,13 +301,6 @@ end)
 
 -- Recording ------------------------------------------------------------------
 
-local function with_input(fn)
-  api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
-  local ok, err = xpcall(fn, debug.traceback)
-  api.engine_restart({})
-  if not ok then error(err, 0) end
-end
-
 --- The data size a WAV file's header gives, and the file's length.
 local function wav_sizes(path)
   local data = T.read_file(path)
@@ -316,7 +309,7 @@ local function wav_sizes(path)
 end
 
 test("a take's file is a valid WAV while it is recorded, and is in the safety copy from the start", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     local dir = T.scratch .. "/take-progress"
     os.execute("mkdir -p '" .. dir .. "'")
@@ -354,7 +347,7 @@ test("a take's file is a valid WAV while it is recorded, and is in the safety co
 end)
 
 test("starting to record with little room on the disk says how many minutes are left", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     os.execute("mkdir -p '" .. T.scratch .. "/take-disk'")
     paw.project.save(T.scratch .. "/take-disk/song")
@@ -388,7 +381,7 @@ local function two_inputs(dir)
 end
 
 test("a part that loses sound while it records says where it lost it", function()
-  with_input(function()
+  T.with_test_input(function()
     local mic, room = two_inputs("take-lost")
     api.record_faults({ part = mic.id, full = { from = 24576, to = 49152 } })
     local seen = #paw.ui.messages()
@@ -422,7 +415,7 @@ test("a writer that does not finish leaves its file as it is for a copy that the
     { fault = { no_final_header = true }, why = "a test stopped the final header" },
   }
   for _, row in ipairs(rows) do
-    with_input(function()
+    T.with_test_input(function()
       local mic, room = two_inputs("take-unfinished")
       local fault = { part = mic.id }
       for k, v in pairs(row.fault) do
@@ -458,7 +451,7 @@ test("a writer that does not finish leaves its file as it is for a copy that the
 end)
 
 test("a take that captured nothing leaves no file and no clip", function()
-  with_input(function()
+  T.with_test_input(function()
     local mic = two_inputs("take-empty")
     local seen = #paw.ui.messages()
     local files
@@ -756,7 +749,7 @@ test("takes in media/ that no clip refers to are offered on open", function()
 end)
 
 test("takes of a project whose folder moved are not offered when the project uses them", function()
-  with_input(function()
+  T.with_test_input(function()
     fresh()
     local dir = T.scratch .. "/take-moved"
     paw.project.save(dir)

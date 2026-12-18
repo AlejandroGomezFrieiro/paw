@@ -7,12 +7,6 @@ local pick = paw.pick
 
 local start = T.start
 
-local function hint_of(key)
-  for _, hint in ipairs(paw.keymap.hints() or {}) do
-    if hint.key == key then return hint.desc end
-  end
-end
-
 test("a named group shows its name in the hints, and an unnamed one how many keys it holds", function()
   start()
   paw.opt.hint_delay = 0
@@ -26,17 +20,17 @@ test("a named group shows its name in the hints, and an unnamed one how many key
     paw.keymap.group_registry:remove("global <leader>y")
   end)
   paw.keymap.feed("<leader>")
-  eq(hint_of("y"), "+2 more", "counted until it has a name")
+  eq(T.hint_of("y"), "+2 more", "counted until it has a name")
   paw.keymap.feed("<Esc>")
   paw.keymap.group("<leader>y", "test group")
   paw.keymap.feed("<leader>")
-  eq(hint_of("y"), "+test group", "named")
+  eq(T.hint_of("y"), "+test group", "named")
   paw.keymap.feed("<Esc>")
   paw.keymap.feed("<leader>a")
-  eq(hint_of("l"), "Choose what to automate, and show its lane", "the keys inside still say what they do")
+  eq(T.hint_of("l"), "Choose what to automate, and show its lane", "the keys inside still say what they do")
   paw.keymap.feed("<Esc><leader>")
-  eq(hint_of("a"), "+automation", "the built-in groups have names")
-  eq(hint_of("c"), "+clip", "for what the prefix holds in this view")
+  eq(T.hint_of("a"), "+automation", "the built-in groups have names")
+  eq(T.hint_of("c"), "+clip", "for what the prefix holds in this view")
   paw.keymap.feed("<Esc>")
 end)
 

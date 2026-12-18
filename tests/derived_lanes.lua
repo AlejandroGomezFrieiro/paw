@@ -9,8 +9,6 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local tb = paw.textbuf
 
-local function last_message() return paw.ui.messages()[#paw.ui.messages()].text end
-
 --- Define the producer `test.up` of tier kernel: each note of its input
 --- an octave up, one work step for each note.
 local function define_up()
@@ -102,7 +100,7 @@ test("a :w of a producer and its store wire in the part graph makes the derived 
   local part = keys_part(false)
   T.keys(":e paw://part/Keys/devices<CR>")
   T.keys('Goproducer test.up #p1<CR>"Notes" -> #p1<CR>#p1 => "Voicing"<Esc>:w<CR>')
-  eq(last_message(), "Keys: producer #p1 test.up; new lane Voicing, which #p1 test.up feeds", "the message")
+  eq(T.last_message(), "Keys: producer #p1 test.up; new lane Voicing, which #p1 test.up feeds", "the message")
   eq(lane_names(part.id), "Notes Voicing", "the store wire made the lane")
   local text = table.concat(
     (function()
@@ -131,7 +129,7 @@ test(
     eq(paw.lane_derive.bake(part.id, voicing), "stale", "nothing is derived yet")
     T.keys(":lane.derive<CR>")
     T.settle()
-    eq(last_message(), "Voicing: derived again, a new take on each clip; the old takes stay", "the message")
+    eq(T.last_message(), "Voicing: derived again, a new take on each clip; the old takes stay", "the message")
     eq(paw.lane_derive.bake(part.id, voicing), "fresh", "derived")
     local made = voicing_clip(part)
     eq(pitches(made.id), "72 74", "the producer made the notes an octave up")
@@ -179,7 +177,7 @@ test(
       "the only take of a derived clip stays"
     )
     T.keys(":lane.render<CR>")
-    eq(last_message(), "take 2 of A: a source take, made from the derived take, which you can edit", "the message")
+    eq(T.last_message(), "take 2 of A: a source take, made from the derived take, which you can edit", "the message")
     local takes = api.clip_get(made.id).takes
     eq({ takes.active, #takes.list }, { 2, 2 }, "the source take plays, and the derived take stays")
     eq(takes.list[2].provenance, nil, "the new take is a source take")
@@ -202,7 +200,7 @@ test(":lane.detach cuts the provenance of a derived lane as one undo step, and s
   T.settle()
   T.keys(":lane.detach<CR>")
   eq(
-    last_message(),
+    T.last_message(),
     "Voicing is a source lane: #p1 test.up no longer feeds it, 1 take is a source take now",
     "the message"
   )
@@ -220,7 +218,7 @@ test(":lane.detach cuts the provenance of a derived lane as one undo step, and s
   to_lane(part, "Notes")
   T.keys(":lane.detach<CR>")
   eq(
-    last_message():find("the lane Notes has no provenance", 1, true) ~= nil,
+    T.last_message():find("the lane Notes has no provenance", 1, true) ~= nil,
     true,
     "a source lane has nothing to detach"
   )

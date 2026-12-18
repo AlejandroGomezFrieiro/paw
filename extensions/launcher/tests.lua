@@ -330,8 +330,6 @@ test(
 
 -- The session view and the window's gestures ----------------------------------
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 36), "\n") end
-
 -- The extension and the core ---------------------------------------------------
 
 test("launcher: the launcher unloads and loads again, and the project keeps its slots without it", function()
@@ -362,22 +360,6 @@ end)
 -- VCAs, and the command picker in the view -------------------------------------
 
 local W, H = 140, 44
-local function shot(height) return api.ui_snapshot(W, height or H) end
-local function m(kind, x, y, button, mods)
-  paw.ui.mouse({ kind = kind, x = x, y = y, button = button or "left", mods = mods or "" })
-end
-local function click(x, y, button, mods)
-  m("down", x, y, button, mods)
-  m("up", x, y, button, mods)
-end
-local function drag(x0, y0, x1, y1, button, mods)
-  m("down", x0, y0, button, mods)
-  m("drag", x0 + (x1 > x0 and 1 or x1 < x0 and -1 or 0), y0 + (y1 > y0 and 1 or y1 < y0 and -1 or 0), button, mods)
-  m("drag", x1, y1, button, mods)
-  m("up", x1, y1, button, mods)
-end
---- Let time pass since the last press, so that the next is not a double click.
-local function apart() paw.mouse.forget() end
 
 test(
   "launcher: the session view's pointer chooses, opens, moves and launches slots, and takes a clip dropped on it",
@@ -436,7 +418,7 @@ test(
     t:add_device("synth")
     launcher.new_clip(t.id, 0)
     paw.ui.show("session")
-    shot()
+    api.ui_snapshot(W, H)
     local rect
     for _, r in ipairs(paw.ui.rects) do
       if r.name == "session" then rect = r end
@@ -445,28 +427,28 @@ test(
     local col = view.geometry.columns[1]
     local function slot(row) return rect.x + col.x, rect.y + 1 + (row - view.top) + 1 end
     local x, y = slot(1)
-    click(x + 4, y)
+    T.click(x + 4, y)
     eq(launcher.row .. " " .. paw.ui.focused, "1 session", "a click chooses the slot")
-    apart()
+    T.mouse_apart()
     x, y = slot(2)
-    click(x + 4, y)
-    click(x + 4, y)
+    T.click(x + 4, y)
+    T.click(x + 4, y)
     eq(launcher.clip(t.id, 2) ~= nil, true, "a double click on an empty slot makes a clip there")
     eq(paw.ui.focused, "pianoroll", "and opens it")
     paw.ui.hide("pianoroll")
-    shot()
-    apart()
+    api.ui_snapshot(W, H)
+    T.mouse_apart()
     x, y = slot(0)
-    click(x, y)
+    T.click(x, y)
     T.until_(function()
       local s = launcher.state()[t.id] or {}
       return s.slot == 0 or s.queued == 0
     end, "the play mark launches the clip")
     launcher.stop(nil)
     T.stop()
-    apart()
+    T.mouse_apart()
     local _, y3 = slot(3)
-    drag(x + 4, y, x + 4, y3)
+    T.drag(x + 4, y, x + 4, y3)
     eq(launcher.clip(t.id, 3) ~= nil and launcher.clip(t.id, 0) == nil, true, "a drag moves the clip to another slot")
     paw.ui.hide("session")
   end
@@ -479,13 +461,13 @@ test("launcher: the session view shows the slots and scenes, and its keys launch
   paw.keymap.feed("<leader>vs")
   eq(paw.ui.focused, "session", "shown and focused")
   paw.cursor.set_part(t.id)
-  local text = screen()
+  local text = T.screen(120, 36)
   eq(text:find("Session", 1, true) ~= nil, true, "its title")
   eq(text:find("Verse", 1, true) ~= nil, true, "the scene's name")
   eq(text:find("Lead", 1, true) ~= nil, true, "the part's name")
   paw.keymap.feed("<CR>")
   until_(function() return state(t.id).slot == 0 end, "Enter to launch", 5000)
-  eq(screen():find("1/1", 1, true) ~= nil, true, "what plays is shown, in which bar of its loop")
+  eq(T.screen(120, 36):find("1/1", 1, true) ~= nil, true, "what plays is shown, in which bar of its loop")
   paw.keymap.feed("S")
   until_(function() return state(t.id).stopped end, "S to stop", 10000)
   paw.keymap.feed("B")

@@ -4,8 +4,6 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local api = paw.api
 
-local function said() return paw.ui.message and paw.ui.message.text or "" end
-
 local start = T.start
 
 --- Intro (bars 1-4), Chorus 2 (5-12) with Verse A (5-8) and Verse B
@@ -58,7 +56,7 @@ test(":region.move takes the key changes inside the region and says so, in one u
   keys(":region.move Chorus 2 +2<CR>")
   eq(key_beats(), "C major@0 D minor@28", "the key change in the chorus goes two bars later, the one before it stays")
   eq(
-    said(),
+    T.message(),
     "moved the region “Chorus 2” at 7.1.00, with 3 marks and regions, and 1 key change inside",
     "the message"
   )
@@ -72,7 +70,7 @@ test("a region made shorter says which regions are no longer inside it", functio
   start()
   local r = song()
   keys(":region.set id=" .. r.chorus.id .. " length=24<CR>")
-  eq(said(), "Verse B is no longer inside Chorus 2", "the message")
+  eq(T.message(), "Verse B is no longer inside Chorus 2", "the message")
   eq(paw.regions.parent(r.verse_b.id), nil, "it is at the top level now")
 end)
 

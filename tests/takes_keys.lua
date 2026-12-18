@@ -38,14 +38,12 @@ local function pitches(part)
   return table.concat(out, " ")
 end
 
-local function message() return paw.ui.messages()[#paw.ui.messages()].text end
-
 T.test("} and { on a take lane change the take that plays, each as one undo step", function()
   local lead = two_takes()
   T.keys("zaj")
   T.keys("}")
   eq(pitches(lead), "0:60", "] gives the next take, round to take 1")
-  eq(message():match("^take %d of %d plays"), "take 1 of 2 plays", "and says which take plays")
+  eq(T.last_message():match("^take %d of %d plays"), "take 1 of 2 plays", "and says which take plays")
   T.keys("{")
   eq(pitches(lead), "0:72", "[ gives the take before")
   T.keys("u")
@@ -75,7 +73,7 @@ T.test("<localleader>c on a take lane comps a selection to the take of the lane,
   eq(paw.keymap.mode, "n", "back in normal mode")
   eq(pitches(lead), "0:72 " .. from .. ":60 " .. to .. ":72", "take 1 plays over the selection alone")
   eq(
-    message(),
+    T.last_message(),
     string.format("take 1 plays from %s to %s", paw.time.format(from), paw.time.format(to)),
     "and the message says where"
   )
@@ -94,7 +92,11 @@ T.test("<localleader>c with no selection makes the take of the lane play the pie
   paw.cursor.set_tick(3 * TPQ)
   T.keys("<localleader>c")
   eq(pitches(lead), "0:72", "take 2 in the piece of take 1 joins the pieces back")
-  eq(message(), string.format("take 2 plays from %s to %s", paw.time.format(2), paw.time.format(4)), "and says where")
+  eq(
+    T.last_message(),
+    string.format("take 2 plays from %s to %s", paw.time.format(2), paw.time.format(4)),
+    "and says where"
+  )
   T.keys("u")
   eq(pitches(lead), "0:72 2:60 4:72", "one u undoes it")
 end)
@@ -102,7 +104,7 @@ end)
 T.test(":take.comp off a take lane says where to go", function()
   two_takes()
   T.keys(":take.comp<CR>")
-  eq(message():find("comps on a take lane", 1, true) ~= nil, true, "the message says where it works")
+  eq(T.last_message():find("comps on a take lane", 1, true) ~= nil, true, "the message says where it works")
 end)
 
 --- Where each note of a part ends on the timeline as the part plays it,
@@ -297,7 +299,7 @@ T.test("za on a clip with takes shows its take lanes, j goes down onto one, and 
   local lead = two_takes()
   T.keys("za")
   eq(paw.takes.lanes_shown(lead.id), true, "za shows the take lanes")
-  eq(message():find("2 take lanes", 1, true) ~= nil, true, "and says what to do there")
+  eq(T.last_message():find("2 take lanes", 1, true) ~= nil, true, "and says what to do there")
   T.keys("j")
   eq(paw.cursor.part_id() .. " " .. tostring(paw.cursor.take()), lead.id .. " 1", "j goes onto take lane 1")
   T.keys("j")
@@ -317,7 +319,7 @@ T.test("za on a clip with takes in a region folds the region, as it did before t
   paw.cursor.set_tick(TPQ)
   T.keys("za")
   eq(paw.takes.lanes_shown(lead.id), false, "the take lanes stay hidden")
-  eq(message():match("^folded") ~= nil, true, "and the region folds: " .. message())
+  eq(T.last_message():match("^folded") ~= nil, true, "and the region folds: " .. T.last_message())
 end)
 
 T.test("zt that hides the take lanes takes the cursor off them, and it stays off when they show again", function()

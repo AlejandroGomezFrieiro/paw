@@ -6,15 +6,10 @@ local test, eq, fresh, keys = T.test, T.eq, T.fresh, T.keys
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation")
-end
-
 --- A part with a clip open as notation, quarter notes, `typed` entered from bar 1.
 local function song(typed)
   fresh()
-  local view = load()
+  local view = T.extension("notation")
   api.midi_test_ports({ "Test Keys" })
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")

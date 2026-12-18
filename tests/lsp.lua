@@ -7,32 +7,13 @@ local eq, fresh = T.eq, T.fresh
 
 -- Each test leaves things as the next expects them: no servers, no
 -- diagnostics, the piano roll closed, whether it passed or not.
-local function test(name, fn)
-  T.test(name, function()
-    local result = { xpcall(fn, debug.traceback) }
-    paw.lsp.stop()
-    paw.diagnostic.reset()
-    while paw.ui.float do
-      paw.ui.close()
-    end
-    paw.ui.views:get("pianoroll").clip_id = nil
-    paw.ui.hide("pianoroll")
-    paw.ui.focus("arrange")
-    if not result[1] then error(result[2], 0) end
-    return result[2]
-  end)
-end
+local test = T.test_after(T.stop_lsp)
 local api = paw.api
 local rpc = require("paw.lsp.rpc")
 local document = require("paw.lsp.document")
 local derived = require("paw.derived")
 
 local SERVER = "tests/fixtures/range_lint.py"
-
-local function python()
-  local found = io.popen("command -v python3 2>/dev/null"):read("*l")
-  return found and found ~= "" and found or nil
-end
 
 local until_ = T.until_
 
@@ -65,7 +46,7 @@ end
 local function range(extra)
   paw.lsp.config(
     "range",
-    paw.util.merge({ cmd = { python(), SERVER }, init_options = { lo = 48, hi = 84 } }, extra or {})
+    paw.util.merge({ cmd = { T.python(), SERVER }, init_options = { lo = 48, hi = 84 } }, extra or {})
   )
   paw.lsp.enable("range")
 end
@@ -199,7 +180,8 @@ test(
 -- A server of the tests' own -------------------------------------------------------
 
 test("lsp: a server is sent the piano roll's clip, and its diagnostics land on the notes", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local clip = flute()
   range()
@@ -221,7 +203,8 @@ test("lsp: a server is sent the piano roll's clip, and its diagnostics land on t
 end)
 
 test("lsp: the fixes are offered at the cursor with <leader>la, and Enter applies one in one undo step", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local clip = flute()
   range()
@@ -241,7 +224,8 @@ test("lsp: the fixes are offered at the cursor with <leader>la, and Enter applie
 end)
 
 test("lsp: a fix of a server on a clip whose stack changes its notes is refused, and says why", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local clip = flute()
   api.clip_set(clip.id, { modifiers = { { kind = "transpose", params = { semitones = 1 } } } })
@@ -257,10 +241,11 @@ test("lsp: a fix of a server on a clip whose stack changes its notes is refused,
 end)
 
 test("lsp: a server speaking Content-Length headers works the same", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local clip = flute()
-  paw.lsp.config("range", { cmd = { python(), SERVER, "--headers" }, framing = "headers" })
+  paw.lsp.config("range", { cmd = { T.python(), SERVER, "--headers" }, framing = "headers" })
   paw.lsp.enable("range")
   until_(function() return #paw.diagnostic.get(clip.id) == 1 end, "the range diagnostic")
   paw.lsp.stop()
@@ -269,7 +254,8 @@ end)
 test(
   "lsp: hover shows what the server says about the note, its suggestions are completion items, and new settings reach it",
   function()
-    if not python() then return "no python3" end
+    local why = T.need("python3")
+    if why then return why end
     start()
     local clip = flute()
     range()
@@ -301,7 +287,8 @@ test(
 )
 
 test("lsp: attach filters which clips a server is sent", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local clip = flute()
   range({ attach = { parts = { "Violin*" } } })
@@ -313,10 +300,11 @@ test("lsp: attach filters which clips a server is sent", function()
 end)
 
 test("lsp: a server that dies is restarted as its config allows, and its diagnostics go", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   flute()
-  paw.lsp.config("range", { cmd = { python(), SERVER, "--crash" }, restart = { max = 1, within_s = 60 } })
+  paw.lsp.config("range", { cmd = { T.python(), SERVER, "--crash" }, restart = { max = 1, within_s = 60 } })
   paw.lsp.enable("range")
   local function deaths()
     local n = 0

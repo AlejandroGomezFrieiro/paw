@@ -9,12 +9,6 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 local pick = paw.pick
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 30), "\n") end
-
-local function has(text, part, what)
-  if not text:find(part, 1, true) then error(string.format("%s: %q is not in\n%s", what or "text", part, text), 2) end
-end
-
 --- The notation extension: the staccato of the Piano's C4 is a mark of
 --- the score, which a search finds only with it (`paw.query.marks`).
 local function with_notation()
@@ -101,7 +95,7 @@ test("search: regular expressions become Lua patterns", function()
   eq(find("\\D", "1a"), 2, "an upper-case class is not a capital")
   local re, err = paw.regex.try("(ab)+")
   eq(re, nil, "a group cannot repeat")
-  has(err, "cannot repeat", "and says so")
+  T.contains(err, "cannot repeat", "and says so")
   eq(paw.regex.try("[ab"), nil, "an open class is an error")
 end)
 
@@ -138,13 +132,13 @@ test("search: Ctrl-r steps the mode, remembered for the picker; a bad regex says
   paw.keymap.feed("<C-r>")
   eq(pick.state().mode, "exact", "Ctrl-r: exact")
   eq(#pick.state().matches, 0, "vls is in no name as written")
-  has(screen(), "exact", "the mode is shown")
+  T.contains(T.screen(120, 30), "exact", "the mode is shown")
   paw.keymap.feed("<C-r>")
   eq(pick.state().mode, "regex", "then regex")
   paw.keymap.feed("<C-u>Vio(lins|las)$")
   eq(#pick.state().matches, 2, "a regex matches")
   paw.keymap.feed("<C-u>(ab)+")
-  has(screen(), "cannot repeat", "a bad one says why")
+  T.contains(T.screen(120, 30), "cannot repeat", "a bad one says why")
   paw.keymap.feed("<Esc>")
   paw.pick("parts")
   eq(pick.state().mode, "regex", "the mode is kept for the picker")
@@ -245,7 +239,7 @@ test("search: every picker opens and draws", function()
     if name ~= "presets" and not name:match("^_") then
       pick(name)
       eq(pick.state() ~= nil, true, name .. " opens")
-      screen()
+      T.screen(120, 30)
       paw.keymap.feed("<Esc>")
     end
   end
@@ -259,9 +253,9 @@ test("search: notes by lyric and articulation, drawn in a small piano roll", fun
   paw.pick("notes")
   paw.keymap.feed("staccato")
   eq(#pick.state().matches, 1, "one staccato note")
-  has(screen(), "“la”", "its line has its lyric")
-  has(screen(), "█", "the preview draws the notes")
-  has(screen(), "▓", "the note chosen apart")
+  T.contains(T.screen(120, 30), "“la”", "its line has its lyric")
+  T.contains(T.screen(120, 30), "█", "the preview draws the notes")
+  T.contains(T.screen(120, 30), "▓", "the note chosen apart")
   paw.keymap.feed("<CR>")
   eq(paw.ui.focused, "pianoroll", "Enter goes to it")
   eq(paw.ui.views:get("pianoroll").clip_id, s.pc.id, "in its clip")
@@ -274,8 +268,8 @@ test("search: regions, help tags, the Lua API and the undo history as pickers", 
   eq(paw.cursor.beat, 8, "a region's start")
   paw.pick("symbols")
   paw.keymap.feed("paw.query.run")
-  has(screen(), "paw.query.run(q, opts)", "a function with its parameters")
-  has(screen(), "Every node", "and the comment above it")
+  T.contains(T.screen(120, 30), "paw.query.run(q, opts)", "a function with its parameters")
+  T.contains(T.screen(120, 30), "Every node", "and the comment above it")
   paw.keymap.feed("<Esc>")
   paw.pick("undo")
   eq(#pick.state().matches > 1, true, "the states of the history")
@@ -353,7 +347,7 @@ test("search: the live grep picker finds any text, and goes there", function()
   eq(pick.state().mode, "exact", "exact by default")
   local lines = pick.state().matches
   eq(#lines, 1, "one text holds lo")
-  has(lines[1], "lyric", "a lyric")
+  T.contains(lines[1], "lyric", "a lyric")
   paw.keymap.feed("<CR>")
   eq(paw.ui.views:get("pianoroll").clip_id, s.pc.id, "Enter goes to the note")
 end)
@@ -435,9 +429,9 @@ test("search: queries find nodes by kind, fields and where they sit", function()
   eq(names(paw.query.run("part[name=Violins] clip", { clips = { [pizz] = true } })), "pizz", "and to no other clip")
   local ok, err = pcall(paw.query, "clip[name~~x]")
   eq(ok, false, "a bad test is an error")
-  has(err, "needs an operator", "that says what is wrong")
+  T.contains(err, "needs an operator", "that says what is wrong")
   ok, err = pcall(paw.query, "chord")
-  has(err, "no kind `chord`", "and an unknown kind")
+  T.contains(err, "no kind `chord`", "and an unknown kind")
 end)
 
 test("search: / in the arrange view goes to the clips and parts that a name holds", function()

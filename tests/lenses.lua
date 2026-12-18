@@ -28,28 +28,18 @@ local function test(name, fn)
   end)
 end
 
-local function python()
-  local found = io.popen("command -v python3 2>/dev/null"):read("*l")
-  return found and found ~= "" and found or nil
-end
-
 local until_ = T.until_
-
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 140, h or 50), "\n") end
-
-local function has(text, portion, what)
-  if not text:find(portion, 1, true) then error(string.format("%s: %q is not in\n%s", what, portion, text), 2) end
-end
 
 local function start() return T.start({ setup = paw.lsp.stop }) end
 
 test("lenses: a server for the mix marks a hot fader in every view, says what it is, and fixes it", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local bass = paw.add_part({ name = "Bass", volume = 3 })
   local pad = paw.add_part({ name = "Pad", volume = -6 })
   paw.flush()
-  paw.lsp.config("mix", { cmd = { python(), "tests/fixtures/mix_lint.py" } })
+  paw.lsp.config("mix", { cmd = { T.python(), "tests/fixtures/mix_lint.py" } })
   paw.lsp.enable("mix")
   until_(function() return #paw.diagnostic.get(A.part(bass.id)) == 1 end, "the hot fader")
   local d = paw.diagnostic.get(A.part(bass.id))[1]
@@ -60,13 +50,13 @@ test("lenses: a server for the mix marks a hot fader in every view, says what it
   eq(paw.lsp.clients()[1].documents[1], "paw://project#mix", "holding the mix")
 
   -- The terminal: the header, the status line, the mixer's strip and its label.
-  local text = screen()
-  has(text, " 1 !", "the part column signs the hot part")
-  has(text, "W1", "the status line counts it")
+  local text = T.screen(140, 50)
+  T.contains(text, " 1 !", "the part column signs the hot part")
+  T.contains(text, "W1", "the status line counts it")
   paw.ui.show("mixer")
-  until_(function() return screen():find("+3.0 dB", 1, true) ~= nil end, "the server's label on the strip")
-  text = screen()
-  has(text, "+3.0 dB", "the mixer shows the server's label on the strip")
+  until_(function() return T.screen(140, 50):find("+3.0 dB", 1, true) ~= nil end, "the server's label on the strip")
+  text = T.screen(140, 50)
+  T.contains(text, "+3.0 dB", "the mixer shows the server's label on the strip")
 
   -- In the mixer, ]d goes to the strip.
   paw.ui.focus("mixer")
@@ -78,9 +68,9 @@ test("lenses: a server for the mix marks a hot fader in every view, says what it
   paw.ui.focus("arrange")
   paw.keymap.feed("gK")
   until_(function() return paw.ui.float and paw.ui.float.name == "pager" end, "the hover float")
-  text = screen()
-  has(text, "it may clip", "the diagnostic, in the float")
-  has(text, "Bass: fader +3.0 dB, pan +0.00", "and the server's hover")
+  text = T.screen(140, 50)
+  T.contains(text, "it may clip", "the diagnostic, in the float")
+  T.contains(text, "Bass: fader +3.0 dB, pan +0.00", "and the server's hover")
   paw.ui.close()
 
   -- ,ca offers the diagnostic's fix and the server's own action; each is one undo step.
@@ -89,8 +79,8 @@ test("lenses: a server for the mix marks a hot fader in every view, says what it
   until_(function() return paw.pick.state() end, "the actions, once the server has answered")
   local matches = paw.pick.state().matches
   eq(#matches, 2, "a fix and an action")
-  has(matches[1], "Bring Bass to 0 dB", "the fix")
-  has(matches[2], "Lower Bass by 6 dB", "the action")
+  T.contains(matches[1], "Bring Bass to 0 dB", "the fix")
+  T.contains(matches[2], "Lower Bass by 6 dB", "the action")
   paw.keymap.feed("<CR>")
   api.undo_checkpoint()
   eq(api.part_get(bass.id).volume, 0, "fixed")
@@ -108,14 +98,15 @@ test("lenses: a server for the mix marks a hot fader in every view, says what it
 end)
 
 test("lenses: a one-shot server checks each render, and says when it fails", function()
-  if not python() then return "no python3" end
+  local why = T.need("python3")
+  if why then return why end
   start()
   local t = paw.add_part({ name = "Tone" })
   t:add_device("synth")
   t:add_clip({ start = 0, length = 2, notes = { { pitch = 69, start = 0, length = 2, velocity = 120 } } })
   paw.lsp.config("peaks", {
     kind = "oneshot",
-    cmd = { python(), "tests/fixtures/peak_check.py", "--over", "{over}", "{input}" },
+    cmd = { T.python(), "tests/fixtures/peak_check.py", "--over", "{over}", "{input}" },
     attach = { subjects = { "render" } },
     settings = { over = -40 },
     timeout_ms = 20000,
@@ -127,21 +118,21 @@ test("lenses: a one-shot server checks each render, and says when it fails", fun
   T.advance_until(function() return #paw.diagnostic.get(A.render(path)) == 1 end, "the check of the render", 5000)
   local d = paw.diagnostic.get(A.render(path))[1]
   eq(paw.diagnostic.kind(d), "render", "about the render")
-  has(d.message, "lenses.wav peaks at", "what the command printed")
+  T.contains(d.message, "lenses.wav peaks at", "what the command printed")
   eq(d.location.selector.seconds[1], 0.5, "at the time it gave")
   eq(#paw.diagnostic.get(A.render(path), { namespace = "peaks" }), 1, "a finding of severity off is left out")
-  has(paw.diagnostic.where(d), "lenses.wav", "named by its file")
+  T.contains(paw.diagnostic.where(d), "lenses.wav", "named by its file")
   eq(paw.lsp.clients()[1].status, "ready", "ready again")
   -- A command that prints what is not JSON fails, and says so.
-  paw.lsp.config("peaks", { cmd = { python(), "tests/fixtures/peak_check.py", "--garbage", "{input}" } })
+  paw.lsp.config("peaks", { cmd = { T.python(), "tests/fixtures/peak_check.py", "--garbage", "{input}" } })
   paw.render(path, { tail = 0 })
   T.advance_until(function() return paw.lsp.clients()[1].status == "failed" end, "the failure", 10000)
-  has(paw.lsp.clients()[1].error, "not JSON", "why")
+  T.contains(paw.lsp.clients()[1].error, "not JSON", "why")
   local info = {}
   for _, l in ipairs(paw.lsp.info_lines()) do
     info[#info + 1] = type(l) == "table" and l.text or l
   end
-  has(table.concat(info, "\n"), "one-shot command", ":lsp info says how it runs")
+  T.contains(table.concat(info, "\n"), "one-shot command", ":lsp info says how it runs")
 end)
 
 test("lenses: an extension's addresses and subject, and a Lua server in this process that speaks of them", function()
@@ -215,7 +206,7 @@ test("lenses: an extension's addresses and subject, and a Lua server in this pro
   for _, l in ipairs(paw.lsp.info_lines()) do
     info[#info + 1] = type(l) == "table" and l.text or l
   end
-  has(table.concat(info, "\n"), "in-process Lua", ":lsp info says how it runs")
+  T.contains(table.concat(info, "\n"), "in-process Lua", ":lsp info says how it runs")
   A.schemes:remove("lyric")
   paw.lsp.subjects:remove("lyrics")
 end)
@@ -243,8 +234,8 @@ test("lenses: diagnostics on devices, parameters and stretches of time are drawn
   })
   paw.cursor.set_part(t.id)
   paw.ui.show("devices")
-  local text = screen()
-  has(text, "no preset", "the device says what is said of it")
+  local text = T.screen(140, 50)
+  T.contains(text, "no preset", "the device says what is said of it")
   -- The ruler marks the stretch, on the left edge of its first cell.
   local ruler
   for _, line in ipairs(api.ui_snapshot(140, 50)) do
@@ -253,7 +244,7 @@ test("lenses: diagnostics on devices, parameters and stretches of time are drawn
       break
     end
   end
-  has(ruler or "", paw.draw.g.mark, "the ruler marks the stretch of time")
+  T.contains(ruler or "", paw.draw.g.mark, "the ruler marks the stretch of time")
   -- ]d in the device panel goes to the parameter.
   paw.ui.focus("inspector")
   paw.keymap.feed("]d")
@@ -261,7 +252,7 @@ test("lenses: diagnostics on devices, parameters and stretches of time are drawn
   eq(row.param and row.param.key, "cutoff", "]d goes to the parameter")
   api.undo_checkpoint()
   paw.keymap.feed("<leader>la")
-  has(paw.pick.state().matches[1], "Open the cutoff", "its fix is offered there")
+  T.contains(paw.pick.state().matches[1], "Open the cutoff", "its fix is offered there")
   paw.keymap.feed("<CR>")
   eq(api.device_get(synth.id).params.cutoff, 4000, "and made")
   -- In the arrange view, ]d goes to the stretch.

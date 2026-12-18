@@ -37,7 +37,6 @@ end
 
 local function clip_of(part) return part:clips()[1] end
 local function takes_of(part) return (paw.takes.count(clip_of(part).id)) end
-local function message() return paw.ui.messages()[#paw.ui.messages()].text end
 
 --- The keys that select the clips of A, B and C by the kind of selection.
 local selections = {
@@ -57,7 +56,7 @@ for _, case in ipairs(selections) do
       eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "the clips are clips again")
       eq(clip_of(a):notes()[1].pitch, 72, "the playing take stays")
       eq(clip_of(c):notes()[1].pitch, 60, "the clip without takes is as it was")
-      eq(message(), "kept the playing take of 2 clips", "the message counts the clips")
+      eq(T.last_message(), "kept the playing take of 2 clips", "the message counts the clips")
       T.keys("u")
       eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u brings the takes of both back")
     end
@@ -69,7 +68,7 @@ T.test("]t and [t over a selection step the take of each clip with takes, as one
   T.keys("Vjj]t")
   eq(paw.keymap.mode, "n", "visual mode ends")
   eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 60, 60 }, "both play take 1")
-  eq(message(), "played the next take of 2 clips", "the message counts the clips")
+  eq(T.last_message(), "played the next take of 2 clips", "the message counts the clips")
   T.keys("u")
   eq({ clip_of(a):notes()[1].pitch, clip_of(b):notes()[1].pitch }, { 72, 72 }, "one u undoes both")
   paw.cursor.set_part(a)
@@ -81,7 +80,7 @@ T.test(":take 1 over a selection plays take 1 in each clip, and counts the clips
   local a, b = parts_with_takes()
   api.clip_take_new(clip_of(b).id, "b3", "b4")
   T.keys("Vjj:take 3<CR>")
-  eq(message(), "1 clip has no take 3", "the clips without take 3 are counted")
+  eq(T.last_message(), "1 clip has no take 3", "the clips without take 3 are counted")
   eq(select(2, paw.takes.count(clip_of(b).id)), 3, "B plays its third take")
   eq(select(2, paw.takes.count(clip_of(a).id)), 2, "A plays as it did")
 end)
@@ -91,7 +90,7 @@ T.test(":take.remove over a selection throws away the playing take of each clip 
   T.keys("Vjj:take.remove<CR>")
   eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "one take is left in each")
   eq(clip_of(a):notes()[1].pitch, 60, "the other take plays")
-  eq(message(), "threw away the playing take of 2 clips", "the message counts the clips")
+  eq(T.last_message(), "threw away the playing take of 2 clips", "the message counts the clips")
   T.keys("u")
   eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u brings both back")
 end)
@@ -107,7 +106,7 @@ T.test(":take.list over a selection applies the chosen take number to each clip 
     { 60, 60 },
     "the first take of the list plays in both"
   )
-  eq(message(), "take 1 plays in 2 clips", "the message counts the clips")
+  eq(T.last_message(), "take 1 plays in 2 clips", "the message counts the clips")
 end)
 
 T.test(":take 1 over a stretch that spans two parts comps take 1 on each, as one undo step", function()
@@ -130,7 +129,7 @@ T.test(":take 1 over a stretch that spans two parts comps take 1 on each, as one
     )
   end
   eq(
-    message(),
+    T.last_message(),
     string.format("take 1 plays from %s to %s on 2 parts", paw.time.format(from), paw.time.format(to)),
     "the message says where"
   )
@@ -143,7 +142,7 @@ T.test("a selection that starts on a take lane acts on every clip with takes it 
   T.keys("zaj")
   eq(paw.cursor.take(), 1, "the cursor is on a take lane")
   T.keys("vj:take.keep<CR>")
-  eq(message(), "kept the playing take of 2 clips", "both clips are kept")
+  eq(T.last_message(), "kept the playing take of 2 clips", "both clips are kept")
   eq({ takes_of(a), takes_of(b) }, { 1, 1 }, "the clips are clips again")
   T.keys("u")
   eq({ takes_of(a), takes_of(b) }, { 2, 2 }, "one u undoes it")
@@ -154,5 +153,9 @@ T.test("a selection with no clip with takes says so and changes nothing", functi
   paw.cursor.set_part(c)
   T.keys("V:take.keep<CR>")
   eq(paw.keymap.mode, "n", "visual mode ends")
-  eq(message(), "no clip in the selection has takes: record with the loop on, or `:take.new`", "the message says why")
+  eq(
+    T.last_message(),
+    "no clip in the selection has takes: record with the loop on, or `:take.new`",
+    "the message says why"
+  )
 end)

@@ -14,12 +14,6 @@ local function ranked(query, list)
   return out
 end
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 100, h or 30), "\n") end
-
-local function has(text, part, what)
-  if not text:find(part, 1, true) then error(string.format("%s: %q is not in\n%s", what or "text", part, text), 2) end
-end
-
 local start = T.start
 
 --- Open the picker named `name`, type `query`, press Enter.
@@ -89,7 +83,7 @@ test("pick: keys move, clear and edit the query", function()
   eq(#pick.state().matches, 4, "and everything is back")
   paw.keymap.feed("zzz")
   eq(#pick.state().matches, 0, "nothing matches")
-  has(screen(), "Nothing matches.", "says so")
+  T.contains(T.screen(100, 30), "Nothing matches.", "says so")
   paw.keymap.feed("<C-w>e<Space>t<CR>")
   eq(chosen, "beta", "C-w deletes a word; a space starts another")
 end)
@@ -123,8 +117,8 @@ test("pick: preview, actions, multi-select and resume", function()
     actions = { ["<C-e>"] = { fn = function(item, query) acted = item .. "|" .. query end, desc = "act" } },
   })
   paw.keymap.feed("tw")
-  has(screen(110, 30), "about two", "the preview shows the selected item")
-  has(screen(110, 30), "<C-e> act", "and the footer lists the extra key")
+  T.contains(T.screen(110, 30), "about two", "the preview shows the selected item")
+  T.contains(T.screen(110, 30), "<C-e> act", "and the footer lists the extra key")
   paw.keymap.feed("<C-e>")
   eq(acted, "two|tw", "an action gets the item and the query")
   eq(paw.ui.float, nil, "and closes the picker")
@@ -232,7 +226,7 @@ test("pick: files reads in slices, skips build folders and says when it stops", 
     waited = waited + 5
   end
   eq(pick.state().note, "stopped at 100 entries (files_limit)", "the picker says it stopped at the limit")
-  has(screen(), "stopped at 100 entries", "the query line shows it")
+  T.contains(T.screen(100, 30), "stopped at 100 entries", "the query line shows it")
   paw.keymap.feed("<Esc>")
   eq(pick.state(), nil, "Esc closes it")
   paw.opt.files_limit = 20000
@@ -322,7 +316,7 @@ test("pick: marks, registers and messages", function()
   paw.notify("zz picker message\nwith a second line")
   paw.pick("messages")
   eq(pick.state().matches[1]:find("zz picker message", 1, true) ~= nil, true, "the newest message first")
-  has(screen(110, 30), "with a second line", "the preview shows all of it")
+  T.contains(T.screen(110, 30), "with a second line", "the preview shows all of it")
   paw.keymap.feed("<CR>")
   eq(paw.ui.float and paw.ui.float.title, "Message", "Enter shows it in a page")
   paw.ui.close()

@@ -10,27 +10,15 @@ local keys = T.keys
 
 local start = T.start
 
-local function exists(path)
-  local f = io.open(path, "rb")
-  if f then f:close() end
-  return f ~= nil
-end
-
 --- Wait for a render started in the background.
 local function rendered(path)
-  T.until_(function() return not api.render_status() and exists(path) end, "the file " .. path)
-end
-
-local function dir(name)
-  local d = T.scratch .. "/" .. name
-  os.execute("mkdir -p '" .. d .. "'")
-  return d
+  T.until_(function() return not api.render_status() and T.exists(path) end, "the file " .. path)
 end
 
 test("guide: export a song as WAV, FLAC or MP3", function()
   start()
   T.tone("Lead", 8)
-  local d = dir("export")
+  local d = T.scratch_dir("export")
   paw.project.save(d .. "/song")
   keys(":export<CR>")
   rendered(d .. "/song/renders/song.wav")
@@ -46,7 +34,7 @@ test("guide: export stems", function()
   start()
   T.tone("Lead", 8)
   T.tone("Bass", 8)
-  local d = dir("stems")
+  local d = T.scratch_dir("stems")
   paw.project.save(d .. "/song")
   keys(":export stems<CR>")
   eq(paw.ui.float and paw.ui.float.name, "export.plan", "paw shows the plan first")
@@ -71,7 +59,7 @@ test("guide: export part of the song or a loop", function()
   start()
   paw.project.tempo = 120
   T.tone("Lead", 32)
-  local d = dir("part")
+  local d = T.scratch_dir("part")
   paw.project.save(d .. "/song")
   paw.ui.focus("arrange")
   paw.cursor.set_part(paw.parts()[1])
@@ -101,23 +89,23 @@ test("guide: export MIDI for another program", function()
   start()
   local lead = T.tone("Lead", 8, "A4")
   T.tone("Bass", 8, "A2")
-  local d = dir("midiout")
+  local d = T.scratch_dir("midiout")
   paw.ui.focus("arrange")
   paw.cursor.set_part(lead)
   keys(":export " .. d .. "/song.mid<CR>")
-  eq(exists(d .. "/song.mid"), true, ":export writes the song")
+  eq(T.exists(d .. "/song.mid"), true, ":export writes the song")
   keys(":open! " .. d .. "/song.mid<CR>")
   eq(tostring(paw.project.path) .. " " .. #paw.parts(), "nil 2", "the MIDI file opens as a new project, with its parts")
   paw.ui.focus("arrange")
   paw.cursor.set_part(paw.parts()[2])
   paw.cursor.set_beat(0)
   keys(":export clip " .. d .. "/riff.mid<CR>")
-  eq(exists(d .. "/riff.mid"), true, ":export clip writes the clip at the cursor")
+  eq(T.exists(d .. "/riff.mid"), true, ":export clip writes the clip at the cursor")
   keys("ggVj")
   -- `:` in visual mode types the range of the selection, '<,'>.
   keys(":export " .. d .. "/part.mid<CR>")
   keys("<Esc>")
-  eq(exists(d .. "/part.mid"), true, ":'<,'>export writes the selected parts")
+  eq(T.exists(d .. "/part.mid"), true, ":'<,'>export writes the selected parts")
 end)
 
 --- `q` closes the page of what did not come across, when there is one.
@@ -131,7 +119,7 @@ local function page() return table.concat(api.ui_snapshot(100, 30), "\n") end
 T.last("guide: move a song between paw and REAPER, many times", function()
   start()
   T.tone("Lead", 8)
-  local d = dir("reaper")
+  local d = T.scratch_dir("reaper")
   paw.project.save(d .. "/song")
   keys(":ext.load interop<CR>")
   keys(":w " .. d .. "/song.rpp<CR>")
@@ -145,7 +133,7 @@ T.last("guide: move a song between paw and REAPER, many times", function()
     ":e song.rpp opens the REAPER project as a new project"
   )
   keys(":w " .. d .. "/from-reaper<CR>")
-  eq(exists(d .. "/from-reaper/project.toml"), true, ":w saves it as a project of paw")
+  eq(T.exists(d .. "/from-reaper/project.toml"), true, ":w saves it as a project of paw")
   keys(":import " .. d .. "/song.rpp<CR>")
   eq(#paw.parts(), 2, ":import adds the parts to the project")
   keys(":w<CR>")
@@ -163,16 +151,20 @@ end)
 T.last("guide: move a song between paw and other DAWs", function()
   start()
   T.tone("Lead", 8)
-  local d = dir("dawproject")
+  local d = T.scratch_dir("dawproject")
   paw.project.save(d .. "/song")
   keys(":ext.load interop<CR>")
   T.write_file(d .. "/from-bitwig.dawproject", T.read_file("extensions/interop/fixtures/dawproject/studio.dawproject"))
   keys(":e " .. d .. "/from-bitwig.dawproject<CR>")
-  eq(exists(d .. "/from-bitwig media/loop.wav"), true, ":e opens the song, and the audio goes into a folder beside it")
+  eq(
+    T.exists(d .. "/from-bitwig media/loop.wav"),
+    true,
+    ":e opens the song, and the audio goes into a folder beside it"
+  )
   eq(page():find("Not carried over from from-bitwig.dawproject", 1, true) ~= nil, true, "a page lists what was left")
   keys("q")
   keys(":w " .. d .. "/from-bitwig<CR>")
-  eq(exists(d .. "/from-bitwig/project.toml"), true, ":w song keeps it as a project of paw")
+  eq(T.exists(d .. "/from-bitwig/project.toml"), true, ":w song keeps it as a project of paw")
   keys(":import " .. d .. "/from-bitwig.dawproject<CR>")
   close_page()
   eq(#paw.parts(), 8, ":import adds the parts to the project")

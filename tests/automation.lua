@@ -5,8 +5,6 @@ local tone, scratch, channel_peaks = T.tone, T.scratch, T.channel_peaks
 local paw = require("paw")
 local api = paw.api
 
-local function db(x) return 10 ^ (x / 20) end
-
 --- Left-channel peak 10 ms either side of `at` seconds, as a fraction of the
 --- same window in `reference`.
 local function relative(info, reference, at)
@@ -60,10 +58,10 @@ test("a volume lane fades a part in, and a lane that is off or has no points doe
   t:automate("volume"):set_points({ { 0, -60 }, { 8, 0 } })
   local faded = render({ tail = 0, bits = 16 })
   -- 8 beats are 4 seconds, so the level rises 15 dB a second.
-  near(relative(faded, reference, 0.5), db(-52.5), 0.002, "at 0.5 s")
-  near(relative(faded, reference, 2), db(-30), 0.005, "at 2 s")
-  near(relative(faded, reference, 3), db(-15), 0.02, "at 3 s")
-  near(relative(faded, reference, 3.9), db(-1.5), 0.04, "at 3.9 s")
+  near(relative(faded, reference, 0.5), T.gain(-52.5), 0.002, "at 0.5 s")
+  near(relative(faded, reference, 2), T.gain(-30), 0.005, "at 2 s")
+  near(relative(faded, reference, 3), T.gain(-15), 0.02, "at 3 s")
+  near(relative(faded, reference, 3.9), T.gain(-1.5), 0.04, "at 3.9 s")
   local lane = t:lane("volume")
   lane.enabled = false
   near(render({ tail = 0 }).peak, reference.peak, 0.005, "a lane that is off does nothing")
@@ -94,9 +92,9 @@ test("a device parameter lane changes the level at the right beats", function()
   local lane = gain:automate("gain")
   lane:set_points({ { 0, -12 }, { 4, -12 }, { 4, 0 }, { 5, 0 }, { 6, -60 } })
   local info = render({ tail = 0, bits = 16 })
-  near(relative(info, reference, 1), db(-12), 0.01, "before the step")
+  near(relative(info, reference, 1), T.gain(-12), 0.01, "before the step")
   near(relative(info, reference, 2.25), 1, 0.03, "after the step")
-  near(relative(info, reference, 2.75), db(-30), 0.01, "ramping down")
+  near(relative(info, reference, 2.75), T.gain(-30), 0.01, "ramping down")
   eq(relative(info, reference, 3.5) < 0.002, true, "held at the last point")
   eq(gain.params.gain, 0, "the device's own value is untouched")
   eq(gain:value_at("gain", 5.5), -30, "value_at")
@@ -170,7 +168,7 @@ test("automation applies the same when playback starts in the middle", function(
   local full, middle = both()
   -- Beat 4 is 2 s into the full render and the start of the other.
   for _, at in ipairs({ 0.01, 0.25, 0.75, 1.5 }) do
-    local want = db(-30 + at * 15) * (at > 0.5 and db(-24) or 1)
+    local want = T.gain(-30 + at * 15) * (at > 0.5 and T.gain(-24) or 1)
     near(relative(middle, middle_ref, at) / want, 1, 0.05, "from the middle, at beat " .. 4 + at * 2)
     near(
       relative(middle, middle_ref, at) / relative(full, full_ref, 2 + at),

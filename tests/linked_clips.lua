@@ -31,8 +31,6 @@ local function song()
   return t, riff
 end
 
-local function states() return #api.undo_tree().states end
-
 --- The clips of part `t` as `name@start:link`, in timeline order.
 local function layout(t)
   local out = {}
@@ -51,10 +49,10 @@ test(
   "<Space>cl puts a linked copy after the clip; a note added in the copy's piano roll is in both; u takes it out of both",
   function()
     local t, riff = song()
-    local before = states()
+    local before = T.undo_states()
     keys("<Space>cl")
     eq(layout(t), "riff@0:riff riff@4:riff", "a linked copy after the clip")
-    eq(states(), before + 1, "one undo step")
+    eq(T.undo_states(), before + 1, "one undo step")
     local copy = api.clip_list(t.id)[2].id
     eq(paw.cursor.beat, 4, "the cursor on the copy")
     keys("<CR>")
@@ -93,33 +91,27 @@ test(":w writes the notes of a link to one file in linked/notes/, and a folder o
   eq(io.open(dir .. "/linked/riff.midi2") == nil, true, "no file at the old place")
 end)
 
---- The samples of a 16-bit render, as a string.
-local function samples(info)
-  local data = T.read_file(info.path)
-  return data:sub(data:find("data", 1, true) + 8)
-end
-
 test(":import of a part folder with linked clips brings them linked, and they play as in their song", function()
   song()
   keys("<Space>cl")
   local dir = T.scratch .. "/import-link-song"
   keys(":w " .. dir .. "<CR>")
-  local played = samples(T.render({ bits = 16, tail = 0.1 }))
+  local played = T.wav_data(T.render({ bits = 16, tail = 0.1 }))
   T.fresh()
   keys(":import " .. dir .. "/parts/T<CR>")
   local t = paw.part(api.part_list()[1])
   eq(layout(t), "riff@0:riff riff@4:riff", "both clips linked after the import")
-  eq(samples(T.render({ bits = 16, tail = 0.1 })) == played, true, "the part plays as in its song")
+  eq(T.wav_data(T.render({ bits = 16, tail = 0.1 })) == played, true, "the part plays as in its song")
 end)
 
 test("<Space>cu makes the clip a plain copy: a later edit of it leaves the other clip alone", function()
   local t, riff = song()
   keys("<Space>cl")
   local copy = api.clip_list(t.id)[2].id
-  local before = states()
+  local before = T.undo_states()
   keys("<Space>cu")
   eq(layout(t), "riff@0:riff riff@4:-", "the copy is out of the link")
-  eq(states(), before + 1, "one undo step")
+  eq(T.undo_states(), before + 1, "one undo step")
   api.clip_note_add(copy, { pitch = 72, start = 2, length = 1 })
   eq(counts(copy, riff.id), "5 4", "the edit stays in the copy")
   keys("<Space>cu")

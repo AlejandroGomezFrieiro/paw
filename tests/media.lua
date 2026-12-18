@@ -6,12 +6,6 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function exists(path)
-  local f = io.open(path, "rb")
-  if f then f:close() end
-  return f ~= nil
-end
-
 --- A file of `seconds` of a steady level, at 48 kHz.
 local function steady(path, seconds, level)
   local s = {}
@@ -387,7 +381,7 @@ test("a render takes a range, a tail, a rate, channels, a sample size, a format,
   end
   eq(heard, false, "nothing is rendered, not even what renders before")
   T.fails(function() paw.cmd("export", { T.scratch .. "/refused.m4a" }) end, "AAC", ":export refuses it too")
-  eq(exists(T.scratch .. "/refused.m4a"), false, "no file is written")
+  eq(T.exists(T.scratch .. "/refused.m4a"), false, "no file is written")
   eq(api.render_formats()[1].name, "WAV", "the formats that can be written are listed")
 end)
 
@@ -439,7 +433,7 @@ test("a render in the background reports progress, can be cancelled, and leaves 
   -- Long, so that there is time to look at it while it runs.
   eq(paw.render(path, { ["end"] = 4000, tail = 0, background = true }), nil, "it returns at once")
   eq(paw.render.status() ~= nil, true, "and is running")
-  eq(exists(path), false, "nothing is under the final name while it runs")
+  eq(T.exists(path), false, "nothing is under the final name while it runs")
   t.volume = -60
   paw.flush()
   T.fails(function() paw.render(T.scratch .. "/other.wav", {}) end, "being rendered", "one render at a time")
@@ -447,8 +441,8 @@ test("a render in the background reports progress, can be cancelled, and leaves 
   eq(paw.frontend.state(-1).modal.render ~= nil, true, "the window is told")
   paw.cmd("export.cancel")
   finish()
-  eq(exists(path), false, "a cancelled render leaves no file")
-  eq(exists(T.scratch .. "/.bg-out.wav.part"), false, "not even a partial one")
+  eq(T.exists(path), false, "a cancelled render leaves no file")
+  eq(T.exists(T.scratch .. "/.bg-out.wav.part"), false, "not even a partial one")
   local last = events[#events]
   eq(last and last.name, "render.cancelled", "it says it was cancelled")
   local progress = 0
@@ -465,7 +459,7 @@ test("a render in the background reports progress, can be cancelled, and leaves 
   finish()
   eq(events[#events].name, "render.done", "a render ends with render.done")
   T.near(events[#events].e.peak, 10 ^ (-60 / 20) * 0.5, 0.0005, "of the project as it was when the render started")
-  eq(exists(path), true, "under its name")
+  eq(T.exists(path), true, "under its name")
   for _, h in ipairs(handles) do
     paw.off(h)
   end

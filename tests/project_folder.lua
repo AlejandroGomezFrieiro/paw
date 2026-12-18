@@ -6,12 +6,6 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function exists(path)
-  local f = io.open(path, "rb")
-  if f then f:close() end
-  return f ~= nil
-end
-
 local n = 0
 local function folder(name)
   n = n + 1
@@ -60,7 +54,7 @@ test("a project saved to a folder name writes a folder of files and opens again 
     "parts/Keys/lanes/synth-wave/lane.json",
     "master/part.json",
   }) do
-    eq(exists(dir .. "/" .. file), true, file)
+    eq(T.exists(dir .. "/" .. file), true, file)
   end
   local chain = T.read_file(dir .. "/parts/Keys/devices.chain")
   eq(
@@ -133,7 +127,7 @@ test("repeats of a part share one file until one of them is edited", function()
   api.undo_checkpoint()
   local dir = folder("repeats")
   paw.project.save(dir)
-  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), false, "one file for both")
+  eq(T.exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), false, "one file for both")
   api.clip_note_set(copy, 1, { pitch = 61 })
   api.undo_checkpoint()
   paw.flush()
@@ -142,7 +136,7 @@ test("repeats of a part share one file until one of them is edited", function()
   paw.project.save()
   paw.flush()
   paw.off(off)
-  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), true, "the edited one has its own file")
+  eq(T.exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff-2.midi2"), true, "the edited one has its own file")
   local written = table.concat(events[1].written, " ")
   eq(written:find("riff.midi2", 1, true) ~= nil, false, "the first one's file stays: " .. written)
 end)
@@ -155,14 +149,14 @@ test("a renamed part's folder moves, and a removed clip's file goes to unused/",
   local line = api.clip_list(bass)[1]
   api.undo_checkpoint()
   paw.project.save()
-  eq(exists(dir .. "/parts/Low/lanes/Notes/takes/1/line.midi2"), true, "the folder has the new name")
-  eq(exists(dir .. "/parts/Bass"), false, "the old folder is gone")
-  eq(exists(dir .. "/unused/parts/Bass/lanes/Notes/takes/1/line.midi2"), false, "a moved file is not unused")
+  eq(T.exists(dir .. "/parts/Low/lanes/Notes/takes/1/line.midi2"), true, "the folder has the new name")
+  eq(T.exists(dir .. "/parts/Bass"), false, "the old folder is gone")
+  eq(T.exists(dir .. "/unused/parts/Bass/lanes/Notes/takes/1/line.midi2"), false, "a moved file is not unused")
   api.clip_remove(line.id)
   api.undo_checkpoint()
   paw.project.save()
-  eq(exists(dir .. "/parts/Low/lanes/Notes/takes/1/line.midi2"), false, "not in the part any more")
-  eq(exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line.midi2"), true, "kept in unused/")
+  eq(T.exists(dir .. "/parts/Low/lanes/Notes/takes/1/line.midi2"), false, "not in the part any more")
+  eq(T.exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line.midi2"), true, "kept in unused/")
   -- A file of the same name in unused/ already stays, and the next goes beside it.
   api.clip_add(bass, { name = "line", start = 0, length = 1, notes = { { start = 0, length = 1, pitch = 40 } } })
   api.undo_checkpoint()
@@ -170,7 +164,7 @@ test("a renamed part's folder moves, and a removed clip's file goes to unused/",
   api.clip_remove(api.clip_list(bass)[1].id)
   api.undo_checkpoint()
   paw.project.save()
-  eq(exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line-2.midi2"), true, "never over a file in unused/")
+  eq(T.exists(dir .. "/unused/parts/Low/lanes/Notes/takes/1/line-2.midi2"), true, "never over a file in unused/")
 end)
 
 test("a project folder opens from its project.toml and from the command line name", function()
@@ -289,7 +283,7 @@ test("a clip file from outside is referred to until its first edit, which makes 
   eq(#api.clip_notes(clip.id), 3, "its notes")
   local dir = folder("refers")
   paw.project.save(dir)
-  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), false, "no copy in the folder")
+  eq(T.exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), false, "no copy in the folder")
   eq(
     T.read_file(dir .. "/parts/Keys/lanes/Notes/takes/1/take.json"):find(lib .. "/riff.midi2", 1, true) ~= nil,
     true,
@@ -319,7 +313,7 @@ test("a clip file from outside is referred to until its first edit, which makes 
   eq(api.clip_get(clip.id).source, lib .. "/riff.midi2", "undo returns to the reference")
   api.redo()
   paw.project.save()
-  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the copy is in the folder")
+  eq(T.exists(dir .. "/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the copy is in the folder")
 end)
 
 test(":collect makes every clip from outside the project's own", function()
@@ -338,7 +332,7 @@ test(":collect makes every clip from outside the project's own", function()
     "said"
   )
   T.keys(":wa<CR>")
-  eq(exists(dir .. "/parts/Keys/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
+  eq(T.exists(dir .. "/parts/Keys/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
   eq(api.clip_get(t:clips()[1].id).origin, lib .. "/hook.midi2", "where it came from")
 end)
 
@@ -741,7 +735,7 @@ test("a file that a command of paw writes where the user points it is not a chan
   paw.project.save(dir)
   advance(1000)
   T.keys(":export media/song.mid<CR>")
-  eq(exists(dir .. "/media/song.mid"), true, "the export is in media/")
+  eq(T.exists(dir .. "/media/song.mid"), true, "the export is in media/")
   eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), nil, "no folder: " .. dir)
   api.fs_mkdir(dir .. "/maps")
   eq(paw.util.write_file(dir .. "/maps/strings.art.toml", "[map]\n"), true, "a map file")
@@ -803,7 +797,7 @@ test("a JSON copy recovered under its old file name is saved by :w as a folder b
     "a project is a folder: saved it in old/ (old.json stays as it was): " .. dir .. "/old/project.toml",
     "said"
   )
-  eq(exists(dir .. "/old/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the folder has the clips")
+  eq(T.exists(dir .. "/old/parts/Keys/lanes/Notes/takes/1/riff.midi2"), true, "the folder has the clips")
   eq(T.read_file(dir .. "/old.json"), before, "the JSON file did not change")
   eq(api.project_get("path"), dir .. "/old/project.toml", "the project is the folder now")
   eq(api.project_get().modified, false, "and saved")
@@ -869,7 +863,7 @@ test(
     )
     eq(ids_unique(), true, "the ids of the library are made the project's own where they meet")
     T.keys(":wa<CR>")
-    eq(exists(dir .. "/parts/Lead"), false, "a save writes nothing of it")
+    eq(T.exists(dir .. "/parts/Lead"), false, "a save writes nothing of it")
     eq(
       T.read_file(dir .. "/project.toml"):find(lib .. "/parts/Lead", 1, true) ~= nil,
       true,
@@ -898,7 +892,7 @@ test(
     eq(lead:get().origin, lib .. "/parts/Lead", "it keeps where it came from")
     T.keys(":wa<CR>")
     eq(
-      exists(dir .. "/parts/Lead/part.json") and exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"),
+      T.exists(dir .. "/parts/Lead/part.json") and T.exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"),
       true,
       "now saved in the project, its clips too"
     )
@@ -951,7 +945,7 @@ test(
       "said"
     )
     T.keys(":wa<CR>")
-    eq(exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
+    eq(T.exists(dir .. "/parts/Lead/lanes/Notes/takes/1/hook.midi2"), true, "copied in")
   end
 )
 
@@ -1038,7 +1032,7 @@ test("a part keeps its clips on a lane for each clip kind, which a folder saves 
     "parts/Mixed/lanes/Notes/takes/1/riff.midi2",
     "parts/Mixed/lanes/Audio/takes/1/take.json",
   }) do
-    eq(exists(dir .. "/" .. file), true, file)
+    eq(T.exists(dir .. "/" .. file), true, file)
   end
   api.project_load(dir)
   paw.flush()

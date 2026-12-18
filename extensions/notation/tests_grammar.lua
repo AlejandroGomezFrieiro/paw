@@ -5,17 +5,12 @@ local T = ...
 local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation")
-end
-
 local keys = T.keys
 
 --- A part with an empty clip open as notation; `typed` entered from bar 1.
 local function song(typed, length)
   fresh()
-  local view = load()
+  local view = T.extension("notation")
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")
   local clip = part:add_clip({ start = 0, length = length or 8, name = "tune", notes = {} })
@@ -30,8 +25,10 @@ local function song(typed, length)
   return view, clip, part
 end
 
---- The written text of a staff and voice: "q C4 q D4 | R".
-local function written(view, staff, voice) return require("notation.model").text(view:layout(), staff, voice) end
+--- The written text of a staff and voice: "q C4 q D4 | R". tests_midi.lua
+--- of this part uses it too.
+function T.notation_written(view, staff, voice) return require("notation.model").text(view:layout(), staff, voice) end
+local written = T.notation_written
 
 -- Steps of the staff, as the cursor counts them.
 local C4, D4, E4, G4 = 35, 36, 37, 39

@@ -14,12 +14,6 @@ local function load()
   return plugstate
 end
 
-local function kind_of(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 local function render()
   local info = T.render({ tail = 0 })
   local data = T.read_file(info.path)
@@ -83,7 +77,7 @@ test("plugstate: the sfizz state codec reads and writes back", function()
 end)
 
 test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and in the project", function()
-  local kind = kind_of("lv2", "^Neural Amp Modeler$")
+  local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
   local models = os.getenv("PAW_TEST_NAM_MODELS")
   if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
   load()
@@ -202,7 +196,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
 end)
 
 test("plugstate: an impulse response file goes into LSP's convolver", function()
-  local kind = kind_of("lv2", "^LSP Impulse Responses Stereo$")
+  local kind = T.plugin_kind("lv2", "^LSP Impulse Responses Stereo$")
   if not kind then return "skipped: test plugins not found" end
   load()
   fresh()
@@ -228,7 +222,7 @@ test("plugstate: an impulse response file goes into LSP's convolver", function()
 end)
 
 test("plugstate: a state codec gives sfizz (VST3) another instrument", function()
-  local kind = kind_of("vst3", "^sfizz$")
+  local kind = T.plugin_kind("vst3", "^sfizz$")
   if not kind then return "skipped: sfizz not found" end
   load()
   fresh()
@@ -304,7 +298,7 @@ test(
   function()
     local pkg, why = package("PAW_TEST_TONE3000")
     if not pkg then return why end
-    local kind = kind_of("clap", "^TONE3000$")
+    local kind = T.plugin_kind("clap", "^TONE3000$")
     if not kind then return "skipped: TONE3000 not found" end
     load()
     local t3k, juce = require("plugstate.tone3000"), require("plugstate.juce")
@@ -371,7 +365,7 @@ test(
 
     -- The same preset in each format of the plugin sounds the same.
     for _, format in ipairs({ "vst3", "lv2" }) do
-      local other = kind_of(format, "^TONE3000$")
+      local other = T.plugin_kind(format, "^TONE3000$")
       if other then
         fresh()
         local d = long_guitar(format):add_device(other)
@@ -392,7 +386,7 @@ test(
 test("plugstate: Soundshed Guitar presets of a pack, scenes and block models", function()
   local pkg, why = package("PAW_TEST_SOUNDSHED")
   if not pkg then return why end
-  local kind = kind_of("vst3", "^Soundshed Guitar$")
+  local kind = T.plugin_kind("vst3", "^Soundshed Guitar$")
   if not kind then return "skipped: Soundshed Guitar not found" end
   load()
 
@@ -448,7 +442,7 @@ test("plugstate: Soundshed Guitar presets of a pack, scenes and block models", f
   eq(plugstate.slot(loaded.id, "amp1").value, other, "the project keeps it")
   same(sound(), marshall, "and sounds the same")
 
-  local lv2 = kind_of("lv2", "^Soundshed Guitar$")
+  local lv2 = T.plugin_kind("lv2", "^Soundshed Guitar$")
   if lv2 then
     fresh()
     local d = long_guitar("lv2"):add_device(lv2)
@@ -600,7 +594,8 @@ local function pitch() return T.frequency(T.render({ tail = 0, bits = 16 }), 0.5
 test(
   "plugstate: JUCE states of Surge XT: byte for byte, the changes by path, a preset of one format in the others",
   function()
-    local clap, vst3, lv2 = kind_of("clap", "^Surge XT$"), kind_of("vst3", "^Surge XT$"), kind_of("lv2", "^Surge XT$")
+    local clap, vst3, lv2 =
+      T.plugin_kind("clap", "^Surge XT$"), T.plugin_kind("vst3", "^Surge XT$"), T.plugin_kind("lv2", "^Surge XT$")
     if not clap then return "skipped: Surge XT not found" end
     load()
     local js, jp = require("plugstate.jucestate"), require("plugstate.juceplugins")
@@ -690,7 +685,7 @@ test("plugstate: the JUCE layer reads TONE3000's real states byte for byte in ea
   local js, t3k = require("plugstate.jucestate"), require("plugstate.tone3000")
   local seen = 0
   for _, format in ipairs({ "clap", "vst3", "lv2" }) do
-    local kind = kind_of(format, "^TONE3000$")
+    local kind = T.plugin_kind(format, "^TONE3000$")
     if kind then
       fresh()
       local d = paw.add_part({ name = format }):add_device(kind)
@@ -710,7 +705,7 @@ end, { tier = "release" })
 test("plugstate: Musio's state through the JUCE layer (needs PAW_TEST_MUSIO)", function()
   local pkg, why = package("PAW_TEST_MUSIO")
   if not pkg then return why end
-  local kind = kind_of("vst3", "^Musio$")
+  local kind = T.plugin_kind("vst3", "^Musio$")
   if not kind then return "skipped: Musio not found" end
   load()
   local js = require("plugstate.jucestate")
@@ -768,7 +763,7 @@ local function frames_per_beat(info) return info.sample_rate * 60 / paw.tempo.at
 local function render16() return T.render({ tail = 0, bits = 16 }) end
 
 test("plugstate: a state lane switches the NAM model on the frame of a bar, in every render", function()
-  local kind = kind_of("lv2", "^Neural Amp Modeler$")
+  local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
   local models = os.getenv("PAW_TEST_NAM_MODELS")
   if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
   load()
@@ -800,7 +795,7 @@ test("plugstate: a state lane switches the NAM model on the frame of a bar, in e
 end)
 
 test("plugstate: a state lane gives sfizz another instrument through its saved state, on its frame", function()
-  local kind = kind_of("vst3", "^sfizz$")
+  local kind = T.plugin_kind("vst3", "^sfizz$")
   if not kind then return "skipped: sfizz not found" end
   load()
   fresh()
@@ -855,7 +850,7 @@ end
 test("plugstate: a state lane switches TONE3000's preset through its state, at the point, in every render", function()
   local pkg, why = package("PAW_TEST_TONE3000")
   if not pkg then return why end
-  local kind = kind_of("clap", "^TONE3000$")
+  local kind = T.plugin_kind("clap", "^TONE3000$")
   if not kind then return "skipped: TONE3000 not found" end
   load()
   local factory = pkg .. "/share/tone3000/factory-presets"
@@ -887,7 +882,7 @@ test(
   function()
     local pkg, why = package("PAW_TEST_SOUNDSHED")
     if not pkg then return why end
-    local kind = kind_of("vst3", "^Soundshed Guitar$")
+    local kind = T.plugin_kind("vst3", "^Soundshed Guitar$")
     if not kind then return "skipped: Soundshed Guitar not found" end
     load()
     local a, b, lane, again, at, info = amp_lane(kind, "scene", "Rhythm", "Solo", function(amp)
@@ -939,7 +934,7 @@ end
 test(
   "plugstate: as the song plays, a state lane switches the NAM model and TONE3000's preset at their points",
   function()
-    local kind = kind_of("lv2", "^Neural Amp Modeler$")
+    local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
     local models = os.getenv("PAW_TEST_NAM_MODELS")
     if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
     load()
@@ -961,7 +956,7 @@ test(
     )
 
     local pkg = package("PAW_TEST_TONE3000")
-    local t3k = pkg and kind_of("clap", "^TONE3000$")
+    local t3k = pkg and T.plugin_kind("clap", "^TONE3000$")
     if not t3k then return end
     local factory = pkg .. "/share/tone3000/factory-presets"
     local a, b = factory .. "/Ampeg Bass Drive.t3kpreset", factory .. "/Bogner Fullstack.t3kpreset"

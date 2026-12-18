@@ -6,13 +6,6 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation")
-end
-
-local function N(pitch, start, length) return { pitch = pitch, start = start, length = length, velocity = 80 } end
-
 local keys = T.keys
 
 local W, H = 1053, 900
@@ -24,7 +17,7 @@ end
 --- A score clip open as notation, from notes.
 local function score(notes, length)
   fresh()
-  local view = load()
+  local view = T.extension("notation")
   view.page, view.galley, view.space = false, false, nil
   local part = paw.add_part({ name = "Piano" })
   local clip = part:add_clip({ start = 0, length = length, name = "tune", notes = notes })
@@ -51,22 +44,22 @@ local function dense()
     while t < 4 - 1e-9 do
       if bar % 4 == 1 and t == 0 then
         for k = 0, 2 do
-          notes[#notes + 1] = N(high[rnd(#high) + 1], bar * 4 + k / 3, 1 / 3)
+          notes[#notes + 1] = T.note(high[rnd(#high) + 1], bar * 4 + k / 3, 1 / 3)
         end
         t = 1
       else
         local len = ({ 0.5, 0.5, 0.25, 1, 1, 2 })[rnd(6) + 1]
         if t + len > 4 then len = 4 - t end
         local p = high[rnd(#high) + 1]
-        notes[#notes + 1] = N(p, bar * 4 + t, len)
-        if rnd(3) == 0 then notes[#notes + 1] = N(p - 3 - rnd(5), bar * 4 + t, len) end
+        notes[#notes + 1] = T.note(p, bar * 4 + t, len)
+        if rnd(3) == 0 then notes[#notes + 1] = T.note(p - 3 - rnd(5), bar * 4 + t, len) end
         t = t + len
       end
     end
     for h = 0, 1 do
       local root = 31 + rnd(14)
-      notes[#notes + 1] = N(root, bar * 4 + 2 * h, 2)
-      if rnd(2) == 0 then notes[#notes + 1] = N(root + 7, bar * 4 + 2 * h, 2) end
+      notes[#notes + 1] = T.note(root, bar * 4 + 2 * h, 2)
+      if rnd(2) == 0 then notes[#notes + 1] = T.note(root + 7, bar * 4 + 2 * h, 2) end
     end
   end
   local view, clip = score(notes, 64)
@@ -251,7 +244,7 @@ test("notation layout: a slur bends over the notes under it, clear of them", fun
 end)
 
 test("notation layout: systems break balanced: none stretched past the bound, no bar alone at the end", function()
-  load()
+  T.extension("notation")
   local breaks = require("notation.breaks")
   local function pre() return 10 end
   -- Filled one at a time these make three bars and one; balanced, two and two.
@@ -286,7 +279,7 @@ test("notation layout: systems break balanced: none stretched past the bound, no
 end)
 
 test("notation layout: a tie into a new system starts after the clef and key, as long as a tie", function()
-  local view = score({ N(67, 0, 4), N(69, 4, 8), N(71, 12, 4) }, 16)
+  local view = score({ T.note(67, 0, 4), T.note(69, 4, 8), T.note(71, 12, 4) }, 16)
   paw.commands.exec("notation.bars-per-system 2")
   local eng = paint(view)
   local sys = eng.systems[2]
@@ -313,7 +306,7 @@ test(
     local notes = {}
     for bar = 0, 7 do
       for b = 0, 3 do
-        notes[#notes + 1] = N(60 + (bar + b) % 8, bar * 4 + b, 1)
+        notes[#notes + 1] = T.note(60 + (bar + b) % 8, bar * 4 + b, 1)
       end
     end
     local view, clip = score(notes, 32)
@@ -426,7 +419,7 @@ test("notation layout: zp lays the systems on pages under the title, and export 
 end)
 
 test("notation layout: other features place marks of their own kind against the skylines", function()
-  load()
+  T.extension("notation")
   local skyline = require("notation.skyline")
   skyline.kind("test-chord", {
     order = skyline.ORDER.chord,
@@ -435,7 +428,7 @@ test("notation layout: other features place marks of their own kind against the 
     row = "test-chords",
     ink = function(out, st, item) out:text(item.x, 0, item.value, st.ink, 14, true) end,
   })
-  local view = score({ N(84, 0, 1), N(60, 1, 1), N(88, 2, 2) }, 4)
+  local view = score({ T.note(84, 0, 1), T.note(60, 1, 1), T.note(88, 2, 2) }, 4)
   local layout = view:layout()
   layout.measures[1].marks = layout.measures[1].marks or {}
   table.insert(layout.measures[1].marks, { at = 0, kind = "test-chord", value = "Cmaj7" })

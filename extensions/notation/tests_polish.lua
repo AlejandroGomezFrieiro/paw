@@ -6,21 +6,15 @@ local test, eq, fresh = T.test, T.eq, T.fresh
 local paw = require("paw")
 local api = paw.api
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation"), require("notation.model")
-end
-
-local function N(pitch, start, length, velocity)
-  return { pitch = pitch, start = start, length = length, velocity = velocity or 80 }
-end
-
 local keys = T.keys
 
 --- A part with a clip open as notation.
+--- A bar of C major from C5 to C6, a note on each beat.
+local C_MAJOR_HIGH = { 72, 74, 76, 77, 79, 81, 83, 84 }
+
 local function song(notes, length)
   fresh()
-  local view = load()
+  local view = T.extension("notation", "notation.model")
   local part = paw.add_part({ name = "Lead" })
   part:add_device("synth")
   local clip = part:add_clip({ start = 0, length = length or 8, name = "tune", notes = notes or {} })
@@ -32,21 +26,19 @@ local function song(notes, length)
   return view, clip, part
 end
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 160, h or 50), "\n") end
-
 test("notation: a played note that lands on the grid by chance is read as played, a drawn one as drawn", function()
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   -- From a MIDI file at 480 ticks a beat: the E5 starts on beat four and
   -- is let go 400 ticks later, five sixths of a beat, among notes that are
   -- off the grid.
   local played = {
-    N(72, 0.0042, 0.8292),
-    N(74, 1, 0.3937),
-    N(76, 1.5229, 0.3771),
-    N(77, 2.0292, 0.7833),
-    N(76, 3, 0.8333),
-    N(74, 4.0417, 0.4896),
-    N(72, 4.4667, 0.3854),
+    T.note(72, 0.0042, 0.8292),
+    T.note(74, 1, 0.3937),
+    T.note(76, 1.5229, 0.3771),
+    T.note(77, 2.0292, 0.7833),
+    T.note(76, 3, 0.8333),
+    T.note(74, 4.0417, 0.4896),
+    T.note(72, 4.4667, 0.3854),
   }
   eq(
     model.text(model.layout(played, { length = 8 })),
@@ -54,11 +46,11 @@ test("notation: a played note that lands on the grid by chance is read as played
     "a quarter, not a sextuplet"
   )
   eq(
-    model.text(model.layout({ N(60, 0, 5 / 6), N(62, 1, 1) }, { length = 4 })),
+    model.text(model.layout({ T.note(60, 0, 5 / 6), T.note(62, 1, 1) }, { length = 4 })),
     "6{q~ C4 s C4 sr} q D4 hr",
     "notes drawn on the grid are written as they are"
   )
-  local entered = N(76, 3, 5 / 6)
+  local entered = T.note(76, 3, 5 / 6)
   entered.meta = { notation = { letter = 2, alter = 0, pitch = 76 } }
   played[5] = entered
   eq(
@@ -77,17 +69,8 @@ local function cells(row)
   return out
 end
 
---- Eight quarter notes over two bars, C D E F G A B C.
-local function scale()
-  local notes = {}
-  for i, p in ipairs({ 72, 74, 76, 77, 79, 81, 83, 84 }) do
-    notes[i] = N(p, i - 1, 1)
-  end
-  return notes
-end
-
 test("notation: in the cell view a hairpin runs on over the barline to where it ends", function()
-  local view = song(scale())
+  local view = song(T.notes(C_MAJOR_HIGH))
   view:set(nil, 0)
   keys("v6l<localleader>d<lt>f<CR>")
   local rows = api.ui_snapshot(160, 50)
@@ -111,8 +94,8 @@ test("notation: in the cell view a low second voice's stems stop at their system
   -- Whole notes over quarters: the only stems are the low voice's.
   local notes = {}
   for i = 0, 15 do
-    if i % 4 == 0 then notes[#notes + 1] = N(72, i, 4) end
-    local low = N(55 - (i % 3), i, 1)
+    if i % 4 == 0 then notes[#notes + 1] = T.note(72, i, 4) end
+    local low = T.note(55 - (i % 3), i, 1)
     low.meta = { notation = { voice = 2 } }
     notes[#notes + 1] = low
   end
@@ -134,7 +117,7 @@ test("notation: in the cell view a low second voice's stems stop at their system
 end)
 
 test("notation: a dynamic written inside a hairpin ends its ramp there, as it is drawn", function()
-  local view, clip = song(scale())
+  local view, clip = song(T.notes(C_MAJOR_HIGH))
   view:set(nil, 0)
   keys("v6l<localleader>dp<lt>f<CR>")
   local function velocities()
@@ -155,7 +138,7 @@ test("notation: a dynamic written inside a hairpin ends its ramp there, as it is
 end)
 
 test("notation: a dynamic's popover opens under the row it previews on", function()
-  local view = song(scale())
+  local view = song(T.notes(C_MAJOR_HIGH))
   view:set(nil, 1)
   keys("<localleader>dff")
   local rows = api.ui_snapshot(160, 50)
@@ -177,7 +160,7 @@ test("notation: a dynamic's popover opens under the row it previews on", functio
 end)
 
 test("notation: in insert mode the title keeps the key and metre beside the INS badge", function()
-  song(scale())
+  song(T.notes(C_MAJOR_HIGH))
   keys("i")
   local rows = api.ui_snapshot(160, 50)
   keys("<Esc>")
@@ -201,18 +184,27 @@ test("notation: the title names a song in A minor so, not C major, with no key s
     end
   end
   -- A minor: the tonic chord first and last, the leading tone G sharp before it.
-  song({ N(57, 0, 1), N(60, 1, 1), N(64, 2, 1), N(69, 3, 1), N(64, 4, 1), N(68, 5, 1), N(71, 6, 1), N(69, 7, 1) })
+  song({
+    T.note(57, 0, 1),
+    T.note(60, 1, 1),
+    T.note(64, 2, 1),
+    T.note(69, 3, 1),
+    T.note(64, 4, 1),
+    T.note(68, 5, 1),
+    T.note(71, 6, 1),
+    T.note(69, 7, 1),
+  })
   local row = title()
   eq(row and row:find("A minor  4/4", 1, true) ~= nil, true, "the minor key the music is in: " .. tostring(row))
-  song(scale())
+  song(T.notes(C_MAJOR_HIGH))
   row = title()
   eq(row and row:find("C major  4/4", 1, true) ~= nil, true, "and C major for music in C: " .. tostring(row))
 end)
 
 test("notation: K on a note says how it is written and what MIDI note it is", function()
-  local view = song(scale())
+  local view = song(T.notes(C_MAJOR_HIGH))
   keys("<localleader>dmf<CR>")
-  local _, model = load()
+  local _, model = T.extension("notation", "notation.model")
   for _, ev in ipairs(model.events(view:layout())) do
     if ev.start == 1 then view:set(ev.notes[1].step, 1) end
   end
@@ -235,10 +227,10 @@ test("notation: K on a note says how it is written and what MIDI note it is", fu
 end)
 
 test("notation: :notation.set alone lists every setting on a page, saying which the clip changed", function()
-  song(scale())
+  song(T.notes(C_MAJOR_HIGH))
   paw.cmd("notation.set", { "swing", "off" })
   keys(":notation.set<CR>")
-  local text = screen(160, 50)
+  local text = T.screen(160, 50)
   keys("q")
   for _, k in ipairs(require("notation.score").ORDER) do
     eq(text:find("  " .. k .. " ", 1, true) ~= nil, true, k .. " is listed:\n" .. text)

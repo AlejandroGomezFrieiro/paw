@@ -9,21 +9,12 @@ local paw = require("paw")
 local api = paw.api
 local keymap = paw.keymap
 
-local function load()
-  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
-  return require("notation")
-end
-
-local function ok(cond, what) eq(cond and true or false, true, what) end
-
-local function N(pitch, start, length) return { pitch = pitch, start = start, length = length or 1, velocity = 80 } end
-
 --- Four quarters a bar from `pitch` up the C major scale, for `bars` bars.
 local function line(pitch, bars)
   local out, scale = {}, { 0, 2, 4, 5 }
   for b = 0, bars - 1 do
     for k = 0, 3 do
-      out[#out + 1] = N(pitch + scale[k + 1], b * 4 + k, 1)
+      out[#out + 1] = T.note(pitch + scale[k + 1], b * 4 + k, 1)
     end
   end
   return out
@@ -36,7 +27,7 @@ local keys = T.keys
 --- first flute, the full score shown.
 local function quartet()
   fresh()
-  local view = load()
+  local view = T.extension("notation")
   local parts, clips = {}, {}
   local specs = {
     { "Flute 1", line(72, 4) },
@@ -117,11 +108,11 @@ test(
     keys("]}")
     eq(active(view), "Piano", "again: the last of the group after")
     local text = table.concat(api.ui_snapshot(140, 60), "\n")
-    ok(
+    T.ok(
       text:find("Piano", 1, true) and text:find("the full score, staff 4 of 6", 1, true),
       "the title names the active part and its staff"
     )
-    ok(text:find("▶", 1, true), "a mark at the active staff's start")
+    T.ok(text:find("▶", 1, true), "a mark at the active staff's start")
   end
 )
 
@@ -174,7 +165,7 @@ test(
     -- Bar 1 of the two flutes and the clarinet.
     keys("<C-v><C-j><C-j>3l")
     local sel = paw.selection.extent()
-    ok(sel and sel.kind == "block", "a block")
+    T.ok(sel and sel.kind == "block", "a block")
     keys("x")
     eq(
       count(clips["Flute 1"]) .. " " .. count(clips["Flute 2"]) .. " " .. count(clips["Clarinet"]),
@@ -298,7 +289,7 @@ test("the pages to check before export are read only, and say so", function()
   view:set(nil, 0)
   keys("x")
   eq(count(clips["Flute 1"]), 16, "x deletes nothing")
-  ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
+  T.ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
   keys("zp")
   keys("x")
   eq(count(clips["Flute 1"]), 15, "zp back to editing")
@@ -407,7 +398,7 @@ test(
 )
 
 test(":help notation-scores finds the score's section, and :help :score the command", function()
-  load()
+  T.extension("notation")
   local tag = paw.help.lookup("notation-scores")
   eq(
     tag and (tag.source.name .. " " .. tag.name),
@@ -421,7 +412,7 @@ test(
   "a staff is every clip of its part: pasted clips in a row, a gap as rests, the cursor and edits going to the clip there",
   function()
     fresh()
-    local view = load()
+    local view = T.extension("notation")
     local violin = paw.add_part({ name = "Violin" })
     violin:add_device("synth")
     -- Four one-bar clips, as pasted in the arrange view, the fourth after a bar of nothing.
@@ -474,7 +465,7 @@ test(
     view:activate(clips[3].id)
     view:set(nil, 4)
     keys("ic<Esc>")
-    ok(clips[3]:get().length > 4, "the third clip grows into the gap")
+    T.ok(clips[3]:get().length > 4, "the third clip grows into the gap")
     eq(#clips[3]:notes(), 5, "with the note entered there")
     keys("u")
     -- The part and MusicXML export are made of every clip.

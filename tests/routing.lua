@@ -4,12 +4,6 @@ local T = ...
 local test, eq, near, fails, fresh, render = T.test, T.eq, T.near, T.fails, T.fresh, T.render
 local api = paw.api
 
-local function plugin_kind(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 --- A pad holding one note for eight beats, and a kick hitting on beats 0,
 --- 2, 4 and 6 for a quarter of a beat each, at 120 BPM: a beat is half a
 --- second, so the kick sounds from 0 to 0.125 s, 1 to 1.125 s and so on.
@@ -161,7 +155,7 @@ test(
 -- Plugins with a side-chain input, in each format.
 for _, format in ipairs({ "clap", "lv2", "vst3" }) do
   test(format .. " side-chain plugins hear the key", function()
-    local kind = plugin_kind(format, "Sidechain Compressor Stereo$")
+    local kind = T.plugin_kind(format, "Sidechain Compressor Stereo$")
     if not kind then return "skipped: test plugins not found" end
     local pad, kick = pad_and_kick()
     local comp = pad:add_device(kind)
@@ -520,7 +514,7 @@ for _, case in ipairs({
 }) do
   local format, pattern = case[1], case[2]
   test(format .. " " .. pattern:gsub("[%^%$%%]", "") .. " names its output pairs, and one is routed", function()
-    local kind = plugin_kind(format, pattern)
+    local kind = T.plugin_kind(format, pattern)
     if not kind then return "skipped: test plugins not found" end
     fresh()
     local inst = paw.add_part({ name = "Inst" })

@@ -165,12 +165,6 @@ local function difference(a, b)
   return n > 0 and sum / n / 32768 or 0
 end
 
-local function kind_of(format, pattern)
-  for _, info in ipairs(paw.device_types()) do
-    if info.format == format and info.name:find(pattern) then return info.kind end
-  end
-end
-
 -- --- tests -----------------------------------------------------------------------
 
 local steps = {}
@@ -291,7 +285,7 @@ steps[3] = {
     if not live.model then return "skipped: no model found" end
     local client, auth, cache = start()
     local search = H.search()
-    local nam = kind_of("lv2", "^Neural Amp Modeler$")
+    local nam = T.plugin_kind("lv2", "^Neural Amp Modeler$")
     local before = live.requests
     local path, err, cached
     local loaded_into
@@ -334,7 +328,7 @@ steps[3] = {
     eq(cached, true, "the second load comes from the cache")
     eq(live.requests, before, "with no request")
 
-    local t3k = (os.getenv("PAW_TEST_TONE3000") or "") ~= "" and kind_of("clap", "^TONE3000$")
+    local t3k = (os.getenv("PAW_TEST_TONE3000") or "") ~= "" and T.plugin_kind("clap", "^TONE3000$")
     if t3k then
       T.fresh()
       local part = T.tone("guitar", 2, "A2")
@@ -384,7 +378,7 @@ test("plugstate: the live tests of TONE3000 run against the mock, with one downl
   end)
   -- With the plugins, a model that NAM plays.
   local models = os.getenv("PAW_TEST_NAM_MODELS")
-  if models and kind_of("lv2", "^Neural Amp Modeler$") then NAM = T.read_file(models .. "/BossLSTM-1x16.nam") end
+  if models and T.plugin_kind("lv2", "^Neural Amp Modeler$") then NAM = T.read_file(models .. "/BossLSTM-1x16.nam") end
   m.token_file = T.scratch .. "/t3k-live-token"
   T.write_file(m.token_file, "token-of-the-live-test\n")
   os.execute("chmod 600 '" .. m.token_file .. "'")

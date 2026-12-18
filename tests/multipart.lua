@@ -6,16 +6,7 @@ local eq, fresh, melody = T.eq, T.fresh, T.melody
 
 -- Each test leaves the piano roll as it found it: closed, the keyboard in
 -- the arrange view, editing one clip.
-local function test(name, fn)
-  T.test(name, function()
-    local ok, err = xpcall(fn, debug.traceback)
-    paw.keymap.feed("<Esc><Esc>")
-    paw.roll_clips.only()
-    paw.ui.hide("pianoroll")
-    paw.ui.focus("arrange")
-    if not ok then error(err, 0) end
-  end)
-end
+local test = T.test_after(T.close_roll)
 local api = paw.api
 local rc = paw.roll_clips
 

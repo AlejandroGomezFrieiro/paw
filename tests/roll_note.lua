@@ -44,16 +44,6 @@ local function melody()
   return clip
 end
 
---- The lanes of the roll's window: `>` before the lane with the keys.
-local function lanes_text()
-  local state = roll:lanes(roll:clip())
-  local out = {}
-  for i, lane in ipairs(state.list) do
-    out[i] = (state.focus == i and ">" or "") .. lane.kind .. (lane.number or "")
-  end
-  return table.concat(out, " ")
-end
-
 --- The notes of `clip` as "pitch@start+length", with the lyric and the
 --- attribute when a note has them.
 local function notes_of(clip)
@@ -85,12 +75,12 @@ local BEFORE = "bend 64@1=+0, bend 64@1.5=+100, pressure 67@2.5=64"
 test("roll note: gX focuses the pitch bend lane of the note under the cursor, and warns on no note", function()
   melody()
   T.keys("gX")
-  eq(lanes_text(), "velocity >pitch", "the lane of the note's pitch bend, with the keys")
+  eq(T.lanes_text(roll), "velocity >pitch", "the lane of the note's pitch bend, with the keys")
   eq(paw.ui.message.text, "lane added: Pitch bend of the note", "it says so")
   T.keys("<C-w>k<C-w>k")
   roll:set(62, 0)
   T.keys("gX")
-  eq(lanes_text(), "velocity pitch", "on no note the focus stays")
+  eq(T.lanes_text(roll), "velocity pitch", "on no note the focus stays")
   eq(paw.ui.message.text, "no note under the cursor: `gX` shows the pitch bend of a note", "and it says why")
 end)
 
@@ -282,7 +272,7 @@ end)
 test("roll note: the note line shows the fields, h l choose one, + - change it and c types it", function()
   local clip = melody()
   T.keys("\\lnote line<CR>")
-  eq(lanes_text(), "velocity >note", "the note line, with the keys")
+  eq(T.lanes_text(roll), "velocity >note", "the note line, with the keys")
   local line = T.screen(80, 30):match("\nnote[^\n]*")
   eq(line:find("E4 · 1.2.00 · 1 beat · v80 · ku", 1, true) ~= nil, true, "the fields of the E4: " .. line)
   eq(line:find("pitch bend +100 cents at its end", 1, true) ~= nil, true, "and its pitch bend: " .. line)

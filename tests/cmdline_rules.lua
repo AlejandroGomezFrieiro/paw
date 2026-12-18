@@ -7,11 +7,9 @@ local api = paw.api
 
 local function start() return T.start({ read_errors = true }) end
 
-local function message() return paw.ui.message and paw.ui.message.text or "" end
-
 local function no_trace(what)
-  eq(message():find("traceback", 1, true), nil, what .. ": no stack traceback in " .. message())
-  eq(message():find("\n", 1, true), nil, what .. ": one line: " .. message())
+  eq(T.message():find("traceback", 1, true), nil, what .. ": no stack traceback in " .. T.message())
+  eq(T.message():find("\n", 1, true), nil, what .. ": one line: " .. T.message())
 end
 
 test("an unknown or failing Ex command says so in one line, never with a stack traceback", function()
@@ -21,18 +19,18 @@ test("an unknown or failing Ex command says so in one line, never with a stack t
   T.expect_error("^the clip is too short$")
   keys(":nosuchcommand<CR>")
   no_trace("an unknown command")
-  eq(message():find("no command `nosuchcommand`", 1, true) ~= nil, true, "names it: " .. message())
+  eq(T.message():find("no command `nosuchcommand`", 1, true) ~= nil, true, "names it: " .. T.message())
   paw.command("test.broken", function()
     local t = nil
     return t.field
   end, { desc = "test" })
   keys(":test.broken<CR>")
   no_trace("a command that breaks")
-  eq(message():find("attempt to index", 1, true) ~= nil, true, "says what went wrong: " .. message())
-  eq(message():find("cmdline_rules.lua:", 1, true) ~= nil, true, "and where, at the end: " .. message())
+  eq(T.message():find("attempt to index", 1, true) ~= nil, true, "says what went wrong: " .. T.message())
+  eq(T.message():find("cmdline_rules.lua:", 1, true) ~= nil, true, "and where, at the end: " .. T.message())
   paw.command("test.refuses", function() error("the clip is too short", 2) end, { desc = "test" })
   keys(":test.refuses<CR>")
-  eq(message(), "the clip is too short", "a reason given on purpose is the whole message")
+  eq(T.message(), "the clip is too short", "a reason given on purpose is the whole message")
   paw.commands.specs:remove("test.broken")
   paw.commands.specs:remove("test.refuses")
 end)
@@ -68,7 +66,7 @@ test(":e! goes back to the saved project, and :cd takes a name relative to the f
   api.undo_checkpoint()
   keys(":e<CR>")
   eq(#paw.parts(), 2, ":e alone keeps unsaved work")
-  local said = message()
+  local said = T.message()
   eq(said:find("unsaved work", 1, true) ~= nil, true, "says why: " .. said)
   for name in said:gmatch("`:([^`%s]+)") do
     eq(paw.commands.get(name) ~= nil, true, "the message names :" .. name .. ", which exists")
@@ -86,7 +84,7 @@ test(":e! goes back to the saved project, and :cd takes a name relative to the f
   start()
   keys(":e!<CR>")
   no_trace(":e! without a file")
-  eq(message():find("no file yet", 1, true) ~= nil, true, "a project without a file says so: " .. message())
+  eq(T.message():find("no file yet", 1, true) ~= nil, true, "a project without a file says so: " .. T.message())
   -- A name after :cd is relative to the folder that :cd set.
   start()
   T.after(function() paw.files.cd(false) end)
@@ -99,7 +97,7 @@ test(":e! goes back to the saved project, and :cd takes a name relative to the f
   keys(":cd -<CR>")
   keys(":cd nosuchfolder<CR>")
   eq(paw.files.here(), other, "a folder that is not there changes nothing")
-  eq(message():find("not a folder", 1, true) ~= nil, true, "and says so: " .. message())
+  eq(T.message():find("not a folder", 1, true) ~= nil, true, "and says so: " .. T.message())
 end)
 
 test(":set sets a list option: a,b, += and -=, and shows it as a list", function()
@@ -116,7 +114,7 @@ test(":set sets a list option: a,b, += and -=, and shows it as a list", function
   }) do
     keys(":set test_plugins" .. row[1] .. "<CR>")
     eq(table.concat(paw.opt.test_plugins, "|"), row[2], row[4])
-    if row[3] then eq(message(), row[3], row[4]) end
+    if row[3] then eq(T.message(), row[3], row[4]) end
   end
   local was = paw.opt.roll_context
   T.after(function() paw.opt.roll_context = was end)
@@ -126,10 +124,36 @@ test(":set sets a list option: a,b, += and -=, and shows it as a list", function
   eq(paw.opt.roll_context, "group", "and a word is still a word")
   keys(":set zoom+=2<CR>")
   eq(
-    message():find("not a list option", 1, true) ~= nil,
+    T.message():find("not a list option", 1, true) ~= nil,
     true,
-    "+= on an option that is no list says so: " .. message()
+    "+= on an option that is no list says so: " .. T.message()
   )
+end)
+
+test(":set on a true or false option and on a number, as in Vim, and an unknown option is an error", function()
+  start()
+  local follow, zoom = paw.opt.follow, paw.opt.zoom
+  T.after(function()
+    paw.opt.follow, paw.opt.zoom = follow, zoom
+  end)
+  local shown = "zoom = " .. tostring(zoom)
+  for _, row in ipairs({
+    { "nofollow", false, "follow = false", "no sets it false, and says so" },
+    { "follow", true, nil, "the name alone sets it true" },
+    { "follow!", false, nil, "! flips it" },
+    { "invfollow", true, nil, "inv flips it" },
+    { "follow?", true, "follow = true", "? shows it and does not set it" },
+    { "nozoom", true, "zoom is not a true/false option", "no on a number" },
+    { "zoom", true, shown, "a number's name alone shows it" },
+    { "zoom?", true, shown, "? shows a number" },
+    { "master?", true, "E518: Unknown option: master", "an unknown option" },
+    { "nosuch 3", true, "E518: Unknown option: nosuch", "to set one is the same error" },
+  }) do
+    keys(":set " .. row[1] .. "<CR>")
+    eq(paw.opt.follow, row[2], ":set " .. row[1] .. ": " .. row[4])
+    if row[3] then eq(T.last_message(), row[3], ":set " .. row[1] .. ": " .. row[4]) end
+  end
+  eq(paw.ui.messages()[#paw.ui.messages()].level, "error", "the unknown option is an error")
 end)
 
 test(":example opens an example or a practice project that comes with paw, with completion", function()
@@ -144,7 +168,11 @@ test(":example opens an example or a practice project that comes with paw, with 
   keys(":example make-music/1-first-song<CR>")
   eq(#paw.parts() > 0, true, ":example make-music/1-first-song opens it")
   eq(paw.project.path, nil, "with no file of its own")
-  eq(message():find("opened the example make-music/1-first-song", 1, true) ~= nil, true, "it says so: " .. message())
+  eq(
+    T.message():find("opened the example make-music/1-first-song", 1, true) ~= nil,
+    true,
+    "it says so: " .. T.message()
+  )
   keys("u")
   eq(#paw.parts() > 0, true, "u does not take the example apart")
   keys(":example 3-guitar<CR>")
@@ -152,7 +180,7 @@ test(":example opens an example or a practice project that comes with paw, with 
   keys(":example! 3-guitar<CR>")
   eq(paw.part("Lead") ~= nil, true, ":example! opens the other one, a part of its name enough")
   keys(":example<CR>")
-  eq(message():find("which example?", 1, true) ~= nil, true, "alone, it lists them: " .. message())
+  eq(T.message():find("which example?", 1, true) ~= nil, true, "alone, it lists them: " .. T.message())
 end)
 
 test("a file name completes from the start typed, a hidden file only after a dot", function()

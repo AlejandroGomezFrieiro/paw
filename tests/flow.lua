@@ -6,12 +6,6 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local pick = paw.pick
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 100, h or 30), "\n") end
-
-local function has(text, part, what)
-  if not text:find(part, 1, true) then error(string.format("%s: %q is not in\n%s", what or "text", part, text), 2) end
-end
-
 local function lacks(text, part, what)
   if text:find(part, 1, true) then
     error(string.format("%s: %q should not be in\n%s", what or "text", part, text), 2)
@@ -46,11 +40,11 @@ test("? opens a picker of the keys of the view, filters as you type, ranks a key
   local state = pick.state()
   eq(state and state.title, "Keys · arrange", "the title names the view")
   local text = table.concat(state.matches, "\n")
-  has(text, "<A-h>", "a key of the arrange view, in Vim notation")
-  has(text, "<C-w>o", "a global key")
-  has(text, "arrange", "a tag says where a key works")
-  has(text, "global", "and for global ones")
-  has(text, "operator", "operators are marked")
+  T.contains(text, "<A-h>", "a key of the arrange view, in Vim notation")
+  T.contains(text, "<C-w>o", "a global key")
+  T.contains(text, "arrange", "a tag says where a key works")
+  T.contains(text, "global", "and for global ones")
+  T.contains(text, "operator", "operators are marked")
   paw.keymap.feed("<Esc>")
   paw.keymap.feed("?gg")
   local first = pick.state().matches[1]
@@ -74,7 +68,7 @@ test(":help all lists every key in one page", function()
   for _, line in ipairs(paw.ui.views:get("help").lines) do
     keys[#keys + 1] = line.key or ""
   end
-  has(table.concat(keys, "\n"), "<C-w>o", "with keys in Vim notation")
+  T.contains(table.concat(keys, "\n"), "<C-w>o", "with keys in Vim notation")
   paw.ui.close()
 end)
 
@@ -107,17 +101,17 @@ test(
     local state = prompt()
     eq(state.matches[1] and state.matches[1].label, "part.mute", "the command that starts with it first")
     eq(state.match, 0, "none chosen yet")
-    has(screen(100, 30), "Toggle mute", "the description is shown")
+    T.contains(T.screen(100, 30), "Toggle mute", "the description is shown")
     paw.keymap.feed("<Tab>")
     eq(prompt().before, "part.mute", "Tab puts the first one in the line")
-    has(screen(100, 30), "▶", "and marks it")
+    T.contains(T.screen(100, 30), "▶", "and marks it")
     paw.keymap.feed("<Esc>")
     eq(prompt(), nil, "Esc closes the prompt")
-    lacks(screen(100, 30), "Toggle mute", "and the list with it")
+    lacks(T.screen(100, 30), "Toggle mute", "and the list with it")
     paw.keymap.feed(":part.")
     eq(prompt().total > 10, true, "more than ten part commands")
     local rows = 0
-    for line in screen(100, 30):gmatch("[^\n]+") do
+    for line in T.screen(100, 30):gmatch("[^\n]+") do
       if line:find("Toggle mute", 1, true) or line:find("Toggle solo", 1, true) or line:find("part%.") then
         rows = rows + 1
       end
@@ -300,18 +294,18 @@ end)
 test("after an error the key line says how to read it, until it is read", function()
   start()
   paw.notify("something broke\nwith details", "error")
-  local last = screen(120, 30):match("([^\n]*)$")
-  has(last, "something broke", "the error itself")
-  has(last, "<Space>fl or :messages shows it all", "and how to see it whole")
+  local last = T.screen(120, 30):match("([^\n]*)$")
+  T.contains(last, "something broke", "the error itself")
+  T.contains(last, "<Space>fl or :messages shows it all", "and how to see it whole")
   paw.ui.message = nil
-  last = screen(120, 30):match("([^\n]*)$")
-  has(last, "<Space>fl last error", "once it has gone, the key line still says so")
+  last = T.screen(120, 30):match("([^\n]*)$")
+  T.contains(last, "<Space>fl last error", "once it has gone, the key line still says so")
   paw.cmd("messages")
-  local text = screen(120, 30)
+  local text = T.screen(120, 30)
   paw.ui.close()
-  has(text, "with details", ":messages shows the whole of it, newest at the bottom")
+  T.contains(text, "with details", ":messages shows the whole of it, newest at the bottom")
   paw.ui.message = nil
-  last = screen(120, 30):match("([^\n]*)$")
+  last = T.screen(120, 30):match("([^\n]*)$")
   lacks(last, "last error", "read, it is no longer mentioned")
 end)
 
@@ -332,14 +326,6 @@ local function lane_setup()
   return t, other
 end
 
-local function points(lane)
-  local out = {}
-  for i, p in ipairs(api.lane_points(lane)) do
-    out[i] = string.format("%g:%g", p[1], p[2])
-  end
-  return table.concat(out, " ")
-end
-
 test(
   "Space al chooses what to automate and shows its lane as a row under the part, drawn at 80 columns without spilling",
   function()
@@ -348,9 +334,9 @@ test(
     local state = pick.state()
     eq(state and state.title, "Automate on Lead", "the lane picker")
     local text = table.concat(state.matches, "\n")
-    has(text, "Volume", "volume")
-    has(text, "Pan", "pan")
-    has(text, "Synth › cutoff", "a device's parameter")
+    T.contains(text, "Volume", "volume")
+    T.contains(text, "Pan", "pan")
+    T.contains(text, "Synth › cutoff", "a device's parameter")
     paw.keymap.feed("cutoff<CR>")
     local lane = paw.cursor.lane_id()
     eq(lane ~= nil, true, "the cursor is on the new lane's row")
@@ -361,14 +347,14 @@ test(
     eq(rows[2].lane, lane, "the lane is a row under its part")
     eq(paw.cursor.line(), 2, "the cursor's row among them")
     eq(paw.cursor.row(), 1, "and its part's row among parts")
-    local text2 = screen(120, 30)
-    has(text2, "↳ Synth › cutoff", "the lane header names the parameter")
-    has(text2, "read", "and says the lane is read")
+    local text2 = T.screen(120, 30)
+    T.contains(text2, "↳ Synth › cutoff", "the lane header names the parameter")
+    T.contains(text2, "read", "and says the lane is read")
     local t = lane_setup()
     t:automate("volume"):set_points({ { 0, -20 }, { 4, 0 } })
     paw.lanes.open(t)
-    local text = screen(80, 24)
-    has(text, "↳ Volume", "the lane row")
+    local text = T.screen(80, 24)
+    T.contains(text, "↳ Volume", "the lane row")
     for line in text:gmatch("[^\n]+") do
       eq(api.str_width(line) <= 80, true, "a line fits: " .. line)
     end
@@ -383,25 +369,25 @@ test(
     paw.lanes.open(t)
     paw.cursor.set_part(t.id, lane.id)
     T.keys("A")
-    eq(points(lane.id), "0:-6", "the part's volume, with no points yet")
+    eq(T.points_text(lane.id), "0:-6", "the part's volume, with no points yet")
     T.keys("4lA")
-    eq(points(lane.id), "0:-6 4:-6", "the curve's value there")
+    eq(T.points_text(lane.id), "0:-6 4:-6", "the curve's value there")
     T.keys("+")
-    eq(points(lane.id), "0:-6 4:-5", "+ raises the point under the cursor a dB")
+    eq(T.points_text(lane.id), "0:-6 4:-5", "+ raises the point under the cursor a dB")
     T.keys("3-")
-    eq(points(lane.id), "0:-6 4:-8", "a count")
+    eq(T.points_text(lane.id), "0:-6 4:-8", "a count")
     T.keys("c=-20<CR>")
-    eq(points(lane.id), "0:-6 4:-20", "c takes a typed value")
+    eq(T.points_text(lane.id), "0:-6 4:-20", "c takes a typed value")
     T.keys("b")
     eq(paw.cursor.beat, 0, "b goes to the previous point")
     T.keys("w")
     eq(paw.cursor.beat, 4, "w to the next")
     T.keys("x")
-    eq(points(lane.id), "0:-6", "x removes the point")
+    eq(T.points_text(lane.id), "0:-6", "x removes the point")
     eq(#t:clips(), 0, "and no clip was touched")
     T.keys("<leader>at")
     eq(api.lane_get(lane.id).enabled, false, "Space at bypasses the lane the cursor is on")
-    has(screen(120, 30), "bypass", "the header says so")
+    T.contains(T.screen(120, 30), "bypass", "the header says so")
     local t = lane_setup()
     local lane = t:automate("volume")
     lane:set_points({ { 0, -6 }, { 1, -3 }, { 2, 0 }, { 6, -10 } })
@@ -409,12 +395,12 @@ test(
     paw.lanes.open(t)
     paw.cursor.set_part(t.id, lane.id)
     T.keys("vllx")
-    eq(points(lane.id), "6:-10", "x removes the points in the stretch selected, the cursor's beat included")
+    eq(T.points_text(lane.id), "6:-10", "x removes the points in the stretch selected, the cursor's beat included")
     paw.undo()
     paw.cursor.set_part(t.id, lane.id)
     paw.cursor.set_beat(0)
     T.keys("vllL")
-    eq(points(lane.id), "1:-6 2:-3 3:0 6:-10", "L moves the three points of the stretch a grid step later")
+    eq(T.points_text(lane.id), "1:-6 2:-3 3:0 6:-10", "L moves the three points of the stretch a grid step later")
   end
 )
 
@@ -459,13 +445,6 @@ local function endless()
   return paw.limit.untrusted(loadstring("return function() local x = 0 while true do x = x + 1 end end")())
 end
 
---- Read the messages, as a person would, so that the key line stops
---- mentioning the errors these tests make.
-local function read_errors()
-  paw.cmd("messages")
-  paw.ui.close()
-end
-
 local function last_error()
   for i = #paw.ui.messages(), 1, -1 do
     if paw.ui.messages()[i].level == "error" then return paw.ui.messages()[i].text end
@@ -484,17 +463,17 @@ test("a key, a command and a timer that never return are stopped with an error t
   paw.keymap.set("gZ", endless(), { view = "arrange", desc = "zz runaway" })
   T.after(function() paw.keymap.del("gZ", { view = "arrange" }) end)
   T.input("gZ")
-  has(last_error(), "the key gZ (zz runaway) ran for more than 0.1 s", "the error names the key")
+  T.contains(last_error(), "the key gZ (zz runaway) ran for more than 0.1 s", "the error names the key")
   T.input("j")
   eq(paw.keymap.mode, "n", "keys work again afterwards")
   paw.command("zz_forever", endless(), { desc = "never ends" })
   paw.defer(function() paw.commands.run("zz_forever") end)
   T.settle()
-  has(last_error(), "the command `zz_forever` ran for more than", "a command")
+  T.contains(last_error(), "the command `zz_forever` ran for more than", "a command")
   paw.defer(endless())
   T.settle()
-  has(last_error(), "a timer ran for more than", "a timer")
-  read_errors()
+  T.contains(last_error(), "a timer ran for more than", "a timer")
+  T.read_errors()
 end)
 
 test("work of the kernel inside a callback takes none of its time limit", function()
@@ -656,12 +635,12 @@ test("a key that stops or slows the collector is refused, and the collector runs
   for _, case in ipairs(cases) do
     map_gz(function() collectgarbage(case[1], case[2]) end, "zz " .. case[1])
     T.input("gZ")
-    has(last_error(), case[3], case[1] .. " " .. tostring(case[2]) .. " is refused")
+    T.contains(last_error(), case[3], case[1] .. " " .. tostring(case[2]) .. " is refused")
     eq(collectgarbage("isrunning"), true, "the collector runs after " .. case[1])
   end
   eq(collectgarbage("setpause", 400) <= 400, true, "a pause of 400 is let through")
   collectgarbage("setpause", 200)
-  read_errors()
+  T.read_errors()
 end)
 
 test("a measurement of what Lua allocates that fails leaves the collector running", function()
@@ -696,7 +675,7 @@ test("the end of a turn ends a measurement of what Lua allocates that grew past 
   eq(kb, nil, "the end of the turn inside it ended the measurement")
   eq(collectgarbage("isrunning"), true, "the collector runs after the turn")
   local messages = paw.ui.messages()
-  has(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
+  T.contains(messages[#messages].text, "a measurement of the Lua heap grew by 1 MB and ended", "the warning")
 end)
 
 -- The cap of the Lua heap -------------------------------------------------------
@@ -780,7 +759,7 @@ test("a key that takes the Lua heap past its cap is stopped, and then j moves an
       paw.cursor.set_part(paw.parts()[1])
       T.input("gZ")
       eq(made, nil, name .. ": the code after the allocation does not run")
-      has(
+      T.contains(
         last_error(),
         "the key gZ (zz hungry) took the Lua heap past " .. cap .. " MiB, and was stopped",
         name .. ": the error names the key and the cap"
@@ -794,7 +773,7 @@ test("a key that takes the Lua heap past its cap is stopped, and then j moves an
     eq(api.project_get().path, path .. "/project.toml", "lua_limit " .. limit .. ": then :w saves")
   end
   eq(said_full(), 0, "garbage is not live data: the heap is not full")
-  read_errors()
+  T.read_errors()
 end)
 
 test("two stops at the cap in one key leave no deadline, and the next key says the heap is full", function()
@@ -876,7 +855,7 @@ test("a full Lua heap: the timers of a view do not show the message again, and :
   T.input(":w " .. T.scratch .. "/heap-files<CR>")
   local said = said_full()
   T.advance(1000)
-  has(api.message_shown().text, "saved", "the message of :w stays while the timers of the view tick")
+  T.contains(api.message_shown().text, "saved", "the message of :w stays while the timers of the view tick")
   eq(said_full(), said, "and no message of a full heap comes")
 end)
 

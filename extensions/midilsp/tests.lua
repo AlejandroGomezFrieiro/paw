@@ -6,21 +6,7 @@ local eq, fresh = T.eq, T.fresh
 
 -- Each test leaves things as the next expects them: no servers, no
 -- diagnostics, the piano roll closed, whether it passed or not.
-local function test(name, fn)
-  T.test(name, function()
-    local result = { xpcall(fn, debug.traceback) }
-    paw.lsp.stop()
-    paw.diagnostic.reset()
-    while paw.ui.float do
-      paw.ui.close()
-    end
-    paw.ui.views:get("pianoroll").clip_id = nil
-    paw.ui.hide("pianoroll")
-    paw.ui.focus("arrange")
-    if not result[1] then error(result[2], 0) end
-    return result[2]
-  end)
-end
+local test = T.test_after(T.stop_lsp)
 local api = paw.api
 
 local midilsp

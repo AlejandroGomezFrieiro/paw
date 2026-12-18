@@ -87,22 +87,3 @@ test(":w with a folder of other files says to name a project folder in it instea
   T.keys(":w " .. empty .. "<CR>")
   eq(paw.ui.message.text, "saved " .. empty .. "/project.toml", "saved into it")
 end)
-
-test("a time signature's lower number is a power of two", function()
-  start()
-  T.fails(function() paw.project.sig_den = 3 end, "1, 2, 4, 8, 16, 32 or 64, not 3", "3 is refused")
-  paw.project.sig_den = 8
-  eq(paw.project.sig_den, 8, "8 is taken")
-  paw.project.sig_den = 4
-end)
-
-test("a script run with -l finds its arguments in arg, as Neovim's -l gives them", function()
-  eq(type(arg), "table", "the suite has arg")
-  eq(arg[0], "tests/suite.lua", "arg[0] is the script")
-  local name = "a script run with -l finds its arguments in arg, as Neovim's -l gives them"
-  eq(
-    arg[1] == nil or name:find(arg[1], 1, true) ~= nil,
-    true,
-    "arg[1] its first argument: the words choosing tests, if any"
-  )
-end)

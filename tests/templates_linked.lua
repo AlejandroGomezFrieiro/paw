@@ -13,16 +13,6 @@ local function user_folder()
   return dir
 end
 
-local function message() return paw.ui.message.text end
-
-local function kinds_of(part)
-  local out = {}
-  for i, d in ipairs(part:devices()) do
-    out[i] = d.kind
-  end
-  return table.concat(out, " ")
-end
-
 --- The device of the kind `kind` of the part.
 local function device(part, kind)
   for _, d in ipairs(part:devices()) do
@@ -69,7 +59,7 @@ test("templates: \\Tp takes the template of the user again, both parts play it, 
   glue(dir, -23)
   paw.cursor.set_part(a)
   T.keys("\\Tp")
-  eq(message(), "rack template “Glue” pulled from user: 2 linked instances follow it", "the message")
+  eq(T.message(), "rack template “Glue” pulled from user: 2 linked instances follow it", "the message")
   eq(gain_of(a) .. " " .. gain_of(b), "-23 -23", "both instances follow")
   near(peak() / before, 0.1, 1e-3, "and play 20 dB lower")
   eq(paw.api.section_get("templates/rack/Glue.chain"):find("gain=-23dB", 1, true) ~= nil, true, "the project's copy")
@@ -104,7 +94,7 @@ test("templates: :template.update makes the definition what one instance is, and
   paw.cursor.set_part(a)
   paw.api.undo_checkpoint()
   T.keys(":template.update<CR>")
-  eq(message(), "rack template “Glue” is now as in “Drums”: its other linked instances follow", "the message")
+  eq(T.message(), "rack template “Glue” is now as in “Drums”: its other linked instances follow", "the message")
   eq(gain_of(b), -1, "the other instance follows")
   eq(paw.api.section_get("templates/rack/Glue.chain"):find("gain=-1dB", 1, true) ~= nil, true, "the project's copy")
   eq(T.read_file(dir .. "/rack/Glue.chain"):find("gain=-3dB", 1, true) ~= nil, true, "the user's stays")
@@ -118,8 +108,8 @@ test("templates: \\Tu makes an instance a plain copy, and a part with no link sa
   local a, b = two_instances(dir)
   paw.cursor.set_part(b)
   T.keys("\\Tu")
-  eq(message(), "rack template “Glue” unlinked: a plain copy now", "the message")
-  eq(#paw.templates.instances({ part = b.id }) .. " " .. kinds_of(b), "0 synth gain eq", "it keeps its devices")
+  eq(T.message(), "rack template “Glue” unlinked: a plain copy now", "the message")
+  eq(#paw.templates.instances({ part = b.id }) .. " " .. T.device_kinds(b), "0 synth gain eq", "it keeps its devices")
   paw.cmd("template.pull", { "Glue" })
   eq(#paw.templates.instances({ part = a.id }), 1, "the other stays linked")
   T.keys("u")
@@ -127,7 +117,7 @@ test("templates: \\Tu makes an instance a plain copy, and a part with no link sa
   eq(#paw.templates.instances({ part = b.id }), 1, "u links it again")
   paw.cursor.set_part(paw.add_part({ name = "Keys" }))
   T.keys("\\Tu")
-  eq(message(), "“Keys” has no linked template: it is a plain copy already", "a part with none")
+  eq(T.message(), "“Keys” has no linked template: it is a plain copy already", "a part with none")
 end)
 
 test("templates: a template that cannot be made changes nothing, by \\Tl or by \\Tp", function()
@@ -139,15 +129,15 @@ test("templates: a template that cannot be made changes nothing, by \\Tl or by \
   paw.cursor.set_part(part)
   paw.ui.focus("arrange")
   T.keys(":template.link Broken<CR>")
-  eq(message(), "the rack template Broken: line 3: no kind `nosuchdevice`", "the message")
-  eq(kinds_of(part) .. " " .. #paw.chain.racks(), "synth 0", "no rack")
+  eq(T.message(), "the rack template Broken: line 3: no kind `nosuchdevice`", "the message")
+  eq(T.device_kinds(part) .. " " .. #paw.chain.racks(), "synth 0", "no rack")
   eq(paw.templates.definition("rack", "Broken"), nil, "and no template in the project")
 
   local a = two_instances(dir)
   T.write_file(dir .. "/rack/Glue.chain", 'chain 1 "Glue"\ngain gain=-20dB\nnosuchdevice\n')
   paw.cursor.set_part(a)
   T.keys("\\Tp")
-  eq(message(), "line 3: no kind `nosuchdevice`", "the message of a pull")
+  eq(T.message(), "line 3: no kind `nosuchdevice`", "the message of a pull")
   eq(gain_of(a), -3, "the instances stay")
   eq(
     paw.api.section_get("templates/rack/Glue.chain"):find("gain=-3dB", 1, true) ~= nil,
@@ -177,12 +167,12 @@ test(
     T.keys("<Esc>")
     paw.cursor.set_part(b)
     T.keys("\\Tu")
-    eq(message(), "rack template “Glue” unlinked: a plain copy now", "a renamed instance unlinks")
+    eq(T.message(), "rack template “Glue” unlinked: a plain copy now", "a renamed instance unlinks")
     paw.cursor.set_part(paw.add_part({ name = "Keys" }))
     glue(dir, -12)
     T.keys(":template.link Glue<CR>")
     eq(
-      message(),
+      T.message(),
       "linked rack “Glue” added to “Keys”: 2 devices, 2 instances; it uses the definition in the project",
       "the song's rack, not the user's template"
     )
@@ -203,7 +193,7 @@ test("templates: a part template has no linked form, and \\Tl says so", function
   paw.ui.focus("arrange")
   T.keys(":template.save Pad<CR>")
   T.keys(":template.link Pad<CR>")
-  eq(message(), "a part template is inserted as a copy: it has no linked form", "the message")
+  eq(T.message(), "a part template is inserted as a copy: it has no linked form", "the message")
 end)
 
 test("templates: \\Tl adds a linked rack, the project keeps its definition, and one u takes it back", function()
@@ -211,17 +201,21 @@ test("templates: \\Tl adds a linked rack, the project keeps its definition, and 
   local dir = user_folder()
   local a, b = two_instances(dir)
   eq(
-    message(),
+    T.message(),
     "linked rack “Glue” added to “Bass”: 2 devices, 2 instances; it uses the definition in the project",
     "the message"
   )
-  eq(kinds_of(a) .. " / " .. kinds_of(b), "synth gain eq / synth gain eq", "each part has the devices of the rack")
+  eq(
+    T.device_kinds(a) .. " / " .. T.device_kinds(b),
+    "synth gain eq / synth gain eq",
+    "each part has the devices of the rack"
+  )
   eq(gain_of(b), -3, "with their values")
   eq(#paw.chain.racks(), 1, "one definition for both")
   eq(paw.templates.definition("rack", "Glue").layer, "project", "the project keeps the template")
   T.keys("u")
-  eq(kinds_of(b), "synth", "u takes the second instance back")
-  eq(message(), "undid :template.link Glue", "and names it")
+  eq(T.device_kinds(b), "synth", "u takes the second instance back")
+  eq(T.message(), "undid :template.link Glue", "and names it")
 end)
 
 test("templates: a song with a linked rack opens and plays the same without the template of the user", function()
@@ -234,7 +228,7 @@ test("templates: a song with a linked rack opens and plays the same without the 
   os.execute("rm -rf '" .. dir .. "'")
   T.fresh()
   paw.cmd("e", { song })
-  eq(kinds_of(paw.part("Bass")), "synth gain eq", "the devices are in the song")
+  eq(T.device_kinds(paw.part("Bass")), "synth gain eq", "the devices are in the song")
   eq(#paw.chain.racks(), 1, "and the definition")
   eq(paw.templates.list("rack")[1].layer, "project", "the template is in the project")
   eq(#paw.templates.instances({ part = paw.part("Bass").id }), 1, "the instance still follows it")
@@ -275,15 +269,15 @@ test("templates: a project template keeps the tempo and the parts, and makes the
     names[i] = string.rep(">", paw.groups.depth(part.id)) .. part.name
   end
   eq(table.concat(names, " "), "Drums Strings >Violins", "the parts and the group")
-  eq(kinds_of(paw.part("Drums")) .. " " .. #paw.part("Drums"):clips(), "compressor 0", "the shape only")
+  eq(T.device_kinds(paw.part("Drums")) .. " " .. #paw.part("Drums"):clips(), "compressor 0", "the shape only")
   T.keys("u")
   eq(#paw.parts(), 0, "one u takes it back")
   T.keys(":template.insert kind=project Band song<CR>")
   eq(#paw.part("Drums"):clips(), 1, "content=yes keeps the clips")
   T.keys(":template.insert kind=project Band<CR>")
-  eq(message(), "a project template starts an empty song: `:new` first, then insert it", "not in a song with parts")
+  eq(T.message(), "a project template starts an empty song: `:new` first, then insert it", "not in a song with parts")
   T.keys(":template<CR>")
-  eq(message():find("project  Band                     user", 1, true) ~= nil, true, "listed: " .. message())
+  eq(T.message():find("project  Band                     user", 1, true) ~= nil, true, "listed: " .. T.message())
 end)
 
 test("templates: a lane template keeps what the lane moves, and its points with the content", function()
@@ -302,11 +296,11 @@ test("templates: a lane template keeps what the lane moves, and its points with 
   local other = paw.add_part({ name = "Choir" })
   paw.cursor.set_part(other)
   T.keys(":template.insert kind=lane Ratio ride<CR>")
-  eq(message(), "“Choir” has no compressor for the lane to move", "a part without the device")
+  eq(T.message(), "“Choir” has no compressor for the lane to move", "a part without the device")
   other:add_device("compressor")
   paw.api.undo_checkpoint()
   T.keys(":template.insert kind=lane Ratio ride<CR>")
-  eq(message(), "lane of compressor ratio added to “Choir”", "the message")
+  eq(T.message(), "lane of compressor ratio added to “Choir”", "the message")
   local made = other:lanes()[1]
   eq(made.param .. " " .. #made:points(), "ratio 0", "the shape only")
   T.keys("u")
@@ -315,7 +309,7 @@ test("templates: a lane template keeps what the lane moves, and its points with 
   eq(other:lanes()[1]:points(), { { 0, 2 }, { 4, 6 } }, "content=yes keeps the points")
   paw.cursor.set_part(other)
   T.keys(":template.save kind=lane No lane<CR>")
-  eq(message(), "no automation lane at the cursor: move to the row of a lane", "a part row has no lane")
+  eq(T.message(), "no automation lane at the cursor: move to the row of a lane", "a part row has no lane")
 end)
 
 test("templates: a group insert is one u, and :template.delete takes only a whole name", function()
@@ -332,7 +326,7 @@ test("templates: a group insert is one u, and :template.delete takes only a whol
   T.keys("u")
   eq(#paw.parts(), 0, "one u takes all of them back")
   T.keys(":template.delete Str<CR>")
-  eq(message(), "no template `Str`: give its whole name to delete it", "a part of a name deletes nothing")
+  eq(T.message(), "no template `Str`: give its whole name to delete it", "a part of a name deletes nothing")
   eq(paw.templates.find("part", "Strings").layer, "user", "the template stays")
 end)
 
@@ -343,5 +337,9 @@ test("templates: a save of the user beside a template of the project says which 
   paw.ui.focus("arrange")
   T.keys(":template.save layer=project Bass<CR>")
   T.keys(":template.save Bass<CR>")
-  eq(message():find("; the project's template of that name comes first in this song", 1, true) ~= nil, true, message())
+  eq(
+    T.message():find("; the project's template of that name comes first in this song", 1, true) ~= nil,
+    true,
+    T.message()
+  )
 end)

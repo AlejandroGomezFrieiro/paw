@@ -24,17 +24,7 @@ end
 
 local keys = T.keys
 
-local function screen() return table.concat(api.ui_snapshot(W, H), "\n") end
-
-local function lines()
-  local out = {}
-  for i, l in ipairs(tb.buf().state.text.lines) do
-    out[i] = l.text
-  end
-  return out
-end
-
-local function line(n) return lines()[n] end
+local function line(n) return T.buffer_lines()[n] end
 
 local function names()
   local out = {}
@@ -42,18 +32,6 @@ local function names()
     out[i] = api.part_get(id).name
   end
   return table.concat(out, " ")
-end
-
---- `:w` and `y`: the plan shown, then applied.
-local function write()
-  keys(":w<CR>")
-  eq(paw.ui.focused, "textbuf.plan", "the plan is shown")
-  local shown = {}
-  for _, step in ipairs(paw.ui.views:get("textbuf.plan").shown) do
-    shown[#shown + 1] = step.text
-  end
-  keys("y")
-  return table.concat(shown, "\n")
 end
 
 local function band()
@@ -77,8 +55,8 @@ test("cw renames a part, Ctrl-a changes its volume, and :w applies both as one u
   keys("fv3<C-a>")
   eq(line(2):find("vol -3.0", 1, true) ~= nil, true, "Ctrl-a with a count adds to the number: " .. line(2))
   eq(tb.buf().state.text:modified(), true, "modified")
-  eq(screen():find("[+]", 1, true) ~= nil, true, "the title says so")
-  local plan = write()
+  eq(T.screen(W, H):find("[+]", 1, true) ~= nil, true, "the title says so")
+  local plan = T.write_plan()
   eq(plan:find("rename Bass → Bassline", 1, true) ~= nil, true, "the plan renames: " .. plan)
   eq(plan:find("volume -6.0 → -3.0 dB", 1, true) ~= nil, true, "and sets the volume")
   eq(bass.name, "Bassline", "renamed")
@@ -101,11 +79,11 @@ test("dd deletes a part, yyp copies one with its devices, and moving lines order
   -- Bass to the top.
   keys("Gddggp")
   eq(
-    table.concat(lines(), "|"):gsub("%s+", " "):match("^Drums.-|Bass.-|Beat") ~= nil,
+    table.concat(T.buffer_lines(), "|"):gsub("%s+", " "):match("^Drums.-|Bass.-|Beat") ~= nil,
     true,
     "Bass after Drums, then the copy"
   )
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan:find("delete Pad", 1, true) ~= nil, true, "the plan deletes: " .. plan)
   eq(plan:find("copy Drums as Beat (1 device", 1, true) ~= nil, true, "copies with the devices")
   eq(plan:find("move Bass from 2", 1, true) == nil, true, "Bass stays second")
@@ -124,7 +102,7 @@ test("a line moved is the part moved, not deleted and made again", function()
   keys(":e paw://parts<CR>")
   keys("jddp")
   eq(line(3):match("^Bass") ~= nil, true, "Bass last")
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan, "move Bass from 2 to 3", "a move alone")
   eq(names(), "Drums Pad Bass", "moved")
   eq(api.part_list()[3], id, "the same part")
@@ -135,7 +113,7 @@ test("new lines make parts, with devices named on them", function()
   band()
   keys(":e paw://parts<CR>")
   keys("GoLead  vol -12  ▸ synth<Esc>")
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan:find("add Lead with synth", 1, true) ~= nil, true, "the plan adds: " .. plan)
   local lead = paw.part("Lead")
   eq(lead.volume, -12, "at its volume")
@@ -151,7 +129,7 @@ test("flags, outputs and groups are fields of the line", function()
   keys("j0/---<CR>")
   keys("rM")
   keys("A  out Drums<Esc>")
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan:find("Bass: mute on", 1, true) ~= nil, true, "mute: " .. plan)
   eq(plan:find("Bass: output → Drums", 1, true) ~= nil, true, "output")
   eq(bass.mute, true, "muted")
@@ -189,17 +167,17 @@ test("the sends buffer adds, changes and removes sends", function()
   paw.flush()
   api.undo_checkpoint()
   keys(":e paw://sends<CR>")
-  eq(#lines(), 1, "a line a send")
+  eq(#T.buffer_lines(), 1, "a line a send")
   eq(line(1):match("^Drums  → Verb  %-12%.0 dB  post$") ~= nil, true, "from, to, level, post: " .. line(1))
   keys("yyp0cwBass<Esc>")
   keys("k0f-3<C-a>")
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan:find("add a send Bass → Verb at -12.0 dB", 1, true) ~= nil, true, "a send added: " .. plan)
   eq(plan:find("Drums → Verb: -12.0 → -9.0 dB", 1, true) ~= nil, true, "a level changed")
   eq(api.part_get(bass.id).sends[1].target, verb.id, "the bass sends")
   eq(api.part_get(drums.id).sends[1].level, -9, "the drums' level")
   keys("ggdd")
-  plan = write()
+  plan = T.write_plan()
   eq(#api.part_get(drums.id).sends, 0, "a send removed: " .. plan)
   eq(pad.name, "Pad", "the other parts are left alone")
 end)
@@ -217,7 +195,7 @@ test("the marks buffer moves, renames and adds marks and regions", function()
   eq(line(2), "6.1  Verse  to 9.1", "Ctrl-a moves it a bar")
   keys("oChorus<Esc>0i9.1  <Esc>")
   keys("$a  to 13.1<Esc>")
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan:find("change the region Verse at 5.1 to region Verse at 6.1", 1, true) ~= nil, true, "moved: " .. plan)
   eq(plan:find("add the region Chorus at 9.1", 1, true) ~= nil, true, "added")
   local chorus = paw.regions.find("Chorus")
@@ -234,7 +212,7 @@ test("a part list reads as aligned lines that read back as the same fields", fun
   keys(":e paw://parts<CR>")
   eq(L.current().view, "textbuf", "the buffer is in this window")
   eq(tb.buf().name, "paw://parts", "named by its address")
-  local text = lines()
+  local text = T.buffer_lines()
   eq(#text, 3, "a line a part")
   eq(
     text[1]:match("^Drums%s+vol %-3%.0  pan C%s+%-%-%-  .*▸ ") ~= nil,
@@ -245,7 +223,7 @@ test("a part list reads as aligned lines that read back as the same fields", fun
   -- Columns line up.
   eq(text[1]:find("vol", 1, true), text[3]:find("vol", 1, true), "the volumes line up")
   eq(tb.buf().state.text:modified(), false, "nothing changed")
-  eq(screen():find("paw://parts", 1, true) ~= nil, true, "the window shows it")
+  eq(T.screen(W, H):find("paw://parts", 1, true) ~= nil, true, "the window shows it")
 end)
 
 test("a line that does not read says why and stops the write", function()
@@ -253,7 +231,7 @@ test("a line that does not read says why and stops the write", function()
   band()
   keys(":e paw://parts<CR>")
   keys("A  vol loud<Esc>")
-  local text = screen()
+  local text = T.screen(W, H)
   eq(text:find("vol is in dB", 1, true) ~= nil, true, "the error is shown under the line")
   keys(":w<CR>")
   eq(paw.ui.focused ~= "textbuf.plan", true, "no plan")
@@ -329,7 +307,7 @@ test("visual mode in a text buffer takes the character under the cursor and the 
   }
   for _, row in ipairs(rows) do
     keys(row[1])
-    eq(lines(), row[2], row[3])
+    eq(T.buffer_lines(), row[2], row[3])
     keys("u")
   end
 end)
@@ -358,7 +336,7 @@ test("visual block and :s edit several lines at once", function()
   keys("gg0<C-v>jjIX<Esc>")
   eq(line(1):sub(1, 1) .. line(2):sub(1, 1) .. line(3):sub(1, 1), "XXX", "typed on every line of the block")
   keys("u")
-  local plan = write()
+  local plan = T.write_plan()
   eq(
     plan:find("Drums: mute on", 1, true) ~= nil and plan:find("Pad: mute on", 1, true) ~= nil,
     true,
@@ -371,11 +349,11 @@ test(":sort orders the lines and so the parts", function()
   band()
   keys(":e paw://parts<CR>")
   keys(":sort<CR>")
-  eq(lines()[1]:match("^Bass") ~= nil, true, "sorted")
-  write()
+  eq(T.buffer_lines()[1]:match("^Bass") ~= nil, true, "sorted")
+  T.write_plan()
   eq(names(), "Bass Drums Pad", "the parts are in the lines' order")
   keys(":sort!<CR>")
-  write()
+  T.write_plan()
   eq(names(), "Pad Drums Bass", "and the other way")
 end)
 
@@ -388,9 +366,9 @@ test("text objects, :m and :d work on the lines", function()
   keys("u:1m$<CR>")
   eq(line(3):match("^Drums") ~= nil, true, ":m moves a line")
   keys(":2,3d<CR>")
-  eq(#lines(), 1, ":d deletes a range")
+  eq(#T.buffer_lines(), 1, ":d deletes a range")
   keys("p")
-  eq(#lines(), 3, "and puts it back")
+  eq(#T.buffer_lines(), 3, "and puts it back")
   keys("2G0fvdaf")
   eq(line(2):find("vol", 1, true), nil, "daf deletes a whole field: " .. line(2))
 end)
@@ -401,14 +379,14 @@ test("an unmodified buffer follows the project, and a modified one will not over
   keys(":e paw://parts<CR>")
   bass.name = "Low"
   paw.flush()
-  screen()
+  T.screen(W, H)
   eq(line(2):match("^Low") ~= nil, true, "read again when the project changes")
   keys("ggcwKick<Esc>")
   bass.volume = -1
   paw.flush()
-  screen()
+  T.screen(W, H)
   eq(tb.buf().state.conflict, true, "behind the project")
-  eq(screen():find("changed elsewhere", 1, true) ~= nil, true, "and says so")
+  eq(T.screen(W, H):find("changed elsewhere", 1, true) ~= nil, true, "and says so")
   keys(":w<CR>")
   eq(paw.ui.focused ~= "textbuf.plan", true, ":w does not write over it")
   eq(drums.name, "Drums", "nothing written")
@@ -440,7 +418,7 @@ test("a step that fails takes back the steps before it", function()
   keys("cwKick<Esc>")
   -- Bass plays into Drums, and Drums into Bass: a loop the project refuses.
   keys("jA  out Kick<Esc>kA  out Bass<Esc>")
-  write()
+  T.write_plan()
   eq(drums.name, "Drums", "the rename before the failing step is taken back")
   eq(api.part_get(bass.id).output, nil, "and the output")
   eq(tb.buf().state.text:modified(), true, "the buffer keeps its changes")
@@ -490,9 +468,9 @@ test("an extension adds a kind of text buffer of its own", function()
   T.after(function() paw.textbuf.kinds:remove("clips") end)
   keys(":e paw://part/1/clips<CR>")
   eq(L.buf_of(L.current()).name, "paw://part/1/clips", "shown")
-  eq(table.concat(lines(), "|"), "Fill   at 0|Break  at 8", "its lines")
+  eq(table.concat(T.buffer_lines(), "|"), "Fill   at 0|Break  at 8", "its lines")
   keys("$<C-a>jdd")
-  local plan = write()
+  local plan = T.write_plan()
   eq(plan, "move Fill to 1\ndelete Break", "its plan")
   local list = api.clip_list(drums.id)
   eq(#list, 1, "a clip deleted")
@@ -542,14 +520,14 @@ test("insert mode in a text buffer: Ctrl-o runs one motion, operator or command,
     scratch()
     keys(row[1])
     if row[2] then
-      eq(lines(), row[2], row[3])
+      eq(T.buffer_lines(), row[2], row[3])
     else
-      eq(lines()[1]:find("Q", 1, true) ~= nil, true, row[3] .. ": " .. lines()[1])
+      eq(T.buffer_lines()[1]:find("Q", 1, true) ~= nil, true, row[3] .. ": " .. T.buffer_lines()[1])
     end
     eq(paw.keymap.mode, "n", row[3] .. ": back in normal mode")
     if not row[2] or row[2][1] ~= "abc" then
       keys("u")
-      eq(lines(), { "" }, row[3] .. ": one u takes back the insert")
+      eq(T.buffer_lines(), { "" }, row[3] .. ": one u takes back the insert")
     end
   end
 end)

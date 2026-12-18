@@ -17,23 +17,6 @@ local function load()
   return rpp
 end
 
-local function has(kind)
-  for _, t in ipairs(api.device_types()) do
-    if t.kind == kind then return true end
-  end
-  return false
-end
-
---- A mono 16-bit WAV of a sine.
-local function write_wav(path, seconds, freq, level)
-  local rate = 44100
-  local samples = {}
-  for i = 0, math.floor(seconds * rate) - 1 do
-    samples[#samples + 1] = math.sin(2 * math.pi * freq * i / rate) * (level or 0.5)
-  end
-  T.write_wav(path, samples, false, rate)
-end
-
 --- A folder in the scratch directory holding a copy of a fixture, with the
 --- media it refers to made beside it.
 local folders = 0
@@ -42,7 +25,7 @@ local function project_dir(fixture)
   local dir = T.scratch .. "/rpp" .. folders
   os.execute("mkdir -p '" .. dir .. "/media'")
   T.write_file(dir .. "/" .. fixture, T.read_file(FIXTURES .. fixture))
-  write_wav(dir .. "/media/tone.wav", 2, 440)
+  T.sine_wav(dir .. "/media/tone.wav", 2, 440, nil, 44100)
   local midi = require("interop.rpp.midi")
   T.write_file(
     dir .. "/media/riff.mid",
@@ -58,20 +41,6 @@ local function by_name(name)
   local t = paw.part(name)
   assert(t, "no part " .. name)
   return t
-end
-
-local function items_of(report, group)
-  for _, g in ipairs(report:data()) do
-    if g.name == group then return g.items end
-  end
-  return {}
-end
-
-local function has_item(report, group, pattern)
-  for _, text in ipairs(items_of(report, group)) do
-    if text:find(pattern, 1, true) then return true end
-  end
-  return false
 end
 
 -- The format ------------------------------------------------------------------------
@@ -250,22 +219,22 @@ test("rpp: import, part by part and clip by clip", function()
   near(pp[2][2], 0.5, 1e-9, "the next value")
   eq(api.lane_shapes(pan.id)[1].shape, "hold", "a square point holds until the next")
   eq(band.color, "#418000", "part colour from PEAKCOL")
-  if has("lv2:http://lsp-plug.in/plugins/lv2/gate_mono") then
+  if T.has_device_kind("lv2:http://lsp-plug.in/plugins/lv2/gate_mono") then
     local gate = band:devices()[1]
     eq(gate.kind, "lv2:http://lsp-plug.in/plugins/lv2/gate_mono", "LV2 plugin")
     eq(gate.bypass, true, "bypassed as in REAPER")
     near(gate.params.at, 7.5, 1e-4, "parameter by port symbol")
     near(gate.params.rt, 120, 1e-3, "another parameter")
-    eq(has_item(report, "Plugin settings", "not_a_port"), true, "unknown parameter reported")
+    eq(T.report_has(report, "Plugin settings", "not_a_port"), true, "unknown parameter reported")
   else
-    eq(has_item(report, "Plugins left as placeholders", "LSP Gate Mono"), true, "gate left behind")
+    eq(T.report_has(report, "Plugins left as placeholders", "LSP Gate Mono"), true, "gate left behind")
   end
   local holders = band.meta.rpp_placeholders
   local amp = holders[#holders]
   eq(amp.name, "VST3: Nowhere Amp (Nobody)", "placeholder named after the plugin")
   eq(amp.reason, "not installed here", "and why")
   eq(amp.rpp:find("<VST", 1, true) ~= nil, true, "its REAPER text is kept")
-  eq(has_item(report, "Plugin parameter automation", "Band"), true, "parameter envelope reported")
+  eq(T.report_has(report, "Plugin parameter automation", "Band"), true, "parameter envelope reported")
 
   -- Keys: in the folder; MIDI clips.
   eq(keys.output, band.id, "Keys feeds the folder")
@@ -364,13 +333,13 @@ test("rpp: what is not carried over is reported, grouped", function()
   local r = load()
   local dir = project_dir("song.rpp")
   local report = r.import(dir .. "/song.rpp").report
-  local function check(group, pattern) eq(has_item(report, group, pattern), true, group .. ": " .. pattern) end
+  local function check(group, pattern) eq(T.report_has(report, group, pattern), true, group .. ": " .. pattern) end
   check("Envelope curve shapes (fast start, fast end and Bezier made straight or smooth)", "Band volume")
   check("Plugins left as placeholders", "Nowhere Amp")
   check("Plugins left as placeholders", "JS: loser/masterLimiter")
   check("Plugin parameter automation", "Band: 2 (its plugin did not come across)")
   check("MIDI other than notes", "sysex")
-  eq(has_item(report, "MIDI other than notes", "CC"), false, "controllers come across")
+  eq(T.report_has(report, "MIDI other than notes", "CC"), false, "controllers come across")
   check("Muted MIDI notes (left out)", "Chords A")
   check("Play rate of MIDI items (played at 1x)", "rate 1.5")
   check("Item volume on MIDI items", "riff.mid")
@@ -760,7 +729,9 @@ test("rpp: plugins go out and come back with their settings", function()
   local clap = "clap:in.lsp-plug.gate_mono"
   local lv2 = "lv2:http://lsp-plug.in/plugins/lv2/gate_mono"
   local vst3 = "vst3:Gate Mono"
-  if not (has(clap) and has(lv2) and has(vst3)) then return "skipped: LSP plugins not installed" end
+  if not (T.has_device_kind(clap) and T.has_device_kind(lv2) and T.has_device_kind(vst3)) then
+    return "skipped: LSP plugins not installed"
+  end
   T.fresh()
   local t = paw.add_part({ name = "FX" })
   local a = t:add_device(clap)
@@ -772,7 +743,7 @@ test("rpp: plugins go out and come back with their settings", function()
   t:add_device(vst3)
   T.next_block(3) -- plugins take new values with their next audio block
   local result = r.export(dir .. "/fx.rpp")
-  eq(has_item(result.report, "Plugins not written", "vst3:Gate Mono"), true, "a VST3 made here is not written")
+  eq(T.report_has(result.report, "Plugins not written", "vst3:Gate Mono"), true, "a VST3 made here is not written")
   local chain = r.read(dir .. "/fx.rpp").project:child("TRACK"):child("FXCHAIN")
   eq(chain:child("CLAP"):arg(2), "in.lsp-plug.gate_mono", "CLAP id")
   eq(chain:child("CLAP"):child("STATE") ~= nil, true, "CLAP state")
@@ -846,7 +817,7 @@ test("rpp: an imported project with audio and MIDI renders", function()
   local r = load()
   local dir = project_dir("render.rpp")
   local result = r.import(dir .. "/render.rpp", { instrument = "synth" })
-  eq(has_item(result.report, "Plugins left as placeholders", "ReaSynth"), true, "ReaSynth stays behind")
+  eq(T.report_has(result.report, "Plugins left as placeholders", "ReaSynth"), true, "ReaSynth stays behind")
   eq(paw.part("Synth"):devices()[1].kind, "synth", "a synth for the MIDI part")
   local info = T.render({ bits = 16, tail = 0 })
   local audio = T.channel_peaks(info, 0.2, 1.8)
@@ -909,7 +880,7 @@ test("rpp: a clip with modifiers goes out as the notes it plays, and the report 
   paw.flush()
   local result = r.export(dir .. "/stack.rpp")
   eq(
-    has_item(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
+    T.report_has(result.report, "Modifier stacks (written as the notes they play)", "Keys"),
     true,
     "the report names the clip: " .. result.report:text()
   )
@@ -927,7 +898,7 @@ test("rpp: the export report names the fields of marks that RPP does not keep", 
   local report = r.export(dir .. "/marks.rpp").report
   local lost = {}
   for _, field in ipairs({ "note", "letter", "kind", "held time" }) do
-    if has_item(report, "Fields of marks that RPP does not keep", field) then lost[#lost + 1] = field end
+    if T.report_has(report, "Fields of marks that RPP does not keep", field) then lost[#lost + 1] = field end
   end
   eq(table.concat(lost, ", "), "note, letter, kind, held time", "the report names each: " .. report:text())
 end)
@@ -941,7 +912,7 @@ test("rpp: routing a folder cannot hold is written as a send", function()
   paw.flush()
   local result = r.export(T.scratch .. "/route.rpp")
   eq(
-    has_item(
+    T.report_has(
       result.report,
       "Routing written as a send (REAPER folders need the child right after its parent)",
       "Late -> Bus"
@@ -999,12 +970,12 @@ test("rpp: sections go out as regions and note attributes are listed as left out
   paw.flush()
   local result = r.export(T.scratch .. "/sections.rpp")
   eq(
-    has_item(result.report, "Note attributes (MIDI 2.0 articulations)", "Strings"),
+    T.report_has(result.report, "Note attributes (MIDI 2.0 articulations)", "Strings"),
     true,
     "attributes listed: " .. result.report:text()
   )
   eq(
-    has_item(result.report, "Sections written as regions (they come back as regions)", "sections"),
+    T.report_has(result.report, "Sections written as regions (they come back as regions)", "sections"),
     true,
     "sections listed"
   )
@@ -1025,7 +996,7 @@ test("rpp: a note that plays across the edge of a comp keeps its length and is l
   paw.flush()
   local result = r.export(T.scratch .. "/comp.rpp")
   local group = "Notes that play on across the edge of a comp, which REAPER stops at the end of the item"
-  eq(has_item(result.report, group, "Lead"), true, "the note is listed: " .. result.report:text())
+  eq(T.report_has(result.report, group, "Lead"), true, "the note is listed: " .. result.report:text())
   local text = T.read_file(T.scratch .. "/comp.rpp")
   eq(text:find("E 960 90 3c 5a%s+E 1920 80 3c 00") ~= nil, true, "the note keeps its two beats in the source")
 end)

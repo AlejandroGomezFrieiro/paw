@@ -21,8 +21,6 @@ local function ex(line)
   api.undo_checkpoint()
 end
 
-local function screen(w, h) return table.concat(api.ui_snapshot(w or 120, h or 40), "\n") end
-
 --- The notes' articulations as "pitch:code", in order ("-" for none).
 local function codes(clip)
   local out = {}
@@ -182,14 +180,14 @@ test("articulations: the roll labels keyswitch rows, tags notes, shows the band 
   paw.cmd("art.pen", { "trm" })
   paw.opt.note_zoom = 8
   roll.top = 72
-  local s = screen(120, 44)
+  local s = T.screen(120, 44)
   eq(s:find("art ", 1, true) ~= nil, true, "the band's title:\n" .. s)
   eq(s:find("│stc", 1, true) ~= nil and s:find("│pz", 1, true) ~= nil, true, "the band names the runs:\n" .. s)
   eq(s:find("pen trm", 1, true) ~= nil, true, "the pen")
   eq(s:find("▏stc", 1, true) ~= nil or s:find("stc", 1, true) ~= nil, true, "the notes' tags")
   roll.top = 35
   roll:set(30, 0)
-  s = screen(120, 44)
+  s = T.screen(120, 44)
   eq(s:find("sus", 1, true) ~= nil and s:find("hrm", 1, true) ~= nil, true, "the keyswitch rows named:\n" .. s)
   eq(roll.row_look(40, part.id).shade, "ArtOutOfRange", "below the range")
   eq(roll.row_look(103, part.id).shade, "ArtUncomfortable", "above the comfortable range")
@@ -213,7 +211,7 @@ test("articulations: the popover lists the map's articulations and writes the on
   paw.ui.focus("pianoroll")
   keys("\\a")
   eq(paw.ui.float ~= nil, true, "a list opened")
-  local s = screen(120, 40)
+  local s = T.screen(120, 40)
   eq(s:find("5 pz   Pizzicato", 1, true) ~= nil, true, "numbered, with tags, names and codes:\n" .. s)
   keys("col<CR>")
   eq(codes(clip), "67:11.C 69:- 71:- 72:-", "col legno written")

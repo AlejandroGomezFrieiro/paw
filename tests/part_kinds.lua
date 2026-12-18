@@ -5,8 +5,6 @@ local T = ...
 local test, eq, fresh = T.test, T.eq, T.fresh
 local api = paw.api
 
-local function screen() return table.concat(api.ui_snapshot(120, 30), "\n") end
-
 --- A kind of part for the test: a synth on it, and its clips opened by
 --- the kind's editor, which says so.
 local function define()
@@ -39,13 +37,13 @@ test("a kind of part is made by part.add and from the list of kinds, and says wh
   eq(part:get().kind, "bleep", "kept on the part, in its field")
   eq(paw.cursor.part_id(), part.id, "the cursor goes to it")
   eq(
-    screen():find(" B Bleep loud", 1, true) ~= nil,
+    T.screen(120, 30):find(" B Bleep loud", 1, true) ~= nil,
     true,
     "the header shows the kind's letter before the name, a column clear of it"
   )
   -- K says what it is.
   paw.cmd("info")
-  eq(screen():find("kind    Bleep part · bleeping on 1 device", 1, true) ~= nil, true, "K says the kind")
+  eq(T.screen(120, 30):find("kind    Bleep part · bleeping on 1 device", 1, true) ~= nil, true, "K says the kind")
   paw.keymap.feed("<Esc>")
   -- Enter on its clips is the kind's editor; other parts' go to the piano roll.
   local clip = part:add_clip({ start = 0, length = 4 })

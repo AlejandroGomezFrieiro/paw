@@ -5,18 +5,6 @@ local T = ...
 local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
 local api = paw.api
 
---- The messages shown since `mark` (the last one when it was taken): the
---- list keeps the last 500, so it is followed by the message, not counted.
-local function since(mark)
-  local out, after = {}, mark == nil
-  for _, m in ipairs(paw.ui.messages()) do
-    if after then out[#out + 1] = m end
-    if mark and m.serial == mark.serial then after = true end
-  end
-  return out
-end
-local function mark() return paw.ui.messages()[#paw.ui.messages()] end
-
 local sampler
 local function load()
   if not sampler then
@@ -24,12 +12,6 @@ local function load()
     sampler = require("sampler")
   end
   return sampler
-end
-
-local function write(path, text)
-  local f = assert(io.open(path, "wb"))
-  f:write(text)
-  f:close()
 end
 
 -- The fixture instruments (sines of known pitches), written by the
@@ -70,10 +52,10 @@ test("sampler: instruments are found in the library folders, by name, format and
   local s = load()
   local root = T.scratch .. "/sampler-library"
   os.execute("mkdir -p '" .. root .. "/Strings/Violins' '" .. root .. "/.hidden'")
-  write(root .. "/Strings/Violins/Violins KS.sfz", "<region> sample=*sine\n")
-  write(root .. "/Strings/Cello.dspreset", "<DecentSampler/>\n")
-  write(root .. "/Strings/notes.txt", "")
-  write(root .. "/.hidden/Secret.sfz", "")
+  T.write_file(root .. "/Strings/Violins/Violins KS.sfz", "<region> sample=*sine\n")
+  T.write_file(root .. "/Strings/Cello.dspreset", "<DecentSampler/>\n")
+  T.write_file(root .. "/Strings/notes.txt", "")
+  T.write_file(root .. "/.hidden/Secret.sfz", "")
   local found = s.instruments({ root })
   eq(#found, 2, "two instruments")
   eq(found[1].name .. "|" .. found[1].format .. "|" .. found[1].folder, "Cello|dspreset|Strings", "the first")
@@ -188,7 +170,7 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
   if not part then return device end
   paw.cursor.set_part(part)
   paw.ui.focus("arrange")
-  local from = mark()
+  local from = T.message_mark()
   paw.commands.exec("sampler.load " .. T.scratch .. "/nonexistent.sfz")
   eq(
     paw.ui.message and paw.ui.message.text,
@@ -207,7 +189,7 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
     preset = "<?xml version='1.0'?><DecentSampler><groups><group><sample path='nope.wav'/></group></groups></DecentSampler>",
   }) do
     local path = T.scratch .. "/" .. name .. (name == "preset" and ".dspreset" or ".sfz")
-    write(path, body)
+    T.write_file(path, body)
     paw.commands.exec("sampler.load " .. path)
     paw.commands.exec("sampler.part " .. path)
   end
@@ -218,7 +200,7 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
     "and when making a part"
   )
   local said = {}
-  for _, m in ipairs(since(from)) do
+  for _, m in ipairs(T.messages_since(from)) do
     said[#said + 1] = m.text
   end
   local text = table.concat(said, "\n")

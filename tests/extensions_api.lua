@@ -5,13 +5,6 @@ local advance = T.advance
 local test, eq = T.test, T.eq
 local api = paw.api
 
-local function write(path, text)
-  os.execute("mkdir -p '" .. path:match("^(.*)/") .. "'")
-  local f = assert(io.open(path, "w"))
-  f:write(text)
-  f:close()
-end
-
 local function dir(name) return T.scratch .. "/extapi/" .. name end
 
 local function names(list)
@@ -31,13 +24,9 @@ end
 
 -- The errors a test means to cause are read, as `:messages` reads them,
 -- so that the key line of the tests after it does not point at them.
-local function read_errors()
-  paw.commands.exec("messages")
-  paw.ui.close()
-end
 
 test("the API has a version, and requirements are checked against it", function()
-  T.after(read_errors)
+  T.after(T.read_errors)
   eq(api.version, "1.0.0", "the version")
   eq(paw.ext.satisfies("1.2.3", ">=1.2"), true, ">=")
   eq(paw.ext.satisfies("1.2.3", "^1.0"), true, "^ keeps the first number")
@@ -47,8 +36,8 @@ test("the API has a version, and requirements are checked against it", function(
   eq(paw.ext.satisfies("1.2.3", ">=1.0, <1.2"), false, "a range")
   eq(paw.ext.satisfies("0.9", "*"), true, "any")
   eq(paw.ext.satisfies("1.0.0", "1.0"), true, "a bare version is ^")
-  write(dir("future") .. "/manifest.lua", 'return { version = "1.0.0", requires = { paw = ">=9.0" } }')
-  write(dir("future") .. "/init.lua", "paw.command('future.hi', function() end)")
+  T.write_file(dir("future") .. "/manifest.lua", 'return { version = "1.0.0", requires = { paw = ">=9.0" } }')
+  T.write_file(dir("future") .. "/init.lua", "paw.command('future.hi', function() end)")
   local entry = paw.ext.load(dir("future"))
   eq(entry.ok, false, "an extension for a later API does not load")
   eq(
@@ -73,19 +62,19 @@ test("an extension that needs what the build lacks does not load, and :extension
     paw.ext.unload("wanting")
     paw.ext.unload("modest")
     paw.ext.unload("loose")
-    read_errors()
+    T.read_errors()
   end)
-  write(dir("wanting") .. "/manifest.lua", 'return { needs = { "ffi", "processes", "native" } }')
-  write(dir("wanting") .. "/init.lua", "paw.command('wanting.hi', function() end)")
-  write(dir("modest") .. "/manifest.lua", 'return { needs = { "processes" } }')
-  write(dir("modest") .. "/init.lua", "")
+  T.write_file(dir("wanting") .. "/manifest.lua", 'return { needs = { "ffi", "processes", "native" } }')
+  T.write_file(dir("wanting") .. "/init.lua", "paw.command('wanting.hi', function() end)")
+  T.write_file(dir("modest") .. "/manifest.lua", 'return { needs = { "processes" } }')
+  T.write_file(dir("modest") .. "/init.lua", "")
   local wanting = paw.ext.load(dir("wanting"))
   eq(wanting.ok, false, "it does not load")
   eq(wanting.error, "needs ffi and native, which this build of paw does not have", "and says what is missing")
   eq(paw.commands.get("wanting.hi"), nil, "nothing of it ran")
   eq(paw.ext.load(dir("modest")).ok, true, "an extension whose needs the build has loads")
-  write(dir("loose") .. "/manifest.lua", 'return { needs = "ffi" }')
-  write(dir("loose") .. "/init.lua", "")
+  T.write_file(dir("loose") .. "/manifest.lua", 'return { needs = "ffi" }')
+  T.write_file(dir("loose") .. "/init.lua", "")
   eq(
     paw.ext.load(dir("loose")).error,
     'manifest.lua: needs is a list of names, such as { "processes" }',
@@ -102,21 +91,24 @@ test("an extension that needs what the build lacks does not load, and :extension
 end)
 
 test("an extension's requirements are loaded before it, and their versions checked", function()
-  T.after(read_errors)
-  write(
+  T.after(T.read_errors)
+  T.write_file(
     dir("reqs/base") .. "/manifest.lua",
     'return { version = "1.4.0", description = "the base", provides = { "basics" } }'
   )
-  write(dir("reqs/base") .. "/init.lua", "paw.command('base.hi', function() return 'base' end)")
-  write(dir("reqs/top") .. "/manifest.lua", 'return { version = "0.2.0", requires = { paw = "^1", base = ">=1.2" } }')
-  write(
+  T.write_file(dir("reqs/base") .. "/init.lua", "paw.command('base.hi', function() return 'base' end)")
+  T.write_file(
+    dir("reqs/top") .. "/manifest.lua",
+    'return { version = "0.2.0", requires = { paw = "^1", base = ">=1.2" } }'
+  )
+  T.write_file(
     dir("reqs/top") .. "/init.lua",
     "assert(paw.ext.loaded.base, 'base first') paw.command('top.hi', function() return paw.cmd('base.hi') end)"
   )
-  write(dir("reqs/old") .. "/manifest.lua", 'return { requires = { base = ">=2" } }')
-  write(dir("reqs/old") .. "/init.lua", "")
-  write(dir("reqs/needy") .. "/manifest.lua", 'return { requires = { basics = "*", nowhere = "*" } }')
-  write(dir("reqs/needy") .. "/init.lua", "")
+  T.write_file(dir("reqs/old") .. "/manifest.lua", 'return { requires = { base = ">=2" } }')
+  T.write_file(dir("reqs/old") .. "/init.lua", "")
+  T.write_file(dir("reqs/needy") .. "/manifest.lua", 'return { requires = { basics = "*", nowhere = "*" } }')
+  T.write_file(dir("reqs/needy") .. "/init.lua", "")
   local top = paw.ext.load(dir("reqs/top"))
   eq(top.ok, true, "loads: " .. tostring(top.error))
   eq(paw.ext.loaded.base.version, "1.4.0", "with what it requires, loaded from beside it")
@@ -144,10 +136,10 @@ end)
 test("an optional extension of the same folder loads first, and one that is not there is no error", function()
   local root = dir("optional")
   -- `aa` comes first in the folder, and wants `zz` first.
-  write(root .. "/aa/manifest.lua", 'return { optional = { zz = "*", gone = "*" } }')
-  write(root .. "/aa/init.lua", "_G.optional_order = (_G.optional_order or '') .. 'aa'")
-  write(root .. "/zz/manifest.lua", "return {}")
-  write(root .. "/zz/init.lua", "_G.optional_order = (_G.optional_order or '') .. 'zz'")
+  T.write_file(root .. "/aa/manifest.lua", 'return { optional = { zz = "*", gone = "*" } }')
+  T.write_file(root .. "/aa/init.lua", "_G.optional_order = (_G.optional_order or '') .. 'aa'")
+  T.write_file(root .. "/zz/manifest.lua", "return {}")
+  T.write_file(root .. "/zz/init.lua", "_G.optional_order = (_G.optional_order or '') .. 'zz'")
   T.after(function()
     _G.optional_order = nil
     paw.ext.unload("aa")
@@ -162,9 +154,9 @@ end)
 test("what an extension registers is its own, and unloading it takes all of it away", function()
   T.fresh()
   local root = dir("owner")
-  write(root .. "/manifest.lua", 'return { version = "0.3.0", description = "owns things" }')
-  write(root .. "/lua/owner/lib.lua", "return { word = 'lib' }")
-  write(
+  T.write_file(root .. "/manifest.lua", 'return { version = "0.3.0", description = "owns things" }')
+  T.write_file(root .. "/lua/owner/lib.lua", "return { word = 'lib' }")
+  T.write_file(
     root .. "/init.lua",
     [[
     local lib = require("owner.lib")
@@ -283,7 +275,10 @@ end)
 test(":bnext goes past the view of an extension that was unloaded", function()
   T.start()
   local root = dir("shown")
-  write(root .. "/init.lua", 'paw.ui.view("shownview", { render = function(_, buf) buf:text(0, 0, "shown") end })')
+  T.write_file(
+    root .. "/init.lua",
+    'paw.ui.view("shownview", { render = function(_, buf) buf:text(0, 0, "shown") end })'
+  )
   eq(paw.ext.load(root).ok, true, "loads")
   paw.cmd("buffer", { "shownview" })
   eq(paw.ui.focused, "shownview", "its view is shown")
@@ -299,7 +294,7 @@ end)
 test("an extension's language server in this process starts again when the extension loads again", function()
   T.start()
   local root = dir("served")
-  write(
+  T.write_file(
     root .. "/init.lua",
     [[
     local server = {
@@ -334,8 +329,8 @@ test("an extension's pencil keys and insert keys work, show in the key bar by or
     _G.pens_ran = nil
   end)
   local root = dir("pens")
-  write(root .. "/manifest.lua", 'return { version = "0.1.0", description = "pencil keys" }')
-  write(
+  T.write_file(root .. "/manifest.lua", 'return { version = "0.1.0", description = "pencil keys" }')
+  T.write_file(
     root .. "/init.lua",
     [[
     local function ran(what) _G.pens_ran = (_G.pens_ran or "") .. what end
@@ -419,8 +414,8 @@ test("every bundled extension has a manifest that names it and asks for this API
 end)
 
 test("a role an extension defines is its own, and goes with it", function()
-  T.after(read_errors)
-  write(
+  T.after(T.read_errors)
+  T.write_file(
     dir("roley") .. "/init.lua",
     [[
 paw.ui.role("roley.dot", { cells = function(buf) buf:text(0, 0, "o", "Normal") end })
@@ -446,9 +441,9 @@ test(
   "unloading takes away what an extension registered later, its timers, options, and devices written in Lua",
   function()
     T.fresh()
-    T.after(read_errors)
+    T.after(T.read_errors)
     local root = dir("later")
-    write(
+    T.write_file(
       root .. "/devices/laterfx.lua",
       [[
 local dsp = require("paw.dsp")
@@ -457,7 +452,7 @@ function dev.process(b) end
 return dev
 ]]
     )
-    write(
+    T.write_file(
       root .. "/init.lua",
       [[
 paw.option.define("later_size", 3, { min = 1, max = 9, integer = true })
@@ -529,7 +524,7 @@ test(
   "unloading an extension that redefined a core option puts the core's definition back, and leaves the core's timers",
   function()
     T.fresh()
-    write(
+    T.write_file(
       dir("redef") .. "/init.lua",
       [[
 paw.option.define("lua_devices_watch", 250)
@@ -654,7 +649,7 @@ test(
       local function key(name) return prefix .. name .. suffix end
       local was = reg:get(key(core))
       local root = dir(name)
-      write(root .. "/init.lua", row.put:format("aa_regtest") .. "\n" .. row.put:format(core))
+      T.write_file(root .. "/init.lua", row.put:format("aa_regtest") .. "\n" .. row.put:format(core))
       for round = 1, 2 do
         local what = reg.kind .. ", round " .. round .. ": "
         local owned = row.core and { key("aa_regtest"), key(core) } or { key(core) }
@@ -672,7 +667,7 @@ test(
 )
 
 test("an extension that moves an insert key to another key gives the old key back when it unloads", function()
-  write(dir("mover") .. "/init.lua", "paw.insert.set('m', { key = 'Z' })")
+  T.write_file(dir("mover") .. "/init.lua", "paw.insert.set('m', { key = 'Z' })")
   local m = paw.insert.get("m")
   T.after(function() paw.ext.unload("mover") end)
   eq(table.concat(paw.opt.insertkeys, ","), "m,a,r,',f", "the built-in insert keys")
@@ -688,8 +683,8 @@ end)
 test(
   "checkhealth warns of an entry or a key that an extension takes over from another or from the core, not of a wrap, and the entry on top stays",
   function()
-    write(dir("under") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'under', items = {} })")
-    write(dir("over") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'over', items = {} })")
+    T.write_file(dir("under") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'under', items = {} })")
+    T.write_file(dir("over") .. "/init.lua", "paw.pick.sources:put('regtest_shared', { desc = 'over', items = {} })")
     paw.ext.load(dir("under"))
     paw.ext.load(dir("over"))
     T.after(function()
@@ -705,11 +700,11 @@ test(
     eq(paw.pick.sources:get("regtest_shared").desc, "over", "the entry on top stays")
     paw.ext.unload("over")
     eq(paw.pick.sources:get("regtest_shared"), nil, "and goes with its extension")
-    write(
+    T.write_file(
       dir("first") .. "/init.lua",
       'paw.keymap.set("<F9>", function() _G.extapi_key = "first" end, { view = "arrange", desc = "First" })'
     )
-    write(
+    T.write_file(
       dir("second") .. "/init.lua",
       'paw.keymap.set("<F9>", function() _G.extapi_key = "second" end, { view = "arrange", desc = "Second" })'
     )
@@ -730,7 +725,7 @@ test(
       end
     end
     eq(said and said.level, "warn", "checkhealth extensions warns of it")
-    write(
+    T.write_file(
       dir("rekey") .. "/init.lua",
       'paw.keymap.set("]s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
         .. 'paw.keymap.set("<CR>", "clip.edit", { view = "arrange", desc = "Edit the clip\'s notes" })'
@@ -748,7 +743,7 @@ test(
 )
 
 test("the key rule: an extension's key of one view goes on the local leader, not the leader", function()
-  write(
+  T.write_file(
     dir("viewlead") .. "/init.lua",
     'paw.keymap.set("<leader>Zq", function() end, { view = "arrange", desc = "One view" })\n'
       .. 'paw.keymap.set("<localleader>Zq", function() end, { view = "arrange", desc = "One view" })'
@@ -763,7 +758,7 @@ test("the key rule: an extension's key of one view goes on the local leader, not
 end)
 
 local function taking(name, body)
-  write(dir(name) .. "/init.lua", body)
+  T.write_file(dir(name) .. "/init.lua", body)
   paw.ext.load(dir(name))
   T.after(function() paw.ext.unload(name) end)
 end
@@ -856,7 +851,7 @@ local STEPS = {
 
 test("the keys and the messages go to the extension that took them last, in any order of steps", function()
   for _, e in ipairs(OWNERS) do
-    write(
+    T.write_file(
       dir(e) .. "/init.lua",
       ([[
 local me = "%s"

@@ -2,8 +2,6 @@ local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local TPQ = paw.timegrid.TPQ
 
-local function message() return paw.ui.message and paw.ui.message.text or "" end
-
 --- A part with one MIDI clip of two bars, the arrange view at one column
 --- a beat: the grid of "auto" has cells of two beats.
 local function start()
@@ -30,7 +28,7 @@ test("places typed after : move the cursor: a bar, beat and hundredths, bars, a 
   end
   keys(":+1/0<CR>")
   eq(
-    message():find("a place is bar.beat.hundredths", 1, true) ~= nil,
+    T.message():find("a place is bar.beat.hundredths", 1, true) ~= nil,
     true,
     "a place that is no place says what one is"
   )
@@ -41,17 +39,17 @@ test("S, ma and P act at the point of a coarse cursor, and say the exact time", 
   eq(paw.timegrid.label(nil, paw.cursor.tick), "auto 1/2", "the grid is coarse at this zoom")
   keys(":1.2.50<CR>")
   keys("S")
-  eq(message(), "split loop at 1.2.50 · 0:00.750", "S says where it split")
+  eq(T.message(), "split loop at 1.2.50 · 0:00.750", "S says where it split")
   local clips = part:clips()
   table.sort(clips, function(a, b) return a.start < b.start end)
   eq(#clips .. " " .. clips[2].start, "2 1.5", "the right half starts at the point, not at the line of the grid")
   keys("u")
   eq(#part:clips(), 1, "one u takes the split back")
   keys("ma")
-  eq(message(), "set mark a at 1.2.50 · 0:00.750, m Enter names it", "ma says where the mark is")
+  eq(T.message(), "set mark a at 1.2.50 · 0:00.750, m Enter names it", "ma says where the mark is")
   eq(paw.marks.get("a").beat, 1.5, "at the point")
   keys("yl:2.1.25<CR>P")
-  eq(message():find("at 2.1.25 · 0:02.125", 1, true) ~= nil, true, "P says where it pasted: " .. message())
+  eq(T.message():find("at 2.1.25 · 0:02.125", 1, true) ~= nil, true, "P says where it pasted: " .. T.message())
 end)
 
 test("with the grid and the zoom that paw starts with, l, S and Enter, l, zw act on the auto grid", function()
@@ -66,7 +64,7 @@ test("with the grid and the zoom that paw starts with, l, S and Enter, l, zw act
   keys("l")
   eq(paw.cursor.tick, TPQ, "l: a cell of auto at the zoom that paw starts with is a beat")
   keys("S")
-  eq(message(), "split loop at 1.2.00 · 0:00.500", "S at the point")
+  eq(T.message(), "split loop at 1.2.00 · 0:00.500", "S at the point")
   eq(#part:clips(), 2, "two clips")
   keys("u")
   keys("<CR>")
