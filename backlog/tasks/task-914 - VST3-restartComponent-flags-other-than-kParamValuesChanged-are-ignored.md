@@ -4,7 +4,7 @@ title: VST3 restartComponent flags other than kParamValuesChanged are ignored
 status: To Do
 assignee: []
 created_date: '2026-12-18T15:37:00Z'
-updated_date: '2026-12-18T20:48:00Z'
+updated_date: '2026-12-18T20:54:00Z'
 labels:
   - agent:worker
   - plugins
@@ -36,4 +36,6 @@ kLatencyChanged, kReloadComponent and kIoChanged arrive in the atomic but nothin
 
 <!-- SECTION:NOTES:BEGIN -->
 May be the cause of TASK-923 (MODO BASS 2 shows no parameters).
+
+Not the cause of 923: MODO BASS 2's parameters are MIDI controller parameters that paw hides.
 <!-- SECTION:NOTES:END -->

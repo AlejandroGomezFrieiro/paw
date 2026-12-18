@@ -1,9 +1,12 @@
 ---
 id: TASK-923
-title: MODO BASS 2 shows no parameters in paw
+title: >-
+  A plugin whose parameters are only MIDI controllers (MODO BASS 2) shows an
+  empty panel with no reason
 status: To Do
 assignee: []
 created_date: '2026-12-18T20:48:00Z'
+updated_date: '2026-12-18T20:54:00Z'
 labels:
   - agent:builder
   - plugins
@@ -17,7 +20,7 @@ ordinal: 1195000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Owner report 2026-12-18: paw shows no parameters at all for MODO BASS 2 (VST3 through yabridge). Find why: getParameterCount at load, a parameter list the plugin sets up later and announces with restartComponent (kReloadComponent or kParamTitlesChanged, which paw ignores today, see TASK-914), or the controller that paw talks to. Fix the cause and show the parameters.
+Found 2026-12-18 with yabridge's debug log: MODO BASS 2 gives 2081 parameters. They are JUCE's MIDI controller parameters (16 channels x 130) plus one, and the plugin maps each MIDI CC to one of them through IMidiMapping (260 getMidiControllerAssignment answers, kResultOk). paw hides parameters whose title starts with 'MIDI CC ' (crates/paw-plugins/src/vst3/factory.rs read_params), so the panel is empty. MIDI CC from a clip still reaches the plugin through midi_map. Fix: when a plugin shows no parameters, say why in the panel and in K: for this case 'MODO BASS 2 is played by MIDI: its 2080 parameters are MIDI controllers; send CC from a lane or use its window (ge)'. Check what the one other parameter is and why it is hidden.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Definition of Done
