@@ -3,10 +3,10 @@ id: TASK-237.1
 title: >-
   Audio clip view: open an audio clip, move on its waveform, trim, split, fade
   and gain
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T07:13:00Z'
-updated_date: '2026-12-18T09:07:00Z'
+updated_date: '2026-12-18T10:41:00Z'
 labels:
   - parity
   - size-M
@@ -38,15 +38,15 @@ ordinal: 562000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Test with real keys: Enter on an audio clip opens the view; l moves the cursor one grid step; $ goes to the clip end
-- [ ] #2 Test: the scene of the view is the same for the terminal and for a scene client (golden screen in the terminal)
-- [ ] #3 :lua =paw.keyrule.broken() lists nothing new
-- [ ] #4 bench/ has an entry: the time of a key in the view on a clip of 10 minutes, with the spread (no speed assertion in a test)
-- [ ] #5 Test with real keys: S at the cursor splits the clip (as in the arrange view), \fi fades in to the cursor, + raises the gain of the part, and u undoes each in one step
-- [ ] #6 Design first, on the ticket before code: which surface draws the waveform (kernel scene, not a second Lua view), where the peaks come from (the cached summary, never a decode on the kernel thread), and the cost bound of a key. A new contract gets a proposed ADR
-- [ ] #7 Under ADR 0188 (C11, C12): slices come from the onsets of ADR 0186, kept for each file, with a foot field on Onset; silence from the peak summary; no second detector
-- [ ] #8 R13: the two-sided waveform (min and max per column about a centre line, linear, reverse-video lower eighths); z+ z- z= zoom the amplitude x1 to x64 and cut peaks show amber; paw.opt.waveform is bipolar or level; a test of the rendered cells
-- [ ] #9 R11: i holds the clip in the audio clip view, and the hidden sound shows dim
+- [x] #1 Test with real keys: Enter on an audio clip opens the view; l moves the cursor one grid step; $ goes to the clip end
+- [x] #2 Test: the scene of the view is the same for the terminal and for a scene client (golden screen in the terminal)
+- [x] #3 :lua =paw.keyrule.broken() lists nothing new
+- [x] #4 bench/ has an entry: the time of a key in the view on a clip of 10 minutes, with the spread (no speed assertion in a test)
+- [x] #5 Test with real keys: S at the cursor splits the clip (as in the arrange view), \fi fades in to the cursor, + raises the gain of the part, and u undoes each in one step
+- [x] #6 Design first, on the ticket before code: which surface draws the waveform (kernel scene, not a second Lua view), where the peaks come from (the cached summary, never a decode on the kernel thread), and the cost bound of a key. A new contract gets a proposed ADR
+- [x] #7 Under ADR 0188 (C11, C12): slices come from the onsets of ADR 0186, kept for each file, with a foot field on Onset; silence from the peak summary; no second detector
+- [x] #8 R13: the two-sided waveform (min and max per column about a centre line, linear, reverse-video lower eighths); z+ z- z= zoom the amplitude x1 to x64 and cut peaks show amber; paw.opt.waveform is bipolar or level; a test of the rendered cells
+- [x] #9 R11: i holds the clip in the audio clip view, and the hidden sound shows dim
 <!-- AC:END -->
 
 ## Definition of Done
@@ -87,4 +87,6 @@ ADR 0188 accepted 2026-12-16 (time grammar). It replaces decisions 2, 3, 6 and 7
 12-18: checkpoint merged (8e49abe): steps 1, 2, 2b; the health rule compares the command of a key, not its text. Step 3 started. ADR 0185 is accepted with the last step.
 
 12-18 step 3 review: sent back for the memory of the onsets job (AudioData::load of a whole long file, automatic). Root fix: a block decoder into OnsetFinder.
+
+12-18: step 3 and its send-back merged (25d1605; flake ok). The onsets job decodes in blocks (AudioData::decode_blocks), memory one block for any length. ADR 0185 accepted (claim narrowed: a key does not decode a file with an overview, nor a long file, on the kernel thread); 0186 amended (Onset.foot). Follow-ups: 886 (w b via the kernel), sensitivity keys z{ z}, objects is/as, ]f [f, slices of looped clips; ADR 0188 thresholds still to tune on real recordings. Soft: the probes field doc in sync/audio.rs; measure() could skip data that is not complete.
 <!-- SECTION:NOTES:END -->

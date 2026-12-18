@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-18T09:05:00Z'
-updated_date: '2026-12-18T10:06:00Z'
+updated_date: '2026-12-18T10:39:00Z'
 labels:
   - agent:worker
   - flake
@@ -43,4 +43,6 @@ Seen once 12-18 in a full suite run on the audio clip view branch (after U11 mer
 
 <!-- SECTION:NOTES:BEGIN -->
 12-18: seen a second time on a branch after the U11 checkpoint (fbd2d26) merged; passes alone 10 of 10. Lead from the builder: the test's single string.rep allocates past the cap, and the heap check can fire first while the screen is drawn ('drawing the screen took the Lua heap past').
+
+Cause (12-18): crates/paw-core/src/admission.rs admit(): after a key stopped at the cap, LuaJIT still held the key's string.rep buffer; one full cycle frees half of it, and the loop released the reserve when the heap went under the cap after cycle 1. The next callback (the frame) had about 9 MiB of room instead of 25 and was stopped. Fix: at least 3 cycles while over the cap, more while a cycle frees >= 1 MiB (max 16).
 <!-- SECTION:NOTES:END -->
