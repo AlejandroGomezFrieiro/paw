@@ -39,6 +39,8 @@ local record Ctx
   --- A new GUID, from the seed of the export.
   guid: function(): string
   report: Report
+  --- How far the write is (`paw.formats`): a share and the part.
+  progress: function(share?: number, what?: string)
 end
 
 local amp = interop.amp
@@ -825,6 +827,7 @@ local function parts(root: Node, ctx: Ctx)
   end
   local at = part_layout(list, ctx)
   for i, t in ipairs(list) do
+    ctx.progress((i - 1) / #list, string.format("part %d of %d", i, #list))
     local block = root:add(part_block(t, i, ctx, at))
     for _, lane in ipairs(api.lane_list(t.id)) do
       if lane.target == "volume" or lane.target == "pan" then
@@ -862,6 +865,7 @@ function M.doc(opts?: interop.Options): Node, Report
     iid = 0,
     guid = guid_maker(opts.seed or (os.time() + math.floor(api.now()))),
     report = reports.new("Not written to " .. (opts.name or "the REAPER project") .. ":"),
+    progress = opts.progress or function() end,
   }
   local doc = fmt.document("\r\n")
   local root = doc:add(fmt.block("REAPER_PROJECT", 0.1, "7.0/paw-rpp", opts.timestamp or os.time(), 0)):quoted(2)

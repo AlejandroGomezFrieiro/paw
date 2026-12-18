@@ -74,6 +74,8 @@ local record Ctx
   plugins: integer
   --- Copy audio files into the archive.
   embed: boolean
+  --- How far the write is (`paw.formats`): a share and the part.
+  progress: function(share?: number, what?: string)
 end
 
 local amp = interop.amp
@@ -770,7 +772,8 @@ end
 --- the master's.
 local function arrangement_lanes(arr: Element, list: {types.Part}, master: types.Part, ctx: Ctx)
   local lanes = add(arr, node("Lanes", "id", ctx.id(), "timeUnit", "beats"))
-  for _, t in ipairs(list) do
+  for i, t in ipairs(list) do
+    ctx.progress((i - 1) / #list, string.format("part %d of %d", i, #list))
     local tl = add(lanes, node("Lanes", "id", ctx.id(), "track", ctx.part_el[t.id]))
     local clips = add(tl, node("Clips", "id", ctx.id()))
     for _, clip in ipairs(api.clip_list(t.id)) do
@@ -871,6 +874,7 @@ function M.build(opts?: interop.Options): {zip.Entry}, Report, Element
     taken = {},
     plugins = 0,
     embed = opts.embed ~= false,
+    progress = opts.progress or function() end,
   }
   local p = api.project_get()
   local list: {types.Part} = {}

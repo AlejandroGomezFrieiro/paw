@@ -43,6 +43,8 @@ local record M
     timestamp: integer
     --- The version of paw that wrote the file (DAWproject export).
     version: string
+    --- How far the work is, as `paw.formats` gives it (export).
+    progress: function(share?: number, what?: string)
   end
 
   --- What an import or an export gives: `report`, what it made, and what
@@ -383,7 +385,9 @@ function M.register(spec: M.Spec): string
   end
   if spec.export ~= false then
     f.export = function(path: string, opts: formats.Options): formats.Result
-      return M.said(module().export(path, words(opts.args)), "wrote " .. paw.util.tilde(path)) as formats.Said
+      local o = words(opts.args)
+      o.progress = opts.progress
+      return M.said(module().export(path, o), "wrote " .. paw.util.tilde(path)) as formats.Said
     end
   end
   return paw.formats.register(f)
