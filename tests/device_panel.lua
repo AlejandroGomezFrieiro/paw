@@ -467,7 +467,7 @@ test(":t1 from the inspector gives the keys to the arrange view", function()
   eq(paw.ui.focused, "arrange", ":t1 gives the keys to the arrange view, whose cursor it moved")
 end)
 
-test("a plugin played by MIDI only says in the panel and in K why it shows no parameters", function()
+test("a plugin played by MIDI only tells why it shows no parameters", function()
   local built = (os.getenv("PAW_TEST_BIN") or "") .. "/examples/libstub_vst3.so"
   if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   fresh()

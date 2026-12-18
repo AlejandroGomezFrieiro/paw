@@ -110,7 +110,7 @@ fn a_plugin_that_calls_the_host_from_its_own_thread_is_served_on_the_main_thread
 }
 
 #[test]
-fn a_plugin_played_by_midi_only_shows_no_parameters_and_tells_why() {
+fn a_plugin_played_by_midi_only_counts_the_parameters_that_it_hides() {
     let dir = stub_dir();
     let mut registry = Registry::default();
     paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());

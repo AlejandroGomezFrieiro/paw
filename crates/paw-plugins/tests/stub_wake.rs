@@ -150,7 +150,6 @@ fn a_plugin_that_asks_for_a_flush_while_the_engine_rests_gets_the_next_block() {
     rig.rest();
     let runs = rig.runs();
 
-    // A person moves a parameter in the plugin's window (`request_flush`).
     rig.controller.call("stub.flush", b"1").unwrap();
     rig.callback();
 

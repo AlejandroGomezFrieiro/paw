@@ -212,8 +212,6 @@ impl Controller for Vst3Controller {
         // the state already: an echo of a state given before an undo would
         // play the old value.
         let restart = self.shared.host.take_restart();
-        // A new latency, new buses or a reload take effect only after the
-        // component is deactivated and activated again (VST3).
         if restart.intersects(RestartFlags::ACTIVATE_AGAIN) {
             self.set_up_again(self.mode());
         }
