@@ -120,6 +120,8 @@ pub(crate) mod media;
 mod midi_out;
 mod promote;
 mod readback;
+mod param_bases;
+mod editor_steps;
 #[cfg(test)]
 pub(crate) mod fake_plugin;
 #[cfg(test)]
@@ -331,6 +333,12 @@ pub(crate) struct Session {
     /// The requests to plugins whose new state the session reads back
     /// after the plugins' next blocks: see `session/readback.rs`.
     readbacks: readback::Readbacks,
+    /// The values that the steps of each load of a plugin got before its
+    /// first override of a parameter: see `session/param_bases.rs`.
+    param_bases: param_bases::ParamBases,
+    /// The open undo step of a plugin's window: see
+    /// `session/editor_steps.rs`.
+    editor: editor_steps::EditorSteps,
     /// The audio device and MIDI ports, watched for going and coming back.
     watch: watch::Watch,
     /// Edits that may yet be thrown away, and the sound file heard on its
@@ -389,6 +397,8 @@ impl Session {
             packs: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),
+            param_bases: Default::default(),
+            editor: Default::default(),
             watch: Default::default(),
             audition: Default::default(),
             harmony: Default::default(),

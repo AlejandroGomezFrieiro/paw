@@ -22,7 +22,7 @@ pub(super) use requests::{Readbacks, Request, works};
 use requests::Blocks;
 
 use super::Session;
-use crate::model::Id;
+use crate::model::{DeviceInst, DeviceRewrite, Id};
 
 impl Session {
     /// The blocks of one second of the engine.
@@ -116,15 +116,16 @@ impl Session {
     /// and each step of the undo tree since the load. No step is made and
     /// nothing is loaded into the plugin again.
     fn keep_loaded_state(&mut self, id: Id, loaded: u32, old: Option<&str>, state: &str) {
-        let keep = |project: &mut crate::model::Project| {
-            let ours = project.device(id).is_some_and(|d| d.loaded == loaded && d.state.as_deref() == old);
-            if ours && let Some(device) = project.device_mut(id) {
-                device.state = Some(state.to_string());
-            }
-            ours
-        };
-        self.keep_device_state(id, state, |d| d.loaded == loaded && d.state.as_deref() == old);
-        self.doc.undo.history.change_snapshots(keep);
+        let mut rewrite = DeviceRewrite::new(id, |device: &DeviceInst| {
+            (device.loaded == loaded && device.state.as_deref() == old).then(|| DeviceInst {
+                state: Some(state.to_string()),
+                ..device.clone()
+            })
+        });
+        rewrite.apply(&mut self.doc.project);
+        rewrite.apply(&mut self.doc.undo.checkpoint);
+        self.engine.mirror.rewrite(|project| rewrite.apply(project));
+        self.doc.undo.history.change_snapshots(|project| rewrite.apply(project));
         self.doc.emit(crate::events::KernelEvent::DeviceChanged(crate::events::Item::on(id, None)));
     }
 }

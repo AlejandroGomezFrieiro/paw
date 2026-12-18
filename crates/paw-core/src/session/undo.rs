@@ -61,6 +61,7 @@ impl Session {
     ) -> Option<StateId> {
         // A trial under way is called off: what is undone is what was there.
         self.trial_end(false);
+        self.close_editor_steps();
         // Edits made before the move report themselves as edits.
         self.flush();
         self.checkpoint();

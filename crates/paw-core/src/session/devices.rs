@@ -9,6 +9,7 @@ use paw_engine::DeviceFormat;
 use super::device_view::{DevicePlugin, DeviceStatus, EditorState, PairOutputs, TapView};
 use crate::model::ids::NodeId;
 use super::*;
+use super::editor_steps::{WindowMove, WindowNews};
 
 /// What `paw.api.device_find` looks for; each part is optional.
 #[derive(Default, serde::Deserialize, schemars::JsonSchema)]
@@ -372,6 +373,9 @@ impl Session {
             };
             self.touch(part, target, before.unwrap_or(value), value);
         }
+        if let Some(before) = self.plugin_value(id, &key) {
+            self.keep_param_base(id, &key, before);
+        }
         let name = format!("param {id} {key}");
         self.doc.edit(|p| {
             p.device_in(id)?.params.insert(key, value);
@@ -620,15 +624,29 @@ impl Session {
             let changes = controller.take_changes();
             // The echo of a state it was given only mirrors the state, which
             // the project already holds: nothing was edited.
-            let mut keys: Vec<String> = Vec::new();
             for change in changes.iter().filter(|c| c.edit) {
                 if let Some(param) = live.params.get(change.index) {
-                    keys.push(param.key.clone());
                     scan.moved.push((*id, param.key.clone(), param.stable_id().to_string(), change.value));
+                    scan.window.moves.push(WindowMove {
+                        device: *id,
+                        key: param.key.clone(),
+                        before: change.before,
+                        value: change.value,
+                        gesture: change.gesture,
+                    });
                 }
             }
+            if controller.take_dirty() {
+                scan.window.dirty.insert(*id);
+            }
+            if controller.gesture_held() {
+                scan.window.held.insert(*id);
+            }
+            if controller.editor_open() {
+                scan.window.open.insert(*id);
+            }
             if !changes.is_empty() || was_open != controller.editor_open() {
-                scan.changed.push((*id, keys));
+                scan.changed.push(*id);
             }
         }
         scan
@@ -683,33 +701,24 @@ impl Session {
     }
 
     /// The plugin's own changes: lining up the parts again for a new latency,
-    /// and dropping the project's overrides of values the plugin now holds.
-    pub(super) fn apply_device_scan(&mut self, scan: DeviceScan) {
+    /// and the undo steps of what a person changed in a plugin's window.
+    pub(super) fn apply_device_scan(&mut self, mut scan: DeviceScan) {
         if scan.latency_changed {
             // The parts have to be lined up again.
             self.doc.dirty = true;
             self.flush();
         }
-        if scan.changed.is_empty() {
+        let window = std::mem::take(&mut scan.window);
+        if scan.changed.is_empty() && window.dirty.is_empty() {
+            self.take_window_news(window);
             return;
         }
         self.flush();
-        for (id, keys) in scan.changed {
-            // The plugin now holds a value the project did not set. Stop
-            // overriding it: the plugin's own state is what carries it from here.
-            for snapshot in [&mut self.doc.project, &mut self.doc.undo.checkpoint] {
-                let overridden = snapshot
-                    .device(id)
-                    .is_some_and(|d| keys.iter().any(|key| d.params.contains_key(key)));
-                if overridden && let Some(device) = snapshot.device_mut(id) {
-                    device.params.retain(|key, _| !keys.contains(key));
-                }
-            }
+        self.take_window_news(window);
+        for id in scan.changed {
             let part = self.doc.project.find_device(id).map(|(part, _)| part);
             self.doc.emit(E::DeviceChanged(Item::on(id, part)));
         }
-        // Nothing here needs sending to the engine: the plugin already has it.
-        self.engine.mirror.already_has(&self.doc.project);
         self.doc.emit(E::changed());
     }
 
@@ -799,7 +808,9 @@ impl Session {
 /// What `Session::idle` found among the live devices.
 #[derive(Default)]
 pub(super) struct DeviceScan {
-    changed: Vec<(Id, Vec<String>)>,
+    changed: Vec<Id>,
+    /// What a person did in the plugins' windows, for the undo steps.
+    window: WindowNews,
     /// What was moved in a plugin's own window, for writing automation.
     moved: Vec<(Id, String, String, f64)>,
     latency_changed: bool,

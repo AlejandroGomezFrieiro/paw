@@ -396,6 +396,7 @@ impl Session {
         project.refresh_tempo();
         self.find_media(&mut project, &file);
         super::undo::share_with(&mut project, &self.doc.project);
+        self.param_bases.fill(&mut project);
         self.doc.undo.history.set_snapshot(id, project);
         self.undo_file.lazy.states.remove(&id);
         Ok(())

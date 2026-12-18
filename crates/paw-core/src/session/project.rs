@@ -396,6 +396,7 @@ impl Session {
         if !folder::is_folder_path(&path) {
             bail!("{}", not_a_folder(&path, "saves"));
         }
+        self.close_editor_steps();
         self.project_save_folder(&path, None).map(|(path, _)| path)
     }
 }

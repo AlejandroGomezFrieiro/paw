@@ -2,14 +2,15 @@
 //! its next block, as an LV2 plugin takes a property in its `run`, and
 //! tells whether a thread of its own works, as the sandbox does. `slow`
 //! is silent until a thread of its own prepared its sound, as a plugin
-//! that loads a model is.
+//! that loads a model is. `knobs` has two parameters and a window, and the
+//! test makes what a person does in the window.
 
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use paw_engine::backend::BackendChoice;
-use paw_engine::device::{Controller, Device, DeviceFactory, DeviceInfo, Instance, Io, ParamInfo};
+use paw_engine::device::{Change, Controller, Device, DeviceFactory, DeviceInfo, Instance, Io, ParamInfo};
 use paw_engine::{ProcessCtx, Registry};
 
 use base64::Engine as _;
@@ -32,6 +33,7 @@ pub(crate) struct Values {
     pub busy: Arc<AtomicBool>,
     pub work: Arc<AtomicU32>,
     pub quieter: Arc<AtomicU8>,
+    pub knobs: Knobs,
 }
 
 struct LateDevice(Values);
@@ -147,6 +149,124 @@ impl DeviceFactory for Slow {
     }
 }
 
+/// What the fake plugin `knobs` holds: two parameters, a byte of state
+/// that no parameter tells, and what it tells the host next.
+#[derive(Default)]
+pub(crate) struct KnobsHeld {
+    pub values: [f64; 2],
+    pub secret: u8,
+    /// The changes it tells at the next look.
+    pub news: Vec<Change>,
+    /// A person holds a control of its window.
+    pub held: bool,
+    /// It marked its state as changed.
+    pub dirty: bool,
+    /// Its window is open.
+    pub open: bool,
+}
+
+/// The fake plugin `knobs`, shared by its device, its controller and the
+/// test.
+#[derive(Clone, Default)]
+pub(crate) struct Knobs(pub Arc<Mutex<KnobsHeld>>);
+
+impl Knobs {
+    pub(crate) fn held(&self) -> MutexGuard<'_, KnobsHeld> {
+        self.0.lock().expect("a test thread panicked while it held the knobs")
+    }
+
+    /// A person moves parameter `index` to `value` in the window, inside a
+    /// gesture or not: the plugin tells it at the next look.
+    pub(crate) fn turn(&self, index: usize, value: f64, gesture: bool) {
+        let mut held = self.held();
+        let before = Some(held.values[index]);
+        held.values[index] = value;
+        held.news.push(Change { index, value, edit: true, gesture, before });
+    }
+}
+
+struct KnobsDevice(Knobs);
+
+impl Device for KnobsDevice {
+    fn process(&mut self, _ctx: &ProcessCtx, _io: &mut Io) {}
+    fn set_param(&mut self, index: u32, value: f32) {
+        if let Some(slot) = self.0.held().values.get_mut(index as usize) {
+            *slot = f64::from(value);
+        }
+    }
+}
+
+struct KnobsController(Knobs);
+
+impl Controller for KnobsController {
+    fn params(&self) -> Vec<ParamInfo> {
+        ["Cutoff", "Resonance"]
+            .iter()
+            .map(|name| ParamInfo { key: name.to_lowercase(), name: (*name).into(), min: 0.0, max: 1.0, default: 0.5, ..Default::default() })
+            .collect()
+    }
+    fn value(&self, index: usize) -> Option<f64> {
+        self.0.held().values.get(index).copied()
+    }
+    fn set_value(&mut self, index: usize, value: f64) {
+        if let Some(slot) = self.0.held().values.get_mut(index) {
+            *slot = value;
+        }
+    }
+    fn save_state(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
+        let held = self.0.held();
+        let mut bytes: Vec<u8> = held.values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        bytes.push(held.secret);
+        Ok(Some(bytes))
+    }
+    fn load_state(&mut self, state: &[u8]) -> anyhow::Result<()> {
+        let mut held = self.0.held();
+        for (slot, bytes) in held.values.iter_mut().zip(state.chunks_exact(8)) {
+            *slot = f64::from_le_bytes(bytes.try_into()?);
+        }
+        held.secret = state.get(16).copied().unwrap_or(0);
+        Ok(())
+    }
+    fn take_changes(&mut self) -> Vec<Change> {
+        std::mem::take(&mut self.0.held().news)
+    }
+    fn gesture_held(&self) -> bool {
+        self.0.held().held
+    }
+    fn take_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.0.held().dirty)
+    }
+    fn has_editor(&self) -> bool {
+        true
+    }
+    fn editor_open(&self) -> bool {
+        self.0.held().open
+    }
+    fn open_editor(&mut self, _title: &str) -> anyhow::Result<()> {
+        self.0.held().open = true;
+        Ok(())
+    }
+    fn close_editor(&mut self) {
+        self.0.held().open = false;
+    }
+}
+
+/// A plugin with two parameters and a window (a fake).
+struct KnobsFactory(Knobs, DeviceInfo);
+
+impl DeviceFactory for KnobsFactory {
+    fn info(&self) -> &DeviceInfo {
+        &self.1
+    }
+    fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
+        *self.0.held() = KnobsHeld { values: [0.5, 0.5], ..KnobsHeld::default() };
+        Ok(Instance {
+            device: Box::new(KnobsDevice(self.0.clone())),
+            controller: Some(Box::new(KnobsController(self.0.clone()))),
+        })
+    }
+}
+
 /// A session on the stepped backend with one fake plugin on a part.
 pub(crate) struct Setup {
     pub session: Session,
@@ -162,6 +282,8 @@ pub(super) fn registry(values: &Values) -> Registry {
     registry.register(Rc::new(Late(values.clone(), info)));
     let info = DeviceInfo { kind: "slow".into(), name: "Slow".into(), ..Default::default() };
     registry.register(Rc::new(Slow(values.clone(), info)));
+    let info = DeviceInfo { kind: "knobs".into(), name: "Knobs".into(), ..Default::default() };
+    registry.register(Rc::new(KnobsFactory(values.knobs.clone(), info)));
     registry
 }
 
@@ -205,6 +327,12 @@ impl Setup {
     pub(super) fn second(&self) -> u64 {
         let info = &self.session.engine.stream.info;
         u64::from(info.sample_rate.div_ceil(info.buffer_size.max(1)))
+    }
+
+    /// The value of parameter `index` of the fake `knobs`, to two places:
+    /// a value that went through the engine is an `f32`.
+    pub(super) fn knob(&self, index: usize) -> String {
+        format!("{:.2}", self.values.knobs.held().values[index])
     }
 
     pub(super) fn state(&self) -> Option<String> {

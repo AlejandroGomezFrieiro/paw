@@ -43,6 +43,8 @@ mod clip_lanes;
 mod clips;
 pub mod controls;
 mod devices;
+#[cfg(test)]
+mod device_rewrite_tests;
 mod freezes;
 mod graph;
 mod chain;

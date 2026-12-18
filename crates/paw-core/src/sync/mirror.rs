@@ -79,6 +79,12 @@ impl Mirror {
         }
     }
 
+    /// Change the engine's copy with `change`, with no message: the change
+    /// is bookkeeping that the engine has already.
+    pub(crate) fn rewrite(&mut self, change: impl FnOnce(&mut Project) -> bool) {
+        change(&mut self.project);
+    }
+
     /// Change the engine's copy of device `id` in place, with no message.
     pub(crate) fn edit_device(&mut self, id: Id, edit: impl FnOnce(&mut DeviceInst)) {
         if let Some(device) = self.project.device_mut(id) {

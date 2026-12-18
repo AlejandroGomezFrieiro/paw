@@ -22,6 +22,8 @@ mod collect;
 pub mod comps;
 pub mod chain;
 mod custom;
+mod device_rewrite;
+pub use device_rewrite::DeviceRewrite;
 mod curves;
 pub mod graph;
 pub mod project_graph;
