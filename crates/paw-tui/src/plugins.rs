@@ -7,9 +7,15 @@ use paw_engine::Registry;
 use crate::args;
 
 /// The registry of devices, with the plugin scan. Returns the scan's notes
-/// and how many of them come from the scan itself.
+/// and how many of them come from the scan itself. With `on_screen`, a line
+/// on the terminal names each file that the scan looks into, while it
+/// looks.
 #[cfg(not(target_vendor = "browserpod"))]
-pub(crate) fn registry(args: &args::Run, display_note: Option<String>) -> (Registry, Vec<String>, usize) {
+pub(crate) fn registry(
+    args: &args::Run,
+    display_note: Option<String>,
+    on_screen: bool,
+) -> (Registry, Vec<String>, usize) {
     let mut registry = Registry::with_builtins();
     // Devices written in Lua always run in helpers: Lua must not run on
     // the audio thread.
@@ -52,7 +58,9 @@ pub(crate) fn registry(args: &args::Run, display_note: Option<String>) -> (Regis
                 Some(&cache),
             );
         }
-        let notes = paw_plugins::register(&mut registry, Some(&cache), &dirs.borrow());
+        let progress = ScanLine::new(on_screen);
+        let notes = paw_plugins::register(&mut registry, Some(&cache), &dirs.borrow(), progress.teller());
+        progress.clear();
         paw_plugins::sandbox::wrap(&mut registry, &dirs.borrow());
         registry.set_rescan(std::rc::Rc::new(move |registry, name| {
             paw_plugins::rescan(registry, Some(&cache), name, &dirs.borrow())
@@ -65,9 +73,44 @@ pub(crate) fn registry(args: &args::Run, display_note: Option<String>) -> (Regis
     (registry, plugin_notes, scanned)
 }
 
+/// The line on the terminal that names the file that the plugin scan looks
+/// into: a scan that loads many plugins can take a minute, and what the
+/// plugins print goes to the log.
+#[cfg(not(target_vendor = "browserpod"))]
+struct ScanLine {
+    on_screen: bool,
+    shown: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+#[cfg(not(target_vendor = "browserpod"))]
+impl ScanLine {
+    fn new(on_screen: bool) -> Self {
+        Self { on_screen, shown: std::rc::Rc::default() }
+    }
+
+    /// What the scan tells each file it looks into.
+    fn teller(&self) -> impl FnMut(&std::path::Path) + 'static {
+        let (on_screen, shown) = (self.on_screen, self.shown.clone());
+        move |path| {
+            if on_screen {
+                let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+                let line = format!("\r\x1b[Kpaw: reading the plugin files, which takes a while the first time: {name}");
+                shown.set(std::io::Write::write_all(&mut crate::stdio::Screen, line.as_bytes()).is_ok());
+            }
+        }
+    }
+
+    /// Take the line off the terminal, if the scan showed it.
+    fn clear(&self) {
+        if self.shown.get() {
+            let _ = std::io::Write::write_all(&mut crate::stdio::Screen, b"\r\x1b[K");
+        }
+    }
+}
+
 /// In a pod: the built-in devices only, and no notes.
 #[cfg(target_vendor = "browserpod")]
-pub fn registry(_args: &args::Run, display_note: Option<String>) -> (Registry, Vec<String>, usize) {
+pub fn registry(_args: &args::Run, display_note: Option<String>, _on_screen: bool) -> (Registry, Vec<String>, usize) {
     (
         Registry::with_builtins(),
         display_note.into_iter().collect(),

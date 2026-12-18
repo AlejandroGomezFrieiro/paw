@@ -250,7 +250,7 @@ pub unsafe fn serve(args: &[String], dirs: &crate::PluginDirs) -> i32 {
     let cache = args.get(5).map(PathBuf::from);
     let make = |kind: &str, rate: f32, max_block: usize| {
         let mut registry = Registry::default();
-        crate::register(&mut registry, cache.as_deref(), dirs);
+        crate::register(&mut registry, cache.as_deref(), dirs, |_| {});
         registry
             .get(kind)
             .with_context(|| format!("no plugin `{kind}` here"))

@@ -42,6 +42,21 @@ again too.
 You can also type `:device.add surge`. To show the editor again later,
 press `ge` on the part.
 
+## Choose a sound of the plugin
+
+The sounds of a plugin, such as the patches of Surge XT, are its presets.
+You can choose them with keys, and you don't need to open the editor of the
+plugin.
+
+1. Press `<Space>dd` to show the devices view, and put the cursor on the
+   plugin with `w`.
+2. Press `c`, and the list of presets opens.
+3. Type a part of the name, for example `bell`, and press `Enter`.
+
+You can also type `:preset bell` to load the first preset whose name holds
+`bell`, and `]p` and `[p` load the next and the previous preset. The other
+commands of presets are in [Presets](../reference/devices.md#presets).
+
 ## Use Windows plugins through yabridge
 
 1. Install the plugin in Wine with its Windows installer.

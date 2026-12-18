@@ -62,7 +62,9 @@ pub(crate) fn debug_assert_main_thread() {
 
 /// Find installed plugins and add a device kind for each: `clap:<id>`,
 /// `lv2:<uri>` and `vst3:<name>`. Call from the main thread. Returns notes
-/// about plugins that were found but could not be used.
+/// about plugins that were found but could not be used. `progress` is told
+/// each file or folder that the scan looks into because the cache does not
+/// know it, before the scan does.
 ///
 /// Listing what a CLAP or VST3 file contains means loading it, which for some
 /// plugins is slow and noisy (bridged Windows plugins start Wine). The result
@@ -73,9 +75,11 @@ pub fn register(
     registry: &mut Registry,
     cache_file: Option<&Path>,
     dirs: &PluginDirs,
+    progress: impl FnMut(&Path) + 'static,
 ) -> Vec<String> {
     MAIN_THREAD.get_or_init(|| std::thread::current().id());
     let mut cache = Cache::load(cache_file);
+    cache.progress = Some(Box::new(progress));
     let mut notes = Vec::new();
     scan::<clap::Clap>(registry, &mut cache, &mut notes, dirs);
     lv2::scan(registry, &mut cache, &mut notes, dirs);
@@ -129,7 +133,7 @@ pub fn rescan(
     // name of a VST3 plugin, and the plugin would come back as
     // `vst3:<name> (2)`: a kind that no helper knows.
     registry.unregister_where(|info| info.format.is_plugin());
-    let notes = register(registry, cache_file, dirs);
+    let notes = register(registry, cache_file, dirs, |_| {});
     sandbox::wrap(registry, dirs);
     notes
 }
@@ -345,7 +349,15 @@ pub(crate) struct Cache {
     /// Files passed over because they failed before, by name.
     #[serde(skip)]
     skipped: Vec<String>,
+    /// Told each file or folder that the scan looks into because this
+    /// cache does not know it, before it does: a scan that loads plugins
+    /// can take long.
+    #[serde(skip)]
+    progress: Option<ScanProgress>,
 }
+
+/// What the scan tells each file or folder it looks into.
+type ScanProgress = Box<dyn FnMut(&Path)>;
 
 /// Why a file is passed over that was being looked into when the program ended.
 const ENDED_WHILE_SCANNING: &str = "the program ended while this was looked into";
@@ -403,6 +415,13 @@ impl Cache {
         self.write();
     }
 
+    /// Tell the progress of the scan that it looks into `path` now.
+    pub(crate) fn looking_into(&mut self, path: &Path) {
+        if let Some(progress) = &mut self.progress {
+            progress(path);
+        }
+    }
+
     /// Note that the cache must be written out.
     pub(crate) fn mark_changed(&mut self) {
         self.changed = true;
@@ -428,6 +447,7 @@ impl Cache {
             }
             return known.plugins.clone();
         }
+        self.looking_into(&real);
         self.scanning = Some(real.clone());
         self.write();
         let plugins = scan().map_err(|err| format!("{err:#}"));
@@ -905,8 +925,30 @@ mod tests {
     /// the plugins in a new registry.
     fn helper_kinds(cache_file: &Path, dirs: &PluginDirs) -> Vec<(String, String)> {
         let mut helper = Registry::default();
-        register(&mut helper, Some(cache_file), dirs);
+        register(&mut helper, Some(cache_file), dirs, |_| {});
         vst3_kinds(&helper)
+    }
+
+    #[test]
+    fn the_scan_tells_its_progress_for_each_file_that_the_cache_does_not_know() {
+        let root = tempfile::tempdir().unwrap();
+        let cache_file = root.path().join("plugins.json");
+        let file = broken_plugin(&root.path().join("clap"), "new.clap");
+        let dirs = PluginDirs {
+            clap: vec![root.path().join("clap")],
+            ..PluginDirs::default()
+        };
+        let scan = || {
+            let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let told = seen.clone();
+            register(&mut Registry::default(), Some(&cache_file), &dirs, move |path| {
+                told.borrow_mut().push(path.to_path_buf());
+            });
+            seen.take()
+        };
+
+        assert_eq!(scan(), [std::fs::canonicalize(&file).unwrap()], "the first scan looks into the new file");
+        assert_eq!(scan(), Vec::<PathBuf>::new(), "the next scan knows it from the cache");
     }
 
     #[test]
@@ -919,7 +961,7 @@ mod tests {
             ..PluginDirs::default()
         };
         let mut registry = Registry::with_builtins();
-        register(&mut registry, Some(&cache_file), &dirs);
+        register(&mut registry, Some(&cache_file), &dirs, |_| {});
 
         rescan(&mut registry, Some(&cache_file), Some("no such plugin"), &dirs);
 
@@ -940,7 +982,7 @@ mod tests {
             ..PluginDirs::default()
         };
         let mut registry = Registry::default();
-        register(&mut registry, Some(&cache_file), &dirs);
+        register(&mut registry, Some(&cache_file), &dirs, |_| {});
         // Another plugin with the name of the first, and a copy of the first.
         known_vst3(&added, &cache_file, "Same", TWO);
         known_vst3(&added, &cache_file, "Copy", ONE);

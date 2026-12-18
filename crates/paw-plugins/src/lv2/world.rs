@@ -329,6 +329,9 @@ pub(crate) fn scan(
         // to read the bundles when an LV2 plugin is first used.
         Some(found) => found,
         None => {
+            for folder in folders.iter() {
+                cache.looking_into(folder);
+            }
             let found = scan_world(bundles, &folders);
             cache.lv2 = Some(found.clone());
             cache.mark_changed();

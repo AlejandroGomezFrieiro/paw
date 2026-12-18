@@ -30,6 +30,7 @@ verb:set("dry_level", 80)       -- by key, or by the name the plugin shows
 
 - paw reads the plugin files in a separate process and keeps each result immediately. If a file stops the scan process, paw records it.
 - paw remembers a file that crashed or hung during the scan, or that was in the scan when paw stopped, with its modification time. At later starts, paw does not read the file again and shows one line that names it, and it reads the file again when the file changes or when you type `:plugins.rescan`.
+- At the start in the terminal, while paw reads plugin files that it does not know yet, one line on the screen names the file that it reads. Text that the plugins print goes to the log, not to the screen.
 - `:plugins.rescan` reads every file again, and `:plugins.rescan <name>` reads the files and plugins whose name contains `<name>`.
 - paw skips a VST3 bundle that has no library at `Contents/x86_64-linux/<name>.so`, the place where the VST3 layout puts it, and a `.clap` that is a folder. The quickfix list gives one line for each skipped bundle, with the reason, for example `its library is MyDrums.so, and the VST3 layout puts it at Contents/x86_64-linux/MyDrums.so`.
 

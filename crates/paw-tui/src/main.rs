@@ -146,9 +146,9 @@ struct Attached {
 }
 
 
-/// Start the terminal and attach it to the kernel.
-fn attach_terminal(kernel: &mut Kernel) -> Result<Attached> {
-    let no_log = capture_output(LogStart::Empty);
+/// Start the terminal and attach it to the kernel. The output of the
+/// process is captured already: `no_log` says why it is not.
+fn attach_terminal(kernel: &mut Kernel, no_log: Option<String>) -> Result<Attached> {
     // Descriptor 2 is stderr.log now, or the screen: the log goes only to
     // its file.
     logging::set_echo(logging::Echo::Off);
@@ -304,7 +304,10 @@ fn run() -> Result<i32> {
         None if scripted && purpose != Purpose::Doctor => BackendChoice::Null,
         None => BackendChoice::Auto,
     };
-    let (registry, plugin_notes, scanned) = plugins::registry(&args, display_note);
+    // What plugins print while the scan loads them goes to the log, as it
+    // does once the terminal shows paw.
+    let no_log = if terminal { capture_output(LogStart::Empty) } else { None };
+    let (registry, plugin_notes, scanned) = plugins::registry(&args, display_note, terminal);
     startuptime::event(if args.no_plugins { "devices" } else { "devices, the plugin scan" });
     let mut kernel = Kernel::new(KernelOpts {
         registry,
@@ -334,7 +337,7 @@ fn run() -> Result<i32> {
     startuptime::event("kernel, engine, audio device");
     install_safety_copy_hook();
     let attached = if terminal {
-        Some(attach_terminal(&mut kernel)?)
+        Some(attach_terminal(&mut kernel, no_log)?)
     } else {
         None
     };
