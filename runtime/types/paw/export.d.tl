@@ -39,6 +39,7 @@ local record Render
   to: number
   when: string
   tap: types.RenderTap
+  returns: types.RenderReturns
   channels: Channels
   title: string
   replaces: boolean

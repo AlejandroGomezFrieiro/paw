@@ -23,6 +23,7 @@ local record Options
   gain: number
   parts: {integer}
   tap: types.RenderTap
+  returns: types.RenderReturns
   master: boolean
   threads: integer
   freeze: integer

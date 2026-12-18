@@ -511,8 +511,8 @@ test("a preset that is a list of exports gives one plan, one confirm and one que
   project_presets({ delivery = { "mix format=flac", "stems channels=stereo" } })
   eq(shown(plan("delivery tail=0"), s), {
     "renders/song.flac | the mix | song | nil-nil | master | stereo",
-    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | stereo",
-    "renders/stems/Bass.wav | Bass | song | nil-nil | master | stereo",
+    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | auto",
+    "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
   }, "one plan of the files of each export")
   local before = paw.export.last()
   keys(":export delivery tail=0<CR>")
@@ -565,6 +565,41 @@ test("normalize= on stems gives each file the gain of the mix, so they still add
   eq(worst < 1e-5, true, "the stems add up to the normalized mix: " .. worst)
   eq(plan("stems loudness=-14").renders[2].set ~= nil, true, "loudness= makes a set too")
   eq(plan("in=Verse normalize=-1").renders[1].set, nil, "one file keeps its own gain")
+end)
+
+test("returns=own exports each return alone and the other stems dry, and the files add up to the mix", function()
+  local s = song()
+  local verb = paw.add_part({ name = "Verb" })
+  verb:add_device("delay")
+  s.kick:send(verb, -6)
+  s.bass:send(verb, -3)
+  eq(shown(plan("stems returns=own"), s), {
+    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | auto",
+    "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
+    "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | master | auto",
+  }, "a file for the return, after the groups")
+  local before = paw.export.last()
+  keys(":export stems returns=own channels=stereo bits=32 tail=0 wait=true<CR>")
+  keys("y")
+  local done = exported(before)
+  local m, n = T.float_samples(T.render({ bits = 32, tail = 0 }).path)
+  local sum = {}
+  for _, r in ipairs(done.results) do
+    local x, k = T.float_samples(r.path)
+    n = math.min(n, k)
+    for i = 0, k - 1 do
+      sum[i] = (sum[i] or 0) + x[i]
+    end
+  end
+  local worst, verb_peak = 0, 0
+  local v = T.float_samples(done.results[3].path)
+  for i = 0, n - 1 do
+    worst = math.max(worst, math.abs(sum[i] - m[i]))
+    verb_peak = math.max(verb_peak, math.abs(v[i]))
+  end
+  eq(verb_peak > 0.01, true, "the return's file holds the return: " .. verb_peak)
+  eq(worst < 1e-5, true, "the stems and the return add up to the mix: " .. worst)
+  T.fails(function() plan("parts returns=own") end, "tap=post hears no returns", "a tap before the returns")
 end)
 
 test("<Space>tf freezes the part at the cursor and <Space>tF unfreezes it, one undo step each", function()
